@@ -538,7 +538,7 @@ it('preserves composed world-rest foliage, wind-synced depth, shared uniforms, a
   );
   expect(depth.vertexShader).toContain('modelMatrix * millosWindLocal');
   expect(BROADLEAF_MATERIAL.customProgramCacheKey()).toBe(
-    'millos_foliage_broadleaf_v1_millos_world_surface_v11'
+    'millos_foliage_broadleaf_v1_millos_world_surface_v12'
   );
   expect(BROADLEAF_DEPTH.customProgramCacheKey()).toBe('millos_foliage_broadleaf_v1_depth');
   expect(BROADLEAF_MATERIAL.map).toBe(BROADLEAF_DEPTH.map);

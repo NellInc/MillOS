@@ -1040,6 +1040,10 @@ const SHELL_SURFACES: readonly [
   WorldSurfaceProfileName,
   WorldSurfaceOverrides?,
 ][] = [
+  // No paint failure (utils/surfaceAgeing `corrosion`) on the envelope: a blind
+  // A/B judge (2026-11-30) read it as orange paint splashes on the glazing
+  // sills, maroon blotches on the facade columns seen from inside and liquid
+  // pools at column feet, and the curtain-wall frames are aluminium anyway.
   [MATERIALS.wall, 'painted'],
   [MATERIALS.wallCladding, 'painted'],
   // The parapet caps the roof at ~15 m. Its grime term is inert up there, which
@@ -1065,6 +1069,8 @@ const SHELL_SURFACES: readonly [
       macroPeriod: 15,
       macro: 0.32,
       dust: 0.06,
+      // A membrane does not rust; `painted`'s paint failure is for steel.
+      corrosion: 0,
     },
   ],
   [MATERIALS.rooftopPlant, 'painted'],

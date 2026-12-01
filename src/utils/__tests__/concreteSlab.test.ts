@@ -6,6 +6,7 @@ import {
   WORLD_SURFACE_PROFILES,
   applyWorldSurface,
   resolveBatchSurfaceProfile,
+  type WorldSurfaceProfile,
 } from '../worldSurface';
 import { MILLOS_TERRAIN_REGIONS } from '../../components/terrain/splatMapGenerator';
 import { TerrainChannel } from '../../components/terrain/terrainTypes';
@@ -77,7 +78,9 @@ describe('concrete hardstanding slabs', () => {
     expect(shader.fragmentShader).toContain('millosConcreteSlab(');
     expect((shader.uniforms.uSurfSlab.value as THREE.Vector4).x).toBe(SLAB_JOINT_PITCH);
     // Every other profile leaves the slab term off.
-    for (const [name, profile] of Object.entries(WORLD_SURFACE_PROFILES)) {
+    for (const [name, profile] of Object.entries(WORLD_SURFACE_PROFILES) as Array<
+      [string, WorldSurfaceProfile]
+    >) {
       if (name !== 'slab' && name !== 'exteriorSlab') expect(profile.slabPitch ?? 0).toBe(0);
     }
   });

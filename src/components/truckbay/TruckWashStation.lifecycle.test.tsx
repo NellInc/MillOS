@@ -11,6 +11,7 @@ import ErrorBoundary from '../ErrorBoundary';
 import { SURFACE_WETNESS, WET_GROUND_GLSL } from '../../shaders/surfaceWetness';
 import { SHELTER_GLSL } from '../../simulation/rainShelters';
 import { CONCRETE_SLAB_GLSL, SLAB_JOINT_PITCH, SLAB_JOINT_WIDTH } from '../../utils/concreteSlab';
+import { AGEING_BODY_GLSL, AGEING_PARS_GLSL } from '../../utils/surfaceAgeing';
 
 // Execute current source declarations, actual manager and actual batcher on one
 // Three identity. R3F reconciles resources; the renderer never draws. Controlled
@@ -77,6 +78,8 @@ const surfaces = evaluate(
     CONCRETE_SLAB_GLSL,
     SLAB_JOINT_PITCH,
     SLAB_JOINT_WIDTH,
+    AGEING_BODY_GLSL,
+    AGEING_PARS_GLSL,
   },
   '{pinnedSurfaceProfile,applyWorldSurface,applyDeclinedWorldSurface,ownsOnlyWorldSurface,applyBatchWorldSurface,WORLD_SURFACE_STRENGTH,WORLD_SURFACE_CACHE_KEY,resolveSurfaceProfile,resolveBatchSurfaceProfile,WORLD_SURFACE_PROFILES}'
 );

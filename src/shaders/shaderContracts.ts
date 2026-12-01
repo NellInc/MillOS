@@ -295,7 +295,11 @@ export const ACTIVE_SHADER_CONTRACTS: readonly ActiveShaderContract[] = [
     // camera this lands under.
     id: 'authored-exterior-water',
     owner: 'FactoryExterior.AnimatedWater',
-    sources: ['src/components/FactoryExterior.tsx', 'src/utils/waterOptics.ts'],
+    sources: [
+      'src/components/FactoryExterior.tsx',
+      'src/utils/waterOptics.ts',
+      'src/shaders/rainRings.ts',
+    ],
     coordinateSpaces: ['object UV', 'world position', 'analytic ripple normal', 'view direction'],
     colorSpace: 'linear uniforms through explicit tonemapping and colorspace chunks',
     // The fragment shader ends with `#include <tonemapping_fragment>`,
@@ -532,7 +536,11 @@ export const ACTIVE_SHADER_CONTRACTS: readonly ActiveShaderContract[] = [
   {
     id: 'world-surface-treatment',
     owner: 'utils/worldSurface',
-    sources: ['src/utils/worldSurface.ts', 'src/utils/concreteSlab.ts'],
+    sources: [
+      'src/utils/worldSurface.ts',
+      'src/utils/concreteSlab.ts',
+      'src/utils/surfaceAgeing.ts',
+    ],
     coordinateSpaces: [
       'world position recomputed through modelMatrix and instanceMatrix, never <worldpos_vertex> (guarded, and a compile error on low)',
       'object rest-space metres from the `position` attribute scaled by the object matrix basis lengths, for anything that moves or deforms',
@@ -549,7 +557,7 @@ export const ACTIVE_SHADER_CONTRACTS: readonly ActiveShaderContract[] = [
       'opaque primitive surfaces and static-batch outputs; automatic resolvers preserve existing PBR maps and decline transparent/sub-unit-opacity materials; explicit textured opt-ins remain authoritative',
     qualityVariants: ['low', 'medium', 'high', 'ultra'],
     uniformOwner:
-      'per-material closure mirrored on userData.millosWorldSurface, except uSurfStrength which is the module-level WORLD_SURFACE_STRENGTH object shared by every treated material and written only by SurfaceTreatmentIsolation',
+      'per-material closure mirrored on userData.millosWorldSurface, except uSurfStrength and uSurfAgeing, which are the module-level WORLD_SURFACE_STRENGTH and WORLD_SURFACE_AGEING_STRENGTH objects shared by every treated material and written only by SurfaceTreatmentIsolation',
     timeSource: 'none',
     cacheKey: 'millos_world_surface_{version}',
     disposalOwner:
@@ -599,7 +607,7 @@ export const ACTIVE_SHADER_CONTRACTS: readonly ActiveShaderContract[] = [
   {
     id: 'lit-inland-water-ripples',
     owner: 'VillageArea retained fountain and fallback pond/well',
-    sources: ['src/utils/waterAppearance.ts'],
+    sources: ['src/utils/waterAppearance.ts', 'src/shaders/rainRings.ts'],
     coordinateSpaces: ['world metres', 'view-space micro-normal'],
     colorSpace: 'MeshStandardMaterial linear-light pipeline',
     toneMapping: 'material-pipeline',
@@ -609,7 +617,7 @@ export const ACTIVE_SHADER_CONTRACTS: readonly ActiveShaderContract[] = [
     qualityVariants: ['low', 'medium', 'high', 'ultra'],
     uniformOwner: 'WaterAnimationManager shared weather and clock, or guarded fountain clock',
     timeSource: 'render-visual-only',
-    cacheKey: 'millos-lit-water-ripples-v2',
+    cacheKey: 'millos-lit-water-ripples-v3',
     disposalOwner: 'host material owner; no new textures, geometries or render targets',
     fallbackMaterial: 'original lit water material',
     notes:
@@ -635,7 +643,7 @@ export const ACTIVE_SHADER_CONTRACTS: readonly ActiveShaderContract[] = [
   {
     id: 'retained-pond-water',
     owner: 'scenery/NaturalDuckPond',
-    sources: ['src/components/scenery/NaturalDuckPond.tsx'],
+    sources: ['src/components/scenery/NaturalDuckPond.tsx', 'src/shaders/rainRings.ts'],
     coordinateSpaces: [
       'authored atlas UV',
       'object-rest pond position',
@@ -648,9 +656,9 @@ export const ACTIVE_SHADER_CONTRACTS: readonly ActiveShaderContract[] = [
     depthBehavior: 'authored opaque mesh, depth test/write retained; no duplicate water plane',
     qualityVariants: ['low', 'medium', 'high', 'ultra'],
     uniformOwner:
-      'NaturalDuckPond bounded memoized time, frozen by reduced motion, and shared crossing-wave strength',
+      'NaturalDuckPond bounded memoized time, frozen by reduced motion, shared crossing-wave strength, and the shared WATER_PRECIPITATION ref for rain rings',
     timeSource: 'render-visual-only',
-    cacheKey: 'millos-retained-pond-water-v3',
+    cacheKey: 'millos-retained-pond-water-v5',
     disposalOwner:
       'NaturalDuckPond effect disposes cloned materials; loader owns shared geometry/maps',
     fallbackMaterial: 'procedural DuckPondBasin through the existing GeneratedBoundary',

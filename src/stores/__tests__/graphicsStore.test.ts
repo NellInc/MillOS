@@ -119,7 +119,8 @@ describe('GraphicsStore', () => {
       expect(graphics.enableVignette).toBe(true);
       expect(graphics.aoQuality).toBe(1);
       expect(graphics.enableGrainFlow).toBe(true);
-      expect(graphics.enableLightShafts).toBe(true);
+      // Sun shafts are built but off by default (environment/SunShafts).
+      expect(graphics.enableLightShafts).toBe(false);
       expect(graphics.dustParticleCount).toBe(180);
       expect(graphics.enableSCADA).toBe(true); // High has SCADA enabled
     });

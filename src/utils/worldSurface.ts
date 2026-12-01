@@ -143,9 +143,10 @@ import * as THREE from 'three';
 import { SURFACE_WETNESS, WET_GROUND_GLSL } from '../shaders/surfaceWetness';
 import { SHELTER_GLSL } from '../simulation/rainShelters';
 import { CONCRETE_SLAB_GLSL, SLAB_JOINT_PITCH, SLAB_JOINT_WIDTH } from './concreteSlab';
+import { AGEING_BODY_GLSL, AGEING_PARS_GLSL } from './surfaceAgeing';
 
 /** Bump BY HAND whenever the injected GLSL below changes. Never derive this. */
-const WORLD_SURFACE_PROGRAM_VERSION = 'v11';
+const WORLD_SURFACE_PROGRAM_VERSION = 'v12';
 
 /** Where a rib's crown sits within its pitch, 0-1 (the trapezoid in FRAGMENT_BODY). */
 export const RIB_CROWN_PHASE = 0.4;
@@ -410,7 +411,37 @@ export interface WorldSurfaceProfile {
    * and khaki by ground it cannot see. Luminance is kept exactly.
    */
   readonly indoorBounce?: number;
+  /**
+   * AGEING (`surfaceAgeing.ts`, ported from glsl-studies' wear collection).
+   * Each is 0-1 and omitted means off; each runs in its own uniform branch.
+   *
+   * `streak`: rain run-off down open vertical faces, in columns `streakPitch`
+   * metres wide and bands four columns tall.
+   */
+  readonly streak?: number;
+  /** Metres. Column pitch of the run-off. */
+  readonly streakPitch?: number;
+  /** 0-1. Rising damp: a wet band, tide line and salt bloom up a wall. */
+  readonly damp?: number;
+  /** Metres above `datum` the damp tide reaches on average. */
+  readonly dampHeight?: number;
+  /** 0-1. Lichen colonies on open tops: copings, sills, roofs. */
+  readonly lichen?: number;
+  /** Metres. Period of the colony field. */
+  readonly lichenPeriod?: number;
+  /** 0-1. Paint failing over rusting steel on open faces. Raises coverage. */
+  readonly corrosion?: number;
+  /** Metres. Period of the corrosion field. */
+  readonly corrosionPeriod?: number;
 }
+
+/** Defaults for the ageing spans when a profile turns a term on. */
+const AGEING_SPAN_DEFAULTS = {
+  streakPitch: 0.9,
+  dampHeight: 0.75,
+  lichenPeriod: 1.6,
+  corrosionPeriod: 1.2,
+} as const;
 
 const GRIME_BROWN = '#5d5342';
 const DUST_PALE = '#b3aa96';
@@ -466,6 +497,11 @@ export const WORLD_SURFACE_PROFILES = {
     grimeColor: GRIME_BROWN,
     dustColor: DUST_PALE,
     bareColor: BARE_STEEL,
+    // Ageing: run-off down open faces (the hall's inner cladding is sheltered).
+    // Paint failure is opt-in per material (`corrosion`): this profile also
+    // reaches road paint, bollards, signs and wheels, and the first capture
+    // rusted every one of them.
+    streak: 0.45,
   },
   /**
    * Concrete, brick, stone, render, tarmac. Rougher meso, shorter period,
@@ -530,6 +566,10 @@ export const WORLD_SURFACE_PROFILES = {
     grimeColor: GRIME_BROWN,
     dustColor: DUST_PALE,
     bareColor: BARE_CONCRETE,
+    // Ageing: run-off, rising damp from the ground, lichen on open tops.
+    streak: 0.4,
+    damp: 0.55,
+    lichen: 0.45,
   },
   /**
    * Tiled ground and wall substrates that already carry their own aggregate:
@@ -638,6 +678,8 @@ export const WORLD_SURFACE_PROFILES = {
     grimeColor: GRIME_BROWN,
     dustColor: DUST_PALE,
     bareColor: BARE_STEEL,
+    // Ageing: run-off only; corrosion is opt-in, as for `painted`.
+    streak: 0.25,
   },
   /**
    * Foliage, hedging, thatch, crop. No grime and no dust: a leaf is not a
@@ -810,6 +852,15 @@ export type WorldSurfaceOverrides = Partial<WorldSurfaceProfile>;
 
 /** Independent same-page isolation of the opted-in wet finish. */
 export const WORLD_SURFACE_WEATHER_STRENGTH = { value: 1 };
+
+/**
+ * Same-page isolation of the ageing terms (`surfaceAgeing.ts`), shared BY
+ * REFERENCE like `WORLD_SURFACE_STRENGTH`. The main switch multiplies it, so
+ * the treatment off takes ageing with it; `disableSurfaceAgeing` takes ageing
+ * alone, which is the only toggle that can show a new term is not inert: the
+ * whole-treatment toggle would credit it with the older terms' pixels.
+ */
+export const WORLD_SURFACE_AGEING_STRENGTH: { value: number } = { value: 1 };
 const DRY_SURFACE_WEATHER = Object.freeze({ value: 0 });
 const SURFACE_WEATHER_GLSL = WET_GROUND_GLSL.replaceAll(
   'uSurfaceWetness',
@@ -837,6 +888,12 @@ interface WorldSurfaceUniforms {
   readonly uSurfRib: { value: THREE.Vector4 };
   /** The shared Nyquist-fade control, `RIB_NYQUIST_STRENGTH`. */
   readonly uSurfRibNyquist: { value: number };
+  /** The shared ageing isolation, `WORLD_SURFACE_AGEING_STRENGTH`. */
+  readonly uSurfAgeing: { value: number };
+  /** x streak, y damp, z lichen, w corrosion (0 = off). */
+  readonly uSurfAge: { value: THREE.Vector4 };
+  /** x streak pitch, y damp height, z lichen period, w corrosion period (metres). */
+  readonly uSurfAgeSpan: { value: THREE.Vector4 };
 }
 
 /** Materials publish their live uniforms so a caller can retune at runtime. */
@@ -989,6 +1046,7 @@ vec3 surfPerturbNormal( vec3 surfPos, vec3 surfNorm, vec2 dHdxy ) {
   vec3 grad = sign( det ) * ( dHdxy.x * R1 + dHdxy.y * R2 );
   return normalize( abs( det ) * surfNorm - grad );
 }
+${AGEING_PARS_GLSL}
 `;
 
 /**
@@ -1119,6 +1177,7 @@ const FRAGMENT_BODY = /* glsl */ `
   roughnessFactor = mix( roughnessFactor, 0.95, surfSoiled );
   roughnessFactor = clamp( mix( roughnessFactor, 0.32, surfEdge ), 0.04, 1.0 );
   metalnessFactor = clamp( mix( metalnessFactor, 1.0, surfEdge * 0.5 ), 0.0, 1.0 );
+${AGEING_BODY_GLSL}
 
   // uSurfDetail.z is METRES of bump amplitude, not a 0-1 strength: dHdxy has to
   // arrive in the same length units as surfPerturbNormal's surf_pos, which is
@@ -1283,6 +1342,23 @@ function buildWorldSurfaceUniforms(
       ),
     },
     uSurfRibNyquist: RIB_NYQUIST_STRENGTH,
+    uSurfAgeing: WORLD_SURFACE_AGEING_STRENGTH,
+    uSurfAge: {
+      value: new THREE.Vector4(
+        settings.streak ?? 0,
+        settings.damp ?? 0,
+        settings.lichen ?? 0,
+        settings.corrosion ?? 0
+      ),
+    },
+    uSurfAgeSpan: {
+      value: new THREE.Vector4(
+        Math.max(0.1, settings.streakPitch ?? AGEING_SPAN_DEFAULTS.streakPitch),
+        Math.max(0.05, settings.dampHeight ?? AGEING_SPAN_DEFAULTS.dampHeight),
+        Math.max(0.1, settings.lichenPeriod ?? AGEING_SPAN_DEFAULTS.lichenPeriod),
+        Math.max(0.1, settings.corrosionPeriod ?? AGEING_SPAN_DEFAULTS.corrosionPeriod)
+      ),
+    },
   };
 }
 

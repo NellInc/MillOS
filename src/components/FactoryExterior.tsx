@@ -41,10 +41,12 @@ import {
   WATER_BANK_PROFILE,
   WATER_NATURAL_PROFILE,
   WATER_NIGHT_PROFILE,
+  WATER_PRECIPITATION,
   WATER_VISUAL_TIME,
   WATER_WIND,
   type WaterKind,
 } from '../utils/waterAppearance';
+import { RAIN_FAR, RAIN_RING_STRENGTH, RAIN_RINGS_GLSL } from '../shaders/rainRings';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { useReducedMotion } from '../hooks/useReducedMotion';
@@ -1470,6 +1472,7 @@ export const WaterAnimationManager: React.FC = () => {
     else WATER_CLOUD_TONE.value.copy(_waterHorizon);
 
     WATER_WIND.value = atmosphere.wind;
+    WATER_PRECIPITATION.value = atmosphere.precipitation;
     waterMaterials.forEach((material) => {
       const uniforms = material.uniforms;
       const transparent =
@@ -1658,6 +1661,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
         uCrossOnly: { value: crossOnly ? 1 : 0 },
         uWetness: { value: 0 },
         uPrecipitation: { value: 0 },
+        uRainRings: RAIN_RING_STRENGTH,
         uWind: { value: 0.2 },
         uDaylight: { value: 1 },
         uBodyTint: { value: new THREE.Color(1, 1, 1) },
@@ -1758,6 +1762,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
         uniform float uCrossOnly;
         uniform float uWetness;
         uniform float uPrecipitation;
+        uniform float uRainRings;
         uniform float uDaylight;
         uniform vec3 uBodyTint;
         uniform vec3 uSkyZenith;
@@ -1794,6 +1799,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             mix(millosWaterHash(cell + vec2(0.0, 1.0)), millosWaterHash(cell + vec2(1.0)), f.x), f.y);
         }
         ${JUNCTION_FROTH_GLSL}
+        ${RAIN_RINGS_GLSL}
         // Natural body (WATER_NATURAL_PROFILE): the authored cyan read as a
         // saturated swimming-pool tone (final4-med-12 rubric). Same luminance,
         // toward a muted blue-green.
@@ -1933,16 +1939,21 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           float rippleA = rawA * rippleFilter.x;
           float rippleB = sin(phaseB) * rippleFilter.y;
           float rippleC = rawC * rippleFilter.z;
-          // Weather is uniform across the draw. Dry frames can skip the
-          // ring field; wet frames retain the exact phase and amplitude.
+          // Weather is uniform across the draw, so dry frames skip the ring
+          // field on a uniform branch. Staggered drop events with radial
+          // slopes (shaders/rainRings.ts, from glsl-studies liquids/14); the
+          // old in-phase tile tilted every ring along one diagonal.
           float rainRipple = 0.0;
+          vec2 rainSlope = vec2(0.0);
+          // Where a ring is under a few pixels it cannot be drawn, but rain
+          // still breaks the water: hand the unresolved share to the glint's
+          // roughness and the mirror's reflectance below (millosRainFar).
+          float rainFar = uPrecipitation * uRainRings
+            * millosRainUnresolved(length(fwidth(vWorldPosition.xz)));
           if (uPrecipitation > 0.0) {
-            vec2 rainTile = fract(vWorldPosition.xz * 0.19) - 0.5;
-            float rainDistance = length(rainTile);
-            rainRipple =
-              sin(rainDistance * 46.0 - uTime * 2.1) *
-              (1.0 - smoothstep(0.08, 0.5, rainDistance)) *
-              uPrecipitation;
+            vec3 rainRings = millosRainRings(vWorldPosition.xz, uTime, uPrecipitation * uRainRings);
+            rainRipple = rainRings.z;
+            rainSlope = rainRings.xy * (0.35 + uRippleStrength * 0.65);
           }
           float ripples =
             rippleA * 0.54 +
@@ -2100,8 +2111,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
               * .012*wakeMask*wakeFilter*uWaterCraft*uWaterFinish;
           }
           #endif
-          float rainSlope = rainRipple * (0.003 + uRippleStrength * 0.015);
-          vec3 normal = normalize(vWorldNormal + vec3(slope.x + rainSlope, 0.0, slope.y - rainSlope));
+          vec3 normal = normalize(vWorldNormal + vec3(slope.x + rainSlope.x, 0.0, slope.y + rainSlope.y));
 
           vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
           // Cubic where the metre-scale ripple is drawn, Schlick's fifth power
@@ -2213,7 +2223,8 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           }
           float bankShade = mix(1.0, ${WATER_BANK_PROFILE.shade.toFixed(2)}, bankHit);
           vec3 reflectionColour = mix(uReflection * mix(0.08, 1.0, uDaylight), skyColour, 0.75);
-          float reflectance = clamp(0.02 + fresnel * 0.98 + pawSky, 0.02, 0.95);
+          float reflectance = clamp(0.02 + fresnel * 0.98 + pawSky, 0.02, 0.95)
+            * (1.0 - ${RAIN_FAR.reflectanceLoss.toFixed(2)} * rainFar);
           // Night sheen on still water (WATER_NIGHT_PROFILE): steep views
           // reflected a near-black zenith over a 14% body, and the lake centre
           // went near-black at 22:00 (final5-med-22). After dark the
@@ -2253,7 +2264,8 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           float sunAlignment = max(dot(reflected, uSunDirection), 0.0);
           // Broaden unresolved highlights instead of flashing sub-pixel glitter.
           // The same sky/sun radiance still passes through scene tone mapping.
-          float roughness = clamp(uRoughness + length(fwidth(slope)) * 0.5, 0.045, 0.45);
+          float roughness = clamp(uRoughness + length(fwidth(slope)) * 0.5
+            + ${RAIN_FAR.roughness.toFixed(2)} * rainFar, 0.045, 0.45);
           float sunPower = min(1024.0, 2.0 / (roughness * roughness) - 2.0);
           float glitter = pow(sunAlignment, sunPower) * 0.9 + pow(sunAlignment, 24.0) * 0.035;
           colour += uSunColour * glitter * uDaylight;

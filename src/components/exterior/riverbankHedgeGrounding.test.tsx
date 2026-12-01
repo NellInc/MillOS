@@ -703,7 +703,7 @@ const unchangedSourceHashes = {
     '16b63d17f221fae6a40a40fe671b3d3dd08af82975961005197f9dac074e5e6e',
   'src/components/scenery/WindDriver.tsx':
     '4b9337add2f65164982234a6e6808fe2534665fd09cfca38d7f8c231ac4a034b',
-  'src/utils/worldSurface.ts': 'c3e05f3b2158ae4b94c3b25b2c5ab9cdcdf2067e8ba0b88b38e48694402e85ca',
+  'src/utils/worldSurface.ts': 'cf02f869bb8ce14d4007210b3eb4071f337dc08b0790d904318c494f49ca3931',
   // Current f8de1b6 delivery preserves its generated-surface and material owners.
   // This placement-only repair must keep those full-file inputs exact.
   'src/components/models/GeneratedGeometrySurface.tsx':

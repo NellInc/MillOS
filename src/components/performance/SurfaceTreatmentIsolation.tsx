@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { useGraphicsStore } from '../../stores/graphicsStore';
-import { WORLD_SURFACE_STRENGTH } from '../../utils/worldSurface';
+import { WORLD_SURFACE_AGEING_STRENGTH, WORLD_SURFACE_STRENGTH } from '../../utils/worldSurface';
 import { WATER_CAUSTIC_STRENGTH } from '../../utils/waterCaustics';
+import { RAIN_RING_STRENGTH } from '../../shaders/rainRings';
 
 /**
  * A/B instrument: switch the world surface treatment off without changing
@@ -53,6 +54,20 @@ export function SurfaceTreatmentIsolation() {
     WORLD_SURFACE_STRENGTH.value = disableSurfaceTreatment ? 0 : 1;
   }, [disableSurfaceTreatment]);
 
+  // The ageing terms ride inside the treatment with a switch of their own, so
+  // a new term can be shown present without the older terms' pixels.
+  const disableSurfaceAgeing = useGraphicsStore(
+    (state) => state.graphics.perfDebug.disableSurfaceAgeing
+  );
+  useEffect(() => {
+    WORLD_SURFACE_AGEING_STRENGTH.value = disableSurfaceAgeing ? 0 : 1;
+  }, [disableSurfaceAgeing]);
+
+  const disableRainRings = useGraphicsStore((state) => state.graphics.perfDebug.disableRainRings);
+  useEffect(() => {
+    RAIN_RING_STRENGTH.value = disableRainRings ? 0 : 1;
+  }, [disableRainRings]);
+
   // The bed caustics ride the same instrument shape: one shared uniform. Low
   // draws its water opaque, so no bed shows through and the term stays off.
   const disableWaterCaustics = useGraphicsStore(
@@ -66,6 +81,8 @@ export function SurfaceTreatmentIsolation() {
   useEffect(
     () => () => {
       WATER_CAUSTIC_STRENGTH.value = 1;
+      WORLD_SURFACE_AGEING_STRENGTH.value = 1;
+      RAIN_RING_STRENGTH.value = 1;
       // The uniform object outlives this component - it is module state shared
       // by every treated material - so an unmount that left it at 0 would
       // silently strip the finish from the whole app.

@@ -11,6 +11,7 @@ import ErrorBoundary from '../ErrorBoundary';
 import { SURFACE_WETNESS, WET_GROUND_GLSL } from '../../shaders/surfaceWetness';
 import { SHELTER_GLSL } from '../../simulation/rainShelters';
 import { CONCRETE_SLAB_GLSL, SLAB_JOINT_PITCH, SLAB_JOINT_WIDTH } from '../../utils/concreteSlab';
+import { AGEING_BODY_GLSL, AGEING_PARS_GLSL } from '../../utils/surfaceAgeing';
 
 // One Three identity for R3F and unchanged source declarations. No GPU is created.
 const THREE = createRequire(import.meta.url)('three') as typeof import('three');
@@ -75,6 +76,8 @@ const surfaces = evaluate(
     CONCRETE_SLAB_GLSL,
     SLAB_JOINT_PITCH,
     SLAB_JOINT_WIDTH,
+    AGEING_BODY_GLSL,
+    AGEING_PARS_GLSL,
   },
   '{pinnedSurfaceProfile,applyWorldSurface,applyDeclinedWorldSurface,ownsOnlyWorldSurface,applyBatchWorldSurface,WORLD_SURFACE_STRENGTH,WORLD_SURFACE_CACHE_KEY,resolveSurfaceProfile,resolveBatchSurfaceProfile,WORLD_SURFACE_PROFILES}'
 );

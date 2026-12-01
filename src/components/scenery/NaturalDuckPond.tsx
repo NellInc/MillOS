@@ -1,7 +1,13 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { WATER_MICRO_NORMAL_GLSL, WATER_PROFILES, WATER_WIND } from '../../utils/waterAppearance';
+import {
+  WATER_MICRO_NORMAL_GLSL,
+  WATER_PRECIPITATION,
+  WATER_PROFILES,
+  WATER_WIND,
+} from '../../utils/waterAppearance';
+import { RAIN_FAR, RAIN_RING_STRENGTH, RAIN_RINGS_GLSL } from '../../shaders/rainRings';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useDracoGLTF } from '../../utils/dracoLoader';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
@@ -20,6 +26,8 @@ export function applyPondWater(material: THREE.MeshStandardMaterial, time: { val
   material.onBeforeCompile = (shader) => {
     shader.uniforms.pondTime = time;
     shader.uniforms.pondWind = WATER_WIND;
+    shader.uniforms.pondRain = WATER_PRECIPITATION;
+    shader.uniforms.pondRainRings = RAIN_RING_STRENGTH;
     shader.uniforms.pondSpeed = { value: WATER_PROFILES.pond.speed };
     shader.uniforms.pondSlope = { value: WATER_PROFILES.pond.rippleStrength };
     shader.uniforms.pondRoughness = { value: WATER_PROFILES.pond.roughness };
@@ -31,7 +39,7 @@ export function applyPondWater(material: THREE.MeshStandardMaterial, time: { val
         '#include <begin_vertex>\nvPondPosition = position;\nvPondWorldPosition = (modelMatrix * vec4(position, 1.0)).xyz;\nvPondUp = normalMatrix * vec3(0.0, 1.0, 0.0);'
       );
     shader.fragmentShader =
-      `varying vec3 vPondPosition;\nvarying vec3 vPondUp;\nvarying vec3 vPondWorldPosition;\nuniform float pondTime;\nuniform float pondWind;\nuniform float pondSpeed;\nuniform float pondSlope;\nuniform float pondRoughness;\nuniform vec3 pondDeep;\nuniform vec3 pondShallow;\n${WATER_MICRO_NORMAL_GLSL}\n${shader.fragmentShader}`
+      `varying vec3 vPondPosition;\nvarying vec3 vPondUp;\nvarying vec3 vPondWorldPosition;\nuniform float pondTime;\nuniform float pondWind;\nuniform float pondRain;\nuniform float pondRainRings;\nuniform float pondSpeed;\nuniform float pondSlope;\nuniform float pondRoughness;\nuniform vec3 pondDeep;\nuniform vec3 pondShallow;\n${WATER_MICRO_NORMAL_GLSL}\n${RAIN_RINGS_GLSL}\n${shader.fragmentShader}`
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
@@ -58,11 +66,18 @@ export function applyPondWater(material: THREE.MeshStandardMaterial, time: { val
         // with the pond's sheltered slope and speed. No bank displacement.
         vec2 pondSlopeValue = millosWaterSlope(vPondWorldPosition.xz, pondTime * pondSpeed,
           pondSlope * mix(0.7, 1.25, clamp(pondWind, 0.0, 1.0)));
+        // Rain rings (shaders/rainRings.ts), on a uniform branch: dry is free.
+        float pondRainFar = pondRain * pondRainRings
+          * millosRainUnresolved(length(fwidth(vPondWorldPosition.xz)));
+        if (pondRain > 0.0) {
+          pondSlopeValue += millosRainRings(vPondWorldPosition.xz, pondTime, pondRain * pondRainRings).xy * 1.5;
+        }
+        roughnessFactor = min(roughnessFactor + ${RAIN_FAR.roughness.toFixed(2)} * pondRainFar * pondWater, 1.0);
         vec3 pondNormal = normalize(vPondUp + mat3(viewMatrix) * vec3(pondSlopeValue.x, 0.0, pondSlopeValue.y));
         normal = normalize(mix(normal, pondNormal, pondWater));`
         );
   };
-  material.customProgramCacheKey = () => 'millos-retained-pond-water-v3';
+  material.customProgramCacheKey = () => 'millos-retained-pond-water-v5';
 }
 
 export function NaturalDuckPond() {

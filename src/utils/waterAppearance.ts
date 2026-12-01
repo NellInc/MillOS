@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RAIN_FAR, RAIN_RING_STRENGTH, RAIN_RINGS_GLSL } from '../shaders/rainRings';
 
 /**
  * Inland water: metres of swell and independent micro-slope, never slowed ocean waves.
@@ -249,6 +250,13 @@ export const WATER_CLOUD_TONE = { value: new THREE.Color('#f4f6f2') };
 export const WATER_VISUAL_TIME = { value: 0 };
 export const WATER_WIND = { value: 0.2 };
 
+/**
+ * Shared precipitation 0-1 for water that has no per-material weather uniform
+ * (the duck pond's retained atlas). Written beside WATER_WIND each frame from
+ * the same atmosphere state, so every water surface rings together.
+ */
+export const WATER_PRECIPITATION = { value: 0 };
+
 // Three curved, metre-scaled wave trains. Screen filtering removes unresolved
 // slopes before specular shading, so quiet water stays quiet at a distance.
 export const WATER_MICRO_NORMAL_GLSL = `
@@ -281,6 +289,8 @@ export function applyWaterRipples(
     shader.uniforms.millosWaterWind = WATER_WIND;
     shader.uniforms.millosWaterSpeed = { value: profile.speed };
     shader.uniforms.millosWaterStrength = { value: profile.rippleStrength };
+    shader.uniforms.millosWaterRain = WATER_PRECIPITATION;
+    shader.uniforms.millosWaterRainRings = RAIN_RING_STRENGTH;
     shader.vertexShader = `varying vec3 vMillosWaterPosition;\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\nvMillosWaterPosition = (modelMatrix * vec4(position, 1.0)).xyz;'
@@ -291,17 +301,30 @@ export function applyWaterRipples(
       uniform float millosWaterWind;
       uniform float millosWaterSpeed;
       uniform float millosWaterStrength;
+      uniform float millosWaterRain;
+      uniform float millosWaterRainRings;
       ${WATER_MICRO_NORMAL_GLSL}
+      ${RAIN_RINGS_GLSL}
       ${shader.fragmentShader}`.replace(
       '#include <normal_fragment_maps>',
       `#include <normal_fragment_maps>
       vec2 waterSlope = millosWaterSlope(vMillosWaterPosition.xz,
         millosWaterTime * millosWaterSpeed,
         millosWaterStrength * mix(0.7, 1.25, clamp(millosWaterWind, 0.0, 1.0)));
+      // Rain rings (shaders/rainRings.ts): drawn near, a rougher glint far.
+      float waterRain = millosWaterRain * millosWaterRainRings;
+      float waterRainFar = waterRain
+        * millosRainUnresolved(length(fwidth(vMillosWaterPosition.xz)));
+      if (waterRain > 0.0) {
+        // 2.0, not the lake's gain: the generated fountain's water is an
+        // overlay at opacity 0.3, and at 0.6 a close camera measured nothing.
+        waterSlope += millosRainRings(vMillosWaterPosition.xz, millosWaterTime, waterRain).xy * 2.0;
+      }
+      roughnessFactor = min(roughnessFactor + ${RAIN_FAR.roughness.toFixed(2)} * waterRainFar, 1.0);
       normal = normalize(normal + mat3(viewMatrix) * vec3(waterSlope.x, 0.0, waterSlope.y));`
     );
   };
-  material.customProgramCacheKey = () => 'millos-lit-water-ripples-v2';
+  material.customProgramCacheKey = () => 'millos-lit-water-ripples-v3';
 }
 
 /** Aerated splash footprints, shaded as matter. Each merged disc keeps its own UVs. */

@@ -1950,3 +1950,47 @@ silver, b bronze, f failed; final probe, cards asked, then left):
   full Wet Harvest, shift 6: idle 127.5s 57.5f 104f 127.5s 114b 127.5s 45.9f 83.5f; attentive
   127.5s in all but 132.5s (106) and 127s (107), left 127.5s in every seed.
 The trials were left as they are; the probe's gate stays "the idle player wins no gold".
+
+### D-123 · Ageing, rain rings and sun shafts from glsl-studies · [proposed] · 2026-11-30
+Field logic from gokayfem/glsl-studies (MIT, `THIRD_PARTY_NOTICES.md`) ported into the
+existing programs, each with its own same-page lever:
+- `utils/surfaceAgeing.ts` (`disableSurfaceAgeing`): rain run-off on open vertical faces
+  (`painted` 0.45, `masonry` 0.4, `metal` 0.25), rising damp with a tide line and salt bloom
+  on outside masonry (`masonry` 0.55), lichen on open masonry tops (`masonry` 0.45). Rain-driven
+  and damp terms are outside-only: the shelter boxes, probed 0.35 m out along the normal and,
+  for a face not looking up, 2.5 m lower too, since the boxes stop at the eave.
+- Paint failure over steel (`corrosion`) is ported and opt-in, with NO consumer. On the hall
+  envelope a blind A/B judge read it as orange paint splashes on glazing sills, maroon blotches
+  on facade columns seen from inside and liquid pools at column feet (5 scenes lost, 3 won);
+  the blanket `painted` profile also put it on road paint, a bollard and a trailer wheel.
+- `shaders/rainRings.ts` (`disableRainRings`): staggered radial drop rings on the lake, river,
+  canal, duck pond and fountain basin, replacing the in-phase tile that tilted every ring
+  along one diagonal. Rings resolve near the camera; past ~50 m the unresolved share roughens
+  the glint and dims the reflection instead.
+- `environment/SunShafts.tsx` (`disableLightShafts`): single-scatter sun shafts through the
+  hall's air from the sun's shadow map, mounted by `enableLightShafts` (which had no
+  consumer). Additive only, inside the hall box. OFF in every preset: three blind A/B rounds
+  read it as a veil greying saturated steel (scattering 0.008, 0.0025, then 0.0012 with a
+  near fade), because the glazed hall casts no edges for a beam. Needs occluders first.
+Closed without a port, with reasons, in the session report of the same date.
+Ledger of the 23 studies considered (each closure names its evidence):
+- Ported, live: wear/09 run-off, wear/06 rising damp, wear/16 tide line, wear/13 lichen
+  (`surfaceAgeing.ts`); liquids/14 rain rings (`rainRings.ts`).
+- Ported, off by default: volumes/06 + 00 sun shafts (`SunShafts.tsx`, above); wear/12 rust,
+  wear/04 enamel loss, sculpt/18 peel bands (`corrosion`, opt-in, no consumer, above).
+- Closed, already covered by live code: construction/06 corrugated and 07 standing seam (the
+  rib and seam terms in `worldSurface.ts`, used by the roof liner and membrane); 08 brick, 13
+  clay tiles, 14 cobbles (`textures/brick.ts`, `roofTiles.ts`, `cobblestone.ts`, all alive per
+  `validate:reachability`); 10 slate (village roofs are atlas GLBs the field declines);
+  sculpt/08 panels and 17 weld bead (tank shells' `vesselShell.ts` maps carry plate courses,
+  welds and rivulets; silos carry run-off columns in `machineSurfaces.ts`).
+- Closed, sub-pixel at the cameras: wear/04 pits themselves, sculpt/07 knurl, sculpt/17 bead
+  ripples, wear/01 scratches (the slab's lanes and traffic polish are `factoryFloorMacro.ts`).
+- Closed, no anchor: wear/02 handled high spots (the edge term carries silhouette wear; a
+  height band would polish every ledge at 1 m); wear/10 soot above a vent (it is a plume on a
+  WALL over a vent; the site's stacks - farm `chimneyRed`, station `chimney()`, boat, loco -
+  have no wall-mounted vent below them, and stack-top blackening is a different effect);
+  liquids/15 riffle (standing waves shed by midstream cobbles; the river's stones are seated
+  on its banks, `riverGeometry.ts`); volumes/07 searchlight (no sweeping light on site; the
+  silo floods are static and `SiloFloodlights.tsx` records an additive volume removed for
+  reading as a lit material).

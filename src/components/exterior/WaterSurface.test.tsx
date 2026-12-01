@@ -375,7 +375,9 @@ it('compiles shore foam only for water that actually carries it, preserving the 
     ).props.object;
     expect(water.defines).toEqual(kind === 'river' ? { MILLOS_SHORE_FOAM: 1 } : {});
     expect(water.fragmentShader).toContain('if (uPrecipitation > 0.0)');
-    expect(water.fragmentShader).toContain('sin(rainDistance * 46.0 - uTime * 2.1)');
+    expect(water.fragmentShader).toContain(
+      'millosRainRings(vWorldPosition.xz, uTime, uPrecipitation * uRainRings)'
+    );
     expect(water.fragmentShader.indexOf('#ifdef MILLOS_SHORE_FOAM')).toBeLessThan(
       water.fragmentShader.indexOf('float foamBand')
     );

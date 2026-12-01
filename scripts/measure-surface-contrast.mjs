@@ -95,7 +95,9 @@
  *   --camera=x,y,z,tx,ty,tz  Re-pose the scene's camera through the runtime hook
  *                       before the settle, for a close look the scene set lacks.
  *   --toggle-key=<flag> The perfDebug flag both arms differ by. Default
- *                       disableSurfaceTreatment; disableWaterCaustics isolates
+ *                       disableSurfaceTreatment; disableSurfaceAgeing isolates the
+ *                       ageing terms (utils/surfaceAgeing) inside it;
+ *                       disableWaterCaustics isolates
  *                       the bed caustics (scenes lakeside and river; the far
  *                       water and lake cameras read 0 by design). A comma list
  *                       (or --toggle-keys=) measures each flag in turn in the
@@ -107,6 +109,8 @@
  *                       lever's own report is read back and a reading where it
  *                       did not take is flagged rather than called inert.
  *   --time=<hour>       Game hour, 0-24, passed to the page as ?time=.
+ *   --weather=<w>       clear | cloudy | rain | storm, passed as ?weather=
+ *                       (rain rings: --toggle-key=disableRainRings).
  *   --frame-pairs=<n>   After the shots, time each key in n interleaved
  *                       control/treatment window pairs, order flipped each
  *                       pair (default 0: off). At least 3 for a result; a cost
@@ -216,6 +220,7 @@ const options = {
   camera: parseCamera(arg('camera', '')),
   // Game hour for every scene; the page's own default when omitted.
   time: arg('time', '') === '' ? null : Number(arg('time', '')),
+  weather: arg('weather', ''),
   // Timing arm: interleaved control/treatment windows per key after the shots.
   framePairs: Number(arg('frame-pairs', '0')),
   frameWarmup: Number(arg('frame-warmup', '3')),
@@ -485,7 +490,8 @@ async function main() {
       try {
         await page.goto(
           `${baseUrl}/?benchmark=${scene}&quality=${options.quality}&duration=300&art=1` +
-            (options.time === null ? '' : `&time=${options.time}`),
+            (options.time === null ? '' : `&time=${options.time}`) +
+            (options.weather ? `&weather=${options.weather}` : ''),
           { waitUntil: 'domcontentloaded', timeout: 90000 }
         );
         for (const stage of READINESS_STAGES) {

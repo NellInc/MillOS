@@ -20,6 +20,7 @@ import { BlendFunction, EffectPass, SMAAPreset } from 'postprocessing';
 import { DisplayHueSaturation } from './environment/DisplayHueSaturation';
 import { DisplayBrightnessContrast } from './environment/DisplayBrightnessContrast';
 import { DisplayToneMapping } from './environment/DisplayToneMapping';
+import { SunShafts } from './environment/SunShafts';
 // `n8ao` ships no type declarations, so hold its ref through the base class.
 // The guarded transparency adapter handles the additional runtime contract.
 import type { EffectComposer as Composer, Pass, SMAAEffect, VignetteEffect } from 'postprocessing';
@@ -74,6 +75,8 @@ function ComposerCaptureReader(): null {
  *
  *   1. N8AO           - a Pass, not an Effect, so JSX order IS pass order. It
  *                       must come first, before anything that writes colour.
+ *   1b. Sun shafts    - additive in-scatter from the sun's shadow map, scene-
+ *                       referred, High and Ultra (environment/SunShafts).
  *   2. Depth of field - convolution, scene-referred.
  *   3. Bloom          - convolution, scene-referred, needs pre-tone-map values.
  *   4. Tone mapping   - the scene-referred to display-referred boundary.
@@ -133,6 +136,7 @@ export const PostProcessing: React.FC = () => {
       enableChromaticAberration: state.graphics.enableChromaticAberration,
       enableFilmGrain: state.graphics.enableFilmGrain,
       enableDepthOfField: state.graphics.enableDepthOfField,
+      enableLightShafts: state.graphics.enableLightShafts,
       enableColorGrade: state.graphics.enableColorGrade,
       enableSMAA: state.graphics.enableSMAA && !state.graphics.perfDebug.disableSMAA,
       composerMsaa: !state.graphics.perfDebug.disableComposerMsaa,
@@ -292,6 +296,11 @@ export const PostProcessing: React.FC = () => {
           />
         )}
 
+        {/* Sun shafts in the hall's dusty air (environment/SunShafts), High and
+            Ultra. Scene-referred and additive, so ahead of Bloom and the tone
+            curve; not a convolution, so it merges into the next EffectPass. */}
+        {graphics.enableLightShafts && <SunShafts />}
+
         {/* Cinematic focus, opt-in at every tier. */}
         {graphics.enableDepthOfField && (
           <DepthOfField
@@ -372,6 +381,7 @@ export const PostProcessing: React.FC = () => {
       aoQuality,
       aoHalfRes,
       graphics.enableDepthOfField,
+      graphics.enableLightShafts,
       graphics.enableBloom,
       graphics.toneMappingMode,
       graphics.enableColorGrade,

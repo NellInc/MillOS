@@ -54,6 +54,21 @@ export interface PerfDebugSettings {
    * uniform, no recompile. Pull it with `measure:surfaces --toggle-key=`.
    */
   disableWaterCaustics: boolean;
+  /**
+   * Switch off the world surface's AGEING terms alone (`utils/surfaceAgeing`:
+   * run-off, rising damp, lichen, paint failure), leaving the rest of the
+   * treatment on. A/B instrument only, one shared uniform, no recompile:
+   * `measure:surfaces --toggle-key=disableSurfaceAgeing`.
+   */
+  disableSurfaceAgeing: boolean;
+  /**
+   * Remove the sun shafts (`environment/SunShafts`) without touching the pass
+   * list: one shared uniform. High and Ultra only, where `enableLightShafts`
+   * mounts them. `measure:surfaces --toggle-key=disableLightShafts`.
+   */
+  disableLightShafts: boolean;
+  /** Let no rain-ring drop fall on the water (`shaders/rainRings`): one shared uniform. */
+  disableRainRings: boolean;
   /** Same-page old-cadence reference for the time-based spatial audio experiment. */
   disableTimeBasedAudio: boolean;
   /**
@@ -245,6 +260,9 @@ const DEFAULT_PERF_DEBUG: PerfDebugSettings = {
   disableInteriorLightBanks: false,
   disableSurfaceTreatment: false,
   disableWaterCaustics: false,
+  disableSurfaceAgeing: false,
+  disableLightShafts: false,
+  disableRainRings: false,
   disableTimeBasedAudio: false,
   disableDistanceLod: false,
   disableAmbientOcclusion: false,
@@ -486,7 +504,10 @@ const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsSettings> = {
     enableDustParticles: true,
     enableGrainFlow: true,
     enableAtmosphericHaze: false, // KEEP false - causes flickering per CLAUDE.md
-    enableLightShafts: true,
+    // Off until the sun shafts read as beams (environment/SunShafts): three
+    // blind A/B rounds (2026-11-30) found a veil that greys saturated steel,
+    // because the glazed hall casts no edges for a beam to have.
+    enableLightShafts: false,
     enableContactShadows: true,
     enableHighResShadows: false,
     enableFloorPuddles: true,
@@ -543,7 +564,10 @@ const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsSettings> = {
     enableDustParticles: true,
     enableGrainFlow: true,
     enableAtmosphericHaze: false, // KEEP false - causes flickering per CLAUDE.md
-    enableLightShafts: true,
+    // Off until the sun shafts read as beams (environment/SunShafts): three
+    // blind A/B rounds (2026-11-30) found a veil that greys saturated steel,
+    // because the glazed hall casts no edges for a beam to have.
+    enableLightShafts: false,
     enableContactShadows: true,
     enableHighResShadows: false,
     enableFloorPuddles: true,

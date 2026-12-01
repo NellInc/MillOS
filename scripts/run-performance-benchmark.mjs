@@ -26,6 +26,7 @@ const PERF_SYSTEMS = {
   lights: 'disablePunctualLights',
   'lighting-polish': 'disableLightingPolish',
   surfaces: 'disableSurfaceTreatment',
+  ageing: 'disableSurfaceAgeing',
   caustics: 'disableWaterCaustics',
   lod: 'disableDistanceLod',
   ao: 'disableAmbientOcclusion',
