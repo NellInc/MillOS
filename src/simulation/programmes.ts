@@ -61,7 +61,8 @@ export function programmeShift(shiftKey: string | null | undefined): ProgrammeSh
   return shift === 'afternoon' || shift === 'night' ? shift : 'morning';
 }
 
-const roundMoney = (value: number) => Math.round(value * 1000) / 1000;
+const roundMoney = (value: number) =>
+  Number.isFinite(value) ? Math.round(value * 1000) / 1000 : 0;
 
 /**
  * Programme `programmeNumber` (2 for the first one accepted after the guided

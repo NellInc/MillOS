@@ -35,7 +35,11 @@ export interface StepFreeEgress {
   readonly alternative: EgressZoneId;
 }
 
-const door = (id: 'front' | 'back') => PERSONNEL_DOORS.find((d) => d.id === id)!;
+const door = (id: 'front' | 'back') => {
+  const match = PERSONNEL_DOORS.find((d) => d.id === id);
+  if (!match) throw new Error(`Missing personnel door layout for ${id}`);
+  return match;
+};
 /**
  * From the dock end of the hall along the open floor north of the forklift
  * lane, then down the east walkway to the personnel door and out to the
@@ -195,7 +199,7 @@ export function readStoppedVehicles(): readonly VehicleFootprint[] {
   vehicleScratch.length = 0;
   for (const site of FORKLIFT_CREW_SITES) {
     const vehicle = forkliftCrewLive(site.forkliftId).vehicle;
-    if (vehicle)
+    if (vehicle && Number.isFinite(vehicle.x) && Number.isFinite(vehicle.z))
       vehicleScratch.push({
         x: vehicle.x,
         z: vehicle.z,

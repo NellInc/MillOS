@@ -47,7 +47,7 @@ import { shiftMargin } from '../simulation/shiftReview';
  * is not a cost (summing every line but revenue counted it as one).
  */
 export const plantCostsOf = (economics: CampaignEconomics & CampaignPurchaseLedger): number =>
-  economics.revenue - shiftMargin(economics);
+  (Number.isFinite(economics.revenue) ? economics.revenue : 0) - shiftMargin(economics);
 import { workplaceReplayStoreMessages as msg } from './workplaceReplayStore.messages';
 
 type Data<S> = {
@@ -177,10 +177,12 @@ export const useWorkplaceReplayStore = create<WorkplaceReplayStore>((set, get) =
     const totals = campaignTotals(state);
     if (state.phase !== 'review' || totals.members.some((m) => m.recoveryOwedMinutes > 1e-8))
       return refuse('reviewBeforeRecording');
-    const mission = state.campaign?.mission;
+    const campaign = state.campaign;
+    const mission = campaign?.mission;
     const operations = useOperationsCampaignStore.getState();
     const order = operations.orders.find((o) => o.id === checkpoint.orderId);
     if (
+      !campaign ||
       !mission ||
       !order ||
       mission.evidence !== 'current' ||
@@ -190,14 +192,14 @@ export const useWorkplaceReplayStore = create<WorkplaceReplayStore>((set, get) =
       return refuse('evidenceChanged');
     const startingOrder = saved.plant.operations.orders.find((o) => o.id === checkpoint.orderId);
     if (!startingOrder) return refuse('evidenceChanged');
-    const accounts = [...(state.campaign?.history.map((h) => h.finance) ?? []), state.finance];
+    const accounts = [...campaign.history.map((h) => h.finance), state.finance];
     const sum = (key: 'wagesPaid' | 'compensationPaid' | 'improvementSpend') =>
-      accounts.reduce((n, f) => n + f[key], 0);
+      accounts.reduce((n, f) => n + (Number.isFinite(f[key]) ? f[key] : 0), 0);
     const plantCosts = plantCostsOf;
     const run: WorkplaceReplayRun = {
       id,
       checkpointId: checkpoint.id,
-      profile: state.campaign!.profile,
+      profile: campaign.profile,
       planId: state.planId,
       charter: {
         practices: [...state.practices],
@@ -206,12 +208,12 @@ export const useWorkplaceReplayStore = create<WorkplaceReplayStore>((set, get) =
         aiAuthority: state.aiAuthority,
       },
       shiftPlans: [
-        ...state.campaign!.history.map((h) => ({ shift: h.shift, planId: h.planId })),
-        { shift: state.campaign!.shift, planId: state.planId },
+        ...campaign.history.map((h) => ({ shift: h.shift, planId: h.planId })),
+        { shift: campaign.shift, planId: state.planId },
       ],
       shiftCount: totals.shiftsReviewed,
       elapsedMinutes: operations.elapsedMinutes - saved.plant.operations.elapsedMinutes,
-      agreementMinutes: state.minute + state.campaign!.history.reduce((n, h) => n + h.minute, 0),
+      agreementMinutes: state.minute + campaign.history.reduce((n, h) => n + h.minute, 0),
       targetKg: mission.targetKg,
       deferredKg: mission.originalTargetKg - mission.targetKg,
       dispatchedKg: Math.max(0, order.shippedKg - startingOrder.shippedKg),
@@ -298,7 +300,11 @@ export const useWorkplaceReplayStore = create<WorkplaceReplayStore>((set, get) =
             [...buffer.inputBuffer, ...buffer.outputBuffer].reduce(
               (n, parcel) =>
                 n +
-                (parcel.type === 'wheat_grain' || parcel.type === 'corn_grain' ? parcel.amount : 0),
+                ((parcel.type === 'wheat_grain' || parcel.type === 'corn_grain') &&
+                Number.isFinite(parcel.amount) &&
+                parcel.amount > 0
+                  ? parcel.amount
+                  : 0),
               0
             ),
           0

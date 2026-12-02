@@ -880,6 +880,7 @@ export function installPhysicalSession(
     try {
       finishRestore();
     } catch (error) {
+      pending = null;
       halt(translate(messages, 'continuationFailed'), error);
     }
     watchStall();

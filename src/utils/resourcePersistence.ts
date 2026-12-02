@@ -253,12 +253,16 @@ export function saveGPUSettings(settings: Partial<GPUSettings>): void {
 export function getRecoverableResources(): ResourceMetadata[] {
   const resources = getPersistedResources();
   return Array.from(resources.values())
-    .filter((r) => r.priority !== 'low')
+    .filter((r) => !!r && typeof r === 'object' && r.priority !== 'low')
     .sort((a, b) => {
       // Critical first, then by creation time
       if (a.priority === 'critical' && b.priority !== 'critical') return -1;
       if (b.priority === 'critical' && a.priority !== 'critical') return 1;
-      return a.createdAt - b.createdAt;
+      const aTime =
+        typeof a.createdAt === 'number' && Number.isFinite(a.createdAt) ? a.createdAt : 0;
+      const bTime =
+        typeof b.createdAt === 'number' && Number.isFinite(b.createdAt) ? b.createdAt : 0;
+      return aTime - bTime;
     });
 }
 

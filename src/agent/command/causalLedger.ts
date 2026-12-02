@@ -88,7 +88,8 @@ export class AgentCausalLedger {
         (!filters.uri || event.targetUri === filters.uri) &&
         (!filters.correlationId || event.correlationId === filters.correlationId)
     );
-    const offset = filters.cursor && /^\d+$/.test(filters.cursor) ? Number(filters.cursor) : 0;
+    const rawOffset = filters.cursor && /^\d+$/.test(filters.cursor) ? Number(filters.cursor) : 0;
+    const offset = Number.isSafeInteger(rawOffset) ? rawOffset : 0;
     const limit = Math.max(
       1,
       Math.min(100, Number.isSafeInteger(filters.limit) ? Number(filters.limit) : 25)

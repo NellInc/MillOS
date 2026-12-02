@@ -33,12 +33,13 @@ const TIER_CLASS = {
 } as const;
 
 /** Where neutral and warm begin, read from `relationshipTier` so the marks cannot drift. */
-const TIER_LINES = (['neutral', 'warm'] as const).map(
-  (tier) =>
+const TIER_LINES = (['neutral', 'warm'] as const)
+  .map((tier) =>
     Array.from({ length: 101 }, (_, value) => value).find(
       (value) => relationshipTier(value) === tier
-    )!
-);
+    )
+  )
+  .filter((value): value is number => value !== undefined);
 
 /** A relationship bar with the cool and warm lines drawn and numbered on it. */
 function TierBar({ value, label }: { value: number; label: string }) {
@@ -213,6 +214,7 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
             if (
               state.status !== 'active' ||
               event.nativeEvent.isComposing ||
+              event.keyCode === 229 ||
               event.altKey ||
               event.ctrlKey ||
               event.metaKey
@@ -273,6 +275,7 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
             if (
               state.status !== 'active' ||
               event.nativeEvent.isComposing ||
+              event.keyCode === 229 ||
               event.altKey ||
               event.ctrlKey ||
               event.metaKey

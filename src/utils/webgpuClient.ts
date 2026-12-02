@@ -596,7 +596,13 @@ class WebGPUClient {
     if (this.engine !== engine || !isEngineGoneError(error)) return;
     logger.warn('[WebGPU] The engine lost its model (WebGPU device lost); dropping it');
     this.teardownWorker();
-    this.engineLostListeners.forEach((listener) => listener());
+    this.engineLostListeners.forEach((listener) => {
+      try {
+        listener();
+      } catch (listenerError) {
+        logger.warn('[WebGPU] Engine-lost listener failed:', listenerError);
+      }
+    });
   }
 
   /** Whether short scoring calls have their own copy of the model. */
@@ -917,8 +923,7 @@ class WebGPUClient {
     const engine = this.engine;
     // Without a fast lane, a build whose template is known answers through the
     // pausable path, so scoring calls do not wait out the whole answer.
-    const profile: WebGPUModelProfile | undefined =
-      WEBGPU_MODEL_PROFILES[this.modelId as WebGPUModelId];
+    const profile = profileFor(this.modelId);
     const template = this.fastLaneId ? undefined : profile?.rawTemplate;
     const run: PausableRun = { stopped: false, pausedMs: 0, pausedSince: null };
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -1263,7 +1268,10 @@ class WebGPUClient {
         return null;
       }
       const estimate = await navigator.storage.estimate();
-      const used = estimate.usage ?? 0;
+      const used =
+        typeof estimate.usage === 'number' && Number.isFinite(estimate.usage)
+          ? Math.max(0, estimate.usage)
+          : 0;
       const formatted =
         used > 1_073_741_824
           ? translate(messages, 'sizeGb', { size: formatFixed(used / 1_073_741_824, 1) })

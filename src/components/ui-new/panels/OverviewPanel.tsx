@@ -1287,20 +1287,21 @@ const StatCard: React.FC<{
     orange: 'text-orange-400 border-orange-500/20',
   };
 
+  const colorClass = Object.prototype.hasOwnProperty.call(colorClasses, color)
+    ? colorClasses[color]
+    : colorClasses.cyan;
+  const textColor = colorClass.split(' ')[0];
+
   return (
-    <div className={`bg-slate-800/30 border ${colorClasses[color]} rounded-lg p-3`}>
+    <div className={`bg-slate-800/30 border ${colorClass} rounded-lg p-3`}>
       <div className="flex items-center gap-1.5 text-[10px] text-slate-300 uppercase tracking-wider mb-1">
-        <span className={colorClasses[color].split(' ')[0]} aria-hidden="true">
+        <span className={textColor} aria-hidden="true">
           {icon}
         </span>
         {label}
       </div>
       <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
-        <span
-          className={`text-lg font-mono tabular-nums font-bold ${colorClasses[color].split(' ')[0]}`}
-        >
-          {value}
-        </span>
+        <span className={`text-lg font-mono tabular-nums font-bold ${textColor}`}>{value}</span>
         <span className="text-[10px] text-slate-300">{unit}</span>
       </div>
     </div>
@@ -1318,9 +1319,12 @@ const MiniStat: React.FC<{ label: string; value: number; color: string }> = ({
     red: 'text-red-400 bg-red-500/10',
     slate: 'text-slate-300 bg-slate-500/10',
   };
+  const colorClass = Object.prototype.hasOwnProperty.call(colorClasses, color)
+    ? colorClasses[color]
+    : colorClasses.slate;
 
   return (
-    <div className={`${colorClasses[color] ?? colorClasses.slate} rounded-lg p-2 text-center`}>
+    <div className={`${colorClass} rounded-lg p-2 text-center`}>
       <div className="text-lg font-bold tabular-nums">{value}</div>
       {/* Full strength: at opacity-70 the critical and idle labels fell to 3.5-3.8:1. */}
       <div className="text-[10px] uppercase tracking-wider">{label}</div>
@@ -1353,12 +1357,12 @@ const DockCard: React.FC<{ label: string; status: string; eta: number; receiving
       <div className={`text-sm font-bold ${capitalizeIn(locale)} ${colors.text}`}>
         {receiving && status === 'loading' ? t('unloading') : t('dockState', { value: status })}
       </div>
-      {status === 'clear' && eta > 0 && (
+      {status === 'clear' && Number.isFinite(eta) && eta > 0 && (
         <div className="text-[10px] tabular-nums text-slate-300">
           {t('nextTruck', { minutes: formatFixed(eta, 0) })}
         </div>
       )}
-      {status !== 'clear' && eta > 0 && (
+      {status !== 'clear' && Number.isFinite(eta) && eta > 0 && (
         <div className="text-[10px] tabular-nums text-slate-300">
           {t('eta', { minutes: formatFixed(eta, 0) })}
         </div>
@@ -1431,13 +1435,11 @@ export const QuickActionsSection: React.FC = () => {
     const link = document.createElement('a');
     link.download = `millos-report-${new Date().toISOString().split('T')[0]}.json`;
     link.href = url;
+    link.style.display = 'none';
     document.body.appendChild(link);
     link.click();
-    // Same pattern as the diagnostics export: revoke on the next tick.
-    setTimeout(() => {
-      link.remove();
-      URL.revokeObjectURL(url);
-    }, 0);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, []);
 
   const handleToggleReplay = useCallback(() => {

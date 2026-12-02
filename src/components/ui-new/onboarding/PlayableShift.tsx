@@ -456,6 +456,7 @@ export function FirstDeliveryJourney({
         event.key !== 'Escape' ||
         event.defaultPrevented ||
         event.isComposing ||
+        event.keyCode === 229 ||
         document.querySelector(
           '[role="dialog"], [role="menu"], #context-sidebar, #forklift-inspector, [data-escape-layer]'
         )
@@ -774,7 +775,10 @@ export function FirstDeliveryJourney({
               capacity: formatKg(guide.loading.capacityKg),
             })}
             max={guide.loading.capacityKg}
-            value={guide.loading.loadedKg}
+            value={Math.min(
+              guide.loading.capacityKg,
+              Math.max(0, Number.isFinite(guide.loading.loadedKg) ? guide.loading.loadedKg : 0)
+            )}
             className="mt-2 h-2 w-full overflow-hidden rounded-full border-0 bg-slate-700/80 [&::-moz-progress-bar]:bg-cyan-400 [&::-webkit-progress-bar]:bg-slate-700/80 [&::-webkit-progress-value]:bg-cyan-400"
           />
         </div>

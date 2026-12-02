@@ -76,7 +76,11 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
   const subject = Object.prototype.hasOwnProperty.call(available, id) ? available[id] : undefined;
   const open = Boolean(subject && active?.id === id);
   const t = useT(processInspectionMessages);
-  const lesson = useT(processInspectionLessons[subject?.kind ?? 'mill']);
+  const lessonKind: ProcessInspectionKind =
+    subject && Object.prototype.hasOwnProperty.call(processInspectionLessons, subject.kind)
+      ? subject.kind
+      : 'mill';
+  const lesson = useT(processInspectionLessons[lessonKind]);
   const headingId = useId();
   const selectId = useId();
   const heading = useRef<HTMLHeadingElement>(null);

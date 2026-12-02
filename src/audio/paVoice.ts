@@ -63,6 +63,8 @@ function release(entry: LoadedVoice): void {
   void entry.tts.close().catch(() => undefined);
 }
 
+const nowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
 /**
  * Loads the model for a language, closing another language's. Resolves true
  * once it can speak. A failed load waits a minute before it is tried again.
@@ -72,7 +74,7 @@ export function preparePAVoice(locale: Locale): Promise<boolean> {
   // Muted, the PA is captions only (D15): no model is downloaded or started.
   if (audioManager.muted) return Promise.resolve(false);
   if (loading?.locale === locale) return loading.promise.then(Boolean);
-  if (performance.now() - failedAt < RETRY_AFTER_FAILURE_MS) return Promise.resolve(false);
+  if (nowMs() - failedAt < RETRY_AFTER_FAILURE_MS) return Promise.resolve(false);
 
   if (loaded) {
     stopPAVoice();
@@ -93,17 +95,21 @@ export function preparePAVoice(locale: Locale): Promise<boolean> {
         }
         loading = null;
         loaded = entry;
-        void entry.tts.lost.then(() => {
-          if (loaded !== entry) return;
-          loaded = null;
-          logger.warn(
-            '[PA voice] engine lost (GPU reset or worker stopped); reloading on next line'
-          );
-        });
+        void entry.tts.lost
+          .then(() => {
+            if (loaded !== entry) return;
+            loaded = null;
+            logger.warn(
+              '[PA voice] engine lost (GPU reset or worker stopped); reloading on next line'
+            );
+          })
+          .catch(() => {
+            if (loaded === entry) loaded = null;
+          });
         return entry;
       } catch (error) {
         if (loading === attempt) loading = null;
-        failedAt = performance.now();
+        failedAt = nowMs();
         logger.warn('[PA voice] model load failed; lines stay caption-only', error);
         return null;
       }
@@ -182,9 +188,11 @@ export async function speakPAVoice(
       return null;
     }
     current.stop = playing.stop;
-    void playing.ended.then(() => {
-      if (speaking === current) speaking = null;
-    });
+    void playing.ended
+      .finally(() => {
+        if (speaking === current) speaking = null;
+      })
+      .catch(() => undefined);
     return { seconds: playing.seconds, ended: playing.ended };
   } catch (error) {
     if (!current.controller.signal.aborted) logger.warn('[PA voice] speech failed', error);

@@ -299,7 +299,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   // Closing the planner by any route (its X, Escape, a dock toggle, unmount)
   // lets go of its own pause; a hold another owner placed stays (plan 7.8).
   useEffect(() => () => void useGameSimulationStore.getState().releaseClock('layout'), []);
-  const proposal = history[historyIndex];
+  const proposal = history[Math.min(historyIndex, history.length - 1)] ?? baseline;
   // The score words its clearance conflicts in the language active when it
   // runs, so a language switch rescores. Working if the listed conflicts follow it.
   const currentScore = useMemo(
@@ -618,7 +618,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               className={buttonClass}
               disabled={busy || historyIndex === 0}
               onClick={() => {
-                setHistoryIndex(historyIndex - 1);
+                setHistoryIndex((index) => Math.max(0, index - 1));
                 setMessage('editUndone');
               }}
             >
@@ -628,9 +628,9 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             <button
               type="button"
               className={buttonClass}
-              disabled={busy || historyIndex === history.length - 1}
+              disabled={busy || historyIndex >= history.length - 1}
               onClick={() => {
-                setHistoryIndex(historyIndex + 1);
+                setHistoryIndex((index) => Math.min(history.length - 1, index + 1));
                 setMessage('editRestored');
               }}
             >

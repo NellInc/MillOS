@@ -5,6 +5,7 @@ import { formatPlantStamp, readPlantClock } from '../../../utils/timeFormatting'
 
 /** The plant-clock stamp `minutes` of game time from now ("Day 3, 14:30"), or null. */
 export function crewBackStamp(minutes: number): string | null {
+  if (!Number.isFinite(minutes) || minutes < 0) return null;
   const clock = readPlantClock();
   if (!clock) return null;
   const total = clock.hour + minutes / 60;
@@ -19,5 +20,5 @@ export function crewBackStamp(minutes: number): string | null {
  */
 export function useCrewAway(role: CrewRole): string | null {
   const minutes = useWorkplaceStore(() => crewAwayMinutes(role));
-  return minutes > 0 ? crewBackStamp(minutes) : null;
+  return Number.isFinite(minutes) && minutes > 0 ? crewBackStamp(minutes) : null;
 }

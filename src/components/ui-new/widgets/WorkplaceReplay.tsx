@@ -111,8 +111,11 @@ export function WorkplaceReplay({
     const link = document.createElement('a');
     link.href = url;
     link.download = 'millos-workplace-replay-report.json';
+    link.style.display = 'none';
+    document.body.appendChild(link);
     link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     setFeedback({ key: 'reportDownloaded' });
   };
   const learning = replayLearningReview(replay.runs);

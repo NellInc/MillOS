@@ -693,7 +693,8 @@ export function getSparklineData(machineId: string, metric: MetricName): number[
   const values = metricHistory
     .get(`${machineId}-${metric}`)
     ?.history.slice(-20)
-    .map((point) => point.value);
+    .map((point) => point.value)
+    .filter(Number.isFinite);
   if (!values?.length) return [];
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -927,7 +928,7 @@ export function isTacticalLayerActive(): boolean {
 export function strategicPeopleSummary(workplace: WorkplaceState) {
   if (workplace.phase !== 'active' || workplace.members.length === 0) return null;
   const total = (key: 'extraMinutes' | 'restMinutes' | 'recoveryOwedMinutes') =>
-    workplace.members.reduce((sum, member) => sum + member[key], 0);
+    workplace.members.reduce((sum, member) => sum + finite(member[key]), 0);
   return {
     peopleOnShift: workplace.members.length,
     extraMinutesWorked: total('extraMinutes'),
@@ -1011,7 +1012,9 @@ function parseStrategicResponse(response: string): {
   try {
     const match = response.match(/\{[\s\S]*\}/);
     if (!match) return null;
-    const parsed = JSON.parse(match[0]) as Record<string, unknown>;
+    const raw = JSON.parse(match[0]) as unknown;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const parsed = raw as Record<string, unknown>;
     // Model text lands verbatim in decision cards and the aria-live decision
     // announcement, so every field is trimmed and bounded here.
     const clip = (value: unknown): string | undefined => {
@@ -1196,14 +1199,16 @@ export function generateStrategicDecision(): Promise<AIDecision | null> {
   );
   strategicDecisionPromise = promise;
   strategicDecisionKey = requestKey;
-  void promise.finally(() => {
-    if (strategicDecisionPromise !== promise) return;
-    strategicDecisionPromise = null;
-    strategicDecisionKey = null;
-    if (requestEpoch === strategicRequestEpoch) {
-      useAIConfigStore.getState().setStrategicThinking(false);
-    }
-  });
+  void promise
+    .finally(() => {
+      if (strategicDecisionPromise !== promise) return;
+      strategicDecisionPromise = null;
+      strategicDecisionKey = null;
+      if (requestEpoch === strategicRequestEpoch) {
+        useAIConfigStore.getState().setStrategicThinking(false);
+      }
+    })
+    .catch(() => undefined);
   return promise;
 }
 

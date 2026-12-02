@@ -53,6 +53,8 @@ const timeoutError = (ms: number) =>
 
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   let timeoutId: ReturnType<typeof globalThis.setTimeout> | undefined;
+  // Swallow a late rejection if the timeout wins the race first.
+  promise.catch(() => undefined);
   try {
     return await Promise.race([
       promise,

@@ -127,7 +127,13 @@ function update(changes: Partial<StartupSnapshot>, resourceChanged = true): void
   notificationQueued = true;
   queueMicrotask(() => {
     notificationQueued = false;
-    [...listeners].forEach((listener) => listener());
+    [...listeners].forEach((listener) => {
+      try {
+        listener();
+      } catch (error) {
+        console.error('[startupReadiness] listener failed:', error);
+      }
+    });
   });
 }
 
@@ -145,7 +151,7 @@ export function beginStartupTask(): (failed?: boolean) => void {
     if (finished) return;
     finished = true;
     update({
-      pendingTasks: snapshot.pendingTasks - 1,
+      pendingTasks: Math.max(0, snapshot.pendingTasks - 1),
       finishedTasks: snapshot.finishedTasks + 1,
       errors: snapshot.errors + Number(failed),
     });
@@ -238,7 +244,7 @@ export function markStartupReady(): void {
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.millosStartupReady = 'true';
   }
-  if (typeof performance !== 'undefined') {
+  if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
     performance.mark('millos:startup-ready');
   }
   if (typeof window !== 'undefined') {

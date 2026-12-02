@@ -229,7 +229,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
         listType = 'ul';
         listItems.push(
           <li key={index} className="text-slate-300 mb-1">
-            {formatInlineText(line.replace(/^-\s*/, ''))}
+            {formatInlineText(line.trim().replace(/^-\s*/, ''))}
           </li>
         );
         return;
@@ -243,7 +243,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
         listType = 'ol';
         listItems.push(
           <li key={index} className="text-slate-300 mb-1">
-            {formatInlineText(line.replace(/^\d+\.\s*/, ''))}
+            {formatInlineText(line.trim().replace(/^\d+\.\s*/, ''))}
           </li>
         );
         return;

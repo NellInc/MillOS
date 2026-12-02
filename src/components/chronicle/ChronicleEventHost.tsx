@@ -89,7 +89,8 @@ export function ChronicleEventHost({
 
   useEffect(() => {
     const open = (event: Event) => {
-      const id = (event as CustomEvent<string>).detail;
+      const id = (event as CustomEvent<unknown>).detail;
+      if (typeof id !== 'string' || !id) return;
       // On a phone this host sits in the game interface, which is inert while a
       // sheet is open: close the sheet so the decision asked for can be pressed.
       const mobile = useMobileControlStore.getState();
@@ -212,7 +213,13 @@ export function ChronicleEventHost({
     if (!deferKey) return;
     const onKey = (event: KeyboardEvent) => {
       // Escape belongs to this dialog only while focus is inside it.
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229
+      )
+        return;
       if (!dialogRef.current?.contains(document.activeElement)) return;
       event.preventDefault();
       event.stopPropagation();

@@ -35,6 +35,7 @@ function samePlan(a: ForkliftRoutePlan, b: ForkliftRoutePlan): boolean {
         same(s.z, b.path.samples[i].z) &&
         same(s.distance, b.path.samples[i].distance)
     ) &&
+    a.markers.length === b.markers.length &&
     a.markers.every((m, i) => same(m.distance, b.markers[i].distance))
   );
 }

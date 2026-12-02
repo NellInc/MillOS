@@ -73,7 +73,13 @@ export function onReplayRecordChanged(listener: () => void): () => void {
   return () => replayRecordListeners.delete(listener);
 }
 export function notifyReplayRecordChanged(): void {
-  [...replayRecordListeners].forEach((listener) => listener());
+  [...replayRecordListeners].forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // Keep independent replay-record observers isolated from one listener throwing.
+    }
+  });
 }
 export function advanceReplayClock(milliseconds: number) {
   if (clock && Number.isFinite(milliseconds) && milliseconds > 0)

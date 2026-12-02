@@ -205,7 +205,10 @@ export async function updateServiceWorker(): Promise<boolean> {
     });
     let outcome: 'done' | 'timeout';
     try {
-      outcome = await Promise.race([registration.update().then(() => 'done' as const), deadline]);
+      const updatePromise = registration.update().then(() => 'done' as const);
+      // Swallow a late rejection if the deadline fires before update() settles.
+      updatePromise.catch(() => undefined);
+      outcome = await Promise.race([updatePromise, deadline]);
     } finally {
       clearTimeout(timer);
     }

@@ -174,7 +174,9 @@ function incidentFacts(
   inputs: PartnerTickInputs,
   delayMinutes: number
 ): IncidentFacts {
-  const definition = INCIDENT_DEFINITIONS[incident.kind].effect;
+  const definition = Object.prototype.hasOwnProperty.call(INCIDENT_DEFINITIONS, incident.kind)
+    ? INCIDENT_DEFINITIONS[incident.kind].effect
+    : { qualityPenalty: 0, energyMultiplier: 1 };
   const delay =
     incident.kind === 'delayed_truck'
       ? delayFacts(inputs, delayMinutes)
@@ -261,7 +263,10 @@ export function runIncidentResponse(
   // A filter change needs a filter in stores; with none, the incident is met
   // with its kind's first answer, and the answer reads as not run.
   const filterMissing = response.action === 'filter' && !filterInStores();
-  const met = filterMissing ? INCIDENT_RESPONSES[incident.kind][0] : response;
+  const fallback = Object.prototype.hasOwnProperty.call(INCIDENT_RESPONSES, incident.kind)
+    ? INCIDENT_RESPONSES[incident.kind][0]
+    : undefined;
+  const met = filterMissing ? (fallback ?? response) : response;
   if (!campaign.respondToIncident(incident.id, met.id, actor, true)) return false;
   if (filterMissing) return false;
   return actOn(incident.id, hooks);
@@ -291,11 +296,11 @@ function actOn(incidentId: string, hooks: TickHooks | null): boolean {
           ? hooks.shippingDelayMinutes
           : 45;
       const taken = hooks ? hooks.cancelShippingDelay(minutes) : 0;
-      if (taken > 0)
+      if (Number.isFinite(taken) && taken > 0)
         useOperationsCampaignStore
           .getState()
           .bookDemurrageCharge(DEMURRAGE_COST_PER_HOUR * (taken / 60));
-      return taken > 0;
+      return Number.isFinite(taken) && taken > 0;
     }
     case 'filter':
       return useBreakdownStore.getState().consumePart('filters');

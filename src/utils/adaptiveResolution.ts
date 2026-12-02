@@ -126,6 +126,9 @@ export function stepResolutionGovernor(
     return;
   }
 
+  if (state.windowFrames < 0 || state.windowFrames >= state.samples.length) {
+    clearWindow(state);
+  }
   state.samples[state.windowFrames] = frameMs;
   state.windowMs += frameMs;
   state.windowFrames += 1;

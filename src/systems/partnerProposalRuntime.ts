@@ -213,13 +213,21 @@ function programmeFacts(): PlantWorld['programme'] {
     campaign.elapsedMinutes,
     'offer'
   );
-  const committedKg = orders.reduce((sum, order) => sum + order.requiredKg, 0);
+  const committedKg = orders.reduce(
+    (sum, order) => sum + (Number.isFinite(order.requiredKg) ? Math.max(0, order.requiredKg) : 0),
+    0
+  );
   const owed = { flour: 0, semolina: 0 };
-  for (const order of orders) owed[order.recipe.finishedMaterial] += order.requiredKg;
+  for (const order of orders) {
+    owed[order.recipe.finishedMaterial] += Number.isFinite(order.requiredKg)
+      ? Math.max(0, order.requiredKg)
+      : 0;
+  }
   const released = { flour: 0, semolina: 0 };
   for (const batch of useMaterialFlowStore.getState().productionBatches)
     if (
       batch.disposition === 'released' &&
+      Number.isFinite(batch.availableKg) &&
       batch.availableKg > 0 &&
       (batch.materialType === 'flour' || batch.materialType === 'semolina')
     )
@@ -230,7 +238,11 @@ function programmeFacts(): PlantWorld['programme'] {
       programmeNumber: number,
       programmeCount: campaign.programmeCount,
       committedKg,
-      revenue: orders.reduce((sum, order) => sum + order.requiredKg * order.revenuePerKg, 0),
+      revenue: orders.reduce((sum, order) => {
+        const req = Number.isFinite(order.requiredKg) ? Math.max(0, order.requiredKg) : 0;
+        const rate = Number.isFinite(order.revenuePerKg) ? Math.max(0, order.revenuePerKg) : 0;
+        return sum + req * rate;
+      }, 0),
       firstDueMinutes:
         orders.length > 0
           ? Math.min(...orders.map((order) => order.dueAtMinute)) - campaign.elapsedMinutes
@@ -274,6 +286,7 @@ export function dockState(bestReachable: PartnerTickInputs['bestReachable']): Do
   for (const batch of useMaterialFlowStore.getState().productionBatches)
     if (
       batch.disposition === 'released' &&
+      Number.isFinite(batch.availableKg) &&
       batch.availableKg > 0 &&
       (batch.materialType === 'flour' || batch.materialType === 'semolina')
     )
@@ -281,16 +294,23 @@ export function dockState(bestReachable: PartnerTickInputs['bestReachable']): Do
   const speed = useProductionStore.getState().productionSpeed;
   const capacity = campaign.execution.dispatchLoad.capacityKg;
   return {
-    orders: open.map((order) => ({
-      remainingKg: Math.max(0, order.requiredKg - order.shippedKg),
-      dueAtMinute: order.dueAtMinute,
-      priority: order.priority,
-      product: order.recipe.finishedMaterial,
-      programme: programmeOfOrder(order.id),
-      reachable: orderReachable(order, bestReachable),
-      active: order.id === campaign.activeOrderId,
-      latePerKgHour: order.latePenaltyPerKgHour,
-    })),
+    orders: open.map((order) => {
+      const req = Number.isFinite(order.requiredKg) ? order.requiredKg : 0;
+      const ship = Number.isFinite(order.shippedKg) ? order.shippedKg : 0;
+      const late = Number.isFinite(order.latePenaltyPerKgHour)
+        ? Math.max(0, order.latePenaltyPerKgHour)
+        : 0;
+      return {
+        remainingKg: Math.max(0, req - ship),
+        dueAtMinute: order.dueAtMinute,
+        priority: order.priority,
+        product: order.recipe.finishedMaterial,
+        programme: programmeOfOrder(order.id),
+        reachable: orderReachable(order, bestReachable),
+        active: order.id === campaign.activeOrderId,
+        latePerKgHour: late,
+      };
+    }),
     nextTruckInMinutes: nextDepartureInMinutes(),
     cycleMinutes: DOCK_PROJECTION.cycleMinutes,
     capacityKg: Number.isFinite(capacity) && capacity > 0 ? capacity : 5000,
@@ -459,7 +479,10 @@ function unitFacts(
     qualityAtFailure: stamp(asRunning(nearFailureWear)),
     strictestMinimum,
     openMinimums,
-    servicePartPrice: freePart ? PART_PRICE[freePart] : 0,
+    servicePartPrice:
+      freePart && Object.prototype.hasOwnProperty.call(PART_PRICE, freePart)
+        ? PART_PRICE[freePart]
+        : 0,
     failurePartsPrice: partsPrice(
       failureParts.reduce<Partial<Record<PartName, number>>>((counts, part) => {
         counts[part] = (counts[part] ?? 0) + 1;
@@ -826,9 +849,12 @@ function ringDecision(proposal: PartnerProposal, ran: boolean): void {
         ...decided.params,
         decided: decided.key,
         other: other.id,
-        money: Math.max(0, other.price.currency),
-        kg: Math.max(0, other.price.kg),
-        minutes: Math.max(0, other.price.minutes ?? 0),
+        money: Number.isFinite(other.price.currency) ? Math.max(0, other.price.currency) : 0,
+        kg: Number.isFinite(other.price.kg) ? Math.max(0, other.price.kg) : 0,
+        minutes:
+          typeof other.price.minutes === 'number' && Number.isFinite(other.price.minutes)
+            ? Math.max(0, other.price.minutes)
+            : 0,
       }
     : decided.params;
   const key = other ? 'bellDecidedTold' : decided.key;
@@ -1046,7 +1072,9 @@ function delegationOf(
 ) {
   if (proposal.kind === 'incident' && !(store.delegationChosen ?? []).includes('incident'))
     return incidentDefaultDelegation((proposal as PartnerProposal<'incident'>).facts.incidentKind);
-  return store.delegation[proposal.kind];
+  return Object.prototype.hasOwnProperty.call(store.delegation, proposal.kind)
+    ? store.delegation[proposal.kind]
+    : 'ask';
 }
 
 /** True when the plant may call for a proposal now (so an empty store still looks). */
@@ -1122,11 +1150,13 @@ function dispatchWorld(): Pick<PlantWorld, 'dispatch' | 'dispatchCycleId' | 'lin
     if (!to || compareDispatchOrder(taker, to) < 0) to = taker;
   }
   if (!to || heldKg <= 1e-6) return none;
-  const order = campaign.orders.find((candidate) => candidate.id === active.id)!;
-  const toOrder = campaign.orders.find((candidate) => candidate.id === to!.id)!;
+  const order = campaign.orders.find((candidate) => candidate.id === active.id);
+  const toOrder = campaign.orders.find((candidate) => candidate.id === to.id);
+  if (!order || !toOrder) return none;
+  const rawSpeed = useProductionStore.getState().productionSpeed;
   const rate =
     PACKED_KG_PER_GAME_MINUTE_AT_FULL_RATE *
-    Math.max(0.05, useProductionStore.getState().productionSpeed || 0);
+    Math.max(0.05, Number.isFinite(rawSpeed) ? rawSpeed : 0);
   return {
     dispatchCycleId: cycleId,
     lineQuality,

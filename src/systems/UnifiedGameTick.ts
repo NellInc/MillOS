@@ -213,11 +213,19 @@ function sumMaterialInventory(flow: MaterialFlowState, materialType: MaterialTyp
   let total = 0;
   flow.machineBuffers.forEach((buffer) => {
     total += buffer.inputBuffer.reduce(
-      (sum, material) => sum + (material.type === materialType ? material.amount : 0),
+      (sum, material) =>
+        sum +
+        (material.type === materialType && Number.isFinite(material.amount) && material.amount > 0
+          ? material.amount
+          : 0),
       0
     );
     total += buffer.outputBuffer.reduce(
-      (sum, material) => sum + (material.type === materialType ? material.amount : 0),
+      (sum, material) =>
+        sum +
+        (material.type === materialType && Number.isFinite(material.amount) && material.amount > 0
+          ? material.amount
+          : 0),
       0
     );
   });
@@ -226,7 +234,10 @@ function sumMaterialInventory(flow: MaterialFlowState, materialType: MaterialTyp
       sum +
       segment.inTransit.reduce(
         (segmentSum, material) =>
-          segmentSum + (material.type === materialType ? material.amount : 0),
+          segmentSum +
+          (material.type === materialType && Number.isFinite(material.amount) && material.amount > 0
+            ? material.amount
+            : 0),
         0
       ),
     0
@@ -502,9 +513,15 @@ function bestWheatPenalty(context: LotStampContext | null): number {
 /** Several bins' grain, each scaled to the same total, as the valves draw it. */
 export function equalWeight(bins: SourceContributionLike[][]): SourceContributionLike[] {
   return bins.flatMap((grain) => {
-    const mass = grain.reduce((sum, source) => sum + Math.max(0, source.amount), 0);
+    const mass = grain.reduce(
+      (sum, source) =>
+        sum + (Number.isFinite(source.amount) && source.amount > 0 ? source.amount : 0),
+      0
+    );
     return mass > 0
-      ? grain.map((source) => ({ lotId: source.lotId, amount: source.amount / mass }))
+      ? grain
+          .filter((source) => Number.isFinite(source.amount) && source.amount > 0)
+          .map((source) => ({ lotId: source.lotId, amount: source.amount / mass }))
       : [];
   });
 }
@@ -581,7 +598,10 @@ function applyCampaignIncidentConsequence(incident: OperationalIncident): void {
       if (shipping.truckActive) {
         _pendingShippingDelayMinutes += DELAYED_TRUCK_MINUTES;
       } else {
-        trucks.updateNextArrival('shipping', shipping.nextArrivalMinutes + DELAYED_TRUCK_MINUTES);
+        const nextArrival = Number.isFinite(shipping.nextArrivalMinutes)
+          ? Math.max(0, shipping.nextArrivalMinutes)
+          : 0;
+        trucks.updateNextArrival('shipping', nextArrival + DELAYED_TRUCK_MINUTES);
       }
       break;
     }
@@ -709,9 +729,21 @@ function getStorageUtilization(): number {
   let occupiedKg = 0;
   let capacityKg = 0;
   useMaterialFlowStore.getState().machineBuffers.forEach((buffer) => {
-    occupiedKg += buffer.inputBuffer.reduce((sum, material) => sum + material.amount, 0);
-    occupiedKg += buffer.outputBuffer.reduce((sum, material) => sum + material.amount, 0);
-    capacityKg += buffer.inputCapacity + buffer.outputCapacity;
+    occupiedKg += buffer.inputBuffer.reduce(
+      (sum, material) =>
+        sum + (Number.isFinite(material.amount) && material.amount > 0 ? material.amount : 0),
+      0
+    );
+    occupiedKg += buffer.outputBuffer.reduce(
+      (sum, material) =>
+        sum + (Number.isFinite(material.amount) && material.amount > 0 ? material.amount : 0),
+      0
+    );
+    const inputCap = Number.isFinite(buffer.inputCapacity) ? Math.max(0, buffer.inputCapacity) : 0;
+    const outputCap = Number.isFinite(buffer.outputCapacity)
+      ? Math.max(0, buffer.outputCapacity)
+      : 0;
+    capacityKg += inputCap + outputCap;
   });
   return capacityKg > 0 ? occupiedKg / capacityKg : 0;
 }
@@ -824,7 +856,8 @@ const WEAR_PACE: Readonly<Record<string, number>> = {
   'packer-1': 0.88,
   'packer-2': 0.78,
 };
-export const machineWearPace = (machineId: string): number => WEAR_PACE[machineId] ?? 1;
+export const machineWearPace = (machineId: string): number =>
+  Object.prototype.hasOwnProperty.call(WEAR_PACE, machineId) ? WEAR_PACE[machineId] : 1;
 
 /** Lowest load of a unit that is working (machineLoad.ts targets 50 + line rate * 30). */
 const WORKING_LOAD = 50;
@@ -926,8 +959,12 @@ function updateMachineTruth(
     };
   }
 
-  const baseWear = machine.metrics.wear ?? 0;
-  const baseLoad = machine.metrics.load;
+  const baseWear =
+    Number.isFinite(machine.metrics.wear) && (machine.metrics.wear as number) >= 0
+      ? (machine.metrics.wear as number)
+      : 0;
+  const baseLoad = Number.isFinite(machine.metrics.load) ? Math.max(0, machine.metrics.load) : 0;
+  const safeGameSeconds = Number.isFinite(gameSeconds) && gameSeconds > 0 ? gameSeconds : 0;
   const wearConfig = getWearConfig(machine.type);
 
   // Wear accumulation (this IS truth). Stored at 0.01 resolution; the
@@ -938,14 +975,16 @@ function updateMachineTruth(
     const wearIncrement =
       wearConfig.wearRatePerSecond *
       machineWearPace(machine.id) *
-      gameSeconds *
+      safeGameSeconds *
       loadFactor *
       unitOverdrive(baseLoad, lineRate);
-    const preciseWear = baseWear + (_wearCarry.get(machine.id) ?? 0) + wearIncrement;
+    const rawCarry = _wearCarry.get(machine.id) ?? 0;
+    const carry = Number.isFinite(rawCarry) && rawCarry > 0 ? rawCarry : 0;
+    const preciseWear = baseWear + carry + (Number.isFinite(wearIncrement) ? wearIncrement : 0);
     // The epsilon keeps a stored value like 0.29 (28.999... x 100) from
     // flooring below itself; the max keeps wear monotonic while running.
     newWear = Math.min(100, Math.max(baseWear, Math.floor(preciseWear * 100 + 1e-9) / 100));
-    _wearCarry.set(machine.id, newWear >= 100 ? 0 : preciseWear - newWear);
+    _wearCarry.set(machine.id, newWear >= 100 ? 0 : Math.max(0, preciseWear - newWear));
   }
 
   // Efficiency based on wear (derived truth)
@@ -1111,11 +1150,12 @@ function unifiedGameTick(
   const gameStore = useGameSimulationStore.getState();
   // Capture mode holds the time of day; production and motion keep the pace.
   const hoursElapsed = gameStore.timeOfDayHeld ? 0 : (deltaSeconds * safeGameSpeed) / 3600;
-  const newGameTime = (((gameStore.gameTime + hoursElapsed) % 24) + 24) % 24;
+  const baseGameTime = Number.isFinite(gameStore.gameTime) ? gameStore.gameTime : 0;
+  const newGameTime = (((baseGameTime + hoursElapsed) % 24) + 24) % 24;
 
   // Handle day rollover
-  let newGameDay = gameStore.gameDay;
-  if (newGameTime < gameStore.gameTime && hoursElapsed > 0) {
+  let newGameDay = Number.isFinite(gameStore.gameDay) ? gameStore.gameDay : 1;
+  if (newGameTime < baseGameTime && hoursElapsed > 0) {
     newGameDay = Math.min(Number.MAX_SAFE_INTEGER, newGameDay + 1);
 
     // Close out the production day: reset the daily counter and milestone
@@ -1462,20 +1502,20 @@ function unifiedGameTick(
   if (_pendingShippingDelayMinutes > 0) {
     const shipping = truckSchedule.truckSchedule.shipping;
     if (!shipping.truckActive) {
-      truckSchedule.updateNextArrival(
-        'shipping',
-        shipping.nextArrivalMinutes + _pendingShippingDelayMinutes
-      );
+      const nextArrival = Number.isFinite(shipping.nextArrivalMinutes)
+        ? Math.max(0, shipping.nextArrivalMinutes)
+        : 0;
+      truckSchedule.updateNextArrival('shipping', nextArrival + _pendingShippingDelayMinutes);
       _pendingShippingDelayMinutes = 0;
     }
   }
   if (_pendingReceivingDelayMinutes > 0) {
     const receiving = useTruckScheduleStore.getState().truckSchedule.receiving;
     if (!receiving.truckActive) {
-      truckSchedule.updateNextArrival(
-        'receiving',
-        receiving.nextArrivalMinutes + _pendingReceivingDelayMinutes
-      );
+      const nextArrival = Number.isFinite(receiving.nextArrivalMinutes)
+        ? Math.max(0, receiving.nextArrivalMinutes)
+        : 0;
+      truckSchedule.updateNextArrival('receiving', nextArrival + _pendingReceivingDelayMinutes);
       _pendingReceivingDelayMinutes = 0;
     }
   }
@@ -1675,7 +1715,7 @@ function unifiedGameTick(
   ): DispatchQualityBlockCode | null =>
     useOperationsCampaignStore.getState().getIncidentEffect().dispatchBlocked
       ? 'incidentDispatchIsolation'
-      : quality.reason
+      : quality.reason && Object.prototype.hasOwnProperty.call(codeByQualityReason, quality.reason)
         ? codeByQualityReason[quality.reason]
         : !quality.released
           ? 'qualityInterlockNotReleased'
@@ -2155,15 +2195,24 @@ export function captureUnifiedTickState() {
 
 export function restoreUnifiedTickState(state: ReturnType<typeof captureUnifiedTickState>) {
   const saved = structuredClone(state);
-  _lastReceivingTransferReady = saved.receivingReady;
-  _lastShippingDepartureCount = saved.departureCount;
+  _lastReceivingTransferReady = Boolean(saved.receivingReady);
+  _lastShippingDepartureCount =
+    Number.isFinite(saved.departureCount) && saved.departureCount >= 0 ? saved.departureCount : 0;
   _shippingLoad = saved.shippingLoad;
-  _bagProductionCarry = saved.bagCarry;
-  _milestonesReachedMask = saved.milestones;
+  _bagProductionCarry = Number.isFinite(saved.bagCarry) && saved.bagCarry >= 0 ? saved.bagCarry : 0;
+  _milestonesReachedMask = Number.isFinite(saved.milestones) ? saved.milestones : 0;
   _wearCarry.clear();
-  saved.wearCarry.forEach((value, key) => _wearCarry.set(key, value));
-  _pendingShippingDelayMinutes = saved.shippingDelay;
-  _pendingReceivingDelayMinutes = saved.receivingDelay ?? 0;
+  if (saved.wearCarry instanceof Map) {
+    saved.wearCarry.forEach((value, key) => {
+      if (typeof key === 'string' && Number.isFinite(value) && value >= 0) {
+        _wearCarry.set(key, value);
+      }
+    });
+  }
+  _pendingShippingDelayMinutes =
+    Number.isFinite(saved.shippingDelay) && saved.shippingDelay >= 0 ? saved.shippingDelay : 0;
+  _pendingReceivingDelayMinutes =
+    Number.isFinite(saved.receivingDelay) && saved.receivingDelay >= 0 ? saved.receivingDelay : 0;
 }
 
 export function useUnifiedGameTick(): void {

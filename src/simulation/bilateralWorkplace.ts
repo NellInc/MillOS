@@ -813,13 +813,13 @@ export function workplaceReadiness(s: WorkplaceState): WorkplaceReadiness {
   else if (p.illegalReason) push('planRushIllegal');
   if (p?.requiredPractices.some((id) => !s.practices.includes(id))) push('readyEnablePractices');
   if (s.objections.some((o) => o.status === 'open')) push('readyOpenObjections');
-  if (s.campaign) {
-    if (s.campaign.mission && s.campaign.mission.evidence !== 'current')
-      push('readyCampaignMission');
-    if (!s.campaign.adviserAcknowledged || !checksPassed(s.campaign, 'mind'))
+  const campaign = s.campaign;
+  if (campaign) {
+    if (campaign.mission && campaign.mission.evidence !== 'current') push('readyCampaignMission');
+    if (!campaign.adviserAcknowledged || !checksPassed(campaign, 'mind'))
       push('readyAdviserBoundaries');
-    if (s.members.some((m) => !checksPassed(s.campaign!, m.id))) push('readyRoleChecks');
-    if (s.campaign.shift !== 1 && s.campaign.decision === null) push('readyEpisodeResponse');
+    if (s.members.some((m) => !checksPassed(campaign, m.id))) push('readyRoleChecks');
+    if (campaign.shift !== 1 && campaign.decision === null) push('readyEpisodeResponse');
   }
   if (s.members.some((m) => !m.understood || m.ballot === null)) push('readyUnderstandBallot');
   const yes = s.members.filter((m) => m.ballot === true).length;
@@ -1025,12 +1025,12 @@ export function planCrewWaits(
   const left = Math.max(0, ABSENCE_MINUTES - s.minute);
   if (!away || left <= 0) return { bench: 0, service: 0 };
   const cover = planId === 'cover' ? prospectiveCover(s) : undefined;
-  const covers = !!cover && qualifiedToCover(cover, away);
+  const qualifiedCover = cover && qualifiedToCover(cover, away) ? cover : undefined;
   if (away === 'quality')
-    return covers
-      ? { bench: 0, service: cover!.id === 'maintenance' ? left : 0 }
+    return qualifiedCover
+      ? { bench: 0, service: qualifiedCover.id === 'maintenance' ? left : 0 }
       : { bench: left, service: 0 };
-  return { bench: 0, service: covers ? 0 : left };
+  return { bench: 0, service: qualifiedCover ? 0 : left };
 }
 
 /** Each authored role's stated value, its why-line where it said yes (5.3). */
@@ -1059,7 +1059,9 @@ export const AUTHORED_CALL_KEYS = {
  * Working if every authored row of the role table reads a reason and no number.
  */
 export function authoredWhy(s: WorkplaceState, memberId: string): string {
-  const valueKey = AUTHORED_VALUE_KEYS[memberId as keyof typeof AUTHORED_VALUE_KEYS];
+  const valueKey = Object.prototype.hasOwnProperty.call(AUTHORED_VALUE_KEYS, memberId)
+    ? AUTHORED_VALUE_KEYS[memberId as keyof typeof AUTHORED_VALUE_KEYS]
+    : undefined;
   if (!valueKey) return '';
   const m = s.members.find((item) => item.id === memberId);
   if (m && (m.ballot === false || m.coverConsent === false)) {
@@ -1130,7 +1132,11 @@ export function authoredSeasonCommand(s: WorkplaceState): WorkplaceCommand | nul
       };
     if (s.governance === 'member-vote' && s.practices.includes('cooperative')) {
       const voter = authored.find((m) => s.chairBallots[m.id] === undefined);
-      if (voter) return { type: 'elect', args: [voter.id, AUTHORED_CHAIR[voter.id]] };
+      const nominee =
+        voter && Object.prototype.hasOwnProperty.call(AUTHORED_CHAIR, voter.id)
+          ? AUTHORED_CHAIR[voter.id]
+          : undefined;
+      if (voter && nominee) return { type: 'elect', args: [voter.id, nominee] };
     }
     return null;
   }
@@ -1162,11 +1168,14 @@ function refillUnderstoodChecks(s: WorkplaceState) {
   // Only a deliberation holds answers; a review is saved with none.
   if (!c?.understoodChecks || s.phase !== 'deliberating') return;
   for (const [actor, ids] of Object.entries(c.understoodChecks))
-    for (const id of ids ?? [])
+    for (const id of ids ?? []) {
+      const check = WORKPLACE_CHECKS.find((q) => q.id === id);
+      if (!check) continue;
       c.checks[actor] = {
         ...c.checks[actor],
-        [id]: WORKPLACE_CHECKS.find((q) => q.id === id)!.correct,
+        [id]: check.correct,
       };
+    }
   c.adviserAcknowledged = checksPassed(c, 'mind');
 }
 function rememberCheck(s: WorkplaceState, actor: string, id: WorkplaceCheckId, known: boolean) {
@@ -1293,7 +1302,7 @@ export function projectWorkplace(s: WorkplaceState) {
     campaign: s.campaign
       ? {
           ...structuredClone(s.campaign),
-          title: CAMPAIGN_SHIFTS[s.campaign.shift].title,
+          title: CAMPAIGN_SHIFTS[s.campaign.shift]?.title ?? '',
           totals: campaignTotals(s),
           complete: campaignComplete(s),
           outcomes: campaignOutcomes(s),
@@ -1348,7 +1357,7 @@ export function workplaceAlternatives(s: WorkplaceState) {
       )
       .map((m) => ({
         role: m.role,
-        extraMinutes: totals.members.find((t) => t.id === m.id)!.extraMinutes,
+        extraMinutes: totals.members.find((t) => t.id === m.id)?.extraMinutes ?? 0,
       }));
     return {
       ...p,
@@ -1380,8 +1389,9 @@ export function workplaceAlternatives(s: WorkplaceState) {
 
 /** Working if governance changes permissions, while identical plans retain identical forecasts. */
 export function compareManagementApproaches(seed: number, planId: WorkplaceState['planId']) {
-  const plan = WORKPLACE_PLANS.find((item) => item.id === planId)!;
-  const forecast = compareWorkplacePlans(seed).find((item) => item.planId === planId)!;
+  const plan = WORKPLACE_PLANS.find((item) => item.id === planId);
+  const forecast = compareWorkplacePlans(seed).find((item) => item.planId === planId);
+  if (!plan || !forecast) return [];
   return MANAGEMENT_APPROACHES.map((approach) => ({
     id: approach.id,
     title: approach.title,
@@ -1458,7 +1468,7 @@ export function exportWorkplace(s: WorkplaceState) {
 
 /** Public planning draft only. No present vote, private reason or live grant. */
 export function exportPracticeProposal(s: WorkplaceState) {
-  const cover = WORKPLACE_PLANS.find((plan) => plan.id === 'cover')!;
+  const cover = WORKPLACE_PLANS.find((plan) => plan.id === 'cover') ?? WORKPLACE_PLANS[0];
   return {
     kind: 'reversible-working-agreement-draft',
     version: 1,
@@ -1518,7 +1528,8 @@ export interface WorkplaceReduction extends WorkplaceTransitionResult {
 
 function record(s: WorkplaceState, actorId: string, kind: string, detail: string) {
   const last = s.events.at(-1);
-  const id = last ? Number(last.id.slice(2)) + 1 : 1;
+  const parsed = last ? Number(last.id.slice(2)) : 0;
+  const id = Number.isFinite(parsed) && parsed >= 0 ? parsed + 1 : s.events.length + 1;
   s.events.push({ id: `e-${id}`, minute: s.minute, actorId, kind, detail });
   if (s.events.length > 120) s.events.splice(0, s.events.length - 120);
 }
@@ -1758,14 +1769,16 @@ export function transitionWorkplace(
         (mission && !validWorkplaceMission(mission))
       )
         return reject('rejBeginImprovement');
+      const approach = MANAGEMENT_APPROACHES.find((a) => a.id === profile);
+      if (s.phase === 'idle' && !approach) return reject('rejBeginImprovement');
       const fresh = createWorkplace(mode, s.seed);
       keepArrangements(fresh, s.arrangementsInPlace);
       fresh.phase = 'deliberating';
       fresh.revision = s.revision + 1;
       Object.assign(
         fresh,
-        s.phase === 'idle'
-          ? structuredClone(MANAGEMENT_APPROACHES.find((a) => a.id === profile)!.settings)
+        s.phase === 'idle' && approach
+          ? structuredClone(approach.settings)
           : {
               practices: [...s.practices],
               workerAutonomy: s.workerAutonomy,
@@ -2060,9 +2073,12 @@ export function transitionWorkplace(
               : 'briefing'
             : null;
       if (next) {
-        fresh.improvement.proposalId = next;
-        fresh.improvement.proposerId = HANDOFF_ARRANGEMENTS.find((a) => a.id === next)!.author;
-        fresh.improvement.forecastKg = improvementForecast(fresh).kg;
+        const arrangement = HANDOFF_ARRANGEMENTS.find((a) => a.id === next);
+        if (arrangement) {
+          fresh.improvement.proposalId = next;
+          fresh.improvement.proposerId = arrangement.author;
+          fresh.improvement.forecastKg = improvementForecast(fresh).kg;
+        }
       }
       record(fresh, 'members', 'improvement-continued', translate(wm, 'evContinued'));
       return { state: fresh, changed: true, reason: null };
@@ -2138,6 +2154,8 @@ export function transitionWorkplace(
             mission.evidence !== 'current'))
       )
         return reject('rejStartCampaign');
+      const approach = MANAGEMENT_APPROACHES.find((item) => item.id === profile);
+      if (!approach) return reject('rejStartCampaign');
       const fresh = createWorkplace('game', seed);
       keepArrangements(fresh, s.arrangementsInPlace);
       fresh.phase = 'deliberating';
@@ -2165,10 +2183,7 @@ export function transitionWorkplace(
       };
       fresh.finance.cash += reserveBrought;
       fresh.finance.initialCapital += reserveBrought;
-      Object.assign(
-        fresh,
-        structuredClone(MANAGEMENT_APPROACHES.find((item) => item.id === profile)!.settings)
-      );
+      Object.assign(fresh, structuredClone(approach.settings));
       record(fresh, 'system', 'campaign-started', translate(wm, 'evCampaignStarted'));
       if (reserveBrought > 0)
         record(
@@ -2304,10 +2319,12 @@ export function transitionWorkplace(
       rememberCheck(s, actor, question, answer === check.correct);
       if (actor === 'mind') s.campaign.adviserAcknowledged = checksPassed(s.campaign, actor);
       else {
-        const m = member(actor)!;
-        m.understood = false;
-        m.ballot = null;
-        m.coverConsent = null;
+        const m = member(actor);
+        if (m) {
+          m.understood = false;
+          m.ballot = null;
+          m.coverConsent = null;
+        }
       }
       record(
         s,
@@ -2603,9 +2620,9 @@ export function transitionWorkplace(
       // checks from its terms (bounded authority), as the members do.
       if (s.campaign && !checksPassed(s.campaign, 'mind')) {
         for (const question of requiredChecks('mind')) {
-          const correct = WORKPLACE_CHECKS.find((q) => q.id === question)!.correct;
-          if (s.campaign.checks.mind?.[question] === correct) continue;
-          s.campaign.checks.mind = { ...s.campaign.checks.mind, [question]: correct };
+          const check = WORKPLACE_CHECKS.find((q) => q.id === question);
+          if (!check || s.campaign.checks.mind?.[question] === check.correct) continue;
+          s.campaign.checks.mind = { ...s.campaign.checks.mind, [question]: check.correct };
           rememberCheck(s, 'mind', question, true);
         }
         s.campaign.adviserAcknowledged = true;
@@ -2619,9 +2636,11 @@ export function transitionWorkplace(
           if (m.id === 'packing') continue;
           for (const question of requiredChecks(m.id)) {
             if (s.campaign.checks[m.id]?.[question] !== undefined) continue;
+            const check = WORKPLACE_CHECKS.find((q) => q.id === question);
+            if (!check) continue;
             s.campaign.checks[m.id] = {
               ...s.campaign.checks[m.id],
-              [question]: WORKPLACE_CHECKS.find((q) => q.id === question)!.correct,
+              [question]: check.correct,
             };
             rememberCheck(s, m.id, question, true);
             changed = true;
@@ -2763,7 +2782,7 @@ export function transitionWorkplace(
       if (s.improvement && !s.improvement.stopped) s.improvement.funded = true;
       if (coverLeft > 0) {
         const totals = campaignTotals(s);
-        const burden = (id: string) => totals.members.find((m) => m.id === id)!.extraMinutes;
+        const burden = (id: string) => totals.members.find((m) => m.id === id)?.extraMinutes ?? 0;
         // One member covers a shift: a resumed shift continues with whoever
         // already began, if they consent again; otherwise it has no cover.
         const began = resumed ? s.members.find((m) => m.extraMinutes > 0) : undefined;
@@ -2888,11 +2907,8 @@ export function transitionWorkplace(
         if (links() === beforeMission) return reject('rejNoMissionReceipt');
         break;
       }
-      if (
-        s.phase === 'active' &&
-        workplaceMission(s) &&
-        workplaceMission(s)!.evidence !== 'current'
-      ) {
+      const activeMission = workplaceMission(s);
+      if (s.phase === 'active' && activeMission && activeMission.evidence !== 'current') {
         settle(s, translate(wm, 'settleMissionChanged'));
         break;
       }
@@ -3039,7 +3055,7 @@ export function transitionWorkplace(
       if (destination === 'members') {
         s.finance.cash -= sobras.remainder;
         s.finance.distributed += sobras.remainder;
-        for (const m of s.members) m.earnedPay += sobras.shares[m.id];
+        for (const m of s.members) m.earnedPay += sobras.shares[m.id] ?? 0;
       }
       if (destination === 'community') {
         s.finance.cash -= sobras.remainder;
@@ -3252,18 +3268,20 @@ function restoreImprovementSnapshot(input: object): WorkplaceState {
       restored.finance.cash !== snapshot.finance.cash
     )
       return null;
+    const shapedImprovement = { version: 1 as const, origin: redactedOrigin, history, ...terms };
     const shaped: WorkplaceState = {
       ...restored,
-      improvement: { version: 1, origin: redactedOrigin, history, ...terms },
+      improvement: shapedImprovement,
     };
     const unfrozen: WorkplaceState = {
       ...shaped,
-      improvement: { ...shaped.improvement!, forecastKg: null, stopped: false },
+      improvement: { ...shapedImprovement, forecastKg: null, stopped: false },
     };
     // A shift an earlier build forecast and priced (5.4 paces, 5.9 retention)
     // restores on the figures it was given; the current ones apply from now on.
     const forecastMatches = (legacy: boolean) =>
-      Math.abs(terms.forecastKg! - improvementForecast(unfrozen, legacy).kg) <= 1e-6;
+      terms.forecastKg !== null &&
+      Math.abs(terms.forecastKg - improvementForecast(unfrozen, legacy).kg) <= 1e-6;
     const spendMatches = (legacy: boolean) =>
       Math.abs(
         restored.finance.improvementSpend - (terms.funded ? improvementCost(shaped, legacy) : 0)
@@ -3300,12 +3318,13 @@ function restoreImprovementSnapshot(input: object): WorkplaceState {
   const restored = decodeShift(snapshot, currentTerms);
   if (!restored) return fallback;
   const originalMission = origin.campaign?.mission;
+  const restoredMission = i.mission;
   if (
     originalMission &&
-    (!i.mission ||
+    (!restoredMission ||
       ['orderId', 'materialSessionId', 'startingShippedKg', 'originalTargetKg', 'targetKg'].some(
         (key) =>
-          i.mission![key as keyof typeof i.mission] !==
+          restoredMission[key as keyof typeof restoredMission] !==
           originalMission[key as keyof typeof originalMission]
       ))
   )
@@ -3719,7 +3738,7 @@ function restoreWorkplaceSnapshot(
       return fallback;
   }
   // A member's return: its settled share, or an equal share an older build paid.
-  const returned = (id: string) => (s.sobras ? s.sobras.shares[id] : f.distributed / 4);
+  const returned = (id: string) => (s.sobras ? (s.sobras.shares[id] ?? 0) : f.distributed / 4);
   if (
     !near(f.initialCapital, openingCash) ||
     f.wageReserve !== 0 ||

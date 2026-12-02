@@ -156,12 +156,15 @@ export function improvementEpisodeOutcome(s: WorkplaceState, releasedKg: number 
   if (e.id === 'quality-hold') return translate(msg, 'outcomeQualityHold');
   if (e.id === 'tight-cash') return translate(msg, 'outcomeTightCash');
   if (e.choice === 'smaller-delivery') {
-    const remaining = s.improvement?.mission
-      ? Math.max(0, s.improvement.mission.originalTargetKg - s.improvement.mission.creditedKg)
-      : null;
-    return remaining !== null && releasedKg !== null
+    const remaining =
+      s.improvement?.mission &&
+      Number.isFinite(s.improvement.mission.originalTargetKg) &&
+      Number.isFinite(s.improvement.mission.creditedKg)
+        ? Math.max(0, s.improvement.mission.originalTargetKg - s.improvement.mission.creditedKg)
+        : null;
+    return remaining !== null && releasedKg !== null && Number.isFinite(releasedKg)
       ? translate(msg, 'outcomeSmallerKnown', {
-          kg: formatKg(Math.min(remaining / 2, releasedKg)),
+          kg: formatKg(Math.min(remaining / 2, Math.max(0, releasedKg))),
         })
       : translate(msg, 'outcomeSmallerUnknown');
   }
@@ -205,7 +208,8 @@ export const workplaceMission = (s: WorkplaceState): WorkplaceMission | undefine
 export const improvementArrangement = (s: WorkplaceState) =>
   HANDOFF_ARRANGEMENTS.find((a) => a.id === s.improvement?.proposalId);
 export function improvementTerms(s: WorkplaceState): ImprovementTerms {
-  const i = s.improvement!;
+  const i = s.improvement;
+  if (!i) return freshImprovementTerms();
   return {
     proposalId: i.proposalId,
     proposerId: i.proposerId,
@@ -308,8 +312,12 @@ export function improvementForecast(s: WorkplaceState, legacy = false) {
     prevShipped !== null && s.mode === 'game'
       ? Math.max(-100, Math.min(100, prevShipped - prevForecast)) * 0.25
       : 0;
+  const safeForecast =
+    typeof s.improvement?.forecastKg === 'number' && Number.isFinite(s.improvement.forecastKg)
+      ? s.improvement.forecastKg
+      : null;
   return {
-    kg: s.improvement?.forecastKg ?? Math.max(0, nominal + adjustment),
+    kg: safeForecast ?? Math.max(0, nominal + adjustment),
     adjustment,
     uncertainty: 'Supply, quality holds and truck timing can dominate this illustrative forecast.',
   };
@@ -385,7 +393,9 @@ export function improvementSummary(s: WorkplaceState) {
     cost: improvementCost(s),
     retained: retainedImprovement(s),
     mission: i.mission ? structuredClone(i.mission) : null,
-    remainingKg: i.mission ? Math.max(0, i.mission.originalTargetKg - i.mission.creditedKg) : null,
+    remainingKg: i.mission
+      ? Math.max(0, safeNum(i.mission.originalTargetKg) - safeNum(i.mission.creditedKg))
+      : null,
     lifetimeWages:
       origin.members.reduce((n, m) => n + safeNum(m.earnedPay), 0) +
       records.reduce(
@@ -440,7 +450,8 @@ export function improvementSummary(s: WorkplaceState) {
  */
 export function improvementLearningReview(s: WorkplaceState) {
   if (!s.improvement || s.phase !== 'review') return null;
-  const summary = improvementSummary(s)!;
+  const summary = improvementSummary(s);
+  if (!summary) return null;
   const mission = workplaceMission(s);
   const open = s.objections.filter((o) => o.status === 'open');
   const early = s.minute < 90;

@@ -191,7 +191,8 @@ export function gradedStock(
       covered += kg;
       if (!open) continue;
       pool += kg;
-      if (kg + READY_TOLERANCE_KG < Math.max(0, order.remainingKg)) open = false;
+      const owed = Number.isFinite(order.remainingKg) ? Math.max(0, order.remainingKg) : 0;
+      if (kg + READY_TOLERANCE_KG < owed) open = false;
     }
     return { pool, stranded: Math.max(0, eligibleKg - covered) };
   };
@@ -299,6 +300,8 @@ export function firstOrderOwed<
           order.status !== 'fulfilled' &&
           order.status !== 'cancelled' &&
           order.recipe.finishedMaterial === product &&
+          Number.isFinite(order.requiredKg) &&
+          Number.isFinite(order.shippedKg) &&
           order.requiredKg - order.shippedKg > 0
       )
       .sort(compareDispatchOrder)[0] ?? null
@@ -320,10 +323,12 @@ export function shipmentOrdersFrom(
   const open: ShipmentOrder[] = [];
   for (const order of orders) {
     if (order.status === 'fulfilled' || order.status === 'cancelled') continue;
+    const req = Number.isFinite(order.requiredKg) ? order.requiredKg : 0;
+    const ship = Number.isFinite(order.shippedKg) ? order.shippedKg : 0;
     open.push({
       id: order.id,
       product: order.recipe.finishedMaterial,
-      remainingKg: order.requiredKg - order.shippedKg,
+      remainingKg: req - ship,
       priority: order.priority,
       dueAtMinute: order.dueAtMinute,
       minimumQuality: order.recipe.minimumQuality,
@@ -392,12 +397,14 @@ const compareDue = (a: ShipmentOrder, b: ShipmentOrder) =>
 export function planShipment(input: ShipmentPlanInput): ShipmentPlan {
   const policy = input.policy ?? DEFAULT_SHIPMENT_POLICY;
   const { truck, orders } = input;
+  const truckLoadedKg = Number.isFinite(truck.loadedKg) ? Math.max(0, truck.loadedKg) : 0;
+  const truckCapacityKg = Number.isFinite(truck.capacityKg) ? Math.max(0, truck.capacityKg) : 0;
   const active =
     input.activeOrderId === null
       ? undefined
       : orders.find((order) => order.id === input.activeOrderId);
   const materialType =
-    active && truck.loadedKg <= READY_TOLERANCE_KG ? active.product : truck.materialType;
+    active && truckLoadedKg <= READY_TOLERANCE_KG ? active.product : truck.materialType;
   const queue = allocationOrder(
     orders.filter((order) => order.product === materialType),
     input.activeOrderId,
@@ -437,7 +444,7 @@ export function planShipment(input: ShipmentPlanInput): ShipmentPlan {
   // truck's product owes when it is not (a mid-load switch); with no order
   // active, a full truck (it is held for want of a commitment anyway).
   const activeOwedKg = !active
-    ? truck.capacityKg
+    ? truckCapacityKg
     : active.product === materialType
       ? Number.isFinite(active.remainingKg)
         ? Math.max(0, active.remainingKg)
@@ -447,7 +454,7 @@ export function planShipment(input: ShipmentPlanInput): ShipmentPlan {
   let owedKg: number;
   let orderId: string | null;
   if (policy === 'fill') {
-    owedKg = active ? owedKgOf(orders, materialType) : truck.capacityKg;
+    owedKg = active ? owedKgOf(orders, materialType) : truckCapacityKg;
     orderId = firstOwed(orders, materialType, compareDue);
   } else if (policy === 'partial') {
     owedKg = Math.min(activeOwedKg, PARTIAL_LOAD_KG);
@@ -460,10 +467,10 @@ export function planShipment(input: ShipmentPlanInput): ShipmentPlan {
     orderId = firstOwed(orders, materialType, compareDispatchOrder);
   }
 
-  const readyAtKg = Math.min(truck.capacityKg, owedKg);
+  const readyAtKg = Math.min(truckCapacityKg, owedKg);
   const targetKg = Math.max(
-    truck.loadedKg,
-    Math.min(truck.capacityKg, owedKg, Math.max(truck.loadedKg, releasedKg))
+    truckLoadedKg,
+    Math.min(truckCapacityKg, owedKg, Math.max(truckLoadedKg, releasedKg))
   );
   // Stock the bench will release for these orders: the truck waits for it.
   const awaitingTestKg = graded
@@ -478,8 +485,8 @@ export function planShipment(input: ShipmentPlanInput): ShipmentPlan {
       )
     : 0;
   const stockedOut =
-    releasedKg <= truck.loadedKg + READY_TOLERANCE_KG && awaitingTestKg <= READY_TOLERANCE_KG;
-  const ready = stockedOut ? truck.loadedKg > 0 : truck.loadedKg >= readyAtKg - READY_TOLERANCE_KG;
+    releasedKg <= truckLoadedKg + READY_TOLERANCE_KG && awaitingTestKg <= READY_TOLERANCE_KG;
+  const ready = stockedOut ? truckLoadedKg > 0 : truckLoadedKg >= readyAtKg - READY_TOLERANCE_KG;
   const loads = trimLoads(allocation.loads, targetKg);
   return {
     materialType,

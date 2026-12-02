@@ -560,10 +560,29 @@ export function createAgentCommandKernel(dependencies: KernelDependencies) {
       captureAfter,
       dependencies.observerWrittenPaths ?? {}
     );
-    const verification =
-      executionProblems.length === 0
-        ? await handler.verify(command, captureBefore, captureAfter, result)
-        : [];
+    let verification: AgentVerificationResult[] = [];
+    if (executionProblems.length === 0) {
+      try {
+        verification = await handler.verify(command, captureBefore, captureAfter, result);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        executionProblems = [
+          {
+            code: 'COMMAND_VERIFICATION_FAILED',
+            severity: 'blocking',
+            message,
+            scope: command.capabilityId,
+          },
+        ];
+        verification = [
+          {
+            id: 'INV.COMMAND.VERIFY',
+            passed: false,
+            detail: `Verification threw an error: ${message}`,
+          },
+        ];
+      }
+    }
     if (scope.unexpected.length > 0) {
       verification.push({
         id: 'INV.COMMAND.DOMAIN_SCOPE',
@@ -888,7 +907,7 @@ function valueAtPath(
     : many
       ? segment.slice(0, -2)
       : segment;
-  let next = container[key];
+  let next = Object.prototype.hasOwnProperty.call(container, key) ? container[key] : undefined;
   if (targeted && Array.isArray(next))
     next = next.filter(
       (item) =>
@@ -1171,7 +1190,11 @@ function isPreview(
 }
 
 function jsonValue(value: unknown): AgentJsonValue {
-  return JSON.parse(JSON.stringify(value ?? null)) as AgentJsonValue;
+  try {
+    return JSON.parse(JSON.stringify(value ?? null)) as AgentJsonValue;
+  } catch {
+    return null;
+  }
 }
 
 export type AgentCommandKernel = ReturnType<typeof createAgentCommandKernel>;

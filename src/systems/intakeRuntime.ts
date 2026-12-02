@@ -95,6 +95,7 @@ export function buildIntakeFacts(
   context: LotStampContext,
   base: number
 ): IntakeFacts | null {
+  if (!Number.isFinite(lot.amountKg) || lot.amountKg <= 0) return null;
   const flow = useMaterialFlowStore.getState();
   const siloId = emptiestSiloStoresWheat(flow);
   if (!siloId) return null;
@@ -249,6 +250,7 @@ export function receiveLot(effect: {
   supplier: string | null;
   crop: CropAttributes;
 }): boolean {
+  if (!Number.isFinite(effect.amountKg) || effect.amountKg <= 0) return false;
   const flow = useMaterialFlowStore.getState();
   const taken = flow.receiveGrainDelivery(effect.amountKg, {
     crop: { ...effect.crop },

@@ -507,8 +507,8 @@ export const useAIConfigStore = create<AIConfigState>()(
       isLLMReady: (): boolean => {
         const state = get();
         return (
-          (state.llmBackend !== 'webgpu' &&
-            state.llmBackend !== 'chatgpt' &&
+          (isCloudBackend(state.llmBackend) &&
+            Object.prototype.hasOwnProperty.call(state.connectedProviders, state.llmBackend) &&
             state.connectedProviders[state.llmBackend]) ||
           (state.llmBackend === 'chatgpt' &&
             Boolean(
@@ -624,16 +624,17 @@ export const useAIConfigStore = create<AIConfigState>()(
 
         for (const p of state.strategic.priorities) {
           if (p.expiresAt <= now) continue; // Skip expired
+          const weight = Number.isFinite(p.weight) ? p.weight : 0;
 
           // Direct machine affinity match
           if (p.machineAffinities.includes(machineId)) {
-            totalWeight += p.weight * 12; // 12/24/36/48/60 based on weight
+            totalWeight += weight * 12; // 12/24/36/48/60 based on weight
           }
 
           // Fuzzy match for machine types (e.g., 'silo' matches 'silo-alpha')
           const machineType = machineId.split('-')[0].toLowerCase();
           if (p.machineAffinities.some((a) => a.toLowerCase().includes(machineType))) {
-            totalWeight += p.weight * 6; // Lower bonus for type match
+            totalWeight += weight * 6; // Lower bonus for type match
           }
         }
 
@@ -680,7 +681,10 @@ export const useAIConfigStore = create<AIConfigState>()(
         // calls in flight and dispatched calls whose billing is unknown (the
         // same pending sum the settings modal shows and the cap counts).
         const { sessionCost, reservedCost, uncertainCost } = get().costTracking;
-        const amount = sessionCost + reservedCost + uncertainCost;
+        const amount =
+          (Number.isFinite(sessionCost) ? sessionCost : 0) +
+          (Number.isFinite(reservedCost) ? reservedCost : 0) +
+          (Number.isFinite(uncertainCost) ? uncertainCost : 0);
         return translate(aiConfigStoreMessages, 'sessionCost', {
           amount: formatFixed(amount, spendDigits(amount)),
         });

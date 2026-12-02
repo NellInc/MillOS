@@ -285,9 +285,10 @@ export function forkliftCrewDuty(
   },
   stationOut: ForkliftCrewStation = { kind: 'crew', routeDistance: 0 }
 ): ForkliftCrewDuty {
-  const handover = state.handover && (state.phase === 'displaced' || state.phase === 'boarding');
+  const handover =
+    state.phase === 'displaced' || state.phase === 'boarding' ? state.handover : null;
   stationOut.kind = handover ? 'handover' : 'crew';
-  stationOut.routeDistance = handover ? state.handover!.routeDistance : crewRouteDistance;
+  stationOut.routeDistance = handover ? handover.routeDistance : crewRouteDistance;
   out.works = state.phase === 'aboard' || state.phase === 'wants-off';
   out.station = state.phase === 'aboard' ? null : stationOut;
   out.walkingPace = !out.works;
@@ -422,7 +423,7 @@ export function unmannedSpurTurn({
   stationAhead: number | null;
 }): { stopDistance: number; turnTo: number } | null {
   const stopDistance = spurTurnStop(distanceToMarker, holdLeg, twinDistance, stationAhead);
-  return stopDistance < 0 ? null : { stopDistance, turnTo: twinDistance! };
+  return stopDistance < 0 || twinDistance === null ? null : { stopDistance, turnTo: twinDistance };
 }
 
 /** unmannedSpurTurn's stop distance, or -1 for no turn; allocates nothing. */
@@ -432,7 +433,14 @@ function spurTurnStop(
   twinDistance: number | null,
   stationAhead: number | null
 ): number {
-  if (twinDistance === null || holdLeg <= 0) return -1;
+  if (
+    twinDistance === null ||
+    !Number.isFinite(twinDistance) ||
+    !Number.isFinite(distanceToMarker) ||
+    !Number.isFinite(holdLeg) ||
+    holdLeg <= 0
+  )
+    return -1;
   // Already past the hold point (left there by a player, or restored): go on.
   if (distanceToMarker < holdLeg - 0.06) return -1;
   const stopDistance = Math.max(0, distanceToMarker - holdLeg);
@@ -631,6 +639,13 @@ export function forkliftParkedForCrew({
   forkHeight: number;
 }): boolean {
   return (
-    atStation && aligned && speed <= 0.01 && !loaded && forkHeight <= FORKLIFT_PARKED_FORK_HEIGHT
+    atStation &&
+    aligned &&
+    Number.isFinite(speed) &&
+    speed >= 0 &&
+    speed <= 0.01 &&
+    !loaded &&
+    Number.isFinite(forkHeight) &&
+    forkHeight <= FORKLIFT_PARKED_FORK_HEIGHT
   );
 }

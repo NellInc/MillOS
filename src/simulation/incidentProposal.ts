@@ -270,6 +270,8 @@ export function delayLateCost(
   delayMinutes: number
 ): { lateMinutes: number; lateCost: number } {
   const order = { critical: 0, high: 1, normal: 2 } as const;
+  const priorityRank = (priority: 'normal' | 'high' | 'critical') =>
+    Object.prototype.hasOwnProperty.call(order, priority) ? order[priority] : 2;
   const queue = orders
     .filter(
       (entry) => entry.reachable && Number.isFinite(entry.remainingKg) && entry.remainingKg > 1e-6
@@ -277,8 +279,9 @@ export function delayLateCost(
     .sort(
       (a, b) =>
         Number(b.active) - Number(a.active) ||
-        order[a.priority] - order[b.priority] ||
-        a.dueAtMinute - b.dueAtMinute
+        priorityRank(a.priority) - priorityRank(b.priority) ||
+        finite(a.dueAtMinute, Number.POSITIVE_INFINITY) -
+          finite(b.dueAtMinute, Number.POSITIVE_INFINITY)
     );
   const capacity = Math.max(1, finite(dock.capacityKg, 5000));
   const cycle = Math.max(1, finite(dock.cycleMinutes, 80));
@@ -319,6 +322,7 @@ export function delayLateCost(
   let lateMinutes = 0;
   let lateCost = 0;
   queue.forEach((entry, index) => {
+    if (!Number.isFinite(entry.dueAtMinute)) return;
     const lateBefore = Math.max(0, before[index] - entry.dueAtMinute);
     const lateAfter = Math.max(0, after[index] - entry.dueAtMinute);
     const added = lateAfter - lateBefore;

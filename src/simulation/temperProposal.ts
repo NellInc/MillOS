@@ -135,29 +135,27 @@ export const temperKind: ProposalKindDefinition<'temper'> = {
     return { key: 'reasonTemper', params: { moisture: facts.moisturePct } };
   },
   rank(_optionId, price) {
-    return [
-      price.gradeRisk ? 1 : 0,
-      price.belowMinimums?.length ?? 0,
-      round2(price.currency),
-      price.waitMinutes ?? 0,
-    ];
+    return rankTemperPrice(price);
   },
   chooseDefault(options: readonly PricedOption[]) {
     // The partner takes the answer its own prices rank best; on a tie, the
     // first shown (the standard temper).
     let best: PricedOption | null = null;
     for (const option of options)
-      if (
-        !best ||
-        compareRank(
-          temperKind.rank!(option.id, option.price),
-          temperKind.rank!(best.id, best.price)
-        ) < 0
-      )
+      if (!best || compareRank(rankTemperPrice(option.price), rankTemperPrice(best.price)) < 0)
         best = option;
     return best?.id ?? 'standard';
   },
 };
+
+function rankTemperPrice(price: OptionPrice): number[] {
+  return [
+    price.gradeRisk ? 1 : 0,
+    price.belowMinimums?.length ?? 0,
+    round2(price.currency),
+    finite(price.waitMinutes ?? 0),
+  ];
+}
 
 function compareRank(a: number[], b: number[]): number {
   for (let i = 0; i < Math.max(a.length, b.length); i++)

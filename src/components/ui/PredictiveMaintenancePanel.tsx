@@ -152,12 +152,10 @@ const PartsInventorySection: React.FC = () => {
  */
 const PredictionWindow: React.FC<{ alert: PredictiveAlert }> = ({ alert }) => {
   const t = useT(messages);
-  const minutesLeft = useGameSimulationStore((state) =>
-    Math.max(
-      0,
-      Math.ceil(predictionMinutesLeft(alert, { day: state.gameDay, hour: state.gameTime }) - 1e-6)
-    )
-  );
+  const minutesLeft = useGameSimulationStore((state) => {
+    const remaining = predictionMinutesLeft(alert, { day: state.gameDay, hour: state.gameTime });
+    return Number.isFinite(remaining) ? Math.max(0, Math.ceil(remaining - 1e-6)) : 0;
+  });
   return (
     <span>
       {minutesLeft <= 0
@@ -191,13 +189,15 @@ const PredictionsSection: React.FC = () => {
   const schedulePrediction = (alert: PredictiveAlert) => {
     // Read on click: subscribing would re-render this list on every game tick.
     const { gameDay, gameTime } = useGameSimulationStore.getState();
+    const safeGameTime = Number.isFinite(gameTime) ? gameTime : 0;
     // Half of the window that is left, as the panel shows it.
-    const minutesLeft = predictionMinutesLeft(alert, { day: gameDay, hour: gameTime });
+    const rawMinutesLeft = predictionMinutesLeft(alert, { day: gameDay, hour: safeGameTime });
+    const minutesLeft = Number.isFinite(rawMinutesLeft) ? Math.max(0, rawMinutesLeft) : 0;
     const leadTimeHours = Math.max(5, minutesLeft * 0.5) / 60;
     scheduleMaintenanceTask({
       machineId: alert.machineId,
       machineName: alert.machineName,
-      scheduledTime: (gameTime + leadTimeHours) % 24,
+      scheduledTime: (((safeGameTime + leadTimeHours) % 24) + 24) % 24,
       type: 'predictive',
       priority: alert.confidence >= 85 ? 'high' : alert.confidence >= 70 ? 'medium' : 'low',
       // A booked service costs one spare part at Complete, as Maintain does

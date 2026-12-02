@@ -1085,9 +1085,12 @@ export function projectDock(
   const completesAt: (number | null)[] = orders.map(() => null);
   const shipments: { at: number; kg: number }[][] = orders.map(() => []);
   const open = (i: number) => left[i] > 1e-6;
+  const priorityRank = (priority: DockOrder['priority']) =>
+    Object.prototype.hasOwnProperty.call(PRIORITY_ORDER, priority) ? PRIORITY_ORDER[priority] : 2;
+  const dueMinute = (i: number) => finite(orders[i].dueAtMinute, Infinity);
   const queueOrder = (a: number, b: number) =>
-    PRIORITY_ORDER[orders[a].priority] - PRIORITY_ORDER[orders[b].priority] ||
-    orders[a].dueAtMinute - orders[b].dueAtMinute;
+    priorityRank(orders[a].priority) - priorityRank(orders[b].priority) ||
+    dueMinute(a) - dueMinute(b);
   const indices = orders.map((_, i) => i).filter(open);
   const from = (i: number) => finite(orders[i].availableFromMinute ?? -Infinity, -Infinity);
   // The line's schedule: stock covers the queue in order, the rest is packed.
@@ -1130,7 +1133,10 @@ export function projectDock(
     let kg = tested[product] + (at >= minute + lag ? bench[product] : 0);
     for (const s of segments) {
       if (s.product !== product || at <= s.start + lag) continue;
-      kg += at >= s.end + lag ? s.kg : (s.kg * (at - s.start - lag)) / (s.end - s.start);
+      kg +=
+        at >= s.end + lag || s.end <= s.start
+          ? s.kg
+          : (s.kg * (at - s.start - lag)) / (s.end - s.start);
     }
     return kg;
   };
@@ -1142,7 +1148,7 @@ export function projectDock(
     for (const s of segments) {
       if (s.product !== product) continue;
       if (kgSoFar + s.kg >= kg - 1e-6) {
-        at = s.start + lag + ((kg - kgSoFar) / s.kg) * (s.end - s.start);
+        at = s.kg > 0 ? s.start + lag + ((kg - kgSoFar) / s.kg) * (s.end - s.start) : s.start + lag;
         break;
       }
       kgSoFar += s.kg;
@@ -1167,8 +1173,8 @@ export function projectDock(
       .filter((i) => orders[i].product === product)
       .sort(
         (a, b) =>
-          orders[a].dueAtMinute - orders[b].dueAtMinute ||
-          PRIORITY_ORDER[orders[a].priority] - PRIORITY_ORDER[orders[b].priority]
+          dueMinute(a) - dueMinute(b) ||
+          priorityRank(orders[a].priority) - priorityRank(orders[b].priority)
       );
     const payload = Math.min(
       capacity,
@@ -1468,16 +1474,17 @@ const commitmentKind: ProposalKindDefinition<'commitment'> = {
           product: order.product,
           ...(order.latePerKgHour !== undefined ? { latePerKgHour: order.latePerKgHour } : {}),
         }));
+      const dockWithout = { ...dock, orders: without };
       const facts: CommitmentFacts = {
         ...proposal.facts,
         orders,
-        dock: { ...dock, orders: without },
+        dock: dockWithout,
         atMinute: world.minute,
         takenAtMinute: world.minute,
       };
       return {
         ...facts,
-        lateMinutes: commitmentImpact(orders, facts.dock!, world.minute).lateMinutes,
+        lateMinutes: commitmentImpact(orders, dockWithout, world.minute).lateMinutes,
       };
     }
     // Waited: what taking it at the decision would have earned on the dock an
@@ -1543,7 +1550,10 @@ const forfeitKind: ProposalKindDefinition<'forfeit'> = {
     if (optionId === 'forfeit') return { ...ZERO_PRICE, currency: round2(fee), kg: lacking };
     // Kept, it stays late to its bound, when it is forfeited with the same
     // fee. Made after all (the stamp recovered), it costs only the lateness.
-    const late = lacking * Math.max(0, finite(facts.latePerKgHour)) * (facts.minutesToBound / 60);
+    const late =
+      lacking *
+      Math.max(0, finite(facts.latePerKgHour)) *
+      (Math.max(0, finite(facts.minutesToBound)) / 60);
     const reachable = meetsMinimumFigure(facts.best, facts.minimum);
     return {
       ...ZERO_PRICE,

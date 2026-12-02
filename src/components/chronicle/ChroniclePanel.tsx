@@ -114,7 +114,13 @@ export function ChroniclePanel() {
         aria-label={t('m6')}
         className="flex flex-wrap gap-1"
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey)
+          if (
+            event.nativeEvent.isComposing ||
+            event.keyCode === 229 ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey
+          )
             return;
           const next = rovingNext(
             event.key,

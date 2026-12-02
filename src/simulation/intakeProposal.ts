@@ -172,31 +172,29 @@ export const intakeKind: ProposalKindDefinition<'intake'> = {
     };
   },
   rank(_optionId, price) {
-    return [
-      price.gradeRisk ? 1 : 0,
-      price.belowMinimums?.length ?? 0,
-      Math.round(price.currency * 100) / 100,
-      // Minutes short of wheat, the next truck's expected delay in them.
-      price.minutes ?? 0,
-      price.kg,
-    ];
+    return rankIntakePrice(price);
   },
   chooseDefault(options: readonly PricedOption[]) {
     // The partner takes the answer its own prices rank best; on a tie, the
     // first shown (accept, then blend, then refuse).
     let best: PricedOption | null = null;
     for (const option of options)
-      if (
-        !best ||
-        compareRank(
-          intakeKind.rank!(option.id, option.price),
-          intakeKind.rank!(best.id, best.price)
-        ) < 0
-      )
+      if (!best || compareRank(rankIntakePrice(option.price), rankIntakePrice(best.price)) < 0)
         best = option;
     return best?.id ?? 'accept';
   },
 };
+
+function rankIntakePrice(price: OptionPrice): number[] {
+  return [
+    price.gradeRisk ? 1 : 0,
+    price.belowMinimums?.length ?? 0,
+    Math.round(finite(price.currency) * 100) / 100,
+    // Minutes short of wheat, the next truck's expected delay in them.
+    finite(price.minutes ?? 0),
+    finite(price.kg),
+  ];
+}
 
 function compareRank(a: number[], b: number[]): number {
   for (let i = 0; i < Math.max(a.length, b.length); i++)

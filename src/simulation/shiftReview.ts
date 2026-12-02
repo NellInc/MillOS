@@ -132,7 +132,7 @@ export interface ShiftOeeRecord {
   conformingKg: number;
 }
 
-const round2 = (value: number) => Math.round(value * 100) / 100;
+const round2 = (value: number) => (Number.isFinite(value) ? Math.round(value * 100) / 100 : 0);
 
 /** Add one tick to a shift's OEE record (tickCampaign), rounded so a save stays short. */
 export function accumulateShiftOee(
@@ -146,18 +146,19 @@ export function accumulateShiftOee(
     conforming: boolean;
   }
 ): ShiftOeeRecord {
-  const finite = (value: number) => (Number.isFinite(value) && value > 0 ? value : 0);
+  const finite = (value: number | undefined) =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
   const units = finite(tick.unitCount);
   const minutes = finite(tick.minutes);
   const packed = finite(tick.packedKg);
   return {
-    unitMinutes: round2((prior?.unitMinutes ?? 0) + units * minutes),
+    unitMinutes: round2(finite(prior?.unitMinutes) + units * minutes),
     downUnitMinutes: round2(
-      (prior?.downUnitMinutes ?? 0) + Math.min(units, finite(tick.unitsDown)) * minutes
+      finite(prior?.downUnitMinutes) + Math.min(units, finite(tick.unitsDown)) * minutes
     ),
-    packedKg: round2((prior?.packedKg ?? 0) + packed),
-    ratedKg: round2((prior?.ratedKg ?? 0) + finite(tick.ratedKg)),
-    conformingKg: round2((prior?.conformingKg ?? 0) + (tick.conforming ? packed : 0)),
+    packedKg: round2(finite(prior?.packedKg) + packed),
+    ratedKg: round2(finite(prior?.ratedKg) + finite(tick.ratedKg)),
+    conformingKg: round2(finite(prior?.conformingKg) + (tick.conforming ? packed : 0)),
   };
 }
 
@@ -406,8 +407,10 @@ export function gradeShift(basis: ShiftGradeBasis): ShiftGrade | null {
 const money = (value: number, locale: Locale) =>
   formatGrouped(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 }, locale);
 /** Signed pounds, as the purchases line writes them: "£8,195.15", "−£12.50". */
-const pounds = (value: number, locale: Locale) =>
-  `${value < 0 ? '−' : ''}£${money(Math.abs(value), locale)}`;
+const pounds = (value: number, locale: Locale) => {
+  const safe = finiteOrZero(value);
+  return `${safe < 0 ? '−' : ''}£${money(Math.abs(safe), locale)}`;
+};
 
 /** The reasons for a grade, in the given language. */
 export function shiftGradeReasons(basis: ShiftGradeBasis, locale: Locale): string[] {
@@ -472,7 +475,7 @@ export function shiftGradeGap(
   basis: ShiftGradeBasis,
   grade: ShiftGrade | null
 ): ShiftGradeGap | null {
-  if (grade === null) return null;
+  if (grade === null || !Object.prototype.hasOwnProperty.call(NEXT_GRADE, grade)) return null;
   const next = NEXT_GRADE[grade];
   if (!next) return null;
   if (basis.qualityFailureKg > 0) return { next, binding: 'quality', shortKg: 0 };

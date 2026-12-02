@@ -86,6 +86,7 @@ export function BuildCacheDiagnostics(): ReactElement {
   }, [refresh]);
 
   const checkForUpdate = async (): Promise<void> => {
+    if (busyRef.current) return;
     begin('checking', 'statusChecking');
     const run = runRef.current;
     let checked = false;
@@ -110,6 +111,7 @@ export function BuildCacheDiagnostics(): ReactElement {
   };
 
   const clearCache = async (): Promise<void> => {
+    if (busyRef.current) return;
     begin('clearing', 'statusClearing');
     const run = runRef.current;
     let cleared = false;
@@ -124,6 +126,7 @@ export function BuildCacheDiagnostics(): ReactElement {
   };
 
   const activateUpdate = async (): Promise<void> => {
+    if (busyRef.current) return;
     begin('activating', 'statusActivating');
     const run = runRef.current;
     let activated = false;
@@ -218,6 +221,7 @@ export function BuildCacheDiagnostics(): ReactElement {
             icon={<RefreshCw size={12} aria-hidden="true" />}
             disabled={busy}
             onClick={() => {
+              if (busyRef.current) return;
               begin('refreshing', 'statusRefreshing');
               void refresh();
             }}

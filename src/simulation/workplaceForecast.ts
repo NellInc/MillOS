@@ -156,11 +156,14 @@ export function forecastPlans(
   const stock = input.dock.stock;
   const evidence = input.advice.evidence;
   const product = evidence.finishedMaterial;
-  const loadableKg =
-    stock && product
-      ? (Number.isFinite(stock[product].tested) ? stock[product].tested : 0) +
-        (Number.isFinite(stock[product].bench) ? stock[product].bench : 0)
-      : Number.POSITIVE_INFINITY;
+  const productStock =
+    stock && product && Object.prototype.hasOwnProperty.call(stock, product)
+      ? stock[product]
+      : undefined;
+  const loadableKg = productStock
+    ? (Number.isFinite(productStock.tested) ? productStock.tested : 0) +
+      (Number.isFinite(productStock.bench) ? productStock.bench : 0)
+    : Number.POSITIVE_INFINITY;
   // The bound is physical: nothing of the order leaves that is not loadable
   // now or packed for it in the shift. The dock's departures are its
   // projection, not a bound (a yard can turn faster than its measured mean,
@@ -184,6 +187,13 @@ export function forecastPlans(
     // (bilateralWorkplace `sequenced`).
     const credited =
       planId === 'resequence' && sequence ? [...seasonIds, sequence.targetOrderId] : seasonIds;
+    const wait =
+      input.waits && Object.prototype.hasOwnProperty.call(input.waits, planId)
+        ? input.waits[planId]
+        : undefined;
+    const benchWaitMinutes = wait && Number.isFinite(wait.bench) && wait.bench > 0 ? wait.bench : 0;
+    const serviceWaitMinutes =
+      wait && Number.isFinite(wait.service) && wait.service > 0 ? wait.service : 0;
     return {
       planId,
       packedLowKg: abstains ? null : input.advice.packedLowKg,
@@ -197,8 +207,8 @@ export function forecastPlans(
         planId === 'resequence' && !!sequence && sequence.targetOrderId !== input.activeOrderId,
       firstOrderId,
       seasonKg: seasonIds.length ? seasonShipped(input, firstOrderId, credited) : null,
-      benchWaitMinutes: input.waits?.[planId]?.bench ?? 0,
-      serviceWaitMinutes: input.waits?.[planId]?.service ?? 0,
+      benchWaitMinutes,
+      serviceWaitMinutes,
       abstain: input.advice.reasonToAbstain,
     };
   });

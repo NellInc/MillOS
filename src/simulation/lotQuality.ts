@@ -132,7 +132,8 @@ export function stampPenaltyFor(
   context: LotStampContext
 ): number {
   const points = cropPointsForReadings(mixReadings(contributions, context), context);
-  return clampPenalty(context.otherPenalty + points);
+  const other = Number.isFinite(context.otherPenalty) ? context.otherPenalty : 0;
+  return clampPenalty(other + points);
 }
 
 /**

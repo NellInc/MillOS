@@ -250,7 +250,13 @@ export class AgentAuthorityEngine {
       matchedScope =
         grant.targetUriPrefixes.find((prefix) => command.targetUri.startsWith(prefix)) ?? null;
       if (!matchedScope) reasons.push('Target URI is outside grant scope.');
-      if (RISK_RANK[capability.risk] > RISK_RANK[grant.riskCeiling])
+      const capabilityRiskRank = Object.prototype.hasOwnProperty.call(RISK_RANK, capability.risk)
+        ? RISK_RANK[capability.risk]
+        : Number.POSITIVE_INFINITY;
+      const ceilingRiskRank = Object.prototype.hasOwnProperty.call(RISK_RANK, grant.riskCeiling)
+        ? RISK_RANK[grant.riskCeiling]
+        : -1;
+      if (capabilityRiskRank > ceilingRiskRank)
         reasons.push('Capability exceeds the grant risk ceiling.');
       const maxCommands = grant.resourceBudget.maximumCommands;
       if (!Number.isFinite(maxCommands) || (this.commandCounts.get(grant.id) ?? 0) >= maxCommands) {
@@ -286,18 +292,21 @@ export class AgentAuthorityEngine {
       grantId: grant?.id ?? null,
       reasons,
       matchedScope,
-      externalCallsRemaining: grant
-        ? Math.max(
-            0,
-            grant.resourceBudget.maximumExternalCalls - (this.externalCallCounts.get(grant.id) ?? 0)
-          )
-        : 0,
-      commandsRemaining: grant
-        ? Math.max(
-            0,
-            grant.resourceBudget.maximumCommands - (this.commandCounts.get(grant.id) ?? 0)
-          )
-        : 0,
+      externalCallsRemaining:
+        grant && Number.isFinite(grant.resourceBudget.maximumExternalCalls)
+          ? Math.max(
+              0,
+              grant.resourceBudget.maximumExternalCalls -
+                (this.externalCallCounts.get(grant.id) ?? 0)
+            )
+          : 0,
+      commandsRemaining:
+        grant && Number.isFinite(grant.resourceBudget.maximumCommands)
+          ? Math.max(
+              0,
+              grant.resourceBudget.maximumCommands - (this.commandCounts.get(grant.id) ?? 0)
+            )
+          : 0,
     };
   }
 

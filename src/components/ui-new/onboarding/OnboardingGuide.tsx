@@ -82,7 +82,13 @@ export function OnboardingGuide({
   // and Escape in the open playlist collapses it and keeps the tour.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229
+      )
+        return;
       // First-person owns Escape (it leaves the walk overlay), and the tour
       // is hidden behind that overlay.
       if (useUIStore.getState().fpsMode) return;

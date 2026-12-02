@@ -447,7 +447,10 @@ export const SettingsPanel: React.FC<{
               aria-label={t('paVoiceChoice')}
               onKeyDown={(event) => handleRovingKeyDown(event, 'radio')}
             >
-              {FEATURED_PA_VOICES[locale].map((name) => {
+              {(Object.prototype.hasOwnProperty.call(FEATURED_PA_VOICES, locale)
+                ? FEATURED_PA_VOICES[locale]
+                : FEATURED_PA_VOICES.en
+              ).map((name) => {
                 const chosen = paVoiceFor(locale, voiceNames) === name;
                 return (
                   <button

@@ -130,9 +130,21 @@ export function installAssetFetchRetry(options: AssetFetchRetryOptions = {}): vo
   if (installed) return;
   installed = true;
 
-  const maxAttempts = Math.max(1, Math.floor(options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS));
-  const baseDelayMs = Math.max(0, Math.floor(options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS));
-  const maxConcurrent = Math.max(1, Math.floor(options.maxConcurrent ?? DEFAULT_MAX_CONCURRENT));
+  const rawMaxAttempts =
+    typeof options.maxAttempts === 'number' && Number.isFinite(options.maxAttempts)
+      ? options.maxAttempts
+      : DEFAULT_MAX_ATTEMPTS;
+  const rawBaseDelayMs =
+    typeof options.baseDelayMs === 'number' && Number.isFinite(options.baseDelayMs)
+      ? options.baseDelayMs
+      : DEFAULT_BASE_DELAY_MS;
+  const rawMaxConcurrent =
+    typeof options.maxConcurrent === 'number' && Number.isFinite(options.maxConcurrent)
+      ? options.maxConcurrent
+      : DEFAULT_MAX_CONCURRENT;
+  const maxAttempts = Math.max(1, Math.floor(rawMaxAttempts));
+  const baseDelayMs = Math.max(0, Math.floor(rawBaseDelayMs));
+  const maxConcurrent = Math.max(1, Math.floor(rawMaxConcurrent));
 
   let activeSlots = 0;
   const queue: QueueEntry[] = [];
@@ -263,10 +275,21 @@ export function installAssetFetchRetry(options: AssetFetchRetryOptions = {}): vo
       cleanupAbortListeners();
       inFlightMap.delete(dedupeKey);
       const callbacks = entry.callbacks;
-      for (let i = 0; i < callbacks.length; i += 1) {
-        callbacks[i].onLoad?.(data);
+      try {
+        for (let i = 0; i < callbacks.length; i += 1) {
+          try {
+            callbacks[i].onLoad?.(data);
+          } catch (callbackError) {
+            console.error(
+              '[MillOS Startup] Asset onLoad callback error:',
+              resolvedUrl,
+              callbackError
+            );
+          }
+        }
+      } finally {
+        outerManager.itemEnd(resolvedUrl);
       }
-      outerManager.itemEnd(resolvedUrl);
     };
 
     const settleError = (error: unknown): void => {
@@ -276,11 +299,22 @@ export function installAssetFetchRetry(options: AssetFetchRetryOptions = {}): vo
         console.error('[MillOS Startup] Asset failed after retries:', resolvedUrl, error);
       }
       const callbacks = entry.callbacks;
-      for (let i = 0; i < callbacks.length; i += 1) {
-        callbacks[i].onError?.(error);
+      try {
+        for (let i = 0; i < callbacks.length; i += 1) {
+          try {
+            callbacks[i].onError?.(error);
+          } catch (callbackError) {
+            console.error(
+              '[MillOS Startup] Asset onError callback error:',
+              resolvedUrl,
+              callbackError
+            );
+          }
+        }
+      } finally {
+        outerManager.itemError(resolvedUrl);
+        outerManager.itemEnd(resolvedUrl);
       }
-      outerManager.itemError(resolvedUrl);
-      outerManager.itemEnd(resolvedUrl);
     };
 
     outerManager.itemStart(resolvedUrl);
@@ -409,10 +443,21 @@ export function installAssetFetchRetry(options: AssetFetchRetryOptions = {}): vo
           releaseSlot();
           inFlightMap.delete(resolvedUrl);
           const callbacks = entry.callbacks;
-          for (let i = 0; i < callbacks.length; i += 1) {
-            callbacks[i].onLoad?.(image);
+          try {
+            for (let i = 0; i < callbacks.length; i += 1) {
+              try {
+                callbacks[i].onLoad?.(image);
+              } catch (callbackError) {
+                console.error(
+                  '[MillOS Startup] Image onLoad callback error:',
+                  resolvedUrl,
+                  callbackError
+                );
+              }
+            }
+          } finally {
+            outerManager.itemEnd(resolvedUrl);
           }
-          outerManager.itemEnd(resolvedUrl);
         };
 
         const handleError = (event: unknown): void => {
@@ -431,11 +476,22 @@ export function installAssetFetchRetry(options: AssetFetchRetryOptions = {}): vo
           inFlightMap.delete(resolvedUrl);
           console.error('[MillOS Startup] Image failed after retries:', resolvedUrl);
           const callbacks = entry.callbacks;
-          for (let i = 0; i < callbacks.length; i += 1) {
-            callbacks[i].onError?.(event);
+          try {
+            for (let i = 0; i < callbacks.length; i += 1) {
+              try {
+                callbacks[i].onError?.(event);
+              } catch (callbackError) {
+                console.error(
+                  '[MillOS Startup] Image onError callback error:',
+                  resolvedUrl,
+                  callbackError
+                );
+              }
+            }
+          } finally {
+            outerManager.itemError(resolvedUrl);
+            outerManager.itemEnd(resolvedUrl);
           }
-          outerManager.itemError(resolvedUrl);
-          outerManager.itemEnd(resolvedUrl);
         };
 
         image.addEventListener('load', handleLoad, false);

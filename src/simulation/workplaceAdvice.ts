@@ -620,7 +620,7 @@ export function packingPredictionReview(
 
 /** Optional public historical evidence is quarantined independently of monetary state. */
 export function validPackingAdvice(value: unknown): PackingAdvice | undefined {
-  if (!value || typeof value !== 'object') return;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return;
   const a = value as PackingAdvice;
   const e = a.evidence;
   const text = (s: unknown): s is string => typeof s === 'string' && s.length <= 2000;
@@ -633,6 +633,8 @@ export function validPackingAdvice(value: unknown): PackingAdvice | undefined {
     !/^packing-v1-[0-9a-f]{16}$/.test(a.fingerprint) ||
     !['steady', 'briefing', 'buffer'].includes(a.arrangement) ||
     !e ||
+    typeof e !== 'object' ||
+    Array.isArray(e) ||
     a.workplaceMinutes !== 90 ||
     a.dispatchLowerKg !== 0 ||
     !texts(a.assumptions) ||

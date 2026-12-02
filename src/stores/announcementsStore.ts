@@ -303,7 +303,12 @@ export const useAnnouncementsStore = create<AnnouncementsStore>()(
           // so a language switch does not let it repeat inside its cooldown.
           const lineKey = announcementLineKey(announcement);
           const messageKey = `${announcement.type}-${lineKey}`;
-          const lastTime = state.lastAnnouncementTime[messageKey] || 0;
+          const lastTime = Object.prototype.hasOwnProperty.call(
+            state.lastAnnouncementTime,
+            messageKey
+          )
+            ? state.lastAnnouncementTime[messageKey]
+            : 0;
           const topic = announcement.topic;
           // A topic line repeats within its cooldown only when the state it
           // describes changed in between (a drill restarted seconds after it
@@ -375,7 +380,9 @@ export const useAnnouncementsStore = create<AnnouncementsStore>()(
           set((state) => ({
             announcements: state.announcements.filter(
               (announcement) =>
-                !announcement.dismissed && announcement.timestamp.getTime() > fiveMinutesAgo
+                !announcement.dismissed &&
+                announcement.timestamp instanceof Date &&
+                announcement.timestamp.getTime() > fiveMinutesAgo
             ),
           }));
         },
@@ -467,7 +474,14 @@ export const useAnnouncementsStore = create<AnnouncementsStore>()(
             // Only names the catalogue knows for that language survive a reload.
             voiceNames: Object.fromEntries(
               LOCALES.flatMap((locale) => {
-                const name = (restored.voiceNames as Record<string, unknown> | undefined)?.[locale];
+                const rawNames =
+                  restored.voiceNames && typeof restored.voiceNames === 'object'
+                    ? (restored.voiceNames as Record<string, unknown>)
+                    : undefined;
+                const name =
+                  rawNames && Object.prototype.hasOwnProperty.call(rawNames, locale)
+                    ? rawNames[locale]
+                    : undefined;
                 return isPAVoiceFor(locale, name) ? [[locale, name]] : [];
               })
             ),

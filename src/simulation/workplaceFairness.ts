@@ -22,7 +22,10 @@ const resumedAfterStop = (detail: string) =>
 /** Same retained visits for public receipts and teaching evidence; never infer missing facts. */
 function workplaceSnapshots(state: WorkplaceState) {
   const snapshots: (WorkplaceState | WorkplaceShiftRecord)[] = [];
+  const visited = new Set<WorkplaceState>();
   const collect = (s: WorkplaceState) => {
+    if (visited.has(s)) return;
+    visited.add(s);
     if (s.improvement) {
       collect(s.improvement.origin);
       for (const h of s.improvement.history) collect(h.snapshot);

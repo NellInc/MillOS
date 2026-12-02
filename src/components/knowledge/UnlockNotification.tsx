@@ -99,6 +99,10 @@ export function UnlockNotification({
   const t = useT(unlockNotificationMessages);
   const showUnlockNotifications = useKnowledgeStore((s) => s.showUnlockNotifications);
   const [isVisible, setIsVisible] = useState(true);
+  const onDismissRef = useRef(onDismiss);
+  useEffect(() => {
+    onDismissRef.current = onDismiss;
+  }, [onDismiss]);
 
   useEffect(() => {
     if (!showUnlockNotifications) {
@@ -106,13 +110,14 @@ export function UnlockNotification({
       return;
     }
 
+    const delayMs = Number.isFinite(autoDismissMs) && autoDismissMs > 0 ? autoDismissMs : 8000;
     const timer = setTimeout(() => {
       setIsVisible(false);
-      onDismiss?.();
-    }, autoDismissMs);
+      onDismissRef.current?.();
+    }, delayMs);
 
     return () => clearTimeout(timer);
-  }, [autoDismissMs, onDismiss, showUnlockNotifications]);
+  }, [autoDismissMs, showUnlockNotifications]);
 
   if (!showUnlockNotifications) {
     return null;
@@ -300,5 +305,12 @@ export function UnlockNotificationContainer({ onOpenLibrary }: { onOpenLibrary?:
     return null;
   }
 
-  return <UnlockNotification entry={current} onReadNow={handleReadNow} onDismiss={handleDismiss} />;
+  return (
+    <UnlockNotification
+      key={current.id}
+      entry={current}
+      onReadNow={handleReadNow}
+      onDismiss={handleDismiss}
+    />
+  );
 }

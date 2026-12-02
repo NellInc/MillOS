@@ -118,13 +118,15 @@ export function WorkplaceStep({
   const [refusal, setRefusal] = useState<{ at: string; result: WorkplaceTransitionResult } | null>(
     null
   );
+  const mountedRef = useRef(true);
   const focusFrameRef = useRef<number | null>(null);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
-    },
-    []
-  );
+    };
+  }, []);
   // A control that answers its step is replaced by what it recorded, or
   // disables itself; a browser then drops focus to <body>, where Space is the
   // forklift emergency stop. The step's heading takes it instead.
@@ -569,6 +571,7 @@ export function WorkplaceStep({
             aria-describedby={approveRefusal ? `${ids}-approve` : undefined}
             onClick={() =>
               void activate().then((said) => {
+                if (!mountedRef.current) return;
                 const ran = useWorkplaceStore.getState().workplace.phase === 'active';
                 setApproveRefusal(ran ? null : said);
                 keepStepFocus();

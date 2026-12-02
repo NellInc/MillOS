@@ -796,8 +796,10 @@ export function checksPassed(c: WorkplaceCampaign, actorId: string): boolean {
 }
 
 export function campaignRecord(s: WorkplaceState): WorkplaceShiftRecord {
+  const c = s.campaign;
+  if (!c) throw new Error('campaignRecord requires an active campaign');
   return {
-    shift: s.campaign!.shift,
+    shift: c.shift,
     seed: s.seed,
     planId: s.planId,
     targetKg: s.targetKg,
@@ -818,18 +820,16 @@ export function campaignRecord(s: WorkplaceState): WorkplaceShiftRecord {
     promisesKept: s.promisesKept,
     objectionsRaised: s.objections.length,
     objectionsResolved: s.objections.filter((o) => o.status === 'resolved').length,
-    decision: s.campaign!.decision,
-    inspectionComplete: s.campaign!.inspectionComplete,
-    repairs: s.campaign!.repairs,
+    decision: c.decision,
+    inspectionComplete: c.inspectionComplete,
+    repairs: c.repairs,
     practices: [...s.practices],
     workerAutonomy: s.workerAutonomy,
     governance: s.governance,
     aiAuthority: s.aiAuthority,
-    agreementProved: s.campaign!.agreementProved,
+    agreementProved: c.agreementProved,
     relationshipEvents: relationshipEvents(s.events),
-    ...(s.campaign!.mondaySample !== undefined
-      ? { mondaySample: structuredClone(s.campaign!.mondaySample) }
-      : {}),
+    ...(c.mondaySample !== undefined ? { mondaySample: structuredClone(c.mondaySample) } : {}),
   };
 }
 
@@ -865,13 +865,27 @@ export function campaignTotals(s: WorkplaceState) {
           Number(m.refusalRespected) + records.filter((p) => p.refusalRespected).length,
       };
     }),
-    refusalsRespected: s.refusalsRespected + past.reduce((n, h) => n + h.refusalsRespected, 0),
-    promisesKept: s.promisesKept + past.reduce((n, h) => n + h.promisesKept, 0),
-    repairs: (s.campaign?.repairs ?? 0) + past.reduce((n, h) => n + h.repairs, 0),
-    objectionsRaised: s.objections.length + past.reduce((n, h) => n + h.objectionsRaised, 0),
+    refusalsRespected:
+      (Number.isFinite(s.refusalsRespected) ? s.refusalsRespected : 0) +
+      past.reduce(
+        (n, h) => n + (Number.isFinite(h.refusalsRespected) ? h.refusalsRespected : 0),
+        0
+      ),
+    promisesKept:
+      (Number.isFinite(s.promisesKept) ? s.promisesKept : 0) +
+      past.reduce((n, h) => n + (Number.isFinite(h.promisesKept) ? h.promisesKept : 0), 0),
+    repairs:
+      (Number.isFinite(s.campaign?.repairs) ? (s.campaign?.repairs ?? 0) : 0) +
+      past.reduce((n, h) => n + (Number.isFinite(h.repairs) ? h.repairs : 0), 0),
+    objectionsRaised:
+      s.objections.length +
+      past.reduce((n, h) => n + (Number.isFinite(h.objectionsRaised) ? h.objectionsRaised : 0), 0),
     objectionsResolved:
       s.objections.filter((o) => o.status === 'resolved').length +
-      past.reduce((n, h) => n + h.objectionsResolved, 0),
+      past.reduce(
+        (n, h) => n + (Number.isFinite(h.objectionsResolved) ? h.objectionsResolved : 0),
+        0
+      ),
   };
 }
 
@@ -1008,15 +1022,17 @@ export function campaignOutcomes(s: WorkplaceState) {
 export const RESERVE_FUND_SHARE = 0.1;
 export const FATES_SHARE = 0.05;
 
+const finiteMoney = (value: number) => (Number.isFinite(value) ? value : 0);
+
 const shiftNet = (f: WorkplaceFinance) =>
-  f.operatingRevenue -
-  f.operatingCost -
-  f.wagesPaid -
-  f.compensationPaid -
-  f.improvementSpend -
+  finiteMoney(f.operatingRevenue) -
+  finiteMoney(f.operatingCost) -
+  finiteMoney(f.wagesPaid) -
+  finiteMoney(f.compensationPaid) -
+  finiteMoney(f.improvementSpend) -
   // A share an older build paid out shift by shift has already left the pool.
-  f.distributed -
-  f.communityAllocation;
+  finiteMoney(f.distributed) -
+  finiteMoney(f.communityAllocation);
 
 /** The current shift's finance as it was before its sobras were settled. */
 function unsettledFinance(s: WorkplaceState): WorkplaceFinance {
@@ -1080,10 +1096,15 @@ export function sobrasSettlement(
     destination,
     remainder,
     shares: Object.fromEntries(
-      s.members.map((m) => [
-        m.id,
-        destination === 'members' && total > 0 ? (remainder * minutes[m.id]) / total : 0,
-      ])
+      s.members.map((m) => {
+        const worked = Object.prototype.hasOwnProperty.call(minutes, m.id) ? minutes[m.id] : 0;
+        return [
+          m.id,
+          destination === 'members' && total > 0 && Number.isFinite(worked)
+            ? (remainder * worked) / total
+            : 0,
+        ];
+      })
     ),
   };
 }
@@ -1284,11 +1305,12 @@ export function campaignStory(s: WorkplaceState): string[] {
 /** Current public receipts only; never infer willingness or resolve a challenge. */
 export function thursdayNegotiation(s: WorkplaceState) {
   if (!s.campaign || s.campaign.shift !== 2) return null;
-  const packing = s.members.find((member) => member.id === 'packing')!;
+  const packing = s.members.find((member) => member.id === 'packing');
   const totals = campaignTotals(s);
-  const retainedPacking = totals.members.find((member) => member.id === 'packing')!;
+  const retainedPacking = totals.members.find((member) => member.id === 'packing');
   // Packing's reused-consent challenge, whichever day the season's draw put it on.
-  const repeatCover = CAMPAIGN_PRESSURES.find((item) => item.id === 'repeat-cover')!;
+  const repeatCover = CAMPAIGN_PRESSURES.find((item) => item.id === 'repeat-cover');
+  if (!packing || !retainedPacking || !repeatCover) return null;
   const challenge = s.objections.find((item) => item.statement === repeatCover.objection);
   const protectedTerms = s.events.some(
     (event) => event.kind === 'pressure-protected' && event.detail.startsWith('repeat-cover: ')

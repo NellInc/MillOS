@@ -91,6 +91,7 @@ export const DEFAULT_PA_VOICE: Record<Locale, string> = {
 export function isPAVoiceFor(locale: Locale, name: unknown): name is string {
   return (
     typeof name === 'string' &&
+    Object.prototype.hasOwnProperty.call(PA_VOICE_GROUPS, locale) &&
     PA_VOICE_GROUPS[locale].some((group) => PA_VOICES[group].includes(name))
   );
 }
@@ -107,6 +108,11 @@ export const FEATURED_PA_VOICES: Record<Locale, readonly [string, string]> = {
 };
 
 export function paVoiceFor(locale: Locale, chosen: Partial<Record<Locale, string>>): string {
-  const name = chosen[locale];
-  return isPAVoiceFor(locale, name) ? name : DEFAULT_PA_VOICE[locale];
+  const name =
+    chosen && Object.prototype.hasOwnProperty.call(chosen, locale) ? chosen[locale] : undefined;
+  return isPAVoiceFor(locale, name)
+    ? name
+    : Object.prototype.hasOwnProperty.call(DEFAULT_PA_VOICE, locale)
+      ? DEFAULT_PA_VOICE[locale]
+      : DEFAULT_PA_VOICE.en;
 }

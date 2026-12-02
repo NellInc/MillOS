@@ -19,7 +19,7 @@ import { layoutPlanExportMessages } from './layoutPlanningExport.messages';
 const xml = (value: string) =>
   value.replace(
     /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c] ?? c
   );
 const n = (value: number) => (Number.isFinite(value) ? value.toFixed(2) : '0');
 /** Numbers inside readable copy; `n` stays the geometry/DXF formatter. */

@@ -297,7 +297,7 @@ class AdaptiveQualityManager {
     const currentIndex = QUALITY_ORDER.indexOf(currentQuality);
     const minIndex = QUALITY_ORDER.indexOf(this.config.minQuality);
 
-    if (currentIndex > minIndex) {
+    if (minIndex >= 0 && currentIndex > minIndex) {
       const newQuality = QUALITY_ORDER[currentIndex - 1];
       this.upgradeBackoff = Math.min(this.upgradeBackoff * 2, 8);
       this.safeQualityChange(newQuality);
@@ -318,7 +318,12 @@ class AdaptiveQualityManager {
     const maxIndex = QUALITY_ORDER.indexOf(this.config.maxQuality);
     const ceilingIndex = this.userCeiling ? QUALITY_ORDER.indexOf(this.userCeiling) : maxIndex;
 
-    if (currentIndex < Math.min(maxIndex, ceilingIndex)) {
+    if (
+      currentIndex >= 0 &&
+      maxIndex >= 0 &&
+      ceilingIndex >= 0 &&
+      currentIndex < Math.min(maxIndex, ceilingIndex)
+    ) {
       const newQuality = QUALITY_ORDER[currentIndex + 1];
       this.safeQualityChange(newQuality);
       return true;

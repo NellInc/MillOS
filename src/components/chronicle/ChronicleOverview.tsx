@@ -789,7 +789,8 @@ function LongNightCard({ state }: { state: ChronicleState }) {
       {(['intake', 'floor'] as const).map((front) => {
         const prepared = frontPreparation(state, front);
         // What the front costs if it falls: the incident the resolution raises.
-        const stake = INCIDENT_DEFINITIONS[FRONTS[front].hazard];
+        const hazard = FRONTS[front].hazard;
+        const stake = INCIDENT_DEFINITIONS[hazard];
         return (
           <div key={front} className="space-y-1">
             <div className="flex items-baseline justify-between gap-2">
@@ -797,7 +798,10 @@ function LongNightCard({ state }: { state: ChronicleState }) {
                 <span className="font-medium text-white">{getFronts()[front].label}</span>{' '}
                 <span className="text-xs text-rose-200">
                   {t('nightStake', {
-                    incident: stake.title.toLowerCase(),
+                    incident: incidentTitle(
+                      { kind: hazard, title: stake.title },
+                      getLocale()
+                    ).toLowerCase(),
                     value: formatGrouped(stake.effect.productionMultiplier),
                   })}
                 </span>

@@ -225,6 +225,7 @@ export const StatusHUD: React.FC<{
 
   // Handle keyboard repositioning on grip (WCAG 2.1.1 - keyboard operable)
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Home') {
       e.preventDefault();
       setDetached(false);

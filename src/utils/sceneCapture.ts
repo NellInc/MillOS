@@ -93,6 +93,7 @@ function triggerDownload(dataUrl: string, filename: string): void {
   const link = document.createElement('a');
   link.download = filename;
   link.href = dataUrl;
+  link.style.display = 'none';
   document.body.appendChild(link);
   link.click();
   link.remove();

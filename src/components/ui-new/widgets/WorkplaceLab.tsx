@@ -161,17 +161,20 @@ export const WorkplaceLab: React.FC = () => {
         : 'Shift'
   );
   const sectionNavRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(true);
   const focusFrameRef = useRef<number | null>(null);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
-    },
-    []
-  );
+    };
+  }, []);
   const scheduleFocus = (fn: () => void) => {
     if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
     focusFrameRef.current = requestAnimationFrame(() => {
       focusFrameRef.current = null;
+      if (!mountedRef.current) return;
       fn();
     });
   };
@@ -536,16 +539,18 @@ export const WorkplaceLab: React.FC = () => {
         ...result.preview.authority.reasons,
         ...problems.map((problem) => problem.message),
       ].join(' ');
-      setFeedback(said);
-      if (result.receipt) setReceipt(result.receipt.receiptId);
+      if (mountedRef.current) {
+        setFeedback(said);
+        if (result.receipt) setReceipt(result.receipt.receiptId);
+      }
       return said;
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error);
-      setFeedback(said);
+      if (mountedRef.current) setFeedback(said);
       return said;
     } finally {
       busyRef.current = false;
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
   const advanceWorkshop = () => {
@@ -570,8 +575,11 @@ export const WorkplaceLab: React.FC = () => {
     const link = document.createElement('a');
     link.href = url;
     link.download = `millos-workplace-${state.seed}-r${state.revision}.json`;
+    link.style.display = 'none';
+    document.body.appendChild(link);
     link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     setFeedback({ labKey: 'exported' });
   };
 
@@ -1003,7 +1011,8 @@ export const WorkplaceLab: React.FC = () => {
                       !choice.illegalReason &&
                       manual &&
                       (() => {
-                        const terms = alternatives.find((item) => item.id === choice.id)!;
+                        const terms = alternatives.find((item) => item.id === choice.id);
+                        if (!terms) return null;
                         return (
                           <span className="mt-1 block space-y-1 pl-5 text-xs leading-5 text-slate-300">
                             <span className="block tabular-nums">
@@ -1403,9 +1412,10 @@ export const WorkplaceLab: React.FC = () => {
                     setSection('Handoff');
                     scheduleFocus(() => {
                       // The panel's aria-label is translated, so the hook follows it.
-                      const target = labRef.current?.querySelector<HTMLElement>(
-                        `[aria-label="${translate(improvementMessages, 'regionLabel')}"]`
-                      );
+                      const regionLabel = translate(improvementMessages, 'regionLabel');
+                      const target = Array.from(
+                        labRef.current?.querySelectorAll<HTMLElement>('[aria-label]') ?? []
+                      ).find((el) => el.getAttribute('aria-label') === regionLabel);
                       target?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
                       target?.focus({ preventScroll: true });
                     });

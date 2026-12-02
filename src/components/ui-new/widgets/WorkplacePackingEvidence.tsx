@@ -292,6 +292,7 @@ export function MatchedPackingRehearsal({
   const [retainedPrediction, setRetainedPrediction] = useState<PackingPrediction | null>(null);
   const predictionRef = useRef<HTMLSelectElement>(null);
   const [running, setRunning] = useState(false);
+  const runningRef = useRef(false);
   const [stale, setStale] = useState(false);
   const [qualityPrediction, setQualityPrediction] = useState('');
   const [retainedQualityPrediction, setRetainedQualityPrediction] = useState('');
@@ -299,6 +300,7 @@ export function MatchedPackingRehearsal({
     typeof rehearseWithheldDispatch
   > | null>(null);
   const [qualityRunning, setQualityRunning] = useState(false);
+  const qualityRunningRef = useRef(false);
   const qualityPredictionRef = useRef<HTMLSelectElement>(null);
   // Each rehearsal control disables itself while its model runs, and a browser
   // then drops focus to <body>, where Space is the forklift emergency stop.
@@ -315,11 +317,16 @@ export function MatchedPackingRehearsal({
       if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
     };
   }, []);
-  const restoreFocus = (control: { current: HTMLButtonElement | null }) => {
+  const scheduleFocus = (fn: () => void) => {
     if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
     focusFrameRef.current = requestAnimationFrame(() => {
       focusFrameRef.current = null;
       if (!mountedRef.current) return;
+      fn();
+    });
+  };
+  const restoreFocus = (control: { current: HTMLButtonElement | null }) => {
+    scheduleFocus(() => {
       const active = document.activeElement as HTMLButtonElement | null;
       if (active && active !== document.body && !active.disabled) return;
       control.current?.focus({ preventScroll: true });
@@ -341,7 +348,7 @@ export function MatchedPackingRehearsal({
   const outdated =
     stale || (!!result && captureCurrentPackingPlant(state).fingerprint !== result.fingerprint);
   const run = async () => {
-    if (running) return;
+    if (runningRef.current) return;
     if (useGameSimulationStore.getState().gameSpeed !== 0) {
       report({
         changed: false,
@@ -354,6 +361,7 @@ export function MatchedPackingRehearsal({
     setQualityResult(null);
     setQualityPrediction('');
     setRetainedQualityPrediction('');
+    runningRef.current = true;
     setRunning(true);
     try {
       // Let the loading state paint before the bounded synchronous local model.
@@ -387,6 +395,7 @@ export function MatchedPackingRehearsal({
         reasonCopy: { catalog: 'packingEvidence', key: 'rehearsalFailed' },
       });
     } finally {
+      runningRef.current = false;
       if (mountedRef.current) {
         setRunning(false);
         restoreFocus(runRef);
@@ -394,7 +403,7 @@ export function MatchedPackingRehearsal({
     }
   };
   const rehearseQuality = async () => {
-    if (qualityRunning) return;
+    if (qualityRunningRef.current) return;
     if (
       !result ||
       useGameSimulationStore.getState().gameSpeed !== 0 ||
@@ -405,6 +414,7 @@ export function MatchedPackingRehearsal({
       return;
     }
     const selected = qualityPrediction;
+    qualityRunningRef.current = true;
     setQualityRunning(true);
     try {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -432,6 +442,7 @@ export function MatchedPackingRehearsal({
         reasonCopy: { catalog: 'packingEvidence', key: 'qualityFailed' },
       });
     } finally {
+      qualityRunningRef.current = false;
       if (mountedRef.current) {
         setQualityRunning(false);
         restoreFocus(qualityRunRef);
@@ -647,7 +658,7 @@ export function MatchedPackingRehearsal({
                         setQualityResult(null);
                         setQualityPrediction('');
                         setRetainedQualityPrediction('');
-                        requestAnimationFrame(() => qualityPredictionRef.current?.focus());
+                        scheduleFocus(() => qualityPredictionRef.current?.focus());
                       }}
                     >
                       {t('resetQuality')}
@@ -687,7 +698,7 @@ export function MatchedPackingRehearsal({
               setRetainedPrediction(null);
               setPrediction('');
               setStale(false);
-              requestAnimationFrame(() => predictionRef.current?.focus());
+              scheduleFocus(() => predictionRef.current?.focus());
             }}
           >
             {t('anotherPrediction')}

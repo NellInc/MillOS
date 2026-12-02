@@ -249,16 +249,23 @@ export function deriveDeliveryJourney(
       millingEntryId: 'milling-baker-needs',
       // Truck capacity is distinct from the customer's full commitment.
       // This projection never credits cargo, changes the load or dispatches it.
-      loading: { loadedKg: load.loadedKg, capacityKg: load.capacityKg },
+      loading: {
+        loadedKg: Number.isFinite(load.loadedKg) ? Math.max(0, load.loadedKg) : 0,
+        capacityKg: Number.isFinite(load.capacityKg) ? Math.max(0, load.capacityKg) : 0,
+      },
     };
   }
   if (execution.stage === 'dispatched') {
     const receipt = translate(m, 'departedDetail', {
-      lastKg: formatGrouped(Math.round(load.lastDispatchKg)),
+      lastKg: formatGrouped(
+        Math.round(Number.isFinite(load.lastDispatchKg) ? Math.max(0, load.lastDispatchKg) : 0)
+      ),
       // Only reached while the order is open: a few tenths short must not
       // read as the full commitment received.
       shippedKg: formatGrouped(shownShippedKg(order)),
-      requiredKg: formatGrouped(Math.round(order.requiredKg)),
+      requiredKg: formatGrouped(
+        Math.round(Number.isFinite(order.requiredKg) ? Math.max(0, order.requiredKg) : 0)
+      ),
       customer: customerDisplayName(order.customer),
     });
     return {
@@ -293,11 +300,23 @@ export function deriveDeliveryJourney(
     title: translate(m, 'followTitle'),
     view: 'Milling',
     detail: translate(m, 'followDetail', {
-      sourceKg: formatGrouped(Math.round(execution.sourceInventoryKg)),
+      sourceKg: formatGrouped(
+        Math.round(
+          Number.isFinite(execution.sourceInventoryKg)
+            ? Math.max(0, execution.sourceInventoryKg)
+            : 0
+        )
+      ),
       grain,
       speed: formatFixed((Number.isFinite(productionSpeed) ? productionSpeed : 1) * 100, 0),
       product,
-      releasedKg: formatGrouped(Math.round(execution.releasedFinishedKg)),
+      releasedKg: formatGrouped(
+        Math.round(
+          Number.isFinite(execution.releasedFinishedKg)
+            ? Math.max(0, execution.releasedFinishedKg)
+            : 0
+        )
+      ),
       quality,
     }),
     workspace: 'scada' as const,

@@ -162,7 +162,8 @@ export function temperWorld(
   const now = Number.isFinite(base) ? (base as number) : 0;
   const atCoverEnd = (minutes: number) => {
     const projected = projectBase?.(now, minutes);
-    return Math.round(Math.min(now, Number.isFinite(projected) ? projected! : now) * 100) / 100;
+    const value = typeof projected === 'number' && Number.isFinite(projected) ? projected : now;
+    return Math.round(Math.min(now, value) * 100) / 100;
   };
   const openMinimums = shiftMinimums();
   const outcome = {
@@ -194,8 +195,11 @@ export function temperWorld(
   // Through ChronicleEffect, clamped there like every other Chronicle effect.
   const drying = chronicleEffect(effectInput(chronicle), true).dryingEnergyMultiplier;
   const dryingKwh = shiftWaterKg(grain, context) * DRYING_KWH_PER_KG_WATER;
-  const minuteOfDay = (useGameSimulationStore.getState().gameTime ?? 0) * 60;
+  const rawGameTime = useGameSimulationStore.getState().gameTime;
+  const minuteOfDay = (Number.isFinite(rawGameTime) ? rawGameTime : 0) * 60;
   const dryingCost = dryingKwh * energyTariffPerKwh(minuteOfDay) * drying;
+  const safeDryingCost = Number.isFinite(dryingCost) ? Math.max(0, dryingCost) : 0;
+  const safeDryingKwh = Number.isFinite(dryingKwh) ? Math.max(0, dryingKwh) : 0;
   return {
     raise: {
       shiftIndex: chronicle.shift,
@@ -205,8 +209,8 @@ export function temperWorld(
       standardPenalty,
       driedPenalty,
       openMinimums,
-      dryingCost: Math.round(dryingCost * 100) / 100,
-      dryingKwh: Math.round(dryingKwh * 10) / 10,
+      dryingCost: Math.round(safeDryingCost * 100) / 100,
+      dryingKwh: Math.round(safeDryingKwh * 10) / 10,
       inForce: chronicle.crop.temper?.inForce ?? 'standard',
     },
     outcome,

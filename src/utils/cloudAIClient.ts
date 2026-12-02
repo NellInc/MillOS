@@ -146,6 +146,9 @@ function errorForStatus(status: number): Error {
 }
 
 function textFromResponse(backend: CloudBackend, record: Record<string, unknown>): string {
+  if (!Object.prototype.hasOwnProperty.call(CLOUD_MODELS, backend)) {
+    throw keyedError('invalidResponse');
+  }
   const wire = CLOUD_MODELS[backend].wire;
   if (wire === 'anthropic') {
     if (record.stop_reason !== 'end_turn' || !Array.isArray(record.content))
@@ -216,7 +219,7 @@ export class CloudAIClient {
   private openRouterBillingUnknown = false;
 
   hasKey(backend: CloudBackend): boolean {
-    return Boolean(this.keys[backend]);
+    return Object.prototype.hasOwnProperty.call(this.keys, backend) && Boolean(this.keys[backend]);
   }
 
   setKey(backend: CloudBackend, key: string): void {
@@ -254,7 +257,9 @@ export class CloudAIClient {
 
   async generateContent(backend: CloudBackend, prompt: string): Promise<CloudResult> {
     assertPublicProviderBoundary(backend);
-    const key = this.keys[backend];
+    const key = Object.prototype.hasOwnProperty.call(this.keys, backend)
+      ? this.keys[backend]
+      : undefined;
     if (!key) throw keyedError('connectKey');
     if (!isOpenRouterBackend(backend)) return this.request(backend, key, prompt, 4096);
 
@@ -268,12 +273,16 @@ export class CloudAIClient {
     });
     await prior;
     try {
-      if (epoch !== this.epoch || this.keys[backend] !== key)
-        throw keyedError('cancelledAfterChange');
+      const currentKey = Object.prototype.hasOwnProperty.call(this.keys, backend)
+        ? this.keys[backend]
+        : undefined;
+      if (epoch !== this.epoch || currentKey !== key) throw keyedError('cancelledAfterChange');
       if (this.openRouterBillingUnknown) throw keyedError('billingUnverified');
       await this.verifyOpenRouterKey(key);
-      if (epoch !== this.epoch || this.keys[backend] !== key)
-        throw keyedError('cancelledAfterChange');
+      const verifiedKey = Object.prototype.hasOwnProperty.call(this.keys, backend)
+        ? this.keys[backend]
+        : undefined;
+      if (epoch !== this.epoch || verifiedKey !== key) throw keyedError('cancelledAfterChange');
       return await this.request(backend, key, prompt, 4096);
     } finally {
       release();

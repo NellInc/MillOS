@@ -1299,7 +1299,13 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
         seasonsBegun: state.seasonsBegun,
       }),
       migrate: (persisted, version) => {
-        if (version !== 1 || !persisted || typeof persisted !== 'object') return {};
+        if (
+          version !== 1 ||
+          !persisted ||
+          typeof persisted !== 'object' ||
+          Array.isArray(persisted)
+        )
+          return {};
         return {
           participationMode:
             'participationMode' in persisted ? persisted.participationMode : 'solo',
@@ -1309,7 +1315,8 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
         };
       },
       merge: (persisted, current) => {
-        const saved = persisted && typeof persisted === 'object' ? persisted : {};
+        const saved =
+          persisted && typeof persisted === 'object' && !Array.isArray(persisted) ? persisted : {};
         const workplace = restoreWorkplace('workplace' in saved ? saved.workplace : null);
         const completedCampaigns = retainedReviews(
           'completedCampaigns' in saved ? saved.completedCampaigns : null
@@ -1337,9 +1344,11 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
         return {
           ...current,
           participationMode:
-            'participationMode' in saved && saved.participationMode === 'separate-turns'
-              ? 'separate-turns'
-              : 'solo',
+            !('participationMode' in saved) ||
+            saved.participationMode === undefined ||
+            saved.participationMode === 'solo'
+              ? 'solo'
+              : 'separate-turns',
           turn: null,
           workplace,
           completedCampaigns,
