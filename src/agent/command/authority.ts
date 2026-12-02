@@ -234,8 +234,12 @@ export class AgentAuthorityEngine {
       reasons.push('Grant belongs to another actor.');
     if (grant?.revokedAt)
       reasons.push(`Grant was revoked: ${grant.revocationReason ?? 'no reason recorded'}.`);
-    if (grant?.expiresAt && Date.parse(grant.expiresAt) <= this.now().getTime())
-      reasons.push('Grant has expired.');
+    if (grant?.expiresAt) {
+      const expiresAtMs = Date.parse(grant.expiresAt);
+      if (!Number.isFinite(expiresAtMs) || expiresAtMs <= this.now().getTime()) {
+        reasons.push('Grant has expired.');
+      }
+    }
     if (grant && !grant.capabilityIds.includes(capability.id))
       reasons.push('Grant does not include this capability.');
     if (grant && !grant.modes.includes(command.mode))
@@ -248,15 +252,15 @@ export class AgentAuthorityEngine {
       if (!matchedScope) reasons.push('Target URI is outside grant scope.');
       if (RISK_RANK[capability.risk] > RISK_RANK[grant.riskCeiling])
         reasons.push('Capability exceeds the grant risk ceiling.');
-      if ((this.commandCounts.get(grant.id) ?? 0) >= grant.resourceBudget.maximumCommands) {
+      const maxCommands = grant.resourceBudget.maximumCommands;
+      if (!Number.isFinite(maxCommands) || (this.commandCounts.get(grant.id) ?? 0) >= maxCommands) {
         reasons.push('Grant command budget is exhausted.');
       }
       if (capability.costModel.externalCalls) {
-        if (grant.resourceBudget.maximumExternalCalls <= 0) {
+        const maxExternal = grant.resourceBudget.maximumExternalCalls;
+        if (!Number.isFinite(maxExternal) || maxExternal <= 0) {
           reasons.push('Grant forbids external calls.');
-        } else if (
-          (this.externalCallCounts.get(grant.id) ?? 0) >= grant.resourceBudget.maximumExternalCalls
-        ) {
+        } else if ((this.externalCallCounts.get(grant.id) ?? 0) >= maxExternal) {
           reasons.push('Grant external call budget is exhausted.');
         }
       }
@@ -298,10 +302,11 @@ export class AgentAuthorityEngine {
   }
 
   recordUse(grantId: string, externalCalls: number): void {
+    const safeExternalCalls = Number.isFinite(externalCalls) ? Math.max(0, externalCalls) : 0;
     this.commandCounts.set(grantId, (this.commandCounts.get(grantId) ?? 0) + 1);
     this.externalCallCounts.set(
       grantId,
-      (this.externalCallCounts.get(grantId) ?? 0) + Math.max(0, externalCalls)
+      (this.externalCallCounts.get(grantId) ?? 0) + safeExternalCalls
     );
   }
 

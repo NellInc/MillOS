@@ -420,9 +420,15 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
       if (event.key !== 'Tab' || !workspaceRef.current) return;
       const focusable = Array.from(
         workspaceRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary:not([tabindex="-1"]), [href], [tabindex]:not([tabindex="-1"])'
         )
-      ).filter((element) => !element.hasAttribute('hidden'));
+      ).filter(
+        (element) =>
+          !element.closest('[hidden], [inert]') &&
+          !element.matches(
+            'details:not([open]) > :not(summary), details:not([open]) > :not(summary) *'
+          )
+      );
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];

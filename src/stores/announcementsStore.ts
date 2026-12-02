@@ -181,7 +181,9 @@ const RETIRED_PA_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
 };
 
 const isRetiredPALine = (copy: KeyedLine | undefined): boolean =>
-  copy !== undefined && RETIRED_PA_KEYS[copy.catalog]?.has(copy.key) === true;
+  copy !== undefined &&
+  Object.prototype.hasOwnProperty.call(RETIRED_PA_KEYS, copy.catalog) &&
+  RETIRED_PA_KEYS[copy.catalog].has(copy.key);
 
 function sanitizePersistedAnnouncements(value: unknown): Announcement[] {
   if (!Array.isArray(value)) return [];
@@ -198,7 +200,12 @@ function sanitizePersistedAnnouncements(value: unknown): Announcement[] {
     })
     .slice(-MAX_ANNOUNCEMENTS)
     .map((entry, index) => {
-      const parsedTimestamp = new Date(String(entry.timestamp ?? Date.now()));
+      const parsedTimestamp =
+        entry.timestamp instanceof Date ||
+        typeof entry.timestamp === 'number' ||
+        typeof entry.timestamp === 'string'
+          ? new Date(entry.timestamp)
+          : new Date();
       const timestamp = Number.isNaN(parsedTimestamp.getTime()) ? new Date() : parsedTimestamp;
       const type =
         entry.type === 'warning' ||
@@ -271,7 +278,8 @@ export const useAnnouncementsStore = create<AnnouncementsStore>()(
           const state = get();
           const channel = inferChannel(announcement);
           const tone = announcement.tone ?? (channel === 'flavor' ? 'characterful' : 'literal');
-          const priority = Math.min(4, Math.max(1, announcement.priority));
+          const rawPriority = Number.isFinite(announcement.priority) ? announcement.priority : 1;
+          const priority = Math.min(4, Math.max(1, rawPriority));
           const isSafetyCritical = announcement.type === 'emergency' || priority >= 4;
 
           // A line that is only its key has nothing to say; better silence.
@@ -287,7 +295,10 @@ export const useAnnouncementsStore = create<AnnouncementsStore>()(
           }
 
           const now = Date.now();
-          const cooldownMs = Math.max(0, announcement.cooldownMs ?? ANNOUNCEMENT_COOLDOWN_MS);
+          const cooldownMs =
+            typeof announcement.cooldownMs === 'number' && Number.isFinite(announcement.cooldownMs)
+              ? Math.max(0, announcement.cooldownMs)
+              : ANNOUNCEMENT_COOLDOWN_MS;
           // A keyed line is the same line whatever language it was worded in,
           // so a language switch does not let it repeat inside its cooldown.
           const lineKey = announcementLineKey(announcement);

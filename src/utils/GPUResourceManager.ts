@@ -185,6 +185,7 @@ class GPUResourceManager {
       this.disposeResource(tracked.resource);
     });
     this.resources.clear();
+    this.pendingRecreation.clear();
   }
 
   /**
@@ -254,7 +255,12 @@ class GPUResourceManager {
    * Set custom memory budget
    */
   setBudget(budget: Partial<MemoryBudget>): void {
-    this.budget = { ...this.budget, ...budget };
+    for (const key of Object.keys(this.budget) as Array<keyof MemoryBudget>) {
+      const value = budget[key];
+      if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+        this.budget[key] = value;
+      }
+    }
   }
 
   /**
@@ -321,9 +327,10 @@ class GPUResourceManager {
    * Format bytes for display
    */
   formatBytes(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    const safe = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+    if (safe < 1024) return `${safe} B`;
+    if (safe < 1024 * 1024) return `${(safe / 1024).toFixed(1)} KB`;
+    return `${(safe / (1024 * 1024)).toFixed(1)} MB`;
   }
 
   /**

@@ -481,7 +481,9 @@ export const useSafetyStore = create<SafetyStore>()(
             isMoving: true,
           };
 
-          const timeDelta = (now - existing.lastUpdateTime) / 1000; // Convert to seconds
+          const timeDelta = Number.isFinite(existing.lastUpdateTime)
+            ? Math.max(0, (now - existing.lastUpdateTime) / 1000)
+            : 0; // Convert to seconds, clamped against backward clock jumps
 
           // Update both metrics and update times
           const newUpdateTimes = new Map(state.forkliftUpdateTimes);

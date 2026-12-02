@@ -120,8 +120,10 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
   const text = decisionCardText(decision, locale);
 
   const formatTime = (date: Date) => {
+    const parsed = new Date(date);
+    if (Number.isNaN(parsed.getTime())) return '';
     // pt-BR reads clock times as 24-hour.
-    return new Date(date).toLocaleTimeString(locale === 'en' ? 'en-US' : 'pt-BR', {
+    return parsed.toLocaleTimeString(locale === 'en' ? 'en-US' : 'pt-BR', {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
@@ -240,7 +242,11 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                 </div>
                 <p className="text-sm text-white font-mono">
                   {Math.round(
-                    decision.confidence <= 1 ? decision.confidence * 100 : decision.confidence
+                    Number.isFinite(decision.confidence)
+                      ? decision.confidence <= 1
+                        ? decision.confidence * 100
+                        : decision.confidence
+                      : 0
                   )}
                   %
                 </p>

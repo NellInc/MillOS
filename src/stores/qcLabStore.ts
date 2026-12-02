@@ -124,7 +124,11 @@ export function readAgainstOrder(
 ): { grade: QCGrade; passed: boolean } {
   const grade = labGradeForQuality(score);
   const meets =
-    minimum === null || score === undefined || !Number.isFinite(score) || score >= minimum - 1e-6;
+    minimum === null ||
+    !Number.isFinite(minimum) ||
+    score === undefined ||
+    !Number.isFinite(score) ||
+    score >= minimum - 1e-6;
   return { grade, passed: grade !== 'FAIL' && meets };
 }
 

@@ -122,6 +122,7 @@ const ACHIEVEMENT_COPY: Record<string, AchievementCopyKeys> = {
 };
 
 const achievementCopy = (id: string): { name: string; description: string } | null => {
+  if (!Object.prototype.hasOwnProperty.call(ACHIEVEMENT_COPY, id)) return null;
   const keys = ACHIEVEMENT_COPY[id];
   if (!keys) return null;
   return {
@@ -411,12 +412,13 @@ export const useAchievementsStore = create<AchievementsStore>()(
 
     updateAchievementProgress: (achievementId: string, progress: number) =>
       set((state) => {
+        if (!Number.isFinite(progress)) return state;
         // Return the existing state when nothing changed: callers push progress
         // on every bag, and a fresh array would notify every subscriber anyway.
         let changed = false;
         const achievements = state.achievements.map((a) => {
           if (a.id !== achievementId || a.unlocked) return a;
-          const newProgress = Math.min(progress, a.target);
+          const newProgress = Math.max(0, Math.min(progress, a.target));
           if (newProgress === a.progress) return a;
           changed = true;
           const shouldUnlock = newProgress >= a.target;

@@ -142,9 +142,10 @@ export const SettingsPanel: React.FC<{
     useDevicePixelRatio(),
     graphics.graphics.quality
   );
+  const rawResolutionScale = graphics.graphics.resolutionScale;
   const shownResolutionScale = Math.min(
     resolutionCeiling,
-    Math.max(resolutionFloor, graphics.graphics.resolutionScale ?? 1)
+    Math.max(resolutionFloor, Number.isFinite(rawResolutionScale) ? rawResolutionScale : 1)
   );
   const shownResolutionPercent = Math.round(shownResolutionScale * 100);
   const adaptiveResolutionEnabled = useAdaptiveResolutionStore((state) => state.enabled);
@@ -251,7 +252,10 @@ export const SettingsPanel: React.FC<{
             max="2"
             step="0.05"
             value={productionSpeed}
-            onChange={(e) => setProductionSpeed(parseFloat(e.target.value))}
+            onChange={(e) => {
+              const next = parseFloat(e.target.value);
+              if (Number.isFinite(next)) setProductionSpeed(next);
+            }}
             className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500"
             aria-valuemin={0}
             aria-valuemax={200}
@@ -291,7 +295,10 @@ export const SettingsPanel: React.FC<{
               max="1"
               step="0.05"
               value={audio.volume}
-              onChange={(e) => audio.setVolume(parseFloat(e.target.value))}
+              onChange={(e) => {
+                const next = parseFloat(e.target.value);
+                if (Number.isFinite(next)) audio.setVolume(next);
+              }}
               disabled={audio.muted}
               className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500 disabled:opacity-50"
               aria-valuemin={0}
@@ -329,7 +336,10 @@ export const SettingsPanel: React.FC<{
               max="1"
               step="0.05"
               value={audio.musicVolume}
-              onChange={(e) => audio.setMusicVolume(parseFloat(e.target.value))}
+              onChange={(e) => {
+                const next = parseFloat(e.target.value);
+                if (Number.isFinite(next)) audio.setMusicVolume(next);
+              }}
               disabled={!audio.musicEnabled}
               className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500 disabled:opacity-50"
               aria-valuemin={0}
@@ -361,7 +371,10 @@ export const SettingsPanel: React.FC<{
               max="1"
               step="0.05"
               value={audio.machineVolume}
-              onChange={(e) => audio.setMachineVolume(parseFloat(e.target.value))}
+              onChange={(e) => {
+                const next = parseFloat(e.target.value);
+                if (Number.isFinite(next)) audio.setMachineVolume(next);
+              }}
               className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500"
               aria-valuemin={0}
               aria-valuemax={100}
@@ -516,7 +529,14 @@ export const SettingsPanel: React.FC<{
                     >
                       <div className="mb-1 flex items-center justify-between gap-2 text-[10px] uppercase tracking-wider text-slate-300">
                         <span>{t('paChannel', { channel: announcement.channel })}</span>
-                        <time dateTime={announcement.timestamp.toISOString()}>
+                        <time
+                          dateTime={
+                            announcement.timestamp instanceof Date &&
+                            Number.isFinite(announcement.timestamp.getTime())
+                              ? announcement.timestamp.toISOString()
+                              : undefined
+                          }
+                        >
                           {formatPlantStamp(announcement.gameClock) ??
                             formatTime(announcement.timestamp)}
                         </time>
@@ -784,9 +804,10 @@ export const SettingsPanel: React.FC<{
               max={String(resolutionCeiling)}
               step="0.05"
               value={shownResolutionScale}
-              onChange={(e) =>
-                graphics.setGraphicsSetting('resolutionScale', parseFloat(e.target.value))
-              }
+              onChange={(e) => {
+                const next = parseFloat(e.target.value);
+                if (Number.isFinite(next)) graphics.setGraphicsSetting('resolutionScale', next);
+              }}
               aria-label={t('resolutionScaleLabel')}
               aria-valuemin={resolutionFloorPercent}
               aria-valuemax={resolutionCeilingPercent}
@@ -849,7 +870,10 @@ export const SettingsPanel: React.FC<{
             max="1.5"
             step="0.05"
             value={uiScale}
-            onChange={(event) => setUIScale(Number(event.target.value))}
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              if (Number.isFinite(next)) setUIScale(next);
+            }}
             aria-valuemin={90}
             aria-valuemax={150}
             aria-valuenow={Math.round(uiScale * 100)}

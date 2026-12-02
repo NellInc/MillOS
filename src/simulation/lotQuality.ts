@@ -78,12 +78,16 @@ export function mixReadings(
   let falling = 0;
   const fallback = yearMeanReadings(context.crop.kind);
   for (const { lotId, amount } of contributions) {
-    if (!(amount > 0)) continue;
+    if (!Number.isFinite(amount) || !(amount > 0)) continue;
     const crop = context.cropOf(lotId);
+    const m = crop && Number.isFinite(crop.moisturePct) ? crop.moisturePct : fallback.moisturePct;
+    const p = crop && Number.isFinite(crop.proteinPct) ? crop.proteinPct : fallback.proteinPct;
+    const f =
+      crop && Number.isFinite(crop.fallingNumberS) ? crop.fallingNumberS : fallback.fallingNumberS;
     mass += amount;
-    moisture += (crop?.moisturePct ?? fallback.moisturePct) * amount;
-    protein += (crop?.proteinPct ?? fallback.proteinPct) * amount;
-    falling += (crop?.fallingNumberS ?? fallback.fallingNumberS) * amount;
+    moisture += m * amount;
+    protein += p * amount;
+    falling += f * amount;
   }
   if (mass <= 0) return null;
   return {
@@ -143,7 +147,7 @@ export function worstBinPenalty(
 ): number {
   let worst: number | null = null;
   for (const bin of bins)
-    if (bin.some((source) => source.amount > 0))
+    if (bin.some((source) => Number.isFinite(source.amount) && source.amount > 0))
       worst = Math.max(worst ?? 0, stampPenaltyFor(bin, context));
   return worst ?? stampPenaltyFor([], context);
 }

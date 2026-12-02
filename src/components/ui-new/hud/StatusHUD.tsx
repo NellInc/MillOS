@@ -346,7 +346,7 @@ export const StatusHUD: React.FC<{
 
   // Close panel when clicking outside
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
+    const handleClickOutside = (e: Event) => {
       // A click in a modal opened over the list (the ? help, Reset, About) or
       // on its backdrop is not a click away from it: closing here unmounted
       // the row button that modal hands focus back to, dropping it to <body>.
@@ -375,10 +375,12 @@ export const StatusHUD: React.FC<{
       bellRef.current?.focus();
     };
     if (showNotifications) {
+      document.addEventListener('pointerdown', handleClickOutside);
       document.addEventListener('mousedown', handleClickOutside);
       document.addEventListener('keydown', handleEscape, true);
     }
     return () => {
+      document.removeEventListener('pointerdown', handleClickOutside);
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleEscape, true);
     };

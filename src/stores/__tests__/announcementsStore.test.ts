@@ -137,4 +137,34 @@ describe('announcementsStore', () => {
     useAnnouncementsStore.getState().addAnnouncement(input);
     expect(useAnnouncementsStore.getState().announcements).toHaveLength(1);
   });
+
+  it('guards non-finite priority/cooldown and preserves numeric persisted timestamps', () => {
+    const store = useAnnouncementsStore.getState();
+    store.addAnnouncement({
+      type: 'info',
+      message: 'Finite guard check',
+      priority: Number.NaN,
+      cooldownMs: Number.NaN,
+    });
+    const added = useAnnouncementsStore.getState().announcements[0];
+    expect(added.priority).toBe(1);
+    expect(added.cooldownMs).toBe(15000);
+
+    const merge = useAnnouncementsStore.persist.getOptions().merge!;
+    const numericEpoch = Date.UTC(2026, 6, 27, 9, 15, 0);
+    const merged = merge(
+      {
+        announcements: [
+          {
+            id: 'persisted-num',
+            type: 'info',
+            message: 'Numeric timestamp line',
+            timestamp: numericEpoch,
+          },
+        ],
+      },
+      useAnnouncementsStore.getInitialState()
+    );
+    expect(merged.announcements[0].timestamp.getTime()).toBe(numericEpoch);
+  });
 });

@@ -20,7 +20,7 @@ export const useFocusTrap = (ref: RefObject<HTMLElement>, isOpen: boolean, onClo
 
     const modalElement = ref.current;
     const FOCUSABLE_SELECTOR =
-      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), summary:not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])';
 
     // Query live on demand — modal contents can change while open (e.g. the AI
     // settings backend toggle adds/removes the key input and footer buttons), so
@@ -29,7 +29,8 @@ export const useFocusTrap = (ref: RefObject<HTMLElement>, isOpen: boolean, onClo
       Array.from(modalElement.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) => {
         if (el.closest('[hidden], [inert]')) return false;
         const closedDetails = el.closest('details:not([open])');
-        if (closedDetails && !el.closest('summary')) return false;
+        const summary = el.closest('summary');
+        if (closedDetails && (!summary || summary.parentElement !== closedDetails)) return false;
         return true;
       });
 

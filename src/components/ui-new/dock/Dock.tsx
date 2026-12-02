@@ -104,7 +104,7 @@ export const Dock: React.FC<DockProps> = ({
       cancelAnimationFrame(closeFocusFrameRef.current);
       closeFocusFrameRef.current = null;
     }
-    const closeOnOutside = (event: MouseEvent) => {
+    const closeOnOutside = (event: Event) => {
       // A click in a modal opened over the menu, or on its backdrop, is not a
       // click away from it: closing here unmounted the item that modal hands
       // focus back to.
@@ -167,10 +167,12 @@ export const Dock: React.FC<DockProps> = ({
     };
     // Move focus into the menu on open, as a menu role implies.
     const openFrame = requestAnimationFrame(() => menuItems()[0]?.focus());
+    document.addEventListener('pointerdown', closeOnOutside);
     document.addEventListener('mousedown', closeOnOutside);
     document.addEventListener('keydown', closeOnEscape, true);
     return () => {
       cancelAnimationFrame(openFrame);
+      document.removeEventListener('pointerdown', closeOnOutside);
       document.removeEventListener('mousedown', closeOnOutside);
       document.removeEventListener('keydown', closeOnEscape, true);
     };

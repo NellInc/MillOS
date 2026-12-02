@@ -151,6 +151,8 @@ class AdaptiveQualityManager {
       }
     }
 
+    if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return;
+
     // Convert to FPS
     const fps = 1 / Math.max(deltaSeconds, 0.001);
 

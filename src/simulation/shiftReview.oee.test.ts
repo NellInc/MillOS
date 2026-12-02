@@ -100,4 +100,23 @@ describe('the purchase lines', () => {
       )
     ).toBeNull();
   });
+
+  it('guards non-finite persisted metrics in shiftMargin, shiftOee, and describeShiftPurchases', () => {
+    expect(Number.isFinite(shiftMargin(metrics({ grainCost: Number.NaN })))).toBe(true);
+    const oee = shiftOee(
+      metrics({
+        oee: {
+          unitMinutes: 100,
+          downUnitMinutes: Number.NaN,
+          packedKg: 100,
+          ratedKg: 100,
+          conformingKg: Number.NaN,
+        },
+      })
+    );
+    expect(oee).toEqual({ availability: 1, performance: 1, conforming: 0, oee: 0 });
+    expect(
+      describeShiftPurchases({ grainCost: Number.NaN, partsCost: 10, stockHeld: Number.NaN }, 'en')
+    ).not.toContain('NaN');
+  });
 });

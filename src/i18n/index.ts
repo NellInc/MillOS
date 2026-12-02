@@ -166,7 +166,12 @@ function resolve<E extends MessageTable, K extends keyof E & string>(
   key: K,
   params?: unknown
 ): string {
-  const message = (catalog[locale] as MessageTable)[key] ?? catalog.en[key];
+  const localeTable = catalog[locale] as MessageTable;
+  const message = Object.prototype.hasOwnProperty.call(localeTable, key)
+    ? localeTable[key]
+    : Object.prototype.hasOwnProperty.call(catalog.en, key)
+      ? catalog.en[key]
+      : undefined;
   if (typeof message === 'function') return (message as (p: unknown) => string)(params);
   if (typeof message === 'string') return interpolate(message, params as MessageParams);
   return key;
@@ -226,13 +231,14 @@ const fixedFormatters = new Map<string, Intl.NumberFormat>();
  * pt-BR groups thousands with '.' and uses ',' for decimals.
  */
 export function formatFixed(value: number, digits = 0, locale: Locale = getLocale()): string {
-  if (locale === 'en' || !Number.isFinite(value)) return value.toFixed(digits);
-  const id = `${locale}:${digits}`;
+  const safeDigits = Number.isFinite(digits) ? Math.min(20, Math.max(0, Math.trunc(digits))) : 0;
+  if (locale === 'en' || !Number.isFinite(value)) return value.toFixed(safeDigits);
+  const id = `${locale}:${safeDigits}`;
   let formatter = fixedFormatters.get(id);
   if (!formatter) {
     formatter = new Intl.NumberFormat(locale, {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
+      minimumFractionDigits: safeDigits,
+      maximumFractionDigits: safeDigits,
     });
     fixedFormatters.set(id, formatter);
   }

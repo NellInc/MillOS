@@ -127,7 +127,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
       ? null
       : llmBackend === 'chatgpt'
         ? t('chatgptPlan')
-        : CLOUD_MODELS[llmBackend].label;
+        : (CLOUD_MODELS[llmBackend]?.label ?? null);
   const llmReady =
     llmBackend === 'webgpu'
       ? webgpuModelReady

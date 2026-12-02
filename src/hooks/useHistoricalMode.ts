@@ -115,6 +115,7 @@ export function useHistoricalMode(): UseHistoricalModeReturn {
   // Get tag value at a specific timestamp (interpolated)
   const getTagValueAt = useCallback(
     async (tagId: string, timestamp: number): Promise<number | null> => {
+      if (!Number.isFinite(timestamp)) return null;
       const historyStore = getHistoryStore();
       const windowMs = 5000; // 5 second window
       const history = await historyStore.getHistory(

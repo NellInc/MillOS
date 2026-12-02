@@ -116,6 +116,7 @@ export const INCIDENT_OPTION_IDS: readonly string[] = [
 
 /** A kind's answer by id; null for an id it does not offer (an old save, a typo). */
 export function incidentResponse(kind: IncidentKind, id: unknown): IncidentResponse | null {
+  if (!Object.prototype.hasOwnProperty.call(INCIDENT_RESPONSES, kind)) return null;
   const pair = INCIDENT_RESPONSES[kind];
   return pair?.find((response) => response.id === id) ?? null;
 }

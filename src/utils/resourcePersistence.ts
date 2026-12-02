@@ -66,8 +66,9 @@ export function getPersistedResources(): Map<string, ResourceMetadata> {
     const data = localStorage.getItem(STORAGE_KEY);
     if (!data) return new Map();
 
-    const parsed = JSON.parse(data) as Record<string, ResourceMetadata>;
-    return new Map(Object.entries(parsed));
+    const parsed = JSON.parse(data) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return new Map();
+    return new Map(Object.entries(parsed as Record<string, ResourceMetadata>));
   } catch {
     return new Map();
   }

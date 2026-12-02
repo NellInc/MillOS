@@ -104,6 +104,12 @@ describe('messages', () => {
   it('leaves unknown placeholders visible instead of printing undefined', () => {
     expect(translate(catalog, 'due', { hours: 1 })).toBe('Due in 1h {minutes}m');
   });
+
+  it('never invokes Object.prototype methods for prototype-named keys', () => {
+    const dynamicTranslate = translate as (c: typeof catalog, k: string) => string;
+    expect(dynamicTranslate(catalog, 'toString')).toBe('toString');
+    expect(dynamicTranslate(catalog, 'constructor')).toBe('constructor');
+  });
 });
 
 describe('numbers', () => {
@@ -113,6 +119,8 @@ describe('numbers', () => {
     expect(formatFixed(6000, 0, 'pt-BR')).toBe('6.000');
     expect(formatFixed(1871.25, 2, 'pt-BR')).toBe('1.871,25');
     expect(formatFixed(Number.NaN, 1, 'pt-BR')).toBe('NaN');
+    expect(formatFixed(12.34, -3, 'pt-BR')).toBe('12');
+    expect(formatFixed(12.34, Number.NaN, 'en')).toBe('12');
     expect(formatGrouped(8640, undefined, 'en')).toBe('8,640');
     expect(formatGrouped(8640, undefined, 'pt-BR')).toBe('8.640');
   });

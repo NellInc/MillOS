@@ -93,22 +93,25 @@ export interface ShiftGradeBasis {
   dueInWindow?: number;
 }
 
+const finiteOrZero = (value: number | undefined): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : 0;
+
 export function shiftMargin(
   metrics: CampaignEconomics & CampaignPurchaseLedger & Partial<ShiftCampaignMetrics>
 ): number {
   return (
-    metrics.revenue -
-    metrics.energyCost -
-    metrics.automationCost -
-    metrics.wasteCost -
-    metrics.maintenanceCost -
-    metrics.demurrageCost -
-    metrics.latePenalties -
+    finiteOrZero(metrics.revenue) -
+    finiteOrZero(metrics.energyCost) -
+    finiteOrZero(metrics.automationCost) -
+    finiteOrZero(metrics.wasteCost) -
+    finiteOrZero(metrics.maintenanceCost) -
+    finiteOrZero(metrics.demurrageCost) -
+    finiteOrZero(metrics.latePenalties) -
     // Grain and parts bought (plan item 3.8, 3.3); grain still held as stock
     // is credited back until it ships. Absent on a report from before them.
-    (metrics.grainCost ?? 0) -
-    (metrics.partsCost ?? 0) +
-    (metrics.stockHeld ?? 0)
+    finiteOrZero(metrics.grainCost) -
+    finiteOrZero(metrics.partsCost) +
+    finiteOrZero(metrics.stockHeld)
   );
 }
 
@@ -172,12 +175,26 @@ export function shiftOee(
   metrics: Pick<ShiftCampaignMetrics, 'oee'>
 ): { availability: number; performance: number; conforming: number; oee: number } | null {
   const record = metrics.oee;
-  if (!record || !(record.unitMinutes > 0) || !(record.packedKg > 0) || !(record.ratedKg > 0))
+  if (
+    !record ||
+    !Number.isFinite(record.unitMinutes) ||
+    !(record.unitMinutes > 0) ||
+    !Number.isFinite(record.packedKg) ||
+    !(record.packedKg > 0) ||
+    !Number.isFinite(record.ratedKg) ||
+    !(record.ratedKg > 0)
+  )
     return null;
-  const share = (part: number, whole: number) => Math.max(0, Math.min(1, part / whole));
-  const availability = share(record.unitMinutes - record.downUnitMinutes, record.unitMinutes);
+  const share = (part: number, whole: number) =>
+    Number.isFinite(part) && Number.isFinite(whole) && whole > 0
+      ? Math.max(0, Math.min(1, part / whole))
+      : 0;
+  const availability = share(
+    record.unitMinutes - finiteOrZero(record.downUnitMinutes),
+    record.unitMinutes
+  );
   const performance = share(record.packedKg, record.ratedKg);
-  const conforming = share(record.conformingKg, record.packedKg);
+  const conforming = share(finiteOrZero(record.conformingKg), record.packedKg);
   return { availability, performance, conforming, oee: availability * performance * conforming };
 }
 
@@ -218,10 +235,10 @@ export function describeShiftPurchases(
   )
     return null;
   const t = createTranslator(shiftReviewMessages, locale);
-  const stock = metrics.stockHeld ?? 0;
+  const stock = finiteOrZero(metrics.stockHeld);
   return t('purchasesLine', {
-    grain: money(metrics.grainCost ?? 0, locale),
-    parts: money(metrics.partsCost ?? 0, locale),
+    grain: money(finiteOrZero(metrics.grainCost), locale),
+    parts: money(finiteOrZero(metrics.partsCost), locale),
     stock: `${stock < 0 ? '−' : '+'}£${money(Math.abs(stock), locale)}`,
   });
 }

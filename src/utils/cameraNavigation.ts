@@ -124,6 +124,7 @@ export function shouldHandleNavigationKey(event: KeyboardEvent): boolean {
   return (
     NAVIGATION_CODES.has(event.code) &&
     !event.defaultPrevented &&
+    !event.isComposing &&
     !event.altKey &&
     !event.ctrlKey &&
     !event.metaKey &&

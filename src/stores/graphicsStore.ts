@@ -748,14 +748,17 @@ export const useGraphicsStore = create<GraphicsStore>()(
       // SCADA sync and adaptive quality are preferences, not part of a visual
       // preset, so a quality swap (manual or adaptive) carries them across.
       setGraphicsQuality: (quality, origin = 'manual') =>
-        set((state) => ({
-          qualityChoiceRevision: state.qualityChoiceRevision + (origin === 'manual' ? 1 : 0),
-          graphics: {
-            ...GRAPHICS_PRESETS[quality],
-            enableSCADA: state.graphics.enableSCADA,
-            enableAdaptiveQuality: state.graphics.enableAdaptiveQuality,
-          },
-        })),
+        set((state) => {
+          if (!isGraphicsQuality(quality)) return state;
+          return {
+            qualityChoiceRevision: state.qualityChoiceRevision + (origin === 'manual' ? 1 : 0),
+            graphics: {
+              ...GRAPHICS_PRESETS[quality],
+              enableSCADA: state.graphics.enableSCADA,
+              enableAdaptiveQuality: state.graphics.enableAdaptiveQuality,
+            },
+          };
+        }),
 
       setGraphicsSetting: (key, value) =>
         set((state) => ({
@@ -773,10 +776,13 @@ export const useGraphicsStore = create<GraphicsStore>()(
         })),
 
       resetGraphicsToPreset: (quality) =>
-        set((state) => ({
-          graphics: { ...GRAPHICS_PRESETS[quality] },
-          qualityChoiceRevision: state.qualityChoiceRevision + 1,
-        })),
+        set((state) => {
+          if (!isGraphicsQuality(quality)) return state;
+          return {
+            graphics: { ...GRAPHICS_PRESETS[quality] },
+            qualityChoiceRevision: state.qualityChoiceRevision + 1,
+          };
+        }),
 
       // Performance debug actions
       setPerfDebug: (key, value) =>
@@ -829,7 +835,7 @@ export const useGraphicsStore = create<GraphicsStore>()(
         if (version < 2 && p?.graphics) {
           const quality = p.graphics.quality;
           if (
-            quality &&
+            isGraphicsQuality(quality) &&
             (p.graphics.resolutionScale === 0.25 || p.graphics.resolutionScale === 0.5)
           ) {
             p.graphics.resolutionScale = GRAPHICS_PRESETS[quality].resolutionScale;
@@ -837,10 +843,9 @@ export const useGraphicsStore = create<GraphicsStore>()(
         }
         if (version < 3 && p?.graphics) {
           const quality = p.graphics.quality;
-          const preset =
-            quality && quality in GRAPHICS_PRESETS
-              ? GRAPHICS_PRESETS[quality]
-              : GRAPHICS_PRESETS.medium;
+          const preset = isGraphicsQuality(quality)
+            ? GRAPHICS_PRESETS[quality]
+            : GRAPHICS_PRESETS.medium;
           for (const key of POST_PROCESSING_KEYS) {
             p.graphics[key] = preset[key];
           }
@@ -858,8 +863,7 @@ export const useGraphicsStore = create<GraphicsStore>()(
             ultra: 0.65,
           };
           if (
-            quality &&
-            quality in previousResolutionDefaults &&
+            isGraphicsQuality(quality) &&
             p.graphics.resolutionScale === previousResolutionDefaults[quality]
           ) {
             p.graphics.resolutionScale = preset.resolutionScale;
@@ -867,10 +871,9 @@ export const useGraphicsStore = create<GraphicsStore>()(
         }
         if (version < 4 && p?.graphics) {
           const quality = p.graphics.quality;
-          const preset =
-            quality && quality in GRAPHICS_PRESETS
-              ? GRAPHICS_PRESETS[quality]
-              : GRAPHICS_PRESETS.medium;
+          const preset = isGraphicsQuality(quality)
+            ? GRAPHICS_PRESETS[quality]
+            : GRAPHICS_PRESETS.medium;
           // Only MEDIUM changed for either key, but the guard is written
           // against the full previous ladder so it stays correct if another
           // tier moves later. A persisted value equal to the tier's OLD default
@@ -888,7 +891,7 @@ export const useGraphicsStore = create<GraphicsStore>()(
             high: 180,
             ultra: 500,
           };
-          if (quality && quality in previousGrainFlowDefaults) {
+          if (isGraphicsQuality(quality)) {
             // A medium user could not have meaningfully turned grain flow off:
             // MillScene never mounted GrainFlow below high, so the Settings
             // toggle was inert at that tier. A HIGH user who switched it off

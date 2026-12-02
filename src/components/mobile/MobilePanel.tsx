@@ -188,19 +188,23 @@ const MATERIAL_KEYS = {
 } as const;
 
 const formatShift = (shift: string, t: PanelT) => {
-  const key = (SHIFT_KEYS as Record<string, (typeof SHIFT_KEYS)[keyof typeof SHIFT_KEYS]>)[shift];
+  const key = Object.prototype.hasOwnProperty.call(SHIFT_KEYS, shift)
+    ? SHIFT_KEYS[shift as keyof typeof SHIFT_KEYS]
+    : undefined;
   return key ? t(key) : shift;
 };
 
 const formatStage = (stage: string, t: PanelT) => {
-  const key = (STAGE_KEYS as Record<string, (typeof STAGE_KEYS)[keyof typeof STAGE_KEYS]>)[stage];
+  const key = Object.prototype.hasOwnProperty.call(STAGE_KEYS, stage)
+    ? STAGE_KEYS[stage as keyof typeof STAGE_KEYS]
+    : undefined;
   return key ? t(key) : stage.replaceAll('_', ' ');
 };
 
 const formatMaterial = (material: string, t: PanelT) => {
-  const key = (MATERIAL_KEYS as Record<string, (typeof MATERIAL_KEYS)[keyof typeof MATERIAL_KEYS]>)[
-    material
-  ];
+  const key = Object.prototype.hasOwnProperty.call(MATERIAL_KEYS, material)
+    ? MATERIAL_KEYS[material as keyof typeof MATERIAL_KEYS]
+    : undefined;
   return key ? t(key) : material.replaceAll('_', ' ');
 };
 
@@ -1167,7 +1171,10 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
       ) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (
+        !e.shiftKey &&
+        (document.activeElement === last || !panelRef.current.contains(document.activeElement))
+      ) {
         e.preventDefault();
         first.focus();
       }

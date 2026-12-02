@@ -28,6 +28,7 @@ import {
   WEBGPU_MODEL_PROFILES,
 } from '../utils/webgpuClient';
 import { logger } from '../utils/logger';
+import { getStartupSnapshot, subscribeStartup } from '../utils/startupReadiness';
 import { formatFixed, translate } from '../i18n';
 import { sanitizeKeyedLine, type KeyedLine } from '../i18n/alertCopy';
 import { aiConfigStoreMessages } from './aiConfigStore.messages';
@@ -72,7 +73,10 @@ export function getActiveCloudPricing(): { model: string; input: number; output:
       model: translate(aiConfigStoreMessages, 'pricingChatGPTPlan'),
       ...STANDARD_COST_PER_1M,
     };
-  const cloud = CLOUD_MODELS[backend];
+  const cloud = isCloudBackend(backend) ? CLOUD_MODELS[backend] : undefined;
+  if (!cloud) {
+    return { model: String(backend), ...STANDARD_COST_PER_1M };
+  }
   return {
     model: cloud.wire === 'openrouter' ? `OpenRouter ${cloud.label}` : cloud.id,
     input: cloud.inputPer1M,
@@ -868,10 +872,10 @@ spendBudget.subscribe(() => {
 // Initialize on module load (will run after rehydration)
 if (typeof window !== 'undefined') {
   // Prewarm the local model if WebGPU was the persisted backend.
-  // Deferred so the heavy 3D scene boots first; idempotent + fire-and-forget.
-  // After the one-time download the weights are browser-cached, so this is a
-  // fast cache load on subsequent sessions (the "download automatically" path).
-  setTimeout(() => {
+  // Wait until the 3D startup cover has lifted (ready or explicitly opened) so
+  // WebGPU weight downloads and compute-shader compilation never contend with
+  // 3D asset loading, WebGL shader prewarm, or the 45-frame settle window.
+  const prewarm = () => {
     if (useAIConfigStore.getState().llmBackend === 'webgpu') {
       // promote=false: a silent reload must not override the persisted aiMode.
       void useAIConfigStore.getState().loadWebGPUModel(false);
@@ -879,5 +883,25 @@ if (typeof window !== 'undefined') {
     if (useAIConfigStore.getState().llmBackend === 'chatgpt') {
       void useAIConfigStore.getState().refreshChatGPT();
     }
-  }, 2500);
+  };
+  let scheduled = false;
+  const schedulePrewarm = () => {
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(prewarm, 2500);
+  };
+  const isStartupDone = () => {
+    const snap = getStartupSnapshot();
+    return snap.ready || snap.opened;
+  };
+  if (isStartupDone()) {
+    schedulePrewarm();
+  } else {
+    const unsubscribe = subscribeStartup(() => {
+      if (isStartupDone()) {
+        unsubscribe();
+        schedulePrewarm();
+      }
+    });
+  }
 }

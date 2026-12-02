@@ -87,7 +87,7 @@ export function bagsPerGameHour(kgPerPlantSecond: number, bagWeightKg: number): 
  * every clock shows; a paused clock (0) is each surface's own word.
  */
 export function formatPaceRatio(gameSpeed: number): string {
-  const ratio = gameSpeed / STANDARD_GAME_SPEED;
+  const ratio = Number.isFinite(gameSpeed) ? gameSpeed / STANDARD_GAME_SPEED : 0;
   if (ratio < 0.1) return `<${formatFixed(0.1, 1)}x`;
   // Number(...) drops a trailing .0, so whole ratios print without decimals.
   const rounded = Number(ratio.toFixed(1));
