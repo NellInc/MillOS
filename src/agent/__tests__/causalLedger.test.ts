@@ -153,4 +153,42 @@ describe('causal history assurance', () => {
     expect(ledger.import(untimed({ changed: true })).imported).toBe(1);
     expect(ledger.trace().page.total).toBe(2);
   });
+
+  it('guards non-finite bounds, imported simulationTime, and whitespace-padded lesson statements', () => {
+    const ledger = new AgentCausalLedger({
+      eventBound: Number.NaN,
+      lessonBound: Number.POSITIVE_INFINITY,
+    });
+    const event = append(ledger, 0);
+    expect(ledger.export().compaction.discardedEvents).toBe(0);
+
+    const imported = ledger.import({
+      schemaVersion: 1,
+      events: [
+        {
+          commandId: 'nan-time',
+          domain: 'campaign',
+          kind: 'state-transition',
+          simulationTime: { day: Number.NaN, hour: Number.POSITIVE_INFINITY },
+        },
+      ],
+    });
+    expect(imported.imported).toBe(1);
+    expect(ledger.trace().records[1].simulationTime).toEqual({ day: 0, hour: 0 });
+
+    const reviewed = ledger.promoteLesson(
+      'Check bearing heat first.',
+      [event.eventId],
+      'millos://actor/human-operator',
+      true
+    );
+    const padded = ledger.promoteLesson(
+      '  Check bearing heat first.  ',
+      [event.eventId],
+      'millos://actor/human-operator',
+      false
+    );
+    expect(padded.id).toBe(reviewed.id);
+    expect(padded.authority).toBe('human-reviewed');
+  });
 });

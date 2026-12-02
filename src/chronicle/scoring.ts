@@ -88,14 +88,15 @@ export function scoreChronicle(input: ScoreInput): ScoreBreakdown {
     .slice(0, 3)
     .reduce((sum, value) => sum + value, 0);
   const era = eraPoints(input.era, input.charter.length);
-  const grades = input.gradePoints.length
+  const finiteGradePoints = input.gradePoints.filter(Number.isFinite);
+  const grades = finiteGradePoints.length
     ? Math.round(
-        (input.gradePoints.reduce((sum, value) => sum + value, 0) / input.gradePoints.length) * 2
+        (finiteGradePoints.reduce((sum, value) => sum + value, 0) / finiteGradePoints.length) * 2
       )
     : 0;
   const charter = charterScore(input.charter);
-  const standing = Math.max(0, input.standing ?? 0);
-  const longNight = Math.max(0, input.longNight ?? 0);
+  const standing = Number.isFinite(input.standing) ? Math.max(0, input.standing!) : 0;
+  const longNight = Number.isFinite(input.longNight) ? Math.max(0, input.longNight!) : 0;
   const training = input.trainingMode ? -TRAINING_MODE.scorePenalty : 0;
   const total = Math.max(
     0,

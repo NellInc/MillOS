@@ -398,4 +398,19 @@ describe('the dispatch queue', () => {
       },
     ]);
   });
+
+  it('ignores non-finite batch availableKg and order remainingKg without poisoning totals', () => {
+    const plan = planShipment(
+      input({
+        orders: [
+          { ...flour001, remainingKg: Number.NaN },
+          { ...flour003, remainingKg: 1000 },
+        ],
+        stock: [released('flour', Number.NaN), released('flour', 1500)],
+        policy: 'fill',
+      })
+    );
+    expect(plan.releasedKg).toBe(1500);
+    expect(plan.targetKg).toBe(1000);
+  });
 });

@@ -23,8 +23,16 @@ export class AgentCausalLedger {
   private readonly now: () => Date;
 
   constructor(options: { eventBound?: number; lessonBound?: number; now?: () => Date } = {}) {
-    this.eventBound = Math.max(16, options.eventBound ?? DEFAULT_AGENT_EVENT_BOUND);
-    this.lessonBound = Math.max(1, options.lessonBound ?? DEFAULT_AGENT_LESSON_BOUND);
+    const rawEventBound = options.eventBound;
+    const rawLessonBound = options.lessonBound;
+    this.eventBound =
+      typeof rawEventBound === 'number' && Number.isFinite(rawEventBound)
+        ? Math.max(16, Math.floor(rawEventBound))
+        : DEFAULT_AGENT_EVENT_BOUND;
+    this.lessonBound =
+      typeof rawLessonBound === 'number' && Number.isFinite(rawLessonBound)
+        ? Math.max(1, Math.floor(rawLessonBound))
+        : DEFAULT_AGENT_LESSON_BOUND;
     this.now = options.now ?? (() => new Date());
   }
 
@@ -251,10 +259,11 @@ export class AgentCausalLedger {
         'A lesson requires at least one retained evidence event, and every referenced event must exist.'
       );
     }
+    const normalizedStatement = statement.trim();
     const evidenceFingerprint = revisionFor(
       this.events.filter((event) => uniqueEventIds.includes(event.eventId))
     );
-    const priorId = `lesson-${revisionFor({ statement, uniqueEventIds, promotedBy }).slice(3)}`;
+    const priorId = `lesson-${revisionFor({ statement: normalizedStatement, uniqueEventIds, promotedBy }).slice(3)}`;
     const prior = this.lessons.find((candidate) => candidate.id === priorId);
     // A human-reviewed lesson is never silently demoted by an advisory re-promotion.
     if (prior && prior.authority === 'human-reviewed' && !humanReviewed) {
@@ -262,7 +271,7 @@ export class AgentCausalLedger {
     }
     const lesson: AgentLesson = {
       id: priorId,
-      statement: statement.trim(),
+      statement: normalizedStatement,
       evidenceEventIds: uniqueEventIds,
       promotedBy,
       promotedAt: this.now().toISOString(),
@@ -332,8 +341,14 @@ function normalizeImportedEvent(
     kind: schemaVersion === 1 ? `imported.v1.${source.kind}` : source.kind,
     wallTime: typeof source.wallTime === 'string' ? source.wallTime : now.toISOString(),
     simulationTime: {
-      day: typeof simulationTime?.day === 'number' ? simulationTime.day : 0,
-      hour: typeof simulationTime?.hour === 'number' ? simulationTime.hour : 0,
+      day:
+        typeof simulationTime?.day === 'number' && Number.isFinite(simulationTime.day)
+          ? simulationTime.day
+          : 0,
+      hour:
+        typeof simulationTime?.hour === 'number' && Number.isFinite(simulationTime.hour)
+          ? simulationTime.hour
+          : 0,
     },
     beforeRevision: typeof source.beforeRevision === 'string' ? source.beforeRevision : 'unknown',
     afterRevision: typeof source.afterRevision === 'string' ? source.afterRevision : 'unknown',

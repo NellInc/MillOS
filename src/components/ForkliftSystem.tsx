@@ -2261,7 +2261,7 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
     }
 
     // The crew's duty: work the route, or stand at a station on the lane.
-    const nowMs = forkliftCrewNow(state.clock.elapsedTime);
+    const nowMs = forkliftCrewNow(state.clock?.elapsedTime);
     const crewActive =
       !!crewSite && !!crewLive.state && isForkliftCrewActive(crewLive, nowMs, delta * 1000);
     if (crewActive || !crewSite) crewAbsentSinceRef.current = null;
@@ -2887,7 +2887,7 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
     // seated operator has a safe spot to step down to (written just above), and
     // never with them held in a safety stop: the forklift's own, a drill, or a
     // site emergency, which CommunityLife holds every resident for.
-    const crewNowMs = forkliftCrewNow(clock.elapsedTime);
+    const crewNowMs = forkliftCrewNow(clock?.elapsedTime);
     const crewActive = isForkliftCrewActive(crewLive, crewNowMs, delta * 1000);
     const crewPhase = crewActive ? crewLive.state?.phase : undefined;
     const operatorSeated = crewPhase === 'aboard' || crewPhase === 'wants-off';

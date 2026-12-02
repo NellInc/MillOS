@@ -95,6 +95,20 @@ describe('StartupFrameWindow', () => {
       true
     );
   });
+
+  it('marks a very slow device prepared across >1000ms frames without certifying strict readiness', () => {
+    const window = new StartupFrameWindow();
+    // Seed initial timestamp on the same revision.
+    expect(window.sample({ now: 0, prerequisitesReady: true, revision: 'a' })).toBe(false);
+    for (let i = 1; i <= 5; i++) {
+      expect(window.sample({ now: i * 1200, prerequisitesReady: true, revision: 'a' })).toBe(false);
+    }
+    expect(window.prepared).toBe(true);
+    expect(window.onTime).toBe(0);
+    // A resource/revision change still clears prepared completely.
+    expect(window.sample({ now: 7200, prerequisitesReady: true, revision: 'b' })).toBe(false);
+    expect(window.prepared).toBe(false);
+  });
 });
 
 describe('explicit prepared-world admission', () => {

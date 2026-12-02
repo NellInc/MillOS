@@ -20,6 +20,8 @@ import { isPostProcessingActive, useGraphicsStore } from '../stores/graphicsStor
 
 /** Visible time one truck prewarm attempt may hold the cover before it is deferred. */
 const TRUCK_PREPARATION_WINDOW_MS = 15000;
+/** Per-tick CPU budget for shader uniform/attribute metadata inspection so the cover stays responsive. */
+const SHADER_POLL_BUDGET_MS = 12;
 
 /** CPU ticks remain live while the actual callers withhold unfinished world draws. */
 export function StartupReadiness(): null {
@@ -307,6 +309,9 @@ export function StartupReadiness(): null {
             invalidate();
             return;
           }
+          const batchStart = performance.now();
+          let inspected = 0;
+          let yieldedMidBatch = false;
           for (const program of remaining) {
             if (!program.isReady()) continue;
             // Completion polling never replaces Three's real link/error/metadata checks.
@@ -321,6 +326,15 @@ export function StartupReadiness(): null {
             if (program.diagnostics?.runnable === false)
               throw new Error('Startup shader program is not runnable');
             remaining.delete(program);
+            inspected++;
+            if (
+              remaining.size > 0 &&
+              inspected > 0 &&
+              performance.now() - batchStart >= SHADER_POLL_BUDGET_MS
+            ) {
+              yieldedMidBatch = true;
+              break;
+            }
           }
           reportShaders();
           if (!remaining.size) {
@@ -332,7 +346,7 @@ export function StartupReadiness(): null {
               finishTask();
               showDeferred(false);
             } else telemetry.worldCompletedAt = performance.now();
-          } else timer = setTimeout(check, configuration.deferred ? 250 : 10);
+          } else timer = setTimeout(check, yieldedMidBatch ? 0 : configuration.deferred ? 250 : 10);
         } catch (error) {
           fail(error);
         }

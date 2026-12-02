@@ -139,7 +139,12 @@ describe('LoadingScreen final readiness', () => {
         '12 of 40',
       ],
       [
-        { shaderProgramsReady: 40, settleFrames: 20 },
+        { pendingTasks: 1, shaderPrograms: 40, shaderProgramsReady: 40, settleFrames: 0 },
+        'Compiling shaders',
+        '40 of 40',
+      ],
+      [
+        { pendingTasks: 0, shaderProgramsReady: 40, settleFrames: 20 },
         'Settling the animation',
         '20 of 45 frames on time',
       ],

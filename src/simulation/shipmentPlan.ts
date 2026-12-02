@@ -114,7 +114,10 @@ export function allocateStock(
   eligible: (batch: ShipmentStockBatch) => boolean
 ): { loads: ShipmentLoad[]; coveredKg: Map<string, number>; eligibleKg: number } {
   const left: number[] = stock.map((batch) =>
-    batch.materialType === product && batch.availableKg > 0 && eligible(batch)
+    batch.materialType === product &&
+    Number.isFinite(batch.availableKg) &&
+    batch.availableKg > 0 &&
+    eligible(batch)
       ? batch.availableKg
       : 0
   );
@@ -140,7 +143,7 @@ export function allocateStock(
   const coveredKg = new Map<string, number>();
   for (const order of orders) {
     if (order.product !== product) continue;
-    let need = Math.max(0, order.remainingKg);
+    let need = Number.isFinite(order.remainingKg) ? Math.max(0, order.remainingKg) : 0;
     for (const index of byStamp) {
       if (need <= READY_TOLERANCE_KG) break;
       if (left[index] <= 0) continue;
@@ -351,7 +354,11 @@ export function trimLoads(loads: readonly ShipmentLoad[], kg: number): ShipmentL
 
 function owedKgOf(orders: ReadonlyArray<ShipmentOrder>, product: ShipmentProduct): number {
   let owed = 0;
-  for (const order of orders) if (order.product === product) owed += Math.max(0, order.remainingKg);
+  for (const order of orders) {
+    if (order.product === product && Number.isFinite(order.remainingKg)) {
+      owed += Math.max(0, order.remainingKg);
+    }
+  }
   return owed;
 }
 
@@ -392,12 +399,16 @@ export function planShipment(input: ShipmentPlanInput): ShipmentPlan {
   // tested, released batch counts, as before.
   const graded = queue.length > 0 && !!active;
   const allocatedKg = allocation.loads.reduce((sum, load) => sum + load.kg, 0);
-  const owedAllKg = queue.reduce((sum, order) => sum + Math.max(0, order.remainingKg), 0);
+  const owedAllKg = queue.reduce(
+    (sum, order) => sum + (Number.isFinite(order.remainingKg) ? Math.max(0, order.remainingKg) : 0),
+    0
+  );
   // Once every owed kg is covered the plan reads, as it always did, all the
   // stock its orders could take (the cap at what is owed is the target's).
   const meetingKg = input.stock.reduce(
     (sum, batch) =>
       batch.materialType === materialType &&
+      Number.isFinite(batch.availableKg) &&
       batch.availableKg > 0 &&
       loadableStock(batch) &&
       queue.some((order) => meetsMinimum(batch.qualityScore, order.minimumQuality))
@@ -418,7 +429,9 @@ export function planShipment(input: ShipmentPlanInput): ShipmentPlan {
   const activeOwedKg = !active
     ? truck.capacityKg
     : active.product === materialType
-      ? Math.max(0, active.remainingKg)
+      ? Number.isFinite(active.remainingKg)
+        ? Math.max(0, active.remainingKg)
+        : 0
       : owedKgOf(orders, materialType);
 
   let owedKg: number;

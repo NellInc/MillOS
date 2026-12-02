@@ -1086,11 +1086,15 @@ export class HistoryStore {
       wholeWindow: true,
     });
 
+    const escapeCsvField = (field: string): string =>
+      /[",\r\n]/.test(field) ? `"${field.replace(/"/g, '""')}"` : field;
+
     // The batch read dedupes its ids; a repeated id must not write its rows twice.
     for (const tagId of new Set(tagIds)) {
+      const safeTagId = escapeCsvField(tagId);
       const history = histories[tagId] ?? [];
       history.forEach((h) => {
-        rows.push(`${h.timestamp},${tagId},${h.value},${h.quality}`);
+        rows.push(`${h.timestamp},${safeTagId},${h.value},${h.quality}`);
       });
     }
 

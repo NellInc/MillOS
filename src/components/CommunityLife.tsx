@@ -533,7 +533,7 @@ export function CommunityLife() {
     const drop = sampleCommunityDelivery(shownHour(COURIER, clocks.current.people));
     const workplace = useWorkplaceStore.getState().workplace;
     readCommunityOperations(operations);
-    const frameNow = forkliftCrewNow(clock.elapsedTime);
+    const frameNow = forkliftCrewNow(clock?.elapsedTime);
     for (let i = 0; i < residents.length; i++) {
       const actor = residents[i],
         root = roots.current[i];

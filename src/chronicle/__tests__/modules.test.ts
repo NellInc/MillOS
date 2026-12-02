@@ -60,6 +60,9 @@ describe('seeded chance', () => {
   it('picks by weight and returns null when nothing is weighted', () => {
     expect(weightedPick(['a', 'b'], (x) => (x === 'b' ? 1 : 0), 0.1)).toBe('b');
     expect(weightedPick(['a'], () => 0, 0.5)).toBeNull();
+    // Draw at upper boundary never falls back to a zero-weight trailing item, and NaN weights are ignored.
+    expect(weightedPick(['a', 'b'], (x) => (x === 'a' ? 1 : 0), 1)).toBe('a');
+    expect(weightedPick(['a', 'b'], (x) => (x === 'a' ? Number.NaN : 2), 0.5)).toBe('b');
   });
 });
 
@@ -416,6 +419,20 @@ describe('scoring', () => {
     });
     expect(bare.total).toBe(0);
     expect(bare.rank).toBe('a sack-carrier');
+    const guarded = scoreChronicle({
+      charter: DEFAULT_CHARTER,
+      trialMedals: [],
+      challengeMedals: [],
+      era: 'village',
+      gradePoints: [Number.NaN, 3],
+      standing: Number.NaN,
+      longNight: Number.POSITIVE_INFINITY,
+      trainingMode: false,
+    });
+    expect(guarded.grades).toBe(6);
+    expect(guarded.standing).toBe(0);
+    expect(guarded.longNight).toBe(0);
+    expect(guarded.total).toBe(6);
   });
 
   // Review 2, finding 10: a 27-shift chronicle tops out at Regional, so the

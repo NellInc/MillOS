@@ -342,7 +342,7 @@ export class HistorianRouter implements IHistorian {
       let value: number;
       let quality: Quality = 'GOOD';
 
-      if (before && after && before !== after) {
+      if (before && after && after.timestamp > before.timestamp) {
         // Linear interpolation
         const ratio = (t - before.timestamp) / (after.timestamp - before.timestamp);
         value = before.value + (after.value - before.value) * ratio;
@@ -376,16 +376,16 @@ export class HistorianRouter implements IHistorian {
     if (this.remoteHistorian?.isConnected()) {
       const remoteRange = await this.remoteHistorian.getAvailableRange(tagId);
       if (remoteRange) {
-        if (!start || remoteRange.start.getTime() < start) {
+        if (start === null || remoteRange.start.getTime() < start) {
           start = remoteRange.start.getTime();
         }
-        if (!end || remoteRange.end.getTime() > end) {
+        if (end === null || remoteRange.end.getTime() > end) {
           end = remoteRange.end.getTime();
         }
       }
     }
 
-    if (start && end) {
+    if (start !== null && end !== null) {
       return { start: new Date(start), end: new Date(end) };
     }
 

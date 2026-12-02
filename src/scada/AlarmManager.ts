@@ -224,17 +224,25 @@ export class AlarmManager {
     // Clean expired suppressions periodically
     this.maybeCleanExpiredSuppressions(now);
 
+    const numValue =
+      typeof tagValue.value === 'boolean'
+        ? tagValue.value
+          ? 1
+          : 0
+        : typeof tagValue.value === 'number'
+          ? tagValue.value
+          : Number.NaN;
+
     // Skip alarm evaluation during startup warmup
     if (this.isInWarmup(now)) {
       // Still update the last known value for proper state tracking
       const lastState = this.lastAlarmStates.get(tag.id);
-      if (lastState) {
-        lastState.value = tagValue.value as number;
+      if (lastState && Number.isFinite(numValue)) {
+        lastState.value = numValue;
       }
       return;
     }
 
-    const numValue = tagValue.value as number;
     const lastState = this.lastAlarmStates.get(tag.id);
     const deadband = tag.deadband ?? 0;
 
@@ -246,17 +254,23 @@ export class AlarmManager {
     // Check quality alarm first. A sustained BAD signal is one condition, not
     // one occurrence per sample.
     if (tagValue.quality === 'BAD') {
+      const safeValue = Number.isFinite(numValue) ? numValue : (lastState?.value ?? 0);
       if (!lastState?.inAlarm || lastState.type !== 'BAD_QUALITY') {
         this.raiseAlarm(
           tag,
           'BAD_QUALITY',
-          numValue,
+          safeValue,
           0,
           alarmPriorityFor(tag, 'BAD_QUALITY'),
           tagValue.quality
         );
       }
-      this.lastAlarmStates.set(tag.id, { inAlarm: true, type: 'BAD_QUALITY', value: numValue });
+      this.lastAlarmStates.set(tag.id, { inAlarm: true, type: 'BAD_QUALITY', value: safeValue });
+      return;
+    }
+
+    // Ignore non-finite numeric readings rather than treating NaN as a normal return.
+    if (!Number.isFinite(numValue)) {
       return;
     }
 
@@ -595,8 +609,16 @@ export class AlarmManager {
     durationMs?: number
   ): void {
     const now = Date.now();
+    const validDurationMs =
+      typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs > 0
+        ? durationMs
+        : undefined;
     // A shelf set while paused starts its clock when play resumes.
-    if (durationMs && this.pausedAt === null && useGameSimulationStore.getState().gameSpeed <= 0)
+    if (
+      validDurationMs &&
+      this.pausedAt === null &&
+      useGameSimulationStore.getState().gameSpeed <= 0
+    )
       this.pausedAt = now;
     const clockNow = this.suppressionNow(now);
     this.suppressions.set(tagId, {
@@ -605,7 +627,7 @@ export class AlarmManager {
       suppressedAt: now,
       suppressedBy: controlSource,
       reason,
-      expiresAt: durationMs ? clockNow + durationMs : undefined,
+      expiresAt: validDurationMs ? clockNow + validDurationMs : undefined,
     });
     this.syncPauseWatch();
     this.persistDispositions();
@@ -800,7 +822,8 @@ export class AlarmManager {
    * Get alarm history
    */
   getAlarmHistory(limit = 100): Alarm[] {
-    return this.alarmHistory.slice(-limit).reverse();
+    if (!Number.isFinite(limit) || limit <= 0) return [];
+    return this.alarmHistory.slice(-Math.floor(limit)).reverse();
   }
 
   /**

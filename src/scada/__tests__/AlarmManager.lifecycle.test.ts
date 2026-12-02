@@ -302,4 +302,28 @@ describe('AlarmManager condition handling', () => {
 
     expect(manager.getActiveAlarms()).toEqual([]);
   });
+
+  it('ignores non-finite readings and guards getAlarmHistory(0) and invalid shelf durations', () => {
+    const manager = new AlarmManager([bearingTag]);
+    vi.advanceTimersByTime(5_001);
+
+    // Raise and archive one alarm so alarmHistory is non-empty
+    sample(manager, bearingTag.id, 70);
+    manager.acknowledge(`${bearingTag.id}-HI`, 'Operator');
+    sample(manager, bearingTag.id, 60);
+    expect(manager.getAlarmHistory(10)).toHaveLength(1);
+    expect(manager.getAlarmHistory(0)).toEqual([]);
+    expect(manager.getAlarmHistory(Number.NaN)).toEqual([]);
+    expect(manager.getAlarmHistory(-5)).toEqual([]);
+
+    // Non-finite GOOD sample must not clear a standing BAD_QUALITY alarm
+    sample(manager, bearingTag.id, Number.NaN, 'BAD');
+    expect(manager.getActiveAlarms()[0]).toMatchObject({ type: 'BAD_QUALITY', value: 60 });
+    sample(manager, bearingTag.id, Number.NaN, 'GOOD');
+    expect(manager.getActiveAlarms()[0]).toMatchObject({ type: 'BAD_QUALITY' });
+
+    // Negative/non-finite shelf duration must not produce an already-expired timestamp
+    manager.shelve(bearingTag.id, 'Operator', 'Bad duration', -1000);
+    expect(manager.getSuppressedTags()[0]?.expiresAt).toBeUndefined();
+  });
 });

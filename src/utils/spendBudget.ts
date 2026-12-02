@@ -35,12 +35,16 @@ const DEFAULT_RATES: TokenRates = { inputPer1M: 0.1, outputPer1M: 0.5 };
  * a Jev advisory costs about $0.00002.
  */
 export function spendDigits(amountUsd: number): number {
-  if (amountUsd === 0 || amountUsd >= 0.01) return 2;
+  if (!Number.isFinite(amountUsd) || amountUsd <= 0 || amountUsd >= 0.01) return 2;
   return amountUsd < 0.0001 ? 6 : 4;
 }
 
 function costOf(inputTokens: number, outputTokens: number, rates: TokenRates): number {
-  return (inputTokens * rates.inputPer1M + outputTokens * rates.outputPer1M) / 1_000_000;
+  const safeInput = finiteNonnegative(inputTokens) ? inputTokens : 0;
+  const safeOutput = finiteNonnegative(outputTokens) ? outputTokens : 0;
+  const safeInRate = finiteNonnegative(rates.inputPer1M) ? rates.inputPer1M : 0;
+  const safeOutRate = finiteNonnegative(rates.outputPer1M) ? rates.outputPer1M : 0;
+  return (safeInput * safeInRate + safeOutput * safeOutRate) / 1_000_000;
 }
 
 function finiteNonnegative(value: unknown): value is number {
@@ -124,7 +128,8 @@ export class SpendBudget {
     // UTF-8 bytes plus a conservative wrapper allowance estimate input tokens.
     // The provider's actual bill can still differ; this is an app-side guard.
     const estimatedInputTokens = new TextEncoder().encode(prompt).length + 512;
-    const amount = costOf(estimatedInputTokens, maxOutputTokens, rates);
+    const safeMaxOutputTokens = finiteNonnegative(maxOutputTokens) ? maxOutputTokens : 0;
+    const amount = costOf(estimatedInputTokens, safeMaxOutputTokens, rates);
     const s = this.snapshot;
     if (s.capUsd !== null && s.spentUsd + s.reservedUsd + s.uncertainUsd + amount > s.capUsd) {
       throw new SpendCapError(translate(spendBudgetMessages, 'capReached'));

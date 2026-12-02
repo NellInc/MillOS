@@ -241,7 +241,7 @@ export const partsOnOrder = (inventory: PartsInventory): Partial<PartsInventory>
   const order: Partial<PartsInventory> = {};
   for (const part of Object.keys(PARTS_REORDER_RULE) as (keyof PartsInventory)[]) {
     const rule = PARTS_REORDER_RULE[part];
-    const stock = Number.isFinite(inventory[part]) ? inventory[part] : 0;
+    const stock = Number.isFinite(inventory[part]) ? Math.max(0, inventory[part]) : 0;
     if (stock <= rule.reorderPoint && rule.orderUpTo > stock) order[part] = rule.orderUpTo - stock;
   }
   return order;
@@ -250,7 +250,8 @@ export const partsOnOrder = (inventory: PartsInventory): Partial<PartsInventory>
 /** What a set of parts costs at PART_PRICE. */
 export const partsPrice = (parts: Partial<Record<keyof PartsInventory, number>>): number =>
   (Object.entries(parts) as [keyof PartsInventory, number | undefined][]).reduce(
-    (sum, [part, count]) => sum + (PART_PRICE[part] ?? 0) * Math.max(0, count ?? 0),
+    (sum, [part, count]) =>
+      sum + (PART_PRICE[part] ?? 0) * (Number.isFinite(count) ? Math.max(0, count!) : 0),
     0
   );
 
@@ -291,7 +292,7 @@ export const missingParts = (
 ): (keyof PartsInventory)[] => {
   const counts = countParts(required);
   return (Object.entries(counts) as [keyof PartsInventory, number][])
-    .filter(([part, count]) => inventory[part] < count)
+    .filter(([part, count]) => (Number.isFinite(inventory[part]) ? inventory[part] : 0) < count)
     .map(([part]) => part);
 };
 

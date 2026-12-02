@@ -290,13 +290,22 @@ export interface StartupFrame {
  * prepared window permits explicit slow-device access only after actual work
  * is complete. Working if slow frames never set the strict readiness marker.
  */
+const SLOW_PREPARED_MIN_DRAWS = 5;
+const SLOW_PREPARED_MIN_MS = 3000;
+
 export class StartupFrameWindow {
   private previousTime: number | null = null;
   private revision = '';
   private frames: number[] = [];
+  private renderedDraws = 0;
+  private renderedElapsedMs = 0;
 
   get prepared(): boolean {
-    return this.frames.length === STARTUP_SETTLE_FRAMES;
+    return (
+      this.frames.length === STARTUP_SETTLE_FRAMES ||
+      (this.renderedDraws >= SLOW_PREPARED_MIN_DRAWS &&
+        this.renderedElapsedMs >= SLOW_PREPARED_MIN_MS)
+    );
   }
 
   /**
@@ -313,9 +322,19 @@ export class StartupFrameWindow {
   sample({ now, prerequisitesReady, revision }: StartupFrame): boolean {
     const elapsed = this.previousTime === null ? 0 : now - this.previousTime;
     this.previousTime = now;
-    if (!prerequisitesReady || revision !== this.revision || elapsed <= 0 || elapsed > 1000) {
+    if (!prerequisitesReady || revision !== this.revision || elapsed <= 0) {
       this.frames = [];
+      this.renderedDraws = 0;
+      this.renderedElapsedMs = 0;
       this.revision = revision;
+      return false;
+    }
+    this.renderedDraws++;
+    this.renderedElapsedMs += elapsed;
+    if (elapsed > 1000) {
+      // A >1 s hitch restarts strict 30 FPS certification, but completed draws
+      // on the same unchanged revision still count toward slow-world access.
+      this.frames = [];
       return false;
     }
     this.frames.push(elapsed);

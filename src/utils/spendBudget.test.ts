@@ -38,5 +38,18 @@ describe('spend amounts on screen', () => {
     expect(spendDigits(0.0042)).toBe(4);
     expect(spendDigits(0.01)).toBe(2);
     expect(spendDigits(12.5)).toBe(2);
+    expect(spendDigits(-0.001)).toBe(2);
+    expect(spendDigits(Number.NaN)).toBe(2);
+  });
+
+  it('guards non-finite or negative maxOutputTokens in reserve() so the cap cannot be bypassed', () => {
+    sessionStorage.clear();
+    const budget = new SpendBudget();
+    budget.setCap(0.01);
+    const id = budget.reserve('Plant status', Number.NaN);
+    expect(Number.isFinite(budget.getSnapshot().reservedUsd)).toBe(true);
+    expect(budget.getSnapshot().reservedUsd).toBeGreaterThan(0);
+    budget.reject(id);
+    expect(budget.getSnapshot().reservedUsd).toBe(0);
   });
 });

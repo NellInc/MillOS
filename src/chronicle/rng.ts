@@ -45,20 +45,31 @@ export function weightedPick<T>(
   draw: number
 ): T | null {
   let total = 0;
-  for (const item of items) total += Math.max(0, weight(item));
-  if (total <= 0) return null;
-  let target = draw * total;
+  let lastPositive: T | null = null;
   for (const item of items) {
-    const w = Math.max(0, weight(item));
-    if (target < w) return item;
+    const raw = weight(item);
+    const w = Number.isFinite(raw) && raw > 0 ? raw : 0;
+    if (w > 0) {
+      total += w;
+      lastPositive = item;
+    }
+  }
+  if (total <= 0) return null;
+  const clampedDraw = Number.isFinite(draw) ? Math.min(1, Math.max(0, draw)) : 0;
+  let target = clampedDraw * total;
+  for (const item of items) {
+    const raw = weight(item);
+    const w = Number.isFinite(raw) && raw > 0 ? raw : 0;
+    if (w > 0 && target < w) return item;
     target -= w;
   }
-  return items[items.length - 1] ?? null;
+  return lastPositive;
 }
 
 /** Uniform value in [min, max], rounded to whole numbers. */
 export function rollRange(min: number, max: number, draw: number): number {
-  return Math.round(min + (max - min) * draw);
+  const clampedDraw = Number.isFinite(draw) ? Math.min(1, Math.max(0, draw)) : 0;
+  return Math.round(min + (max - min) * clampedDraw);
 }
 
 /** A fresh seed for a new charter. Non-deterministic by design: it is the one input. */

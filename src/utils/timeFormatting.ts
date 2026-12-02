@@ -95,7 +95,9 @@ export function formatTime(
  * @returns Formatted duration string
  */
 export function formatDuration(seconds: number, includeHours: 'always' | 'auto' = 'auto'): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    return includeHours === 'always' ? '0:00:00' : '0:00';
+  }
 
   const hrs = Math.floor(seconds / 3600);
   const mins = Math.floor((seconds % 3600) / 60);

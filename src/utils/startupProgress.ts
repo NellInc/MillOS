@@ -72,7 +72,8 @@ export function startupProgress(s: StartupSnapshot): StartupProgress {
   const phase: StartupPhase | null =
     s.pendingAssets > 0
       ? 'download'
-      : s.shaderPrograms > s.shaderProgramsReady
+      : s.shaderPrograms > s.shaderProgramsReady ||
+          (shadersStarted && s.pendingTasks > 0 && (s.settleFrames ?? 0) === 0)
         ? 'shaders'
         : !shadersStarted && (s.pendingTasks > 0 || built < toBuild)
           ? 'build'

@@ -17,4 +17,13 @@ describe('HistoryStore CSV export', () => {
       '2,RM101.SPEED,11,GOOD',
     ]);
   });
+
+  it('escapes commas and quotes in tag ids per RFC 4180', async () => {
+    const store = new HistoryStore();
+    vi.spyOn(store, 'getMultipleTagHistory').mockResolvedValue({
+      'TAG,"1"': [{ timestamp: 5, value: 42, quality: 'GOOD' }],
+    });
+    const csv = await store.exportToCSV(['TAG,"1"'], 0, 10);
+    expect(csv.split('\n')).toEqual(['timestamp,tagId,value,quality', '5,"TAG,""1""",42,GOOD']);
+  });
 });
