@@ -19,14 +19,14 @@ import type {
 
 export interface ForkliftCrewLive {
   state: ForkliftCrewState | null;
-  /** performance.now() of the last crew step, in ms. */
+  /** `forkliftCrewNow` at the last crew step, in ms. */
   heartbeat: number;
   /** Written by the forklift. */
   parkedAt: ForkliftParkedAt;
   /** Written by the forklift: its pose this frame. */
   vehicle: { x: number; y: number; z: number; heading: number } | null;
   /**
-   * performance.now() of the forklift's last frame, in ms. Stale (forklifts
+   * `forkliftCrewNow` at the forklift's last frame, in ms. Stale (forklifts
    * switched off or unmounted), the operator follows their routine on foot.
    */
   vehicleHeartbeat: number;
@@ -69,8 +69,34 @@ export function forkliftCrewLive(forkliftId: string): ForkliftCrewLive {
  * operator's held hour slipped and the forklift worked unmanned.
  */
 const FORKLIFT_CREW_HEARTBEAT_MS = 1000;
-const heartbeatFresh = (beat: number, now: number, frameMs: number): boolean =>
-  now - beat < FORKLIFT_CREW_HEARTBEAT_MS + (Number.isFinite(frameMs) ? Math.max(0, frameMs) : 0);
+
+/**
+ * The clock both heartbeats are stamped and read on: the render clock
+ * (R3F's `clock.elapsedTime`), never `performance.now()`. A held frame
+ * (`holdFrame`) pins the render clock while seconds of wall time pass between
+ * its redraws; stamped on wall time, each side read the other as stopped, and
+ * the operator stepped off and on the cab between two shots of one instant.
+ * Called from a frame loop with that loop's clock, it records and returns the
+ * time; called with nothing (the DOM inspector), it returns the last time
+ * recorded, so a stopped render loop leaves the crew as it was, not stale.
+ */
+let crewClockMs = 0;
+export function forkliftCrewNow(elapsedSeconds?: number): number {
+  if (elapsedSeconds !== undefined && Number.isFinite(elapsedSeconds)) {
+    crewClockMs = elapsedSeconds * 1000;
+  }
+  return crewClockMs;
+}
+// A beat from the future is stale: the Canvas remounts (App.tsx keys it on the
+// depth mode) with a new render clock from 0, and a beat the old root stamped
+// would otherwise read fresh for as long as that root had run.
+const heartbeatFresh = (beat: number, now: number, frameMs: number): boolean => {
+  const age = now - beat;
+  return (
+    age >= 0 &&
+    age < FORKLIFT_CREW_HEARTBEAT_MS + (Number.isFinite(frameMs) ? Math.max(0, frameMs) : 0)
+  );
+};
 export const isForkliftCrewActive = (entry: ForkliftCrewLive, now: number, frameMs = 0): boolean =>
   entry.state !== null && heartbeatFresh(entry.heartbeat, now, frameMs);
 /** Whether the forklift itself is running (its own heartbeat). */

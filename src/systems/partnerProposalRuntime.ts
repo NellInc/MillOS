@@ -917,6 +917,12 @@ export function stepPartnerProposals(inputs: PartnerTickInputs): void {
   let proposals = store.proposals.filter(
     (proposal) => proposal.sessionId === sessionId && proposal.raisedAtMinute <= minute + 1e-9
   );
+  // An ended proposal's bell is acknowledged with it, or the bell's cap would
+  // keep it as an open proposal (uiStore isProtectedBellAlert).
+  if (proposals.length !== store.proposals.length)
+    for (const ended of store.proposals)
+      if (ended.status === 'open' && !proposals.includes(ended))
+        useUIStore.getState().acknowledgeAlert(`partner-proposal-${ended.id}`);
   let changed = proposals.length !== store.proposals.length;
   // The temper at the rolls follows the campaign's minute (plan item 7.7).
   stepTemper();

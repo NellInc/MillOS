@@ -3,6 +3,7 @@ import { addAfterEffect, useFrame, useThree, type RootState } from '@react-three
 import * as THREE from 'three';
 import type { PersistStorage } from 'zustand/middleware';
 import { useAdaptiveQuality } from '../hooks/useAdaptiveQuality';
+import { useAdaptiveResolution } from '../hooks/useAdaptiveResolution';
 import { useFPSStore } from './FPSMonitor';
 import {
   useGraphicsStore,
@@ -1559,6 +1560,8 @@ export const RuntimeController: React.FC<RuntimeControllerProps> = ({
   useFrame(() => gpuTimingRef.current?.beginFrame(), -10000);
 
   useAdaptiveQuality(adaptiveEnabled && !mode.benchmark);
+  // Off unless the visitor switches it on; while adaptive quality runs, it owns the frame rate.
+  useAdaptiveResolution(!mode.benchmark && !adaptiveEnabled);
 
   // Screenshot bridge: re-render and read back in one tick, because the
   // context does not preserve its drawing buffer between frames.

@@ -197,7 +197,7 @@ const EnergyDashboardBody: React.FC = () => {
       >
         <div className="flex items-center gap-2">
           <div className="p-1.5 rounded-lg bg-emerald-500/20">
-            <Zap className="w-4 h-4 text-emerald-400" />
+            <Zap className="w-4 h-4 text-emerald-400" aria-hidden="true" />
           </div>
           {/* One line: the clock the HUD already shows and a grip glyph
               made Portuguese wrap it. The whole header is the handle. */}
@@ -213,11 +213,11 @@ const EnergyDashboardBody: React.FC = () => {
           >
             {metrics.isPeakHours ? (
               <>
-                <Sun className="w-3 h-3" /> {t('peak')}
+                <Sun className="w-3 h-3" aria-hidden="true" /> {t('peak')}
               </>
             ) : (
               <>
-                <Moon className="w-3 h-3" /> {t('offPeak')}
+                <Moon className="w-3 h-3" aria-hidden="true" /> {t('offPeak')}
               </>
             )}
           </div>
@@ -238,7 +238,7 @@ const EnergyDashboardBody: React.FC = () => {
         {emergencyActive && (
           <div className="p-3 rounded-lg bg-red-500/20 border border-red-500/40">
             <div className="flex items-center gap-2 text-red-400 font-medium text-sm mb-2">
-              <Shield className="w-4 h-4" />
+              <Shield className="w-4 h-4" aria-hidden="true" />
               {t('emergencyActive')}
             </div>
             <div className="grid grid-cols-3 gap-2 text-[10px]">
@@ -282,20 +282,21 @@ const EnergyDashboardBody: React.FC = () => {
         {/* Machine Energy by Type */}
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-            <Factory className="w-3.5 h-3.5 text-cyan-400" />
+            <Factory className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
             {t('machineDemand')}
           </div>
           <div className="bg-slate-800/50 rounded-lg overflow-hidden">
             <table className="w-full text-[10px]">
+              <caption className="sr-only">{t('machineDemand')}</caption>
               <thead>
                 <tr className="border-b border-slate-700/50">
-                  <th scope="col" className="text-left py-1.5 px-2 text-slate-400 font-normal">
+                  <th scope="col" className="text-left py-1.5 px-2 text-slate-300 font-normal">
                     {t('colType')}
                   </th>
                   <th scope="col" className="text-center py-1.5 px-1 text-green-400 font-normal">
                     {t('colRunning')}
                   </th>
-                  <th scope="col" className="text-center py-1.5 px-1 text-slate-500 font-normal">
+                  <th scope="col" className="text-center py-1.5 px-1 text-slate-300 font-normal">
                     {t('colIdle')}
                   </th>
                   <th scope="col" className="text-right py-1.5 px-2 text-cyan-400 font-normal">
@@ -312,14 +313,16 @@ const EnergyDashboardBody: React.FC = () => {
 
                   return (
                     <tr key={type} className="border-b border-slate-700/30 last:border-0">
-                      <td className="py-1.5 px-2 text-slate-300">
+                      <td className="py-1.5 px-2 text-slate-200">
                         {MACHINE_TYPE_LABELS[type]}
-                        {count > 0 && <span className="text-slate-500 ml-1">({count})</span>}
+                        {count > 0 && (
+                          <span className="text-slate-300 tabular-nums ml-1">({count})</span>
+                        )}
                       </td>
                       <td className="py-1.5 px-1 text-center font-mono text-green-400/70">
                         {formatGrouped(consumption.running)}
                       </td>
-                      <td className="py-1.5 px-1 text-center font-mono text-slate-500">
+                      <td className="py-1.5 px-1 text-center font-mono text-slate-400">
                         {formatGrouped(consumption.idle)}
                       </td>
                       <td className="py-1.5 px-2 text-right font-mono text-cyan-400">
@@ -339,7 +342,7 @@ const EnergyDashboardBody: React.FC = () => {
         {/* Energy Modifiers */}
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-            <Gauge className="w-3.5 h-3.5 text-purple-400" />
+            <Gauge className="w-3.5 h-3.5 text-purple-400" aria-hidden="true" />
             {t('energyModifiers')}
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -347,7 +350,7 @@ const EnergyDashboardBody: React.FC = () => {
             <div className="bg-slate-800/50 rounded-lg p-2">
               <div className="flex items-center justify-between mb-1">
                 <span className="text-[10px] text-slate-400">{t('loadFactor')}</span>
-                <span className="text-[10px] font-mono text-blue-400">
+                <span className="text-[10px] font-mono tabular-nums text-blue-400">
                   {metrics.onLoadCurveCount > 0
                     ? `${Math.round(metrics.avgDemandFactor * 100)}%`
                     : t('none')}
@@ -371,14 +374,15 @@ const EnergyDashboardBody: React.FC = () => {
               <div className="flex items-center gap-1.5 mb-1">
                 <AlertTriangle
                   className={`w-3 h-3 ${
-                    metrics.warningCount > 0 ? 'text-amber-400' : 'text-slate-500'
+                    metrics.warningCount > 0 ? 'text-amber-400' : 'text-slate-400'
                   }`}
+                  aria-hidden="true"
                 />
                 <span className="text-[10px] text-slate-400">{t('warningStatus')}</span>
               </div>
               <div
-                className={`text-sm font-mono ${
-                  metrics.warningCount > 0 ? 'text-amber-400' : 'text-slate-500'
+                className={`text-sm font-mono tabular-nums ${
+                  metrics.warningCount > 0 ? 'text-amber-400' : 'text-slate-400'
                 }`}
               >
                 {metrics.warningCount > 0
@@ -396,14 +400,15 @@ const EnergyDashboardBody: React.FC = () => {
               <div className="flex items-center gap-1.5 mb-1">
                 <Wrench
                   className={`w-3 h-3 ${
-                    metrics.maintenanceDueCount > 0 ? 'text-yellow-400' : 'text-slate-500'
+                    metrics.maintenanceDueCount > 0 ? 'text-yellow-400' : 'text-slate-400'
                   }`}
+                  aria-hidden="true"
                 />
                 <span className="text-[10px] text-slate-400">{t('maintenanceDue')}</span>
               </div>
               <div
-                className={`text-sm font-mono ${
-                  metrics.maintenanceDueCount > 0 ? 'text-yellow-400' : 'text-slate-500'
+                className={`text-sm font-mono tabular-nums ${
+                  metrics.maintenanceDueCount > 0 ? 'text-yellow-400' : 'text-slate-400'
                 }`}
               >
                 {/* A count, not a percentage: the bill charges no penalty for wear. */}
@@ -422,14 +427,15 @@ const EnergyDashboardBody: React.FC = () => {
               <div className="flex items-center gap-1.5 mb-1">
                 <Wrench
                   className={`w-3 h-3 ${
-                    metrics.overdueCount > 0 ? 'text-red-400' : 'text-slate-500'
+                    metrics.overdueCount > 0 ? 'text-red-400' : 'text-slate-400'
                   }`}
+                  aria-hidden="true"
                 />
                 <span className="text-[10px] text-slate-400">{t('overdue')}</span>
               </div>
               <div
-                className={`text-sm font-mono ${
-                  metrics.overdueCount > 0 ? 'text-red-400' : 'text-slate-500'
+                className={`text-sm font-mono tabular-nums ${
+                  metrics.overdueCount > 0 ? 'text-red-400' : 'text-slate-400'
                 }`}
               >
                 {metrics.overdueCount > 0 ? formatFixed(metrics.overdueCount, 0) : t('none')}
@@ -446,14 +452,14 @@ const EnergyDashboardBody: React.FC = () => {
               <div className="flex items-center gap-1.5 mb-1">
                 <Gauge
                   className={`w-3 h-3 ${
-                    lineEnergyFactor(lineRate) > 1 ? 'text-amber-400' : 'text-slate-500'
+                    lineEnergyFactor(lineRate) > 1 ? 'text-amber-400' : 'text-slate-400'
                   }`}
                   aria-hidden="true"
                 />
                 <span className="text-[10px] text-slate-400">{t('lineRate')}</span>
               </div>
               <div
-                className={`text-sm font-mono ${
+                className={`text-sm font-mono tabular-nums ${
                   lineEnergyFactor(lineRate) > 1 ? 'text-amber-400' : 'text-slate-300'
                 }`}
               >
@@ -480,14 +486,14 @@ const EnergyDashboardBody: React.FC = () => {
         {/* Facility Base Load */}
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-            <Server className="w-3.5 h-3.5 text-orange-400" />
+            <Server className="w-3.5 h-3.5 text-orange-400" aria-hidden="true" />
             {t('facilityBaseLoad')}
           </div>
           <div className="space-y-2">
             {/* Lighting */}
             <div className="flex items-center justify-between text-xs bg-slate-800/30 rounded-lg p-2">
               <div className="flex items-center gap-2">
-                <Lightbulb className="w-3.5 h-3.5 text-yellow-400" />
+                <Lightbulb className="w-3.5 h-3.5 text-yellow-400" aria-hidden="true" />
                 <span className="text-slate-300">{t('lighting')}</span>
               </div>
               <span className="text-yellow-400 font-mono">
@@ -498,7 +504,7 @@ const EnergyDashboardBody: React.FC = () => {
             {/* HVAC */}
             <div className="flex items-center justify-between text-xs bg-slate-800/30 rounded-lg p-2">
               <div className="flex items-center gap-2">
-                <ThermometerSun className="w-3.5 h-3.5 text-orange-400" />
+                <ThermometerSun className="w-3.5 h-3.5 text-orange-400" aria-hidden="true" />
                 <span className="text-slate-300">{t('hvac')}</span>
               </div>
               <span className="text-orange-400 font-mono">
@@ -509,7 +515,7 @@ const EnergyDashboardBody: React.FC = () => {
             {/* Other */}
             <div className="flex items-center justify-between text-xs bg-slate-800/30 rounded-lg p-2">
               <div className="flex items-center gap-2">
-                <Shield className="w-3.5 h-3.5 text-slate-400" />
+                <Shield className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                 <span className="text-slate-300">{t('other')}</span>
               </div>
               <span className="text-slate-400 font-mono">
@@ -524,10 +530,10 @@ const EnergyDashboardBody: React.FC = () => {
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-400">{t('simulationCost')}</span>
             <span
-              className={`font-mono ${metrics.isPeakHours ? 'text-amber-400' : 'text-emerald-400'}`}
+              className={`font-mono tabular-nums ${metrics.isPeakHours ? 'text-amber-400' : 'text-emerald-400'}`}
             >
               {t('costPerHour', { value: formatNumber(metrics.estimatedCostPerHour, 2) })}
-              <span className="text-[9px] text-slate-400 ml-1">
+              <span className="text-[10px] text-slate-400 ml-1">
                 {t('tariff', { rate: formatFixed(metrics.rate, 2) })}
               </span>
             </span>

@@ -43,12 +43,15 @@ class ChatGPTClientError extends Error {
   }
 }
 
+const COMPANION_CONTROL_TIMEOUT_MS = 15_000;
+
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${endpoint}${path}`, {
       credentials: 'same-origin',
       cache: 'no-store',
+      signal: init?.signal ?? AbortSignal.timeout(COMPANION_CONTROL_TIMEOUT_MS),
       ...init,
     });
   } catch (error) {
@@ -65,7 +68,17 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.headers.get('content-type')?.startsWith('application/json')) {
     throw new ChatGPTClientError('companionNotRunning', true);
   }
-  const data = await response.json();
+  let data: Record<string, unknown>;
+  try {
+    const parsed: unknown = await response.json();
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new ChatGPTClientError('requestFailed', false);
+    }
+    data = parsed as Record<string, unknown>;
+  } catch (error) {
+    if (error instanceof ChatGPTClientError) throw error;
+    throw new ChatGPTClientError('requestFailed', false);
+  }
   if (!response.ok) {
     if (data.error === 'invalid_grant') {
       throw new ChatGPTClientError('sessionExpired', true);

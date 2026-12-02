@@ -361,7 +361,7 @@ export const MachineInspector: React.FC<{
         <dl>
           <MetricCard label={t('wear')} value={formatReading(metrics?.wear, 1)} unit="%" />
         </dl>
-        <p className="text-xs leading-5 text-slate-300">
+        <p className="text-xs leading-5 tabular-nums text-slate-300">
           {t('wearThresholds', {
             warning: formatFixed(wearConfig.warningThreshold, 0),
             breakdown: formatFixed(wearConfig.breakdownThreshold, 0),
@@ -369,6 +369,7 @@ export const MachineInspector: React.FC<{
           })}
         </p>
         <button
+          type="button"
           ref={maintainRef}
           onClick={handleMaintenance}
           disabled={
@@ -387,19 +388,23 @@ export const MachineInspector: React.FC<{
         >
           {isMaintaining && maintenanceBack ? (
             <>
-              <Loader2 size={14} />
+              <Loader2 size={14} aria-hidden="true" />
               {t('servicePausedCrew', { time: maintenanceBack })}
             </>
           ) : isMaintaining ? (
             <>
-              <Loader2 size={14} className="animate-spin" />
+              <Loader2
+                size={14}
+                className="animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
               {t('servicingMinutesLeft', {
                 minutes: formatFixed(Math.ceil(serviceMinutesLeft ?? 0), 0),
               })}
             </>
           ) : awaitingCrew ? (
             <>
-              <Loader2 size={14} />
+              <Loader2 size={14} aria-hidden="true" />
               {t('serviceAwaitingCrew', { time: maintenanceBack ?? '' })}
             </>
           ) : (
@@ -414,7 +419,7 @@ export const MachineInspector: React.FC<{
         </button>
         {/* An active fault is explained once, in the status guidance above. */}
         {!activeFault && (
-          <p className="text-xs leading-5 text-slate-300">
+          <p className="text-xs leading-5 tabular-nums text-slate-300">
             {facilityStopped
               ? facilityStopMaintainGuidance
               : belowMinimumWear
@@ -447,9 +452,12 @@ export const MachineInspector: React.FC<{
           MachineType.SILO,
         ].includes(machine.type) && <ProcessInspectionCard subjectId={machine.id} />}
       <details className="group">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between border border-cyan-300 px-4 text-base text-cyan-200 hover:bg-cyan-300/10">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between border border-cyan-300 px-4 text-base text-cyan-200 hover:bg-cyan-300/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('inspect')}{' '}
-          <span aria-hidden="true" className="text-xl group-open:rotate-90">
+          <span
+            aria-hidden="true"
+            className="text-xl transition-transform motion-reduce:transition-none group-open:rotate-90"
+          >
             ›
           </span>
         </summary>
@@ -467,7 +475,7 @@ export const MachineInspector: React.FC<{
               <dl className="mt-3 grid grid-cols-2 gap-3 text-xs text-slate-300">
                 <div>
                   <dt>{t('inputBuffer')}</dt>
-                  <dd className="mt-1 font-mono text-white">
+                  <dd className="mt-1 font-mono tabular-nums text-white">
                     {formatGrouped(
                       buffer.inputBuffer.reduce((sum, material) => sum + material.amount, 0),
                       { maximumFractionDigits: 1 }
@@ -477,7 +485,7 @@ export const MachineInspector: React.FC<{
                 </div>
                 <div>
                   <dt>{t('outputBuffer')}</dt>
-                  <dd className="mt-1 font-mono text-white">
+                  <dd className="mt-1 font-mono tabular-nums text-white">
                     {formatGrouped(
                       buffer.outputBuffer.reduce((sum, material) => sum + material.amount, 0),
                       { maximumFractionDigits: 1 }
@@ -493,15 +501,17 @@ export const MachineInspector: React.FC<{
           {/* Actions */}
           <div className="space-y-2 pt-2">
             <button
+              type="button"
               onClick={() => setShowLogs(!showLogs)}
               aria-expanded={showLogs}
               aria-controls="machine-maintenance-logs"
               className="w-full min-h-11 border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 py-2 rounded-md font-medium text-xs transition-colors flex items-center justify-center gap-2"
             >
-              <FileText size={14} />
+              <FileText size={14} aria-hidden="true" />
               {showLogs ? t('hideLogs') : t('viewLogs')}
             </button>
             <button
+              type="button"
               onClick={handleRestart}
               disabled={
                 isRestarting ||
@@ -519,12 +529,16 @@ export const MachineInspector: React.FC<{
             >
               {isRestarting ? (
                 <>
-                  <Loader2 size={14} className="animate-spin" />
+                  <Loader2
+                    size={14}
+                    className="animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
                   {t('restarting')}
                 </>
               ) : (
                 <>
-                  <RotateCcw size={14} />
+                  <RotateCcw size={14} aria-hidden="true" />
                   {t('restartUnit')}
                 </>
               )}
@@ -537,7 +551,7 @@ export const MachineInspector: React.FC<{
               id="machine-maintenance-logs"
               className="bg-slate-800/30 border border-white/5 rounded-xl p-3 space-y-2"
             >
-              <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+              <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
                 {t('recentMaintenance')}
               </h4>
               {maintenanceLogs.length === 0 && (
@@ -551,16 +565,20 @@ export const MachineInspector: React.FC<{
                     key={log.id}
                     className="flex items-start gap-2 py-2 border-b border-white/5 last:border-0"
                   >
-                    <CheckCircle size={12} className="text-green-400 mt-0.5 flex-shrink-0" />
+                    <CheckCircle
+                      size={12}
+                      className="text-green-400 mt-0.5 flex-shrink-0"
+                      aria-hidden="true"
+                    />
                     <div className="flex-1 min-w-0">
                       <div className="flex justify-between items-center">
                         <span className={`text-xs text-white font-medium ${capitalizeIn(locale)}`}>
                           {t('maintenanceType', { type: log.type })}
                         </span>
-                        <span className="text-xs text-slate-400">{text.date}</span>
+                        <span className="text-xs tabular-nums text-slate-300">{text.date}</span>
                       </div>
                       <p className="text-xs leading-5 text-slate-300 break-words">{text.notes}</p>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-300">
                         {t('serviceUnit', { unit: text.serviceUnit })}
                       </p>
                     </div>
@@ -573,6 +591,7 @@ export const MachineInspector: React.FC<{
       </details>
       {onFocusMachine && (
         <button
+          type="button"
           onClick={() => onFocusMachine(machine.id)}
           className="flex min-h-12 w-full items-center justify-between gap-2 rounded-sm border border-white/20 px-4 text-sm text-slate-200 hover:bg-white/5"
         >
@@ -630,7 +649,7 @@ function RecordedFeedTrend({
   if (!paths.length) return null;
   return (
     <figure className="border-y border-dashed border-white/15 py-2">
-      <figcaption className="text-[11px] text-slate-400">{t('trendCaption', { unit })}</figcaption>
+      <figcaption className="text-[11px] text-slate-300">{t('trendCaption', { unit })}</figcaption>
       <svg
         viewBox="0 0 280 72"
         className="h-20 w-full"

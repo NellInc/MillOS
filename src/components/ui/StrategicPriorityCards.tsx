@@ -134,7 +134,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
             <div className="flex items-center gap-2">
               <div
                 aria-hidden="true"
-                className="w-4 h-4 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin"
+                className="w-4 h-4 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin motion-reduce:animate-none"
               />
               <span className="text-sm text-cyan-400">
                 {llmBackend === 'webgpu'
@@ -182,6 +182,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                     {priorityNumber}
                   </div>
                   <Target
+                    aria-hidden="true"
                     className={`w-4 h-4 ${isHighPriority ? 'text-cyan-400' : 'text-slate-400'}`}
                   />
                   <span
@@ -193,6 +194,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                   </span>
                 </div>
                 <button
+                  type="button"
                   onClick={() => dismissPriority(index)}
                   data-dismiss-slot={index}
                   aria-label={t('dismissPriority')}
@@ -200,7 +202,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                 >
                   <X
                     aria-hidden="true"
-                    className="w-3.5 h-3.5 text-slate-500 hover:text-slate-300"
+                    className="w-3.5 h-3.5 text-slate-400 hover:text-slate-200"
                   />
                 </button>
               </div>
@@ -212,7 +214,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                 {/* Focus Machine indicator if this is top priority */}
                 {isHighPriority && focusMachineName && (
                   <div className="mt-2 flex items-center gap-1.5 text-[10px] text-amber-400">
-                    <Gauge className="w-3 h-3" />
+                    <Gauge className="w-3 h-3" aria-hidden="true" />
                     <span>{t('focus', { machine: focusMachineName })}</span>
                   </div>
                 )}
@@ -231,7 +233,10 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
             className="bg-purple-900/30 rounded-lg p-3 border border-purple-500/30"
           >
             <div className="flex items-start gap-2">
-              <Lightbulb className="w-4 h-4 text-purple-400 flex-shrink-0 mt-0.5" />
+              <Lightbulb
+                className="w-4 h-4 text-purple-400 flex-shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
               <div>
                 <span className="text-[10px] font-medium text-purple-400 uppercase tracking-wider">
                   {t('aiInsight')}
@@ -239,6 +244,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                 <p className="text-xs text-purple-200 mt-0.5">{strategic.insight}</p>
               </div>
               <button
+                type="button"
                 onClick={() => dismissPriority(-1)}
                 data-dismiss-slot={-1}
                 aria-label={t('dismissInsight')}
@@ -260,7 +266,10 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
             className="bg-amber-900/30 rounded-lg p-3 border border-amber-500/30"
           >
             <div className="flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+              <AlertTriangle
+                className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
               <div>
                 <span className="text-[10px] font-medium text-amber-400 uppercase tracking-wider">
                   {t('tradeoff')}
@@ -268,6 +277,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                 <p className="text-xs text-amber-200 mt-0.5">{strategic.tradeoff}</p>
               </div>
               <button
+                type="button"
                 onClick={() => dismissPriority(-2)}
                 data-dismiss-slot={-2}
                 aria-label={t('dismissTradeoff')}

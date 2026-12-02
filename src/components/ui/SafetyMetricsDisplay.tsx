@@ -96,10 +96,10 @@ export const SafetyMetricsDisplay: React.FC = () => {
       }`}
     >
       <div className="flex items-center gap-1.5 mb-2">
-        <Activity className="w-3.5 h-3.5 text-green-500" />
+        <Activity className="w-3.5 h-3.5 text-green-500" aria-hidden="true" />
         <span
           className={`text-[10px] font-bold uppercase tracking-wider ${
-            theme === 'light' ? 'text-slate-500' : 'text-slate-400'
+            theme === 'light' ? 'text-slate-600' : 'text-slate-300'
           }`}
         >
           {t('title')}
@@ -110,29 +110,43 @@ export const SafetyMetricsDisplay: React.FC = () => {
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div
-          className={`text-center p-1.5 rounded transition-all ${flashStop ? 'bg-red-500/30 scale-105' : cardBg}`}
+          className={`text-center p-1.5 rounded transition-all motion-reduce:transition-none ${flashStop ? 'bg-red-500/30 scale-105 motion-reduce:scale-100' : cardBg}`}
         >
           <div className="flex items-center justify-center gap-1 mb-0.5">
-            <AlertTriangle className="w-3 h-3 text-amber-500" />
+            <AlertTriangle
+              className={`w-3 h-3 ${theme === 'light' ? 'text-amber-700' : 'text-amber-400'}`}
+              aria-hidden="true"
+            />
           </div>
-          <div className="text-lg font-bold text-amber-500 font-mono">
+          <div
+            className={`text-lg font-bold font-mono tabular-nums ${
+              theme === 'light' ? 'text-amber-700' : 'text-amber-400'
+            }`}
+          >
             {formatFixed(safetyMetrics.safetyStops, 0)}
           </div>
           <div
-            className={`text-[8px] uppercase ${theme === 'light' ? 'text-slate-400' : 'text-slate-500'}`}
+            className={`text-[10px] uppercase ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
           >
             {t('stops')}
           </div>
         </div>
         <div className={`text-center p-1.5 rounded ${cardBg}`}>
           <div className="flex items-center justify-center gap-1 mb-0.5">
-            <Shield className="w-3 h-3 text-green-500" />
+            <Shield
+              className={`w-3 h-3 ${theme === 'light' ? 'text-green-700' : 'text-green-400'}`}
+              aria-hidden="true"
+            />
           </div>
-          <div className="text-[10px] font-bold text-green-500 leading-tight">
+          <div
+            className={`text-[11px] font-bold tabular-nums leading-tight ${
+              theme === 'light' ? 'text-green-700' : 'text-green-400'
+            }`}
+          >
             {timeSinceIncident}
           </div>
           <div
-            className={`text-[8px] uppercase ${theme === 'light' ? 'text-slate-400' : 'text-slate-500'}`}
+            className={`text-[10px] uppercase ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
           >
             {t('lastEvent')}
           </div>

@@ -45,7 +45,12 @@ vi.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }));
 vi.mock('zustand/react/shallow', () => ({ useShallow: (selector: unknown) => selector }));
 vi.mock('@react-three/fiber', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@react-three/fiber')>()),
-  useFrame: (frame: (typeof harness.frames)[number]) => harness.frames.push(frame),
+  // R3F hands every frame its clock; a running one tracks the wall, which is
+  // what the crew heartbeats read (forkliftCrewNow).
+  useFrame: (frame: (typeof harness.frames)[number]) =>
+    harness.frames.push((state, delta) =>
+      frame({ clock: { elapsedTime: performance.now() / 1000 }, ...state } as typeof state, delta)
+    ),
 }));
 vi.mock('../simulation/workplaceReplayRuntime', () => ({
   isWorkplaceReplayRestoring: () => false,

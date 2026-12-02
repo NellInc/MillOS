@@ -178,7 +178,7 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
       className="mt-1 rounded border border-slate-700/60 bg-slate-900/40 px-2 py-2 text-xs"
       aria-label={t('legend')}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-slate-300">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-slate-300 tabular-nums">
         <span>
           {currentSetpoint !== undefined
             ? t('currentSetpoint', { reading: withUnit(currentSetpoint) })
@@ -213,7 +213,7 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
             setError(null);
             setFeedback(null);
           }}
-          className="w-28 rounded border border-slate-600/70 bg-slate-800/70 px-2 py-1 text-sm text-white focus:border-cyan-500/60 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-red-400/80"
+          className="w-28 rounded border border-slate-600/70 bg-slate-800/70 px-2 py-1 text-sm text-white tabular-nums focus:border-cyan-500/60 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-red-400/80"
         />
         <span className="text-slate-400" aria-hidden="true">
           {unit}
@@ -228,7 +228,7 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
           aria-disabled={busy || undefined}
           aria-busy={busy || undefined}
           aria-describedby={disabledReason ? reasonId : undefined}
-          className="ml-auto rounded bg-cyan-600/80 px-3 py-1 text-sm font-medium text-white hover:bg-cyan-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:cursor-not-allowed disabled:bg-slate-700/60 disabled:text-slate-400"
+          className="ml-auto rounded bg-cyan-700 px-3 py-1 text-sm font-medium text-white hover:bg-cyan-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:cursor-not-allowed disabled:bg-slate-700/60 disabled:text-slate-400"
         >
           {busy ? t('applying') : t('apply')}
         </button>

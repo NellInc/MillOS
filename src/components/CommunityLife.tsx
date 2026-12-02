@@ -71,7 +71,7 @@ import {
   type ForkliftParkedAt,
   type ForkliftCrewState,
 } from '../simulation/forkliftCrew';
-import { forkliftCrewLive, isForkliftRunning } from '../stores/forkliftCrewStore';
+import { forkliftCrewLive, forkliftCrewNow, isForkliftRunning } from '../stores/forkliftCrewStore';
 import type { TruckPhase } from './truckbay/useTruckPhysics';
 import {
   publishBusRoadUse,
@@ -457,7 +457,7 @@ export function CommunityLife() {
     return group ? shieldHeldChildren(group) : undefined;
   }, []);
 
-  useFrame(({ scene, camera }, delta) => {
+  useFrame(({ scene, camera, clock }, delta) => {
     if (!enabled) {
       residents.forEach((actor) => {
         actor.motion.enabled = false;
@@ -533,7 +533,7 @@ export function CommunityLife() {
     const drop = sampleCommunityDelivery(shownHour(COURIER, clocks.current.people));
     const workplace = useWorkplaceStore.getState().workplace;
     readCommunityOperations(operations);
-    const frameNow = performance.now();
+    const frameNow = forkliftCrewNow(clock.elapsedTime);
     for (let i = 0; i < residents.length; i++) {
       const actor = residents[i],
         root = roots.current[i];

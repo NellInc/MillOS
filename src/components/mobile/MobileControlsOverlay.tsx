@@ -249,10 +249,14 @@ const SprintButton: React.FC = () => {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
+      onBlur={() => setIsSprinting(false)}
       aria-label={t('sprint')}
       aria-pressed={isSprinting}
     >
-      <Zap className={`w-6 h-6 ${isSprinting ? 'text-white' : 'text-amber-400'}`} />
+      <Zap
+        className={`w-6 h-6 ${isSprinting ? 'text-white' : 'text-amber-400'}`}
+        aria-hidden="true"
+      />
     </button>
   );
 };

@@ -90,8 +90,20 @@ export const Dock: React.FC<DockProps> = ({
     };
   }, []);
 
+  const closeFocusFrameRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (closeFocusFrameRef.current !== null) cancelAnimationFrame(closeFocusFrameRef.current);
+    },
+    []
+  );
+
   useEffect(() => {
     if (!moreOpen) return;
+    if (closeFocusFrameRef.current !== null) {
+      cancelAnimationFrame(closeFocusFrameRef.current);
+      closeFocusFrameRef.current = null;
+    }
     const closeOnOutside = (event: MouseEvent) => {
       // A click in a modal opened over the menu, or on its backdrop, is not a
       // click away from it: closing here unmounted the item that modal hands
@@ -117,32 +129,48 @@ export const Dock: React.FC<DockProps> = ({
         return;
       }
       if (
-        (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+        (event.key === 'ArrowDown' ||
+          event.key === 'ArrowUp' ||
+          event.key === 'Home' ||
+          event.key === 'End') &&
         (document.activeElement === document.body ||
           moreMenuRef.current?.contains(document.activeElement))
       ) {
-        // role="menu" promises arrow-key movement; keep that promise.
+        // role="menu" promises arrow, Home and End movement; keep that promise.
         const items = menuItems();
         if (items.length === 0) return;
         event.preventDefault();
+        if (event.key === 'Home') {
+          items[0]?.focus();
+          return;
+        }
+        if (event.key === 'End') {
+          items[items.length - 1]?.focus();
+          return;
+        }
         const index = items.indexOf(document.activeElement as HTMLElement);
         const step = event.key === 'ArrowDown' ? 1 : items.length - 1;
         items[(Math.max(index, 0) + (index === -1 ? 0 : step)) % items.length]?.focus();
         return;
       }
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.isComposing) return;
       // Capture phase + stopPropagation: Escape dismisses only the menu, not
       // the sidebar workspace or the selection underneath it.
       event.preventDefault();
       event.stopPropagation();
       setMoreOpen(false);
-      requestAnimationFrame(() => moreMenuTriggerRef.current?.focus());
+      if (closeFocusFrameRef.current !== null) cancelAnimationFrame(closeFocusFrameRef.current);
+      closeFocusFrameRef.current = requestAnimationFrame(() => {
+        closeFocusFrameRef.current = null;
+        moreMenuTriggerRef.current?.focus();
+      });
     };
     // Move focus into the menu on open, as a menu role implies.
-    requestAnimationFrame(() => menuItems()[0]?.focus());
+    const openFrame = requestAnimationFrame(() => menuItems()[0]?.focus());
     document.addEventListener('mousedown', closeOnOutside);
     document.addEventListener('keydown', closeOnEscape, true);
     return () => {
+      cancelAnimationFrame(openFrame);
       document.removeEventListener('mousedown', closeOnOutside);
       document.removeEventListener('keydown', closeOnEscape, true);
     };
@@ -229,7 +257,7 @@ export const Dock: React.FC<DockProps> = ({
     >
       <DockItem
         mode="overview"
-        icon={<Factory size={24} />}
+        icon={<Factory size={24} aria-hidden="true" />}
         label={t('itemOverview')}
         isActive={shownMode === 'overview'}
         onClick={(trigger) => handleModeChange('overview', trigger)}
@@ -241,7 +269,7 @@ export const Dock: React.FC<DockProps> = ({
       {!isCompactLayout && (
         <DockItem
           mode="management"
-          icon={<Heart size={24} />}
+          icon={<Heart size={24} aria-hidden="true" />}
           label={t('itemManagement')}
           isActive={shownMode === 'management'}
           onClick={(trigger) => handleModeChange('management', trigger)}
@@ -251,7 +279,7 @@ export const Dock: React.FC<DockProps> = ({
       {!isCompactLayout && (
         <DockItem
           mode="chronicle"
-          icon={<ScrollText size={24} />}
+          icon={<ScrollText size={24} aria-hidden="true" />}
           label={t('itemChronicle')}
           isActive={shownMode === 'chronicle'}
           onClick={(trigger) => handleModeChange('chronicle', trigger)}
@@ -260,7 +288,7 @@ export const Dock: React.FC<DockProps> = ({
       )}
       <DockItem
         mode="safety"
-        icon={<Shield size={24} />}
+        icon={<Shield size={24} aria-hidden="true" />}
         label={t('itemSafety')}
         isActive={shownMode === 'safety'}
         onClick={(trigger) => handleModeChange('safety', trigger)}
@@ -268,7 +296,7 @@ export const Dock: React.FC<DockProps> = ({
       />
       <DockItem
         mode="scada"
-        icon={<Activity size={26} />}
+        icon={<Activity size={26} aria-hidden="true" />}
         label={t('itemScada')}
         isActive={shownMode === 'scada'}
         onClick={(trigger) => handleModeChange('scada', trigger)}
@@ -276,7 +304,7 @@ export const Dock: React.FC<DockProps> = ({
       />
       <DockItem
         mode="settings"
-        icon={<Settings size={24} />}
+        icon={<Settings size={24} aria-hidden="true" />}
         label={t('itemSettings')}
         isActive={shownMode === 'settings'}
         onClick={(trigger) => handleModeChange('settings', trigger)}
@@ -303,7 +331,7 @@ export const Dock: React.FC<DockProps> = ({
             aria-label={t('moreLabel')}
             // Capped and scrolling: on a landscape phone the menu was taller
             // than the room above the dock and its first item ran off the top.
-            className="absolute bottom-full right-0 mb-2 max-h-[calc(100dvh-6rem)] w-60 overflow-y-auto rounded-xl border border-white/10 bg-slate-950/98 p-1.5 shadow-2xl"
+            className="absolute bottom-full right-0 mb-2 max-h-[calc(100dvh-6rem)] w-60 overflow-y-auto overscroll-contain rounded-xl border border-white/10 bg-slate-950/98 p-1.5 shadow-2xl"
           >
             <button
               role="menuitem"
@@ -409,6 +437,7 @@ export const Dock: React.FC<DockProps> = ({
       {/* Fullscreen Toggle (mobile only, when supported) */}
       {isMobile && fullscreenSupported && (
         <button
+          type="button"
           onClick={toggleFullscreen}
           aria-label={isFullscreen ? t('exitFullscreen') : t('enterFullscreen')}
           title={isFullscreen ? t('exitFullscreen') : t('enterFullscreen')}
@@ -418,7 +447,11 @@ export const Dock: React.FC<DockProps> = ({
               : 'text-slate-400 hover:text-white hover:bg-white/5'
           }`}
         >
-          {isFullscreen ? <Minimize size={24} /> : <Maximize size={24} />}
+          {isFullscreen ? (
+            <Minimize size={24} aria-hidden="true" />
+          ) : (
+            <Maximize size={24} aria-hidden="true" />
+          )}
         </button>
       )}
     </nav>
@@ -476,6 +509,7 @@ const DockItem: React.FC<{
   const t = useT(dockMessages);
   return (
     <button
+      type="button"
       onClick={(event) => onClick(event.currentTarget)}
       data-dock-mode={mode}
       aria-label={label}

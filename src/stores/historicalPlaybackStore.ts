@@ -236,10 +236,13 @@ export const useHistoricalPlaybackStore = create<HistoricalPlaybackState>((set, 
   enterReplayMode: (timestamp?: number) => {
     ensurePlantSampler();
     const { availableStart, availableEnd, decisionHistory } = get();
+    const hasExplicitTimestamp = timestamp !== undefined && Number.isFinite(timestamp);
     set({
       isReplaying: true,
-      playbackTime: timestamp ?? recentReplayTime(availableStart, availableEnd),
-      followLatest: timestamp === undefined,
+      playbackTime: hasExplicitTimestamp
+        ? timestamp
+        : recentReplayTime(availableStart, availableEnd),
+      followLatest: !hasExplicitTimestamp,
       decisionHistory: withPlantDecisions(decisionHistory),
     });
   },
@@ -256,7 +259,7 @@ export const useHistoricalPlaybackStore = create<HistoricalPlaybackState>((set, 
   // Set the current playback timestamp
   setPlaybackTime: (timestamp: number) => {
     const { availableStart, availableEnd, isReplaying } = get();
-    if (!isReplaying) return;
+    if (!isReplaying || !Number.isFinite(timestamp)) return;
 
     // Clamp to available range
     let clamped = timestamp;
@@ -268,12 +271,17 @@ export const useHistoricalPlaybackStore = create<HistoricalPlaybackState>((set, 
 
   // Set available data range (called when HistoryStore stats are loaded)
   setAvailableRange: (start: number, end: number) => {
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return;
     ensurePlantSampler();
+    const rangeStart = Math.min(start, end);
+    const rangeEnd = Math.max(start, end);
     const { isReplaying, followLatest } = get();
     set({
-      availableStart: start,
-      availableEnd: end,
-      ...(isReplaying && followLatest ? { playbackTime: recentReplayTime(start, end) } : {}),
+      availableStart: rangeStart,
+      availableEnd: rangeEnd,
+      ...(isReplaying && followLatest
+        ? { playbackTime: recentReplayTime(rangeStart, rangeEnd) }
+        : {}),
     });
   },
 

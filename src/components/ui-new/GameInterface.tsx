@@ -408,10 +408,9 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
   }, [showAIPanel]);
 
   useEffect(() => {
-    if (showSCADAPanel) {
-      setSidebarVisible(true);
-      onCloseSelection();
-    } else if (shownPanelRef.current === 'scada') setSidebarVisible(false);
+    // SCADA keeps the selection: SCADAPanel focuses the selected machine.
+    if (showSCADAPanel) setSidebarVisible(true);
+    else if (shownPanelRef.current === 'scada') setSidebarVisible(false);
     setActiveMode((prev) => (showSCADAPanel ? 'scada' : prev === 'scada' ? 'overview' : prev));
   }, [showSCADAPanel]);
 
@@ -536,6 +535,20 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
   const showAchievements = useUIStore((s) => s.showAchievements);
   const setShowAchievements = useUIStore((s) => s.setShowAchievements);
 
+  const sidebarFocusFrameRef = React.useRef<number | null>(null);
+  useEffect(() => {
+    if (sidebarVisible && sidebarFocusFrameRef.current !== null) {
+      cancelAnimationFrame(sidebarFocusFrameRef.current);
+      sidebarFocusFrameRef.current = null;
+    }
+  }, [sidebarVisible]);
+  useEffect(
+    () => () => {
+      if (sidebarFocusFrameRef.current !== null) cancelAnimationFrame(sidebarFocusFrameRef.current);
+    },
+    []
+  );
+
   const handleSidebarClose = () => {
     const closingMode = activeMode;
 
@@ -547,7 +560,9 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
     // parent so the I and O keyboard toggles stay in sync.
     leavePanelWorkspace();
 
-    requestAnimationFrame(() => {
+    if (sidebarFocusFrameRef.current !== null) cancelAnimationFrame(sidebarFocusFrameRef.current);
+    sidebarFocusFrameRef.current = requestAnimationFrame(() => {
+      sidebarFocusFrameRef.current = null;
       const rememberedTrigger = sidebarTriggerRef.current;
       const fallbackTrigger = document.querySelector<HTMLElement>(
         `[data-dock-mode="${closingMode}"]`

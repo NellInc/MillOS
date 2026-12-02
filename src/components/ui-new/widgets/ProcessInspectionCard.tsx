@@ -75,9 +75,16 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
   const headingId = useId();
   const selectId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
+  const viewButtonRef = useRef<HTMLButtonElement>(null);
+  const returnFocusToView = useRef(false);
   useEffect(() => () => closeSubject(id), [id]);
   useEffect(() => {
-    if (open) heading.current?.focus();
+    if (open) {
+      heading.current?.focus();
+    } else if (returnFocusToView.current) {
+      returnFocusToView.current = false;
+      viewButtonRef.current?.focus();
+    }
   }, [open, id, stage]);
   const question = stage === 0 || stage === 2;
   // The silo question reads the level its cutaway draws; the wrong choice is
@@ -105,7 +112,7 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
             </label>
             <select
               id={selectId}
-              className="min-h-11 min-w-0 flex-1 rounded-md border border-white/10 bg-slate-900 px-2 text-sm"
+              className="min-h-11 min-w-0 flex-1 rounded-md border border-white/10 bg-slate-900 px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               value={id}
               disabled={subjects.length === 0}
               onChange={(event) => {
@@ -131,23 +138,39 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
           />
         )}
         {!open && (
-          <button className={buttonClass} disabled={!subject} onClick={() => start(id)}>
+          <button
+            ref={viewButtonRef}
+            type="button"
+            className={buttonClass}
+            disabled={!subject}
+            onClick={() => start(id)}
+          >
             {t('view')}
           </button>
         )}
       </div>
       {open && (
         <section className="mt-3 space-y-3" aria-labelledby={headingId}>
-          <h3 id={headingId} ref={heading} tabIndex={-1} className="text-sm font-semibold">
+          <h3
+            id={headingId}
+            ref={heading}
+            tabIndex={-1}
+            className="rounded text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
             {subject?.name}: {lesson(`title${stage}`)}
           </h3>
-          <p className="text-xs leading-relaxed">{lesson(`text${stage}`, params)}</p>
+          <p className="text-xs leading-relaxed tabular-nums">{lesson(`text${stage}`, params)}</p>
           {question && (
             <fieldset className="space-y-2">
               <legend className="text-xs font-medium">{lesson(`question${stage}`)}</legend>
               <div className="flex flex-wrap gap-2">
                 {choices.map((choice) => (
-                  <button key={choice} className={buttonClass} onClick={() => answer(choice)}>
+                  <button
+                    type="button"
+                    key={choice}
+                    className={`${buttonClass} tabular-nums`}
+                    onClick={() => answer(choice)}
+                  >
                     {lesson(`${choice}${stage}`, params)}
                   </button>
                 ))}
@@ -163,17 +186,28 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
           </p>
           {stage === 3 && millingEntry && <LearningNote entryId={millingEntry} />}
           <div className="flex flex-wrap gap-2">
-            <button className={buttonClass} disabled={stage === 0} onClick={back}>
+            <button type="button" className={buttonClass} disabled={stage === 0} onClick={back}>
               {t('back')}
             </button>
             <button
+              type="button"
               className={buttonClass}
               disabled={question && feedback !== 'correct'}
-              onClick={next}
+              onClick={() => {
+                if (stage === 3) returnFocusToView.current = true;
+                next();
+              }}
             >
               {t(stage === 3 ? 'finish' : 'next')}
             </button>
-            <button className={buttonClass} onClick={() => closeSubject(id)}>
+            <button
+              type="button"
+              className={buttonClass}
+              onClick={() => {
+                returnFocusToView.current = true;
+                closeSubject(id);
+              }}
+            >
               {t('close')}
             </button>
           </div>

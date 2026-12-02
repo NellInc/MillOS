@@ -200,3 +200,57 @@ describe('the session cost readout', () => {
     }
   });
 });
+
+describe('AI preferences rehydration merge sanitizer', () => {
+  it('drops unknown keys, preserves actions, and clamps invalid persisted fields', () => {
+    const merge = useAIConfigStore.persist.getOptions().merge!;
+    const current = useAIConfigStore.getInitialState();
+    const merged = merge(
+      {
+        llmBackend: 'corrupted-backend',
+        aiMode: 'gemini',
+        lightsOut: 'not-a-boolean',
+        webgpuFastLane: 123,
+        webgpuModelReady: true,
+        connectedProviders: { haiku: true },
+        setAIMode: 'clobbered',
+      },
+      current
+    );
+    expect(merged.llmBackend).toBe(current.llmBackend);
+    expect(merged.aiMode).toBe('heuristic');
+    expect(merged.lightsOut).toBe(current.lightsOut);
+    expect(merged.webgpuFastLane).toBe(current.webgpuFastLane);
+    expect(merged.webgpuModelReady).toBe(false);
+    expect(merged.connectedProviders.haiku).toBe(false);
+    expect(typeof merged.setAIMode).toBe('function');
+  });
+
+  it('preserves valid WebGPU mode and boolean flags, while forcing cloud backends to heuristic', () => {
+    const merge = useAIConfigStore.persist.getOptions().merge!;
+    const current = useAIConfigStore.getInitialState();
+    const localMerged = merge(
+      {
+        llmBackend: 'webgpu',
+        aiMode: 'hybrid',
+        lightsOut: false,
+        webgpuFastLane: false,
+      },
+      current
+    );
+    expect(localMerged.llmBackend).toBe('webgpu');
+    expect(localMerged.aiMode).toBe('hybrid');
+    expect(localMerged.lightsOut).toBe(false);
+    expect(localMerged.webgpuFastLane).toBe(false);
+
+    const cloudMerged = merge(
+      {
+        llmBackend: 'luna',
+        aiMode: 'gemini',
+      },
+      current
+    );
+    expect(cloudMerged.llmBackend).toBe('luna');
+    expect(cloudMerged.aiMode).toBe('heuristic');
+  });
+});

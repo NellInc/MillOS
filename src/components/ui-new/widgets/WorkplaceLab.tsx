@@ -4,7 +4,7 @@ import {
   WorkplaceDemonstration,
   WorkplaceAutomaticDemo,
 } from './WorkplaceParticipation';
-import React, { useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { WorkplaceStep, lookAtRefusingRole } from './WorkplaceStep';
 import { workplaceStepMessages } from './WorkplaceStep.messages';
 import { WorkplaceImprovementPanel } from './WorkplaceImprovementPanel';
@@ -159,12 +159,26 @@ export const WorkplaceLab: React.FC = () => {
         : 'Shift'
   );
   const sectionNavRef = useRef<HTMLDivElement>(null);
+  const focusFrameRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
+    },
+    []
+  );
+  const scheduleFocus = (fn: () => void) => {
+    if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
+    focusFrameRef.current = requestAnimationFrame(() => {
+      focusFrameRef.current = null;
+      fn();
+    });
+  };
   // A control that unmounts itself (a section change from inside a section, a
   // guide that ends, a resume that hides) drops focus to <body>, where Space is
   // the forklift emergency stop. Focus lands on the open section's tab instead.
   // Working if Tab and Space continue from the laboratory after such a control.
   const keepFocus = () =>
-    requestAnimationFrame(() => {
+    scheduleFocus(() => {
       const active = document.activeElement;
       // A control that disabled itself (approve, once the agreement runs) has
       // lost focus too: a browser moves it to <body>.
@@ -221,6 +235,23 @@ export const WorkplaceLab: React.FC = () => {
   const campaign = state.campaign;
   const episode = campaign ? CAMPAIGN_SHIFTS[campaign.shift] : null;
   const pressure = campaign ? (campaignPressure(state) ?? null) : null;
+  const pressureShouldOpen = Boolean(
+    pressure &&
+    ((campaign?.shift === 2 && state.phase === 'deliberating') ||
+      state.objections.some(
+        (item) => item.status === 'open' && item.statement === pressure.objection
+      ))
+  );
+  const [pressureOpenState, setPressureOpenState] = useState<{ id: string | null; open: boolean }>(
+    () => ({ id: pressure?.id ?? null, open: pressureShouldOpen })
+  );
+  const pressureDetailsOpen =
+    pressureOpenState.id === (pressure?.id ?? null) ? pressureOpenState.open : pressureShouldOpen;
+  useEffect(() => {
+    if (pressureShouldOpen) {
+      setPressureOpenState({ id: pressure?.id ?? null, open: true });
+    }
+  }, [pressureShouldOpen, pressure?.id]);
   const relationship = campaign ? campaignRelationship(state) : [];
   const totals = campaign ? campaignTotals(state) : null;
   const outcomes = campaign ? campaignOutcomes(state) : null;
@@ -561,7 +592,12 @@ export const WorkplaceLab: React.FC = () => {
         <WorkplaceParticipation report={report} />
         <WorkplaceAutomaticDemo profile={profile} />
         <WorkplaceDemonstration navigate={setSection} report={report} />
-        <div ref={sectionNavRef} className="flex flex-wrap gap-1" aria-label={t('sectionsLabel')}>
+        <div
+          ref={sectionNavRef}
+          role="group"
+          className="flex flex-wrap gap-1"
+          aria-label={t('sectionsLabel')}
+        >
           {sections.map((name) => (
             <button
               key={name}
@@ -598,7 +634,7 @@ export const WorkplaceLab: React.FC = () => {
             onSeasonStart={() => navigateKeepingFocus('Shift')}
             onReviewObjection={(id) => {
               setSection('Agreement / Voices');
-              requestAnimationFrame(() => {
+              scheduleFocus(() => {
                 const target = objectionTargets.current.get(id);
                 target?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
                 target?.focus({ preventScroll: true });
@@ -686,6 +722,7 @@ export const WorkplaceLab: React.FC = () => {
                       </select>
                     </label>
                     <button
+                      type="button"
                       className={`${buttonClass} bg-cyan-900/60`}
                       disabled={!validSeed}
                       aria-describedby={
@@ -707,6 +744,7 @@ export const WorkplaceLab: React.FC = () => {
                   </div>
                 )}
                 <button
+                  type="button"
                   className={buttonClass}
                   disabled={!validSeed}
                   aria-describedby={seedHeld('setup')}
@@ -751,6 +789,7 @@ export const WorkplaceLab: React.FC = () => {
                 <div className="flex flex-wrap gap-2">
                   {episode.choices.map((choice) => (
                     <button
+                      type="button"
                       key={choice.id}
                       className={buttonClass}
                       aria-pressed={campaign.decision === choice.id}
@@ -818,14 +857,12 @@ export const WorkplaceLab: React.FC = () => {
             )}
             {pressure && (
               <details
-                open={
-                  (campaign?.shift === 2 && state.phase === 'deliberating') ||
-                  state.objections.some(
-                    (item) => item.status === 'open' && item.statement === pressure.objection
-                  )
+                open={pressureDetailsOpen}
+                onToggle={(event) =>
+                  setPressureOpenState({ id: pressure.id, open: event.currentTarget.open })
                 }
               >
-                <summary className="cursor-pointer font-semibold text-white">
+                <summary className="min-h-8 cursor-pointer py-1.5 font-semibold text-white">
                   {t('pressureCard', { title: pressure.title })}
                 </summary>
                 <div className="mt-2 space-y-2">
@@ -839,6 +876,7 @@ export const WorkplaceLab: React.FC = () => {
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button
+                      type="button"
                       className={buttonClass}
                       disabled={!manual}
                       aria-describedby={pressureHeld.describedBy}
@@ -847,6 +885,7 @@ export const WorkplaceLab: React.FC = () => {
                       {t('tryDemand')}
                     </button>
                     <button
+                      type="button"
                       className={buttonClass}
                       disabled={restateHeld}
                       aria-describedby={restateHeld ? pressureHeld.describedBy : undefined}
@@ -860,6 +899,7 @@ export const WorkplaceLab: React.FC = () => {
                   {pressureHeld.line}
                   <p>{pressure.repair}</p>
                   <button
+                    type="button"
                     className={buttonClass}
                     onClick={() => navigateKeepingFocus('Agreement / Voices')}
                   >
@@ -998,8 +1038,10 @@ export const WorkplaceLab: React.FC = () => {
               </div>
             </div>
             <details>
-              <summary className="cursor-pointer font-semibold text-cyan-100">{t('aiWhy')}</summary>
-              <p className="mt-2">
+              <summary className="min-h-8 cursor-pointer py-1.5 font-semibold text-cyan-100">
+                {t('aiWhy')}
+              </summary>
+              <p className="mt-2 tabular-nums">
                 {t('operationalExplanation', {
                   explanation: plan.explanation,
                   capacity: formatFixed(workplaceCapacity(state), 2),
@@ -1007,6 +1049,7 @@ export const WorkplaceLab: React.FC = () => {
                 })}
               </p>
               <button
+                type="button"
                 className={`${buttonClass} mt-2`}
                 onClick={() => navigateKeepingFocus('Agreement / Voices')}
               >
@@ -1014,7 +1057,7 @@ export const WorkplaceLab: React.FC = () => {
               </button>
             </details>
             {state.mode === 'workshop' && state.phase === 'active' && (
-              <button className={buttonClass} onClick={advanceWorkshop}>
+              <button type="button" className={buttonClass} onClick={advanceWorkshop}>
                 {t('advanceRehearsal')}
               </button>
             )}
@@ -1022,6 +1065,7 @@ export const WorkplaceLab: React.FC = () => {
               // `stop` settles the shift into review and it cannot resume; the
               // plant clock controls own pausing. Working if the label says so.
               <button
+                type="button"
                 className={buttonClass}
                 onClick={() => {
                   report(store.stop());
@@ -1041,6 +1085,7 @@ export const WorkplaceLab: React.FC = () => {
               {MANAGEMENT_APPROACHES.map((approach) => (
                 <div key={approach.id} className="space-y-1">
                   <button
+                    type="button"
                     className={buttonClass}
                     aria-pressed={
                       // Practices compare as a set, as the engine does.
@@ -1150,6 +1195,7 @@ export const WorkplaceLab: React.FC = () => {
           <div className="space-y-4">
             {state.mode === 'game' && (
               <button
+                type="button"
                 className={buttonClass}
                 disabled={!manual || store.participationMode === 'separate-turns'}
                 aria-describedby={hearHeld.describedBy}
@@ -1183,7 +1229,7 @@ export const WorkplaceLab: React.FC = () => {
             )}
             {state.members.map((member) => (
               <details key={member.id} className="border-t border-slate-700 pt-3">
-                <summary className="cursor-pointer font-semibold text-white">
+                <summary className="min-h-8 cursor-pointer py-1.5 font-semibold text-white">
                   {member.role}:{' '}
                   {member.ballot === null
                     ? t('votePending')
@@ -1212,6 +1258,7 @@ export const WorkplaceLab: React.FC = () => {
                     })}
                   </p>
                   <button
+                    type="button"
                     className={buttonClass}
                     disabled={!manual}
                     aria-describedby={
@@ -1224,6 +1271,7 @@ export const WorkplaceLab: React.FC = () => {
                   {memberHeld(`understand-${member.id}`, !manual, 'rejUnderstand').line}
                   <div className="flex flex-wrap gap-2">
                     <button
+                      type="button"
                       className={buttonClass}
                       disabled={!manual}
                       aria-describedby={
@@ -1234,6 +1282,7 @@ export const WorkplaceLab: React.FC = () => {
                       {t('policyYes', { role: member.role })}
                     </button>
                     <button
+                      type="button"
                       className={buttonClass}
                       disabled={!manual}
                       aria-describedby={
@@ -1257,6 +1306,7 @@ export const WorkplaceLab: React.FC = () => {
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button
+                      type="button"
                       className={buttonClass}
                       disabled={!manual || plan.optionalCoverMinutes === 0}
                       aria-describedby={coverHeld(member.id).describedBy}
@@ -1265,6 +1315,7 @@ export const WorkplaceLab: React.FC = () => {
                       {t('acceptCover', { role: member.role })}
                     </button>
                     <button
+                      type="button"
                       className={buttonClass}
                       disabled={!manual || plan.optionalCoverMinutes === 0}
                       aria-describedby={coverHeld(member.id).describedBy}
@@ -1288,6 +1339,7 @@ export const WorkplaceLab: React.FC = () => {
                     <p>{t('preferencePrivate')}</p>
                   )}
                   <button
+                    type="button"
                     className={buttonClass}
                     disabled={pilot || state.phase === 'idle' || state.phase === 'review'}
                     aria-describedby={shareHeld(member.id).describedBy}
@@ -1329,6 +1381,7 @@ export const WorkplaceLab: React.FC = () => {
                   </p>
                   {state.phase === 'active' && (
                     <button
+                      type="button"
                       className={buttonClass}
                       onClick={() => report(store.withdraw(member.id))}
                     >
@@ -1346,7 +1399,7 @@ export const WorkplaceLab: React.FC = () => {
                   className={`${buttonClass} min-h-11`}
                   onClick={() => {
                     setSection('Handoff');
-                    requestAnimationFrame(() => {
+                    scheduleFocus(() => {
                       // The panel's aria-label is translated, so the hook follows it.
                       const target = labRef.current?.querySelector<HTMLElement>(
                         `[aria-label="${translate(improvementMessages, 'regionLabel')}"]`
@@ -1391,6 +1444,7 @@ export const WorkplaceLab: React.FC = () => {
                 </select>
               </label>
               <button
+                type="button"
                 className={buttonClass}
                 disabled={pilot || !['deliberating', 'active'].includes(state.phase)}
                 aria-describedby={objectHeld.describedBy}
@@ -1456,6 +1510,7 @@ export const WorkplaceLab: React.FC = () => {
                         </select>
                       </label>
                       <button
+                        type="button"
                         className={buttonClass}
                         disabled={
                           pilot ||
@@ -1475,7 +1530,7 @@ export const WorkplaceLab: React.FC = () => {
                           );
                           // Resolving removes this control; focus stays on the
                           // record it resolved, which now reads "resolved".
-                          requestAnimationFrame(() => {
+                          scheduleFocus(() => {
                             if (document.activeElement && document.activeElement !== document.body)
                               return;
                             objectionTargets.current
@@ -1504,6 +1559,7 @@ export const WorkplaceLab: React.FC = () => {
                 <p>{t('conditionsPermit')}</p>
               )}
               <button
+                type="button"
                 className={buttonClass}
                 disabled={busy || state.phase !== 'deliberating' || pilot || !readiness.allowed}
                 // Held, it is named by the conditions that hold it (listed above).
@@ -1573,9 +1629,10 @@ export const WorkplaceLab: React.FC = () => {
             {totals && campaign && (
               <div className="space-y-2">
                 <h4 className="font-semibold text-white">{t('cumulativeEvidence')}</h4>
-                <p>
+                <p className="tabular-nums">
                   {t('totalsLine', {
                     shifts: formatPlain(totals.shiftsReviewed),
+                    shiftsCount: totals.shiftsReviewed,
                     refusals: formatPlain(totals.refusalsRespected),
                     promises: formatPlain(totals.promisesKept),
                     repairs: formatPlain(totals.repairs),
@@ -1618,7 +1675,7 @@ export const WorkplaceLab: React.FC = () => {
             )}
             {campaign && (
               <details>
-                <summary className="cursor-pointer font-semibold text-white">
+                <summary className="min-h-8 cursor-pointer py-1.5 font-semibold text-white">
                   {t('relationshipRecord')}
                 </summary>
                 <div className="mt-2 space-y-3">
@@ -1677,7 +1734,7 @@ export const WorkplaceLab: React.FC = () => {
               <div className="space-y-2">
                 {state.mode === 'workshop' &&
                   state.members.some((member) => member.recoveryOwedMinutes > 0) && (
-                    <button className={buttonClass} onClick={advanceWorkshop}>
+                    <button type="button" className={buttonClass} onClick={advanceWorkshop}>
                       {t('deliverRecovery')}
                     </button>
                   )}
@@ -1701,6 +1758,7 @@ export const WorkplaceLab: React.FC = () => {
                     return (
                       <>
                         <button
+                          type="button"
                           className={buttonClass}
                           disabled={held !== null}
                           aria-describedby={held ? continueHeldId : undefined}
@@ -1725,6 +1783,7 @@ export const WorkplaceLab: React.FC = () => {
                 )}
                 {!campaign && !state.improvement && (
                   <button
+                    type="button"
                     className={buttonClass}
                     disabled={state.members.some((member) => member.recoveryOwedMinutes > 0)}
                     // The same hold as Continue, named by its line above.
@@ -1764,6 +1823,7 @@ export const WorkplaceLab: React.FC = () => {
                   )}
                 </p>
                 <button
+                  type="button"
                   className={buttonClass}
                   onClick={() => {
                     report(store.resumeShift(state.revision));
@@ -1849,6 +1909,7 @@ export const WorkplaceLab: React.FC = () => {
                 </select>
               </label>
               <button
+                type="button"
                 className={buttonClass}
                 disabled={
                   pilot ||
@@ -1927,6 +1988,7 @@ export const WorkplaceLab: React.FC = () => {
                 </p>
               )}
               <button
+                type="button"
                 className={buttonClass}
                 disabled={
                   pilot ||
@@ -1949,6 +2011,7 @@ export const WorkplaceLab: React.FC = () => {
                   .join('; ') || t('noSurplusBallots')}
               </p>
               <button
+                type="button"
                 className={buttonClass}
                 disabled={
                   pilot ||
@@ -1972,10 +2035,10 @@ export const WorkplaceLab: React.FC = () => {
               )}
             </div>
             <details>
-              <summary className="cursor-pointer font-semibold text-cyan-100">
+              <summary className="min-h-8 cursor-pointer py-1.5 font-semibold text-cyan-100">
                 {t('recordedEvidence')}
               </summary>
-              <ol className="mt-2 space-y-2">
+              <ol className="mt-2 space-y-2 tabular-nums">
                 {state.events.slice(-8).map((event) => (
                   <li key={event.id}>
                     {t('evidenceLine', {
@@ -2001,6 +2064,7 @@ export const WorkplaceLab: React.FC = () => {
             <div className="space-y-2">
               <h4 className="font-semibold text-white">{t('samePressure')}</h4>
               <button
+                type="button"
                 className={buttonClass}
                 disabled={!validSeed}
                 aria-describedby={seedHeld('experiment')}
@@ -2052,6 +2116,7 @@ export const WorkplaceLab: React.FC = () => {
               </label>
               {seedError('experiment')}
               <button
+                type="button"
                 className={buttonClass}
                 disabled={!validSeed}
                 aria-describedby={seedHeld('experiment')}
@@ -2064,6 +2129,7 @@ export const WorkplaceLab: React.FC = () => {
               {state.phase === 'deliberating' && !campaign && !state.improvement && (
                 <>
                   <button
+                    type="button"
                     className={buttonClass}
                     disabled={!validSeed}
                     aria-describedby={seedHeld('experiment')}
@@ -2076,6 +2142,7 @@ export const WorkplaceLab: React.FC = () => {
               {state.mode === 'game' && campaign && !state.improvement && (
                 <>
                   <button
+                    type="button"
                     className={buttonClass}
                     onClick={() => setPlantForecast(forecastWorkplacePlansNow(state))}
                   >
@@ -2092,6 +2159,7 @@ export const WorkplaceLab: React.FC = () => {
                         ? t('forecastPlantAbstain', {
                             expected: formatKg(arm.expectedKg),
                             trucks: formatFixed(arm.departures, 0),
+                            truckCount: arm.departures,
                           })
                         : t('forecastPlantLine', {
                             low: formatKg(arm.packedLowKg),
@@ -2099,6 +2167,7 @@ export const WorkplaceLab: React.FC = () => {
                             ship: formatKg(arm.shippedHighKg),
                             expected: formatKg(arm.expectedKg),
                             trucks: formatFixed(arm.departures, 0),
+                            truckCount: arm.departures,
                           })}{' '}
                       {t(arm.changesDispatch ? 'forecastSequence' : 'forecastNoChange')}
                       {arm.seasonKg !== null &&
@@ -2136,7 +2205,7 @@ export const WorkplaceLab: React.FC = () => {
                 <li>{t('checklistSafety')}</li>
                 <li>{t('checklistSeparate')}</li>
               </ul>
-              <button className={buttonClass} onClick={download}>
+              <button type="button" className={buttonClass} onClick={download}>
                 {t('downloadJson')}
               </button>
               <WorkplacePracticeProposal state={state} />

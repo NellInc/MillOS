@@ -80,6 +80,7 @@ export const settingsPanelMessages = defineMessages({
     fpsCounter: 'FPS counter',
     resolutionScale: 'Resolution Scale',
     resolutionScaleLabel: 'Resolution scale',
+    adaptiveResolution: 'Adaptive Resolution',
 
     interfaceAccessibility: 'Interface accessibility',
     interfaceScale: 'Interface scale',
@@ -175,6 +176,7 @@ export const settingsPanelMessages = defineMessages({
     fpsCounter: 'Contador de FPS',
     resolutionScale: 'Escala de resolução',
     resolutionScaleLabel: 'Escala de resolução',
+    adaptiveResolution: 'Resolução adaptativa',
 
     interfaceAccessibility: 'Acessibilidade da interface',
     interfaceScale: 'Escala da interface',

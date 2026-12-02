@@ -256,6 +256,7 @@ function NextLayerButtons({ layers }: { layers: readonly NextLayer[] }) {
     <>
       {layers.map((layer) => (
         <button
+          type="button"
           key={layer}
           className={BUTTON}
           onClick={() => {
@@ -425,7 +426,7 @@ export function FirstDeliveryJourney({
       : null;
   const inspectButton = (className: string) =>
     inspectFromCard && (
-      <button className={className} onClick={inspectFromCard}>
+      <button type="button" className={className} onClick={inspectFromCard}>
         {t('inspectMill')}
       </button>
     );
@@ -451,6 +452,7 @@ export function FirstDeliveryJourney({
       if (
         event.key !== 'Escape' ||
         event.defaultPrevented ||
+        event.isComposing ||
         document.querySelector(
           '[role="dialog"], [role="menu"], #context-sidebar, #forklift-inspector, [data-escape-layer]'
         )
@@ -523,6 +525,7 @@ export function FirstDeliveryJourney({
             {t('deliveryFulfilled')}
           </h2>
           <button
+            type="button"
             ref={collapseButton}
             className={BUTTON}
             aria-label={t('compactGuide')}
@@ -531,7 +534,12 @@ export function FirstDeliveryJourney({
           >
             <Minimize2 className="h-4 w-4" aria-hidden="true" />
           </button>
-          <button className={BUTTON} aria-label={t('closeGuide')} onClick={() => closeGuide()}>
+          <button
+            type="button"
+            className={BUTTON}
+            aria-label={t('closeGuide')}
+            onClick={() => closeGuide()}
+          >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
@@ -575,7 +583,11 @@ export function FirstDeliveryJourney({
           <p className="w-full text-sm font-semibold text-cyan-100" aria-live="polite">
             {play.nextAction.kind === 'programme' ? t('programmeComplete') : play.nextAction.label}
           </p>
-          <button className={BUTTON} onClick={() => openWorkspace(completedWorkspace)}>
+          <button
+            type="button"
+            className={BUTTON}
+            onClick={() => openWorkspace(completedWorkspace)}
+          >
             {play.nextAction.kind === 'programme'
               ? t('reviewShiftProgramme')
               : compactWorkspace === 'overview'
@@ -614,6 +626,7 @@ export function FirstDeliveryJourney({
             {completed && !order ? t('deliveryFulfilled') : guide.title}
           </h2>
           <button
+            type="button"
             className={`${BUTTON} shrink-0`}
             ref={expandButton}
             aria-expanded={false}
@@ -623,6 +636,7 @@ export function FirstDeliveryJourney({
             {t('guide')}
           </button>
           <button
+            type="button"
             className={`${BUTTON} shrink-0`}
             aria-label={t('closeGuide')}
             onClick={() => closeGuide()}
@@ -670,6 +684,7 @@ export function FirstDeliveryJourney({
         <TeachingPace />
         {compactWorkspace && (
           <button
+            type="button"
             className={`${BUTTON} mt-2 w-full`}
             onClick={() => openWorkspace(compactWorkspace)}
           >
@@ -698,6 +713,7 @@ export function FirstDeliveryJourney({
             : t('firstDelivery')}
         </h2>
         <button
+          type="button"
           ref={collapseButton}
           className={BUTTON}
           aria-label={t('compactGuide')}
@@ -706,7 +722,12 @@ export function FirstDeliveryJourney({
         >
           <Minimize2 className="h-4 w-4" aria-hidden="true" />
         </button>
-        <button className={BUTTON} aria-label={t('closeGuide')} onClick={() => closeGuide()}>
+        <button
+          type="button"
+          className={BUTTON}
+          aria-label={t('closeGuide')}
+          onClick={() => closeGuide()}
+        >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
@@ -755,7 +776,7 @@ export function FirstDeliveryJourney({
           />
         </div>
       )}
-      <p className="mt-2 text-xs text-slate-300">
+      <p className="mt-2 text-xs tabular-nums text-slate-300">
         {t('inspectionStatus', {
           inspection: ui.inspected ? t('inspectionRecorded') : t('inspectionWaiting'),
           delivery:
@@ -774,6 +795,7 @@ export function FirstDeliveryJourney({
           {guide.inspect && inspectButton(BUTTON)}
           {guide.view && (
             <button
+              type="button"
               className={BUTTON}
               onClick={() => {
                 // Reuse the actual site camera, without granting an inspection receipt.
@@ -794,7 +816,11 @@ export function FirstDeliveryJourney({
             </button>
           )}
           {guide.workspace && (
-            <button className={BUTTON} onClick={() => openWorkspace(guide.workspace!)}>
+            <button
+              type="button"
+              className={BUTTON}
+              onClick={() => openWorkspace(guide.workspace!)}
+            >
               {guide.workspace === 'scada'
                 ? t('openScada')
                 : guide.quality
@@ -806,7 +832,7 @@ export function FirstDeliveryJourney({
       )}
       <LearningNote entryId={guide.entryId} />
       <LearningNote entryId={guide.millingEntryId} />
-      <button className={`${BUTTON} mt-3`} onClick={() => closeGuide()}>
+      <button type="button" className={`${BUTTON} mt-3`} onClick={() => closeGuide()}>
         {t('skipGuide')}
       </button>
     </section>
@@ -853,6 +879,7 @@ function WorkingAgreementSummary({
           <p>{t('trialRemaining', { kg: formatKg(trial.remainingKg) })}</p>
         )}
         <button
+          type="button"
           className={BUTTON}
           onClick={() =>
             window.dispatchEvent(
@@ -954,6 +981,7 @@ function WorkingAgreementSummary({
       </p>
 
       <button
+        type="button"
         className={BUTTON}
         onClick={() =>
           window.dispatchEvent(
@@ -1269,6 +1297,7 @@ export function OperationsPlayCard() {
           next step lands under the focus that pressed it. Working if Enter
           carries a recovery challenge from start to restore. */}
       <button
+        type="button"
         ref={nextActionRef}
         className={`${BUTTON} mt-2 aria-disabled:opacity-40`}
         aria-disabled={nextInert || undefined}
@@ -1305,6 +1334,7 @@ export function OperationsPlayCard() {
         <p className="mt-2 text-xs leading-5 text-slate-300">{play.nextAction.consequence}</p>
       )}
       <button
+        type="button"
         className={`${BUTTON} mt-2`}
         onClick={() => {
           // The host hides the guide while walking; leave walk mode first, as
@@ -1317,7 +1347,7 @@ export function OperationsPlayCard() {
         {t('replayGuide')}
       </button>
       {snapshot.challengeHistory.at(-1) && (
-        <p className="mt-2 text-xs text-slate-300">
+        <p className="mt-2 text-xs tabular-nums text-slate-300">
           {t('lastChallenge', {
             status: t('challengeStatus', { status: snapshot.challengeHistory.at(-1)!.status }),
           })}
@@ -1346,6 +1376,7 @@ export function OperationsPlayCard() {
               order, the last order shipped); inert, not disabled, so it keeps
               keyboard focus. Working if a blocked press starts nothing. */}
           <button
+            type="button"
             className={`${BUTTON} aria-disabled:opacity-40`}
             aria-disabled={!canStartMission || undefined}
             onClick={() => {
@@ -1396,6 +1427,7 @@ export function OperationsPlayCard() {
         {play.challenges.map((challenge) => (
           <div key={challenge.id} className="mb-2">
             <button
+              type="button"
               className={`${BUTTON} aria-disabled:opacity-40`}
               aria-disabled={!challenge.available || undefined}
               aria-describedby={
@@ -1418,6 +1450,7 @@ export function OperationsPlayCard() {
         ))}
         {play.challengeProgress && (
           <button
+            type="button"
             ref={abandonRef}
             className={`${BUTTON} mt-2`}
             onClick={() => {
@@ -1630,7 +1663,7 @@ export function ShiftDebrief() {
       {/* The newest closed shift is in view; older ones stay one click away.
           Working if a shift that just closed is readable without expanding. */}
       {reports.length === 0 ? (
-        <p className="mt-2 text-xs text-slate-300">
+        <p className="mt-2 text-xs tabular-nums text-slate-300">
           {t('noReports', { shift: currentShift, time: SHIFT_CLOSING_TIME[currentShift] })}
         </p>
       ) : (
@@ -1664,6 +1697,7 @@ export function ShiftDebrief() {
         </p>
       )}
       <button
+        type="button"
         className={`${BUTTON} mt-3 aria-disabled:opacity-40`}
         aria-disabled={acceptBlocked || undefined}
         aria-describedby={acceptBlocked ? acceptHintId : undefined}

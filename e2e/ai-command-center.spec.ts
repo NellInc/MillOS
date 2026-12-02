@@ -42,7 +42,7 @@ test.describe('AI Partner workspace (ui-new dock)', () => {
     );
     await page
       .getByRole('progressbar', { name: 'Loading MillOS' })
-      .waitFor({ state: 'detached', timeout: 60_000 });
+      .waitFor({ state: 'detached', timeout: 240_000 });
     // Dock + status bar present once the staged core scene has mounted.
     // CI can still use software WebGL, so retain a generous cross-platform
     // timeout without forcing every local run to wait.

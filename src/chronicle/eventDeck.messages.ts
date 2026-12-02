@@ -293,7 +293,7 @@ export const eventDeckMessages = defineMessages({
       'O comitê recebe os agradecimentos, e os drenos ficam para a próxima rodada de manutenção.',
     'evt-federation-grant.title': 'Um subsídio para modernização',
     'evt-federation-grant.text':
-      'A federação regional de cooperativas oferece um pequeno subsídio de modernização aos moinhos cooperados que apresentarem um relatório completo de energia e rendimento. Prepará-lo exige uma análise cuidadosa dos registros. Um relatório resumido ainda dá direito a parte do subsídio.',
+      'A federação regional de cooperativas oferece um pequeno subsídio de modernização aos moinhos associados que apresentarem um relatório completo de energia e rendimento. Prepará-lo exige uma análise cuidadosa dos registros. Um relatório resumido ainda dá direito a parte do subsídio.',
     'evt-federation-grant.choices.full.label': 'Entregar o relatório completo',
     'evt-federation-grant.choices.full.effect.result':
       'A federação aceita o relatório completo e deposita todo o subsídio no fundo.',

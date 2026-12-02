@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   planPlantEffect,
   useWorkplaceControls,
@@ -78,19 +78,6 @@ function Refusal({ id, result }: { id: string; result: WorkplaceTransitionResult
   );
 }
 
-/**
- * A control that answers its step is replaced by what it recorded, or
- * disables itself; a browser then drops focus to <body>, where Space is the
- * forklift emergency stop. The step's heading takes it instead.
- */
-function keepStepFocus() {
-  requestAnimationFrame(() => {
-    const active = document.activeElement as HTMLButtonElement | null;
-    if (active && active !== document.body && active.isConnected && !active.disabled) return;
-    document.querySelector<HTMLElement>('[data-step-focus]')?.focus({ preventScroll: true });
-  });
-}
-
 /** The adviser and the four roles, as rows of the role table. */
 const ADVISER = 'mind';
 
@@ -127,6 +114,27 @@ export function WorkplaceStep({
   const [refusal, setRefusal] = useState<{ at: string; result: WorkplaceTransitionResult } | null>(
     null
   );
+  const focusFrameRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
+    },
+    []
+  );
+  // A control that answers its step is replaced by what it recorded, or
+  // disables itself; a browser then drops focus to <body>, where Space is the
+  // forklift emergency stop. The step's heading takes it instead.
+  const keepStepFocus = (force = false) => {
+    if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
+    focusFrameRef.current = requestAnimationFrame(() => {
+      focusFrameRef.current = null;
+      if (!force) {
+        const active = document.activeElement as HTMLButtonElement | null;
+        if (active && active !== document.body && active.isConnected && !active.disabled) return;
+      }
+      document.querySelector<HTMLElement>('[data-step-focus]')?.focus({ preventScroll: true });
+    });
+  };
   const answer = (at: string, result: WorkplaceTransitionResult) => {
     setRefusal(result.reason && !result.changed ? { at, result } : null);
     keepStepFocus();
@@ -173,11 +181,7 @@ export function WorkplaceStep({
             useGameSimulationStore.getState().choosePace(STANDARD_GAME_SPEED);
             // This control unmounts; the season's first step takes focus, not
             // <body> (where Space is the forklift emergency stop).
-            requestAnimationFrame(() =>
-              document.querySelector<HTMLElement>('[data-step-focus]')?.focus({
-                preventScroll: true,
-              })
-            );
+            keepStepFocus(true);
           }}
         >
           {tLab('startCampaign')}

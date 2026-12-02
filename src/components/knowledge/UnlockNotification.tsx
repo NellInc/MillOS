@@ -5,7 +5,7 @@
  * Option to "Read Now" or dismiss
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -74,7 +74,7 @@ const ICON_MAP: Record<KnowledgeIcon, LucideIcon> = {
 function KnowledgeIconComponent({ icon, className }: { icon: KnowledgeIcon; className?: string }) {
   const IconComponent = ICON_MAP[icon];
   if (!IconComponent) return null;
-  return <IconComponent className={className} />;
+  return <IconComponent className={className} aria-hidden="true" />;
 }
 
 interface UnlockNotificationProps {
@@ -135,44 +135,48 @@ export function UnlockNotification({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 50, scale: 0.95 }}
           transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-          className="fixed bottom-6 right-6 z-50 w-80"
+          className="fixed bottom-6 right-6 z-50 w-80 max-w-[calc(100vw-3rem)]"
         >
           <div className="bg-slate-800 border border-amber-500/50 rounded-xl shadow-2xl overflow-hidden">
             {/* Header with gradient */}
             <div className="bg-gradient-to-r from-amber-500/20 to-transparent px-4 py-3 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-amber-500/20 flex items-center justify-center">
+              <div className="w-10 h-10 shrink-0 rounded-lg bg-amber-500/20 flex items-center justify-center">
                 <KnowledgeIconComponent icon={entry.icon} className="w-5 h-5 text-amber-400" />
               </div>
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <p className="text-xs text-amber-400 font-medium">{t('unlocked')}</p>
                 <p className="text-sm text-white font-semibold truncate">{entry.title}</p>
               </div>
               <button
+                type="button"
                 onClick={handleDismiss}
-                className="p-1 text-slate-500 hover:text-slate-300 transition-colors"
+                aria-label={t('dismiss')}
+                className="min-w-10 min-h-10 shrink-0 flex items-center justify-center rounded p-1 text-slate-300 hover:text-white transition-colors"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
             {/* Content */}
             <div className="px-4 py-3">
-              {reason && <p className="text-xs text-slate-400 mb-2">{reason}</p>}
-              <p className="text-sm text-slate-300 line-clamp-2">{entry.tooltip}</p>
+              {reason && <p className="text-xs text-slate-300 mb-2">{reason}</p>}
+              <p className="text-sm text-slate-200 line-clamp-2">{entry.tooltip}</p>
             </div>
 
             {/* Actions */}
             <div className="px-4 pb-3 flex gap-2">
               <button
+                type="button"
                 onClick={handleReadNow}
                 className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-amber-500 hover:bg-amber-400 text-black text-sm font-medium rounded-lg transition-colors"
               >
                 {t('readNow')}
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
               </button>
               <button
+                type="button"
                 onClick={handleDismiss}
-                className="px-3 py-2 text-slate-400 hover:text-white text-sm transition-colors"
+                className="px-3 py-2 text-slate-300 hover:text-white text-sm transition-colors"
               >
                 {t('later')}
               </button>
@@ -200,15 +204,17 @@ export function useUnlockNotifications() {
     setQueue((prev) => [...prev, { entry, reason }]);
   };
 
-  const showNext = () => {
-    if (queue.length > 0) {
-      const [next, ...rest] = queue;
-      setCurrent(next);
-      setQueue(rest);
-    } else {
+  const showNext = useCallback(() => {
+    setQueue((prev) => {
+      if (prev.length > 0) {
+        const [next, ...rest] = prev;
+        setCurrent(next);
+        return rest;
+      }
       setCurrent(null);
-    }
-  };
+      return prev;
+    });
+  }, []);
 
   useEffect(() => {
     if (!current && queue.length > 0) {
@@ -243,19 +249,19 @@ export function UnlockNotificationContainer({ onOpenLibrary }: { onOpenLibrary?:
   );
   const [current, setCurrent] = useState<KnowledgeEntry | null>(null);
   const [queue, setQueue] = useState<string[]>([]);
-  const processedRef = useState(new Set<string>())[0];
+  const processedRef = useRef<Set<string>>(new Set());
 
   // Watch for new entries and queue them
   useEffect(() => {
     if (!showUnlockNotifications) return;
 
-    const newIds = Array.from(newEntries).filter((id) => !processedRef.has(id));
+    const newIds = Array.from(newEntries).filter((id) => !processedRef.current.has(id));
 
     if (newIds.length > 0) {
-      newIds.forEach((id) => processedRef.add(id));
+      newIds.forEach((id) => processedRef.current.add(id));
       setQueue((prev) => [...prev, ...newIds]);
     }
-  }, [newEntries, showUnlockNotifications, processedRef]);
+  }, [newEntries, showUnlockNotifications]);
 
   // Process queue
   useEffect(() => {

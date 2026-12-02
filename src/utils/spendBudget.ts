@@ -67,7 +67,7 @@ function readSession(): SpendSnapshot {
   };
   try {
     const stored = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
-    if (!stored || typeof stored !== 'object') return initial;
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return initial;
     return {
       capUsd: finiteNonnegative(stored.capUsd) && stored.capUsd > 0 ? stored.capUsd : null,
       spentUsd: finiteNonnegative(stored.spentUsd) ? stored.spentUsd : 0,

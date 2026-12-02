@@ -210,7 +210,7 @@ export function WorkplaceLeaveSeason({
       >
         {t('leaveButton')}
       </button>
-      <p className="text-slate-300">
+      <p className="text-slate-300 tabular-nums">
         {waiting ??
           t('leaveKept', {
             kg: formatKg(outcome.delivery.deliveredKg),

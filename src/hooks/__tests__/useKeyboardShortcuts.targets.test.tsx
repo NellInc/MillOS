@@ -118,3 +118,11 @@ it('H toggles the incident heat map the scene draws', () => {
   expect(useSafetyStore.getState().showIncidentHeatMap).toBe(false);
   expect(setQualityNotification).toHaveBeenLastCalledWith('HEATMAP OFF');
 });
+
+it('ignores IME composing keydown events so dead-key entry does not trigger shortcuts', () => {
+  renderHook(() => useKeyboardShortcuts(config));
+  fireEvent.keyDown(window, { key: 'x', code: 'KeyX', isComposing: true });
+  fireEvent.keyDown(window, { key: 'h', isComposing: true });
+  expect(useSafetyStore.getState().forkliftEmergencyStop).toBe(false);
+  expect(useSafetyStore.getState().showIncidentHeatMap).toBe(false);
+});

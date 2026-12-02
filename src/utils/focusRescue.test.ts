@@ -80,4 +80,12 @@ describe('focus rescue for a control that disables itself', () => {
     vi.advanceTimersByTime(100);
     expect(document.activeElement).toBe(other);
   });
+
+  it('clears the rescued attribute from the landing when disposed', () => {
+    fixup();
+    vi.advanceTimersByTime(100);
+    expect(section.hasAttribute('data-focus-rescued')).toBe(true);
+    dispose();
+    expect(section.hasAttribute('data-focus-rescued')).toBe(false);
+  });
 });

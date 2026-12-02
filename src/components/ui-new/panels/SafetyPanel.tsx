@@ -18,6 +18,7 @@ import { RecoverableFeatureBoundary } from '../../ErrorBoundary';
 import { formatFixed, translate, useT } from '../../../i18n';
 import { safetyPanelMessages } from './SafetyPanel.messages';
 import { engageForkliftStop, releaseForkliftStop } from './forkliftStop';
+import { handleRovingKeyDown } from '../../../utils/rovingFocus';
 
 // Re-homed safety widgets (formerly orphaned in ui/ after the UIOverlay removal)
 const SafetyMetricsDisplay = recoverableLazy(() =>
@@ -49,7 +50,7 @@ const TabLoader = () => {
   const t = useT(safetyPanelMessages);
   return (
     <div
-      className="h-20 bg-slate-800/30 rounded-lg animate-pulse flex items-center justify-center border border-slate-700/30"
+      className="h-20 bg-slate-800/30 rounded-lg animate-pulse motion-reduce:animate-none flex items-center justify-center border border-slate-700/30"
       role="status"
     >
       <Activity className="w-4 h-4 text-cyan-500/50" aria-hidden="true" />
@@ -182,32 +183,26 @@ export const SafetyPanel: React.FC = () => {
       <div
         className="flex gap-1 bg-slate-800/50 p-1 rounded-lg border border-white/5"
         role="tablist"
+        aria-label={t('tabListLabel')}
+        onKeyDown={(event) => handleRovingKeyDown(event, 'tab')}
       >
-        {tabs.map((t) => (
+        {tabs.map((tabItem) => (
           <button
-            key={t.id}
-            id={`safety-tab-${t.id}`}
+            type="button"
+            key={tabItem.id}
+            id={`safety-tab-${tabItem.id}`}
             role="tab"
-            aria-selected={tab === t.id}
-            aria-controls={`safety-tabpanel-${t.id}`}
-            tabIndex={tab === t.id ? 0 : -1}
-            onKeyDown={(event) => {
-              if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-              event.preventDefault();
-              const index = tabs.findIndex((candidate) => candidate.id === t.id);
-              const next =
-                tabs[(index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-              setTab(next.id);
-              document.getElementById(`safety-tab-${next.id}`)?.focus();
-            }}
-            onClick={() => setTab(t.id)}
+            aria-selected={tab === tabItem.id}
+            aria-controls={`safety-tabpanel-${tabItem.id}`}
+            tabIndex={tab === tabItem.id ? 0 : -1}
+            onClick={() => setTab(tabItem.id)}
             className={`flex-1 py-1.5 rounded-md text-xs font-bold transition-colors ${
-              tab === t.id
+              tab === tabItem.id
                 ? 'bg-slate-700 text-white'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50'
+                : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
             }`}
           >
-            {t.label}
+            {tabItem.label}
           </button>
         ))}
       </div>
@@ -265,7 +260,7 @@ export const SafetyPanel: React.FC = () => {
                 tabIndex={-1}
                 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2 focus:outline-none"
               >
-                <Shield size={14} className="text-orange-500" />
+                <Shield size={14} className="text-orange-500" aria-hidden="true" />
                 {t('emergencyResponse')}
               </h3>
 
@@ -394,7 +389,7 @@ export const SafetyPanel: React.FC = () => {
                           setFocusRestart(true);
                         }
                       }}
-                      className="mt-3 min-h-9 rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-500"
+                      className="mt-3 min-h-9 rounded-lg bg-amber-700 px-3 text-xs font-semibold text-white hover:bg-amber-600"
                     >
                       {t('endDrill')}
                     </button>
@@ -463,7 +458,7 @@ export const SafetyPanel: React.FC = () => {
                       useGameSimulationStore.getState().restartLine();
                       responseHeadingRef.current?.focus();
                     }}
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-green-600 text-sm font-bold text-white transition-colors hover:bg-green-500"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-green-700 text-sm font-bold text-white transition-colors hover:bg-green-600"
                   >
                     <Play size={16} aria-hidden="true" />
                     {t('restartLine')}
@@ -494,11 +489,11 @@ export const SafetyPanel: React.FC = () => {
                     crisisActive || emergencyDrillMode
                       ? 'cursor-not-allowed border border-amber-500/50 bg-amber-900/30 text-amber-200'
                       : emergencyActive && !emergencyDrillMode
-                        ? 'bg-green-600 hover:bg-green-500 text-white animate-pulse'
-                        : 'bg-red-900/30 border border-red-500/50 hover:bg-red-900/50 text-red-400'
+                        ? 'bg-green-700 hover:bg-green-600 text-white animate-pulse motion-reduce:animate-none'
+                        : 'bg-red-900/30 border border-red-500/50 hover:bg-red-900/50 text-red-200'
                   }`}
                 >
-                  <AlertTriangle size={16} />
+                  <AlertTriangle size={16} aria-hidden="true" />
                   {crisisActive
                     ? t('crisisInterlockActive')
                     : emergencyDrillMode

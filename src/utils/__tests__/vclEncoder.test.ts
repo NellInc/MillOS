@@ -76,6 +76,13 @@ describe('autonomous VCL encoder', () => {
     const malformed = { id: 'unknown-unit', status: 'offline' } as unknown as MachineData;
     expect(() => encodeMachineVCL(malformed)).not.toThrow();
     expect(encodeMachineVCL(malformed)).toBe('❓⚫🟢');
+    expect(encodeMachineVCL(machine({ metrics: { ...machine().metrics, load: Number.NaN } }))).toBe(
+      '⚙️✅🟢'
+    );
+    expect(encodeFactoryContextVCL([machine()], 'morning', 'clear', 33, [])).toContain('🌅WA☀️');
+    expect(encodeFactoryContextVCL([machine()], 'afternoon', 'clear', Number.NaN, [])).toContain(
+      '☀️WB☀️'
+    );
   });
 
   it('documents only autonomous wire glyphs', () => {

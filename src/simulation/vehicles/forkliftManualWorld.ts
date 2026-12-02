@@ -1,8 +1,9 @@
 /**
  * What a driven forklift collides with: the same machine, belt and dock boxes
- * the walking player does, the hall's walls, the world edge, water, the castle
- * and shelter solids, any ground step a forklift could not climb, and the
- * other vehicles.
+ * the walking player does, the hall's walls, fences, hedges, staff-facility
+ * walls and village solids (`walkingObstacleBlocks`), the world edge, water,
+ * the castle and shelter solids, any ground step a forklift could not climb,
+ * and the other vehicles.
  *
  * The hall walls are the walker's (`hallWallBlocks`, walkingObstacles.ts),
  * tested against each footprint circle's own radius, with every door open.
@@ -23,7 +24,7 @@ import {
   walkingBlocks,
 } from '../../utils/castleNavigation';
 import { positionRegistry } from '../../utils/positionRegistry';
-import { walkingObstacleBlocks } from '../../utils/walkingObstacles';
+import { hallWallBlocks, walkingObstacleBlocks } from '../../utils/walkingObstacles';
 import {
   truckPhaseDirection,
   truckSweepAheadMeets,
@@ -103,6 +104,7 @@ export function manualStaticBlocked(
 ): boolean {
   if (Math.hypot(x, z) > WORLD_RADIUS - radius) return true;
   for (const box of BOXES) if (circleMeetsBox(x, z, radius, box)) return true;
+  if (hallWallBlocks(x, z, radius)) return true;
   if (walkingObstacleBlocks(x, z, radius)) return true;
   if (!isDryWalkingGround(x, z, segments)) return true;
   const ground = sampleWalkingGroundHeight(x, z, segments);

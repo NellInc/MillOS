@@ -185,7 +185,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
         onClick={() => enterReplay()}
         className={`flex items-center gap-2 px-3 py-2 bg-slate-800/90 backdrop-blur-sm rounded-lg border border-slate-700/50 hover:border-cyan-500/50 transition-colors ${className}`}
       >
-        <Clock className="w-4 h-4 text-cyan-400" />
+        <Clock className="w-4 h-4 text-cyan-400" aria-hidden="true" />
         <span className="text-xs text-slate-300">{t('history')}</span>
       </motion.button>
     );
@@ -203,13 +203,14 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
         {/* Header */}
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-cyan-400" />
+            <Clock className="w-4 h-4 text-cyan-400" aria-hidden="true" />
             <span className="text-sm font-medium text-cyan-300">{t('replayMode')}</span>
           </div>
           <button
+            type="button"
             onClick={handleExit}
             aria-label={t('exitReplay')}
-            className="p-1 hover:bg-slate-700/50 rounded transition-colors"
+            className="min-h-8 min-w-8 flex items-center justify-center hover:bg-slate-700/50 rounded transition-colors"
           >
             <X className="w-4 h-4 text-slate-400 hover:text-white" aria-hidden="true" />
           </button>
@@ -274,6 +275,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
             {/* Playback Controls */}
             <div className="flex items-center justify-center gap-3 mb-3">
               <button
+                type="button"
                 onClick={jumpToStart}
                 className="p-2 hover:bg-slate-700/50 rounded-lg transition-colors"
                 aria-label={t('jumpToStart')}
@@ -282,6 +284,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                 <SkipBack className="w-5 h-5 text-slate-300" aria-hidden="true" />
               </button>
               <button
+                type="button"
                 onClick={() => {
                   // At the end, Play would stop on its first step and do
                   // nothing visible; start the recording over instead.
@@ -308,7 +311,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                 value={playbackSpeed}
                 onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
                 aria-label={t('playbackSpeed')}
-                className="bg-slate-700 text-slate-200 text-xs rounded px-2 py-1 border border-slate-600"
+                className="min-h-7 bg-slate-700 text-slate-200 text-xs tabular-nums rounded px-2 py-1 border border-slate-600"
               >
                 {/* Each 100ms step advances 1s x speed of history, so value 1 replays at 10x. */}
                 <option value={1}>10x</option>
@@ -322,21 +325,24 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
             {nearbyDecisions.length > 0 && (
               <div className="border-t border-slate-700/50 pt-3">
                 <div className="flex items-center gap-1.5 mb-2">
-                  <Brain className="w-3 h-3 text-purple-400" />
+                  <Brain className="w-3 h-3 text-purple-400" aria-hidden="true" />
                   <span className="text-[10px] text-purple-300 uppercase tracking-wider">
                     {t('aiDecisions', { count: formatFixed(nearbyDecisions.length, 0) })}
                   </span>
                 </div>
-                <div className="space-y-1.5 max-h-24 overflow-y-auto">
+                <div className="space-y-1.5 max-h-24 overflow-y-auto overscroll-contain">
                   {nearbyDecisions.slice(0, 3).map((d) => (
                     <div
                       key={d.id}
                       className="flex items-start gap-2 text-xs bg-slate-800/50 rounded px-2 py-1.5"
                     >
-                      <Activity className="w-3 h-3 text-cyan-400 mt-0.5 flex-shrink-0" />
+                      <Activity
+                        className="w-3 h-3 text-cyan-400 mt-0.5 flex-shrink-0"
+                        aria-hidden="true"
+                      />
                       <div className="min-w-0">
                         <div className="text-slate-200 truncate">{recordedAction(d, locale)}</div>
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-[10px] tabular-nums text-slate-300">
                           {formatPlantStamp(d.gameClock) ?? formatTime(d.timestamp)} ·{' '}
                           {tAi('decisionType', { value: d.type })}
                         </div>
@@ -350,14 +356,14 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
             {/* Stats */}
             <div className="flex items-center justify-center gap-4 mt-3 pt-3 border-t border-slate-700/50">
               <div className="text-center">
-                <div className="text-lg font-mono text-cyan-400">
+                <div className="text-lg font-mono tabular-nums text-cyan-400">
                   {formatFixed(decisionHistory.length, 0)}
                 </div>
-                <div className="text-[9px] text-slate-400 uppercase">{t('decisions')}</div>
+                <div className="text-[10px] text-slate-300 uppercase">{t('decisions')}</div>
               </div>
               {availableRange && (
                 <div className="text-center">
-                  <div className="text-lg font-mono text-cyan-400">
+                  <div className="text-lg font-mono tabular-nums text-cyan-400">
                     {formatSpan(
                       plantSpanMs(
                         plantClockAt(availableRange.start),
@@ -365,7 +371,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                       ) ?? availableRange.end - availableRange.start
                     )}
                   </div>
-                  <div className="text-[9px] text-slate-400 uppercase">{t('history')}</div>
+                  <div className="text-[10px] text-slate-300 uppercase">{t('history')}</div>
                 </div>
               )}
             </div>

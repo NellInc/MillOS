@@ -194,9 +194,13 @@ export const useIncidentReplayStore = create<IncidentReplayStore>()(
       })),
 
     setReplayIndex: (index: number) =>
-      set((state) => ({
-        currentReplayIndex: Math.max(0, Math.min(index, state.replayFrames.length - 1)),
-      })),
+      set((state) => {
+        if (!Number.isFinite(index)) return state;
+        const maxIndex = Math.max(0, state.replayFrames.length - 1);
+        return {
+          currentReplayIndex: Math.max(0, Math.min(Math.trunc(index), maxIndex)),
+        };
+      }),
 
     clearReplayFrames: () => set({ replayFrames: [], currentReplayIndex: 0 }),
 
@@ -236,7 +240,10 @@ export const useIncidentReplayStore = create<IncidentReplayStore>()(
 
     stepForward: () =>
       set((state) => ({
-        currentReplayIndex: Math.min(state.currentReplayIndex + 1, state.replayFrames.length - 1),
+        currentReplayIndex: Math.min(
+          state.currentReplayIndex + 1,
+          Math.max(0, state.replayFrames.length - 1)
+        ),
       })),
 
     stepBackward: () =>

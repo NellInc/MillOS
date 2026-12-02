@@ -58,6 +58,10 @@ export function WorkplaceParticipation({
   );
   const s = store.workplace;
   const [role, setRole] = useState('packing');
+  const [detailsOpen, setDetailsOpen] = useState(store.participationMode === 'separate-turns');
+  useEffect(() => {
+    if (store.participationMode === 'separate-turns') setDetailsOpen(true);
+  }, [store.participationMode]);
   const current = store.turn;
   const turnInstructions = useRef<HTMLParagraphElement>(null);
   const handover = useRef<HTMLSelectElement>(null);
@@ -83,7 +87,7 @@ export function WorkplaceParticipation({
   }, [current]);
   return (
     <section aria-label={t('regionLabel')} className="space-y-3 border-b border-slate-700 pb-4">
-      <details open={store.participationMode === 'separate-turns'}>
+      <details open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
         <summary className="min-h-11 cursor-pointer py-2 font-semibold text-white">
           {t('ownershipPrefix')}{' '}
           {store.participationMode === 'solo'
@@ -183,6 +187,7 @@ export function WorkplaceParticipation({
                   </fieldset>
                 )}
                 <button
+                  type="button"
                   className={button}
                   onClick={() => {
                     const result = store.endTurn();
@@ -213,6 +218,7 @@ export function WorkplaceParticipation({
                   </select>
                 </label>
                 <button
+                  type="button"
                   className={button}
                   onClick={() => {
                     const result = store.startTurn(role);
@@ -274,6 +280,7 @@ export function WorkplaceSeasonEntry({
       </label>
       <p>{MANAGEMENT_APPROACHES.find((a) => a.id === profile)?.detail}</p>
       <button
+        type="button"
         className={button}
         onClick={() => {
           const r = store.startMission(profile, store.workplace.seed);
@@ -307,7 +314,7 @@ export function WorkplaceFairness() {
               task: t('taskLabel', { task: r.currentTask }),
             })}
           </p>
-          <p>
+          <p className="tabular-nums">
             {t('dutyLine', {
               duty:
                 r.currentCoverConsent === null
@@ -317,6 +324,7 @@ export function WorkplaceFairness() {
                     : t('dutyDeclined'),
               extra: formatFixed(r.extraMinutes, 1),
               shifts: formatFixed(r.shiftsWithExtraDuty, 0),
+              shiftsCount: r.shiftsWithExtraDuty,
               earlier: formatFixed(r.earlierExtraMinutes, 1),
             })}
           </p>
@@ -371,7 +379,12 @@ export function WorkplaceDemonstration({
   const beats = demonstrationBeats(store.workplace);
   return (
     <section aria-label={t('demoLabel')} className="space-y-2">
-      <button className={button} aria-pressed={enabled} onClick={() => setEnabled(!enabled)}>
+      <button
+        type="button"
+        className={button}
+        aria-pressed={enabled}
+        onClick={() => setEnabled(!enabled)}
+      >
         {enabled ? t('closeGuide') : t('openGuide')}
       </button>
       {enabled && (
@@ -381,7 +394,7 @@ export function WorkplaceDemonstration({
               <h5 className="font-semibold text-white">{b.title}</h5>
               <p>{b.detail}</p>
               <p className="text-cyan-100">{b.observed ? b.evidence : t('availableToExplore')}</p>
-              <button className={button} onClick={() => navigate(b.section)}>
+              <button type="button" className={button} onClick={() => navigate(b.section)}>
                 {t('goTo', { section: t('sectionLabel', { section: b.section }) })}
               </button>
             </div>
@@ -391,6 +404,7 @@ export function WorkplaceDemonstration({
       {store.workplace.phase !== 'idle' && (
         <div className="flex flex-wrap gap-2">
           <button
+            type="button"
             className={button}
             onClick={() => {
               const url = URL.createObjectURL(
@@ -415,6 +429,7 @@ export function WorkplaceDemonstration({
             {t('downloadReceipt')}
           </button>
           <button
+            type="button"
             className={button}
             onClick={() => report(store.rehearseReload(store.workplace.revision))}
           >
@@ -481,6 +496,7 @@ export function WorkplaceAutomaticDemo({ profile }: { profile: WorkplaceProfile 
       )}
       <div className="flex flex-wrap gap-2">
         <button
+          type="button"
           ref={startRef}
           className={button}
           disabled={running}
@@ -496,6 +512,7 @@ export function WorkplaceAutomaticDemo({ profile }: { profile: WorkplaceProfile 
           {t('skipGuide')}
         </button>
         <button
+          type="button"
           ref={pauseRef}
           className={button}
           disabled={keepManualInert}
@@ -676,6 +693,7 @@ export function WorkplaceAutoplayStatus() {
           </>
         )}
         <button
+          type="button"
           className={`${button} ${compact ? 'max-w-full bg-slate-950 shadow-lg' : 'mt-2'}`}
           onClick={openAutonomy}
         >
@@ -702,6 +720,7 @@ export function WorkplaceAutoplayStatus() {
       {/* No aria-label: the visible words are the name in both wordings, so a
           voice-control user can say what they see (WCAG 2.5.3). */}
       <button
+        type="button"
         className={`${button} ${compact ? 'max-w-full bg-slate-950 shadow-lg' : 'mt-2'}`}
         onClick={() => {
           automatic.pause();

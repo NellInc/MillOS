@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAIConfigStore } from '../stores/aiConfigStore';
+import { handleRovingKeyDown } from '../utils/rovingFocus';
 import {
   cloudAIClient,
   CLOUD_MODELS,
@@ -160,25 +161,24 @@ const VisualizationToggles: React.FC = () => {
 
   return (
     <div className="p-3 rounded-lg bg-slate-800/50 space-y-2">
-      <label className="block text-sm font-medium text-slate-300 mb-2">
-        {t('overlaysHeading')}
-      </label>
+      <h3 className="block text-sm font-medium text-slate-300 mb-2">{t('overlaysHeading')}</h3>
       <div className="grid grid-cols-2 gap-2">
         {toggles.map((toggle) => (
           <button
+            type="button"
             key={toggle.label}
             onClick={() => toggle.setEnabled(!toggle.enabled)}
             aria-pressed={toggle.enabled}
             className={`p-2 rounded-lg border text-left transition-all ${
               toggle.enabled
-                ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
-                : 'bg-slate-700/50 border-slate-600 text-slate-400 hover:border-slate-500'
+                ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300'
+                : 'bg-slate-700/50 border-slate-600 text-slate-200 hover:border-slate-500'
             }`}
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium">{toggle.label}</span>
               {toggle.key && (
-                <kbd className="px-1.5 py-0.5 text-[9px] bg-slate-600 rounded">{toggle.key}</kbd>
+                <kbd className="px-1.5 py-0.5 text-[10px] bg-slate-600 rounded">{toggle.key}</kbd>
               )}
             </div>
           </button>
@@ -318,7 +318,7 @@ const WebGPUModelPanel: React.FC = () => {
       </div>
 
       {/* Model info */}
-      <div className="flex justify-between text-[11px] text-slate-500 font-mono">
+      <div className="flex justify-between text-[11px] text-slate-400 font-mono">
         <span>{t('modelInfo', { model: DEFAULT_WEBGPU_MODEL_LABEL })}</span>
         <span>{t('backendInfo')}</span>
       </div>
@@ -355,9 +355,10 @@ const WebGPUModelPanel: React.FC = () => {
             />
           </div>
           {webgpuMessage && (
-            <p className="text-[10px] text-slate-500 mt-1 truncate">{webgpuMessage}</p>
+            <p className="text-[10px] text-slate-400 mt-1 truncate">{webgpuMessage}</p>
           )}
           <button
+            type="button"
             onClick={() => {
               cancelWebGPUModelLoad();
               setRefocusLoad(true);
@@ -384,6 +385,7 @@ const WebGPUModelPanel: React.FC = () => {
               you select this backend); shown as a fallback for the idle/error case. */}
           {!webgpuModelReady && !isLoadingState && (
             <button
+              type="button"
               ref={loadButtonRef}
               onClick={() => {
                 setKeepActionFocus(true);
@@ -409,6 +411,7 @@ const WebGPUModelPanel: React.FC = () => {
 
           {webgpuModelReady && (
             <button
+              type="button"
               onClick={() => {
                 setKeepActionFocus(true);
                 void handleUnload();
@@ -425,6 +428,7 @@ const WebGPUModelPanel: React.FC = () => {
               type="checkbox"
               checked={lightsOut}
               onChange={(event) => setLightsOut(event.target.checked)}
+              className="accent-cyan-400"
             />
             <span>{t('lightsOutLabel')}</span>
           </label>
@@ -434,6 +438,7 @@ const WebGPUModelPanel: React.FC = () => {
               checked={fastLane}
               disabled={busy || isLoadingState}
               onChange={(event) => void setFastLane(event.target.checked)}
+              className="accent-cyan-400"
             />
             <span>
               {laneDownloadGb > 0
@@ -449,6 +454,7 @@ const WebGPUModelPanel: React.FC = () => {
               loaded or not (unloads first, then clears the browser cache). */}
           {cacheInfo.anyCached && (
             <button
+              type="button"
               onClick={() => {
                 setKeepActionFocus(true);
                 void handleDeleteCache();
@@ -467,7 +473,7 @@ const WebGPUModelPanel: React.FC = () => {
             </p>
           )}
 
-          <p className="text-[10px] text-slate-500 font-mono">
+          <p className="text-[10px] text-slate-400 font-mono">
             {cacheInfo.cached
               ? cacheInfo.size
                 ? t('cachedWithSize', { size: cacheInfo.size })
@@ -872,76 +878,93 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
               </h2>
             </div>
             <button
+              type="button"
               onClick={handleClose}
               aria-label={t('closeSettings')}
-              className="p-1 rounded-lg hover:bg-slate-800 transition-colors"
+              className="min-h-10 min-w-10 flex items-center justify-center rounded-lg hover:bg-slate-800 transition-colors"
             >
               <X className="w-5 h-5 text-slate-400" aria-hidden="true" />
             </button>
           </div>
 
           {/* Content */}
-          <div className="p-4 space-y-4 flex-1 overflow-y-auto">
+          <div className="p-4 space-y-4 flex-1 overflow-y-auto overscroll-contain">
             {/* Backend Selector */}
             <div className="p-3 rounded-lg bg-slate-800/50 space-y-2">
-              <label className="block text-sm font-medium text-slate-300">
-                {t('backendLabel')}
-              </label>
+              <h3 className="block text-sm font-medium text-slate-300">{t('backendLabel')}</h3>
               <div
                 className="grid grid-cols-2 gap-2"
                 role="radiogroup"
                 aria-label={t('backendLabel')}
+                onKeyDown={(event) => handleRovingKeyDown(event, 'radio')}
               >
                 {(isLocalCompanionHost() ? DIRECT_BACKENDS : OPEN_ROUTER_BACKENDS).map(
-                  (backend) => (
-                    <button
-                      key={backend}
-                      role="radio"
-                      aria-checked={llmBackend === backend}
-                      onClick={() => selectBackend(backend)}
-                      className={`p-2 rounded-lg border text-center transition-all ${
-                        llmBackend === backend
-                          ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
-                          : 'bg-slate-700/50 border-slate-600 text-slate-400 hover:border-slate-500'
-                      }`}
-                    >
-                      <Cloud className="w-4 h-4 mx-auto mb-1" aria-hidden="true" />
-                      <div className="text-xs font-medium">{CLOUD_MODELS[backend].label}</div>
-                      <div className="text-[9px] opacity-70">
-                        {CLOUD_MODELS[backend].provider} •{' '}
-                        {CLOUD_MODELS[backend].recommended ? t('recommended') : 'BYOK'}
-                      </div>
-                    </button>
-                  )
+                  (backend, index) => {
+                    const backendList = isLocalCompanionHost()
+                      ? DIRECT_BACKENDS
+                      : OPEN_ROUTER_BACKENDS;
+                    const anyListedSelected =
+                      backendList.includes(llmBackend as never) ||
+                      llmBackend === 'webgpu' ||
+                      (isLocalCompanionHost() && llmBackend === 'chatgpt');
+                    return (
+                      <button
+                        type="button"
+                        key={backend}
+                        role="radio"
+                        aria-checked={llmBackend === backend}
+                        tabIndex={
+                          llmBackend === backend || (!anyListedSelected && index === 0) ? 0 : -1
+                        }
+                        onClick={() => selectBackend(backend)}
+                        className={`p-2 rounded-lg border text-center transition-all ${
+                          llmBackend === backend
+                            ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
+                            : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
+                        }`}
+                      >
+                        <Cloud className="w-4 h-4 mx-auto mb-1" aria-hidden="true" />
+                        <div className="text-xs font-medium">{CLOUD_MODELS[backend].label}</div>
+                        <div className="text-[10px] opacity-80">
+                          {CLOUD_MODELS[backend].provider} •{' '}
+                          {CLOUD_MODELS[backend].recommended ? t('recommended') : 'BYOK'}
+                        </div>
+                      </button>
+                    );
+                  }
                 )}
                 <button
+                  type="button"
                   role="radio"
                   aria-checked={llmBackend === 'chatgpt'}
+                  tabIndex={llmBackend === 'chatgpt' && isLocalCompanionHost() ? 0 : -1}
                   disabled={!isLocalCompanionHost()}
                   onClick={() => selectBackend('chatgpt')}
                   className={`p-2 rounded-lg border text-center transition-all ${
                     llmBackend === 'chatgpt'
                       ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
-                      : 'bg-slate-700/50 border-slate-600 text-slate-400 hover:border-slate-500 disabled:opacity-50'
+                      : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500 disabled:opacity-50'
                   }`}
                 >
                   <Cloud className="w-4 h-4 mx-auto mb-1" aria-hidden="true" />
                   <div className="text-xs font-medium">{t('chatgptPlan')}</div>
-                  <div className="text-[9px] opacity-70">{t('localCompanion')}</div>
+                  <div className="text-[10px] opacity-80">{t('localCompanion')}</div>
                 </button>
                 <button
+                  type="button"
                   role="radio"
                   aria-checked={llmBackend === 'webgpu'}
+                  tabIndex={llmBackend === 'webgpu' ? 0 : -1}
                   onClick={() => selectBackend('webgpu')}
                   className={`p-2 rounded-lg border text-center transition-all ${
                     llmBackend === 'webgpu'
                       ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
-                      : 'bg-slate-700/50 border-slate-600 text-slate-400 hover:border-slate-500'
+                      : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
                   }`}
                 >
                   <Cpu className="w-4 h-4 mx-auto mb-1" aria-hidden="true" />
                   <div className="text-xs font-medium">{t('localWebGPU')}</div>
-                  <div className="text-[9px] opacity-70">{t('onDeviceFree')}</div>
+                  <div className="text-[10px] opacity-80">{t('onDeviceFree')}</div>
                 </button>
               </div>
             </div>
@@ -1016,7 +1039,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 <div className="flex items-center gap-2">
                   {shownMode === 'gemini' && (
                     <>
-                      <Zap className="w-4 h-4 text-cyan-400" />
+                      <Zap className="w-4 h-4 text-cyan-400" aria-hidden="true" />
                       <span className="text-sm font-medium text-cyan-400">
                         {isLocal ? t('localOnly') : t('modelOnly', { model: modelLabel })}
                       </span>
@@ -1024,13 +1047,13 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                   )}
                   {shownMode === 'hybrid' && (
                     <>
-                      <Zap className="w-4 h-4 text-purple-400" />
+                      <Zap className="w-4 h-4 text-purple-400" aria-hidden="true" />
                       <span className="text-sm font-medium text-purple-400">{t('hybridMode')}</span>
                     </>
                   )}
                   {shownMode === 'heuristic' && (
                     <>
-                      <Brain className="w-4 h-4 text-amber-400" />
+                      <Brain className="w-4 h-4 text-amber-400" aria-hidden="true" />
                       <span className="text-sm font-medium text-amber-400">{t('heuristic')}</span>
                     </>
                   )}
@@ -1069,7 +1092,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 {keyEntryOpen ? (
                   <div className="relative">
                     <Key
-                      className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"
                       aria-hidden="true"
                     />
                     <input
@@ -1088,7 +1111,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                               provider: CLOUD_MODELS[cloudBackend!].provider,
                             })
                       }
-                      className="w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                      className="w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400"
                     />
                   </div>
                 ) : (
@@ -1106,7 +1129,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                       : t('enterKey', { provider: CLOUD_MODELS[cloudBackend].provider })}
                   </button>
                 )}
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-300">
                   {t('getKeyFrom')}{' '}
                   <a
                     href={KEY_CONSOLES[CLOUD_MODELS[cloudBackend].wire]}
@@ -1157,9 +1180,9 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 }`}
               >
                 {testResult.success ? (
-                  <CheckCircle className="w-4 h-4 text-green-400" />
+                  <CheckCircle className="w-4 h-4 text-green-400" aria-hidden="true" />
                 ) : (
-                  <AlertTriangle className="w-4 h-4 text-red-400" />
+                  <AlertTriangle className="w-4 h-4 text-red-400" aria-hidden="true" />
                 )}
                 <span
                   className={`text-sm ${testResult.success ? 'text-green-400' : 'text-red-400'}`}
@@ -1172,42 +1195,46 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
             {/* Mode Selector (shown once a backend is ready) */}
             {llmReady && (
               <div className="p-3 rounded-lg bg-slate-800/50 space-y-3">
-                <label className="block text-sm font-medium text-slate-300">
-                  {t('operatingMode')}
-                </label>
+                <h3 className="block text-sm font-medium text-slate-300">{t('operatingMode')}</h3>
                 <div
                   className="grid grid-cols-3 gap-2"
                   role="radiogroup"
                   aria-label={t('operatingMode')}
+                  onKeyDown={(event) => handleRovingKeyDown(event, 'radio')}
                 >
                   <button
+                    type="button"
                     onClick={() => setAIMode('heuristic')}
                     role="radio"
                     aria-checked={aiMode === 'heuristic'}
+                    tabIndex={aiMode === 'heuristic' ? 0 : -1}
                     className={`p-2 rounded-lg border text-center transition-all ${
                       aiMode === 'heuristic'
                         ? 'bg-amber-500/20 border-amber-500/50 text-amber-400'
-                        : 'bg-slate-700/50 border-slate-600 text-slate-400 hover:border-slate-500'
+                        : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
                     }`}
                   >
                     <Brain className="w-4 h-4 mx-auto mb-1" aria-hidden="true" />
                     <div className="text-xs font-medium">{t('heuristic')}</div>
                   </button>
                   <button
+                    type="button"
                     ref={hybridModeRef}
                     onClick={() => setAIMode('hybrid')}
                     role="radio"
                     aria-checked={aiMode === 'hybrid'}
+                    tabIndex={aiMode === 'hybrid' ? 0 : -1}
                     className={`p-2 rounded-lg border text-center transition-all ${
                       aiMode === 'hybrid'
                         ? 'bg-purple-500/20 border-purple-500/50 text-purple-400'
-                        : 'bg-slate-700/50 border-slate-600 text-slate-400 hover:border-slate-500'
+                        : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
                     }`}
                   >
                     <Zap className="w-4 h-4 mx-auto mb-1" aria-hidden="true" />
                     <div className="text-xs font-medium">{t('hybrid')}</div>
                   </button>
                   <button
+                    type="button"
                     ref={modelOnlyModeRef}
                     onClick={() => {
                       if (aiMode !== 'gemini') {
@@ -1216,10 +1243,11 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     }}
                     role="radio"
                     aria-checked={aiMode === 'gemini'}
+                    tabIndex={aiMode === 'gemini' ? 0 : -1}
                     className={`p-2 rounded-lg border text-center transition-all ${
                       aiMode === 'gemini'
                         ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
-                        : 'bg-slate-700/50 border-slate-600 text-slate-400 hover:border-slate-500'
+                        : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
                     }`}
                   >
                     <Zap className="w-4 h-4 mx-auto mb-1" aria-hidden="true" />
@@ -1241,7 +1269,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
               >
                 <div className="flex items-start gap-3">
                   <div className="p-2 rounded-lg bg-purple-500/20">
-                    <Zap className="w-5 h-5 text-purple-400" />
+                    <Zap className="w-5 h-5 text-purple-400" aria-hidden="true" />
                   </div>
                   <div>
                     <h3 className="text-sm font-semibold text-white mb-1">{t('considerHybrid')}</h3>
@@ -1259,17 +1287,19 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 </div>
                 <div className="flex justify-end gap-2">
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       setAIMode('hybrid');
                       setShowLLMConfirmation(false);
                       setRefocusMode('hybrid');
                     }}
-                    className="px-3 py-1.5 text-xs font-medium text-white bg-purple-600 hover:bg-purple-500 rounded-lg transition-colors"
+                    className="px-3 py-1.5 text-xs font-medium text-white bg-purple-700 hover:bg-purple-600 rounded-lg transition-colors"
                   >
                     {t('useHybrid')}
                   </button>
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       // Close first, then set mode to avoid React state batching issues
@@ -1285,6 +1315,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     {isLocal ? t('useLocalOnly') : t('useModelOnly', { model: modelLabel })}
                   </button>
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       setShowLLMConfirmation(false);
@@ -1307,10 +1338,11 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
             <div className="flex items-center justify-between p-4 border-t border-slate-700 bg-slate-800/50">
               {llmReady ? (
                 <button
+                  type="button"
                   onClick={handleClear}
-                  className="flex items-center gap-2 px-3 py-2 text-sm text-red-400 hover:bg-red-500/20 rounded-lg transition-colors"
+                  className="flex items-center gap-2 px-3 py-2 text-sm text-red-300 hover:bg-red-500/20 rounded-lg transition-colors"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
                   {t('disconnectKey')}
                 </button>
               ) : (
@@ -1319,23 +1351,43 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
 
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={handleTestConnection}
                   disabled={
                     !inputKey.trim() || isTesting || (needsOpenRouterConsent && !openRouterConsent)
                   }
-                  className="px-4 py-2 text-sm font-medium text-slate-300 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
+                  aria-busy={isTesting || undefined}
+                  className="px-4 py-2 text-sm font-medium text-slate-200 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
                 >
-                  {isTesting ? <Loader2 className="w-4 h-4 animate-spin" /> : t('testConnection')}
+                  {isTesting ? (
+                    <>
+                      <Loader2
+                        className="w-4 h-4 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      <span className="sr-only">{t('testConnection')}</span>
+                    </>
+                  ) : (
+                    t('testConnection')
+                  )}
                 </button>
                 <button
+                  type="button"
                   onClick={handleSave}
                   disabled={
                     !inputKey.trim() || isTesting || (needsOpenRouterConsent && !openRouterConsent)
                   }
-                  className="px-4 py-2 text-sm font-medium text-white bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
+                  aria-busy={isTesting || undefined}
+                  className="px-4 py-2 text-sm font-medium text-white bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
                 >
                   {isTesting ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <>
+                      <Loader2
+                        className="w-4 h-4 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      <span className="sr-only">{t('connectForSession')}</span>
+                    </>
                   ) : (
                     t('connectForSession')
                   )}

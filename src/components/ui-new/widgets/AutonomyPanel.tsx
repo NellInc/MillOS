@@ -21,13 +21,13 @@ const MetricCard: React.FC<{
 }> = ({ label, value, detail, icon: Icon, accent }) => (
   <div className="rounded-xl border border-white/10 bg-slate-950/55 p-3">
     <div className="flex items-center justify-between gap-3">
-      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300">
         {label}
       </span>
-      <Icon className={`h-4 w-4 ${accent}`} />
+      <Icon className={`h-4 w-4 ${accent}`} aria-hidden="true" />
     </div>
     <div className="mt-2 text-xl font-bold tabular-nums text-white">{value}</div>
-    <div className="mt-1 text-[10px] leading-4 text-slate-500">{detail}</div>
+    <div className="mt-1 text-[10px] leading-4 text-slate-300">{detail}</div>
   </div>
 );
 
@@ -43,7 +43,7 @@ const StatusLine: React.FC<{ label: string; ready: boolean; detail: string }> = 
     />
     <div className="min-w-0">
       <div className="text-xs font-medium text-slate-200">{label}</div>
-      <div className="mt-0.5 text-[10px] leading-4 text-slate-500">{detail}</div>
+      <div className="mt-0.5 text-[10px] leading-4 text-slate-300">{detail}</div>
     </div>
   </div>
 );
@@ -94,9 +94,9 @@ export const AutonomyPanel: React.FC = () => {
       {/* 5.1: the panel opens on the season's next step; the plant's state and
           the agents sit behind their own disclosure. */}
       <details className="space-y-4">
-        <summary className="flex min-h-11 cursor-pointer items-center gap-3 py-2">
+        <summary className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           <span className="rounded-xl border border-cyan-400/20 bg-cyan-400/10 p-2.5">
-            <Cpu className="h-5 w-5 text-cyan-300" />
+            <Cpu className="h-5 w-5 text-cyan-300" aria-hidden="true" />
           </span>
           <span className="text-sm font-bold text-white">{t('plantStateTitle')}</span>
         </summary>
@@ -106,15 +106,15 @@ export const AutonomyPanel: React.FC = () => {
               <div className="text-3xl font-black tabular-nums text-cyan-200">
                 {formatFixed(readiness, 0)}%
               </div>
-              <div className="text-[10px] uppercase tracking-[0.16em] text-slate-500">
+              <div className="text-[10px] uppercase tracking-[0.16em] text-slate-300">
                 {t('readinessIndex')}
               </div>
             </div>
-            <div className="w-32">
+            <div className="w-32" aria-hidden="true">
               <div className="h-1.5 overflow-hidden rounded-full bg-slate-800">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400"
-                  style={{ width: `${readiness}%` }}
+                  style={{ width: `${Math.min(100, Math.max(0, readiness))}%` }}
                 />
               </div>
             </div>
@@ -159,7 +159,7 @@ export const AutonomyPanel: React.FC = () => {
 
         <section className="rounded-xl border border-white/10 bg-slate-950/55 p-3">
           <div className="mb-2 flex items-center gap-2">
-            <Route className="h-4 w-4 text-cyan-400" />
+            <Route className="h-4 w-4 text-cyan-400" aria-hidden="true" />
             <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-300">
               {t('coordinationHeading')}
             </h3>

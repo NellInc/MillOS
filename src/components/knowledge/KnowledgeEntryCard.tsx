@@ -79,7 +79,7 @@ const ICON_MAP: Record<KnowledgeIcon, LucideIcon> = {
 function KnowledgeIconComponent({ icon, className }: { icon: KnowledgeIcon; className?: string }) {
   const IconComponent = ICON_MAP[icon];
   if (!IconComponent) return null;
-  return <IconComponent className={className} />;
+  return <IconComponent className={className} aria-hidden="true" />;
 }
 
 interface KnowledgeEntryCardProps {
@@ -142,11 +142,15 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
       }
       elements.push(
         <div key={`table-${keyHint}`} className="my-4 overflow-x-auto">
-          <table className="w-full text-sm border-collapse">
+          <table className="w-full text-sm border-collapse" aria-label={entry.title}>
             <thead>
               <tr className="border-b border-slate-700">
                 {tableRows[0]?.map((cell, i) => (
-                  <th key={i} className="text-left py-2 px-3 text-slate-300 font-medium">
+                  <th
+                    key={i}
+                    scope="col"
+                    className="text-left py-2 px-3 text-slate-300 font-medium"
+                  >
                     {cell.replace(/\*\*/g, '')}
                   </th>
                 ))}
@@ -156,7 +160,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
               {tableRows.slice(1).map((row, rowIndex) => (
                 <tr key={rowIndex} className="border-b border-slate-700/50">
                   {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} className="py-2 px-3 text-slate-400">
+                    <td key={cellIndex} className="py-2 px-3 text-slate-300">
                       {cell.replace(/\*\*/g, '')}
                     </td>
                   ))}
@@ -297,11 +301,12 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
       {/* Article Header */}
       <div className="sticky top-0 z-10 bg-slate-900/95 backdrop-blur-sm border-b border-slate-700 px-6 py-4">
         <button
+          type="button"
           onClick={onClose}
           data-entry-card-back
           className="flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors mb-3"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           {t('backToList')}
         </button>
         <div className="flex items-start gap-4">
@@ -319,16 +324,16 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
         {/* Quote */}
         {entry.quote && (
           <div className="mb-6 pl-4 border-l-2 border-amber-500/50">
-            <Quote className="w-5 h-5 text-amber-500/50 mb-2" />
+            <Quote className="w-5 h-5 text-amber-500/50 mb-2" aria-hidden="true" />
             <p className="text-lg text-slate-200 italic mb-1">"{entry.quote.text}"</p>
-            <p className="text-sm text-slate-400">— {entry.quote.author}</p>
+            <p className="text-sm text-slate-300">— {entry.quote.author}</p>
           </div>
         )}
 
         {/* Brief / Summary */}
         <div className="mb-6 p-4 bg-slate-800/50 rounded-lg border border-slate-700">
-          <h4 className="text-xs text-slate-500 uppercase tracking-wide mb-2">{t('inBrief')}</h4>
-          <p className="text-slate-300 leading-relaxed">{entry.brief}</p>
+          <h4 className="text-xs text-slate-300 uppercase tracking-wide mb-2">{t('inBrief')}</h4>
+          <p className="text-slate-200 leading-relaxed">{entry.brief}</p>
         </div>
 
         {/* Full Article */}
@@ -369,7 +374,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
                   <a
                     href={source.url}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="text-slate-300 underline decoration-slate-600 hover:text-white"
                   >
                     {source.title}
@@ -385,12 +390,13 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
         {relatedEntries.length > 0 && (
           <div className="mt-6 pt-6 border-t border-slate-700">
             <h4 className="flex items-center gap-2 text-sm font-medium text-slate-400 mb-3">
-              <Link2 className="w-4 h-4" />
+              <Link2 className="w-4 h-4" aria-hidden="true" />
               {t('relatedTopics')}
             </h4>
             <div className="flex flex-wrap gap-2">
               {relatedEntries.map((related) => (
                 <button
+                  type="button"
                   key={related.id}
                   onClick={() => onNavigate?.(related.id)}
                   className="flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg border transition-colors bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700 hover:border-amber-500/50"

@@ -5,10 +5,11 @@ export const safetyAnalyticsPanelMessages = defineMessages({
     title: 'Safety Analytics',
     lastHour: 'Last Hour',
     thisSession: 'This Session',
-    incidents: 'incidents',
+    incidents: (p: { n: number }): string => (p.n === 1 ? 'incident' : 'incidents'),
 
     heatMap: 'Incident Heat Map',
-    hotspotsRecorded: '{count} hotspots recorded',
+    hotspotsRecorded: (p: { count: string; n: number }) =>
+      `${p.count} ${p.n === 1 ? 'hotspot' : 'hotspots'} recorded`,
     showHeatMap: 'Show incident heat map',
     on: 'ON',
     off: 'OFF',
@@ -23,10 +24,11 @@ export const safetyAnalyticsPanelMessages = defineMessages({
     title: 'Análises de segurança',
     lastHour: 'Última hora',
     thisSession: 'Esta sessão',
-    incidents: 'ocorrências',
+    incidents: (p: { n: number }) => (p.n === 1 ? 'ocorrência' : 'ocorrências'),
 
     heatMap: 'Mapa de calor de ocorrências',
-    hotspotsRecorded: '{count} pontos críticos registrados',
+    hotspotsRecorded: (p: { count: string; n: number }) =>
+      `${p.count} ${p.n === 1 ? 'ponto crítico registrado' : 'pontos críticos registrados'}`,
     showHeatMap: 'Mostrar o mapa de calor de ocorrências',
     on: 'LIGADO',
     off: 'DESLIGADO',

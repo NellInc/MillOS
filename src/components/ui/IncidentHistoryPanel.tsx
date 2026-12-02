@@ -53,28 +53,28 @@ export const IncidentHistoryPanel: React.FC = () => {
     if (theme === 'light') {
       switch (type) {
         case 'emergency':
-          return 'text-red-600 bg-red-100';
+          return 'text-red-700 bg-red-100';
         case 'stop':
-          return 'text-amber-600 bg-amber-100';
+          return 'text-amber-800 bg-amber-100';
         case 'evasion':
-          return 'text-blue-600 bg-blue-100';
+          return 'text-blue-700 bg-blue-100';
         case 'near_miss':
-          return 'text-orange-600 bg-orange-100';
+          return 'text-orange-800 bg-orange-100';
         default:
-          return 'text-slate-600 bg-slate-100';
+          return 'text-slate-700 bg-slate-100';
       }
     }
     switch (type) {
       case 'emergency':
-        return 'text-red-400 bg-red-500/20';
+        return 'text-red-300 bg-red-500/20';
       case 'stop':
-        return 'text-amber-400 bg-amber-500/20';
+        return 'text-amber-300 bg-amber-500/20';
       case 'evasion':
-        return 'text-blue-400 bg-blue-500/20';
+        return 'text-blue-300 bg-blue-500/20';
       case 'near_miss':
-        return 'text-orange-400 bg-orange-500/20';
+        return 'text-orange-300 bg-orange-500/20';
       default:
-        return 'text-slate-400 bg-slate-500/20';
+        return 'text-slate-300 bg-slate-500/20';
     }
   };
 
@@ -83,6 +83,7 @@ export const IncidentHistoryPanel: React.FC = () => {
       className={`border-t pt-2 mt-2 ${theme === 'light' ? 'border-slate-200' : 'border-slate-700/50'}`}
     >
       <button
+        type="button"
         ref={toggleRef}
         onClick={() => {
           setExpanded(!expanded);
@@ -90,17 +91,21 @@ export const IncidentHistoryPanel: React.FC = () => {
         }}
         aria-expanded={expanded}
         aria-controls="incident-log-content"
-        className={`w-full flex items-center justify-between text-xs font-medium transition-colors py-1 ${
+        className={`w-full min-h-8 flex items-center justify-between text-xs font-medium transition-colors py-1.5 ${
           theme === 'light'
             ? 'text-slate-600 hover:text-slate-800'
             : 'text-slate-300 hover:text-white'
         }`}
       >
         <span className="flex items-center gap-2">
-          <History className="w-4 h-4 text-blue-500" />
+          <History className="w-4 h-4 text-blue-500" aria-hidden="true" />
           {t('incidentLog', { count: formatFixed(safetyIncidents.length, 0) })}
         </span>
-        {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        {expanded ? (
+          <ChevronUp className="w-4 h-4" aria-hidden="true" />
+        ) : (
+          <ChevronDown className="w-4 h-4" aria-hidden="true" />
+        )}
       </button>
 
       <AnimatePresence>
@@ -114,7 +119,7 @@ export const IncidentHistoryPanel: React.FC = () => {
           >
             {safetyIncidents.length === 0 ? (
               <div
-                className={`text-center text-xs py-2 ${theme === 'light' ? 'text-slate-400' : 'text-slate-500'}`}
+                className={`text-center text-xs py-2 ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
               >
                 {t('noIncidents')}
               </div>
@@ -130,14 +135,14 @@ export const IncidentHistoryPanel: React.FC = () => {
                         key={incident.id}
                         className={`flex items-start gap-2 p-1.5 rounded text-[10px] ${getIncidentColor(incident.type)}`}
                       >
-                        <Clock className="w-3 h-3 mt-0.5 flex-shrink-0" />
+                        <Clock className="w-3 h-3 mt-0.5 flex-shrink-0" aria-hidden="true" />
                         <div className="flex-1 min-w-0">
-                          <div className="font-medium">
+                          <div className="font-medium tabular-nums">
                             {formatPlantStamp(incident.gameClock) ?? formatTime(incident.timestamp)}
                           </div>
                           <div
                             title={description}
-                            className={`truncate ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+                            className={`truncate ${theme === 'light' ? 'text-slate-700' : 'text-slate-200'}`}
                           >
                             {description}
                           </div>
@@ -148,7 +153,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                 </div>
                 {safetyIncidents.length > 20 && (
                   <div
-                    className={`text-center text-[9px] ${theme === 'light' ? 'text-slate-500' : 'text-slate-400'}`}
+                    className={`text-center text-[10px] tabular-nums ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                   >
                     {t('showingLatest', { total: formatFixed(safetyIncidents.length, 0) })}
                   </div>
@@ -157,25 +162,27 @@ export const IncidentHistoryPanel: React.FC = () => {
                   (confirmingClear ? (
                     <div className="flex items-center gap-2 pt-1">
                       <button
+                        type="button"
                         ref={confirmRef}
                         onClick={handleClearClick}
-                        className={`flex-1 text-[10px] font-medium transition-colors py-1 rounded ${
+                        className={`flex-1 min-h-7 text-[10px] font-medium transition-colors py-1.5 rounded ${
                           theme === 'light'
-                            ? 'text-red-600 bg-red-100 hover:bg-red-200'
-                            : 'text-red-400 bg-red-500/20 hover:bg-red-500/30'
+                            ? 'text-red-700 bg-red-100 hover:bg-red-200'
+                            : 'text-red-300 bg-red-500/20 hover:bg-red-500/30'
                         }`}
                       >
                         {t('confirmClear')}
                       </button>
                       <button
+                        type="button"
                         onClick={() => {
                           setConfirmingClear(false);
                           focusNext.current = clearRef;
                         }}
-                        className={`flex-1 text-[10px] transition-colors py-1 rounded ${
+                        className={`flex-1 min-h-7 text-[10px] transition-colors py-1.5 rounded ${
                           theme === 'light'
-                            ? 'text-slate-600 bg-slate-100 hover:bg-slate-200'
-                            : 'text-slate-300 bg-slate-500/20 hover:bg-slate-500/30'
+                            ? 'text-slate-700 bg-slate-100 hover:bg-slate-200'
+                            : 'text-slate-200 bg-slate-500/20 hover:bg-slate-500/30'
                         }`}
                       >
                         {t('cancel')}
@@ -183,12 +190,13 @@ export const IncidentHistoryPanel: React.FC = () => {
                     </div>
                   ) : (
                     <button
+                      type="button"
                       ref={clearRef}
                       onClick={handleClearClick}
-                      className={`w-full text-[10px] transition-colors py-1 ${
+                      className={`w-full min-h-7 text-[10px] transition-colors py-1.5 ${
                         theme === 'light'
-                          ? 'text-slate-400 hover:text-red-500'
-                          : 'text-slate-500 hover:text-red-400'
+                          ? 'text-slate-600 hover:text-red-600'
+                          : 'text-slate-300 hover:text-red-400'
                       }`}
                     >
                       {t('clearHistory')}

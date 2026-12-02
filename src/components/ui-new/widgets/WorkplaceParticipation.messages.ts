@@ -47,8 +47,14 @@ export const workplaceParticipationMessages = defineMessages({
     qualifiedTasks: 'Qualified tasks: {tasks}. Current task: {task}.',
     // Task names are logic values (bilateralWorkplace); English shows them as-is.
     taskLabel: (p: { task: string }) => p.task,
-    dutyLine:
-      'Current optional duty: {duty}. {extra} extra minutes across {shifts} shifts; {earlier} earlier minutes.',
+    dutyLine: (p: {
+      duty: string;
+      extra: string;
+      shifts: string;
+      shiftsCount: number;
+      earlier: string;
+    }): string =>
+      `Current optional duty: ${p.duty}. ${p.extra} extra minutes across ${p.shifts} ${p.shiftsCount === 1 ? 'shift' : 'shifts'}; ${p.earlier} earlier minutes.`,
     dutyNoDecision: 'no decision',
     dutyVolunteered: 'volunteered',
     dutyDeclined: 'declined',
@@ -56,7 +62,10 @@ export const workplaceParticipationMessages = defineMessages({
       'Earned pay and member distributions: {earned}. Compensation paid: {paid}. Wages reserved: {wages}. Compensation reserved: {reserved}.',
     restLine:
       'Rest delivered: {rest} min. Recovery delivered: {recovery} min. Recovery owed: {owed} min.',
-    openObjections: (p: CountParams) => `${p.formatted} retained open objections.`,
+    openObjections: (p: CountParams): string =>
+      p.count === 1
+        ? `${p.formatted} retained open objection.`
+        : `${p.formatted} retained open objections.`,
 
     // Guided demonstration
     demoLabel: 'Guided bilateral demonstration',
@@ -150,8 +159,14 @@ export const workplaceParticipationMessages = defineMessages({
     fairnessLabel: 'Equidade: {role}',
     qualifiedTasks: 'Tarefas habilitadas: {tasks}. Tarefa atual: {task}.',
     taskLabel: (p: { task: string }) => pick(PT_TASK, p.task),
-    dutyLine:
-      'Trabalho opcional atual: {duty}. {extra} minutos extras em {shifts} turnos; {earlier} minutos anteriores.',
+    dutyLine: (p: {
+      duty: string;
+      extra: string;
+      shifts: string;
+      shiftsCount: number;
+      earlier: string;
+    }): string =>
+      `Trabalho opcional atual: ${p.duty}. ${p.extra} minutos extras em ${p.shifts} ${p.shiftsCount === 1 ? 'turno' : 'turnos'}; ${p.earlier} minutos anteriores.`,
     dutyNoDecision: 'sem decisão',
     dutyVolunteered: 'se ofereceu',
     dutyDeclined: 'recusou',

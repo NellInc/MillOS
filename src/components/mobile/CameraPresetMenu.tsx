@@ -58,7 +58,8 @@ export const CameraPresetMenu: React.FC = () => {
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.isComposing) {
+        if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
         e.preventDefault();
         e.stopPropagation();
         closeMenu();
@@ -112,9 +113,9 @@ export const CameraPresetMenu: React.FC = () => {
         aria-controls={isOpen ? menuId : undefined}
       >
         {isOpen ? (
-          <X className="w-5 h-5 text-white" />
+          <X className="w-5 h-5 text-white" aria-hidden="true" />
         ) : (
-          <Camera className="w-5 h-5 text-cyan-400" />
+          <Camera className="w-5 h-5 text-cyan-400" aria-hidden="true" />
         )}
       </button>
 
@@ -139,7 +140,7 @@ export const CameraPresetMenu: React.FC = () => {
           >
             {/* Header */}
             <div className="shrink-0 px-3 py-2 border-b border-slate-700/50">
-              <span className="text-[10px] text-slate-400 uppercase tracking-wider">
+              <span className="text-[10px] text-slate-300 uppercase tracking-wider">
                 {t('header')}
               </span>
             </div>
@@ -161,12 +162,12 @@ export const CameraPresetMenu: React.FC = () => {
                       transition-colors touch-pan-y
                       ${
                         isActive
-                          ? 'bg-cyan-600/30 text-cyan-400'
+                          ? 'bg-cyan-600/30 text-cyan-300'
                           : 'text-slate-300 hover:bg-slate-800 active:bg-slate-700'
                       }
                     `}
                   >
-                    <Icon className="w-4 h-4 flex-shrink-0" />
+                    <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                     <div className="flex-1 text-left">
                       <div className="text-xs font-medium">
                         {tPreset('presetName', { name: preset.name })}

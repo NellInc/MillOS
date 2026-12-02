@@ -53,7 +53,7 @@ export default defineConfig({
       name: 'chromium',
       use: {
         channel: 'chrome',
-        launchOptions: { chromiumSandbox: true, args: withChromeLeakGuard() },
+        launchOptions: { chromiumSandbox: true, args: ['--mute-audio', ...withChromeLeakGuard()] },
         ...devices['Desktop Chrome'],
       },
     },

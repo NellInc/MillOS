@@ -22,6 +22,7 @@ import {
   Palette,
 } from 'lucide-react';
 import { useGraphicsStore, GraphicsQuality } from '../../../stores/graphicsStore';
+import { useAdaptiveResolutionStore } from '../../../stores/adaptiveResolutionStore';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
 import { suspendPersistence } from '../../../stores/storage';
 import { suspendResourcePersistence } from '../../../utils/resourcePersistence';
@@ -32,6 +33,7 @@ import { FEATURED_PA_VOICES, paVoiceFor } from '../../../audio/paVoiceCatalog';
 import { isBenchmarkRuntime } from '../../../runtime/runtimeMode';
 import { LanguageSwitcher } from '../../../i18n/LanguageSwitcher';
 import { keyedText } from '../../../i18n/alertCopy';
+import { handleRovingKeyDown } from '../../../utils/rovingFocus';
 import { formatPlantStamp, formatTime } from '../../../utils/timeFormatting';
 import { useShallow } from 'zustand/react/shallow';
 // Import optimized audio hook (uses useSyncExternalStore instead of forceUpdate)
@@ -145,6 +147,8 @@ export const SettingsPanel: React.FC<{
     Math.max(resolutionFloor, graphics.graphics.resolutionScale ?? 1)
   );
   const shownResolutionPercent = Math.round(shownResolutionScale * 100);
+  const adaptiveResolutionEnabled = useAdaptiveResolutionStore((state) => state.enabled);
+  const setAdaptiveResolutionEnabled = useAdaptiveResolutionStore((state) => state.setEnabled);
   const resolutionFloorPercent = Math.round(resolutionFloor * 100);
   const resolutionCeilingPercent = Math.round(resolutionCeiling * 100);
   const clearPersistedState = useGameSimulationStore((state) => state.clearPersistedState);
@@ -271,6 +275,7 @@ export const SettingsPanel: React.FC<{
                 {t('masterVolume')}
               </label>
               <button
+                type="button"
                 onClick={() => audio.setMuted(!audio.muted)}
                 aria-label={t('muteAudio')}
                 aria-pressed={audio.muted}
@@ -308,6 +313,7 @@ export const SettingsPanel: React.FC<{
                 </label>
               </div>
               <button
+                type="button"
                 onClick={() => audio.setMusicEnabled(!audio.musicEnabled)}
                 aria-label={t('musicPlayback')}
                 aria-pressed={audio.musicEnabled}
@@ -368,7 +374,12 @@ export const SettingsPanel: React.FC<{
 
           <fieldset className="space-y-2 border-t border-white/5 pt-3">
             <legend className="text-xs font-medium text-slate-200">{t('paMode')}</legend>
-            <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label={t('paMode')}>
+            <div
+              className="grid grid-cols-2 gap-1"
+              role="radiogroup"
+              aria-label={t('paMode')}
+              onKeyDown={(event) => handleRovingKeyDown(event, 'radio')}
+            >
               {(
                 [
                   // 'characterful' differed only by the timed filler lines the
@@ -382,6 +393,7 @@ export const SettingsPanel: React.FC<{
                   type="button"
                   role="radio"
                   aria-checked={paMode === mode}
+                  tabIndex={paMode === mode ? 0 : -1}
                   onClick={() => setPAMode(mode)}
                   className={`min-h-10 rounded-lg px-2 text-[10px] font-semibold transition-colors ${
                     paMode === mode
@@ -420,6 +432,7 @@ export const SettingsPanel: React.FC<{
               className="grid grid-cols-2 gap-1"
               role="radiogroup"
               aria-label={t('paVoiceChoice')}
+              onKeyDown={(event) => handleRovingKeyDown(event, 'radio')}
             >
               {FEATURED_PA_VOICES[locale].map((name) => {
                 const chosen = paVoiceFor(locale, voiceNames) === name;
@@ -429,6 +442,7 @@ export const SettingsPanel: React.FC<{
                     type="button"
                     role="radio"
                     aria-checked={chosen}
+                    tabIndex={chosen ? 0 : -1}
                     onClick={() => {
                       setVoiceName(locale, name);
                       if (!isBenchmarkRuntime())
@@ -465,7 +479,7 @@ export const SettingsPanel: React.FC<{
           </div>
 
           <details className="border-t border-white/5 pt-3">
-            <summary className="cursor-pointer text-xs font-medium text-slate-200">
+            <summary className="min-h-8 cursor-pointer py-1.5 text-xs font-medium tabular-nums text-slate-200">
               {t('paTranscriptSummary', { count: formatFixed(transcript.length, 0) })}
             </summary>
             <div className="mt-3 space-y-2">
@@ -473,7 +487,7 @@ export const SettingsPanel: React.FC<{
                 <span className="sr-only">{t('searchPaTranscript')}</span>
                 <Search
                   size={13}
-                  className="pointer-events-none absolute left-2.5 top-2.5 text-slate-500"
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
                   aria-hidden="true"
                 />
                 <input
@@ -481,7 +495,7 @@ export const SettingsPanel: React.FC<{
                   value={transcriptQuery}
                   onChange={(event) => setTranscriptQuery(event.target.value)}
                   placeholder={t('searchTranscript')}
-                  className="min-h-10 w-full rounded-lg border border-slate-700 bg-slate-950/70 pl-8 pr-3 text-xs text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-10 w-full rounded-lg border border-slate-700 bg-slate-950/70 pl-8 pr-3 text-xs text-slate-200 placeholder:text-slate-400 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 />
               </label>
               <div
@@ -491,7 +505,7 @@ export const SettingsPanel: React.FC<{
                 className="max-h-48 space-y-1 overflow-y-auto rounded-lg bg-slate-950/50 p-2"
               >
                 {filteredTranscript.length === 0 ? (
-                  <p className="p-2 text-[10px] text-slate-400">
+                  <p className="p-2 text-[10px] text-slate-300">
                     {transcript.length === 0 ? t('transcriptEmpty') : t('transcriptNoMatches')}
                   </p>
                 ) : (
@@ -500,7 +514,7 @@ export const SettingsPanel: React.FC<{
                       key={announcement.id}
                       className="rounded border border-slate-800 bg-slate-900/60 p-2"
                     >
-                      <div className="mb-1 flex items-center justify-between gap-2 text-[9px] uppercase tracking-wider text-slate-500">
+                      <div className="mb-1 flex items-center justify-between gap-2 text-[10px] uppercase tracking-wider text-slate-300">
                         <span>{t('paChannel', { channel: announcement.channel })}</span>
                         <time dateTime={announcement.timestamp.toISOString()}>
                           {formatPlantStamp(announcement.gameClock) ??
@@ -561,21 +575,21 @@ export const SettingsPanel: React.FC<{
             {FEATURE_FLAGS.KNOWLEDGE_TOOLTIPS_ENABLED && (
               <Toggle
                 label={t('philosophyTooltips')}
-                icon={<MessageSquare size={12} />}
+                icon={<MessageSquare size={12} aria-hidden="true" />}
                 value={showTooltips}
                 onChange={setShowTooltips}
               />
             )}
             <Toggle
               label={t('loadingScreenQuotes')}
-              icon={<Sparkles size={12} />}
+              icon={<Sparkles size={12} aria-hidden="true" />}
               value={showLoadingQuotes}
               onChange={setShowLoadingQuotes}
             />
             {FEATURE_FLAGS.KNOWLEDGE_UNLOCK_TOASTS_ENABLED && (
               <Toggle
                 label={t('unlockNotifications')}
-                icon={<Bell size={12} />}
+                icon={<Bell size={12} aria-hidden="true" />}
                 value={showUnlockNotifications}
                 onChange={setShowUnlockNotifications}
               />
@@ -597,23 +611,26 @@ export const SettingsPanel: React.FC<{
             className="grid grid-cols-4 gap-1"
             role="radiogroup"
             aria-label={t('graphicsQuality')}
+            onKeyDown={(event) => handleRovingKeyDown(event, 'radio')}
           >
             {(['low', 'medium', 'high', 'ultra'] as GraphicsQuality[]).map((quality) => (
               <button
+                type="button"
                 key={quality}
                 onClick={() => setGraphicsQuality(quality)}
                 role="radio"
                 aria-checked={graphics.graphics.quality === quality}
+                tabIndex={graphics.graphics.quality === quality ? 0 : -1}
                 aria-label={t('qualityLabel', { quality })}
                 className={`py-1.5 rounded text-[10px] font-bold uppercase tracking-wider transition-all ${
                   graphics.graphics.quality === quality
                     ? quality === 'low'
                       ? 'bg-slate-600 text-white'
                       : quality === 'medium'
-                        ? 'bg-yellow-600 text-white'
+                        ? 'bg-yellow-700 text-white'
                         : quality === 'high'
-                          ? 'bg-cyan-600 text-white'
-                          : 'bg-purple-600 text-white'
+                          ? 'bg-cyan-700 text-white'
+                          : 'bg-purple-700 text-white'
                     : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                 }`}
               >
@@ -624,7 +641,7 @@ export const SettingsPanel: React.FC<{
 
           {/* Post-Processing */}
           <div className="space-y-1">
-            <div className="text-[9px] uppercase tracking-wider text-slate-400 mb-1">
+            <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">
               {t('postProcessing')}
             </div>
             {/* REMOVED: Light Shafts, Contact Shadows, Machine Vibration and
@@ -635,37 +652,37 @@ export const SettingsPanel: React.FC<{
                 graphics records. */}
             <Toggle
               label={t('colourGrade')}
-              icon={<Palette size={12} />}
+              icon={<Palette size={12} aria-hidden="true" />}
               value={graphics.graphics.enableColorGrade}
               onChange={(v) => graphics.setGraphicsSetting('enableColorGrade', v)}
             />
             <Toggle
               label={t('ambientOcclusion')}
-              icon={<Eye size={12} />}
+              icon={<Eye size={12} aria-hidden="true" />}
               value={graphics.graphics.enableAmbientOcclusion}
               onChange={(v) => graphics.setGraphicsSetting('enableAmbientOcclusion', v)}
             />
             <Toggle
               label={t('bloomGlow')}
-              icon={<Eye size={12} />}
+              icon={<Eye size={12} aria-hidden="true" />}
               value={graphics.graphics.enableBloom}
               onChange={(v) => graphics.setGraphicsSetting('enableBloom', v)}
             />
             <Toggle
               label={t('vignette')}
-              icon={<Monitor size={12} />}
+              icon={<Monitor size={12} aria-hidden="true" />}
               value={graphics.graphics.enableVignette}
               onChange={(v) => graphics.setGraphicsSetting('enableVignette', v)}
             />
             <Toggle
               label={t('antiAliasing')}
-              icon={<Monitor size={12} />}
+              icon={<Monitor size={12} aria-hidden="true" />}
               value={graphics.graphics.enableSMAA}
               onChange={(v) => graphics.setGraphicsSetting('enableSMAA', v)}
             />
             <Toggle
               label={t('depthOfField')}
-              icon={<Eye size={12} />}
+              icon={<Eye size={12} aria-hidden="true" />}
               value={graphics.graphics.enableDepthOfField}
               onChange={(v) => graphics.setGraphicsSetting('enableDepthOfField', v)}
             />
@@ -673,18 +690,18 @@ export const SettingsPanel: React.FC<{
 
           {/* Particles & Effects */}
           <div className="space-y-1">
-            <div className="text-[9px] uppercase tracking-wider text-slate-400 mb-1">
+            <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">
               {t('particlesEffects')}
             </div>
             <Toggle
               label={t('dustParticles')}
-              icon={<Wind size={12} />}
+              icon={<Wind size={12} aria-hidden="true" />}
               value={graphics.graphics.enableDustParticles}
               onChange={(v) => graphics.setGraphicsSetting('enableDustParticles', v)}
             />
             <Toggle
               label={t('grainFlow')}
-              icon={<Wind size={12} />}
+              icon={<Wind size={12} aria-hidden="true" />}
               value={graphics.graphics.enableGrainFlow}
               onChange={(v) => graphics.setGraphicsSetting('enableGrainFlow', v)}
             />
@@ -692,12 +709,12 @@ export const SettingsPanel: React.FC<{
 
           {/* Scene & Machines */}
           <div className="space-y-1">
-            <div className="text-[9px] uppercase tracking-wider text-slate-400 mb-1">
+            <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">
               {t('sceneMachines')}
             </div>
             <Toggle
               label={t('wireframeMode')}
-              icon={<Grid3X3 size={12} />}
+              icon={<Grid3X3 size={12} aria-hidden="true" />}
               value={graphics.graphics.enableWireframe}
               onChange={(v) => graphics.setGraphicsSetting('enableWireframe', v)}
             />
@@ -714,20 +731,20 @@ export const SettingsPanel: React.FC<{
                 keys in `graphicsStore.ts`. */}
             <Toggle
               label={t('highResShadows')}
-              icon={<Eye size={12} />}
+              icon={<Eye size={12} aria-hidden="true" />}
               value={graphics.graphics.enableHighResShadows}
               onChange={(v) => graphics.setGraphicsSetting('enableHighResShadows', v)}
             />
             <Toggle
               label={t('audioReactive')}
-              icon={<Activity size={12} />}
+              icon={<Activity size={12} aria-hidden="true" />}
               value={graphics.graphics.enableAudioReactive}
               onChange={(v) => graphics.setGraphicsSetting('enableAudioReactive', v)}
             />
             {setShowZones && (
               <Toggle
                 label={t('zoneMarkers')}
-                icon={<Grid3X3 size={12} />}
+                icon={<Grid3X3 size={12} aria-hidden="true" />}
                 value={showZones ?? true}
                 onChange={setShowZones}
               />
@@ -737,7 +754,7 @@ export const SettingsPanel: React.FC<{
             {!isCompactLayout && (
               <Toggle
                 label={t('fpsCounter')}
-                icon={<Activity size={12} />}
+                icon={<Activity size={12} aria-hidden="true" />}
                 value={showFPSCounter}
                 onChange={setShowFPSCounter}
               />
@@ -779,7 +796,10 @@ export const SettingsPanel: React.FC<{
               })}
               className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500"
             />
-            <div className="flex justify-between text-[9px] text-slate-400 mt-1" aria-hidden="true">
+            <div
+              className="flex justify-between text-[10px] tabular-nums text-slate-400 mt-1"
+              aria-hidden="true"
+            >
               {resolutionFloorPercent % 25 !== 0 && <span>{resolutionFloorPercent}%</span>}
               {[25, 50, 75, 100]
                 .filter(
@@ -793,6 +813,16 @@ export const SettingsPanel: React.FC<{
                 resolutionCeilingPercent !== resolutionFloorPercent && (
                   <span>{resolutionCeilingPercent}%</span>
                 )}
+            </div>
+            {/* Session-only and off by default (D-052): it lowers the canvas,
+                never the tier, and only while the switch is on. */}
+            <div className="mt-2">
+              <Toggle
+                label={t('adaptiveResolution')}
+                icon={<Monitor size={12} aria-hidden="true" />}
+                value={adaptiveResolutionEnabled}
+                onChange={setAdaptiveResolutionEnabled}
+              />
             </div>
           </div>
         </div>
@@ -833,6 +863,7 @@ export const SettingsPanel: React.FC<{
                 className="grid grid-cols-2 gap-1"
                 role="radiogroup"
                 aria-label={t('reduceMotion')}
+                onKeyDown={(event) => handleRovingKeyDown(event, 'radio')}
               >
                 {(
                   [
@@ -845,6 +876,7 @@ export const SettingsPanel: React.FC<{
                     type="button"
                     role="radio"
                     aria-checked={motionMode === mode}
+                    tabIndex={motionMode === mode ? 0 : -1}
                     onClick={() => setMotionMode(mode)}
                     className={`min-h-10 rounded-lg px-2 text-[10px] font-semibold transition-colors ${
                       motionMode === mode
@@ -869,16 +901,16 @@ export const SettingsPanel: React.FC<{
         <div className="space-y-3 rounded-xl border border-white/5 bg-slate-800/50 p-3">
           <div className="grid grid-cols-2 gap-2 text-center text-xs">
             <div className="rounded-lg bg-slate-900/60 p-2">
-              <div className="font-mono text-lg text-white">
+              <div className="font-mono tabular-nums text-lg text-white">
                 {formatFixed(replayFrames.length, 0)}
               </div>
-              <div className="text-slate-400">{t('frames')}</div>
+              <div className="text-slate-300">{t('frames')}</div>
             </div>
             <div className="rounded-lg bg-slate-900/60 p-2">
-              <div className="font-mono text-lg text-white">
+              <div className="font-mono tabular-nums text-lg text-white">
                 {formatFixed(diagnosticCommands.length, 0)}
               </div>
-              <div className="text-slate-400">{t('commands')}</div>
+              <div className="text-slate-300">{t('commands')}</div>
             </div>
           </div>
           <div className="grid gap-2 sm:grid-cols-3">
@@ -886,7 +918,7 @@ export const SettingsPanel: React.FC<{
               type="button"
               disabled={replayFrames.length === 0}
               onClick={() => setReplayMode(true)}
-              className="min-h-10 rounded-lg bg-cyan-600 px-3 text-xs font-semibold text-white hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-10 rounded-lg bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {t('enterReplay')}
             </button>
@@ -938,12 +970,14 @@ export const SettingsPanel: React.FC<{
         </h3>
         <div className="bg-slate-800/50 p-3 rounded-xl border border-white/5 space-y-2">
           <button
+            type="button"
             onClick={() => setResetConfirm('day')}
             className="w-full py-2 rounded-lg text-xs font-medium bg-amber-900/30 text-amber-400 hover:bg-amber-900/50 flex items-center justify-center gap-2 transition-colors"
           >
             {t('resetToTen')}
           </button>
           <button
+            type="button"
             onClick={() => setResetConfirm('full')}
             className="w-full py-2 rounded-lg text-xs font-medium text-red-400 hover:bg-red-900/20 flex items-center justify-center gap-2 transition-colors"
           >
@@ -1080,6 +1114,7 @@ const Toggle: React.FC<{
   const t = useT(settingsPanelMessages);
   return (
     <button
+      type="button"
       onClick={() => onChange(!value)}
       aria-label={label}
       aria-pressed={value}

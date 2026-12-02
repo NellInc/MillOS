@@ -5,7 +5,7 @@
  * Displays in the AI Partner sidebar.
  */
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useId, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { History, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useProductionStore } from '../../stores/productionStore';
@@ -30,6 +30,7 @@ export const DecisionHistoryPanel: React.FC = () => {
   const locale = useLocale();
   const [currentPage, setCurrentPage] = useState(0);
   const [expanded, setExpanded] = useState(true);
+  const contentId = useId();
 
   const aiDecisions = useProductionStore((state) => state.aiDecisions);
 
@@ -113,34 +114,37 @@ export const DecisionHistoryPanel: React.FC = () => {
     >
       {/* Header */}
       <button
+        type="button"
         ref={toggleRef}
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
+        aria-controls={contentId}
         aria-label={t('toggle')}
         className="w-full flex items-center justify-between p-3 hover:bg-slate-700/30 transition-colors"
       >
         <div className="flex items-center gap-2">
-          <History className="w-4 h-4 text-cyan-400" />
+          <History className="w-4 h-4 text-cyan-400" aria-hidden="true" />
           <span className="text-sm font-medium text-slate-200">{t('title')}</span>
-          <span className="text-xs text-slate-400">({sortedDecisions.length})</span>
+          <span className="text-xs tabular-nums text-slate-300">({sortedDecisions.length})</span>
         </div>
         <motion.div animate={{ rotate: expanded ? 180 : 0 }} transition={{ duration: 0.2 }}>
-          <ChevronLeft className="w-4 h-4 text-slate-400 rotate-[-90deg]" aria-hidden="true" />
+          <ChevronLeft className="w-4 h-4 text-slate-300 rotate-[-90deg]" aria-hidden="true" />
         </motion.div>
       </button>
 
       <AnimatePresence>
         {expanded && (
           <motion.div
+            id={contentId}
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.2 }}
           >
             {/* Decision List */}
-            <div className="px-3 pb-2 space-y-2 max-h-64 overflow-y-auto">
+            <div className="px-3 pb-2 space-y-2 max-h-64 overflow-y-auto overscroll-contain">
               {paginatedDecisions.length === 0 ? (
-                <div className="text-center text-slate-400 text-xs py-4">{t('empty')}</div>
+                <div className="text-center text-slate-300 text-xs py-4">{t('empty')}</div>
               ) : (
                 paginatedDecisions.map((decision) => (
                   <button
@@ -163,21 +167,21 @@ export const DecisionHistoryPanel: React.FC = () => {
                             </span>
                             {getDecisionStatusIcon(decision.status, 'sm')}
                           </div>
-                          <p className="text-[10px] text-slate-400 line-clamp-2 mt-0.5">
+                          <p className="text-[10px] text-slate-300 line-clamp-2 mt-0.5">
                             {decisionCardText(decision, locale).reasoning}
                           </p>
                           <div className="flex items-center gap-2 mt-1">
-                            <span className="text-[9px] text-slate-400">
+                            <span className="text-[10px] tabular-nums text-slate-300">
                               {formatPlantStamp(decision.gameClock) ??
                                 formatTime(decision.timestamp)}
                             </span>
                             <span
-                              className={`text-[9px] px-1.5 py-0.5 rounded border ${getDecisionPriorityBadge(decision.priority)}`}
+                              className={`text-[10px] px-1.5 py-0.5 rounded border ${getDecisionPriorityBadge(decision.priority)}`}
                             >
                               {t('priority', { value: decision.priority })}
                             </span>
-                            {decision.confidence && (
-                              <span className="text-[9px] text-cyan-400">
+                            {typeof decision.confidence === 'number' && decision.confidence > 0 && (
+                              <span className="text-[10px] tabular-nums text-cyan-300">
                                 {formatFixed(decision.confidence, 0)}%
                               </span>
                             )}
@@ -194,25 +198,27 @@ export const DecisionHistoryPanel: React.FC = () => {
             {totalPages > 1 && (
               <div className="flex items-center justify-between px-3 py-2 border-t border-slate-700/50">
                 <button
+                  type="button"
                   ref={prevPageRef}
                   onClick={goToPrevPage}
                   disabled={currentPage === 0}
                   aria-label={t('previousPage')}
-                  className="p-1 rounded hover:bg-slate-700/50 disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="p-1.5 rounded hover:bg-slate-700/50 disabled:opacity-30 disabled:cursor-not-allowed"
                 >
-                  <ChevronLeft className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                  <ChevronLeft className="w-4 h-4 text-slate-300" aria-hidden="true" />
                 </button>
-                <span className="text-[10px] text-slate-400">
+                <span className="text-[10px] tabular-nums text-slate-300">
                   {currentPage + 1} / {totalPages}
                 </span>
                 <button
+                  type="button"
                   ref={nextPageRef}
                   onClick={goToNextPage}
                   disabled={currentPage >= totalPages - 1}
                   aria-label={t('nextPage')}
-                  className="p-1 rounded hover:bg-slate-700/50 disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="p-1.5 rounded hover:bg-slate-700/50 disabled:opacity-30 disabled:cursor-not-allowed"
                 >
-                  <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                  <ChevronRight className="w-4 h-4 text-slate-300" aria-hidden="true" />
                 </button>
               </div>
             )}

@@ -102,7 +102,7 @@ const searchable = (text: string, locale: string): string =>
 function KnowledgeIconComponent({ icon, className }: { icon: KnowledgeIcon; className?: string }) {
   const IconComponent = ICON_MAP[icon];
   if (!IconComponent) return null;
-  return <IconComponent className={className} />;
+  return <IconComponent className={className} aria-hidden="true" />;
 }
 
 interface DatalinksProps {
@@ -152,7 +152,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) {
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) {
         onClose();
       }
     };
@@ -300,11 +300,11 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
             {/* Header */}
             <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-3 sm:px-6 sm:py-4 border-b border-slate-700 bg-slate-800/50">
               <div className="flex min-w-0 items-center gap-3">
-                <Database className="w-6 h-6 text-slate-400" />
+                <Database className="w-6 h-6 text-slate-400" aria-hidden="true" />
                 <h2 id="datalinks-title" className="text-xl font-semibold text-white tracking-wide">
                   {t('title')}
                 </h2>
-                <span className="hidden shrink-0 px-2 py-0.5 text-xs bg-slate-700 rounded-full text-slate-300 sm:inline">
+                <span className="hidden shrink-0 px-2 py-0.5 text-xs bg-slate-700 rounded-full text-slate-300 tabular-nums sm:inline">
                   {t('entryCount', {
                     count: formatFixed(audienceEntryCount, 0),
                     n: audienceEntryCount,
@@ -312,15 +312,17 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                 </span>
               </div>
               <button
+                type="button"
                 onClick={onClose}
                 aria-label={t('close')}
                 className="shrink-0 p-3 rounded-lg hover:bg-slate-700 transition-colors"
               >
-                <X className="w-5 h-5 text-slate-400" />
+                <X className="w-5 h-5 text-slate-400" aria-hidden="true" />
               </button>
             </div>
 
             <div
+              role="group"
               aria-label={t('guideSection')}
               className="flex shrink-0 flex-wrap gap-2 border-b border-slate-700 px-3 py-2 sm:px-4"
             >
@@ -346,14 +348,14 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                   the whole column scrolls: the wrapped chips left the list no
                   room for a single entry. */}
               <div
-                className={`${selectedEntry ? 'hidden sm:flex' : 'flex'} min-h-0 w-full shrink-0 border-r border-slate-700 flex-col sm:w-80 [@media(max-height:480px)]:overflow-y-auto`}
+                className={`${selectedEntry ? 'hidden sm:flex' : 'flex'} min-h-0 w-full shrink-0 border-r border-slate-700 flex-col sm:w-80 overscroll-contain [@media(max-height:480px)]:overflow-y-auto`}
               >
                 {/* Search */}
                 <div className="p-4 border-b border-slate-700">
                   <div className="relative">
                     <Search
                       aria-hidden="true"
-                      className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"
                     />
                     <input
                       ref={searchInputRef}
@@ -362,7 +364,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                       aria-label={t('searchLabel')}
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-slate-400"
+                      className="w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus-visible:ring-2 focus-visible:ring-cyan-400"
                     />
                   </div>
                 </div>
@@ -371,6 +373,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                     category cut the third chip mid-word ("Operatin"). */}
                 <div className="flex flex-wrap gap-1 px-4 py-2 border-b border-slate-700">
                   <button
+                    type="button"
                     onClick={() => setSelectedCategory('all')}
                     aria-pressed={selectedCategory === 'all'}
                     className={`px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors ${
@@ -384,6 +387,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                   {categories.map((cat) => (
                     <button
                       key={cat}
+                      type="button"
                       onClick={() => setSelectedCategory(cat)}
                       aria-pressed={selectedCategory === cat}
                       className={`flex items-center gap-1.5 px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors ${
@@ -399,7 +403,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                 </div>
 
                 {/* Entry List */}
-                <div className="flex-1 overflow-y-auto [@media(max-height:480px)]:flex-none [@media(max-height:480px)]:overflow-visible">
+                <div className="flex-1 overflow-y-auto overscroll-contain [@media(max-height:480px)]:flex-none [@media(max-height:480px)]:overflow-visible">
                   {categories.map((category) => {
                     const entries = entriesByCategory[category];
                     if (entries.length === 0) return null;
@@ -409,14 +413,15 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                     return (
                       <div key={category} className="border-b border-slate-700/50">
                         <button
+                          type="button"
                           onClick={() => toggleCategory(category)}
                           aria-expanded={isExpanded}
                           className="w-full flex items-center gap-2 px-4 py-3 hover:bg-slate-800/50 transition-colors"
                         >
                           {isExpanded ? (
-                            <ChevronDown className="w-4 h-4 text-slate-500" />
+                            <ChevronDown className="w-4 h-4 text-slate-400" aria-hidden="true" />
                           ) : (
-                            <ChevronRight className="w-4 h-4 text-slate-500" />
+                            <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
                           )}
                           <KnowledgeIconComponent
                             icon={getCategoryIcon(category)}
@@ -425,7 +430,9 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                           <span className="font-medium text-slate-200">
                             {getCategoryLabel(category)}
                           </span>
-                          <span className="ml-auto text-xs text-slate-500">{entries.length}</span>
+                          <span className="ml-auto text-xs text-slate-300 tabular-nums">
+                            {entries.length}
+                          </span>
                         </button>
 
                         {isExpanded && (
@@ -436,6 +443,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
 
                               return (
                                 <button
+                                  type="button"
                                   key={entry.id}
                                   data-entry-id={entry.id}
                                   onClick={() => handleEntryClick(entry)}
@@ -474,22 +482,26 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                   })}
 
                   {filteredEntries.length === 0 && (
-                    <div className="flex flex-col items-center justify-center text-center px-6 py-12">
-                      <Search className="w-10 h-10 text-slate-700 mb-4" />
-                      <p className="text-sm text-slate-400 mb-1">
+                    <div
+                      role="status"
+                      className="flex flex-col items-center justify-center text-center px-6 py-12"
+                    >
+                      <Search className="w-10 h-10 text-slate-700 mb-4" aria-hidden="true" />
+                      <p className="text-sm text-slate-300 mb-1">
                         {searchQuery
                           ? t('noMatch', { query: searchQuery })
                           : t('noEntriesInCategory')}
                       </p>
                       {searchQuery && (
                         <button
+                          type="button"
                           onClick={() => {
                             setSearchQuery('');
                             // This button unmounts with the message it clears;
                             // keep focus in the dialog, where typing resumes.
                             searchInputRef.current?.focus();
                           }}
-                          className="mt-3 px-3 py-1 text-xs rounded-full bg-slate-700 text-slate-300 hover:bg-slate-600 transition-colors"
+                          className="mt-3 min-h-8 px-3 py-1.5 text-xs rounded-full bg-slate-700 text-slate-200 hover:bg-slate-600 transition-colors"
                         >
                           {t('clearSearch')}
                         </button>
@@ -501,7 +513,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
 
               {/* Main Content - Entry Detail */}
               <div
-                className={`${selectedEntry ? 'block' : 'hidden sm:block'} min-w-0 flex-1 overflow-y-auto`}
+                className={`${selectedEntry ? 'block' : 'hidden sm:block'} min-w-0 flex-1 overflow-y-auto overscroll-contain`}
               >
                 {selectedEntry ? (
                   <KnowledgeEntryCard
@@ -524,7 +536,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                   />
                 ) : (
                   <div className="h-full flex flex-col items-center justify-center text-center p-8">
-                    <Database className="w-16 h-16 text-slate-700 mb-6" />
+                    <Database className="w-16 h-16 text-slate-700 mb-6" aria-hidden="true" />
                     <h3 className="text-lg font-medium text-slate-300 tracking-wide">
                       {t('welcome')}
                     </h3>

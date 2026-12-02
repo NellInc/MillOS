@@ -475,7 +475,10 @@ export function improvementLearningReview(s: WorkplaceState) {
             ? 'delivery'
             : 'comparison';
   const questions = {
-    remedy: translate(msg, 'questionRemedy', { count: formatFixed(open.length, 0) }),
+    remedy: translate(msg, 'questionRemedy', {
+      count: formatFixed(open.length, 0),
+      n: open.length,
+    }),
     recovery: translate(msg, 'questionRecovery', {
       minutes: formatFixed(summary.currentRecoveryOwedMinutes, 1),
     }),

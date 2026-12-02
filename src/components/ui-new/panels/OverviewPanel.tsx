@@ -113,9 +113,11 @@ const GameClock: React.FC = React.memo(() => {
 
   return (
     <div className="text-right">
-      <div className="text-xl font-mono font-bold text-white">{formatGameTime(gameTime)}</div>
+      <div className="text-xl font-mono tabular-nums font-bold text-white">
+        {formatGameTime(gameTime)}
+      </div>
       <div
-        className={`text-[10px] font-bold ${gameSpeed === 0 ? 'text-red-400' : 'text-green-400'}`}
+        className={`text-[10px] font-bold tabular-nums ${gameSpeed === 0 ? 'text-red-400' : 'text-green-400'}`}
       >
         {speedLabel}
       </div>
@@ -140,6 +142,7 @@ export const GameSpeedControls: React.FC = React.memo(() => {
       <div className="flex gap-1" role="group" aria-label={pace('paceTitle')}>
         {PACE_GAME_SPEEDS.map((value) => (
           <button
+            type="button"
             key={value}
             onClick={() => {
               // A new running pace is the player's decision; a pause to inspect is not.
@@ -227,16 +230,20 @@ const MaterialTraceabilitySection: React.FC = React.memo(() => {
       </h3>
       <dl className="grid grid-cols-2 gap-2 mb-3">
         <div className="rounded-lg bg-slate-900/45 p-2">
-          <dt className="text-[10px] uppercase tracking-wider text-slate-400">{t('received')}</dt>
-          <dd className="text-sm font-mono font-bold text-cyan-300">{formatKg(receivedKg)} kg</dd>
+          <dt className="text-[10px] uppercase tracking-wider text-slate-300">{t('received')}</dt>
+          <dd className="text-sm font-mono tabular-nums font-bold text-cyan-300">
+            {formatKg(receivedKg)} kg
+          </dd>
         </div>
         <div className="rounded-lg bg-slate-900/45 p-2">
-          <dt className="text-[10px] uppercase tracking-wider text-slate-400">{t('shipped')}</dt>
-          <dd className="text-sm font-mono font-bold text-emerald-300">{formatKg(shippedKg)} kg</dd>
+          <dt className="text-[10px] uppercase tracking-wider text-slate-300">{t('shipped')}</dt>
+          <dd className="text-sm font-mono tabular-nums font-bold text-emerald-300">
+            {formatKg(shippedKg)} kg
+          </dd>
         </div>
       </dl>
       {latestManifests.length === 0 ? (
-        <p className="text-xs text-slate-400 py-1">{t('awaitingFirstTransfer')}</p>
+        <p className="text-xs text-slate-300 py-1">{t('awaitingFirstTransfer')}</p>
       ) : (
         <ol className="space-y-2" aria-label={t('latestManifests')}>
           {latestManifests.map((manifest) => (
@@ -245,11 +252,11 @@ const MaterialTraceabilitySection: React.FC = React.memo(() => {
               className="rounded-lg border border-slate-700/60 bg-slate-900/35 p-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-semibold text-slate-200">
+                <span className="font-mono tabular-nums text-[11px] font-semibold text-slate-200">
                   {manifest.id.toUpperCase()}
                 </span>
                 <span
-                  className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                     manifest.kind === 'receiving'
                       ? 'bg-cyan-500/15 text-cyan-300'
                       : 'bg-emerald-500/15 text-emerald-300'
@@ -258,17 +265,17 @@ const MaterialTraceabilitySection: React.FC = React.memo(() => {
                   {t('manifestKind', { value: manifest.kind })}
                 </span>
               </div>
-              <div className="mt-1 flex items-end justify-between gap-2 text-[10px] text-slate-400">
+              <div className="mt-1 flex items-end justify-between gap-2 text-[10px] text-slate-300">
                 <span className="min-w-0 truncate">
                   {manifest.materials
                     .map((material) => t('material', { value: material.type }))
                     .join(', ')}
                 </span>
-                <span className="shrink-0 font-mono text-slate-300">
+                <span className="shrink-0 font-mono tabular-nums text-slate-200">
                   {formatKg(manifest.actualKg)} / {formatKg(manifest.requestedKg)} kg
                 </span>
               </div>
-              <time className="mt-1 block text-[9px] font-mono text-slate-400">
+              <time className="mt-1 block text-[10px] font-mono tabular-nums text-slate-300">
                 {manifestStamp(manifest)}
               </time>
             </li>
@@ -742,7 +749,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
                     </div>
                   </div>
                   <span
-                    className={`rounded px-2 py-1 text-[9px] font-bold uppercase tracking-wider ${
+                    className={`rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${
                       batch.disposition === 'released'
                         ? 'bg-emerald-500/15 text-emerald-300'
                         : batch.disposition === 'hold'
@@ -1008,7 +1015,10 @@ export const MaintenanceSection: React.FC = () => {
       <RecoverableFeatureBoundary featureName={t('predictiveMaintenance')}>
         <Suspense
           fallback={
-            <div className="h-20 bg-slate-800/30 rounded-lg animate-pulse" role="status">
+            <div
+              className="h-20 bg-slate-800/30 rounded-lg animate-pulse motion-reduce:animate-none"
+              role="status"
+            >
               <span className="sr-only">{t('loadingMaintenance')}</span>
             </div>
           }
@@ -1061,7 +1071,7 @@ export const OverviewPanel: React.FC = React.memo(() => {
       {/* Production Summary */}
       <section>
         <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-          <Activity size={14} className="text-cyan-400" />
+          <Activity size={14} className="text-cyan-400" aria-hidden="true" />
           {t('productionSummary')}
         </h3>
         <div className="grid grid-cols-2 gap-2">
@@ -1069,28 +1079,28 @@ export const OverviewPanel: React.FC = React.memo(() => {
             label={t('throughput')}
             value={formatGrouped(shownThroughput)}
             unit={t('bagsPerHr')}
-            icon={<Package size={14} />}
+            icon={<Package size={14} aria-hidden="true" />}
             color="cyan"
           />
           <StatCard
             label={t('efficiency')}
             value={formatFixed(metrics.efficiency, 1)}
             unit="%"
-            icon={<TrendingUp size={14} />}
+            icon={<TrendingUp size={14} aria-hidden="true" />}
             color="green"
           />
           <StatCard
             label={t('uptime')}
             value={formatFixed(metrics.uptime, 1)}
             unit="%"
-            icon={<Clock size={14} />}
+            icon={<Clock size={14} aria-hidden="true" />}
             color="blue"
           />
           <StatCard
             label={t('quality')}
             value={formatFixed(metrics.quality, 1)}
             unit="%"
-            icon={<Thermometer size={14} />}
+            icon={<Thermometer size={14} aria-hidden="true" />}
             color="purple"
           />
         </div>
@@ -1123,7 +1133,7 @@ export const OverviewPanel: React.FC = React.memo(() => {
       {/* Machine Status */}
       <section>
         <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-          <Activity size={14} className="text-orange-400" />
+          <Activity size={14} className="text-orange-400" aria-hidden="true" />
           {t('machineStatus')}
         </h3>
         <div className="grid grid-cols-4 gap-2">
@@ -1167,12 +1177,13 @@ export const OverviewPanel: React.FC = React.memo(() => {
           <div className="flex items-center gap-2">
             <AlertTriangle
               size={14}
+              aria-hidden="true"
               className={
                 safetyScore > 90
                   ? 'text-green-400'
                   : safetyScore > 70
                     ? 'text-yellow-400'
-                    : 'text-red-500'
+                    : 'text-red-400'
               }
             />
             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
@@ -1180,31 +1191,31 @@ export const OverviewPanel: React.FC = React.memo(() => {
             </span>
           </div>
           <span
-            className={`text-lg font-bold font-mono ${safetyScore > 90 ? 'text-green-400' : safetyScore > 70 ? 'text-yellow-400' : 'text-red-500'}`}
+            className={`text-lg font-bold font-mono tabular-nums ${safetyScore > 90 ? 'text-green-400' : safetyScore > 70 ? 'text-yellow-400' : 'text-red-400'}`}
           >
             {formatFixed(safetyScore, 0)}%
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2 text-center">
           <div>
-            <div className="text-lg font-bold text-slate-300">
+            <div className="text-lg font-bold tabular-nums text-slate-200">
               {safetyMetrics?.safetyStops ?? 0}
             </div>
-            <div className="text-[10px] text-slate-400">{t('safetyStops')}</div>
+            <div className="text-[10px] text-slate-300">{t('safetyStops')}</div>
           </div>
           <div>
-            <div className="text-lg font-bold text-slate-300">
+            <div className="text-lg font-bold tabular-nums text-slate-200">
               {safetyMetrics?.daysSinceIncident ?? 0}
             </div>
-            <div className="text-[10px] text-slate-400">{t('daysSafe')}</div>
+            <div className="text-[10px] text-slate-300">{t('daysSafe')}</div>
           </div>
         </div>
       </section>
 
       {/* Dock Status */}
       <section>
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-          <Truck size={14} className="text-amber-400" />
+        <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
+          <Truck size={14} className="text-amber-400" aria-hidden="true" />
           {t('dockStatus')}
         </h3>
         <div className="grid grid-cols-2 gap-2">
@@ -1230,10 +1241,10 @@ export const OverviewPanel: React.FC = React.memo(() => {
 
       {/* Total Production */}
       <div className="text-center py-3 bg-gradient-to-r from-cyan-900/20 to-blue-900/20 rounded-xl border border-cyan-500/20">
-        <div className="text-[10px] text-slate-400 uppercase tracking-wider">
+        <div className="text-[10px] text-slate-300 uppercase tracking-wider">
           {t('totalBagsProduced')}
         </div>
-        <div className="text-2xl font-bold font-mono text-cyan-400">
+        <div className="text-2xl font-bold font-mono tabular-nums text-cyan-400">
           {formatGrouped(totalBagsProduced)}
         </div>
       </div>
@@ -1262,15 +1273,19 @@ const StatCard: React.FC<{
 
   return (
     <div className={`bg-slate-800/30 border ${colorClasses[color]} rounded-lg p-3`}>
-      <div className="flex items-center gap-1.5 text-[10px] text-slate-400 uppercase tracking-wider mb-1">
-        <span className={colorClasses[color].split(' ')[0]}>{icon}</span>
+      <div className="flex items-center gap-1.5 text-[10px] text-slate-300 uppercase tracking-wider mb-1">
+        <span className={colorClasses[color].split(' ')[0]} aria-hidden="true">
+          {icon}
+        </span>
         {label}
       </div>
       <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
-        <span className={`text-lg font-mono font-bold ${colorClasses[color].split(' ')[0]}`}>
+        <span
+          className={`text-lg font-mono tabular-nums font-bold ${colorClasses[color].split(' ')[0]}`}
+        >
           {value}
         </span>
-        <span className="text-[10px] text-slate-400">{unit}</span>
+        <span className="text-[10px] text-slate-300">{unit}</span>
       </div>
     </div>
   );
@@ -1420,25 +1435,30 @@ export const QuickActionsSection: React.FC = () => {
     <>
       <section>
         <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-          <Activity size={14} className="text-purple-400" />
+          <Activity size={14} className="text-purple-400" aria-hidden="true" />
           {t('quickActions')}
         </h3>
         <div className="grid grid-cols-2 gap-2">
           {/* Achievements */}
           <button
+            type="button"
             onClick={() => setShowAchievements(!showAchievements)}
             aria-expanded={showAchievements}
             className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors relative ${
               showAchievements
-                ? 'bg-yellow-600 text-white'
+                ? 'bg-yellow-700 text-white'
                 : 'bg-slate-700/80 text-slate-300 hover:bg-slate-600'
             }`}
             title={t('achievements')}
           >
-            <Trophy size={16} className={showAchievements ? 'text-white' : 'text-yellow-400'} />
+            <Trophy
+              size={16}
+              className={showAchievements ? 'text-white' : 'text-yellow-400'}
+              aria-hidden="true"
+            />
             <span className="text-xs font-medium">{t('achievements')}</span>
             {unlockedCount > 0 && (
-              <span className="ml-auto w-5 h-5 bg-yellow-500 text-black text-[10px] font-bold rounded-full flex items-center justify-center">
+              <span className="ml-auto w-5 h-5 bg-yellow-500 text-black text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
                 {unlockedCount}
               </span>
             )}
@@ -1446,31 +1466,41 @@ export const QuickActionsSection: React.FC = () => {
 
           {/* Replay History */}
           <button
+            type="button"
             onClick={handleToggleReplay}
             aria-pressed={isReplaying}
             className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors ${
               isReplaying
-                ? 'bg-red-600 text-white'
+                ? 'bg-red-700 text-white'
                 : 'bg-slate-700/80 text-slate-300 hover:bg-slate-600'
             }`}
             title={t('replayHistory')}
           >
-            <History size={16} className={isReplaying ? 'text-white' : 'text-red-400'} />
+            <History
+              size={16}
+              className={isReplaying ? 'text-white' : 'text-red-400'}
+              aria-hidden="true"
+            />
             <span className="text-xs font-medium">{t('replay')}</span>
           </button>
 
           {/* Mini-map */}
           <button
+            type="button"
             onClick={() => setShowMiniMap(!showMiniMap)}
             aria-pressed={showMiniMap}
             className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors ${
               showMiniMap
-                ? 'bg-green-600 text-white'
+                ? 'bg-green-700 text-white'
                 : 'bg-slate-700/80 text-slate-300 hover:bg-slate-600'
             }`}
             title={t('miniMap')}
           >
-            <Map size={16} className={showMiniMap ? 'text-white' : 'text-green-400'} />
+            <Map
+              size={16}
+              className={showMiniMap ? 'text-white' : 'text-green-400'}
+              aria-hidden="true"
+            />
             <span className="text-xs font-medium">{t('miniMap')}</span>
           </button>
         </div>
@@ -1478,19 +1508,21 @@ export const QuickActionsSection: React.FC = () => {
         {/* Screenshot/Export row */}
         <div className="flex gap-2 mt-2">
           <button
+            type="button"
             onClick={handleScreenshot}
             className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-400 hover:bg-slate-600 hover:text-white transition-colors"
             title={t('screenshot')}
           >
-            <Image size={12} />
+            <Image size={12} aria-hidden="true" />
             {t('screenshot')}
           </button>
           <button
+            type="button"
             onClick={handleExport}
             className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-400 hover:bg-slate-600 hover:text-white transition-colors"
             title={t('exportReport')}
           >
-            <Download size={12} />
+            <Download size={12} aria-hidden="true" />
             {t('export')}
           </button>
         </div>

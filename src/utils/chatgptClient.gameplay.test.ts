@@ -91,4 +91,25 @@ describe('ChatGPT companion refusals the player reads', () => {
     await refusal(401, 'Sign in with ChatGPT to use this backend');
     expect(chatgptClient.isConnected()).toBe(false);
   });
+
+  it('words a malformed JSON companion reply as a keyed request failure and sends a timeout signal on status', async () => {
+    const fetchSpy = vi.fn(
+      async () =>
+        new Response('{not-json', {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+    let caught: (Error & { copy?: Parameters<typeof keyedText>[0] }) | undefined;
+    try {
+      await chatgptClient.status();
+    } catch (error) {
+      caught = error as Error & { copy?: Parameters<typeof keyedText>[0] };
+    }
+    expect(caught).toBeDefined();
+    expect(caught?.copy).toMatchObject({ key: 'requestFailed' });
+    const init = fetchSpy.mock.calls[0]?.[1] as RequestInit | undefined;
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
 });

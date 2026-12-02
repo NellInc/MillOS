@@ -75,7 +75,7 @@ const ICON_MAP: Record<KnowledgeIcon, LucideIcon> = {
 function KnowledgeIconComponent({ icon, className }: { icon: KnowledgeIcon; className?: string }) {
   const IconComponent = ICON_MAP[icon];
   if (!IconComponent) return null;
-  return <IconComponent className={className} />;
+  return <IconComponent className={className} aria-hidden="true" />;
 }
 
 interface KnowledgeTooltipProps {
@@ -125,9 +125,14 @@ export function KnowledgeTooltip({
       onMouseEnter={() => setIsVisible(true)}
       onMouseLeave={() => setIsVisible(false)}
       onFocus={() => setIsVisible(true)}
-      onBlur={() => setIsVisible(false)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsVisible(false);
+      }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') setIsVisible(false);
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+          e.stopPropagation();
+          setIsVisible(false);
+        }
       }}
     >
       {children}
@@ -142,11 +147,15 @@ export function KnowledgeTooltip({
           >
             <div className="bg-slate-800 rounded-lg border border-slate-600 shadow-xl p-3">
               <div className="flex items-start gap-2 mb-2">
-                <Lightbulb className="w-4 h-4 text-amber-400 mt-0.5 flex-shrink-0" />
+                <Lightbulb
+                  className="w-4 h-4 text-amber-400 mt-0.5 flex-shrink-0"
+                  aria-hidden="true"
+                />
                 <p className="text-sm text-slate-300 leading-relaxed">{entry.tooltip}</p>
               </div>
               {onOpenLibrary && (
                 <button
+                  type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenLibrary(entryId);
@@ -154,7 +163,7 @@ export function KnowledgeTooltip({
                   className="flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 transition-colors"
                 >
                   {t('learnMore')}
-                  <ChevronRight className="w-3 h-3" />
+                  <ChevronRight className="w-3 h-3" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -200,15 +209,20 @@ export function KnowledgeHint({ entryId, onOpenLibrary }: KnowledgeHintProps) {
       onMouseEnter={() => setIsVisible(true)}
       onMouseLeave={() => setIsVisible(false)}
       onFocus={() => setIsVisible(true)}
-      onBlur={() => setIsVisible(false)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsVisible(false);
+      }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') setIsVisible(false);
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+          e.stopPropagation();
+          setIsVisible(false);
+        }
       }}
     >
       <button
         type="button"
         aria-label={t('learnMoreAbout', { title: entry.title })}
-        className="w-4 h-4 rounded-full bg-slate-700 text-slate-400 text-xs hover:bg-slate-600 hover:text-slate-300 transition-colors"
+        className="w-6 h-6 inline-flex items-center justify-center rounded-full bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 hover:text-white transition-colors"
       >
         ?
       </button>
@@ -226,9 +240,10 @@ export function KnowledgeHint({ entryId, onOpenLibrary }: KnowledgeHintProps) {
                 <KnowledgeIconComponent icon={entry.icon} className="w-4 h-4 text-amber-400" />
                 <span className="text-sm font-medium text-white">{entry.title}</span>
               </div>
-              <p className="text-xs text-slate-400 mb-2">{entry.tooltip}</p>
+              <p className="text-xs text-slate-300 mb-2">{entry.tooltip}</p>
               {onOpenLibrary && (
                 <button
+                  type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenLibrary(entryId);
@@ -236,7 +251,7 @@ export function KnowledgeHint({ entryId, onOpenLibrary }: KnowledgeHintProps) {
                   className="flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 transition-colors"
                 >
                   {t('readMore')}
-                  <ChevronRight className="w-3 h-3" />
+                  <ChevronRight className="w-3 h-3" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -291,32 +306,35 @@ export function ContextualInsight({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <Lightbulb className="w-5 h-5 text-amber-400 mt-0.5 flex-shrink-0" />
+          <Lightbulb className="w-5 h-5 text-amber-400 mt-0.5 flex-shrink-0" aria-hidden="true" />
           <div>
-            <p className="text-sm text-slate-400 mb-1">{context}</p>
+            <p className="text-sm text-slate-300 mb-1">{context}</p>
             <p className="text-sm text-slate-200 mb-2">{entry.brief}</p>
             {entry.quote && (
-              <p className="text-xs text-slate-500 italic mb-2">
+              <p className="text-xs text-slate-300 italic mb-2">
                 "{entry.quote.text}" — {entry.quote.author}
               </p>
             )}
             {onOpenLibrary && (
               <button
+                type="button"
                 onClick={() => onOpenLibrary(entryId)}
                 className="flex items-center gap-1 text-sm text-amber-400 hover:text-amber-300 transition-colors"
               >
                 {t('learnMoreAbout', { title: entry.title })}
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
           </div>
         </div>
         {onDismiss && (
           <button
+            type="button"
             onClick={onDismiss}
-            className="p-1 text-slate-500 hover:text-slate-400 transition-colors"
+            aria-label={t('dismiss')}
+            className="min-w-7 min-h-7 flex items-center justify-center rounded p-1 text-slate-300 hover:text-white transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         )}
       </div>

@@ -117,8 +117,8 @@ export const scadaPanelMessages = defineMessages({
     tabProcess: 'Process',
     tabTags: 'Tags',
     tabAlarms: 'Alarms',
-    unacknowledgedAlarmsAria: (p: { count: string; n: number }) =>
-      `${p.count} unacknowledged alarms`,
+    unacknowledgedAlarmsAria: (p: { count: string; n: number }): string =>
+      p.n === 1 ? `${p.count} unacknowledged alarm` : `${p.count} unacknowledged alarms`,
     tabTrends: 'Trends',
     tabEvents: 'Events',
     tabSimulationLab: 'Simulation Lab',
@@ -142,11 +142,14 @@ export const scadaPanelMessages = defineMessages({
     finalFlow: 'Final flow',
     lastIntake: 'Last intake: {value} t',
     lastDispatch: 'Last dispatch: {value} t',
-    maintenanceStock: 'Maintenance stock: {count} items',
+    maintenanceStock: (p: { count: string; n: number }) =>
+      `Maintenance stock: ${p.count} ${p.n === 1 ? 'item' : 'items'}`,
     dispatchQualityReleased: 'Dispatch quality: released',
     dispatchQualityHold: 'Dispatch quality: hold',
-    qualityHolds: 'Quality holds: {count} batches',
-    recalled: 'Recalled: {count} batches',
+    qualityHolds: (p: { count: string; n: number }) =>
+      `Quality holds: ${p.count} ${p.n === 1 ? 'batch' : 'batches'}`,
+    recalled: (p: { count: string; n: number }) =>
+      `Recalled: ${p.count} ${p.n === 1 ? 'batch' : 'batches'}`,
     openWorkOrders: 'Open work orders: {count}',
     maintenanceDowntime: 'Maintenance downtime: {count} s',
     latestBatch: 'Latest batch',
@@ -343,6 +346,8 @@ export const scadaPanelMessages = defineMessages({
     proxyConfiguration: 'Backend Proxy Configuration',
     proxyNote: 'OPC-UA and Modbus require the scada-proxy backend service.',
     proxyUrl: 'Proxy URL',
+    apiKeyHeader: 'API key header',
+    apiKey: 'API key',
     enterBaseUrl: 'Enter a base URL before applying',
     enterBrokerUrl: 'Enter a broker URL before applying',
     enterWebsocketUrl: 'Enter a WebSocket URL before applying',
@@ -424,11 +429,14 @@ export const scadaPanelMessages = defineMessages({
     finalFlow: 'Vazão final',
     lastIntake: 'Último recebimento: {value} t',
     lastDispatch: 'Última expedição: {value} t',
-    maintenanceStock: 'Estoque de manutenção: {count} itens',
+    maintenanceStock: (p: { count: string; n: number }) =>
+      `Estoque de manutenção: ${p.count} ${p.n === 1 ? 'item' : 'itens'}`,
     dispatchQualityReleased: 'Qualidade para expedição: liberada',
     dispatchQualityHold: 'Qualidade para expedição: retida',
-    qualityHolds: 'Retenções de qualidade: {count} lotes',
-    recalled: 'Recolhidos: {count} lotes',
+    qualityHolds: (p: { count: string; n: number }) =>
+      `Retenções de qualidade: ${p.count} ${p.n === 1 ? 'lote' : 'lotes'}`,
+    recalled: (p: { count: string; n: number }) =>
+      `Recolhidos: ${p.count} ${p.n === 1 ? 'lote' : 'lotes'}`,
     openWorkOrders: 'Ordens de serviço abertas: {count}',
     maintenanceDowntime: 'Parada para manutenção: {count} s',
     latestBatch: 'Último lote',
@@ -618,6 +626,8 @@ export const scadaPanelMessages = defineMessages({
     proxyConfiguration: 'Configuração do proxy de backend',
     proxyNote: 'OPC-UA e Modbus exigem o serviço de backend scada-proxy.',
     proxyUrl: 'URL do proxy',
+    apiKeyHeader: 'Cabeçalho da chave de API',
+    apiKey: 'Chave de API',
     enterBaseUrl: 'Informe uma URL base antes de aplicar',
     enterBrokerUrl: 'Informe uma URL do broker antes de aplicar',
     enterWebsocketUrl: 'Informe uma URL WebSocket antes de aplicar',

@@ -672,3 +672,18 @@ it.each([
     vi.useRealTimers();
   }
 });
+
+it('keeps the participation details open across store re-renders after the user opens it in solo mode', () => {
+  const get = () => useWorkplaceStore.getState();
+  const { container } = render(<WorkplaceParticipation report={() => {}} />);
+  const details = container.querySelector('details') as HTMLDetailsElement;
+  expect(details.open).toBe(false);
+  details.open = true;
+  fireEvent(details, new Event('toggle'));
+  expect(details.open).toBe(true);
+  // A subsequent store transition must not snap the user-opened <details> closed.
+  act(() => {
+    get().start('workshop', 23);
+  });
+  expect(details.open).toBe(true);
+});

@@ -153,7 +153,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
             // Whole kilograms, rounded down: a part-shipped kilogram is not in.
             value: Math.floor(programme.shippedKg),
             unit: 'kg',
-            icon: <Activity className="w-4 h-4" />,
+            icon: <Activity className="w-4 h-4" aria-hidden="true" />,
             color: 'cyan',
             trend: programme.late ? 'down' : 'up',
             met: !programme.late,
@@ -174,7 +174,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
               label: 'Quality',
               value: quality,
               unit: '',
-              icon: <Gauge className="w-4 h-4" />,
+              icon: <Gauge className="w-4 h-4" aria-hidden="true" />,
               color: 'green',
               trend: quality >= orderMinimum ? 'up' : 'down',
               met: quality >= orderMinimum,
@@ -191,7 +191,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
         label: 'Energy',
         value: Math.round(energyKw * 10) / 10,
         unit: 'kW',
-        icon: <Zap className="w-4 h-4" />,
+        icon: <Zap className="w-4 h-4" aria-hidden="true" />,
         color: 'amber',
         trend: energyMet ? 'up' : 'down',
         met: energyMet,
@@ -247,7 +247,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-700/50">
         <div className="flex items-center gap-2">
           <div className="p-1.5 rounded-lg bg-purple-500/20">
-            <Target className="w-4 h-4 text-purple-400" />
+            <Target className="w-4 h-4 text-purple-400" aria-hidden="true" />
           </div>
           <span className="text-sm font-medium text-white">{t('title')}</span>
         </div>
@@ -266,18 +266,18 @@ export const MultiObjectiveDashboard: React.FC = () => {
               <div className="flex items-center justify-between mb-1.5">
                 <div className={colorClasses.text}>{obj.icon}</div>
                 {obj.trend === 'up' ? (
-                  <TrendingUp className="w-3 h-3 text-green-400" />
+                  <TrendingUp className="w-3 h-3 text-green-400" aria-hidden="true" />
                 ) : obj.trend === 'down' ? (
-                  <TrendingDown className="w-3 h-3 text-red-400" />
+                  <TrendingDown className="w-3 h-3 text-red-400" aria-hidden="true" />
                 ) : null}
               </div>
-              <p className="text-[10px] text-slate-400 uppercase">
+              <p className="text-[11px] text-slate-300 uppercase">
                 {t(OBJECTIVE_LABEL_KEYS[obj.label])}
               </p>
-              <p className={`text-sm font-mono font-bold ${colorClasses.text}`}>
+              <p className={`text-sm font-mono tabular-nums font-bold ${colorClasses.text}`}>
                 {formatGrouped(obj.value)}
                 {obj.unit && (
-                  <span className="text-[9px] font-normal text-slate-500 ml-0.5">{obj.unit}</span>
+                  <span className="text-[11px] font-normal text-slate-300 ml-0.5">{obj.unit}</span>
                 )}
               </p>
               {/* Progress bar */}
@@ -290,7 +290,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
                 />
               </div>
               {obj.targetLines.map((line) => (
-                <p key={line} className="text-[8px] text-slate-500 mt-0.5">
+                <p key={line} className="text-[11px] text-slate-300 mt-0.5 tabular-nums">
                   {line}
                 </p>
               ))}

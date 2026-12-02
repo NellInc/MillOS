@@ -801,4 +801,25 @@ describe('belt, spout and engine loops fade in from silence', () => {
     expect(gain.setValueAtTime).toHaveBeenCalledWith(0, expect.anything());
     expect(gain.setTargetAtTime).toHaveBeenLastCalledWith(0, expect.anything(), 0.2);
   });
+
+  it('seekMusic tolerates InvalidStateError before media metadata loads', () => {
+    const mockAudio = {
+      duration: 120,
+      paused: true,
+      ended: false,
+      get currentTime() {
+        return 0;
+      },
+      set currentTime(_v: number) {
+        throw new DOMException('Invalid state', 'InvalidStateError');
+      },
+    };
+    const previous = (manager as unknown as { musicAudio: unknown }).musicAudio;
+    (manager as unknown as { musicAudio: unknown }).musicAudio = mockAudio;
+    try {
+      expect(() => manager.seekMusic(30)).not.toThrow();
+    } finally {
+      (manager as unknown as { musicAudio: unknown }).musicAudio = previous;
+    }
+  });
 });

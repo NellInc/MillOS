@@ -63,4 +63,18 @@ describe('incident replay diagnostics', () => {
       hour: 14.25,
     });
   });
+
+  it('keeps replay index non-negative and finite on empty recordings and malformed indices', () => {
+    const store = useIncidentReplayStore.getState();
+    store.stepForward();
+    expect(useIncidentReplayStore.getState().currentReplayIndex).toBe(0);
+
+    store.recordReplayFrame(frame(100));
+    store.recordReplayFrame(frame(200));
+    store.setReplayIndex(1.9);
+    expect(useIncidentReplayStore.getState().currentReplayIndex).toBe(1);
+
+    store.setReplayIndex(Number.NaN);
+    expect(useIncidentReplayStore.getState().currentReplayIndex).toBe(1);
+  });
 });

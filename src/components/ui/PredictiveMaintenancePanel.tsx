@@ -110,10 +110,10 @@ const PartsInventorySection: React.FC = () => {
   return (
     <div className="bg-slate-800/50 rounded-lg p-3">
       <div className="flex items-center gap-2 mb-3">
-        <Package className="w-4 h-4 text-blue-400" />
+        <Package className="w-4 h-4 text-blue-400" aria-hidden="true" />
         <h4 className="text-sm font-semibold text-slate-200">{t('partsInventory')}</h4>
         {hasLowInventory && (
-          <span className="text-xs bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded">
+          <span className="text-xs bg-amber-500/20 text-amber-300 tabular-nums px-1.5 py-0.5 rounded">
             {t('low')}
           </span>
         )}
@@ -131,10 +131,12 @@ const PartsInventorySection: React.FC = () => {
                 isLow ? 'bg-red-500/20 border border-red-500/30' : 'bg-slate-700/50'
               }`}
             >
-              <div className={`text-lg font-bold ${isLow ? 'text-red-400' : 'text-slate-200'}`}>
+              <div
+                className={`text-lg font-bold tabular-nums ${isLow ? 'text-red-400' : 'text-slate-200'}`}
+              >
                 {count}
               </div>
-              <div className="text-xs leading-tight text-slate-400 break-words">{label}</div>
+              <div className="text-xs leading-tight text-slate-300 break-words">{label}</div>
             </div>
           );
         })}
@@ -210,17 +212,17 @@ const PredictionsSection: React.FC = () => {
     return (
       <div className="bg-slate-800/50 rounded-lg p-3" {...rescue}>
         <div className="flex items-center gap-2 mb-2">
-          <TrendingUp className="w-4 h-4 text-emerald-400" />
+          <TrendingUp className="w-4 h-4 text-emerald-400" aria-hidden="true" />
           <h4
             ref={headingRef}
             tabIndex={-1}
-            className="text-sm font-semibold text-slate-200 focus:outline-none"
+            className="text-sm font-semibold text-slate-200 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('predictiveAlerts')}
           </h4>
         </div>
         <div className="flex items-center gap-2 text-emerald-400 text-sm py-2">
-          <CheckCircle className="w-4 h-4" />
+          <CheckCircle className="w-4 h-4" aria-hidden="true" />
           <span>{t('noPredictedFailures')}</span>
         </div>
       </div>
@@ -230,15 +232,15 @@ const PredictionsSection: React.FC = () => {
   return (
     <div className="bg-slate-800/50 rounded-lg p-3" {...rescue}>
       <div className="flex items-center gap-2 mb-3">
-        <AlertTriangle className="w-4 h-4 text-amber-400" />
+        <AlertTriangle className="w-4 h-4 text-amber-400" aria-hidden="true" />
         <h4
           ref={headingRef}
           tabIndex={-1}
-          className="text-sm font-semibold text-slate-200 focus:outline-none"
+          className="text-sm font-semibold text-slate-200 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {t('predictiveAlerts')}
         </h4>
-        <span className="text-xs bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded">
+        <span className="text-xs bg-amber-500/20 text-amber-300 tabular-nums px-1.5 py-0.5 rounded">
           {unacknowledgedAlerts.length}
         </span>
       </div>
@@ -250,22 +252,25 @@ const PredictionsSection: React.FC = () => {
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1">
                   <div className="text-sm font-medium text-slate-200">{alert.machineName}</div>
-                  <div className="text-xs text-slate-400">
+                  <div className="text-xs text-slate-300">
                     {t('failureType', { type: alert.predictedFailureType })}
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-sm font-bold text-amber-400">{alert.confidence}%</div>
-                  <div className="text-xs text-slate-500">{t('modelConfidence')}</div>
+                  <div className="text-sm font-bold tabular-nums text-amber-400">
+                    {alert.confidence}%
+                  </div>
+                  <div className="text-xs text-slate-300">{t('modelConfidence')}</div>
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-600">
-                <div className="flex items-center gap-1 text-xs text-slate-400">
-                  <Clock className="w-3 h-3" />
+                <div className="flex items-center gap-1 text-xs text-slate-300 tabular-nums">
+                  <Clock className="w-3 h-3" aria-hidden="true" />
                   <PredictionWindow alert={alert} />
                 </div>
                 <div className="flex gap-2">
                   <button
+                    type="button"
                     onClick={() => schedulePrediction(alert)}
                     disabled={alreadyScheduled}
                     aria-label={
@@ -278,6 +283,7 @@ const PredictionsSection: React.FC = () => {
                     {alreadyScheduled ? t('scheduled') : t('schedule')}
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       acknowledgePredictiveAlert(alert.id);
                       focusHeading();
@@ -334,7 +340,7 @@ const ActiveBreakdownsSection: React.FC<{
   return (
     <div className="bg-red-900/30 rounded-lg p-3 border border-red-500/30" {...rescue}>
       <div className="flex items-center gap-2 mb-3">
-        <Wrench className="w-4 h-4 text-red-400" />
+        <Wrench className="w-4 h-4 text-red-400" aria-hidden="true" />
         <h4
           ref={headingRef}
           tabIndex={-1}
@@ -369,7 +375,9 @@ const ActiveBreakdownsSection: React.FC<{
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-sm font-medium text-slate-200">{breakdown.machineName}</div>
-                  <div className="text-[11px] text-slate-500">{workOrder.id}</div>
+                  <div className="text-[11px] font-mono tabular-nums text-slate-300">
+                    {workOrder.id}
+                  </div>
                 </div>
                 <span
                   className={`rounded bg-red-500/20 px-2 py-1 text-xs text-red-300 ${capitalizeIn(locale)}`}
@@ -377,19 +385,19 @@ const ActiveBreakdownsSection: React.FC<{
                   {phaseLabel}
                 </span>
               </div>
-              <div className="text-xs text-slate-400 mt-2">{breakdownDescription(breakdown)}</div>
+              <div className="text-xs text-slate-300 mt-2">{breakdownDescription(breakdown)}</div>
               <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                <div className="text-slate-400">
+                <div className="text-slate-300">
                   {t('service')} <span className="text-amber-300">{t('serviceUnit')}</span>
                 </div>
-                <div className="text-right text-slate-400">
+                <div className="text-right text-slate-300">
                   {t('downtime')}{' '}
-                  <span className="text-slate-200">
+                  <span className="text-slate-100 tabular-nums">
                     {formatDowntime(workOrder.downtimeSeconds)}
                   </span>
                 </div>
               </div>
-              <div className="mt-1 text-[11px] text-slate-500">
+              <div className="mt-1 text-[11px] text-slate-300">
                 {t('parts', { parts: listParts(workOrder.requiredParts) })}
               </div>
               {unavailableParts.length > 0 && (
@@ -399,8 +407,10 @@ const ActiveBreakdownsSection: React.FC<{
               )}
               {breakdown.repairProgress > 0 && (
                 <div className="mt-2 flex items-center justify-between text-xs">
-                  <span className="text-slate-400">{t('repairProgress')}</span>
-                  <span className="text-emerald-300">{Math.round(breakdown.repairProgress)}%</span>
+                  <span className="text-slate-300">{t('repairProgress')}</span>
+                  <span className="text-emerald-300 tabular-nums">
+                    {Math.round(breakdown.repairProgress)}%
+                  </span>
                 </div>
               )}
               {breakdown.repairProgress > 0 && (
@@ -580,7 +590,7 @@ const ScheduleSection: React.FC = () => {
     return (
       <div className="bg-slate-800/50 rounded-lg p-3" {...rescue}>
         <div className="flex items-center gap-2 mb-2">
-          <Calendar className="w-4 h-4 text-purple-400" />
+          <Calendar className="w-4 h-4 text-purple-400" aria-hidden="true" />
           <h4
             ref={headingRef}
             tabIndex={-1}
@@ -597,7 +607,7 @@ const ScheduleSection: React.FC = () => {
   return (
     <div className="bg-slate-800/50 rounded-lg p-3" {...rescue}>
       <div className="flex items-center gap-2 mb-3">
-        <Calendar className="w-4 h-4 text-purple-400" />
+        <Calendar className="w-4 h-4 text-purple-400" aria-hidden="true" />
         <h4
           ref={headingRef}
           tabIndex={-1}
@@ -647,7 +657,7 @@ const ScheduleSection: React.FC = () => {
                     : t('taskType', { type: task.type })}
                 </div>
                 {nextServicePart && (
-                  <div className="text-[10px] text-slate-500 truncate">
+                  <div className="text-[11px] text-slate-300 truncate">
                     {t('parts', { parts: t('part', { part: nextServicePart }) })}
                   </div>
                 )}
@@ -679,15 +689,16 @@ const ScheduleSection: React.FC = () => {
                 <span
                   className={`text-xs px-1.5 py-0.5 rounded ${
                     task.priority === 'high'
-                      ? 'bg-red-500/20 text-red-400'
+                      ? 'bg-red-500/20 text-red-300'
                       : task.priority === 'medium'
-                        ? 'bg-amber-500/20 text-amber-400'
-                        : 'bg-slate-600 text-slate-400'
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : 'bg-slate-700 text-slate-200'
                   }`}
                 >
                   {t('priority', { priority: task.priority })}
                 </span>
                 <button
+                  type="button"
                   onClick={() => completeTask(task.id, task.machineId, task.machineName)}
                   disabled={
                     underRepair || facilityStopped || !partsAvailable || notNeededYet !== null
@@ -719,7 +730,7 @@ export const PredictiveMaintenancePanel: React.FC = () => {
     <div className="bg-slate-900/95 backdrop-blur-sm rounded-lg border border-slate-700 p-4 w-full">
       {/* Header */}
       <div className="flex items-center gap-2 mb-4 pb-3 border-b border-slate-700">
-        <Wrench className="w-5 h-5 text-blue-400" />
+        <Wrench className="w-5 h-5 text-blue-400" aria-hidden="true" />
         <h3
           ref={titleRef}
           tabIndex={-1}

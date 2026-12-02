@@ -311,12 +311,12 @@ class AudioManager {
       if (stored) {
         const settings = JSON.parse(stored);
         if (typeof settings.muted === 'boolean') this._muted = settings.muted;
-        if (typeof settings.volume === 'number')
+        if (typeof settings.volume === 'number' && Number.isFinite(settings.volume))
           this._volume = Math.max(0, Math.min(1, settings.volume));
         if (typeof settings.musicEnabled === 'boolean') this._musicEnabled = settings.musicEnabled;
-        if (typeof settings.musicVolume === 'number')
+        if (typeof settings.musicVolume === 'number' && Number.isFinite(settings.musicVolume))
           this._musicVolume = Math.max(0, Math.min(1, settings.musicVolume));
-        if (typeof settings.machineVolume === 'number')
+        if (typeof settings.machineVolume === 'number' && Number.isFinite(settings.machineVolume))
           this._machineVolume = Math.max(0, Math.min(1, settings.machineVolume));
         if (typeof settings.musicShuffle === 'boolean') this._musicShuffle = settings.musicShuffle;
         if (Array.isArray(settings.hiddenMusicTracks)) {
@@ -366,6 +366,7 @@ class AudioManager {
   }
 
   set volume(value: number) {
+    if (!Number.isFinite(value)) return;
     this._volume = Math.max(0, Math.min(1, value));
     this.updateMasterVolume();
     this.updateMachineVolumes();
@@ -393,6 +394,7 @@ class AudioManager {
   }
 
   set musicVolume(value: number) {
+    if (!Number.isFinite(value)) return;
     this._musicVolume = Math.max(0, Math.min(1, value));
     this.updateMusicVolume();
     this.saveSettings();
@@ -404,6 +406,7 @@ class AudioManager {
   }
 
   set machineVolume(value: number) {
+    if (!Number.isFinite(value)) return;
     this._machineVolume = Math.max(0, Math.min(1, value));
     this.updateMachineVolumes();
     this.saveSettings();
@@ -580,7 +583,15 @@ class AudioManager {
 
   seekMusic(positionSeconds: number): void {
     if (!this.musicAudio || !Number.isFinite(positionSeconds)) return;
-    this.musicAudio.currentTime = Math.max(0, Math.min(this.musicDurationSeconds, positionSeconds));
+    try {
+      this.musicAudio.currentTime = Math.max(
+        0,
+        Math.min(this.musicDurationSeconds, positionSeconds)
+      );
+    } catch {
+      // Seeking before metadata loads can throw InvalidStateError in WebKit.
+      return;
+    }
     this.updateMediaSession();
     this.notifyListeners();
   }
@@ -1049,7 +1060,13 @@ class AudioManager {
     audio.addEventListener(
       'loadedmetadata',
       () => {
-        if (position > 0) audio.currentTime = position;
+        if (position > 0) {
+          try {
+            audio.currentTime = position;
+          } catch {
+            // Ignore seek failure if the reloaded element is not yet seekable.
+          }
+        }
       },
       { once: true, signal: resumeAbort.signal }
     );
@@ -4444,6 +4461,13 @@ class AudioManager {
     if (this.audioContext && this.audioContext.state !== 'closed') {
       const ctx = this.audioContext;
       this.audioContext = null;
+      // Nodes belong to the context being closed; getContext and the lazy
+      // builders make new ones on the next context.
+      this.masterGain = null;
+      this.machineBus = null;
+      this.paVoiceBus = null;
+      this.paReverbChain = null;
+      this.compressorNodes = null;
       if (typeof ctx.close === 'function') {
         void Promise.resolve(ctx.close()).catch(() => undefined);
       }

@@ -45,17 +45,17 @@ export function getDecisionTypeIcon(
   const sizeClass = iconSizeClasses[size];
   switch (type) {
     case 'coordination':
-      return <Network className={`${sizeClass} text-green-400`} />;
+      return <Network className={`${sizeClass} text-green-400`} aria-hidden="true" />;
     case 'optimization':
-      return <Zap className={`${sizeClass} text-cyan-400`} />;
+      return <Zap className={`${sizeClass} text-cyan-400`} aria-hidden="true" />;
     case 'prediction':
-      return <Target className={`${sizeClass} text-purple-400`} />;
+      return <Target className={`${sizeClass} text-purple-400`} aria-hidden="true" />;
     case 'maintenance':
-      return <Wrench className={`${sizeClass} text-amber-400`} />;
+      return <Wrench className={`${sizeClass} text-amber-400`} aria-hidden="true" />;
     case 'safety':
-      return <Shield className={`${sizeClass} text-red-400`} />;
+      return <Shield className={`${sizeClass} text-red-400`} aria-hidden="true" />;
     default:
-      return <Bot className={`${sizeClass} text-slate-400`} />;
+      return <Bot className={`${sizeClass} text-slate-400`} aria-hidden="true" />;
   }
 }
 
@@ -119,17 +119,17 @@ export function getDecisionStatusIcon(
 export function getDecisionTypeColor(type: DecisionType | string): string {
   switch (type) {
     case 'coordination':
-      return 'from-blue-500 to-blue-600';
+      return 'from-blue-500/20 to-blue-600/20 border border-blue-500/30';
     case 'optimization':
-      return 'from-green-500 to-green-600';
+      return 'from-green-500/20 to-green-600/20 border border-green-500/30';
     case 'prediction':
-      return 'from-teal-600 to-blue-600';
+      return 'from-purple-500/20 to-indigo-600/20 border border-purple-500/30';
     case 'maintenance':
-      return 'from-yellow-500 to-yellow-600';
+      return 'from-amber-500/20 to-amber-600/20 border border-amber-500/30';
     case 'safety':
-      return 'from-red-500 to-red-600';
+      return 'from-red-500/20 to-red-600/20 border border-red-500/30';
     default:
-      return 'from-gray-500 to-gray-600';
+      return 'from-slate-500/20 to-slate-600/20 border border-slate-500/30';
   }
 }
 
@@ -138,10 +138,10 @@ export function getDecisionTypeColor(type: DecisionType | string): string {
  */
 export function getDecisionPriorityBadge(priority: DecisionPriority): string {
   const colors: Record<DecisionPriority, string> = {
-    critical: 'bg-red-500/20 text-red-400 border-red-500/30',
-    high: 'bg-orange-500/20 text-orange-400 border-orange-500/30',
-    medium: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
-    low: 'bg-slate-500/20 text-slate-400 border-slate-500/30',
+    critical: 'bg-red-500/20 text-red-200 border-red-500/40',
+    high: 'bg-orange-500/20 text-orange-200 border-orange-500/40',
+    medium: 'bg-yellow-500/20 text-yellow-200 border-yellow-500/40',
+    low: 'bg-slate-500/20 text-slate-200 border-slate-500/40',
   };
   return colors[priority] || colors.medium;
 }

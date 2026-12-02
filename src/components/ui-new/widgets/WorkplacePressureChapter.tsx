@@ -218,10 +218,12 @@ export function WorkplacePressureChapter({
       </button>
       <WorkplaceNegotiation state={state} />
       <details>
-        <summary className="cursor-pointer text-slate-100">{t('detailsSummary')}</summary>
+        <summary className="min-h-8 cursor-pointer py-1.5 text-slate-100">
+          {t('detailsSummary')}
+        </summary>
         <div className="mt-2 space-y-2">
           <p>{rule}</p>
-          <p>
+          <p className="tabular-nums">
             {t('offerLine', {
               plan: plan?.title ?? state.planId,
               revision: formatFixed(state.revision, 0),

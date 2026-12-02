@@ -8,7 +8,8 @@ export const messages = defineMessages({
     m3: 'Site charter',
     m4: 'Sign the charter',
     m5: ' (score +{bonus})',
-    commitment: ': {shifts}, about {hours} hours at {pace}',
+    commitment: (p: { shifts: string; hours: string; hoursNum: number; pace: string }) =>
+      `: ${p.shifts}, about ${p.hours} ${p.hoursNum === 1 ? 'hour' : 'hours'} at ${p.pace}`,
     firstTrial: '; first trial at shift {shift}',
   },
   'pt-BR': {
@@ -18,7 +19,8 @@ export const messages = defineMessages({
     m3: 'Estatuto do moinho',
     m4: 'Assinar o estatuto',
     m5: ' (pontuação +{bonus})',
-    commitment: ': {shifts}, cerca de {hours} horas em {pace}',
+    commitment: (p: { shifts: string; hours: string; hoursNum: number; pace: string }) =>
+      `: ${p.shifts}, cerca de ${p.hours} ${p.hoursNum === 1 ? 'hora' : 'horas'} em ${p.pace}`,
     firstTrial: '; primeira prova no turno {shift}',
   },
 });

@@ -36,7 +36,6 @@ import {
   cropYearAt,
   cropYearShifts,
   cropYearStart,
-  FULL_CHRONICLE_SHIFTS,
   onSchedule,
   trialsFor,
   trialTelegraphShifts,
@@ -2385,20 +2384,6 @@ function scheduleFollowUp(
   sourceEventId: string
 ): ChronicleState {
   const sequence = state.sequence + 1;
-  const totalShifts = chronicleShifts(state.charter);
-  const lastPlaceableShift = Math.max(1, totalShifts - 1);
-  // Scale follow-up delays proportionally for shorter chronicles so Act II
-  // consequences keep their pacing instead of bunching onto the final shift.
-  const scaledDelay =
-    totalShifts < FULL_CHRONICLE_SHIFTS
-      ? Math.max(1, Math.round(Math.max(1, afterShifts) * (totalShifts / FULL_CHRONICLE_SHIFTS)))
-      : Math.max(1, afterShifts);
-  // The closing shift places nothing; if a reinstatement audit is scheduled on
-  // the penultimate shift, land it immediately so suspension stays recoverable.
-  const dueShift =
-    state.shift >= lastPlaceableShift && eventId === REINSTATEMENT_EVENT_ID
-      ? lastPlaceableShift
-      : Math.min(state.shift + scaledDelay, lastPlaceableShift);
   return {
     ...state,
     sequence,
@@ -2407,7 +2392,11 @@ function scheduleFollowUp(
       {
         id: `follow-${sequence}`,
         eventId,
-        dueShift,
+        // The closing shift places nothing, so a follow-up lands by the shift before it.
+        dueShift: Math.max(
+          state.shift + 1,
+          Math.min(state.shift + Math.max(1, afterShifts), chronicleShifts(state.charter) - 1)
+        ),
         sourceEventId,
       },
     ],
@@ -3270,8 +3259,7 @@ function advanceEra(step: Step): Step {
     trialsPassed(state),
     state.charter!.mode,
     standingOf(state.certifier),
-    state.certifier.suspended,
-    state.charter?.length
+    state.certifier.suspended
   );
   if (era === state.era) return step;
   const definition = eraById(era);

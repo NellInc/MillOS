@@ -85,8 +85,9 @@ export function preparePAVoice(locale: Locale): Promise<boolean> {
     promise: Promise.resolve().then(async () => {
       try {
         const entry = await loadVoice(locale);
-        if (loading !== attempt) {
-          // Superseded by another language or released while it loaded.
+        if (loading !== attempt || audioManager.muted) {
+          // Superseded by another language, released, or muted while it loaded.
+          if (loading === attempt) loading = null;
           release(entry);
           return null;
         }
@@ -170,7 +171,10 @@ export async function speakPAVoice(
       speed,
       signal: current.controller.signal,
     });
-    if (speaking !== current) return null;
+    if (speaking !== current || audioManager.muted) {
+      if (speaking === current) speaking = null;
+      return null;
+    }
     const playing = audioManager.playPAVoice?.(speech.audio, speech.sampleRate) ?? null;
     if (!playing) {
       speaking = null;

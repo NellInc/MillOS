@@ -140,7 +140,7 @@ const catalog = defineMessages({
     m58: 'O moinho superou algumas cotas e deixou de cumprir outras. Suas declarações mostraram as duas coisas, e a federação aprendeu a ler o ano de um moinho em vez do seu melhor turno.',
     m59: 'O moinho ficou aquém da cota da federação e disse isso nas suas declarações. A federação confiou nos números porque não vinham maquiados.',
     m60: 'Alertas',
-    m61: 'A federação cumpriu o aviso sobre os pedidos avulsos, e seus contratos foram para os moinhos cooperados que os aceitaram.',
+    m61: 'A federação cumpriu o aviso sobre os pedidos avulsos, e seus contratos foram para os moinhos associados que os aceitaram.',
     m62: 'A cooperativa de produtores cumpriu o aviso sobre a compra de qualquer lote e, por uma temporada, vendeu o melhor da sua colheita em outro lugar.',
     m63: 'O comitê da vila cumpriu o aviso sobre o estoque enxuto, e a padaria passou a guardar a própria farinha nos invernos seguintes.',
     m64: 'O administrador',

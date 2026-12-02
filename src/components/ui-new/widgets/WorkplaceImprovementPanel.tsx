@@ -1,5 +1,5 @@
 import { WorkplaceSeasonEntry } from './WorkplaceParticipation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TeachingPace } from '../onboarding/PlayableShift';
 import { useWorkplaceStore, useWorkplaceControls } from '../../../stores/workplaceStore';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
@@ -88,28 +88,42 @@ export function WorkplaceImprovementPanel({
   const facilitator = !separateTurns || !store.turn;
   const mandateReady =
     !separateTurns || turnChecks(s).every((q) => store.turn?.answers[q.id] === q.correct);
+  const focusFrameRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
+    },
+    []
+  );
+  const scheduleFocus = (fn: () => void) => {
+    if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
+    focusFrameRef.current = requestAnimationFrame(() => {
+      focusFrameRef.current = null;
+      fn();
+    });
+  };
   // The handoff clock hold is derived from workplace state (workplaceStore),
   // so no button here pushes or pops it. Working if opening, cancelling and
   // finalising hold and release the plant without a control fighting a pace.
   const perform = (result: WorkplaceTransitionResult, reveal = false) => {
     report(result);
+    if (!result.changed) return;
+    if (reveal && (s.phase === 'idle' || s.phase === 'review')) {
+      // Opening a shift replaces the entry form. Put its decision heading and
+      // optional episode control together in view, beyond the lab navigation.
+      scheduleFocus(() => {
+        panelRef.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+        panelRef.current?.focus({ preventScroll: true });
+      });
+      return;
+    }
     // A control its own action removes (End, Finalise, Cancel) drops focus to
     // <body>, where Space is the forklift emergency stop; the panel takes it.
     // Working if Tab and Space continue from the handoff panel afterwards.
-    if (result.changed)
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body || !document.activeElement)
-          panelRef.current?.focus({ preventScroll: true });
-      });
-    if (result.changed && reveal) {
-      // Opening a shift replaces the entry form. Put its decision heading and
-      // optional episode control together in view, beyond the lab navigation.
-      if (s.phase === 'idle' || s.phase === 'review')
-        requestAnimationFrame(() => {
-          panelRef.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
-          panelRef.current?.focus({ preventScroll: true });
-        });
-    }
+    scheduleFocus(() => {
+      if (document.activeElement === document.body || !document.activeElement)
+        panelRef.current?.focus({ preventScroll: true });
+    });
   };
   if (!i || !summary)
     return (
@@ -447,7 +461,7 @@ export function WorkplaceImprovementPanel({
                 useGameSimulationStore.getState().resumeClockFrom('workplace');
               // Approval opens the trial and removes this decision block with
               // focus in it; the panel takes it (as in perform), never <body>.
-              requestAnimationFrame(() => {
+              scheduleFocus(() => {
                 if (document.activeElement === document.body || !document.activeElement)
                   panelRef.current?.focus({ preventScroll: true });
               });
@@ -527,7 +541,7 @@ export function WorkplaceImprovementPanel({
                   store.tick(5, 0, false);
                   // The last step ends the shift and removes this control
                   // with focus on it; the panel takes it (as in perform).
-                  requestAnimationFrame(() => {
+                  scheduleFocus(() => {
                     if (document.activeElement === document.body || !document.activeElement)
                       panelRef.current?.focus({ preventScroll: true });
                   });

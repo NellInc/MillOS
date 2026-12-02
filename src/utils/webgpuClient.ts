@@ -802,8 +802,12 @@ class WebGPUClient {
 
   /** Unload the engine and free GPU memory (terminates the worker). */
   async disconnect(): Promise<void> {
+    // Take the worker with the engine: a load that starts while the unload is
+    // awaited sets its own worker, which this disconnect must not terminate.
     const engine = this.engine;
+    const worker = this.worker;
     this.engine = null;
+    this.worker = null;
     this.fastLaneId = null;
     this.resetCircuitBreaker();
     if (engine) {
@@ -813,10 +817,7 @@ class WebGPUClient {
         logger.warn('[WebGPU] Engine unload failed:', error);
       }
     }
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
-    }
+    worker?.terminate();
     logger.info('[WebGPU] Disconnected');
   }
 

@@ -7,6 +7,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { FACILITY_BLOCKS } from '../../components/facilities/facilityLayout';
+import { EXTERIOR_HEDGE_ROWS, PERIMETER_FENCE } from '../../utils/walkingObstacles';
 import { sampleWalkingGroundHeight } from '../../utils/castleNavigation';
 import {
   createManualForkliftState,
@@ -88,5 +90,35 @@ describe('a driven forklift and the hall walls', () => {
       const state = createManualForkliftState({ x: 0, z, heading });
       expect(forkliftFootprintBlocked(0, z, heading, true, worldFor(state))).toBe(false);
     }
+  });
+
+  it('stops at a staff-facility wall inside the hall (D-095)', () => {
+    const office = FACILITY_BLOCKS.find((block) => block.id === 'office')!;
+    // Approach the office south face (maxZ) from open floor south of it, heading north (-z).
+    const start = createManualForkliftState({ x: 18, z: office.maxZ + 4, heading: Math.PI });
+    const end = driveStraight(start, 8);
+    expect(end.z - NOSE).toBeGreaterThanOrEqual(office.maxZ - 0.15);
+    expect(end.z).toBeLessThan(start.z);
+  });
+
+  it('stops at the mill perimeter fence outside the vehicle gate (D-095)', () => {
+    const fenceX = SITE_LAYOUT.perimeter.maxX;
+    // East of the vehicle gate, drive straight east (+x) into the perimeter fence.
+    const start = createManualForkliftState({
+      x: fenceX - 6,
+      z: 0,
+      heading: Math.PI / 2,
+    });
+    const end = driveStraight(start, 10);
+    expect(end.x + NOSE).toBeLessThanOrEqual(fenceX + PERIMETER_FENCE.postHalfWidth + 0.05);
+    expect(end.x).toBeGreaterThan(start.x);
+  });
+
+  it('stops at an exterior hedge row (D-095)', () => {
+    const hedge = EXTERIOR_HEDGE_ROWS[0];
+    const midX = (hedge.start[0] + hedge.end[0]) / 2;
+    const midZ = (hedge.start[1] + hedge.end[1]) / 2;
+    const state = createManualForkliftState({ x: midX, z: midZ, heading: 0 });
+    expect(forkliftFootprintBlocked(midX, midZ, 0, false, worldFor(state))).toBe(true);
   });
 });

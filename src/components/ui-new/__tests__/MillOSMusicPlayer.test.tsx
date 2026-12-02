@@ -77,8 +77,10 @@ describe('MillOSMusicPlayer', () => {
       render(<MillOSMusicPlayer />);
       fireEvent.click(screen.getByRole('button', { name: 'Expand playlist' }));
       fireEvent.click(screen.getByRole('button', { name: 'Open synchronized lyrics' }));
-      await vi.waitFor(() =>
-        expect(scroll).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' })
+      // The lyrics module loads lazily; the first test in the file pays its cold import.
+      await vi.waitFor(
+        () => expect(scroll).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' }),
+        { timeout: 15_000 }
       );
     } finally {
       if (original) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', original);

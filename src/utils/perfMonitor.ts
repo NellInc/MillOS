@@ -446,7 +446,12 @@ if (typeof window !== 'undefined' && import.meta.env?.DEV) {
   try {
     const params = new URLSearchParams(window.location.search);
     const enabledByQuery = params.get('stutter') === '1';
-    const enabledByStorage = localStorage.getItem('millos.stutterMonitor') === '1';
+    let enabledByStorage = false;
+    try {
+      enabledByStorage = localStorage.getItem('millos.stutterMonitor') === '1';
+    } catch {
+      // Blocked storage must not disable the ?stutter=1 URL opt-in.
+    }
     if (enabledByQuery || enabledByStorage) {
       startStutterMonitor();
     }

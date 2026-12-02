@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { STANDARD_GAME_SPEED } from '../../../simulation/pace';
 import {
@@ -111,6 +111,20 @@ export function WorkplaceReplay({
     setFeedback({ key: 'reportDownloaded' });
   };
   const learning = replayLearningReview(replay.runs);
+  const focusFrameRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
+    },
+    []
+  );
+  const scheduleFocus = (fn: () => void) => {
+    if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
+    focusFrameRef.current = requestAnimationFrame(() => {
+      focusFrameRef.current = null;
+      fn();
+    });
+  };
   return (
     <section
       aria-label={t('title')}
@@ -119,6 +133,7 @@ export function WorkplaceReplay({
       <h4 className="font-semibold text-white">{t('title')}</h4>
       <div className="flex flex-wrap gap-2">
         <button
+          type="button"
           className={buttonClass}
           disabled={gameSpeed === 0}
           onClick={() => {
@@ -126,7 +141,7 @@ export function WorkplaceReplay({
             // Pausing disables this control with focus on it, which a browser
             // drops to <body>, losing a keyboard user's place. Capture is
             // the next step. Working if Tab and Space continue from Capture.
-            requestAnimationFrame(() => {
+            scheduleFocus(() => {
               const active = document.activeElement as HTMLButtonElement | null;
               if (active && active !== document.body && !active.disabled) return;
               captureRef.current?.focus({ preventScroll: true });
@@ -136,6 +151,7 @@ export function WorkplaceReplay({
           {t('pauseForCapture')}
         </button>
         <button
+          type="button"
           ref={captureRef}
           className={buttonClass}
           disabled={!validSeed}
@@ -143,7 +159,7 @@ export function WorkplaceReplay({
         >
           {t('capturePaused')}
         </button>
-        <button className={buttonClass} disabled={!validSeed} onClick={guide}>
+        <button type="button" className={buttonClass} disabled={!validSeed} onClick={guide}>
           {t('startGuided')}
         </button>
       </div>
@@ -180,19 +196,25 @@ export function WorkplaceReplay({
           </p>
           <div className="flex flex-wrap gap-2">
             {profiles.map((profile) => (
-              <button key={profile} className={buttonClass} onClick={() => begin(profile)}>
+              <button
+                type="button"
+                key={profile}
+                className={buttonClass}
+                onClick={() => begin(profile)}
+              >
                 {t('replayCharter', { profile: t('profileLabel', { profile }) })}
               </button>
             ))}
-            <button className={buttonClass} onClick={() => report(replay.record())}>
+            <button type="button" className={buttonClass} onClick={() => report(replay.record())}>
               {t('retainReview')}
             </button>
             <button
+              type="button"
               className={buttonClass}
               onClick={() => {
                 // Forgetting removes this control with focus on it; Capture stays.
                 if (report(replay.forget(), 'forgotten'))
-                  requestAnimationFrame(() => {
+                  scheduleFocus(() => {
                     if (document.activeElement === document.body)
                       captureRef.current?.focus({ preventScroll: true });
                   });
@@ -315,7 +337,9 @@ export function WorkplaceReplay({
             })}
           </p>
           <details>
-            <summary className="cursor-pointer text-cyan-100">{t('burdensSummary')}</summary>
+            <summary className="min-h-8 cursor-pointer py-1.5 text-cyan-100">
+              {t('burdensSummary')}
+            </summary>
             <div className="mt-2 space-y-2">
               {run.members.map((member) => (
                 <p key={member.id} className="tabular-nums">
@@ -362,7 +386,7 @@ export function WorkplaceReplay({
         </article>
       ))}
       {replay.runs.length > 0 && (
-        <button className={buttonClass} onClick={download}>
+        <button type="button" className={buttonClass} onClick={download}>
           {t('downloadReport')}
         </button>
       )}
@@ -419,6 +443,7 @@ export function WorkplaceReplayGuide({
       {workplace.phase === 'active' && <p>{t('activeNote')}</p>}
       <div className="flex flex-wrap gap-2">
         <button
+          type="button"
           className={buttonClass}
           onClick={() =>
             navigate(
@@ -435,6 +460,7 @@ export function WorkplaceReplayGuide({
           {t('nextSection')}
         </button>
         <button
+          type="button"
           className={buttonClass}
           onClick={() => {
             useWorkplaceReplayStore.getState().setGuided(false);
@@ -457,6 +483,7 @@ export function WorkplaceReplayResume({ onResumed }: { onResumed?: () => void } 
   if (!live || phase !== 'active' || gameSpeed !== 0) return null;
   return (
     <button
+      type="button"
       className={buttonClass}
       onClick={() => {
         if (

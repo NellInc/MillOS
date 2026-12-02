@@ -442,7 +442,9 @@ export const PAAnnouncementSystem: React.FC = () => {
               <RadioTower className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0" aria-hidden="true" />
               <div className="flex-1 min-w-0 overflow-hidden" aria-hidden="true">
                 {prefersReducedMotion ? (
-                  <p className="text-xs text-slate-200 truncate">{currentText}</p>
+                  <p className="text-xs leading-snug text-slate-200 break-words line-clamp-2">
+                    {currentText}
+                  </p>
                 ) : (
                   // As wide as its text plus a full track of lead-in (padding
                   // in % is of the track), so one pass starts off the right
@@ -462,13 +464,17 @@ export const PAAnnouncementSystem: React.FC = () => {
                 )}
               </div>
               <span
-                className="text-[8px] text-slate-500 uppercase tracking-wider flex-shrink-0"
+                className="text-[10px] text-slate-300 uppercase tracking-wider flex-shrink-0"
                 aria-hidden="true"
               >
                 {t('tag')}
               </span>
               <button
-                onClick={() => dismissAnnouncement(currentAnnouncement.id)}
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  dismissAnnouncement(currentAnnouncement.id);
+                }}
                 aria-label={t('dismiss')}
                 className="flex-shrink-0 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
               >
@@ -485,13 +491,13 @@ export const PAAnnouncementSystem: React.FC = () => {
   const getPriorityStyles = (priority: number) => {
     switch (priority) {
       case 4: // critical
-        return `bg-red-600/95 border-red-400 text-white ${
-          prefersReducedMotion ? '' : 'animate-pulse'
+        return `bg-red-700/95 border-red-400 text-white ${
+          prefersReducedMotion ? '' : 'animate-pulse motion-reduce:animate-none'
         }`;
       case 3: // high
-        return 'bg-amber-600/95 border-amber-400 text-white';
+        return 'bg-amber-700/95 border-amber-400 text-white';
       case 2: // medium
-        return 'bg-blue-600/95 border-blue-400 text-white';
+        return 'bg-blue-700/95 border-blue-400 text-white';
       default: // low (1) or unknown
         return 'bg-slate-800/95 border-slate-600 text-white';
     }
@@ -503,13 +509,13 @@ export const PAAnnouncementSystem: React.FC = () => {
     // were never stored, so only the emergency and default icons ever showed.
     switch (type) {
       case 'warning':
-        return <Shield className="w-5 h-5" />;
+        return <Shield className="w-5 h-5" aria-hidden="true" />;
       case 'success':
-        return <Package className="w-5 h-5" />;
+        return <Package className="w-5 h-5" aria-hidden="true" />;
       case 'emergency':
-        return <AlertTriangle className="w-5 h-5" />;
+        return <AlertTriangle className="w-5 h-5" aria-hidden="true" />;
       default: // 'info'
-        return <RadioTower className="w-5 h-5" />;
+        return <RadioTower className="w-5 h-5" aria-hidden="true" />;
     }
   };
 
@@ -558,15 +564,16 @@ export const PAAnnouncementSystem: React.FC = () => {
               <p className="font-medium text-base leading-relaxed text-balance hyphens-auto">
                 {currentText}
               </p>
-              <div className="flex items-center gap-2.5 opacity-50">
+              <div className="flex items-center gap-2.5 opacity-80">
                 <div className="h-[1px] bg-current flex-1 opacity-70" />
-                <p className="text-[9px] uppercase tracking-[0.2em] font-semibold whitespace-nowrap">
+                <p className="text-[10px] uppercase tracking-[0.2em] font-semibold whitespace-nowrap">
                   {t('system')}
                   {queueCount > 0 ? t('queued', { count: formatFixed(queueCount, 0) }) : ''}
                 </p>
               </div>
             </div>
             <button
+              type="button"
               onClick={() => dismissAnnouncement(currentAnnouncement.id)}
               aria-label={t('dismiss')}
               className="flex-shrink-0 w-11 h-11 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors"

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Shield, ChevronDown, ChevronUp } from 'lucide-react';
 import { useSafetyStore } from '../../stores/safetyStore';
@@ -8,26 +8,34 @@ import { safetyConfigPanelMessages } from './SafetyConfigPanel.messages';
 
 export const SafetyConfigPanel: React.FC = () => {
   const t = useT(safetyConfigPanelMessages);
+  const contentId = useId();
   const [expanded, setExpanded] = useState(false);
   const safetyConfig = useSafetyStore((state) => state.safetyConfig);
   const setSafetyConfig = useSafetyStore((state) => state.setSafetyConfig);
   const theme = useUIStore((state) => state.theme);
+
+  const updateNumeric = (key: keyof typeof safetyConfig, raw: string) => {
+    const parsed = Number.parseFloat(raw);
+    if (Number.isFinite(parsed)) setSafetyConfig({ [key]: parsed });
+  };
 
   return (
     <div
       className={`border-t pt-2 mt-2 ${theme === 'light' ? 'border-slate-200' : 'border-slate-700/50'}`}
     >
       <button
+        type="button"
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
-        className={`w-full flex items-center justify-between text-xs font-medium transition-colors py-1 ${
+        aria-controls={contentId}
+        className={`w-full min-h-8 flex items-center justify-between text-xs font-medium transition-colors py-1.5 ${
           theme === 'light'
             ? 'text-slate-600 hover:text-slate-800'
             : 'text-slate-300 hover:text-white'
         }`}
       >
         <span className="flex items-center gap-2">
-          <Shield className="w-4 h-4 text-green-500" />
+          <Shield className="w-4 h-4 text-green-500" aria-hidden="true" />
           {t('title')}
         </span>
         {expanded ? (
@@ -40,6 +48,7 @@ export const SafetyConfigPanel: React.FC = () => {
       <AnimatePresence>
         {expanded && (
           <motion.div
+            id={contentId}
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
@@ -48,10 +57,14 @@ export const SafetyConfigPanel: React.FC = () => {
             {/* Mobile-equipment detection radius */}
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className={theme === 'light' ? 'text-slate-500' : 'text-slate-400'}>
+                <span className={theme === 'light' ? 'text-slate-600' : 'text-slate-300'}>
                   {t('vehicleDetection')}
                 </span>
-                <span className="text-green-500 font-mono font-bold">
+                <span
+                  className={`font-mono tabular-nums font-bold ${
+                    theme === 'light' ? 'text-green-700' : 'text-green-400'
+                  }`}
+                >
                   {formatFixed(safetyConfig.vehicleDetectionRadius, 1)}m
                 </span>
               </div>
@@ -65,9 +78,7 @@ export const SafetyConfigPanel: React.FC = () => {
                 aria-valuetext={t('valueMetres', {
                   value: formatFixed(safetyConfig.vehicleDetectionRadius, 1),
                 })}
-                onChange={(e) =>
-                  setSafetyConfig({ vehicleDetectionRadius: parseFloat(e.target.value) })
-                }
+                onChange={(e) => updateNumeric('vehicleDetectionRadius', e.target.value)}
                 className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-green-500 ${
                   theme === 'light' ? 'bg-slate-200' : 'bg-slate-800'
                 }`}
@@ -77,10 +88,14 @@ export const SafetyConfigPanel: React.FC = () => {
             {/* Forklift Safety Radius */}
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className={theme === 'light' ? 'text-slate-500' : 'text-slate-400'}>
+                <span className={theme === 'light' ? 'text-slate-600' : 'text-slate-300'}>
                   {t('forkliftSpacing')}
                 </span>
-                <span className="text-blue-500 font-mono font-bold">
+                <span
+                  className={`font-mono tabular-nums font-bold ${
+                    theme === 'light' ? 'text-blue-700' : 'text-blue-400'
+                  }`}
+                >
                   {formatFixed(safetyConfig.forkliftSafetyRadius, 1)}m
                 </span>
               </div>
@@ -94,9 +109,7 @@ export const SafetyConfigPanel: React.FC = () => {
                 aria-valuetext={t('valueMetres', {
                   value: formatFixed(safetyConfig.forkliftSafetyRadius, 1),
                 })}
-                onChange={(e) =>
-                  setSafetyConfig({ forkliftSafetyRadius: parseFloat(e.target.value) })
-                }
+                onChange={(e) => updateNumeric('forkliftSafetyRadius', e.target.value)}
                 className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-blue-500 ${
                   theme === 'light' ? 'bg-slate-200' : 'bg-slate-800'
                 }`}
@@ -106,10 +119,14 @@ export const SafetyConfigPanel: React.FC = () => {
             {/* Path Check Distance */}
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className={theme === 'light' ? 'text-slate-500' : 'text-slate-400'}>
+                <span className={theme === 'light' ? 'text-slate-600' : 'text-slate-300'}>
                   {t('lookAheadDistance')}
                 </span>
-                <span className="text-purple-500 font-mono font-bold">
+                <span
+                  className={`font-mono tabular-nums font-bold ${
+                    theme === 'light' ? 'text-purple-700' : 'text-purple-400'
+                  }`}
+                >
                   {formatFixed(safetyConfig.pathCheckDistance, 1)}m
                 </span>
               </div>
@@ -123,7 +140,7 @@ export const SafetyConfigPanel: React.FC = () => {
                 aria-valuetext={t('valueMetres', {
                   value: formatFixed(safetyConfig.pathCheckDistance, 1),
                 })}
-                onChange={(e) => setSafetyConfig({ pathCheckDistance: parseFloat(e.target.value) })}
+                onChange={(e) => updateNumeric('pathCheckDistance', e.target.value)}
                 className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-purple-500 ${
                   theme === 'light' ? 'bg-slate-200' : 'bg-slate-800'
                 }`}
@@ -133,10 +150,14 @@ export const SafetyConfigPanel: React.FC = () => {
             {/* Speed Zone Slowdown */}
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className={theme === 'light' ? 'text-slate-500' : 'text-slate-400'}>
+                <span className={theme === 'light' ? 'text-slate-600' : 'text-slate-300'}>
                   {t('speedZoneRate')}
                 </span>
-                <span className="text-amber-500 font-mono font-bold">
+                <span
+                  className={`font-mono tabular-nums font-bold ${
+                    theme === 'light' ? 'text-amber-700' : 'text-amber-400'
+                  }`}
+                >
                   {formatFixed(safetyConfig.speedZoneSlowdown * 100, 0)}%
                 </span>
               </div>
@@ -150,7 +171,7 @@ export const SafetyConfigPanel: React.FC = () => {
                 aria-valuetext={t('valuePercent', {
                   value: formatFixed(Math.round(safetyConfig.speedZoneSlowdown * 100), 0),
                 })}
-                onChange={(e) => setSafetyConfig({ speedZoneSlowdown: parseFloat(e.target.value) })}
+                onChange={(e) => updateNumeric('speedZoneSlowdown', e.target.value)}
                 className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-amber-500 ${
                   theme === 'light' ? 'bg-slate-200' : 'bg-slate-800'
                 }`}

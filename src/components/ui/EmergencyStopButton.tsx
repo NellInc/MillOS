@@ -53,6 +53,7 @@ export const EmergencyStopButton: React.FC = () => {
 
   return (
     <button
+      type="button"
       onClick={handleEmergencyStop}
       disabled={locked}
       aria-label={
@@ -68,7 +69,7 @@ export const EmergencyStopButton: React.FC = () => {
         locked
           ? 'cursor-not-allowed border border-amber-500/50 bg-amber-900/30 text-amber-200'
           : forkliftEmergencyStop
-            ? 'bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-500/30 animate-pulse motion-reduce:animate-none'
+            ? 'bg-red-700 hover:bg-red-600 text-white shadow-lg shadow-red-500/30 animate-pulse motion-reduce:animate-none'
             : theme === 'light'
               ? 'bg-white text-red-600 hover:bg-red-50 border border-red-300'
               : 'bg-slate-800 text-red-400 hover:bg-red-900/50 border border-red-800'

@@ -356,7 +356,7 @@ export const StatusHUD: React.FC<{
       }
     };
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.isComposing) return;
       // A modal opened over the list (Reset, About, the shortcuts help) and a
       // text field clearing its search own this Escape; this capture listener
       // stopped it before either saw it. Working if the first Escape closes
@@ -388,13 +388,28 @@ export const StatusHUD: React.FC<{
   // the row now at that place, else the list's Close, never to <body>.
   // Working if a keyboard user can acknowledge and clear a list in a row.
   const listRef = useRef<HTMLDivElement>(null);
+  const rowFocusFrameRef = useRef<number | null>(null);
   const handOffRowFocus = (rowIndex: number) => {
-    requestAnimationFrame(() => {
+    if (rowFocusFrameRef.current !== null) cancelAnimationFrame(rowFocusFrameRef.current);
+    rowFocusFrameRef.current = requestAnimationFrame(() => {
+      rowFocusFrameRef.current = null;
       const rows = listRef.current?.querySelectorAll<HTMLElement>('[data-alert-row]');
       const row = rows?.length ? rows[Math.min(rowIndex, rows.length - 1)] : undefined;
       (row?.querySelector<HTMLElement>('button') ?? notificationsCloseRef.current)?.focus();
     });
   };
+  useEffect(() => {
+    if (!showNotifications && rowFocusFrameRef.current !== null) {
+      cancelAnimationFrame(rowFocusFrameRef.current);
+      rowFocusFrameRef.current = null;
+    }
+    return () => {
+      if (rowFocusFrameRef.current !== null) {
+        cancelAnimationFrame(rowFocusFrameRef.current);
+        rowFocusFrameRef.current = null;
+      }
+    };
+  }, [showNotifications]);
 
   // A dialog takes focus when it opens; Escape and Close hand it back to the bell.
   useEffect(() => {
@@ -479,7 +494,7 @@ export const StatusHUD: React.FC<{
 
   // Determine safety color
   const safetyColor =
-    safetyScore > 90 ? 'text-emerald-300' : safetyScore > 70 ? 'text-yellow-400' : 'text-red-500';
+    safetyScore > 90 ? 'text-emerald-300' : safetyScore > 70 ? 'text-yellow-400' : 'text-red-400';
   const SafetyIcon = safetyScore > 90 ? ShieldCheck : ShieldAlert;
 
   const clockHours = Math.floor(gameTime).toString().padStart(2, '0');
@@ -590,10 +605,11 @@ export const StatusHUD: React.FC<{
             aria-label={t('repositionLabel')}
             tabIndex={0}
           >
-            <GripVertical className="w-3 h-3 text-slate-500" aria-hidden="true" />
+            <GripVertical className="w-3 h-3 text-slate-400" aria-hidden="true" />
           </div>
 
           <div
+            role="group"
             className="flex shrink-0 items-center border-r border-white/10 px-5"
             aria-label="MillOS"
           >
@@ -624,7 +640,8 @@ export const StatusHUD: React.FC<{
             {showFPSCounter && (
               <>
                 <div
-                  className="flex shrink-0 items-center gap-1.5 text-[12px] text-slate-300 font-mono"
+                  role="group"
+                  className="flex shrink-0 items-center gap-1.5 text-[12px] text-slate-300 font-mono tabular-nums"
                   aria-label={t('fpsLabel', { fps: formatFixed(fps, 0) })}
                 >
                   <ActivityIcon size={12} aria-hidden="true" />
@@ -639,7 +656,8 @@ export const StatusHUD: React.FC<{
 
             {agreementPacing !== null && (
               <div
-                className="flex shrink-0 items-center gap-1.5 text-[12px] text-amber-200"
+                role="group"
+                className="flex shrink-0 items-center gap-1.5 text-[12px] tabular-nums text-amber-200"
                 aria-label={
                   agreementPacing === 'between'
                     ? t('agreementBetweenLabel')
@@ -661,6 +679,7 @@ export const StatusHUD: React.FC<{
                 1280 px cut to a 2 px sliver. */}
             {lineIdleAwaitingTruck && (
               <div
+                role="group"
                 className="flex shrink-0 items-center gap-1.5 text-[12px] text-amber-200"
                 aria-label={
                   lineChangingOver
@@ -683,7 +702,8 @@ export const StatusHUD: React.FC<{
 
             {programme && (
               <div
-                className="flex shrink-0 items-center gap-1.5 text-[12px] text-slate-200 font-mono"
+                role="group"
+                className="flex shrink-0 items-center gap-1.5 text-[12px] text-slate-200 font-mono tabular-nums"
                 aria-label={t('programmeTargetLabel', {
                   shipped: formatFixed(programme.shippedT, 1),
                   committed: formatFixed(programme.committedT, 1),
@@ -699,13 +719,14 @@ export const StatusHUD: React.FC<{
             )}
 
             <div
+              role="group"
               className="order-last ml-auto flex shrink-0 items-center gap-3 text-sm text-slate-200"
               aria-label={t('runWindowLabel', { shift: shiftLabel, time: clockTime })}
             >
-              <span className="hidden uppercase text-xs text-slate-400 min-[1600px]:inline">
+              <span className="hidden uppercase text-xs text-slate-300 min-[1600px]:inline">
                 {shiftLabel}
               </span>
-              <time>
+              <time className="font-mono tabular-nums">
                 {Math.floor(gameTime).toString().padStart(2, '0')}:
                 {Math.floor((gameTime % 1) * 60)
                   .toString()
@@ -724,7 +745,8 @@ export const StatusHUD: React.FC<{
             {squeeze < 1 && (
               <>
                 <div
-                  className={`flex shrink-0 items-center gap-1.5 text-[12px] font-bold ${safetyColor}`}
+                  role="group"
+                  className={`flex shrink-0 items-center gap-1.5 text-[12px] font-bold tabular-nums ${safetyColor}`}
                   aria-label={t('safetyScoreLabel', { score: formatFixed(safetyScore, 0) })}
                 >
                   <SafetyIcon size={12} aria-hidden="true" />
@@ -748,7 +770,7 @@ export const StatusHUD: React.FC<{
                     new CustomEvent('millos:open-operations-workspace', { detail: 'overview' })
                   )
                 }
-                className={`flex items-center gap-1.5 rounded text-[12px] hover:text-white ${squeeze >= 4 ? 'min-w-[12rem] shrink text-left' : 'shrink-0'} focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+                className={`flex items-center gap-1.5 rounded text-[12px] tabular-nums hover:text-white ${squeeze >= 4 ? 'min-w-[12rem] shrink text-left' : 'shrink-0'} focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
                   commitmentDeadline.overdue ? 'text-amber-200' : 'text-cyan-200'
                 }`}
                 aria-label={t('commitmentLabel', {
@@ -778,10 +800,11 @@ export const StatusHUD: React.FC<{
       {/* Notifications Bell */}
       <div className="relative shrink-0" ref={panelRef}>
         <button
+          type="button"
           ref={bellRef}
           data-notification-bell=""
           onClick={() => setShowNotifications(!showNotifications)}
-          className={`w-12 h-12 ${compact ? 'millos-glass rounded-full border-2 border-slate-600/50' : 'border-l border-white/10'} flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors pointer-events-auto relative`}
+          className={`w-12 h-12 ${compact ? 'millos-glass rounded-full border-2 border-slate-600/50' : 'border-l border-white/10'} flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-800 transition-colors pointer-events-auto relative`}
           aria-label={t('bellLabel', {
             count: formatFixed(unacknowledgedCount, 0),
             n: unacknowledgedCount,
@@ -789,9 +812,9 @@ export const StatusHUD: React.FC<{
           aria-haspopup="dialog"
           aria-expanded={showNotifications}
         >
-          <Bell size={14} />
+          <Bell size={14} aria-hidden="true" />
           {unacknowledgedCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-[20px] h-[20px] bg-red-700 rounded-full border-2 border-slate-950 flex items-center justify-center text-[12px] font-bold text-white">
+            <span className="absolute -top-0.5 -right-0.5 min-w-[20px] h-[20px] bg-red-700 rounded-full border-2 border-slate-950 flex items-center justify-center text-[12px] tabular-nums font-bold text-white">
               {unacknowledgedCount > 9 ? '9+' : unacknowledgedCount}
             </span>
           )}
@@ -836,17 +859,17 @@ export const StatusHUD: React.FC<{
                     setShowNotifications(false);
                     bellRef.current?.focus();
                   }}
-                  className={`text-slate-400 hover:text-white ${rowButton}`}
+                  className={`text-slate-300 hover:text-white ${rowButton}`}
                   aria-label={t('closeNotifications')}
                   title={t('closeNotifications')}
                 >
-                  <X size={14} />
+                  <X size={14} aria-hidden="true" />
                 </button>
               </div>
             </div>
-            <div ref={listRef} className="min-h-0 max-h-80 overflow-y-auto">
+            <div ref={listRef} className="min-h-0 max-h-80 overflow-y-auto overscroll-contain">
               {alerts.length === 0 ? (
-                <div className="p-6 text-center text-slate-400 text-sm">{t('allClear')}</div>
+                <div className="p-6 text-center text-slate-300 text-sm">{t('allClear')}</div>
               ) : (
                 alerts.slice(0, 10).map((alert, rowIndex) => (
                   <div
@@ -885,7 +908,7 @@ export const StatusHUD: React.FC<{
                         <div className="text-[12px] text-slate-300 break-words">
                           {rowText(alert).message}
                         </div>
-                        <div className="text-[12px] text-slate-400 mt-1">
+                        <div className="text-[12px] tabular-nums text-slate-300 mt-1">
                           {formatPlantStamp(alert.gameClock) ??
                             formatTime(alert.timestamp, { seconds: true })}
                         </div>
@@ -896,13 +919,14 @@ export const StatusHUD: React.FC<{
                       >
                         {askedProposalOf(alert.id) && (
                           <button
+                            type="button"
                             onClick={() => {
                               const proposalId = askedProposalOf(alert.id);
                               rowRouted.current = true;
                               setShowNotifications(false);
                               if (proposalId) openProposalCard(proposalId);
                             }}
-                            className={`${rowButton} text-slate-400 hover:text-cyan-300 transition-colors`}
+                            className={`${rowButton} text-slate-300 hover:text-cyan-300 transition-colors`}
                             aria-label={t('openProposalLabel', { title: alertText(alert).title })}
                           >
                             <Bot size={12} aria-hidden="true" />
@@ -910,20 +934,22 @@ export const StatusHUD: React.FC<{
                         )}
                         {alert.machineId && repairableIds.has(alert.machineId) && (
                           <button
+                            type="button"
                             onClick={() => {
                               if (alert.machineId) openRepairFor(alert.machineId);
                             }}
-                            className={`${rowButton} text-slate-400 hover:text-amber-300 transition-colors`}
+                            className={`${rowButton} text-slate-300 hover:text-amber-300 transition-colors`}
                             title={t('openRepair')}
                             aria-label={t('openRepairLabel', { title: alertText(alert).title })}
                           >
-                            <Wrench size={12} />
+                            <Wrench size={12} aria-hidden="true" />
                           </button>
                         )}
                         {/* The restart notice waits on RESTART LINE, which is in
                             Safety (D13): its row opens Safety. */}
                         {alert.id === LINE_RESTART_ALERT_ID && (
                           <button
+                            type="button"
                             onClick={() => {
                               rowRouted.current = true;
                               setShowNotifications(false);
@@ -933,7 +959,7 @@ export const StatusHUD: React.FC<{
                                 })
                               );
                             }}
-                            className={`${rowButton} text-slate-400 hover:text-amber-300 transition-colors`}
+                            className={`${rowButton} text-slate-300 hover:text-amber-300 transition-colors`}
                             aria-label={t('openSafetyLabel', { title: alertText(alert).title })}
                           >
                             <ShieldCheck size={12} aria-hidden="true" />
@@ -941,27 +967,29 @@ export const StatusHUD: React.FC<{
                         )}
                         {unread(alert) && (
                           <button
+                            type="button"
                             onClick={() => {
                               acknowledgeAlert(alert.id);
                               handOffRowFocus(rowIndex);
                             }}
-                            className={`${rowButton} text-slate-400 hover:text-green-400 transition-colors`}
+                            className={`${rowButton} text-slate-300 hover:text-green-400 transition-colors`}
                             title={t('acknowledge')}
                             aria-label={t('acknowledgeLabel', { title: alertText(alert).title })}
                           >
-                            <CheckCircle size={12} />
+                            <CheckCircle size={12} aria-hidden="true" />
                           </button>
                         )}
                         <button
+                          type="button"
                           onClick={() => {
                             removeAlert(alert.id);
                             handOffRowFocus(rowIndex);
                           }}
-                          className={`${rowButton} text-slate-400 hover:text-red-400 transition-colors`}
+                          className={`${rowButton} text-slate-300 hover:text-red-400 transition-colors`}
                           title={t('dismiss')}
                           aria-label={t('dismissLabel', { title: alertText(alert).title })}
                         >
-                          <X size={12} />
+                          <X size={12} aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -972,6 +1000,7 @@ export const StatusHUD: React.FC<{
             {alerts.length > 0 && !shortList && (
               <div className="p-2 border-t border-white/10">
                 <button
+                  type="button"
                   onClick={markAllRead}
                   className={`w-full text-[12px] text-cyan-400 hover:text-cyan-300 ${compact ? 'min-h-11 min-w-11' : 'py-1'}`}
                 >

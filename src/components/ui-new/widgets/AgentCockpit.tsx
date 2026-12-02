@@ -73,6 +73,14 @@ export const AgentCockpit: React.FC = () => {
   // Commit is replaced by "Receipt issued" when its receipt arrives; focus
   // moves to the preview button, the next step that line names.
   const previewButtonRef = useRef<HTMLButtonElement | null>(null);
+  const mountedRef = useRef(true);
+  const requestEpochRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [refocusPreview, setRefocusPreview] = useState(false);
   useEffect(() => {
     if (!refocusPreview || busy) return;
@@ -171,11 +179,13 @@ export const AgentCockpit: React.FC = () => {
   const committed = preview !== null && receipt?.previewId === preview.previewId;
 
   const resetAction = (nextCapabilityId: string) => {
+    requestEpochRef.current += 1;
     setCapabilityId(nextCapabilityId);
     setFields({});
     setPreview(null);
     setReceipt(null);
     setError(null);
+    setBusy(false);
   };
 
   const buildCommand = () => {
@@ -196,39 +206,52 @@ export const AgentCockpit: React.FC = () => {
   };
 
   const handlePreview = async () => {
+    if (busy) return;
+    const epoch = ++requestEpochRef.current;
     setBusy(true);
     setError(null);
     setReceipt(null);
     try {
-      setPreview(await api.preview(buildCommand()));
+      const nextPreview = await api.preview(buildCommand());
+      if (!mountedRef.current || requestEpochRef.current !== epoch) return;
+      setPreview(nextPreview);
     } catch (caught) {
+      if (!mountedRef.current || requestEpochRef.current !== epoch) return;
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
-      setBusy(false);
-      setRefreshTick((tick) => tick + 1);
+      if (mountedRef.current && requestEpochRef.current === epoch) {
+        setBusy(false);
+        setRefreshTick((tick) => tick + 1);
+      }
     }
   };
 
   const handleCommit = async () => {
-    if (!preview) return;
+    if (!preview || busy) return;
+    const epoch = ++requestEpochRef.current;
+    const targetPreview = preview;
     setBusy(true);
     setError(null);
     try {
       const approval =
-        preview.status === 'requires-approval'
+        targetPreview.status === 'requires-approval'
           ? api.approve(
-              preview.previewId,
+              targetPreview.previewId,
               'Human operator approved the visible effects, invariants, cost, and current revision.'
             )
           : undefined;
-      const issued = await api.commit(preview, approval);
+      const issued = await api.commit(targetPreview, approval);
+      if (!mountedRef.current || requestEpochRef.current !== epoch) return;
       setReceipt(issued);
-      if (issued.previewId === preview.previewId) setRefocusPreview(true);
+      if (issued.previewId === targetPreview.previewId) setRefocusPreview(true);
     } catch (caught) {
+      if (!mountedRef.current || requestEpochRef.current !== epoch) return;
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
-      setBusy(false);
-      setRefreshTick((tick) => tick + 1);
+      if (mountedRef.current && requestEpochRef.current === epoch) {
+        setBusy(false);
+        setRefreshTick((tick) => tick + 1);
+      }
     }
   };
 
@@ -256,7 +279,7 @@ export const AgentCockpit: React.FC = () => {
               })}
             </p>
           </div>
-          <span className="rounded border border-cyan-300/20 bg-cyan-400/10 px-2 py-1 text-[9px] font-semibold uppercase text-cyan-200">
+          <span className="rounded border border-cyan-300/20 bg-cyan-400/10 px-2 py-1 text-[10px] font-semibold uppercase text-cyan-200">
             {t('runtimeMode', { mode: brief.mode })}
           </span>
         </div>
@@ -381,7 +404,7 @@ export const AgentCockpit: React.FC = () => {
           <Command className="h-4 w-4" aria-hidden="true" /> {t('intentAndPlan')}
         </h3>
         <label
-          className="mt-3 block text-[10px] font-medium text-slate-400"
+          className="mt-3 block text-[10px] font-medium text-slate-300"
           htmlFor="agent-capability"
         >
           {t('capability')}
@@ -417,7 +440,7 @@ export const AgentCockpit: React.FC = () => {
               />
             ))}
             <label
-              className="block text-[10px] font-medium text-slate-400"
+              className="block text-[10px] font-medium text-slate-300"
               htmlFor="agent-command-reason"
             >
               {t('reason')}
@@ -437,6 +460,7 @@ export const AgentCockpit: React.FC = () => {
               ref={previewButtonRef}
               type="button"
               disabled={busy}
+              aria-busy={busy || undefined}
               onClick={() => void handlePreview()}
               className="min-h-10 w-full rounded-lg bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 disabled:cursor-wait disabled:opacity-60"
             >
@@ -463,7 +487,7 @@ export const AgentCockpit: React.FC = () => {
           <PreviewList title={t('effects')} items={preview.effects} />
           <CheckList title={t('preconditions')} items={preview.preconditions} />
           <CheckList title={t('invariants')} items={preview.invariants} />
-          <p className="mt-2 text-[10px] text-slate-400">
+          <p className="mt-2 text-[10px] tabular-nums text-slate-300">
             {t('cost', {
               compute: preview.cost.computeClass,
               latency: preview.cost.latencyClass,
@@ -483,12 +507,13 @@ export const AgentCockpit: React.FC = () => {
             </div>
           )}
           {committed ? (
-            <p className="mt-3 text-[10px] text-slate-400">{t('receiptIssued')}</p>
+            <p className="mt-3 text-[10px] text-slate-300">{t('receiptIssued')}</p>
           ) : (
             preview.status !== 'denied' && (
               <button
                 type="button"
                 disabled={busy}
+                aria-busy={busy || undefined}
                 onClick={() => void handleCommit()}
                 className="mt-3 min-h-10 w-full rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 disabled:cursor-wait disabled:opacity-60"
               >
@@ -515,7 +540,7 @@ export const AgentCockpit: React.FC = () => {
             {t('executionReceipt')}
           </h3>
           {error ? (
-            <p className="mt-2 text-[10px] leading-4 text-red-300">
+            <p role="alert" className="mt-2 text-[10px] leading-4 text-red-300">
               {t('agentText', { text: error })}
             </p>
           ) : receipt ? (
@@ -583,10 +608,10 @@ const BriefDatum: React.FC<{
   value: string;
 }> = ({ icon: Icon, label, value }) => (
   <div className="rounded-lg border border-white/5 bg-white/[0.025] p-2">
-    <span className="flex items-center gap-1 text-slate-500">
+    <span className="flex items-center gap-1 text-slate-300">
       <Icon className="h-3 w-3" aria-hidden="true" /> {label}
     </span>
-    <strong className="mt-1 block truncate font-mono text-slate-200">{value}</strong>
+    <strong className="mt-1 block truncate font-mono tabular-nums text-slate-100">{value}</strong>
   </div>
 );
 
@@ -603,13 +628,13 @@ const SchemaField: React.FC<{
   const label = t('fieldLabel', { name, label: humanize(name) });
   if (Array.isArray(rules.enum)) {
     return (
-      <label className="block text-[10px] font-medium text-slate-400" htmlFor={id}>
+      <label className="block text-[10px] font-medium text-slate-300" htmlFor={id}>
         {label}
         <select
           id={id}
           value={String(value)}
           onChange={(event) => onChange(event.target.value)}
-          className="mt-1 min-h-10 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs text-white"
+          className="mt-1 min-h-10 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <option value="">{t('selectOption')}</option>
           {rules.enum.map((item) => (
@@ -623,13 +648,13 @@ const SchemaField: React.FC<{
   }
   if (values.length > 0) {
     return (
-      <label className="block text-[10px] font-medium text-slate-400" htmlFor={id}>
+      <label className="block text-[10px] font-medium text-slate-300" htmlFor={id}>
         {label}
         <select
           id={id}
           value={String(value)}
           onChange={(event) => onChange(event.target.value)}
-          className="mt-1 min-h-10 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs text-white"
+          className="mt-1 min-h-10 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {values.map((item) => {
             const targetLabel = names?.[item];
@@ -644,7 +669,7 @@ const SchemaField: React.FC<{
     );
   }
   return (
-    <label className="block text-[10px] font-medium text-slate-400" htmlFor={id}>
+    <label className="block text-[10px] font-medium text-slate-300" htmlFor={id}>
       {label}
       <input
         id={id}
@@ -652,16 +677,17 @@ const SchemaField: React.FC<{
         value={value}
         min={typeof rules.minimum === 'number' ? rules.minimum : undefined}
         max={typeof rules.maximum === 'number' ? rules.maximum : undefined}
-        onChange={(event) =>
+        onChange={(event) => {
           // An emptied number field stays empty, so buildCommand leaves it out
-          // (Number('') would send 0).
-          onChange(
-            (rules.type === 'number' || rules.type === 'integer') && event.target.value !== ''
-              ? Number(event.target.value)
-              : event.target.value
-          )
-        }
-        className="mt-1 min-h-10 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs text-white"
+          // (Number('') would send 0). Non-finite partial input stays raw string.
+          if ((rules.type === 'number' || rules.type === 'integer') && event.target.value !== '') {
+            const parsed = Number(event.target.value);
+            onChange(Number.isFinite(parsed) ? parsed : event.target.value);
+            return;
+          }
+          onChange(event.target.value);
+        }}
+        className="mt-1 min-h-10 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs tabular-nums text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       />
     </label>
   );
@@ -713,7 +739,7 @@ const StatusBadge: React.FC<{ status: AgentCommandPreview['status'] }> = ({ stat
   const t = useT(agentCockpitMessages);
   return (
     <span
-      className={`rounded px-2 py-1 text-[9px] font-semibold uppercase ${status === 'ready' ? 'bg-emerald-400/10 text-emerald-300' : status === 'requires-approval' ? 'bg-violet-400/10 text-violet-200' : 'bg-red-400/10 text-red-200'}`}
+      className={`rounded px-2 py-1 text-[10px] font-semibold uppercase ${status === 'ready' ? 'bg-emerald-400/10 text-emerald-300' : status === 'requires-approval' ? 'bg-violet-400/10 text-violet-200' : 'bg-red-400/10 text-red-200'}`}
     >
       {t('previewStatus', { status })}
     </span>

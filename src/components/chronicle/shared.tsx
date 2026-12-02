@@ -122,7 +122,8 @@ export function Section({
 }
 
 export function ProgressBar({ value, label }: { value: number; label: string }) {
-  const percent = Math.round(Math.min(1, Math.max(0, value)) * 100);
+  const safeValue = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+  const percent = Math.round(safeValue * 100);
   return (
     <div
       role="progressbar"
@@ -148,10 +149,12 @@ export function plural(count: number, one: string, many = `${one}s`): string {
  * promise. Returns the next value, or null when the key is not a move.
  */
 export function rovingNext<T>(key: string, values: readonly T[], current: T): T | null {
+  if (values.length === 0) return null;
   const index = values.indexOf(current);
-  if (key === 'ArrowRight' || key === 'ArrowDown') return values[(index + 1) % values.length];
+  if (key === 'ArrowRight' || key === 'ArrowDown')
+    return values[index < 0 ? 0 : (index + 1) % values.length];
   if (key === 'ArrowLeft' || key === 'ArrowUp')
-    return values[(index - 1 + values.length) % values.length];
+    return values[index <= 0 ? values.length - 1 : index - 1];
   if (key === 'Home') return values[0];
   if (key === 'End') return values[values.length - 1];
   return null;

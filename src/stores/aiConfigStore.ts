@@ -784,6 +784,45 @@ export const useAIConfigStore = create<AIConfigState>()(
         // reload after a lost device falls back to this device's default.
         ...(fastLaneByDefault() && !state.webgpuFastLane ? { webgpuFastLane: false } : {}),
       }),
+      // Strict whitelist on rehydration: a corrupt or hand-edited same-version
+      // storage record must never overwrite store actions, fake readiness, or
+      // inject an unknown llmBackend that breaks CLOUD_MODELS lookups.
+      merge: (persisted, current) => {
+        const record =
+          persisted !== null && typeof persisted === 'object' && !Array.isArray(persisted)
+            ? (persisted as Record<string, unknown>)
+            : {};
+        const savedBackend = record.llmBackend;
+        const llmBackend: LLMBackend =
+          savedBackend === 'webgpu'
+            ? 'webgpu'
+            : savedBackend === 'chatgpt' && isLocalCompanionHost()
+              ? 'chatgpt'
+              : isDirectBackend(savedBackend)
+                ? isLocalCompanionHost()
+                  ? savedBackend
+                  : openRouterTwin(savedBackend)
+                : isCloudBackend(savedBackend)
+                  ? savedBackend
+                  : current.llmBackend;
+        const savedMode = record.aiMode;
+        const validMode =
+          savedMode === 'heuristic' || savedMode === 'hybrid' || savedMode === 'gemini';
+        const aiMode: AIMode =
+          validMode && (llmBackend === 'webgpu' || llmBackend === 'chatgpt')
+            ? savedMode
+            : 'heuristic';
+        return {
+          ...current,
+          llmBackend,
+          aiMode,
+          lightsOut: typeof record.lightsOut === 'boolean' ? record.lightsOut : current.lightsOut,
+          webgpuFastLane:
+            typeof record.webgpuFastLane === 'boolean'
+              ? record.webgpuFastLane
+              : current.webgpuFastLane,
+        };
+      },
     }
   )
 );

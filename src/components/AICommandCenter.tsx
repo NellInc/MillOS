@@ -30,6 +30,7 @@ import { StrategicPriorityCards } from './ui/StrategicPriorityCards';
 import { VCLDebugPanel } from './ui/VCLDebugPanel';
 import { VCLDiffPanel } from './ui/VCLDiffPanel';
 import { DecisionReplay } from './ui/DecisionReplay';
+import { handleRovingKeyDown } from '../utils/rovingFocus';
 import {
   getDecisionTypeIcon,
   getDecisionStatusIcon,
@@ -225,27 +226,34 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               </span>
               {/* AI Settings Button */}
               <button
+                type="button"
                 onClick={() => setShowAISettings(true)}
                 aria-label={t('settingsLabel', { mode: String(modeLabel) })}
                 className="ml-auto flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 transition-colors"
               >
                 {aiMode === 'gemini' && llmReady ? (
                   <>
-                    <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+                    <span
+                      className="w-2 h-2 rounded-full bg-green-400 animate-pulse motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
                     <span className="text-[10px] text-green-400 font-medium">
                       {isLocalBackend ? t('modeLocal') : cloudLabel}
                     </span>
                   </>
                 ) : aiMode === 'hybrid' && llmReady ? (
                   <>
-                    <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse" />
+                    <span
+                      className="w-2 h-2 rounded-full bg-purple-400 animate-pulse motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
                     <span className="text-[10px] text-purple-400 font-medium">
                       {t('modeHybrid')}
                     </span>
                   </>
                 ) : (
                   <>
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
+                    <span className="w-2 h-2 rounded-full bg-amber-400" aria-hidden="true" />
                     <span className="text-[10px] text-amber-400 font-medium">
                       {t('modeHeuristic')}
                     </span>
@@ -259,8 +267,11 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 count (review 10, F3). */}
             <div className="grid grid-cols-2 gap-1.5 text-[10px]">
               <div className="bg-slate-800/50 rounded px-2 py-1">
-                <span className="text-slate-400">DEC</span>
-                <span className="text-purple-400 ml-1" data-testid="ai-decisions-count">
+                <span className="text-slate-300">DEC</span>
+                <span
+                  className="text-purple-400 tabular-nums ml-1"
+                  data-testid="ai-decisions-count"
+                >
                   {/* The list itself, as the Decisions tab counts it: the engine's
                       status sample lags it by up to a loop, and stops with the engine. */}
                   {formatFixed(totalDecisionCount, 0)}
@@ -292,11 +303,13 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               </div>
             )}
             {/* Context: Weather & Shift */}
-            <div className="mt-2 flex items-center justify-between text-[9px] text-slate-400">
+            <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400">
               <span className={capitalizeIn(locale)}>
                 {t('weather', { value: weather })} | {t('runWindow', { value: currentShift })}
               </span>
-              <span>{t('efficiency', { value: formatFixed(metrics.efficiency, 0) })}</span>
+              <span className="tabular-nums">
+                {t('efficiency', { value: formatFixed(metrics.efficiency, 0) })}
+              </span>
             </div>
           </div>
 
@@ -304,15 +317,18 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
           <div
             role="tablist"
             aria-label={t('tabsLabel')}
+            onKeyDown={(event) => handleRovingKeyDown(event, 'tab')}
             // Icon and label on one line in either language: an equal third
             // was too narrow for "Recomendações", which wrapped under its icon.
             className="px-3 py-2 border-b border-slate-800 flex gap-1.5"
           >
             <button
+              type="button"
               role="tab"
               id="ai-decisions-tab"
               aria-selected={activeTab === 'decisions'}
               aria-controls="ai-command-tabpanel"
+              tabIndex={activeTab === 'decisions' ? 0 : -1}
               onClick={() => setActiveTab('decisions')}
               className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all ${
                 activeTab === 'decisions'
@@ -325,10 +341,12 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
             </button>
 
             <button
+              type="button"
               role="tab"
               id="ai-strategic-tab"
               aria-selected={activeTab === 'strategic'}
               aria-controls="ai-command-tabpanel"
+              tabIndex={activeTab === 'strategic' ? 0 : -1}
               onClick={() => setActiveTab('strategic')}
               className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all ${
                 activeTab === 'strategic'
@@ -340,10 +358,12 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               {t('tabStrategic')}
             </button>
             <button
+              type="button"
               role="tab"
               id="ai-advisory-tab"
               aria-selected={activeTab === 'advisory'}
               aria-controls="ai-command-tabpanel"
+              tabIndex={activeTab === 'advisory' ? 0 : -1}
               onClick={() => setActiveTab('advisory')}
               className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all ${
                 activeTab === 'advisory'
@@ -370,7 +390,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
             // Focus lands here when the control a player pressed leaves the panel.
             tabIndex={-1}
             aria-labelledby={`ai-${activeTab}-tab`}
-            className="flex-1 overflow-y-auto p-3 space-y-2"
+            className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2"
           >
             {/* Kept mounted while another tab shows, so a tab switch keeps the typed
                 incident, the consent, the key (page memory only) and a request in flight. */}
@@ -412,11 +432,11 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-                            <span className="text-[9px] px-1 py-0.5 rounded bg-slate-700 text-slate-400 uppercase">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-200 uppercase">
                               {t('decisionType', { value: decision.type })}
                             </span>
                             <span
-                              className={`text-[9px] px-1 py-0.5 rounded border ${getDecisionPriorityBadge(decision.priority)}`}
+                              className={`text-[10px] px-1.5 py-0.5 rounded border ${getDecisionPriorityBadge(decision.priority)}`}
                             >
                               {t('priority', { value: decision.priority })}
                             </span>
@@ -425,13 +445,15 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                             </div>
                           </div>
                           <p className="text-xs text-white font-medium">{text.action}</p>
-                          <p className="text-[10px] text-slate-400 mt-0.5">{text.reasoning}</p>
-                          <div className="flex items-center gap-2 text-[9px] text-green-400 mt-1">
-                            <TrendingUp className="w-2.5 h-2.5" />
+                          <p className="text-[11px] text-slate-300 mt-0.5">{text.reasoning}</p>
+                          <div className="flex items-center gap-2 text-[11px] text-green-400 mt-1">
+                            <TrendingUp className="w-3 h-3" aria-hidden="true" />
                             <span>{text.impact}</span>
                           </div>
                           {decision.response && (
-                            <p className={`mt-1 text-[9px] ${capitalizeIn(locale)} text-slate-400`}>
+                            <p
+                              className={`mt-1 text-[11px] ${capitalizeIn(locale)} text-slate-300`}
+                            >
                               {t('response', { value: decision.response.disposition })}
                             </p>
                           )}
@@ -439,17 +461,17 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                           {decision.status === 'superseded' &&
                           decision.response?.disposition === 'deferred'
                             ? text.outcome && (
-                                <p className="mt-0.5 text-[9px] text-slate-400">{text.outcome}</p>
+                                <p className="mt-0.5 text-[11px] text-slate-300">{text.outcome}</p>
                               )
                             : text.note && (
-                                <p className="mt-0.5 text-[9px] text-slate-400">{text.note}</p>
+                                <p className="mt-0.5 text-[11px] text-slate-300">{text.note}</p>
                               )}
                           <div className="mt-2 flex flex-wrap gap-1">
                             <button
                               type="button"
                               id={`ai-inspect-${decision.id}`}
                               onClick={() => setSelectedDecision(decision)}
-                              className="inline-flex min-h-8 items-center gap-1 rounded-md bg-slate-900/70 px-2 text-[9px] text-cyan-300 transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                              className="inline-flex min-h-8 items-center gap-1 rounded-md bg-slate-900/70 px-2 text-[11px] text-cyan-300 transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                             >
                               <Eye className="h-3 w-3" aria-hidden="true" />
                               {t('inspectEvidence')}
@@ -462,7 +484,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                                     setRefocusDecisionId(decision.id);
                                     applyDecisionEffects(decision, 'accepted');
                                   }}
-                                  className="inline-flex min-h-8 items-center gap-1 rounded-md bg-emerald-500/15 px-2 text-[9px] text-emerald-300 transition-colors hover:bg-emerald-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                                  className="inline-flex min-h-8 items-center gap-1 rounded-md bg-emerald-500/15 px-2 text-[11px] text-emerald-300 transition-colors hover:bg-emerald-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                                 >
                                   <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                                   {t('accept')}
@@ -475,7 +497,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                                       setRefocusDecisionId(decision.id);
                                       recordDecisionResponse(decision.id, 'deferred');
                                     }}
-                                    className="inline-flex min-h-8 items-center gap-1 rounded-md bg-amber-500/15 px-2 text-[9px] text-amber-300 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                                    className="inline-flex min-h-8 items-center gap-1 rounded-md bg-amber-500/15 px-2 text-[11px] text-amber-300 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                                   >
                                     <Clock3 className="h-3 w-3" aria-hidden="true" />
                                     {t('defer')}
@@ -487,7 +509,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                                     setRefocusDecisionId(decision.id);
                                     recordDecisionResponse(decision.id, 'rejected');
                                   }}
-                                  className="inline-flex min-h-8 items-center gap-1 rounded-md bg-red-500/15 px-2 text-[9px] text-red-300 transition-colors hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                                  className="inline-flex min-h-8 items-center gap-1 rounded-md bg-red-500/15 px-2 text-[11px] text-red-300 transition-colors hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                                 >
                                   <XCircle className="h-3 w-3" aria-hidden="true" />
                                   {t('reject')}
@@ -501,13 +523,16 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                   );
                 })}
                 {aiDecisions.length > 15 && (
-                  <p className="text-center text-[10px] text-slate-500 py-1" role="status">
+                  <p
+                    className="text-center text-[11px] tabular-nums text-slate-300 py-1"
+                    role="status"
+                  >
                     {t('showingDecisions', { count: formatFixed(aiDecisions.length, 0) })}
                   </p>
                 )}
                 {aiDecisions.length === 0 && !hasOpenProposal && (
-                  <div className="text-center py-6 text-slate-500">
-                    <Bot className="w-6 h-6 mx-auto mb-2" />
+                  <div className="text-center py-6 text-slate-300">
+                    <Bot className="w-6 h-6 mx-auto mb-2 text-slate-400" aria-hidden="true" />
                     <p className="text-xs">{t('noRecommendations')}</p>
                   </div>
                 )}

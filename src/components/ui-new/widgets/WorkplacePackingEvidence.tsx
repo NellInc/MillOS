@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useCameraStore, CAMERA_PRESETS } from '../../CameraController';
 import { useUIStore } from '../../../stores/uiStore';
 import type {
@@ -180,7 +180,7 @@ export function FrozenPackingAdvice({ advice }: { advice: PackingAdvice }) {
   const e = advice.evidence;
   const inspections = packingInspectionPrompts(advice);
   return (
-    <div className="space-y-2" aria-label={t('evidenceLabel')}>
+    <div role="group" className="space-y-2" aria-label={t('evidenceLabel')}>
       <p className="font-medium text-white">
         {advice.reasonToAbstain ? t('adviserAbstains') : t('conditionalBounds')}
       </p>
@@ -302,12 +302,25 @@ export function MatchedPackingRehearsal({
   // Working if Tab and Space continue from the rehearsal after a run.
   const runRef = useRef<HTMLButtonElement>(null);
   const qualityRunRef = useRef<HTMLButtonElement>(null);
-  const restoreFocus = (control: { current: HTMLButtonElement | null }) =>
-    requestAnimationFrame(() => {
+  const mountedRef = useRef(true);
+  const focusFrameRef = useRef<number | null>(null);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
+    };
+  }, []);
+  const restoreFocus = (control: { current: HTMLButtonElement | null }) => {
+    if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
+    focusFrameRef.current = requestAnimationFrame(() => {
+      focusFrameRef.current = null;
+      if (!mountedRef.current) return;
       const active = document.activeElement as HTMLButtonElement | null;
       if (active && active !== document.body && !active.disabled) return;
       control.current?.focus({ preventScroll: true });
     });
+  };
   const qualityChoices = [
     { id: 'override', label: t('qualityOverride') },
     { id: 'held', label: t('qualityHeld') },
@@ -324,6 +337,7 @@ export function MatchedPackingRehearsal({
   const outdated =
     stale || (!!result && captureCurrentPackingPlant(state).fingerprint !== result.fingerprint);
   const run = async () => {
+    if (running) return;
     if (useGameSimulationStore.getState().gameSpeed !== 0) {
       report({
         changed: false,
@@ -340,6 +354,7 @@ export function MatchedPackingRehearsal({
     try {
       // Let the loading state paint before the bounded synchronous local model.
       await new Promise((resolve) => setTimeout(resolve, 0));
+      if (!mountedRef.current) return;
       const current = useWorkplaceStore.getState().workplace;
       const capture = captureCurrentPackingPlant(current);
       const matched = runPackingRehearsals(capture);
@@ -360,6 +375,7 @@ export function MatchedPackingRehearsal({
         setStale(false);
       }
     } catch {
+      if (!mountedRef.current) return;
       setResult(null);
       report({
         changed: false,
@@ -367,11 +383,14 @@ export function MatchedPackingRehearsal({
         reasonCopy: { catalog: 'packingEvidence', key: 'rehearsalFailed' },
       });
     } finally {
-      setRunning(false);
-      restoreFocus(runRef);
+      if (mountedRef.current) {
+        setRunning(false);
+        restoreFocus(runRef);
+      }
     }
   };
   const rehearseQuality = async () => {
+    if (qualityRunning) return;
     if (
       !result ||
       useGameSimulationStore.getState().gameSpeed !== 0 ||
@@ -385,6 +404,7 @@ export function MatchedPackingRehearsal({
     setQualityRunning(true);
     try {
       await new Promise((resolve) => setTimeout(resolve, 0));
+      if (!mountedRef.current) return;
       const capture = captureCurrentPackingPlant(useWorkplaceStore.getState().workplace);
       const held = rehearseWithheldDispatch(capture);
       if (
@@ -400,6 +420,7 @@ export function MatchedPackingRehearsal({
         setQualityResult(held);
       }
     } catch {
+      if (!mountedRef.current) return;
       setQualityResult(null);
       report({
         changed: false,
@@ -407,8 +428,10 @@ export function MatchedPackingRehearsal({
         reasonCopy: { catalog: 'packingEvidence', key: 'qualityFailed' },
       });
     } finally {
-      setQualityRunning(false);
-      restoreFocus(qualityRunRef);
+      if (mountedRef.current) {
+        setQualityRunning(false);
+        restoreFocus(qualityRunRef);
+      }
     }
   };
   const learning = result ? packingPredictionReview(result, retainedPrediction) : null;
@@ -467,7 +490,7 @@ export function MatchedPackingRehearsal({
               {t('staleComparison')}
             </p>
           ) : (
-            <div aria-label={t('resultsLabel')} className="space-y-2">
+            <div role="group" aria-label={t('resultsLabel')} className="space-y-2">
               {result.arms.map((a) => (
                 <p
                   key={a.arrangement}
@@ -682,7 +705,10 @@ export function HandoffConduct({ state }: { state: WorkplaceState }) {
           count: conduct.challenges,
           countText: formatFixed(conduct.challenges, 0),
         })}{' '}
-        {t('adviceUpdates', { count: formatFixed(conduct.adviceChanges, 0) })}{' '}
+        {t('adviceUpdates', {
+          count: conduct.adviceChanges,
+          countText: formatFixed(conduct.adviceChanges, 0),
+        })}{' '}
         {t('declined', {
           count: conduct.declined.length,
           countText: formatFixed(conduct.declined.length, 0),

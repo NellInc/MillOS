@@ -78,8 +78,10 @@ export const workplaceImprovementMessages = defineMessages({
     evidenceBound:
       'Frozen conditional departure bound: 0 to {kg} kg for the original 90-minute assumptions. Packing potential and actual collection remain separate.',
     evidenceNoForecast: 'No plant-grounded departure forecast was retained for this shift.',
-    questionRemedy:
-      'Let each of the {count} unresolved objection raisers say what would address their concern. Which remedy remains theirs to confirm?',
+    questionRemedy: (p: { count: string; n: number }): string =>
+      p.n === 1
+        ? 'Let the person with the unresolved objection say what would address their concern. Which remedy remains theirs to confirm?'
+        : `Let each of the ${p.count} unresolved objection raisers say what would address their concern. Which remedy remains theirs to confirm?`,
     questionRecovery:
       '{minutes} minutes of recovery remain owed. How will the next handoff deliver that time before asking for more work?',
     questionEvidence:
@@ -164,8 +166,10 @@ export const workplaceImprovementMessages = defineMessages({
     evidenceBound:
       'Limite congelado de saída condicional: de 0 a {kg} kg para as premissas originais de 90 minutos. O potencial de ensaque e a coleta real continuam separados.',
     evidenceNoForecast: 'Nenhuma previsão de saída baseada na planta foi mantida para este turno.',
-    questionRemedy:
-      'Deixem cada uma das {count} pessoas com objeções não resolvidas dizer o que resolveria sua preocupação. Qual solução continua cabendo a elas confirmar?',
+    questionRemedy: (p: { count: string; n: number }): string =>
+      p.n === 1
+        ? 'Deixem a pessoa com a objeção não resolvida dizer o que resolveria sua preocupação. Qual solução continua cabendo a ela confirmar?'
+        : `Deixem cada uma das ${p.count} pessoas com objeções não resolvidas dizer o que resolveria sua preocupação. Qual solução continua cabendo a elas confirmar?`,
     questionRecovery:
       'Ainda são devidos {minutes} minutos de recuperação. Como a próxima passagem de turno vai entregar esse tempo antes de pedir mais trabalho?',
     questionEvidence:

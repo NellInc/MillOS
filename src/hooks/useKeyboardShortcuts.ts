@@ -179,6 +179,8 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
       // a key pressed inside it is its own: Space there never stops forklifts.
       if (
         e.defaultPrevented ||
+        e.isComposing ||
+        e.keyCode === 229 ||
         (e.target instanceof Element &&
           e.target.closest(
             'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"][aria-modal="true"], [data-owns-keys]'
@@ -630,7 +632,7 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
       }
 
       // Number keys select the authored camera presets.
-      const presetIndex = parseInt(e.key) - 1;
+      const presetIndex = /^[1-9]$/.test(e.key) ? Number.parseInt(e.key, 10) - 1 : -1;
       if (presetIndex >= 0 && presetIndex < CAMERA_PRESETS.length) {
         e.preventDefault();
         audioManager.playClick();

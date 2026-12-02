@@ -280,6 +280,9 @@ export class CloudAIClient {
   private async verifyOpenRouterKey(key: string): Promise<void> {
     if (!key || key.length > 512 || /\s/.test(key)) throw keyedError('invalidOpenRouterKey');
     if (this.budget.getSnapshot().capUsd === null) throw keyedError('capRequired');
+    const controller = new AbortController();
+    this.controllers.add(controller);
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let response: Response;
     try {
       response = await fetch(OPENROUTER_KEY_URL, {
@@ -289,9 +292,13 @@ export class CloudAIClient {
         cache: 'no-store',
         referrerPolicy: 'no-referrer',
         redirect: 'error',
+        signal: controller.signal,
       });
     } catch {
       throw keyedError('cannotVerifyLimit');
+    } finally {
+      clearTimeout(timeout);
+      this.controllers.delete(controller);
     }
     if (!response.ok) throw keyedError('limitHttpError', { status: response.status });
     let payload: unknown;

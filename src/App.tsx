@@ -51,6 +51,7 @@ if (import.meta.env.DEV) {
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useMobileDetection } from './hooks/useMobileDetection';
 import { canvasDpr, useDevicePixelRatio } from './hooks/useDevicePixelRatio';
+import { useAdaptiveResolutionStore } from './stores/adaptiveResolutionStore';
 import { TouchLookHandler } from './components/mobile/TouchLookHandler';
 import { MobileFirstPersonController } from './components/mobile/MobileFirstPersonController';
 import { useGeometryNaNDetector } from './components/SafeGeometry';
@@ -67,6 +68,7 @@ import { installInteriorLighting } from './shaders/interiorLighting';
 import { installDisplayToeToneMapping } from './shaders/displayToeToneMapping';
 import { CURRENT_RELEASE_VERSION } from './config/releaseVersions';
 import { applyFirstVisitQuality } from './utils/firstVisitQuality';
+import { installAssetFetchRetry } from './utils/assetFetchRetry';
 import { preloadStartupWorldAssets } from './utils/startupAssetPreload';
 import { afterSharedTextureBake, startSharedTextureBake } from './utils/sharedTextureBake';
 import { preloadAuthoredSite } from './components/millSceneDeferredLayers';
@@ -87,6 +89,9 @@ installInteriorLighting();
 // Defines the `low` tier's tone curve (`RENDERER_TONE_MAPPING`) and the lifted
 // operator the composer's tone mapping calls; see `DISPLAY_TOE`.
 installDisplayToeToneMapping();
+// Cap concurrent Three.js asset downloads and retry transient network/5xx/429
+// failures before `preloadStartupWorldAssets()` begins queuing 150+ assets.
+installAssetFetchRetry();
 // A previous session's automatic or recovery downgrade must not become this
 // session's tier. The graphics store has rehydrated by now and nothing has
 // rendered, so the restored choice is the first quality the scene sees.
@@ -330,6 +335,8 @@ const App: React.FC = () => {
   // Follows browser zoom and a move to another screen; the Settings slider
   // bounds its steps with the same clamp.
   const screenPixelRatio = useDevicePixelRatio();
+  // Session-only; 1 unless Adaptive Resolution is on and has lowered it.
+  const adaptiveResolutionFactor = useAdaptiveResolutionStore((state) => state.factor);
   const fpsMode = useUIStore((state) => state.fpsMode);
   const [showFpsInstructions, setShowFpsInstructions] = useState(false);
   const hasShownFpsInstructions = useRef(false);
@@ -607,7 +614,10 @@ const App: React.FC = () => {
         })
         .then(
           () => finish(),
-          () => finish(true)
+          (error: unknown) => {
+            console.error('[MillOS Startup] Procedural texture preloader failed:', error);
+            finish(true);
+          }
         );
     };
     window.addEventListener('millos:first-frame', startPreload, { once: true });
@@ -716,13 +726,13 @@ const App: React.FC = () => {
       <div className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:top-4 focus-within:left-4 focus-within:z-[100] focus-within:flex focus-within:flex-col focus-within:gap-2">
         <a
           href="#main-content"
-          className="px-4 py-2 bg-cyan-600 text-white rounded-lg shadow-lg outline-none ring-2 ring-cyan-400 hover:bg-cyan-500 focus:bg-cyan-500"
+          className="px-4 py-2 bg-cyan-700 text-white rounded-lg shadow-lg outline-none ring-2 ring-cyan-400 hover:bg-cyan-600 focus:bg-cyan-700"
         >
           {t('skipToMain')}
         </a>
         <a
           href="#navigation-dock"
-          className="px-4 py-2 bg-cyan-600 text-white rounded-lg shadow-lg outline-none ring-2 ring-cyan-400 hover:bg-cyan-500 focus:bg-cyan-500"
+          className="px-4 py-2 bg-cyan-700 text-white rounded-lg shadow-lg outline-none ring-2 ring-cyan-400 hover:bg-cyan-600 focus:bg-cyan-700"
         >
           {t('skipToNavigation')}
         </a>
@@ -823,7 +833,11 @@ const App: React.FC = () => {
               // Toggle in graphics settings if z-fighting persists despite proper polygon offset
               logarithmicDepthBuffer: enableLogarithmicDepth,
             }}
-            dpr={canvasDpr(screenPixelRatio, resolutionScale, canvasQuality)}
+            dpr={canvasDpr(
+              screenPixelRatio,
+              resolutionScale * adaptiveResolutionFactor,
+              canvasQuality
+            )}
             onCreated={({ gl }) => {
               glRef.current = gl;
               gl.domElement.dataset.millosFpsEntry = 'true';

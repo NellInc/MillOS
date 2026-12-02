@@ -128,6 +128,7 @@ export const useProcessInspectionStore = create<ProcessInspectionState>()((set, 
     if (active) set({ stage: Math.max(0, stage - 1) as ProcessInspectionStage, feedback: 'none' });
   },
   setLiveFillPercent: (percent) => {
+    if (percent !== null && !Number.isFinite(percent)) return;
     if (get().liveFillPercent !== percent) set({ liveFillPercent: percent });
   },
 }));

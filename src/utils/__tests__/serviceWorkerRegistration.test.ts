@@ -949,3 +949,110 @@ describe('direct cache fallback failures', () => {
     expect(deleteCache).not.toHaveBeenCalledWith('foreign-cache');
   });
 });
+
+describe('public/sw.js fetch resilience', () => {
+  function runWorkerWithFetch(options: {
+    scope?: string;
+    fetchMock: ReturnType<typeof vi.fn>;
+    openCacheFails?: boolean;
+  }) {
+    const scope = options.scope ?? 'http://localhost:3000/v0.40/';
+    const listeners = new Map<string, (event: unknown) => void>();
+    const cacheMap = new Map<string, Map<string, Response>>();
+    const cacheStorage = {
+      keys: async () => [...cacheMap.keys()],
+      delete: async (name: string) => cacheMap.delete(name),
+      open: async (name: string) => {
+        if (options.openCacheFails) {
+          throw new DOMException('Cache storage unavailable', 'InvalidStateError');
+        }
+        let store = cacheMap.get(name);
+        if (!store) {
+          store = new Map();
+          cacheMap.set(name, store);
+        }
+        return {
+          match: async (req: Request | string) =>
+            store!.get(typeof req === 'string' ? req : req.url),
+          put: async (req: Request | string, res: Response) => {
+            store!.set(typeof req === 'string' ? req : req.url, res);
+          },
+          keys: async () => [...store!.keys()].map((url) => ({ url })),
+        };
+      },
+    };
+    const workerGlobal = {
+      registration: { scope },
+      location: { origin: new URL(scope).origin },
+      clients: { claim: vi.fn().mockResolvedValue(undefined) },
+      skipWaiting: vi.fn().mockResolvedValue(undefined),
+      addEventListener: (type: string, listener: (event: unknown) => void): void => {
+        listeners.set(type, listener);
+      },
+    };
+    const source = readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8');
+    runInNewContext(
+      source,
+      {
+        URL,
+        Response,
+        Headers,
+        fetch: options.fetchMock,
+        caches: cacheStorage,
+        console: { warn: vi.fn() },
+        setTimeout,
+        clearTimeout,
+        self: workerGlobal,
+      },
+      { filename: 'public/sw.js' }
+    );
+    return async (request: Request): Promise<Response> => {
+      const listener = listeners.get('fetch');
+      if (!listener) throw new Error('fetch listener not registered');
+      let responsePromise: Promise<Response> | undefined;
+      const pending: Promise<unknown>[] = [];
+      listener({
+        request,
+        respondWith: (p: Promise<Response>) => {
+          responsePromise = p;
+        },
+        waitUntil: (p: Promise<unknown>) => {
+          pending.push(Promise.resolve(p));
+        },
+      });
+      if (!responsePromise) throw new Error('worker did not intercept request');
+      const response = await responsePromise;
+      await Promise.all(pending);
+      return response;
+    };
+  }
+
+  it('retries a transient 503 on cacheFirst world assets and returns the recovered 200', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('busy', { status: 503 }))
+      .mockResolvedValueOnce(new Response('glb-ok', { status: 200 }));
+    const dispatchFetch = runWorkerWithFetch({ fetchMock });
+
+    const response = await dispatchFetch(
+      new Request('http://localhost:3000/v0.40/models/world/barn-crafted.glb')
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('glb-ok');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('degrades to network cleanly when CacheStorage rejects during cacheFirst', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('asset-ok', { status: 200 }));
+    const dispatchFetch = runWorkerWithFetch({ fetchMock, openCacheFails: true });
+
+    const response = await dispatchFetch(
+      new Request('http://localhost:3000/v0.40/models/world/barn-crafted.glb')
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('asset-ok');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

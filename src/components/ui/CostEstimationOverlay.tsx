@@ -91,6 +91,8 @@ export const CostEstimationOverlay: React.FC = () => {
   return (
     <div ref={dragConstraintsRef} className="fixed inset-0 z-40 pointer-events-none">
       <motion.div
+        role="region"
+        aria-label={t('title')}
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
         drag
@@ -100,14 +102,14 @@ export const CostEstimationOverlay: React.FC = () => {
         className="absolute top-20 right-4 w-56 millos-glass millos-glass-thick rounded-xl border-cyan-500/30 pointer-events-auto"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-3 py-2 border-b border-slate-700/50 cursor-move select-none">
+        <div className="flex items-center justify-between px-3 py-2 border-b border-slate-700/50 cursor-move select-none touch-none">
           <div className="flex items-center gap-2">
             <div className="p-1 rounded bg-cyan-500/20">
-              <DollarSign className="w-4 h-4 text-cyan-400" />
+              <DollarSign className="w-4 h-4 text-cyan-400" aria-hidden="true" />
             </div>
             <span className="text-xs font-bold text-white">{t('title')}</span>
           </div>
-          <GripVertical className="w-3 h-3 text-slate-500" aria-hidden="true" />
+          <GripVertical className="w-3 h-3 text-slate-400" aria-hidden="true" />
         </div>
 
         {/* Connection Status */}
@@ -115,14 +117,15 @@ export const CostEstimationOverlay: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
               <div
-                className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500 animate-pulse' : 'bg-slate-500'}`}
+                className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500 animate-pulse motion-reduce:animate-none' : 'bg-slate-500'}`}
+                aria-hidden="true"
               />
-              <span className="text-[10px] text-slate-400">
+              <span className="text-[10px] text-slate-300">
                 {isConnected ? t('connected') : t('disconnected')}
               </span>
             </div>
             <div className="flex items-center gap-1">
-              <Brain className="w-3 h-3 text-purple-400" />
+              <Brain className="w-3 h-3 text-purple-400" aria-hidden="true" />
               <span className={`text-[10px] text-purple-300 ${capitalizeIn(locale)}`}>
                 {t('aiMode', { mode: aiMode })}
               </span>
@@ -133,8 +136,10 @@ export const CostEstimationOverlay: React.FC = () => {
         {/* Main Cost Display */}
         <div className="p-3">
           <div className="text-center mb-3">
-            <div className="text-3xl font-bold text-cyan-400">{formatCost(sessionCost)}</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">
+            <div className="text-3xl font-bold tabular-nums text-cyan-400">
+              {formatCost(sessionCost)}
+            </div>
+            <div className="text-[10px] tabular-nums text-slate-300 mt-0.5">
               {t('sessionCostLabel', { duration: displayDuration })}
             </div>
           </div>
@@ -143,20 +148,22 @@ export const CostEstimationOverlay: React.FC = () => {
           <div className="grid grid-cols-2 gap-2 text-[10px]">
             {/* Request Count */}
             <div className="bg-slate-800/50 rounded-lg p-2">
-              <div className="flex items-center gap-1 text-slate-400 mb-1">
-                <Zap className="w-3 h-3" />
+              <div className="flex items-center gap-1 text-slate-300 mb-1">
+                <Zap className="w-3 h-3" aria-hidden="true" />
                 <span>{t('requests')}</span>
               </div>
-              <div className="text-sm font-bold text-white">{formatFixed(requestCount, 0)}</div>
+              <div className="text-sm font-bold tabular-nums text-white">
+                {formatFixed(requestCount, 0)}
+              </div>
             </div>
 
             {/* Last Request */}
             <div className="bg-slate-800/50 rounded-lg p-2">
-              <div className="flex items-center gap-1 text-slate-400 mb-1">
-                <TrendingUp className="w-3 h-3" />
+              <div className="flex items-center gap-1 text-slate-300 mb-1">
+                <TrendingUp className="w-3 h-3" aria-hidden="true" />
                 <span>{t('lastCall')}</span>
               </div>
-              <div className="text-sm font-bold text-emerald-400">
+              <div className="text-sm font-bold tabular-nums text-emerald-400">
                 {formatCost(lastRequestCost)}
               </div>
             </div>
@@ -165,16 +172,20 @@ export const CostEstimationOverlay: React.FC = () => {
           {/* Token Breakdown */}
           <div className="mt-2 p-2 bg-slate-800/30 rounded-lg">
             <div className="flex justify-between text-[10px] mb-1">
-              <span className="text-slate-400">{t('inputTokens')}</span>
-              <span className="text-cyan-300 font-mono">{formatTokens(totalInputTokens)}</span>
+              <span className="text-slate-300">{t('inputTokens')}</span>
+              <span className="text-cyan-300 font-mono tabular-nums">
+                {formatTokens(totalInputTokens)}
+              </span>
             </div>
             <div className="flex justify-between text-[10px]">
-              <span className="text-slate-400">{t('outputTokens')}</span>
-              <span className="text-purple-300 font-mono">{formatTokens(totalOutputTokens)}</span>
+              <span className="text-slate-300">{t('outputTokens')}</span>
+              <span className="text-purple-300 font-mono tabular-nums">
+                {formatTokens(totalOutputTokens)}
+              </span>
             </div>
           </div>
 
-          <div className="mt-2 text-[10px] text-slate-400 text-center">
+          <div className="mt-2 text-[10px] tabular-nums text-slate-300 text-center">
             {spendCapUsd === null ? t('noCap') : t('cap', { amount: formatFixed(spendCapUsd, 2) })}
             {reservedCost + uncertainCost > 0
               ? t('inFlight', {
@@ -190,7 +201,7 @@ export const CostEstimationOverlay: React.FC = () => {
 
         {/* Pricing Note */}
         <div className="px-3 pb-2">
-          <div className="text-[9px] text-slate-400 text-center">
+          <div className="text-[10px] text-slate-300 text-center">
             {llmBackend === 'webgpu'
               ? t('onDevice')
               : llmBackend === 'chatgpt'

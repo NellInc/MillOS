@@ -13,7 +13,7 @@ import { BUTTON_PRIMARY, CARD, plural } from './shared';
 
 type CharterChoice = Omit<Charter, 'seed'>;
 
-const TIER_LABEL: Record<CharterTier, keyof typeof messages.en> = {
+const TIER_LABEL: Record<CharterTier, 'm0' | 'm1' | 'm2'> = {
   beginner: 'm0',
   historical: 'm1',
   hard: 'm2',
@@ -71,12 +71,12 @@ export function CharterScreen() {
                     onChange={() =>
                       setChoice((current) => ({ ...current, [column.key]: option.id }))
                     }
-                    className="mt-1"
+                    className="mt-1 accent-cyan-400"
                   />
                   <span className="flex-1 text-sm">
                     <span className="font-medium text-white">{option.label}</span>
                     <span className="text-slate-200">: {option.effect}. </span>
-                    <span className={TIER_CLASS[option.tier]}>
+                    <span className={`tabular-nums ${TIER_CLASS[option.tier]}`}>
                       {t(TIER_LABEL[option.tier])}
                       {score > 0 ? ` +${score}` : ''}
                     </span>
@@ -87,12 +87,17 @@ export function CharterScreen() {
           </div>
         </fieldset>
       ))}
-      <button className={`${BUTTON_PRIMARY} w-full`} onClick={() => sign(choice)}>
+      <button
+        type="button"
+        className={`${BUTTON_PRIMARY} w-full tabular-nums`}
+        onClick={() => sign(choice)}
+      >
         <ScrollText className="mr-2 inline h-4 w-4" aria-hidden="true" />
         {t('m4')}
         {t('commitment', {
           shifts: plural(shifts, 'shift'),
           hours: formatFixed(hours, Number.isInteger(hours) ? 0 : 1),
+          hoursNum: hours,
           pace: formatPaceRatio(pace),
         })}
         {firstTrial !== null ? t('firstTrial', { shift: formatGrouped(firstTrial) }) : ''}

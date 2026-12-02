@@ -73,7 +73,7 @@ export function NotesTab({ state }: { state: ChronicleState }) {
                   className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-300"
                   aria-hidden="true"
                 />
-                <span className="text-white">
+                <span className="text-white tabular-nums">
                   {t('m4')} {entry.shift}: {localizedMarkLabel(entry.id)}
                   {/* What the year filed (a return, the reserve) was nobody's ruling, lapsed or not. */}
                   {!isFiledOutcome(entry) && (
@@ -106,7 +106,7 @@ export function NotesTab({ state }: { state: ChronicleState }) {
                   <Icon className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
                   <div>
                     <div className="text-white">
-                      <span className="text-slate-400">
+                      <span className="tabular-nums text-slate-300">
                         {t('m4')} {entry.shift} ·{' '}
                       </span>
                       {entry.title}
@@ -130,6 +130,8 @@ export function NotesTab({ state }: { state: ChronicleState }) {
                 setOpen(note.id);
                 readNote(note.id);
                 markRead(note.id);
+              } else {
+                setOpen((current) => (current === note.id ? null : current));
               }
             }}
             className="rounded-lg border border-slate-700 px-2"
@@ -208,7 +210,7 @@ function QuizSection({ state }: { state: ChronicleState }) {
               {quiz.score} / {quiz.questionIds.length} {t('m9')}
             </p>
           )}
-          <button className={BUTTON_PRIMARY} onClick={begin} data-quiz-focus>
+          <button type="button" className={BUTTON_PRIMARY} onClick={begin} data-quiz-focus>
             {quiz?.finished ? t('m10') : t('m11')}
           </button>
         </Section>
@@ -227,6 +229,7 @@ function QuizSection({ state }: { state: ChronicleState }) {
             const correct = optionIndex === question.correctIndex;
             return (
               <button
+                type="button"
                 key={optionIndex}
                 disabled={picked !== null}
                 data-quiz-focus={picked === null && optionIndex === 0 ? true : undefined}
@@ -259,6 +262,7 @@ function QuizSection({ state }: { state: ChronicleState }) {
         )}
         {picked !== null && (
           <button
+            type="button"
             className={BUTTON}
             data-quiz-focus
             onClick={() => {

@@ -284,8 +284,8 @@ const HoloPanel: React.FC<HoloPanelProps> = React.memo(
               color="#0f172a"
               transparent
               opacity={0.9}
-              metalness={0.5}
-              roughness={0.5}
+              metalness={0.08}
+              roughness={0.28}
               depthWrite={false}
             />
           </RoundedBox>
@@ -364,7 +364,7 @@ const DataParticles: React.FC = React.memo(() => {
     return pos;
   }, [count]);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     // PERFORMANCE: Skip when tab hidden, reduced motion, or paused
     if (!isTabVisible || reducedMotion || useGameSimulationStore.getState().gameSpeed <= 0) return;
     // Use shared throttle utility for consistent performance
@@ -373,8 +373,9 @@ const DataParticles: React.FC = React.memo(() => {
 
     if (!particlesRef.current) return;
     const positions = particlesRef.current.geometry.attributes.position.array as Float32Array;
-    // Compensate speed for throttle level (higher throttle = faster movement per frame)
-    const speed = 0.02 * throttle;
+    // 1.2 units a second on the render clock (the old 0.02 a frame at 60 fps);
+    // delta x throttle covers the skipped frames, capped against a refocus jump.
+    const speed = 1.2 * Math.min(delta * throttle, 0.1);
 
     for (let i = 0; i < count; i++) {
       positions[i * 3 + 1] += speed;

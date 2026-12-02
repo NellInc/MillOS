@@ -301,9 +301,13 @@ describe('executeAgentCommand never approves', () => {
     }
   });
 
-  it('blocks an external agent from unpausing a player P pause', async () => {
+  it.each([
+    ['P', () => useGameSimulationStore.getState().holdClock('shortcut')],
+    ['a chosen Paused', () => useGameSimulationStore.getState().setGameSpeed(0)],
+  ])('blocks an external agent from unpausing a player pause by %s', async (_name, pause) => {
     const { handle, remove } = fixture();
-    useGameSimulationStore.setState({ gameSpeed: 0, clockHolds: [] });
+    useGameSimulationStore.setState({ gameSpeed: 30, clockHolds: [] });
+    pause();
     try {
       const preview = await handle.preview(
         handle.draft({

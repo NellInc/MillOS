@@ -98,7 +98,8 @@ export const IncidentReplayControls: React.FC = () => {
 
   const handleSliderChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      setReplayIndex(parseInt(e.target.value));
+      const parsed = Number.parseInt(e.target.value, 10);
+      if (Number.isFinite(parsed)) setReplayIndex(parsed);
     },
     [setReplayIndex]
   );
@@ -162,6 +163,8 @@ export const IncidentReplayControls: React.FC = () => {
   return (
     <motion.div
       ref={barRef}
+      role="region"
+      aria-label={t('replayMode')}
       initial={{ opacity: 0, y: 50 }}
       animate={{ opacity: 1, y: 0 }}
       className="fixed bottom-[11.5rem] left-1/2 -translate-x-1/2 z-50 pointer-events-auto"
@@ -170,33 +173,43 @@ export const IncidentReplayControls: React.FC = () => {
         <div className="flex items-center gap-4">
           {/* Label */}
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+            <div
+              className="w-2 h-2 rounded-full bg-red-500 animate-pulse motion-reduce:animate-none"
+              aria-hidden="true"
+            />
             <span className="text-red-400 font-medium text-sm">{t('replayMode')}</span>
           </div>
 
           {/* Controls */}
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handleSkipBack}
               aria-label={t('skipBack')}
               className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center"
             >
-              <SkipBack className="w-4 h-4" />
+              <SkipBack className="w-4 h-4" aria-hidden="true" />
             </button>
             <button
+              type="button"
               onClick={handleTogglePlay}
               aria-label={isPlaying ? t('pauseReplay') : t('playReplay')}
               aria-pressed={isPlaying}
-              className="w-10 h-10 rounded-lg bg-red-600 hover:bg-red-500 text-white flex items-center justify-center"
+              className="w-10 h-10 rounded-lg bg-red-700 hover:bg-red-600 text-white flex items-center justify-center"
             >
-              {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
+              {isPlaying ? (
+                <Pause className="w-5 h-5" aria-hidden="true" />
+              ) : (
+                <Play className="w-5 h-5" aria-hidden="true" />
+              )}
             </button>
             <button
+              type="button"
               onClick={handleSkipForward}
               aria-label={t('skipForward')}
               className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center"
             >
-              <SkipForward className="w-4 h-4" />
+              <SkipForward className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
@@ -209,20 +222,20 @@ export const IncidentReplayControls: React.FC = () => {
               id="replay-timeline"
               type="range"
               min={0}
-              max={replayFrames.length - 1}
+              max={Math.max(0, replayFrames.length - 1)}
               value={currentReplayIndex}
               onChange={handleSliderChange}
               aria-label={t('timelineAria')}
               aria-valuemin={0}
-              aria-valuemax={replayFrames.length - 1}
+              aria-valuemax={Math.max(0, replayFrames.length - 1)}
               aria-valuenow={currentReplayIndex}
               aria-valuetext={`${t('frameOfCount', {
                 frame: formatFixed(currentReplayIndex + 1, 0),
                 count: formatFixed(replayFrames.length, 0),
               })}${frameLabel ? t('capturedAt', { time: frameLabel }) : ''}`}
-              className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/50"
+              className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             />
-            <div className="flex justify-between text-[10px] text-slate-500 mt-0.5">
+            <div className="flex justify-between text-[11px] tabular-nums text-slate-300 mt-0.5">
               <span>
                 {t('frameNumber', { frame: formatFixed(currentReplayIndex + 1, 0) })}
                 {frameLabel ? ` · ${frameLabel}` : ''}
@@ -233,14 +246,15 @@ export const IncidentReplayControls: React.FC = () => {
 
           {/* Exit button */}
           <button
+            type="button"
             onClick={handleExitReplay}
-            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-medium"
+            className="min-h-8 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-medium"
           >
             {t('exitReplay')}
           </button>
         </div>
         {frameStatus.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-300">
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] tabular-nums text-slate-300">
             {frameStatus.map((entry) => (
               <span key={entry}>{entry}</span>
             ))}

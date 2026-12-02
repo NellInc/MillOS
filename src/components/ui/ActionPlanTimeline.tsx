@@ -202,7 +202,7 @@ export const ActionPlanTimeline: React.FC = () => {
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <Timer className="w-4 h-4 text-cyan-400" />
+          <Timer className="w-4 h-4 text-cyan-400" aria-hidden="true" />
           <span className="text-sm font-medium text-slate-200">{t('title')}</span>
         </div>
         <div className="flex items-center gap-2">
@@ -213,9 +213,12 @@ export const ActionPlanTimeline: React.FC = () => {
               className="flex items-center gap-1.5 bg-cyan-500/20 px-2 py-1 rounded-full"
             >
               <div
-                className={`w-1.5 h-1.5 bg-cyan-400 rounded-full ${isRunning ? 'animate-pulse' : ''}`}
+                className={`w-1.5 h-1.5 bg-cyan-400 rounded-full ${isRunning && !clockHeld ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+                aria-hidden="true"
               />
-              <span className="text-[10px] text-cyan-400 font-mono">{formatTime(countdown)}</span>
+              <span className="text-[10px] text-cyan-400 font-mono tabular-nums">
+                {formatTime(countdown)}
+              </span>
             </motion.div>
           )}
           {hasPlan && (
@@ -225,18 +228,22 @@ export const ActionPlanTimeline: React.FC = () => {
                 onClick={togglePause}
                 aria-label={isRunning ? t('pausePlan') : t('resumePlan')}
                 title={isRunning ? t('pause') : t('resume')}
-                className="p-1 rounded text-slate-400 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors"
+                className="p-1.5 rounded text-slate-400 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors"
               >
-                {isRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                {isRunning ? (
+                  <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
               </button>
               <button
                 type="button"
                 onClick={restart}
                 aria-label={t('restartPlan')}
                 title={t('restart')}
-                className="p-1 rounded text-slate-400 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors"
+                className="p-1.5 rounded text-slate-400 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
           )}
@@ -263,16 +270,16 @@ export const ActionPlanTimeline: React.FC = () => {
                     status === 'completed'
                       ? 'bg-green-500'
                       : status === 'active'
-                        ? 'bg-cyan-500 animate-pulse'
+                        ? 'bg-cyan-500 animate-pulse motion-reduce:animate-none'
                         : 'bg-slate-700'
                   }`}
                 >
                   {status === 'completed' ? (
-                    <CheckCircle className="w-4 h-4 text-white" />
+                    <CheckCircle className="w-4 h-4 text-white" aria-hidden="true" />
                   ) : status === 'active' ? (
-                    <Play className="w-3 h-3 text-white" />
+                    <Play className="w-3 h-3 text-white" aria-hidden="true" />
                   ) : (
-                    <Circle className="w-3 h-3 text-slate-500" />
+                    <Circle className="w-3 h-3 text-slate-400" aria-hidden="true" />
                   )}
                 </div>
                 {index < steps.length - 1 && (
@@ -293,12 +300,12 @@ export const ActionPlanTimeline: React.FC = () => {
                         ? 'text-cyan-400'
                         : status === 'completed'
                           ? 'text-green-400'
-                          : 'text-slate-500'
+                          : 'text-slate-300'
                     }`}
                   >
                     {step.label}
                   </span>
-                  <span className="text-[10px] text-slate-600">
+                  <span className="text-[10px] tabular-nums text-slate-300">
                     {t('duration', { minutes: formatFixed(step.duration, 0) })}
                   </span>
                 </div>
@@ -307,8 +314,8 @@ export const ActionPlanTimeline: React.FC = () => {
                     status === 'active'
                       ? 'text-slate-200'
                       : status === 'completed'
-                        ? 'text-slate-400'
-                        : 'text-slate-500'
+                        ? 'text-slate-300'
+                        : 'text-slate-400'
                   }`}
                 >
                   {step.action}

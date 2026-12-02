@@ -69,7 +69,7 @@ test('the loading cover passes WCAG A/AA before and after its recovery controls'
     await expect(cover).toBeVisible();
     await expect(cover.getByRole('progressbar', COVER)).toHaveAttribute(
       'aria-valuetext',
-      'Preparing the complete scene'
+      'Downloading'
     );
     testInfo.annotations.push({
       type: 'loading-cover-held-controls',

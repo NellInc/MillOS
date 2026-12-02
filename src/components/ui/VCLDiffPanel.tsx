@@ -123,18 +123,19 @@ export const VCLDiffPanel: React.FC = () => {
         {/* Header */}
         <div className="flex items-center justify-between px-3 py-2 bg-indigo-500/10 border-b border-indigo-500/20">
           <div className="flex items-center gap-2">
-            <GitCompare className="w-4 h-4 text-indigo-400" />
+            <GitCompare className="w-4 h-4 text-indigo-400" aria-hidden="true" />
             <span className="text-xs font-medium text-indigo-300">{t('title')}</span>
             {hasChanges && (
-              <span className="px-1.5 py-0.5 rounded-full bg-green-500/20 text-[9px] text-green-400">
+              <span className="px-1.5 py-0.5 rounded-full bg-green-500/20 text-[10px] tabular-nums text-green-300">
                 {t('changeCount', { count: changeCount })}
               </span>
             )}
           </div>
           <button
+            type="button"
             onClick={handleCopy}
             aria-label={copied ? t('copied') : copyFailed ? t('copyFailed') : t('copy')}
-            className="p-1 hover:bg-indigo-500/20 rounded transition-colors"
+            className="p-1.5 hover:bg-indigo-500/20 rounded transition-colors"
           >
             {copied ? (
               <Check className="w-3.5 h-3.5 text-green-400" aria-hidden="true" />
@@ -144,6 +145,9 @@ export const VCLDiffPanel: React.FC = () => {
               <Copy className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
             )}
           </button>
+          <span className="sr-only" role="status" aria-live="polite">
+            {copied ? t('copied') : copyFailed ? t('copyFailed') : ''}
+          </span>
         </div>
 
         {/* Diff Content */}
@@ -153,11 +157,11 @@ export const VCLDiffPanel: React.FC = () => {
               {/* Previous */}
               <div>
                 <div className="flex items-center gap-1 mb-1">
-                  <span className="text-[9px] text-red-400 uppercase">{t('previous')}</span>
+                  <span className="text-[10px] text-red-300 uppercase">{t('previous')}</span>
                 </div>
-                <div className="font-mono text-[10px] text-slate-400 bg-slate-800/50 rounded p-2 break-all">
+                <div className="font-mono text-[10px] text-slate-300 bg-slate-800/50 rounded p-2 break-all">
                   {prevChars.map((char, i) => (
-                    <span key={i} className={removed.has(i) ? 'bg-red-500/30 text-red-300' : ''}>
+                    <span key={i} className={removed.has(i) ? 'bg-red-500/30 text-red-200' : ''}>
                       {char}
                     </span>
                   ))}
@@ -167,12 +171,12 @@ export const VCLDiffPanel: React.FC = () => {
               {/* Current */}
               <div>
                 <div className="flex items-center gap-1 mb-1">
-                  <span className="text-[9px] text-green-400 uppercase">{t('current')}</span>
-                  <ArrowRight className="w-2.5 h-2.5 text-slate-500" />
+                  <span className="text-[10px] text-green-300 uppercase">{t('current')}</span>
+                  <ArrowRight className="w-2.5 h-2.5 text-slate-400" aria-hidden="true" />
                 </div>
-                <div className="font-mono text-[10px] text-slate-300 bg-slate-800/50 rounded p-2 break-all">
+                <div className="font-mono text-[10px] text-slate-200 bg-slate-800/50 rounded p-2 break-all">
                   {currChars.map((char, i) => (
-                    <span key={i} className={added.has(i) ? 'bg-green-500/30 text-green-300' : ''}>
+                    <span key={i} className={added.has(i) ? 'bg-green-500/30 text-green-200' : ''}>
                       {char}
                     </span>
                   ))}
@@ -181,9 +185,9 @@ export const VCLDiffPanel: React.FC = () => {
             </div>
           ) : (
             <div className="text-center py-4">
-              <RefreshCw className="w-5 h-5 text-slate-500 mx-auto mb-2" />
-              <p className="text-[10px] text-slate-400">{t('waiting')}</p>
-              <div className="font-mono text-[10px] text-slate-400 bg-slate-800/50 rounded p-2 mt-2 break-all">
+              <RefreshCw className="w-5 h-5 text-slate-400 mx-auto mb-2" aria-hidden="true" />
+              <p className="text-[10px] text-slate-300">{t('waiting')}</p>
+              <div className="font-mono text-[10px] text-slate-300 bg-slate-800/50 rounded p-2 mt-2 break-all">
                 {currentVCL || t('noVcpYet')}
               </div>
             </div>

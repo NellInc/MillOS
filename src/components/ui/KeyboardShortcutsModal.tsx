@@ -123,7 +123,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         }`}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(event) => {
-          if (event.key === '?') {
+          if (event.key === '?' && !event.nativeEvent.isComposing) {
             event.preventDefault();
             onClose();
           }
@@ -136,7 +136,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
           }`}
         >
           <div className="flex items-center gap-2">
-            <Keyboard className="w-5 h-5 text-cyan-500" />
+            <Keyboard className="w-5 h-5 text-cyan-500" aria-hidden="true" />
             <h2
               id="kbd-shortcuts-title"
               className={`text-lg font-bold ${theme === 'light' ? 'text-slate-800' : 'text-white'}`}
@@ -145,12 +145,13 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             </h2>
           </div>
           <button
+            type="button"
             onClick={onClose}
             aria-label={t('close')}
-            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+            className={`min-h-10 min-w-10 rounded-lg flex items-center justify-center transition-colors ${
               theme === 'light'
-                ? 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white'
+                ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-800'
+                : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white'
             }`}
           >
             <X className="w-4 h-4" aria-hidden="true" />
@@ -158,12 +159,12 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-4 max-h-[60vh] overflow-y-auto space-y-4">
+        <div className="p-4 max-h-[60vh] overflow-y-auto overscroll-contain space-y-4">
           {shortcuts.map((section) => (
             <div key={section.category}>
               <h3
                 className={`text-[10px] font-bold uppercase tracking-wider mb-2 ${
-                  theme === 'light' ? 'text-slate-600' : 'text-slate-400'
+                  theme === 'light' ? 'text-slate-700' : 'text-slate-300'
                 }`}
               >
                 {section.category}
@@ -203,10 +204,10 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             theme === 'light' ? 'border-slate-200' : 'border-slate-700/50'
           }`}
         >
-          <p className={`text-[10px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-400'}`}>
+          <p className={`text-[10px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}>
             {t('pressBefore')}{' '}
             <kbd
-              className={`px-1.5 py-0.5 rounded text-[9px] font-mono ${
+              className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
                 theme === 'light' ? 'bg-slate-200 text-slate-600' : 'bg-slate-700 text-slate-300'
               }`}
             >

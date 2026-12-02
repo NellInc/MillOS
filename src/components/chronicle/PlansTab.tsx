@@ -107,6 +107,7 @@ export function PlansTab({ state }: { state: ChronicleState }) {
                   <li className="text-rose-300">{localizedTraitLabel(offer.weakness)}</li>
                 </ul>
                 <button
+                  type="button"
                   className={`${BUTTON} mt-2`}
                   disabled={!active || installing || !canAfford(state, { fund: offer.retainer })}
                   aria-describedby={
@@ -157,7 +158,7 @@ export function PlansTab({ state }: { state: ChronicleState }) {
                           : ''}
                       </span>
                     </h4>
-                    <span className="text-[11px] text-slate-300">
+                    <span className="text-[11px] tabular-nums text-slate-300">
                       {availability === 'installed'
                         ? t('m8')
                         : availability === 'installing' && progress?.completesShift !== null
@@ -185,6 +186,7 @@ export function PlansTab({ state }: { state: ChronicleState }) {
                   <div className="mt-2 flex flex-wrap gap-2">
                     {availability === 'available' && (
                       <button
+                        type="button"
                         className={BUTTON}
                         disabled={!active || knowHowOf(state) < plan.planCost}
                         aria-describedby={active ? undefined : heldId}
@@ -196,6 +198,7 @@ export function PlansTab({ state }: { state: ChronicleState }) {
                     )}
                     {availability === 'planned' && (
                       <button
+                        type="button"
                         className={BUTTON}
                         disabled={block !== null}
                         aria-describedby={block !== null ? `${heldId}-${plan.id}` : undefined}
@@ -208,7 +211,11 @@ export function PlansTab({ state }: { state: ChronicleState }) {
                       </button>
                     )}
                     {availability === 'installing' && (
-                      <button className={BUTTON} onClick={() => actions.cancel(plan.id)}>
+                      <button
+                        type="button"
+                        className={BUTTON}
+                        onClick={() => actions.cancel(plan.id)}
+                      >
                         {t('m6')}
                       </button>
                     )}

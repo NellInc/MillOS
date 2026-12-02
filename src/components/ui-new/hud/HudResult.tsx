@@ -181,7 +181,7 @@ function HudResultHost({ compact }: { compact: boolean }) {
       aria-hidden="true"
       data-testid="hud-result"
       data-kind={shown.kind}
-      className={`millos-glass flex min-w-0 max-w-[min(40rem,100%)] items-center gap-1.5 rounded border px-3 py-1.5 text-[12px] font-semibold ${
+      className={`millos-glass flex min-w-0 max-w-[min(40rem,100%)] items-center gap-1.5 rounded border px-3 py-1.5 text-[12px] font-semibold tabular-nums ${
         shown.kind === 'notice'
           ? 'border-amber-300/40 text-amber-100'
           : 'border-emerald-300/40 text-emerald-100'

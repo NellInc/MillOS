@@ -182,12 +182,13 @@ export function ReturnsTab({ state }: { state: ChronicleState }) {
       )}
 
       <Section title={t('m23')}>
-        <div className="flex items-baseline justify-between gap-2 text-xs">
+        <div className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
           <FundAmount value={gov.reserve.balance} />
           <span className="text-slate-300">{t('p24', { value: whole(gov.reserve.drawn) })}</span>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
+            type="button"
             className={BUTTON}
             role="switch"
             aria-checked={gov.reserve.autofill}
@@ -201,6 +202,7 @@ export function ReturnsTab({ state }: { state: ChronicleState }) {
             })}
           </button>
           <button
+            type="button"
             className={BUTTON}
             disabled={!active || fundOf(state) < RESERVE_DEPOSIT}
             aria-describedby={active ? undefined : heldId}

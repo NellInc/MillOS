@@ -39,15 +39,31 @@ export function BuildCacheDiagnostics(): ReactElement {
   // Working if an event during an action leaves it busy with its own status.
   const runRef = useRef(0);
   const busyRef = useRef(true);
-  const refresh = useCallback(async (): Promise<Diagnostics> => {
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const refresh = useCallback(async (): Promise<Diagnostics | null> => {
     const run = runRef.current;
-    const next = await getBuildCacheDiagnostics();
-    setDiagnostics(next);
-    if (run !== runRef.current) return next;
-    busyRef.current = false;
-    setMessage('statusCurrent');
-    setAction('idle');
-    return next;
+    try {
+      const next = await getBuildCacheDiagnostics();
+      if (!mountedRef.current) return null;
+      setDiagnostics(next);
+      if (run !== runRef.current) return next;
+      busyRef.current = false;
+      setMessage('statusCurrent');
+      setAction('idle');
+      return next;
+    } catch {
+      if (!mountedRef.current || run !== runRef.current) return null;
+      busyRef.current = false;
+      setAction('idle');
+      return null;
+    }
   }, []);
   const begin = (next: ActionState, status: BuildCacheStatusKey): void => {
     runRef.current += 1;
@@ -71,16 +87,23 @@ export function BuildCacheDiagnostics(): ReactElement {
 
   const checkForUpdate = async (): Promise<void> => {
     begin('checking', 'statusChecking');
-    const checked = await updateServiceWorker();
+    const run = runRef.current;
+    let checked = false;
+    try {
+      checked = await updateServiceWorker();
+    } catch {
+      checked = false;
+    }
     const next = await refresh();
+    if (!mountedRef.current || run !== runRef.current) return;
     // A check that finds a newer build leaves it installing, then waiting:
     // 'Up to date.' was false for as long as that ran.
     setMessage(
       !checked
         ? 'statusNoWorker'
-        : next.updateWaiting
+        : next?.updateWaiting
           ? 'statusWaiting'
-          : next.installing
+          : next?.installing
             ? 'statusInstalling'
             : 'statusUpToDate'
     );
@@ -88,19 +111,33 @@ export function BuildCacheDiagnostics(): ReactElement {
 
   const clearCache = async (): Promise<void> => {
     begin('clearing', 'statusClearing');
-    const cleared = await clearServiceWorkerCache();
+    const run = runRef.current;
+    let cleared = false;
+    try {
+      cleared = await clearServiceWorkerCache();
+    } catch {
+      cleared = false;
+    }
     await refresh();
+    if (!mountedRef.current || run !== runRef.current) return;
     setMessage(cleared ? 'statusCleared' : 'statusClearFailed');
   };
 
   const activateUpdate = async (): Promise<void> => {
     begin('activating', 'statusActivating');
-    const activated = await activateWaitingServiceWorker();
+    const run = runRef.current;
+    let activated = false;
+    try {
+      activated = await activateWaitingServiceWorker();
+    } catch {
+      activated = false;
+    }
     if (activated) {
       window.location.reload();
       return;
     }
     await refresh();
+    if (!mountedRef.current || run !== runRef.current) return;
     setMessage('statusActivateFailed');
   };
 
@@ -156,14 +193,16 @@ export function BuildCacheDiagnostics(): ReactElement {
 
         {cacheGroups.length > 0 && (
           <details className="rounded-lg border border-slate-700/70 bg-slate-950/40 p-2">
-            <summary className="cursor-pointer text-[10px] font-medium text-slate-300">
+            <summary className="min-h-7 cursor-pointer py-1 text-[10px] font-medium tabular-nums text-slate-300">
               {t('cacheGroups', { count: formatFixed(cacheGroups.length, 0) })}
             </summary>
             <dl className="mt-2 space-y-1">
               {cacheGroups.map(([name, cache]) => (
-                <div key={name} className="flex items-start justify-between gap-3 text-[9px]">
-                  <dt className="min-w-0 break-all font-mono text-slate-500">{name}</dt>
-                  <dd className="shrink-0 text-slate-300">{formatFixed(cache.entries, 0)}</dd>
+                <div key={name} className="flex items-start justify-between gap-3 text-[10px]">
+                  <dt className="min-w-0 break-all font-mono text-slate-300">{name}</dt>
+                  <dd className="shrink-0 tabular-nums text-slate-200">
+                    {formatFixed(cache.entries, 0)}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -200,7 +239,11 @@ export function BuildCacheDiagnostics(): ReactElement {
           />
         </div>
 
-        <p className="min-h-4 text-[9px] leading-4 text-slate-400" role="status" aria-live="polite">
+        <p
+          className="min-h-4 text-[10px] leading-4 text-slate-300"
+          role="status"
+          aria-live="polite"
+        >
           {/* An action's own result (Cache cleared, could not activate) is read
               as it is; the waiting note stands in only for the plain status.
               Working if Activate update failing says so with a build waiting. */}
@@ -224,11 +267,11 @@ function DiagnosticValue({
 }): ReactElement {
   return (
     <div className="min-w-0 rounded-lg bg-slate-950/45 p-2">
-      <div className="mb-1 flex items-center gap-1 text-slate-500">
+      <div className="mb-1 flex items-center gap-1 text-slate-300">
         {icon}
         <span>{label}</span>
       </div>
-      <div className="truncate font-mono text-slate-200" title={value}>
+      <div className="truncate font-mono tabular-nums text-slate-200" title={value}>
         {value}
       </div>
     </div>

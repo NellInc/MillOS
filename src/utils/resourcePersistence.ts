@@ -270,7 +270,12 @@ export function getStorageStats(): {
     }
   });
 
-  const dataSize = localStorage.getItem(STORAGE_KEY)?.length || 0;
+  let dataSize = 0;
+  try {
+    dataSize = localStorage.getItem(STORAGE_KEY)?.length || 0;
+  } catch {
+    dataSize = 0;
+  }
 
   return {
     resourceCount: resources.size,

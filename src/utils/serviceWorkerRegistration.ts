@@ -203,11 +203,12 @@ export async function updateServiceWorker(): Promise<boolean> {
     const deadline = new Promise<'timeout'>((resolve) => {
       timer = setTimeout(() => resolve('timeout'), UPDATE_CHECK_DEADLINE_MS);
     });
-    const outcome = await Promise.race([
-      registration.update().then(() => 'done' as const),
-      deadline,
-    ]);
-    clearTimeout(timer);
+    let outcome: 'done' | 'timeout';
+    try {
+      outcome = await Promise.race([registration.update().then(() => 'done' as const), deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
     if (outcome === 'timeout') return false;
     emitStatusChange();
     return true;

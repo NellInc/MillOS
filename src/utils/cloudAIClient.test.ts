@@ -510,4 +510,29 @@ describe('CloudAIClient browser BYOK contract', () => {
     );
     expect(recommended.sort()).toEqual(['haiku', 'luna', 'openrouter-haiku', 'openrouter-luna']);
   });
+
+  it('aborts an in-flight OpenRouter key-limit check when requests are cancelled', async () => {
+    let capturedSignal: AbortSignal | null | undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            capturedSignal = init?.signal;
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError'))
+            );
+          })
+      )
+    );
+    const budget = new SpendBudget();
+    budget.setCap(5);
+    const client = new CloudAIClient(budget);
+    const pending = client.testKey('openrouter-haiku', 'sk-or-v1-limited');
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal?.aborted).toBe(false);
+    client.cancelRequests();
+    expect(capturedSignal?.aborted).toBe(true);
+    await expect(pending).rejects.toThrow();
+  });
 });

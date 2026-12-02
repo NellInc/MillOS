@@ -66,4 +66,16 @@ describe('a save with the retired AI Reflections setting off', () => {
         'always'
       );
   });
+
+  it('survives corrupted non-iterable shownNarrations without crashing rehydration', () => {
+    const merge = useAINarrationStore.persist.getOptions().merge!;
+    const current = useAINarrationStore.getInitialState();
+    const fromNumber = merge({ shownNarrations: 42 }, current);
+    expect(fromNumber.shownNarrations).toBeInstanceOf(Set);
+    expect(fromNumber.shownNarrations.size).toBe(0);
+    const fromString = merge({ shownNarrations: 'abc' }, current);
+    expect(fromString.shownNarrations.size).toBe(0);
+    const fromMixed = merge({ shownNarrations: ['welcome-autonomous-mill', 7, null] }, current);
+    expect([...fromMixed.shownNarrations]).toEqual(['welcome-autonomous-mill']);
+  });
 });

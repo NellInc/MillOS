@@ -32,7 +32,10 @@ export const SiloLotReadings: React.FC<{ machineId: string }> = ({ machineId }) 
   if (!readings) return null;
   const [fallingNumber, moisture] = readings.split('|').map(Number);
   return (
-    <p className="mt-2 font-mono text-[11px] text-slate-300" data-testid="silo-lot-readings">
+    <p
+      className="mt-2 font-mono tabular-nums text-[11px] text-slate-300"
+      data-testid="silo-lot-readings"
+    >
       {t('siloReadings', {
         fallingNumber: formatFixed(fallingNumber, 0),
         moisture: formatFixed(moisture, 1),

@@ -82,8 +82,9 @@ function PlanSavingsTable({ state }: { state: ChronicleState }) {
   return (
     <Section title={t('m11')}>
       <table className="w-full text-xs tabular-nums">
+        <caption className="sr-only">{t('m11')}</caption>
         <thead>
-          <tr className="text-slate-400">
+          <tr className="text-slate-300">
             <th scope="col" className="py-1 text-left font-normal">
               {t('m12')}
             </th>

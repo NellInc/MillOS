@@ -50,7 +50,7 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
   return (
     <div className="space-y-3">
       <Section title={state.status === 'ended' ? t('m8') : t('m9')}>
-        <p className="text-lg font-semibold text-white">{score.total}</p>
+        <p className="text-lg font-semibold tabular-nums text-white">{score.total}</p>
         <p className="text-sm text-cyan-200">
           {t('m10', {
             rank:
@@ -73,6 +73,7 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
           <p className="text-sm text-violet-200">{t('m11', { title: character.title })}</p>
         )}
         <table className="mt-2 w-full text-xs">
+          <caption className="sr-only">{state.status === 'ended' ? t('m8') : t('m9')}</caption>
           <tbody>
             {lines.map(([label, value]) => (
               <tr key={label}>
@@ -115,7 +116,7 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
                       {t(({ gold: 'm22', silver: 'm23', bronze: 'm24' } as const)[progress.medal])}
                     </span>
                   ) : (
-                    <span className="text-slate-300">
+                    <span className="tabular-nums text-slate-300">
                       {progress?.phase === 'failed'
                         ? t('m13')
                         : progress?.phase === 'active'
@@ -145,15 +146,15 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
       <Section title={t('m4')}>
         {confirming ? (
           <div className="flex flex-wrap gap-2">
-            <button className={BUTTON} onClick={abandon}>
+            <button type="button" className={BUTTON} onClick={abandon}>
               {state.status === 'ended' ? t('m16') : t('m17')}
             </button>
-            <button ref={keepRef} className={BUTTON} onClick={() => confirm(false)}>
+            <button type="button" ref={keepRef} className={BUTTON} onClick={() => confirm(false)}>
               {t('m18')}
             </button>
           </div>
         ) : (
-          <button ref={askRef} className={BUTTON} onClick={() => confirm(true)}>
+          <button type="button" ref={askRef} className={BUTTON} onClick={() => confirm(true)}>
             {state.status === 'ended' ? t('m19') : t('m20')}
           </button>
         )}

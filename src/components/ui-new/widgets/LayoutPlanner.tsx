@@ -285,10 +285,15 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const [liveQueues, setLiveQueues] = useState(true);
   const [zoomedPlans, setZoomedPlans] = useState({ current: false, proposed: false });
   const mounted = useRef(true);
+  const optimizeTimerRef = useRef<number | null>(null);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      if (optimizeTimerRef.current !== null) {
+        window.clearTimeout(optimizeTimerRef.current);
+        optimizeTimerRef.current = null;
+      }
     };
   }, []);
   // Closing the planner by any route (its X, Escape, a dock toggle, unmount)
@@ -400,13 +405,16 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     }
   };
   const optimize = () => {
+    if (busy) return;
     if (layoutChangedNow()) {
       setStale(true);
       return;
     }
     setBusy(true);
     setMessage('comparing');
-    window.setTimeout(() => {
+    if (optimizeTimerRef.current !== null) window.clearTimeout(optimizeTimerRef.current);
+    optimizeTimerRef.current = window.setTimeout(() => {
+      optimizeTimerRef.current = null;
       if (!mounted.current) return;
       try {
         const result = optimizeLogisticsLayout(proposal, assumptions, snapshot.obstacles);
@@ -424,6 +432,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     }, 20);
   };
   const exportPlan = async (format: 'svg' | 'png' | 'dxf' | 'json') => {
+    if (busy) return;
     if (layoutChangedNow()) {
       setStale(true);
       return;
@@ -450,8 +459,9 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                       : 'application/dxf',
               }
             );
+      if (!mounted.current) return;
       downloadBlob(blob, format);
-      if (mounted.current) setStatus({ kind: 'download', format: format.toUpperCase() });
+      setStatus({ kind: 'download', format: format.toUpperCase() });
     } catch (error) {
       if (mounted.current)
         setStatus(
@@ -503,7 +513,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             <Route size={22} aria-hidden="true" />
             {t('title')}
           </h2>
-          <button className={buttonClass} onClick={onClose} aria-label={t('close')}>
+          <button type="button" className={buttonClass} onClick={onClose} aria-label={t('close')}>
             <X size={20} aria-hidden="true" />
           </button>
         </header>
@@ -536,6 +546,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             </dl>
             <div className="flex flex-wrap gap-2">
               <button
+                type="button"
                 className={buttonClass}
                 disabled={paused || !!hold}
                 aria-describedby={hold ? holdId : undefined}
@@ -545,6 +556,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 {t('pauseMill')}
               </button>
               <button
+                type="button"
                 className={`${buttonClass} bg-cyan-900 text-white`}
                 aria-describedby={hold ? holdId : undefined}
                 disabled={
@@ -560,6 +572,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 {t('applyToMill')}
               </button>
               <button
+                type="button"
                 className={buttonClass}
                 aria-describedby={hold ? holdId : undefined}
                 disabled={busy || !!hold || stale || !applied.previous}
@@ -568,6 +581,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 {t('undoApplied')}
               </button>
               <button
+                type="button"
                 className={buttonClass}
                 disabled={!!hold}
                 aria-describedby={hold ? holdId : undefined}
@@ -588,6 +602,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           </section>
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <button
+              type="button"
               className={`${buttonClass} bg-cyan-900 text-white`}
               disabled={busy || stale || !snapshot.machines.length}
               onClick={optimize}
@@ -595,6 +610,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               {t('findLowerCost')}
             </button>
             <button
+              type="button"
               className={buttonClass}
               disabled={busy || historyIndex === 0}
               onClick={() => {
@@ -606,6 +622,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               {t('undo')}
             </button>
             <button
+              type="button"
               className={buttonClass}
               disabled={busy || historyIndex === history.length - 1}
               onClick={() => {
@@ -616,11 +633,16 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               <Redo2 size={16} className="inline mr-1" aria-hidden="true" />
               {t('redo')}
             </button>
-            <button className={buttonClass} disabled={busy} onClick={() => change(baseline)}>
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={busy}
+              onClick={() => change(baseline)}
+            >
               <RotateCcw size={16} className="inline mr-1" aria-hidden="true" />
               {t('resetProposal')}
             </button>
-            <button className={buttonClass} disabled={busy} onClick={refresh}>
+            <button type="button" className={buttonClass} disabled={busy} onClick={refresh}>
               <RefreshCw size={16} className="inline mr-1" aria-hidden="true" />
               {t('captureAgain')}
             </button>
@@ -633,6 +655,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                     {t('planHeading', { plan: name })}
                   </h3>
                   <button
+                    type="button"
                     className={buttonClass}
                     aria-pressed={zoomedPlans[name]}
                     onClick={() => setZoomedPlans({ ...zoomedPlans, [name]: !zoomedPlans[name] })}
@@ -662,12 +685,21 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               {t('estimatedComparison')}
             </h3>
             <div className="mt-2 overflow-x-auto">
-              <table className="w-full text-left text-sm tabular-nums">
+              <table
+                className="w-full text-left text-sm tabular-nums"
+                aria-labelledby="layout-comparison-heading"
+              >
                 <thead className="text-slate-300">
                   <tr>
-                    <th className="py-2 pr-3">{t('measure')}</th>
-                    <th className="py-2 pr-3">{t('current')}</th>
-                    <th className="py-2">{t('proposal')}</th>
+                    <th scope="col" className="py-2 pr-3">
+                      {t('measure')}
+                    </th>
+                    <th scope="col" className="py-2 pr-3">
+                      {t('current')}
+                    </th>
+                    <th scope="col" className="py-2">
+                      {t('proposal')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-700">
@@ -729,6 +761,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               <div className="mt-3 flex gap-2">
                 {PLANNING_DOCKS.map((name) => (
                   <button
+                    type="button"
                     key={name}
                     className={`${buttonClass} ${capitalizeIn(locale)} ${dock === name ? 'bg-slate-700 text-white' : ''}`}
                     aria-pressed={dock === name}
@@ -848,6 +881,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                   type="checkbox"
                   checked={liveQueues}
                   onChange={(event) => setLiveQueues(event.target.checked)}
+                  className="accent-cyan-400"
                 />
                 {t('liveQueues')}
               </label>
@@ -878,6 +912,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             <div className="flex flex-wrap gap-2">
               {(['svg', 'png', 'dxf', 'json'] as const).map((format) => (
                 <button
+                  type="button"
                   key={format}
                   className={buttonClass}
                   disabled={busy || stale || !proposalScore.feasible || !snapshot.machines.length}
@@ -915,7 +950,9 @@ function ComparisonRow({
         : t('clearanceConflict');
   return (
     <tr>
-      <th className="py-2 pr-3 font-normal text-slate-300">{label}</th>
+      <th scope="row" className="py-2 pr-3 font-normal text-slate-300">
+        {label}
+      </th>
       <td className="py-2 pr-3 font-mono">{format(current)}</td>
       <td className="py-2 font-mono">{format(proposed)}</td>
     </tr>
@@ -945,12 +982,21 @@ function ObservedComparison({
         {t('observedHeading')}
       </h3>
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full text-left text-sm tabular-nums">
+        <table
+          className="w-full text-left text-sm tabular-nums"
+          aria-labelledby="layout-observed-heading"
+        >
           <thead className="text-slate-300">
             <tr>
-              <th className="py-2 pr-3">{t('measure')}</th>
-              <th className="py-2 pr-3">{t('beforeApply')}</th>
-              <th className="py-2">{before ? t('afterApply') : t('currentRun')}</th>
+              <th scope="col" className="py-2 pr-3">
+                {t('measure')}
+              </th>
+              <th scope="col" className="py-2 pr-3">
+                {t('beforeApply')}
+              </th>
+              <th scope="col" className="py-2">
+                {before ? t('afterApply') : t('currentRun')}
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-700">
@@ -986,7 +1032,9 @@ function ObservedComparison({
             />
             {before && (
               <tr>
-                <th className="py-2 pr-3 font-normal text-slate-300">{t('controlsCompared')}</th>
+                <th scope="row" className="py-2 pr-3 font-normal text-slate-300">
+                  {t('controlsCompared')}
+                </th>
                 <td colSpan={2} className={`py-2 ${matched ? '' : 'text-amber-200'}`}>
                   {pending ? t('pending') : matched ? t('controlsSame') : t('controlsDiffer')}
                 </td>

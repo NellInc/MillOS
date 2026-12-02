@@ -19,6 +19,7 @@ import { formatFixed, translate, useLocale, useT } from '../../i18n';
 import { jevQueueLabel } from '../../utils/jevClient.messages';
 import { useAIConfigStore } from '../../stores/aiConfigStore';
 import { DEFAULT_WEBGPU_MODEL_LABEL } from '../../utils/webgpuClient';
+import { handleRovingKeyDown } from '../../utils/rovingFocus';
 import { jevAdvisoryPanelMessages } from './JevAdvisoryPanel.messages';
 
 const JEV_PANEL_CATALOG = 'jevAdvisoryPanel';
@@ -150,6 +151,7 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
         <div
           role="radiogroup"
           aria-label={t('providerLabel')}
+          onKeyDown={(event) => handleRovingKeyDown(event, 'radio')}
           className={`grid gap-2 ${providers.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}
         >
           {providers.map((option) => (
@@ -158,6 +160,7 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
               type="button"
               role="radio"
               aria-checked={provider === option}
+              tabIndex={provider === option ? 0 : -1}
               className={`min-h-9 rounded-lg border px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 provider === option
                   ? 'border-cyan-500/50 bg-cyan-500/20 text-cyan-300'
@@ -204,7 +207,7 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
               setConsent(false);
             }}
           />
-          <p id="jev-key-help" className="text-slate-400">
+          <p id="jev-key-help" className="text-slate-300">
             {t('apiKeyHelp')}
           </p>
           {apiKey && (
@@ -239,7 +242,7 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
           }}
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-slate-400">
+          <span className="text-slate-300 tabular-nums">
             {t('characterCount', {
               count: formatFixed(text.length, 0),
               max: formatFixed(JEV_MAX_TEXT_LENGTH, 0),
@@ -280,6 +283,7 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
           type="button"
           className={`${buttonClass} border-cyan-500/50 bg-cyan-500/10 text-cyan-300`}
           disabled={pending || !ready(consent, apiKey) || !text.trim()}
+          aria-busy={pending || undefined}
           onClick={() => void send()}
         >
           {pending ? t('requesting') : copy('send')}
@@ -310,12 +314,12 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
       <div role="status" aria-live="polite">
         {result && (
           <div className="space-y-2 rounded-lg border border-cyan-500/30 bg-slate-800/70 p-3">
-            <p className="text-slate-400">{t('resultHeading')}</p>
+            <p className="text-slate-300">{t('resultHeading')}</p>
             <p className="text-sm font-semibold text-slate-100">
               {jevQueueLabel(result.queue, locale)}
             </p>
             <p>{t('resultCaveat')}</p>
-            <p className="text-slate-400">{t('resultExpiry')}</p>
+            <p className="text-slate-300">{t('resultExpiry')}</p>
           </div>
         )}
       </div>

@@ -50,9 +50,10 @@ const RUN_WINDOW_GLYPH: Record<string, string> = {
 };
 
 function glyphForLoad(load: number): string {
-  if (load < 50) return LOAD_GLYPH.low;
-  if (load < 80) return LOAD_GLYPH.medium;
-  if (load < 90) return LOAD_GLYPH.high;
+  const safeLoad = Number.isFinite(load) ? load : 0;
+  if (safeLoad < 50) return LOAD_GLYPH.low;
+  if (safeLoad < 80) return LOAD_GLYPH.medium;
+  if (safeLoad < 90) return LOAD_GLYPH.high;
   return LOAD_GLYPH.critical;
 }
 
@@ -106,14 +107,15 @@ export function encodeFactoryContextVCL(
   gameTime: number,
   alerts: Array<{ type: string; acknowledged?: boolean; returnedToNormal?: boolean }>
 ): string {
+  const hour = Number.isFinite(gameTime) ? ((gameTime % 24) + 24) % 24 : 12;
   const timeGlyph =
-    gameTime < 6
+    hour < 6
       ? TIME_GLYPH.night
-      : gameTime < 12
+      : hour < 12
         ? TIME_GLYPH.morning
-        : gameTime < 18
+        : hour < 18
           ? TIME_GLYPH.afternoon
-          : gameTime < 22
+          : hour < 22
             ? TIME_GLYPH.evening
             : TIME_GLYPH.night;
   const runWindow = RUN_WINDOW_GLYPH[currentRunWindow] ?? '?';

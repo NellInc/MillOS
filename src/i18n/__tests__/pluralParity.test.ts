@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { createTranslator } from '../index';
+import { scadaPanelMessages } from '../../components/SCADAPanel.messages';
+import { safetyAnalyticsPanelMessages } from '../../components/ui/SafetyAnalyticsPanel.messages';
+import { messages as charterScreenMessages } from '../../components/chronicle/CharterScreen.messages';
+import { workplacePackingEvidenceMessages } from '../../components/ui-new/widgets/WorkplacePackingEvidence.messages';
+import { workplaceParticipationMessages } from '../../components/ui-new/widgets/WorkplaceParticipation.messages';
+import { workplaceLabMessages } from '../../components/ui-new/widgets/WorkplaceLab.messages';
+import { workplaceImprovementMessages } from '../../simulation/workplaceImprovement.messages';
+
+describe('singular and plural copy parity (en / pt-BR)', () => {
+  it('formats singular and plural counts in SCADAPanel messages', () => {
+    const en = createTranslator(scadaPanelMessages, 'en');
+    const pt = createTranslator(scadaPanelMessages, 'pt-BR');
+
+    expect(en('maintenanceStock', { count: '1', n: 1 })).toBe('Maintenance stock: 1 item');
+    expect(en('maintenanceStock', { count: '3', n: 3 })).toBe('Maintenance stock: 3 items');
+    expect(pt('maintenanceStock', { count: '1', n: 1 })).toBe('Estoque de manutenção: 1 item');
+    expect(pt('maintenanceStock', { count: '3', n: 3 })).toBe('Estoque de manutenção: 3 itens');
+
+    expect(en('qualityHolds', { count: '1', n: 1 })).toBe('Quality holds: 1 batch');
+    expect(en('qualityHolds', { count: '2', n: 2 })).toBe('Quality holds: 2 batches');
+    expect(pt('qualityHolds', { count: '1', n: 1 })).toBe('Retenções de qualidade: 1 lote');
+    expect(pt('qualityHolds', { count: '2', n: 2 })).toBe('Retenções de qualidade: 2 lotes');
+
+    expect(en('recalled', { count: '1', n: 1 })).toBe('Recalled: 1 batch');
+    expect(pt('recalled', { count: '1', n: 1 })).toBe('Recolhidos: 1 lote');
+
+    expect(en('unacknowledgedAlarmsAria', { count: '1', n: 1 })).toBe('1 unacknowledged alarm');
+    expect(en('unacknowledgedAlarmsAria', { count: '3', n: 3 })).toBe('3 unacknowledged alarms');
+    expect(pt('unacknowledgedAlarmsAria', { count: '1', n: 1 })).toBe('1 alarme não reconhecido');
+    expect(pt('unacknowledgedAlarmsAria', { count: '3', n: 3 })).toBe('3 alarmes não reconhecidos');
+  });
+
+  it('formats singular and plural counts in SafetyAnalyticsPanel messages', () => {
+    const en = createTranslator(safetyAnalyticsPanelMessages, 'en');
+    const pt = createTranslator(safetyAnalyticsPanelMessages, 'pt-BR');
+
+    expect(en('incidents', { n: 1 })).toBe('incident');
+    expect(en('incidents', { n: 0 })).toBe('incidents');
+    expect(pt('incidents', { n: 1 })).toBe('ocorrência');
+    expect(pt('incidents', { n: 2 })).toBe('ocorrências');
+
+    expect(en('hotspotsRecorded', { count: '1', n: 1 })).toBe('1 hotspot recorded');
+    expect(en('hotspotsRecorded', { count: '4', n: 4 })).toBe('4 hotspots recorded');
+    expect(pt('hotspotsRecorded', { count: '1', n: 1 })).toBe('1 ponto crítico registrado');
+    expect(pt('hotspotsRecorded', { count: '4', n: 4 })).toBe('4 pontos críticos registrados');
+  });
+
+  it('formats singular and plural hours in CharterScreen commitment copy', () => {
+    const en = createTranslator(charterScreenMessages, 'en');
+    const pt = createTranslator(charterScreenMessages, 'pt-BR');
+
+    expect(en('commitment', { shifts: '21 shifts', hours: '1', hoursNum: 1, pace: '4x' })).toBe(
+      ': 21 shifts, about 1 hour at 4x'
+    );
+    expect(
+      en('commitment', { shifts: '63 shifts', hours: '16.8', hoursNum: 16.8, pace: '1x' })
+    ).toBe(': 63 shifts, about 16.8 hours at 1x');
+    expect(pt('commitment', { shifts: '21 turnos', hours: '1', hoursNum: 1, pace: '4x' })).toBe(
+      ': 21 turnos, cerca de 1 hora em 4x'
+    );
+    expect(
+      pt('commitment', { shifts: '63 turnos', hours: '16,8', hoursNum: 16.8, pace: '1x' })
+    ).toBe(': 63 turnos, cerca de 16,8 horas em 1x');
+  });
+
+  it('formats singular and plural advice updates in WorkplacePackingEvidence messages', () => {
+    const en = createTranslator(workplacePackingEvidenceMessages, 'en');
+    const pt = createTranslator(workplacePackingEvidenceMessages, 'pt-BR');
+
+    expect(en('adviceUpdates', { count: 1, countText: '1' })).toBe(
+      '1 evidence-driven advice update.'
+    );
+    expect(en('adviceUpdates', { count: 2, countText: '2' })).toBe(
+      '2 evidence-driven advice updates.'
+    );
+    expect(pt('adviceUpdates', { count: 1, countText: '1' })).toBe(
+      '1 atualização de recomendação baseada em evidências.'
+    );
+    expect(pt('adviceUpdates', { count: 2, countText: '2' })).toBe(
+      '2 atualizações de recomendação baseadas em evidências.'
+    );
+  });
+
+  it('formats singular and plural workplace participation, lab, and improvement copy', () => {
+    const partEn = createTranslator(workplaceParticipationMessages, 'en');
+    const partPt = createTranslator(workplaceParticipationMessages, 'pt-BR');
+    expect(partEn('openObjections', { count: 1, formatted: '1' })).toBe(
+      '1 retained open objection.'
+    );
+    expect(partEn('openObjections', { count: 2, formatted: '2' })).toBe(
+      '2 retained open objections.'
+    );
+    expect(
+      partEn('dutyLine', {
+        duty: 'volunteered',
+        extra: '5.0',
+        shifts: '1',
+        shiftsCount: 1,
+        earlier: '0.0',
+      })
+    ).toContain('across 1 shift;');
+    expect(
+      partPt('dutyLine', {
+        duty: 'se ofereceu',
+        extra: '5,0',
+        shifts: '1',
+        shiftsCount: 1,
+        earlier: '0,0',
+      })
+    ).toContain('em 1 turno;');
+
+    const labEn = createTranslator(workplaceLabMessages, 'en');
+    const labPt = createTranslator(workplaceLabMessages, 'pt-BR');
+    expect(
+      labEn('totalsLine', {
+        shifts: '1',
+        shiftsCount: 1,
+        refusals: '0',
+        promises: '1',
+        repairs: '0',
+        resolved: '0',
+        raised: '0',
+      })
+    ).toMatch(/^1 shift reviewed;/);
+    expect(
+      labPt('totalsLine', {
+        shifts: '1',
+        shiftsCount: 1,
+        refusals: '0',
+        promises: '1',
+        repairs: '0',
+        resolved: '0',
+        raised: '0',
+      })
+    ).toMatch(/^1 turno revisado;/);
+    expect(
+      labEn('forecastPlantAbstain', { expected: '1,200', trucks: '1', truckCount: 1 })
+    ).toContain('on 1 truck.');
+    expect(
+      labPt('forecastPlantAbstain', { expected: '1.200', trucks: '1', truckCount: 1 })
+    ).toContain('em 1 caminhão.');
+
+    const impEn = createTranslator(workplaceImprovementMessages, 'en');
+    const impPt = createTranslator(workplaceImprovementMessages, 'pt-BR');
+    expect(impEn('questionRemedy', { count: '1', n: 1 })).toContain(
+      'Let the person with the unresolved objection'
+    );
+    expect(impEn('questionRemedy', { count: '2', n: 2 })).toContain(
+      'each of the 2 unresolved objection raisers'
+    );
+    expect(impPt('questionRemedy', { count: '1', n: 1 })).toContain(
+      'Deixem a pessoa com a objeção não resolvida'
+    );
+    expect(impPt('questionRemedy', { count: '2', n: 2 })).toContain(
+      'cada uma das 2 pessoas com objeções não resolvidas'
+    );
+  });
+});

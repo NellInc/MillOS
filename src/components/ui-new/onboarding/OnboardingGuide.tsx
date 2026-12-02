@@ -80,7 +80,7 @@ export function OnboardingGuide({
   // and Escape in the open playlist collapses it and keeps the tour.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
       // First-person owns Escape (it leaves the walk overlay), and the tour
       // is hidden behind that overlay.
       if (useUIStore.getState().fpsMode) return;
@@ -159,14 +159,14 @@ export function OnboardingGuide({
         </div>
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center justify-between gap-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-cyan-300">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-cyan-300 tabular-nums">
               {t('eyebrow', { step: stepIndex + 1, count: stepCount })}
             </p>
             <button
               type="button"
               onClick={() => onClose()}
               aria-label={t('close')}
-              className="-m-2.5 rounded p-3.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+              className="-m-2.5 rounded p-3.5 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -206,7 +206,7 @@ export function OnboardingGuide({
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-full flex h-8 items-end justify-center bg-gradient-to-t from-slate-950 to-transparent"
           >
-            <ChevronDown className="h-4 w-4 text-cyan-300" />
+            <ChevronDown className="h-4 w-4 text-cyan-300" aria-hidden="true" />
           </div>
         )}
         {/* The step label already counts the steps; on a short screen the

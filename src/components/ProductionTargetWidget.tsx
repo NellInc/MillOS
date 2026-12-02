@@ -32,10 +32,12 @@ import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { BAG_WEIGHT_KG } from '../types';
 import { formatFixed, useT } from '../i18n';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { productionTargetWidgetMessages } from './ProductionTargetWidget.messages';
 
 export const ProductionTargetWidget: React.FC = () => {
   const t = useT(productionTargetWidgetMessages);
+  const reducedMotion = useReducedMotion();
   const onboarding = useAnnouncementsStore((state) => state.context.onboarding);
   const journeyVisible = useUIStore((state) => state.journeyVisible);
   const mobilePanelVisible = useMobileControlStore((state) => state.mobilePanelVisible);
@@ -207,7 +209,7 @@ export const ProductionTargetWidget: React.FC = () => {
         // D-pad (bottom-24 left-4); the corner below is clear of it and the dock.
         className="fixed bottom-[min(11rem,30dvh)] [@media(max-height:480px)]:bottom-4 left-4 z-30 flex items-center gap-2 millos-glass rounded-lg px-3 py-2 text-slate-200 transition-colors hover:bg-slate-800 pointer-events-auto"
       >
-        <Target className="w-4 h-4 text-green-400" />
+        <Target className="w-4 h-4 text-green-400" aria-hidden="true" />
         <span className="text-xs font-medium">{t('launcher')}</span>
       </button>
     );
@@ -235,7 +237,7 @@ export const ProductionTargetWidget: React.FC = () => {
     behind: {
       bg: 'bg-red-500/20',
       border: 'border-red-500/50',
-      text: 'text-red-400',
+      text: 'text-red-300',
       bar: 'bg-red-500',
     },
   };
@@ -257,9 +259,10 @@ export const ProductionTargetWidget: React.FC = () => {
         ref={cardRef}
         role="region"
         aria-label={t('trackerLabel')}
-        initial={{ opacity: 0, y: 20 }}
+        initial={reducedMotion ? false : { opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 20 }}
+        exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
+        transition={reducedMotion ? { duration: 0 } : undefined}
         drag
         dragListener={false}
         dragControls={dragControls}
@@ -275,15 +278,15 @@ export const ProductionTargetWidget: React.FC = () => {
           className="flex flex-wrap items-center justify-between gap-2 mb-3 cursor-move select-none touch-none"
         >
           <div className="flex items-center gap-2">
-            <Target className={`w-5 h-5 ${colors.text}`} />
+            <Target className={`w-5 h-5 ${colors.text}`} aria-hidden="true" />
             <span className="text-white font-semibold text-sm">{t('title')}</span>
-            <GripVertical className="w-3 h-3 text-slate-500" aria-hidden="true" />
+            <GripVertical className="w-3 h-3 text-slate-400" aria-hidden="true" />
           </div>
           <div className="flex items-center gap-2">
             {targetData.hoursToDue !== null && (
               <div className="flex items-center gap-1">
-                <Clock className="w-4 h-4 text-slate-400" />
-                <span className="text-slate-300 text-xs">
+                <Clock className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                <span className="text-slate-300 text-xs tabular-nums">
                   {targetData.hoursToDue < 1
                     ? t('dueInMinutes', {
                         minutes: formatFixed(
@@ -306,7 +309,7 @@ export const ProductionTargetWidget: React.FC = () => {
               aria-label={t('closeTracker')}
               className="-m-2.5 -mr-3.5 p-3.5 rounded text-slate-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -322,14 +325,14 @@ export const ProductionTargetWidget: React.FC = () => {
         >
           <motion.div
             className={`h-full ${colors.bar} rounded-full`}
-            initial={{ width: 0 }}
+            initial={reducedMotion ? false : { width: 0 }}
             animate={{ width: `${targetData.progress}%` }}
-            transition={{ duration: 0.5 }}
+            transition={{ duration: reducedMotion ? 0 : 0.5 }}
           />
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-2 gap-2 text-xs">
+        <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
           <div className="text-slate-400">
             {t('shipped')}{' '}
             <span className="text-white font-mono whitespace-nowrap">
@@ -354,7 +357,7 @@ export const ProductionTargetWidget: React.FC = () => {
 
         {/* Status indicator */}
         <div className={`mt-3 flex items-center justify-center gap-2 py-1.5 rounded ${colors.bg}`}>
-          <TrendIcon className={`w-4 h-4 ${colors.text}`} />
+          <TrendIcon className={`w-4 h-4 ${colors.text}`} aria-hidden="true" />
           <span className={`text-sm font-medium ${colors.text}`}>
             {targetData.status === 'paused'
               ? t('statusPaused')

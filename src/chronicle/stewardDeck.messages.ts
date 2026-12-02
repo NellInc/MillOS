@@ -104,7 +104,7 @@ export const stewardDeckMessages = defineMessages({
       'The promise is broken. The polenta kitchen says so to the federation.',
     'evt-sacks-short-again.title': 'The bales come up short again',
     'evt-sacks-short-again.text':
-      'The packers count a bale by hand for the first time since arbitration day, and it is four sacks short. The supplier has been short-counting since arbitration day.',
+      'The packers count a bale by hand for the first time since arbitration day, and it is four sacks short. The supplier has been short-counting for weeks.',
     'evt-sacks-short-again.choices.claim.label': 'Count every bale and claim the shortfall',
     'evt-sacks-short-again.choices.claim.effect.result':
       'Every bale is counted at the gate and the shortfall is credited.',
@@ -238,8 +238,7 @@ export const stewardDeckMessages = defineMessages({
     'evt-premium-buyer.choices.coop.effect.result':
       'The wholesaler buys on the cooperative’s terms, behind the regular customers.',
     'evt-premium-buyer.choices.decline.label': 'Decline the premium',
-    'evt-premium-buyer.choices.decline.effect.result':
-      'The wholesaler looks elsewhere, and the regular local customers take note.',
+    'evt-premium-buyer.choices.decline.effect.result': 'The wholesaler looks elsewhere.',
     'evt-second-haulier.title': 'A larger haulier calls',
     'evt-second-haulier.text':
       'A larger haulage firm offers to take the mill’s collections at a lower rate, with more lorries and less attention to any one customer. Valley Haulage hears about it the same day.',
@@ -382,7 +381,7 @@ export const stewardDeckMessages = defineMessages({
       'A promessa é quebrada. A cozinha de polenta comunica isso à federação.',
     'evt-sacks-short-again.title': 'Voltam a faltar sacos nos fardos',
     'evt-sacks-short-again.text':
-      'A equipe de ensaque conta um fardo à mão pela primeira vez desde a arbitragem, e faltam quatro sacos. O fornecedor vem entregando sacos a menos desde a arbitragem.',
+      'A equipe de ensaque conta um fardo à mão pela primeira vez desde a arbitragem, e faltam quatro sacos. O fornecedor vem entregando sacos a menos há semanas.',
     'evt-sacks-short-again.choices.claim.label': 'Contar cada fardo e cobrar a diferença',
     'evt-sacks-short-again.choices.claim.effect.result':
       'Cada fardo é contado na entrada e a diferença é creditada.',
@@ -517,8 +516,7 @@ export const stewardDeckMessages = defineMessages({
     'evt-premium-buyer.choices.coop.effect.result':
       'O atacadista compra nas condições da cooperativa, atrás dos clientes regulares.',
     'evt-premium-buyer.choices.decline.label': 'Recusar o preço extra',
-    'evt-premium-buyer.choices.decline.effect.result':
-      'O atacadista procura outro fornecedor, e os clientes locais regulares tomam nota.',
+    'evt-premium-buyer.choices.decline.effect.result': 'O atacadista procura outro fornecedor.',
     'evt-second-haulier.title': 'Uma transportadora maior faz contato',
     'evt-second-haulier.text':
       'Uma transportadora maior oferece assumir as coletas do moinho por uma tarifa menor, com mais caminhões e menos atenção a cada cliente. Valley Haulage fica sabendo no mesmo dia.',

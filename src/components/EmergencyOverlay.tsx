@@ -144,8 +144,9 @@ export const EmergencyOverlay: React.FC = () => {
                 Working if both read while a stop or drill holds. */}
             {!sheetOpen && (
               <motion.div
-                initial={{ opacity: 0, scale: 0.8 }}
+                initial={reduceMotion ? false : { opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
+                transition={reduceMotion ? { duration: 0 } : undefined}
                 data-testid="emergency-banner"
                 aria-hidden="true"
                 className="absolute left-1/2 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 sm:top-16 [@media(min-width:640px)_and_(max-height:480px)]:top-[7.5rem]"
@@ -169,8 +170,9 @@ export const EmergencyOverlay: React.FC = () => {
             {/* Unambiguous response guidance */}
             {!dialogOpen && !sheetOpen && (
               <motion.div
-                initial={{ opacity: 0, y: 10 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
+                transition={reduceMotion ? { duration: 0 } : undefined}
                 className="absolute left-4 right-4 top-[calc(max(0.75rem,env(safe-area-inset-top))+7rem)] sm:bottom-28 sm:left-1/2 sm:right-auto sm:top-auto sm:-translate-x-1/2"
               >
                 <div

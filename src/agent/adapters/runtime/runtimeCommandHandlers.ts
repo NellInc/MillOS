@@ -776,7 +776,12 @@ function setSimulationSpeedHandler(): AgentCommandHandler {
     allowedDomains: ['simulation'],
     inspect: (command, capture) => {
       const sim = useGameSimulationStore.getState();
-      const playerPaused = sim.gameSpeed === 0 && sim.clockHolds.length === 0;
+      // P pushes a 'shortcut' hold and a chosen Paused a 'player' hold, so a
+      // real player pause always leaves one; an empty stack is a direct setState.
+      const playerPaused =
+        sim.gameSpeed === 0 &&
+        (sim.clockHolds.length === 0 ||
+          sim.clockHolds.some((hold) => hold.holder === 'player' || hold.holder === 'shortcut'));
       const requestedSpeed = Number(command.parameters.speed);
       const unpausingPlayer =
         command.actorUri !== HUMAN_OPERATOR_URI && playerPaused && requestedSpeed > 0;

@@ -310,9 +310,9 @@ export const DPad: React.FC<DPadProps> = ({
         aria-label={dpadMode === 'move' ? t('switchToLook') : t('switchToMove')}
       >
         {fpsMode || dpadMode === 'move' ? (
-          <Move className="w-5 h-5 text-white" />
+          <Move className="w-5 h-5 text-white" aria-hidden="true" />
         ) : (
-          <Eye className="w-5 h-5 text-white" />
+          <Eye className="w-5 h-5 text-white" aria-hidden="true" />
         )}
       </button>
     </div>

@@ -718,3 +718,25 @@ describe('production maintenance minimum wear', () => {
     }
   });
 });
+
+describe('setProductionSpeed numeric clamp', () => {
+  it('ignores NaN/Infinity and clamps finite values into [0, 2]', () => {
+    const previous = useProductionStore.getState().productionSpeed;
+    try {
+      useProductionStore.getState().setProductionSpeed(0.9);
+      expect(useProductionStore.getState().productionSpeed).toBe(0.9);
+
+      useProductionStore.getState().setProductionSpeed(Number.NaN);
+      useProductionStore.getState().setProductionSpeed(Number.POSITIVE_INFINITY);
+      expect(useProductionStore.getState().productionSpeed).toBe(0.9);
+
+      useProductionStore.getState().setProductionSpeed(-0.5);
+      expect(useProductionStore.getState().productionSpeed).toBe(0);
+
+      useProductionStore.getState().setProductionSpeed(5);
+      expect(useProductionStore.getState().productionSpeed).toBe(2);
+    } finally {
+      useProductionStore.getState().setProductionSpeed(previous);
+    }
+  });
+});

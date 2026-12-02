@@ -29,6 +29,7 @@ const isDisabledControl = (el: Element): el is DisableableControl =>
 export function installFocusRescue(doc: Document = document): () => void {
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const observers = new Set<MutationObserver>();
+  const unmarks = new Set<() => void>();
 
   const onFocusOut = (event: FocusEvent) => {
     const control = event.target;
@@ -52,9 +53,11 @@ export function installFocusRescue(doc: Document = document): () => void {
       // goes as soon as focus leaves the landing.
       landing.setAttribute(RESCUED_ATTRIBUTE, '');
       const unmark = () => {
+        unmarks.delete(unmark);
         landing.removeAttribute(RESCUED_ATTRIBUTE);
         landing.removeEventListener('focusout', unmark);
       };
+      unmarks.add(unmark);
       landing.addEventListener('focusout', unmark);
       // Hand focus back once the control is usable again, if it is still here.
       const observer = new MutationObserver(() => {
@@ -81,7 +84,9 @@ export function installFocusRescue(doc: Document = document): () => void {
     doc.removeEventListener('focusout', onFocusOut);
     timers.forEach(clearTimeout);
     observers.forEach((observer) => observer.disconnect());
+    [...unmarks].forEach((unmark) => unmark());
     timers.clear();
     observers.clear();
+    unmarks.clear();
   };
 }

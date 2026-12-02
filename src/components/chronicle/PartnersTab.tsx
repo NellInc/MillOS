@@ -55,7 +55,10 @@ function TierBar({ value, label }: { value: number; label: string }) {
           />
         ))}
       </div>
-      <div aria-hidden="true" className="relative h-3 text-[10px] leading-3 text-slate-400">
+      <div
+        aria-hidden="true"
+        className="relative h-3 text-[10px] leading-3 tabular-nums text-slate-300"
+      >
         {TIER_LINES.map((line) => (
           <span key={line} className="absolute -translate-x-1/2" style={{ left: `${line}%` }}>
             {line}
@@ -105,7 +108,7 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
             <div key={customer.id} className="space-y-1">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-white">{customerDisplayName(customer.name)}</span>
-                <span className={`text-xs capitalize ${TIER_CLASS[tier]}`}>
+                <span className={`text-xs capitalize tabular-nums ${TIER_CLASS[tier]}`}>
                   {{ cool: t('p16'), neutral: t('p17'), warm: t('p18') }[tier]} {customer.value}
                 </span>
               </div>
@@ -132,7 +135,7 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                 <span className="shrink-0 text-white">{localizedStakeholderName(party.id)}</span>
-                <span className={`text-xs capitalize ${TIER_CLASS[tier]}`}>
+                <span className={`text-xs capitalize tabular-nums ${TIER_CLASS[tier]}`}>
                   {{ cool: t('p16'), neutral: t('p17'), warm: t('p18') }[tier]} {party.value}
                   {standing ? <span className="normal-case"> · {standing}</span> : null}
                 </span>
@@ -204,6 +207,7 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
           aria-label={t('m4')}
           className="grid grid-cols-2 gap-2"
           onKeyDown={(event) => {
+            if (state.status !== 'active') return;
             const next = rovingNext(event.key, openLevels, state.delegation);
             if (next === null) return;
             event.preventDefault();
@@ -213,6 +217,7 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
         >
           {getDelegationLevels().map((level) => (
             <button
+              type="button"
               key={level.level}
               role="radio"
               id={`delegation-level-${level.level}`}
@@ -233,7 +238,7 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
                   : 'border-slate-700 text-slate-200 hover:border-slate-500'
               }`}
             >
-              <span className="font-semibold">
+              <span className="font-semibold tabular-nums">
                 {level.level} {level.label}:
               </span>{' '}
               {level.grants}
@@ -255,6 +260,7 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
           aria-label={t('b0')}
           className="grid gap-2"
           onKeyDown={(event) => {
+            if (state.status !== 'active') return;
             const next = rovingNext(
               event.key,
               getBriefs().map((entry) => entry.id),
@@ -268,6 +274,7 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
         >
           {getBriefs().map((brief) => (
             <button
+              type="button"
               key={brief.id}
               role="radio"
               id={`partner-brief-${brief.id}`}
@@ -325,7 +332,11 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
                     </div>
                   </div>
                   {canReverse(state, entry) && (
-                    <button className={`${BUTTON} mt-2`} onClick={() => actions.reverse(entry.id)}>
+                    <button
+                      type="button"
+                      className={`${BUTTON} mt-2`}
+                      onClick={() => actions.reverse(entry.id)}
+                    >
                       <Undo2 className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
                       {t('m8')}
                     </button>

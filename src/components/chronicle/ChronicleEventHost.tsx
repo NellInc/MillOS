@@ -212,7 +212,7 @@ export function ChronicleEventHost({
     if (!deferKey) return;
     const onKey = (event: KeyboardEvent) => {
       // Escape belongs to this dialog only while focus is inside it.
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
       if (!dialogRef.current?.contains(document.activeElement)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -242,6 +242,7 @@ export function ChronicleEventHost({
     buttons = (
       <>
         <button
+          type="button"
           className={BUTTON_PRIMARY}
           disabled={!canAfford(state, { fund: FIRE_SUPPRESSION_COST })}
           onClick={() => suppress('suppress')}
@@ -249,7 +250,7 @@ export function ChronicleEventHost({
           {t('m2')} {FIRE_SUPPRESSION_MINUTES} {t('m3')}
           <CostTag state={state} cost={{ fund: FIRE_SUPPRESSION_COST }} />
         </button>
-        <button className={BUTTON} onClick={() => suppress('by_hand')}>
+        <button type="button" className={BUTTON} onClick={() => suppress('by_hand')}>
           {t('m4')} {FIRE_HAND_CLEAN_MINUTES} {t('m3')}
         </button>
       </>
@@ -267,10 +268,11 @@ export function ChronicleEventHost({
     icon = <Scale className="h-5 w-5 text-amber-300" aria-hidden="true" />;
     buttons = (
       <>
-        <button className={BUTTON} onClick={() => answerShortfall('conserve')}>
+        <button type="button" className={BUTTON} onClick={() => answerShortfall('conserve')}>
           {t('m6')}
         </button>
         <button
+          type="button"
           className={BUTTON}
           disabled={knowHowOf(state) < knowHow}
           onClick={() => answerShortfall('forced')}
@@ -295,7 +297,7 @@ export function ChronicleEventHost({
       const ruledOut = (choice.requires?.marks?.none ?? []).filter((id) => hasMark(state, id));
       if (ruledOut.length)
         return (
-          <button key={choice.id} className={`${BUTTON} text-left`} disabled>
+          <button type="button" key={choice.id} className={`${BUTTON} text-left`} disabled>
             <span className="line-through">{choice.label}</span>
             {`: ${t('p16', { reason: ruledOut.map((id) => lowerFirst(localizedMarkLabel(id))).join('; ') })}`}
           </button>
@@ -342,6 +344,7 @@ export function ChronicleEventHost({
       const text = parts.filter(Boolean).join('; ');
       return (
         <button
+          type="button"
           key={choice.id}
           className={`${BUTTON} text-left`}
           disabled={!available || !canAfford(state, choice.cost)}
@@ -380,7 +383,7 @@ export function ChronicleEventHost({
         role="dialog"
         aria-modal="false"
         aria-labelledby="chronicle-dialog-title"
-        className={`pointer-events-auto max-h-[calc(100dvh-28rem)] w-full max-w-md overflow-y-auto rounded-xl border border-cyan-300/40 bg-slate-950 p-4 text-sm text-slate-200 shadow-2xl [@media(min-width:640px)_and_(min-height:501px)]:max-h-[calc(100dvh-14rem)] [@media(max-height:500px)]:max-w-3xl [@media(max-height:500px)]:p-3 ${stopped ? '[@media(max-height:500px)]:max-h-[calc(100dvh-4.5rem)]' : '[@media(max-height:500px)]:max-h-[calc(100dvh-1rem)]'}`}
+        className={`pointer-events-auto max-h-[calc(100dvh-28rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-xl border border-cyan-300/40 bg-slate-950 p-4 text-sm text-slate-200 tabular-nums shadow-2xl [@media(min-width:640px)_and_(min-height:501px)]:max-h-[calc(100dvh-14rem)] [@media(max-height:500px)]:max-w-3xl [@media(max-height:500px)]:p-3 ${stopped ? '[@media(max-height:500px)]:max-h-[calc(100dvh-4.5rem)]' : '[@media(max-height:500px)]:max-h-[calc(100dvh-1rem)]'}`}
       >
         <h2
           id="chronicle-dialog-title"
@@ -400,6 +403,7 @@ export function ChronicleEventHost({
         <div className="mt-3 flex flex-col gap-2 [@media(max-height:500px)]:grid [@media(max-height:500px)]:grid-cols-2">
           {buttons}
           <button
+            type="button"
             className={`${BUTTON} border-slate-600 text-slate-300 [@media(max-height:500px)]:col-span-2`}
             onClick={defer}
           >

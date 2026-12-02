@@ -22,7 +22,11 @@ import { deferredOperationalUIMessages } from './DeferredOperationalUI.messages'
 import { keyboardShortcutsMessages } from '../hooks/useKeyboardShortcuts.messages';
 import { vehicleTelemetryRegistry } from '../simulation/vehicles/vehicleTelemetryRegistry';
 import { useForkliftDriveStore } from '../stores/forkliftDriveStore';
-import { forkliftCrewLive, isForkliftCrewActive } from '../stores/forkliftCrewStore';
+import {
+  forkliftCrewLive,
+  forkliftCrewNow,
+  isForkliftCrewActive,
+} from '../stores/forkliftCrewStore';
 import type { ForkliftCrewPhase } from '../simulation/forkliftCrew';
 import { focusDockItem } from './ui-new/dock/focusDockItem';
 import { LiveRegionPortal } from './ui/LiveRegionPortal';
@@ -76,7 +80,7 @@ function useForkliftCrewStatus(forkliftId: string | undefined): CrewStatus {
     const read = () => {
       const entry = forkliftCrewLive(forkliftId);
       const next =
-        entry.state && isForkliftCrewActive(entry, performance.now())
+        entry.state && isForkliftCrewActive(entry, forkliftCrewNow())
           ? CREW_STATUS[entry.state.phase]
           : 'seated';
       setStatus((prev) => (prev === next ? prev : next));
@@ -212,18 +216,18 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
                 type="button"
                 onClick={onClearForklift}
                 aria-label={t('closeForklift')}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-gray-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-slate-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
             <dl className="space-y-2 text-sm">
               <div className="flex justify-between gap-4">
-                <dt className="text-gray-400">{t('idLabel')}</dt>
+                <dt className="text-slate-300">{t('idLabel')}</dt>
                 <dd className="font-mono text-white">{selectedForklift.id}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-gray-400">{t('controlLabel')}</dt>
+                <dt className="text-slate-300">{t('controlLabel')}</dt>
                 <dd className="text-white">
                   {drivenForkliftId === selectedForklift.id
                     ? t('controlPlayer')
@@ -231,8 +235,8 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-gray-400">{t('cargoLabel')}</dt>
-                <dd className={forkliftCargo === 'pallet' ? 'text-green-400' : 'text-gray-500'}>
+                <dt className="text-slate-300">{t('cargoLabel')}</dt>
+                <dd className={forkliftCargo === 'pallet' ? 'text-green-400' : 'text-slate-300'}>
                   {forkliftCargo === 'pallet' ? t('loaded') : t('empty')}
                 </dd>
               </div>
@@ -273,7 +277,7 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
             <div
               className={`rounded-xl border px-6 py-4 text-center shadow-2xl backdrop-blur-xl ${
                 qualityNotification === tShortcuts('emergencyStop')
-                  ? 'animate-pulse border-red-500 bg-red-900/95 text-red-100'
+                  ? 'animate-pulse motion-reduce:animate-none border-red-500 bg-red-900/95 text-red-100'
                   : 'border-slate-600 bg-slate-800/90 text-slate-300'
               }`}
             >

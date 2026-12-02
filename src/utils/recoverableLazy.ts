@@ -30,9 +30,9 @@ interface RecoverableLazyOptions {
 }
 
 const DEFAULT_OPTIONS = {
-  attempts: 2,
-  attemptTimeoutMs: 15_000,
-  retryDelayMs: 400,
+  attempts: 3,
+  attemptTimeoutMs: 30_000,
+  retryDelayMs: 600,
 } as const;
 
 const DEFAULT_RECOVERY_GENERATION = {};

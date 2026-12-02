@@ -5,7 +5,7 @@
  * Can link to knowledge entries and be dismissed
  */
 
-import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bot, X } from 'lucide-react';
 import {
@@ -14,6 +14,7 @@ import {
   useAINarrationStore,
 } from '../../stores/aiNarrationStore';
 import { useKnowledgeStore } from '../../stores/knowledgeStore';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useT } from '../../i18n';
 import { aiNarrationMessages } from './AINarration.messages';
 import { focusDockItem } from '../ui-new/dock/focusDockItem';
@@ -73,16 +74,17 @@ export function AINarration({ narration, onDismiss }: AINarrationProps) {
       <div className="flex items-center justify-between px-4 py-3 border-b border-cyan-500/20 bg-cyan-500/5">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-cyan-500/20 flex items-center justify-center">
-            <Bot className="w-5 h-5 text-cyan-400" />
+            <Bot className="w-5 h-5 text-cyan-300" aria-hidden="true" />
           </div>
-          <span className="text-sm font-medium text-cyan-400">{t('title')}</span>
+          <span className="text-sm font-medium text-cyan-300">{t('title')}</span>
         </div>
         <button
+          type="button"
           onClick={onDismiss}
-          className="p-2 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition-colors"
+          className="min-h-10 min-w-10 flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg transition-colors"
           aria-label={t('close')}
         >
-          <X className="w-5 h-5" />
+          <X className="w-5 h-5" aria-hidden="true" />
         </button>
       </div>
 
@@ -106,8 +108,9 @@ export function AINarration({ narration, onDismiss }: AINarrationProps) {
 
         {hasMore && !isExpanded && (
           <button
+            type="button"
             onClick={() => setIsExpanded(true)}
-            className="mt-4 px-4 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 hover:text-cyan-300 text-sm font-medium rounded-lg border border-cyan-500/30 transition-colors"
+            className="mt-4 px-4 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 hover:text-cyan-100 text-sm font-medium rounded-lg border border-cyan-500/30 transition-colors"
           >
             {t('continueReading')}
           </button>
@@ -129,15 +132,7 @@ export function AINarrationModal({ narration, onDismiss }: AINarrationModalProps
   const t = useT(aiNarrationMessages);
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!narration) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onDismiss?.();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    dialogRef.current?.querySelector('button')?.focus();
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [narration, onDismiss]);
+  useFocusTrap(dialogRef as RefObject<HTMLElement>, Boolean(narration), () => onDismiss?.());
 
   if (!narration) return null;
 
@@ -194,10 +189,10 @@ export function AINarrationInline({ narration, onDismiss, maxLines = 3 }: AINarr
       className="bg-cyan-500/5 border border-cyan-500/20 rounded-lg p-3"
     >
       <div className="flex items-start gap-2">
-        <Bot className="w-4 h-4 text-cyan-400 mt-0.5 flex-shrink-0" />
+        <Bot className="w-4 h-4 text-cyan-300 mt-0.5 flex-shrink-0" aria-hidden="true" />
         <div className="flex-1 min-w-0">
           <p
-            className="text-xs text-slate-400 leading-relaxed"
+            className="text-xs text-slate-300 leading-relaxed"
             style={{
               display: '-webkit-box',
               WebkitLineClamp: maxLines,
@@ -210,11 +205,12 @@ export function AINarrationInline({ narration, onDismiss, maxLines = 3 }: AINarr
         </div>
         {onDismiss && (
           <button
+            type="button"
             onClick={onDismiss}
             aria-label={t('dismiss')}
-            className="p-0.5 text-slate-600 hover:text-slate-400 transition-colors"
+            className="min-h-6 min-w-6 flex items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-700/60 transition-colors"
           >
-            <X className="w-3 h-3" />
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         )}
       </div>

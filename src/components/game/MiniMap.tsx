@@ -120,6 +120,8 @@ export const MiniMap: React.FC = () => {
   // emergency and PA overlays (z-[60]). It stays draggable.
   return (
     <motion.div
+      role="region"
+      aria-label={t('title')}
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
       drag
@@ -131,15 +133,16 @@ export const MiniMap: React.FC = () => {
         {/* Header */}
         <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800 bg-slate-800/50">
           <div className="flex items-center gap-2">
-            <Map className="w-4 h-4 text-cyan-400" />
+            <Map className="w-4 h-4 text-cyan-400" aria-hidden="true" />
             <span className="text-xs font-medium text-white">{t('title')}</span>
           </div>
           <button
+            type="button"
             onClick={handleClose}
             aria-label={t('close')}
-            className="w-5 h-5 rounded flex items-center justify-center hover:bg-slate-700 transition-colors"
+            className="w-6 h-6 rounded flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 transition-colors"
           >
-            <X className="w-3 h-3 text-slate-400" />
+            <X className="w-3 h-3" aria-hidden="true" />
           </button>
         </div>
 
@@ -177,7 +180,7 @@ export const MiniMap: React.FC = () => {
           {ZONE_LABELS.map(({ id, labelKey, z }) => (
             <div
               key={id}
-              className="absolute -translate-y-1/2 text-[8px] text-slate-400"
+              className="absolute -translate-y-1/2 text-[10px] text-slate-300"
               style={{ left: hallTopLeft.left + 2, top: toMap(0, z).top }}
             >
               {t(labelKey)}
@@ -268,20 +271,20 @@ export const MiniMap: React.FC = () => {
         {/* Legend */}
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-1.5 border-t border-slate-800 bg-slate-800/30">
           <div className="flex items-center gap-1">
-            <div className="w-2 h-2 bg-amber-500 rounded-sm" />
-            <span className="text-[9px] text-slate-400">{t('forklifts')}</span>
+            <div className="w-2 h-2 bg-amber-500 rounded-sm" aria-hidden="true" />
+            <span className="text-[10px] text-slate-300">{t('forklifts')}</span>
           </div>
           <div className="flex items-center gap-1">
-            <div className="w-2 h-2 bg-sky-500 rounded-sm" />
-            <span className="text-[9px] text-slate-400">{t('trucks')}</span>
+            <div className="w-2 h-2 bg-sky-500 rounded-sm" aria-hidden="true" />
+            <span className="text-[10px] text-slate-300">{t('trucks')}</span>
           </div>
           <div className="flex items-center gap-1">
-            <div className="w-2 h-2 bg-emerald-400 rounded-sm" />
-            <span className="text-[9px] text-slate-400">{t('exits')}</span>
+            <div className="w-2 h-2 bg-emerald-400 rounded-sm" aria-hidden="true" />
+            <span className="text-[10px] text-slate-300">{t('exits')}</span>
           </div>
           <div className="flex items-center gap-1">
-            <div className="w-2 h-2 bg-cyan-400 rounded-full" />
-            <span className="text-[9px] text-slate-400">{t('you')}</span>
+            <div className="w-2 h-2 bg-cyan-400 rounded-full" aria-hidden="true" />
+            <span className="text-[10px] text-slate-300">{t('you')}</span>
           </div>
         </div>
       </div>

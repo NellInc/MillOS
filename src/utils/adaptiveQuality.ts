@@ -102,6 +102,13 @@ const DEFAULT_CONFIG: AdaptiveQualityConfig = {
   maxQuality: 'ultra',
 };
 
+/** The resolution governor (`adaptiveResolution.ts`) judges frames by the same bands and cooldown. */
+export const ADAPTIVE_FRAME_BANDS = {
+  downgradeFps: DEFAULT_CONFIG.downgradeThreshold,
+  upgradeFps: DEFAULT_CONFIG.upgradeThreshold,
+  cooldownMs: DEFAULT_CONFIG.cooldownMs,
+} as const;
+
 class AdaptiveQualityManager {
   private config: AdaptiveQualityConfig = { ...DEFAULT_CONFIG };
   private frameTimes: number[] = [];

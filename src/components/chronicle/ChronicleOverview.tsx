@@ -69,7 +69,7 @@ import { getLadder, getRung } from '../../chronicle/governance';
 import { localizedStakeholderName } from '../../chronicle/stakeholders';
 
 import { knowHowEarned } from '../../chronicle/ledger';
-import { eraImprovementTarget, eraKnowHowTarget } from '../../chronicle/plans';
+import { eraKnowHowTarget } from '../../chronicle/plans';
 import { nextMedalTarget, trialFraction } from '../../chronicle/trials';
 
 import { useChronicleStore } from '../../stores/chronicleStore';
@@ -140,9 +140,8 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
   // A finished chronicle reaches no further era, so it shows nothing to work toward.
   const rawFollowing = state.status === 'active' ? nextEra(state) : null;
   const following = rawFollowing ? getEras().find((entry) => entry.id === rawFollowing.id)! : null;
-  const improvementTarget = following ? eraImprovementTarget(following, state.charter?.length) : 0;
   const knowHowTarget = following
-    ? eraKnowHowTarget(following, state.charter?.mode ?? 'historical', state.charter?.length)
+    ? eraKnowHowTarget(following, state.charter?.mode ?? 'historical')
     : 0;
   const installed = state.improvements.filter((p) => p.phase === 'installed').length;
   const earned = knowHowEarned(state.ledger);
@@ -188,6 +187,7 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
               {!state.fire.suppressing && (
                 <div className="flex flex-wrap gap-2">
                   <button
+                    type="button"
                     className={BUTTON_PRIMARY}
                     disabled={!canAfford(state, { fund: FIRE_SUPPRESSION_COST })}
                     onClick={() => actions.suppress('suppress')}
@@ -195,7 +195,11 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
                     {t('m14')}
                     <CostTag state={state} cost={{ fund: FIRE_SUPPRESSION_COST }} />
                   </button>
-                  <button className={BUTTON} onClick={() => actions.suppress('by_hand')}>
+                  <button
+                    type="button"
+                    className={BUTTON}
+                    onClick={() => actions.suppress('by_hand')}
+                  >
                     {t('m15')} {FIRE_HAND_CLEAN_MINUTES} {t('m16')}
                   </button>
                 </div>
@@ -209,10 +213,15 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
                 {t('m18')} <FundAmount value={state.upkeepShortfall} />
               </p>
               <div className="flex flex-wrap gap-2">
-                <button className={BUTTON} onClick={() => actions.answerShortfall('conserve')}>
+                <button
+                  type="button"
+                  className={BUTTON}
+                  onClick={() => actions.answerShortfall('conserve')}
+                >
                   {t('m19')}
                 </button>
                 <button
+                  type="button"
                   className={BUTTON}
                   disabled={
                     knowHowOf(state) <
@@ -259,6 +268,7 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
                     </span>
                     {/* Several can stand at once: each is named for the decision it opens. */}
                     <button
+                      type="button"
                       className={BUTTON}
                       aria-label={t('p74', { title })}
                       onClick={() =>
@@ -330,6 +340,7 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
                   </span>
                   {incident.phase === 'raised' ? (
                     <button
+                      type="button"
                       className={BUTTON}
                       onClick={() => campaign.acknowledgeIncident(incident.id, 'operator')}
                     >
@@ -337,6 +348,7 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
                     </button>
                   ) : incident.phase === 'acknowledged' ? (
                     <button
+                      type="button"
                       className={BUTTON}
                       onClick={() => campaign.mitigateIncident(incident.id, 'operator')}
                     >
@@ -344,6 +356,7 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
                     </button>
                   ) : (
                     <button
+                      type="button"
                       className={BUTTON}
                       disabled={!incident.effectApplied}
                       onClick={() => actions.restore(incident.id)}
@@ -429,7 +442,7 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
 
       {state.status === 'active' && state.trainingOffered && !state.trainingMode && (
         <Section title={t('m21')}>
-          <button className={BUTTON} onClick={actions.acceptTraining}>
+          <button type="button" className={BUTTON} onClick={actions.acceptTraining}>
             {t('m22')}
           </button>
         </Section>
@@ -458,6 +471,7 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
           <QualityMarginsLine state={state} />
           {!cropTreatmentMoot(state) && treatCost > 0 && (
             <button
+              type="button"
               className={BUTTON}
               disabled={!canAfford(state, { fund: treatCost })}
               onClick={actions.treatCrop}
@@ -494,6 +508,7 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
                     </span>
                   ) : (
                     <button
+                      type="button"
                       className={BUTTON}
                       disabled={
                         relief <= 0 || !canAfford(state, { fund: definition.mitigationCost })
@@ -532,9 +547,9 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
       {following && (
         <Section title={t('p55', { era: following.label })}>
           <ul className="space-y-1 text-xs">
-            <li className={installed >= improvementTarget ? 'text-emerald-300' : ''}>
+            <li className={installed >= following.requires.improvements ? 'text-emerald-300' : ''}>
               <Hammer className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-              {t('m37')} {installed} / {improvementTarget}
+              {t('m37')} {installed} / {following.requires.improvements}
             </li>
             <li className={earned >= knowHowTarget ? 'text-emerald-300' : ''}>
               <KnowHowAmount value={earned} /> {t('m38')} {knowHowTarget}
@@ -805,6 +820,7 @@ function LongNightCard({ state }: { state: ChronicleState }) {
       })}
       {pending && (
         <button
+          type="button"
           className={BUTTON_PRIMARY}
           aria-label={t('p74', { title: t('m46') })}
           onClick={() =>

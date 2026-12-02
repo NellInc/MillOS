@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DeferredOperationalUI } from './DeferredOperationalUI';
 import { vehicleTelemetryRegistry } from '../simulation/vehicles/vehicleTelemetryRegistry';
 import { useForkliftDriveStore } from '../stores/forkliftDriveStore';
-import { forkliftCrewLive } from '../stores/forkliftCrewStore';
+import { forkliftCrewLive, forkliftCrewNow } from '../stores/forkliftCrewStore';
 import type { ForkliftCrewPhase } from '../simulation/forkliftCrew';
 
 vi.mock('./ui-new/GameInterface', () => ({ GameInterface: () => null }));
@@ -149,7 +149,7 @@ describe('forklift inspector control', () => {
     const entry = forkliftCrewLive('forklift-1');
     const step = (phase: ForkliftCrewPhase) => {
       entry.state = { phase, timer: 0, handover: null };
-      entry.heartbeat = performance.now();
+      entry.heartbeat = forkliftCrewNow();
       act(() => {
         vi.advanceTimersByTime(600);
       });

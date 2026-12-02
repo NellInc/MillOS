@@ -207,22 +207,45 @@ const GROUP_MARK: Record<Locale, RegExp> = { en: /,/g, 'pt-BR': /\./g };
 
 const PERCENT: Record<Locale, string> = { en: 'percent', 'pt-BR': 'por cento' };
 const MINUS: Record<Locale, string> = { en: 'minus', 'pt-BR': 'menos' };
-const UNITS: Record<Locale, Record<string, string>> = {
+/** [one, many, feminineInPt?]. "m" is metres, as everywhere in the plant; minutes are "min". */
+const UNITS: Record<Locale, Record<string, readonly [string, string, boolean?]>> = {
   en: {
-    kg: 'kilograms',
-    kw: 'kilowatts',
-    rpm: 'R P M',
-    h: 'hours',
-    m: 'minutes',
+    't/h': ['tonne per hour', 'tonnes per hour'],
+    'mm/s': ['millimetre per second', 'millimetres per second'],
+    'km/h': ['kilometre per hour', 'kilometres per hour'],
+    '°C': ['degree Celsius', 'degrees Celsius'],
+    kg: ['kilogram', 'kilograms'],
+    kW: ['kilowatt', 'kilowatts'],
+    RPM: ['R P M', 'R P M'],
+    min: ['minute', 'minutes'],
+    h: ['hour', 'hours'],
+    m: ['metre', 'metres'],
+    t: ['tonne', 'tonnes'],
   },
   'pt-BR': {
-    kg: 'quilogramas',
-    kw: 'quilowatts',
-    rpm: 'R P M',
-    h: 'horas',
-    m: 'minutos',
+    't/h': ['tonelada por hora', 'toneladas por hora', true],
+    'mm/s': ['milímetro por segundo', 'milímetros por segundo'],
+    'km/h': ['quilômetro por hora', 'quilômetros por hora'],
+    '°C': ['grau Celsius', 'graus Celsius'],
+    kg: ['quilograma', 'quilogramas'],
+    kW: ['quilowatt', 'quilowatts'],
+    RPM: ['R P M', 'R P M'],
+    min: ['minuto', 'minutos'],
+    h: ['hora', 'horas', true],
+    m: ['metro', 'metros'],
+    t: ['tonelada', 'toneladas', true],
   },
 };
+
+function spokenNumberWithGender(digits: string, locale: Locale, feminine: boolean): string | null {
+  const sep = locale === 'pt-BR' ? ',' : '.';
+  const [wholeRaw, fraction] = digits.split(sep);
+  const whole = wholeRaw.replace(GROUP_MARK[locale], '');
+  if (!feminine || locale !== 'pt-BR' || fraction) return numberWords(whole, fraction, locale);
+  const n = Number(whole);
+  if (!Number.isSafeInteger(n) || n > MAX_SPOKEN) return null;
+  return ptInteger(n, true);
+}
 
 function replaceNumbers(text: string, locale: Locale): string {
   return text.replace(NUMBER[locale], (match, whole: string, fraction?: string) => {
@@ -262,7 +285,7 @@ function pounds(amount: string, locale: Locale): string | null {
     const head = `${integerWords(n, locale, true)} ${n === 1 ? 'libra' : 'libras'}`;
     if (!p) return head;
     return p < 10
-      ? `${head} e ${integerWords(p, locale)} pence`
+      ? `${head} e ${p === 1 ? 'um pêni' : `${integerWords(p, locale)} pence`}`
       : `${head} e ${integerWords(p, locale)}`;
   }
   const head = `${integerWords(n, locale)} ${n === 1 ? 'pound' : 'pounds'}`;
@@ -316,16 +339,19 @@ export function speakableText(text: string, locale: Locale): string {
     return pounds(amount, locale) ?? match;
   });
   out = out.replace(/(\d)\s?%/g, `$1 ${PERCENT[locale]}`);
-  // Attached measurement units ("5000kg", "80kW", "1200RPM", "3h", "45m").
+  // Signed negative numbers ("-5", "−12.5") before unit expansion so "-5 °C" reads "minus five degrees Celsius".
+  out = out.replace(/(?<![\w])[-−](\d)/g, `${MINUS[locale]} $1`);
+  // Attached or spaced measurement units ("5000kg", "6,000 kg", "2.5 t/h", "65 °C", "3.2 mm/s", "1h 45min").
   out = out.replace(
-    /(?<![\w.,])(\d[\d.,]*\d|\d)(kg|kW|RPM|h|m)(?![\w])/gi,
+    /(?<![\w.,])(\d[\d.,]*\d|\d)\s?(t\/h|mm\/s|km\/h|°C|kg|kW|RPM|min|h|m|t)(?![\w/])/g,
     (match, digits: string, unit: string) => {
-      const spokenUnit = UNITS[locale][unit.toLowerCase()];
-      return spokenUnit ? `${digits} ${spokenUnit}` : match;
+      const forms = UNITS[locale][unit];
+      if (!forms) return match;
+      const label = digits === '1' ? forms[0] : forms[1];
+      const spokenNum = forms[2] ? spokenNumberWithGender(digits, locale, true) : null;
+      return `${spokenNum ?? digits} ${label}`;
     }
   );
-  // Signed negative numbers ("-5", "-12.5").
-  out = out.replace(/(?<![\w])-(\d)/g, `${MINUS[locale]} $1`);
   out = replaceNumbers(out, locale);
   // Spell AI / IA acronyms so pt-BR Phonon never reads "IA" as the verb "ia".
   if (locale === 'pt-BR') {

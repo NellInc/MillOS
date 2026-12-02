@@ -3660,25 +3660,70 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
       // Older saves without a physical session retain the legacy reset.
       merge: (persisted, current) => {
         const restored =
-          persisted && typeof persisted === 'object'
+          persisted !== null && typeof persisted === 'object' && !Array.isArray(persisted)
             ? (persisted as Partial<OperationsCampaignState>)
             : {};
+        const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+          value !== null && typeof value === 'object' && !Array.isArray(value);
+        const finiteNonNegative = (value: unknown, fallback: number): number =>
+          typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
         const materialSessionId =
           typeof restored.lastMaterialSessionId === 'string' && restored.lastMaterialSessionId
             ? restored.lastMaterialSessionId
             : null;
         return {
           ...current,
-          ...restored,
+          initialized:
+            typeof restored.initialized === 'boolean' ? restored.initialized : current.initialized,
+          activeChallenge:
+            restored.activeChallenge === null || isPlainObject(restored.activeChallenge)
+              ? restored.activeChallenge
+              : current.activeChallenge,
+          elapsedMinutes: finiteNonNegative(restored.elapsedMinutes, current.elapsedMinutes),
           // JSON froze each recipe label in the save's language; re-link restored
           // orders to the live MILL_RECIPES entries so a language switch reaches them.
-          ...(Array.isArray(restored.orders)
-            ? { orders: relinkOrderRecipes(restored.orders) }
-            : {}),
+          orders: Array.isArray(restored.orders)
+            ? relinkOrderRecipes(restored.orders)
+            : current.orders,
+          activeOrderId:
+            restored.activeOrderId === null || typeof restored.activeOrderId === 'string'
+              ? restored.activeOrderId
+              : current.activeOrderId,
+          incidents: Array.isArray(restored.incidents) ? restored.incidents : current.incidents,
+          economics: isPlainObject(restored.economics)
+            ? { ...ZERO_ECONOMICS, ...restored.economics }
+            : current.economics,
           shiftMetrics: {
             ...ZERO_SHIFT_METRICS,
-            ...(restored.shiftMetrics ?? current.shiftMetrics),
+            ...(isPlainObject(restored.shiftMetrics)
+              ? restored.shiftMetrics
+              : current.shiftMetrics),
           },
+          reports: Array.isArray(restored.reports) ? restored.reports : current.reports,
+          logbook: Array.isArray(restored.logbook) ? restored.logbook : current.logbook,
+          constraints: Array.isArray(restored.constraints)
+            ? restored.constraints
+            : current.constraints,
+          execution: isPlainObject(restored.execution)
+            ? { ...current.execution, ...restored.execution }
+            : current.execution,
+          utilityAssets: Array.isArray(restored.utilityAssets)
+            ? restored.utilityAssets
+            : current.utilityAssets,
+          currentShiftKey:
+            restored.currentShiftKey === null || typeof restored.currentShiftKey === 'string'
+              ? restored.currentShiftKey
+              : current.currentShiftKey,
+          currentShiftLabel:
+            typeof restored.currentShiftLabel === 'string'
+              ? restored.currentShiftLabel
+              : current.currentShiftLabel,
+          shiftStartedAtMinute: finiteNonNegative(
+            restored.shiftStartedAtMinute,
+            current.shiftStartedAtMinute
+          ),
+          sequence: finiteNonNegative(restored.sequence, current.sequence),
+          programmeCount: finiteNonNegative(restored.programmeCount, current.programmeCount),
           challengeHistory: (Array.isArray(restored.challengeHistory)
             ? restored.challengeHistory
             : []
@@ -3691,8 +3736,12 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
               : [],
           creditedBatchKg: compactBatchCreditKeys(
             Object.fromEntries(
-              Object.entries(restored.creditedBatchKg ?? {})
-                .filter(([, value]) => Number.isFinite(value) && value >= 0)
+              Object.entries(
+                isPlainObject(restored.creditedBatchKg) ? restored.creditedBatchKg : {}
+              )
+                .filter(
+                  ([, value]) => typeof value === 'number' && Number.isFinite(value) && value >= 0
+                )
                 .slice(-1000)
             )
           ),

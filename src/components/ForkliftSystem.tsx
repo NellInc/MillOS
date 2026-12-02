@@ -111,7 +111,11 @@ import {
   type ForkliftCrewDuty,
   type ForkliftCrewStation,
 } from '../simulation/forkliftCrew';
-import { forkliftCrewLive, isForkliftCrewActive } from '../stores/forkliftCrewStore';
+import {
+  forkliftCrewLive,
+  forkliftCrewNow,
+  isForkliftCrewActive,
+} from '../stores/forkliftCrewStore';
 import { COMMUNITY_ROSTER } from '../simulation/communityLife';
 import { useUIStore } from '../stores/uiStore';
 import {
@@ -2257,7 +2261,7 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
     }
 
     // The crew's duty: work the route, or stand at a station on the lane.
-    const nowMs = performance.now();
+    const nowMs = forkliftCrewNow(state.clock.elapsedTime);
     const crewActive =
       !!crewSite && !!crewLive.state && isForkliftCrewActive(crewLive, nowMs, delta * 1000);
     if (crewActive || !crewSite) crewAbsentSinceRef.current = null;
@@ -2832,7 +2836,7 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
   // After the forklift has moved this frame: publish its pose and the spot its
   // operator would step down at, and carry a seated operator with it, so the
   // body never trails the cab (CommunityLife places people before vehicles move).
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
     const vehicle = ref.current;
     if (!vehicle) return;
     if (!crewSite) {
@@ -2883,7 +2887,8 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
     // seated operator has a safe spot to step down to (written just above), and
     // never with them held in a safety stop: the forklift's own, a drill, or a
     // site emergency, which CommunityLife holds every resident for.
-    const crewActive = isForkliftCrewActive(crewLive, performance.now(), delta * 1000);
+    const crewNowMs = forkliftCrewNow(clock.elapsedTime);
+    const crewActive = isForkliftCrewActive(crewLive, crewNowMs, delta * 1000);
     const crewPhase = crewActive ? crewLive.state?.phase : undefined;
     const operatorSeated = crewPhase === 'aboard' || crewPhase === 'wants-off';
     forkliftBoardable.set(
@@ -2899,7 +2904,7 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
             useGameSimulationStore.getState().emergencyActive)
         )
     );
-    crewLive.vehicleHeartbeat = performance.now();
+    crewLive.vehicleHeartbeat = crewNowMs;
     // The operator steers with it, and looks back over a shoulder while it
     // backs out of a pick or a drop (forkliftCrew.ts forkliftDriveCue).
     const controls = crewLive.controls ?? (crewLive.controls = { steer: 0, reversing: false });

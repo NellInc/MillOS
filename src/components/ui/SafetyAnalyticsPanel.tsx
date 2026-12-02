@@ -145,24 +145,32 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
       <div className="grid grid-cols-2 gap-2">
         <div className={`rounded-lg p-2 ${theme === 'light' ? 'bg-slate-100' : 'bg-slate-800/50'}`}>
           <div
-            className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-500' : 'text-slate-400'}`}
+            className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
           >
             {t('lastHour')}
           </div>
-          <div className="text-xl font-bold text-cyan-500">{lastHourIncidents.length}</div>
-          <div className={`text-[9px] ${theme === 'light' ? 'text-slate-400' : 'text-slate-500'}`}>
-            {t('incidents')}
+          <div
+            className={`text-xl font-bold tabular-nums ${theme === 'light' ? 'text-cyan-700' : 'text-cyan-400'}`}
+          >
+            {formatFixed(lastHourIncidents.length, 0)}
+          </div>
+          <div className={`text-[11px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}>
+            {t('incidents', { n: lastHourIncidents.length })}
           </div>
         </div>
         <div className={`rounded-lg p-2 ${theme === 'light' ? 'bg-slate-100' : 'bg-slate-800/50'}`}>
           <div
-            className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-500' : 'text-slate-400'}`}
+            className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
           >
             {t('thisSession')}
           </div>
-          <div className="text-xl font-bold text-blue-500">{formatFixed(sessionIncidents, 0)}</div>
-          <div className={`text-[9px] ${theme === 'light' ? 'text-slate-400' : 'text-slate-500'}`}>
-            {t('incidents')}
+          <div
+            className={`text-xl font-bold tabular-nums ${theme === 'light' ? 'text-blue-700' : 'text-blue-400'}`}
+          >
+            {formatFixed(sessionIncidents, 0)}
+          </div>
+          <div className={`text-[11px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}>
+            {t('incidents', { n: sessionIncidents })}
           </div>
         </div>
       </div>
@@ -172,38 +180,45 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
         <div className="flex items-center justify-between">
           <div>
             <div
-              className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-500' : 'text-slate-400'}`}
+              className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
             >
               {t('heatMap')}
             </div>
-            <p className={`text-[9px] ${theme === 'light' ? 'text-slate-400' : 'text-slate-500'}`}>
-              {t('hotspotsRecorded', { count: formatFixed(incidentHeatMap.length, 0) })}
+            <p
+              className={`text-[11px] tabular-nums ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+            >
+              {t('hotspotsRecorded', {
+                count: formatFixed(incidentHeatMap.length, 0),
+                n: incidentHeatMap.length,
+              })}
             </p>
           </div>
           <div className="flex gap-1">
             <button
+              type="button"
               onClick={() => setShowIncidentHeatMap(!showIncidentHeatMap)}
               aria-pressed={showIncidentHeatMap}
               aria-label={t('showHeatMap')}
               className={`py-1 px-3 rounded text-[10px] font-medium transition-all ${
                 showIncidentHeatMap
-                  ? 'bg-red-600 text-white'
+                  ? 'bg-red-700 text-white hover:bg-red-600'
                   : theme === 'light'
-                    ? 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                    : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+                    ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                    : 'bg-slate-700 text-slate-200 hover:bg-slate-600'
               }`}
             >
               {showIncidentHeatMap ? t('on') : t('off')}
             </button>
             <button
+              type="button"
               onClick={handleClearHeatMap}
               aria-label={confirmClearHeatMap ? t('confirmClearLabel') : t('clearLabel')}
               className={`py-1 px-2 rounded text-[10px] font-medium ${
                 confirmClearHeatMap
-                  ? 'bg-red-600 text-white hover:bg-red-500'
+                  ? 'bg-red-700 text-white hover:bg-red-600'
                   : theme === 'light'
-                    ? 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                    : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+                    ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                    : 'bg-slate-700 text-slate-200 hover:bg-slate-600'
               }`}
             >
               {confirmClearHeatMap ? t('confirm') : t('clear')}
@@ -214,12 +229,13 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
 
       {/* Generate Report Button */}
       <button
+        type="button"
         onClick={generateReport}
-        className="w-full py-2 rounded-lg font-medium text-xs bg-gradient-to-r from-cyan-600 to-blue-600 text-white hover:from-cyan-500 hover:to-blue-500 transition-all flex items-center justify-center gap-2"
+        className="w-full py-2 rounded-lg font-medium text-xs bg-gradient-to-r from-cyan-700 to-blue-700 text-white hover:from-cyan-600 hover:to-blue-600 transition-all flex items-center justify-center gap-2"
       >
-        <FileText className="w-4 h-4" />
+        <FileText className="w-4 h-4" aria-hidden="true" />
         {t('downloadReport')}
-        <Download className="w-3.5 h-3.5" />
+        <Download className="w-3.5 h-3.5" aria-hidden="true" />
       </button>
     </>
   );
@@ -235,6 +251,7 @@ export const SafetyAnalyticsPanel: React.FC = () => {
       className={`border-t pt-2 mt-2 ${theme === 'light' ? 'border-slate-200' : 'border-slate-700/50'}`}
     >
       <button
+        type="button"
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         aria-controls="safety-analytics-content"

@@ -69,15 +69,15 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
       case 'safety':
         return 'text-green-400 bg-green-500/20';
       case 'production':
-        return 'text-blue-400 bg-blue-500/20';
+        return 'text-blue-300 bg-blue-500/20';
       case 'efficiency':
-        return 'text-amber-400 bg-amber-500/20';
+        return 'text-amber-300 bg-amber-500/20';
       case 'bilateral':
-        return 'text-cyan-400 bg-cyan-500/20';
+        return 'text-cyan-300 bg-cyan-500/20';
       case 'social':
-        return 'text-violet-400 bg-violet-500/20';
+        return 'text-violet-300 bg-violet-500/20';
       default:
-        return 'text-slate-400 bg-slate-500/20';
+        return 'text-slate-300 bg-slate-500/20';
     }
   };
 
@@ -150,25 +150,26 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
       {/* Header - draggable area */}
       <div className="flex items-center justify-between p-3 border-b border-slate-800 cursor-move">
         <div className="flex items-center gap-2">
-          <Trophy className="w-5 h-5 text-yellow-400 flex-shrink-0" />
+          <Trophy className="w-5 h-5 text-yellow-400 flex-shrink-0" aria-hidden="true" />
           <h2 id="achievements-panel-title" className="text-base font-bold text-white">
             {t('title')}
           </h2>
         </div>
         <button
+          type="button"
           onClick={onClose}
           aria-label={t('close')}
-          className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors flex-shrink-0"
+          className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors flex-shrink-0"
         >
-          <X className="w-4 h-4" />
+          <X className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
 
       {/* Achievement list */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+      <div className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2">
         {visibleAchievements.map((achievement: Achievement) => {
           const IconComponent = getIconComponent(achievement.icon);
-          const isUnlocked = !!achievement.unlockedAt;
+          const isUnlocked = achievement.unlocked || !!achievement.unlockedAt;
           const progress =
             achievement.target > 0 ? (achievement.progress / achievement.target) * 100 : 0;
 
@@ -180,21 +181,27 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
               <div className="flex items-start gap-3">
                 <div
                   className={`w-10 h-10 rounded-lg flex items-center justify-center ${getCategoryColor(achievement.category)}`}
+                  aria-hidden="true"
                 >
                   <IconComponent className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <h3 className="text-white font-medium text-sm">{achievement.name}</h3>
-                    {isUnlocked && <Star className="w-4 h-4 text-yellow-400 fill-yellow-400" />}
+                    {isUnlocked && (
+                      <Star
+                        className="w-4 h-4 text-yellow-400 fill-yellow-400"
+                        aria-hidden="true"
+                      />
+                    )}
                   </div>
-                  <p className="text-slate-400 text-xs mt-0.5">{achievement.description}</p>
+                  <p className="text-slate-300 text-xs mt-0.5">{achievement.description}</p>
 
                   {/* Progress bar */}
                   <div className="mt-2">
                     <div className="flex justify-between text-[10px] mb-1">
-                      <span className="text-slate-400">{t('progress')}</span>
-                      <span className="text-slate-400">
+                      <span className="text-slate-300">{t('progress')}</span>
+                      <span className="text-slate-300 tabular-nums">
                         {formatCount(achievement.progress)} / {formatCount(achievement.target)}
                       </span>
                     </div>
@@ -208,7 +215,7 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
                     >
                       <div
                         className={`h-full rounded-full transition-all ${isUnlocked ? 'bg-yellow-500' : 'bg-cyan-500'}`}
-                        style={{ width: `${Math.min(100, progress)}%` }}
+                        style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
                       />
                     </div>
                   </div>
@@ -225,21 +232,23 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
           <>
             <span className="text-xs text-red-400">{t('resetPrompt')}</span>
             <button
+              type="button"
               onClick={() => {
                 // Bag achievements count from now, not from the lifetime total.
                 resetAchievements(useProductionStore.getState().totalBagsProduced);
                 showConfirm(false);
               }}
-              className="flex items-center gap-1.5 px-2 py-1 text-xs text-white bg-red-500/80 hover:bg-red-500 rounded transition-colors"
+              className="flex min-h-7 items-center gap-1.5 px-2.5 py-1 text-xs text-white bg-red-700 hover:bg-red-600 rounded transition-colors"
               title={t('confirmTitle')}
             >
-              <RotateCcw className="w-3 h-3" />
+              <RotateCcw className="w-3 h-3" aria-hidden="true" />
               {t('confirm')}
             </button>
             <button
+              type="button"
               ref={cancelButtonRef}
               onClick={() => showConfirm(false)}
-              className="px-2 py-1 text-xs text-white/70 hover:text-white hover:bg-slate-700 rounded transition-colors"
+              className="min-h-7 px-2.5 py-1 text-xs text-slate-200 hover:text-white hover:bg-slate-700 rounded transition-colors"
               title={t('cancelTitle')}
             >
               {t('cancel')}
@@ -247,12 +256,13 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
           </>
         ) : (
           <button
+            type="button"
             ref={resetButtonRef}
             onClick={() => showConfirm(true)}
-            className="flex items-center gap-1.5 px-2 py-1 text-xs text-white/70 hover:text-red-300 hover:bg-red-500/10 rounded transition-colors"
+            className="flex min-h-7 items-center gap-1.5 px-2.5 py-1 text-xs text-slate-200 hover:text-red-300 hover:bg-red-500/10 rounded transition-colors"
             title={t('resetTitle')}
           >
-            <RotateCcw className="w-3 h-3" />
+            <RotateCcw className="w-3 h-3" aria-hidden="true" />
             {t('reset')}
           </button>
         )}

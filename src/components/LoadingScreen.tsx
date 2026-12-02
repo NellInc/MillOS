@@ -16,12 +16,9 @@ import {
 import { FEATURE_FLAGS } from '../config/featureFlags';
 import { importWithBoundedRetry } from '../utils/recoverableLazy';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import ErrorBoundary from './ErrorBoundary';
 import { useGraphicsStore } from '../stores/graphicsStore';
-import {
-  selectInAppReducedMotion,
-  useMotionPreferenceStore,
-} from '../stores/motionPreferenceStore';
 import { formatGrouped, useT } from '../i18n';
 import { loadingScreenMessages } from './LoadingScreen.messages';
 import { startupProgress, type StartupPhase } from '../utils/startupProgress';
@@ -101,25 +98,13 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
   const [minimumTimePassed, setMinimumTimePassed] = useState(false);
   const [showRecovery, setShowRecovery] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
-  const [osReducedMotion, setReducedMotion] = useState(
-    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-  );
-  const inAppReducedMotion = useMotionPreferenceStore(selectInAppReducedMotion);
-  const reducedMotion = osReducedMotion || inAppReducedMotion;
+  const reducedMotion = useReducedMotion();
   const loadingRef = useRef<HTMLDivElement>(null);
   // Loading owns keyboard focus until readiness; Escape cannot skip preparation.
   // Working if Tab stays on the cover until an explicit recovery control is available.
   useFocusTrap(loadingRef as React.RefObject<HTMLElement>, showLoading, () =>
     loadingRef.current?.focus()
   );
-
-  useEffect(() => {
-    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    if (!query) return;
-    const handleChange = (): void => setReducedMotion(query.matches);
-    query.addEventListener?.('change', handleChange);
-    return () => query.removeEventListener?.('change', handleChange);
-  }, []);
 
   useEffect(() => {
     const minimumTimer = window.setTimeout(() => setMinimumTimePassed(true), minimumLoadTimeMs);
@@ -155,9 +140,12 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
   // Working if aria-valuenow never decreases before readiness sets 100, and the
   // label names the work actually holding the cover.
   const progress = startupProgress(startup);
+  const clampedPercent = Number.isFinite(progress.percent)
+    ? Math.min(100, Math.max(0, progress.percent))
+    : 0;
   const [progressFloor, setProgressFloor] = useState(0);
-  if (progress.percent > progressFloor) setProgressFloor(progress.percent);
-  const safeProgress = startup.ready ? 100 : Math.max(progressFloor, progress.percent);
+  if (clampedPercent > progressFloor) setProgressFloor(clampedPercent);
+  const safeProgress = startup.ready ? 100 : Math.min(100, Math.max(progressFloor, clampedPercent));
 
   // `prepared` means every asset and task is done and the frame window is full
   // but still too slow: exactly what Low graphics fixes. Once that has held for

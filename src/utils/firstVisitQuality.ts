@@ -46,12 +46,13 @@ function probeDevice(): DeviceProbe {
 }
 
 export function applyFirstVisitQuality(
-  storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage,
+  storage?: Pick<Storage, 'getItem'>,
   probe: () => DeviceProbe = probeDevice
 ): boolean {
   try {
+    const resolvedStorage = storage === undefined ? globalThis.localStorage : storage;
     // Automation (capture scripts, e2e) sets its own tier; never second-guess it.
-    if (!storage || storage.getItem('millos-graphics') !== null) return false;
+    if (!resolvedStorage || resolvedStorage.getItem('millos-graphics') !== null) return false;
     if (globalThis.navigator?.webdriver) return false;
   } catch {
     return false;

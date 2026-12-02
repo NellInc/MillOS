@@ -20,16 +20,21 @@ export const useFocusTrap = (ref: RefObject<HTMLElement>, isOpen: boolean, onClo
 
     const modalElement = ref.current;
     const FOCUSABLE_SELECTOR =
-      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
     // Query live on demand — modal contents can change while open (e.g. the AI
     // settings backend toggle adds/removes the key input and footer buttons), so
     // a NodeList snapshotted at mount would point at detached nodes after a switch.
     const getFocusable = () =>
-      Array.from(modalElement.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+      Array.from(modalElement.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) => {
+        if (el.closest('[hidden], [inert]')) return false;
+        const closedDetails = el.closest('details:not([open])');
+        if (closedDetails && !el.closest('summary')) return false;
+        return true;
+      });
 
     // Store the element that had focus before opening modal
-    const previouslyFocusedElement = document.activeElement as HTMLElement;
+    const previouslyFocusedElement = document.activeElement as HTMLElement | null;
 
     // Loading dialogs can start empty and add their recovery control later.
     // Working if an empty focusable dialog retains Tab, then uses live controls.
@@ -63,24 +68,39 @@ export const useFocusTrap = (ref: RefObject<HTMLElement>, isOpen: boolean, onClo
       }
     };
 
+    // Listen for Escape on document (bubble phase) so React synthetic onKeyDown
+    // handlers on children inside the modal (whether in #root or portaled to
+    // document.body) can intercept Escape via preventDefault() before the trap
+    // closes the dialog, while still running before window-level shortcuts.
     const handleEscapeKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+      const target = e.target instanceof Node ? e.target : null;
+      if (
+        !(
+          (target && modalElement.contains(target)) ||
+          modalElement.contains(document.activeElement)
+        )
+      ) {
+        return;
       }
+      e.preventDefault();
+      onCloseRef.current();
     };
 
     // Add event listeners
     modalElement.addEventListener('keydown', handleTabKey);
-    modalElement.addEventListener('keydown', handleEscapeKey);
+    document.addEventListener('keydown', handleEscapeKey);
 
     // Cleanup: restore focus to previous element
     return () => {
       modalElement.removeEventListener('keydown', handleTabKey);
-      modalElement.removeEventListener('keydown', handleEscapeKey);
+      document.removeEventListener('keydown', handleEscapeKey);
 
-      // Return focus to element that opened the modal
-      if (previouslyFocusedElement && previouslyFocusedElement.focus) {
+      // Return focus to element that opened the modal if it is still connected
+      if (
+        previouslyFocusedElement?.isConnected &&
+        typeof previouslyFocusedElement.focus === 'function'
+      ) {
         previouslyFocusedElement.focus();
       }
     };

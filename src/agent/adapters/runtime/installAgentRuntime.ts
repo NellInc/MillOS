@@ -318,6 +318,8 @@ function composeMillOSAgentRuntime(): {
 
   const handle: AgentRuntimeApi = {
     ...internalHandle,
+    brief: (request) => withoutOnDeviceGrant(internalHandle.brief(request)),
+    capabilities: () => withoutOnDeviceGrant(internalHandle.capabilities()),
     grants: () =>
       immutable(authority.grants.filter((grant) => grant.id !== ON_DEVICE_OPERATOR_GRANT_ID)),
     legalOptions: (request) => {
@@ -379,6 +381,29 @@ function composeMillOSAgentRuntime(): {
     internalHandle: Object.freeze(internalHandle),
     operator: Object.freeze(operator),
   };
+}
+
+/**
+ * The window handle cannot use the on-device operator's grant
+ * (assertHandleActorAndGrant), so its brief and capabilities do not list it,
+ * as its grants() does not. The interface's own surfaces still list it.
+ */
+function withoutOnDeviceGrant<T>(observation: T): T {
+  const data = (observation as { data?: Record<string, unknown> }).data;
+  const auth = data?.authority as Record<string, unknown> | undefined;
+  if (!auth || !Array.isArray(auth.activeGrantIds)) return observation;
+  const activeGrantIds = auth.activeGrantIds.filter((id) => id !== ON_DEVICE_OPERATOR_GRANT_ID);
+  return immutable({
+    ...observation,
+    data: {
+      ...data,
+      authority: {
+        ...auth,
+        activeGrantIds,
+        ...('grantCount' in auth ? { grantCount: activeGrantIds.length } : {}),
+      },
+    },
+  });
 }
 
 function immutable<T>(value: T): T {

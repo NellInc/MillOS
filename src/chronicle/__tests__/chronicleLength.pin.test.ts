@@ -92,19 +92,21 @@ const RUNS: Array<[string, () => PlayResult]> = [
  * nothing. Before: p3gv80v29k, 3crjdu5o9b, 1b97cjvzsjt, gj2eq6hic4,
  * 2ez9y1raad0.
  *
- * Re-pinned for the deep audit polish pass: legacy plans re-priced in plans.ts,
- * preventive maintenance wear amortized in avoided.ts, premium-buyer decline
- * loyalty adjusted in stewardDeck.ts, and Federation Administrator upkeep
- * wording updated in engine.ts and stewardDeck.ts. Before: 2f5dgbr66xh,
- * 1o0e3ld51qr, 3zo1su1ir0, s3th12olqe, 1km4oq0fqeg, fykjz693yr.
+ * Re-pinned 2026-11-30 for wording only: notice, event and trial text from the
+ * 25-27 November copy pass ("minutes to spare", the federation paying the
+ * administrator's upkeep, grouped energy caps, ruling-aware buttons). Every
+ * gameplay change of that pass was reverted. Checked: with src/chronicle's
+ * sources set back to 6ca7086d and everything else as now, all six runs give
+ * the earlier digests. Before: 2f5dgbr66xh, 1o0e3ld51qr, 3zo1su1ir0,
+ * s3th12olqe, 1km4oq0fqeg, fykjz693yr.
  */
 const PINNED: Record<string, string> = {
-  'seed 3, answering': 'e5bo4q24c2',
-  'seed 11, lapsing': '1b3pzyr9456',
-  'seed 29, delegated': '4tny4mbo4e',
-  'seed 7, hard charter, answering': '1w3fqsh6qcu',
-  'seed 5, no dispatch': '218ztawhhnw',
-  'seed 13, no trials': '1cds541jx60',
+  'seed 3, answering': '16w0z0xy80p',
+  'seed 11, lapsing': '10514ie65om',
+  'seed 29, delegated': 'epfedyv53j',
+  'seed 7, hard charter, answering': '136pf6cxvok',
+  'seed 5, no dispatch': 'pdcm891d18',
+  'seed 13, no trials': '20snm47vk8h',
 };
 
 describe('the 63-shift chronicle is unchanged to the last value', () => {

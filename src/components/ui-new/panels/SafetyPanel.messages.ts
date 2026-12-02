@@ -10,6 +10,7 @@ const PT_STAGE: Record<string, string> = {
 export const safetyPanelMessages = defineMessages({
   en: {
     loading: 'Loading...',
+    tabListLabel: 'Safety sections',
     tabControls: 'Controls',
     tabAnalytics: 'Analytics',
     tabConfig: 'Config',
@@ -21,7 +22,7 @@ export const safetyPanelMessages = defineMessages({
     featureZoneCustomization: 'Zone customization',
 
     emergencyResponse: 'Emergency Response',
-    simulatedSafetyEvent: 'Safety event',
+    simulatedSafetyEvent: 'Simulated safety event',
     safetyInterlock: 'Safety interlock',
     stage: (p: { value: string }) => p.value,
     acknowledgementNote: 'Acknowledged in the Safety workspace',
@@ -73,6 +74,7 @@ export const safetyPanelMessages = defineMessages({
   },
   'pt-BR': {
     loading: 'Carregando...',
+    tabListLabel: 'Seções de segurança',
     tabControls: 'Controles',
     tabAnalytics: 'Análises',
     tabConfig: 'Configuração',
@@ -84,7 +86,7 @@ export const safetyPanelMessages = defineMessages({
     featureZoneCustomization: 'Personalização de zonas',
 
     emergencyResponse: 'Resposta a emergências',
-    simulatedSafetyEvent: 'Evento de segurança',
+    simulatedSafetyEvent: 'Evento de segurança simulado',
     safetyInterlock: 'Intertravamento de segurança',
     stage: (p: { value: string }) => PT_STAGE[p.value] ?? p.value,
     acknowledgementNote: 'Reconhecido no espaço de trabalho de Segurança',

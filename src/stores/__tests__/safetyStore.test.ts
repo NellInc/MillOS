@@ -504,6 +504,23 @@ describe('SafetyStore', () => {
       expect(incidentHeatMap.every((p) => p.intensity >= 1 && p.intensity <= 10)).toBe(true);
     });
   });
+
+  describe('setSafetyConfig', () => {
+    it('ignores non-finite and negative numbers while applying valid finite updates', () => {
+      const before = { ...useSafetyStore.getState().safetyConfig };
+      useSafetyStore.getState().setSafetyConfig({
+        vehicleDetectionRadius: Number.NaN,
+        forkliftSafetyRadius: Number.POSITIVE_INFINITY,
+        pathCheckDistance: -2,
+        speedZoneSlowdown: 0.6,
+      });
+      const after = useSafetyStore.getState().safetyConfig;
+      expect(after.vehicleDetectionRadius).toBe(before.vehicleDetectionRadius);
+      expect(after.forkliftSafetyRadius).toBe(before.forkliftSafetyRadius);
+      expect(after.pathCheckDistance).toBe(before.pathCheckDistance);
+      expect(after.speedZoneSlowdown).toBe(0.6);
+    });
+  });
 });
 
 describe('computeSafetyScore', () => {

@@ -30,6 +30,7 @@ import {
   Info,
 } from 'lucide-react';
 import { AboutModal } from '../AboutModal';
+import { handleRovingKeyDown } from '../../utils/rovingFocus';
 import { useMobileControlStore } from '../../stores/mobileControlStore';
 import { ChroniclePanel } from '../chronicle/ChroniclePanel';
 import type { DockMode } from '../ui-new/dock/Dock';
@@ -117,21 +118,21 @@ const getPanelIcon = (mode: DockMode) => {
   switch (mode) {
     case 'production':
     case 'overview':
-      return <Home className={iconClass} />;
+      return <Home className={iconClass} aria-hidden="true" />;
     case 'ai':
-      return <Brain className={iconClass} />;
+      return <Brain className={iconClass} aria-hidden="true" />;
     case 'scada':
-      return <Activity className={iconClass} />;
+      return <Activity className={iconClass} aria-hidden="true" />;
     case 'safety':
-      return <Shield className={iconClass} />;
+      return <Shield className={iconClass} aria-hidden="true" />;
     case 'settings':
-      return <Settings className={iconClass} />;
+      return <Settings className={iconClass} aria-hidden="true" />;
     case 'management':
-      return <Heart className={iconClass} />;
+      return <Heart className={iconClass} aria-hidden="true" />;
     case 'chronicle':
-      return <ScrollText className={iconClass} />;
+      return <ScrollText className={iconClass} aria-hidden="true" />;
     default:
-      return <Home className={iconClass} />;
+      return <Home className={iconClass} aria-hidden="true" />;
   }
 };
 
@@ -280,13 +281,21 @@ const OverviewContent: React.FC = () => {
   const batchRef = React.useRef<HTMLDetailsElement>(null);
   const [batchOpen, setBatchOpen] = React.useState(qualityIsNext);
   React.useEffect(() => {
+    let scrollFrame: number | null = null;
     const reveal = (event: Event) => {
       if ((event as CustomEvent<unknown>).detail !== 'overview' || !qualityIsNext()) return;
       setBatchOpen(true);
-      requestAnimationFrame(() => batchRef.current?.scrollIntoView?.({ block: 'start' }));
+      if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = null;
+        batchRef.current?.scrollIntoView?.({ block: 'start' });
+      });
     };
     window.addEventListener('millos:open-operations-workspace', reveal);
-    return () => window.removeEventListener('millos:open-operations-workspace', reveal);
+    return () => {
+      if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
+      window.removeEventListener('millos:open-operations-workspace', reveal);
+    };
   }, []);
 
   return (
@@ -312,8 +321,8 @@ const OverviewContent: React.FC = () => {
       <div className="bg-slate-800/50 rounded-lg p-2">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-slate-400" />
-            <span className="text-lg font-mono font-bold text-white">
+            <Clock className="w-4 h-4 text-slate-400" aria-hidden="true" />
+            <span className="text-lg font-mono tabular-nums font-bold text-white">
               {formatGameTime(gameTime)}
             </span>
             <span className={`text-[10px] text-slate-400 ${capitalizeIn(locale)}`}>
@@ -330,6 +339,7 @@ const OverviewContent: React.FC = () => {
         <div className="flex gap-1.5" role="group" aria-label={pace('paceTitle')}>
           {PACE_GAME_SPEEDS.map((value) => (
             <button
+              type="button"
               key={value}
               onClick={() => {
                 // A new running pace is the player's decision; a pause is not.
@@ -369,7 +379,7 @@ const OverviewContent: React.FC = () => {
         <MiniMetric
           label={t('throughput')}
           value={formatGrouped(Math.round(shownThroughput))}
-          icon={<Package className="w-3 h-3" />}
+          icon={<Package className="w-3 h-3" aria-hidden="true" />}
           color="cyan"
         />
         {/* One decimal, as SCADA and the desktop Overview: rounded whole, the
@@ -377,19 +387,19 @@ const OverviewContent: React.FC = () => {
         <MiniMetric
           label={t('efficiency')}
           value={`${formatFixed(metrics.efficiency, 1)}%`}
-          icon={<TrendingUp className="w-3 h-3" />}
+          icon={<TrendingUp className="w-3 h-3" aria-hidden="true" />}
           color="green"
         />
         <MiniMetric
           label={t('uptime')}
           value={`${formatFixed(metrics.uptime, 1)}%`}
-          icon={<Gauge className="w-3 h-3" />}
+          icon={<Gauge className="w-3 h-3" aria-hidden="true" />}
           color="blue"
         />
         <MiniMetric
           label={t('quality')}
           value={`${formatFixed(metrics.quality, 1)}%`}
-          icon={<CheckCircle className="w-3 h-3" />}
+          icon={<CheckCircle className="w-3 h-3" aria-hidden="true" />}
           color="purple"
         />
       </div>
@@ -412,10 +422,12 @@ const OverviewContent: React.FC = () => {
         {programme && (
           <div className="bg-slate-800/50 rounded-lg p-2">
             <div className="flex justify-between text-[10px] mb-1">
-              <span className="text-slate-400">{t('programme')}</span>
+              <span className="text-slate-300">{t('programme')}</span>
               {/* One decimal, rounded down, as the desktop Overview: a
                   programme one kilogram short never reads 100%. */}
-              <span className="text-cyan-400 font-mono">{formatFixed(programme.percent, 1)}%</span>
+              <span className="text-cyan-400 font-mono tabular-nums">
+                {formatFixed(programme.percent, 1)}%
+              </span>
             </div>
             <div className="w-full h-1.5 bg-slate-700 rounded-full">
               <div
@@ -423,7 +435,7 @@ const OverviewContent: React.FC = () => {
                 style={{ width: `${programme.percent}%` }}
               />
             </div>
-            <div className="text-[10px] text-slate-400 mt-1">
+            <div className="text-[10px] tabular-nums text-slate-300 mt-1">
               {t('programmeTonnes', {
                 shipped: formatFixed(programme.shippedT, 1),
                 committed: formatFixed(programme.committedT, 1),
@@ -435,9 +447,9 @@ const OverviewContent: React.FC = () => {
         {/* Safety Score: the whole row when no programme is open */}
         <div className={`bg-slate-800/50 rounded-lg p-2 ${programme ? '' : 'col-span-2'}`}>
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] text-slate-400">{t('safety')}</span>
+            <span className="text-[10px] text-slate-300">{t('safety')}</span>
             <span
-              className={`text-sm font-bold font-mono ${
+              className={`text-sm font-bold font-mono tabular-nums ${
                 safetyScore > 90
                   ? 'text-green-400'
                   : safetyScore > 70
@@ -527,8 +539,8 @@ const OverviewContent: React.FC = () => {
       </div>
 
       <div className="text-center py-2 bg-gradient-to-r from-cyan-900/20 to-blue-900/20 rounded-lg border border-cyan-500/20">
-        <div className="text-[10px] text-slate-400">{t('totalBags')}</div>
-        <div className="text-xl font-bold font-mono text-cyan-400">
+        <div className="text-[10px] text-slate-300">{t('totalBags')}</div>
+        <div className="text-xl font-bold font-mono tabular-nums text-cyan-400">
           {formatGrouped(totalBagsProduced)}
         </div>
       </div>
@@ -552,9 +564,13 @@ const MiniMetric: React.FC<{
 
   return (
     <div className="bg-slate-800/50 rounded p-1.5 text-center">
-      <div className={`${colorClasses[color]} flex justify-center mb-0.5`}>{icon}</div>
-      <div className={`text-sm font-bold font-mono ${colorClasses[color]}`}>{value}</div>
-      <div className="break-words text-[10px] leading-tight text-slate-400 uppercase">{label}</div>
+      <div className={`${colorClasses[color]} flex justify-center mb-0.5`} aria-hidden="true">
+        {icon}
+      </div>
+      <div className={`text-sm font-bold font-mono tabular-nums ${colorClasses[color]}`}>
+        {value}
+      </div>
+      <div className="break-words text-[10px] leading-tight text-slate-300 uppercase">{label}</div>
     </div>
   );
 };
@@ -683,13 +699,18 @@ const AIContent: React.FC = () => {
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'completed':
-        return <CheckCircle className="w-4 h-4 text-green-400" />;
+        return <CheckCircle className="w-4 h-4 text-green-400" aria-hidden="true" />;
       case 'in_progress':
-        return <Clock className="w-4 h-4 text-amber-400 animate-pulse" />;
+        return (
+          <Clock
+            className="w-4 h-4 text-amber-400 animate-pulse motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        );
       case 'pending':
-        return <Clock className="w-4 h-4 text-slate-400" />;
+        return <Clock className="w-4 h-4 text-slate-400" aria-hidden="true" />;
       default:
-        return <AlertTriangle className="w-4 h-4 text-red-400" />;
+        return <AlertTriangle className="w-4 h-4 text-red-400" aria-hidden="true" />;
     }
   };
 
@@ -723,14 +744,21 @@ const AIContent: React.FC = () => {
     <div className="space-y-3">
       {askedOpen && proposalCards('cards')}
       <div className="flex gap-2">
-        <div role="tablist" aria-label={t('aiViews')} className="flex flex-1 gap-2">
+        <div
+          role="tablist"
+          aria-label={t('aiViews')}
+          onKeyDown={(event) => handleRovingKeyDown(event, 'tab')}
+          className="flex flex-1 gap-2"
+        >
           {(['decisions', 'advisory'] as const).map((tab) => (
             <button
+              type="button"
               key={tab}
               role="tab"
               id={`mobile-ai-${tab}-tab`}
               aria-selected={activeTab === tab}
               aria-controls="mobile-ai-tabpanel"
+              tabIndex={activeTab === tab ? 0 : -1}
               onClick={() => setActiveTab(tab)}
               className={`min-h-11 flex-1 rounded-lg px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 activeTab === tab ? 'bg-cyan-500/20 text-cyan-300' : 'bg-slate-800 text-slate-300'
@@ -778,7 +806,7 @@ const AIContent: React.FC = () => {
                 unless an open one already leads the sheet. */}
             {proposalCards(askedOpen ? 'delegation' : 'all')}
             <div className="flex items-center gap-2 text-xs text-slate-400">
-              <Brain className="w-4 h-4" />
+              <Brain className="w-4 h-4" aria-hidden="true" />
               <span>{t('recentDecisions')}</span>
             </div>
             {recentDecisions.length === 0 ? (
@@ -904,13 +932,17 @@ const SCADAContent: React.FC = () => {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs text-slate-400">
-          <Activity className="w-4 h-4" />
+          <Activity className="w-4 h-4" aria-hidden="true" />
           <span>{t('systemMetrics')}</span>
         </div>
         <div
           className={`flex items-center gap-1 text-xs ${scadaLive ? 'text-green-400' : 'text-slate-400'}`}
         >
-          {scadaLive ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+          {scadaLive ? (
+            <Wifi className="w-3 h-3" aria-hidden="true" />
+          ) : (
+            <WifiOff className="w-3 h-3" aria-hidden="true" />
+          )}
           <span>{scadaLive ? t('telemetryOn') : t('telemetryOff')}</span>
         </div>
       </div>
@@ -919,25 +951,25 @@ const SCADAContent: React.FC = () => {
           label={t('throughput')}
           value={formatGrouped(Math.round(shownThroughput))}
           unit={t('bagsPerHrUnit')}
-          icon={<Zap className="w-3 h-3" />}
+          icon={<Zap className="w-3 h-3" aria-hidden="true" />}
         />
         <MetricCard
           label={t('efficiency')}
           value={formatFixed(metrics.efficiency, 1)}
           unit="%"
-          icon={<TrendingUp className="w-3 h-3" />}
+          icon={<TrendingUp className="w-3 h-3" aria-hidden="true" />}
         />
         <MetricCard
           label={t('uptime')}
           value={formatFixed(metrics.uptime, 1)}
           unit="%"
-          icon={<Gauge className="w-3 h-3" />}
+          icon={<Gauge className="w-3 h-3" aria-hidden="true" />}
         />
         <MetricCard
           label={t('quality')}
           value={formatFixed(metrics.quality, 1)}
           unit="%"
-          icon={<CheckCircle className="w-3 h-3" />}
+          icon={<CheckCircle className="w-3 h-3" aria-hidden="true" />}
         />
       </div>
       <div className="rounded-lg border border-cyan-500/20 bg-cyan-950/15 p-2">
@@ -986,7 +1018,7 @@ const ManagementContent: React.FC = () => {
       <WorkplaceLab />
       <div className="flex items-center justify-between rounded-lg bg-slate-800/50 p-3">
         <div className="flex items-center gap-2">
-          <Heart className="h-5 w-5 text-cyan-400" />
+          <Heart className="h-5 w-5 text-cyan-400" aria-hidden="true" />
           <span className="text-sm font-medium text-white">{t('autonomousReadiness')}</span>
         </div>
         <span className="font-mono text-lg font-bold text-cyan-400">
@@ -1098,7 +1130,8 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
     const handleKeyDown = (e: KeyboardEvent) => {
       // A portalled safety confirmation owns its own keyboard/focus trap.
       const eventDialog = e.target instanceof Element ? e.target.closest('[role="dialog"]') : null;
-      if (e.defaultPrevented || (eventDialog && eventDialog !== panelRef.current)) return;
+      if (e.defaultPrevented || e.isComposing || (eventDialog && eventDialog !== panelRef.current))
+        return;
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
@@ -1195,18 +1228,19 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
                   <span className="font-medium">{getPanelTitle(content, t)}</span>
                 </div>
                 <button
+                  type="button"
                   ref={closeButtonRef}
                   onClick={onClose}
                   className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-slate-700/50 transition-colors"
                   aria-label={t('closePanel')}
                 >
-                  <X className="w-5 h-5 text-slate-400" />
+                  <X className="w-5 h-5 text-slate-400" aria-hidden="true" />
                 </button>
               </div>
 
               {/* Content */}
               <div
-                className={`flex-1 min-h-0 overflow-y-auto ${SELF_PADDED_SHEETS.has(content) ? '' : 'p-4'}`}
+                className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${SELF_PADDED_SHEETS.has(content) ? '' : 'p-4'}`}
               >
                 {getPanelContent(content)}
               </div>

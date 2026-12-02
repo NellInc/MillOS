@@ -84,6 +84,7 @@ export const TouchLookHandler: React.FC<TouchLookHandlerProps> = ({
 
         // Convert to spherical coordinates
         const radius = offset.length();
+        if (radius < 1e-5) return;
         let theta = Math.atan2(offset.x, offset.z); // azimuthal angle
         let phi = Math.acos(Math.max(-1, Math.min(1, offset.y / radius))); // polar angle
 
@@ -141,6 +142,8 @@ export const TouchLookHandler: React.FC<TouchLookHandlerProps> = ({
     canvas.addEventListener('touchcancel', handleTouchCancel, { passive: false });
 
     return () => {
+      touchStartRef.current = null;
+      setIsTouchLooking(false);
       canvas.removeEventListener('touchstart', handleTouchStart);
       canvas.removeEventListener('touchmove', handleTouchMove);
       canvas.removeEventListener('touchend', handleTouchEnd);

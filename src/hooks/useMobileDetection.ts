@@ -66,13 +66,22 @@ export function useMobileDetection(): MobileDetectionResult {
         hasTouchSupport &&
         primaryPointerIsCoarse() &&
         Math.min(window.innerWidth, window.innerHeight) < 768;
-      setState({
+      const next: MobileDetectionResult = {
         isTouchDevice: hasTouchSupport,
         isMobile,
         isSmallScreen,
         isCompactLayout: isSmallScreen || isMobile,
         isLandscape: hasTouchSupport && isLandscape,
-      });
+      };
+      setState((prev) =>
+        prev.isTouchDevice === next.isTouchDevice &&
+        prev.isMobile === next.isMobile &&
+        prev.isSmallScreen === next.isSmallScreen &&
+        prev.isCompactLayout === next.isCompactLayout &&
+        prev.isLandscape === next.isLandscape
+          ? prev
+          : next
+      );
     };
 
     // Initial check

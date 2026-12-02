@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { formatFixed, useT } from '../../i18n';
 import { confidenceBarMessages } from './ConfidenceBar.messages';
 
@@ -26,7 +27,10 @@ export const ConfidenceBar: React.FC<ConfidenceBarProps> = ({
   className = '',
 }) => {
   const t = useT(confidenceBarMessages);
-  const clampedConfidence = Math.max(0, Math.min(100, confidence));
+  const reducedMotion = useReducedMotion();
+  const clampedConfidence = Number.isFinite(confidence)
+    ? Math.max(0, Math.min(100, confidence))
+    : 0;
 
   // Color coding based on confidence level
   const getColor = () => {
@@ -51,7 +55,7 @@ export const ConfidenceBar: React.FC<ConfidenceBarProps> = ({
             <span className="text-[10px] text-slate-400 uppercase tracking-wider">{label}</span>
           )}
           {showPercentage && (
-            <span className={`text-[10px] font-mono ${colors.text}`}>
+            <span className={`text-[10px] font-mono tabular-nums ${colors.text}`}>
               {formatFixed(clampedConfidence, 0)}%
             </span>
           )}
@@ -66,9 +70,9 @@ export const ConfidenceBar: React.FC<ConfidenceBarProps> = ({
         className={`w-full ${heights[size]} bg-slate-700/50 rounded-full overflow-hidden`}
       >
         <motion.div
-          initial={{ width: 0 }}
+          initial={reducedMotion ? false : { width: 0 }}
           animate={{ width: `${clampedConfidence}%` }}
-          transition={{ duration: 0.5, ease: 'easeOut' }}
+          transition={reducedMotion ? { duration: 0 } : { duration: 0.5, ease: 'easeOut' }}
           className={`h-full ${colors.bg} rounded-full`}
         />
       </div>

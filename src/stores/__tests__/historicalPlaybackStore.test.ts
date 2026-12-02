@@ -135,6 +135,24 @@ describe('historicalPlaybackStore', () => {
       store.setAvailableRange(staleEnd - 600_000, Date.now() + 1000);
       expect(useHistoricalPlaybackStore.getState().playbackTime).toBe(staleEnd);
     });
+
+    it('ignores non-finite playback timestamps and normalizes inverted ranges', () => {
+      const start = Date.now() - 300_000;
+      const end = Date.now();
+      const store = useHistoricalPlaybackStore.getState();
+      store.setAvailableRange(end, start);
+      expect(useHistoricalPlaybackStore.getState().availableStart).toBe(start);
+      expect(useHistoricalPlaybackStore.getState().availableEnd).toBe(end);
+
+      store.enterReplayMode(Number.NaN);
+      const initial = useHistoricalPlaybackStore.getState().playbackTime;
+      expect(Number.isFinite(initial)).toBe(true);
+
+      store.setPlaybackTime(Number.NaN);
+      store.setAvailableRange(Number.NaN, end);
+      expect(useHistoricalPlaybackStore.getState().playbackTime).toBe(initial);
+      expect(useHistoricalPlaybackStore.getState().availableStart).toBe(start);
+    });
   });
 
   describe('decision logging', () => {

@@ -1,6 +1,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGraphicsStore } from './stores/graphicsStore';
+import { useAdaptiveResolutionStore } from './stores/adaptiveResolutionStore';
 
 // The canvas resolution is devicePixelRatio x Resolution Scale. Moving the
 // window to another screen (or zooming) changes devicePixelRatio, and the
@@ -83,5 +84,21 @@ describe('App canvas resolution', () => {
     useGraphicsStore.getState().setGraphicsSetting('resolutionScale', 0.75);
     render(<App />);
     expect(lastDpr()).toBe(1);
+  });
+
+  // The adaptive factor multiplies Resolution Scale inside the same clamp, so
+  // it can never take the canvas below the floor or above the tier cap.
+  it('applies the session adaptive-resolution factor within the clamp', () => {
+    setDpr(2);
+    useGraphicsStore.getState().setGraphicsQuality('high');
+    useGraphicsStore.getState().setGraphicsSetting('resolutionScale', 1);
+    render(<App />);
+    expect(lastDpr()).toBe(2);
+    act(() => useAdaptiveResolutionStore.getState().setFactor(0.7));
+    expect(lastDpr()).toBeCloseTo(1.4, 10);
+    act(() => useAdaptiveResolutionStore.getState().setFactor(0.25));
+    expect(lastDpr()).toBe(0.5);
+    act(() => useAdaptiveResolutionStore.getState().setFactor(1));
+    expect(lastDpr()).toBe(2);
   });
 });

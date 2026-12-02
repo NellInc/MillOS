@@ -32,6 +32,16 @@ describe('speakableText', () => {
       'Load 5000kg at 80kW and 1200RPM.',
       'Load five thousand kilograms at eighty kilowatts and one thousand two hundred R P M.',
     ],
+    ['Walk 50m to the east door.', 'Walk fifty metres to the east door.'],
+    ['Back in 1h 45min.', 'Back in one hour forty-five minutes.'],
+    [
+      '6,000 kg at 2.5 t/h and 65 °C.',
+      'six thousand kilograms at two point five tonnes per hour and sixty-five degrees Celsius.',
+    ],
+    [
+      'Vibration 3.2 mm/s, bearing −4 °C.',
+      'Vibration three point two millimetres per second, bearing minus four degrees Celsius.',
+    ],
     ['Temperature change -5.', 'Temperature change minus five.'],
     ['The AI handled it.', 'The A I handled it.'],
     [
@@ -65,7 +75,16 @@ describe('speakableText', () => {
     ['Dia 3, 21:00', 'Dia três, vinte e uma horas'],
     ['Dia 2, 01:00', 'Dia dois, uma hora'],
     ['A IA já resolveu.', 'A i á já resolveu.'],
-    ['Custa £1,01 por saco.', 'Custa uma libra e um pence por saco.'],
+    ['Custa £1,01 por saco.', 'Custa uma libra e um pêni por saco.'],
+    [
+      '6.000 kg a 2,5 t/h e 65 °C.',
+      'seis mil quilogramas a dois vírgula cinco toneladas por hora e sessenta e cinco graus Celsius.',
+    ],
+    ['Entrega de 2 t em 1 h.', 'Entrega de duas toneladas em uma hora.'],
+    [
+      'Vibração 3,2 mm/s, variação −5 °C.',
+      'Vibração três vírgula dois milímetros por segundo, variação menos cinco graus Celsius.',
+    ],
   ])('pt-BR: %s', (input, spoken) => {
     expect(speakableText(input, 'pt-BR')).toBe(spoken);
   });

@@ -93,7 +93,8 @@ export const workplacePackingEvidenceMessages = defineMessages({
     treatEachOther: 'How did we treat each other?',
     challenges: (p: Count) =>
       `${p.countText} public ${p.count === 1 ? 'challenge' : 'challenges'};`,
-    adviceUpdates: '{count} evidence-driven advice updates.',
+    adviceUpdates: (p: Count) =>
+      `${p.countText} evidence-driven advice ${p.count === 1 ? 'update' : 'updates'}.`,
     declined: (p: Count) =>
       p.count
         ? `${p.countText} ${p.count === 1 ? 'role' : 'roles'} recorded a declined policy ballot without a pay penalty.`
@@ -191,7 +192,8 @@ export const workplacePackingEvidenceMessages = defineMessages({
     treatEachOther: 'Como nos tratamos?',
     challenges: (p: Count) =>
       `${p.countText} ${p.count === 1 ? 'contestação pública' : 'contestações públicas'};`,
-    adviceUpdates: '{count} atualizações de recomendação baseadas em evidências.',
+    adviceUpdates: (p: Count) =>
+      `${p.countText} ${p.count === 1 ? 'atualização de recomendação baseada em evidências' : 'atualizações de recomendação baseadas em evidências'}.`,
     declined: (p: Count) =>
       p.count
         ? `${p.countText} ${p.count === 1 ? 'função registrou' : 'funções registraram'} uma recusa na votação da política, sem penalidade na remuneração.`

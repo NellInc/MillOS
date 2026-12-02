@@ -37,6 +37,49 @@ const INDEX_URL = new URL('index.html', SCOPE_URL).href;
 // only when that shell's whole entry graph is cached too; a network that
 // answers first always wins, and a cold cache keeps waiting as before.
 const NAVIGATION_NETWORK_TIMEOUT_MS = 4000;
+const RETRYABLE_NETWORK_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+const ASSET_FETCH_MAX_ATTEMPTS = 2;
+const ASSET_FETCH_RETRY_DELAY_MS = 250;
+
+async function safeOpenCache(cacheName) {
+  try {
+    return await caches.open(cacheName);
+  } catch {
+    return null;
+  }
+}
+
+async function safeCacheMatch(cache, request) {
+  if (!cache) return undefined;
+  try {
+    return await cache.match(request);
+  } catch {
+    return undefined;
+  }
+}
+
+async function fetchWithRetry(request, init, maxAttempts = ASSET_FETCH_MAX_ATTEMPTS) {
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const candidate =
+      typeof request === 'string'
+        ? request
+        : typeof request?.clone === 'function'
+          ? request.clone()
+          : request;
+    try {
+      const response = init ? await fetch(candidate, init) : await fetch(candidate);
+      if (!RETRYABLE_NETWORK_STATUSES.has(response.status) || attempt >= maxAttempts) {
+        return response;
+      }
+    } catch (error) {
+      lastError = error;
+      if (attempt >= maxAttempts) throw lastError;
+    }
+    await new Promise((resolve) => setTimeout(resolve, ASSET_FETCH_RETRY_DELAY_MS * attempt));
+  }
+  throw lastError;
+}
 
 /**
  * The hashed entry graph a shell document boots from: its module scripts,
@@ -120,7 +163,7 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAMES.shell).then(async (cache) => {
       const results = await Promise.allSettled(
         PRECACHE_URLS.map((url) =>
-          fetch(url, { cache: 'no-store' }).then((response) => {
+          fetchWithRetry(url, { cache: 'no-store' }).then((response) => {
             if (!isCacheable(response)) {
               throw new Error(`Precache failed with status ${response.status}`);
             }
@@ -137,7 +180,7 @@ self.addEventListener('install', (event) => {
       const entryUrls = shell ? entryAssetUrls(await shell.text()) : [];
       const entryResults = await Promise.allSettled(
         entryUrls.map(async (url) => {
-          const response = await fetch(url);
+          const response = await fetchWithRetry(url);
           if (!isCacheable(response)) {
             throw new Error(`Precache failed with status ${response.status}`);
           }
@@ -222,20 +265,20 @@ function cacheInBackground(event, cache, request, networkResponse) {
 }
 
 async function cacheFirst(event, request, cacheName) {
-  const cache = await caches.open(cacheName);
-  const cachedResponse = await cache.match(request);
+  const cache = await safeOpenCache(cacheName);
+  const cachedResponse = await safeCacheMatch(cache, request);
   if (cachedResponse) return cachedResponse;
 
   let networkResponse;
   try {
-    networkResponse = await fetch(request);
+    networkResponse = await fetchWithRetry(request);
   } catch {
     return new Response('Offline', {
       status: 503,
       statusText: 'Service Unavailable',
     });
   }
-  cacheInBackground(event, cache, request, networkResponse);
+  if (cache) cacheInBackground(event, cache, request, networkResponse);
   return networkResponse;
 }
 
@@ -258,15 +301,15 @@ async function cachedShellIfNetworkStalls(cache, request, networkPromise) {
   clearTimeout(timer);
   if (!stalled) return null;
 
-  const shell = (await cache.match(request)) || (await cache.match(INDEX_URL));
+  const shell = (await safeCacheMatch(cache, request)) || (await safeCacheMatch(cache, INDEX_URL));
   if (!shell || !(await shellIsComplete(shell))) return null;
   return shell;
 }
 
 async function networkFirst(event, request, cacheName) {
-  const cache = await caches.open(cacheName);
+  const cache = await safeOpenCache(cacheName);
   const networkPromise = fetch(request, { cache: 'no-store' });
-  if (request.mode === 'navigate') {
+  if (request.mode === 'navigate' && cache) {
     const stalledShell = await cachedShellIfNetworkStalls(cache, request, networkPromise);
     if (stalledShell) {
       // The late answer still refreshes the cached shell for the next load.
@@ -283,11 +326,11 @@ async function networkFirst(event, request, cacheName) {
   try {
     networkResponse = await networkPromise;
   } catch {
-    const cachedResponse = await cache.match(request);
+    const cachedResponse = await safeCacheMatch(cache, request);
     if (cachedResponse) return cachedResponse;
 
     if (request.mode === 'navigate') {
-      const indexResponse = await cache.match(INDEX_URL);
+      const indexResponse = await safeCacheMatch(cache, INDEX_URL);
       if (indexResponse) return indexResponse;
     }
     return new Response('Offline', {
@@ -295,7 +338,13 @@ async function networkFirst(event, request, cacheName) {
       statusText: 'Service Unavailable',
     });
   }
-  cacheInBackground(event, cache, request, networkResponse);
+  if (networkResponse.status >= 500 && cache) {
+    const cachedResponse =
+      (await safeCacheMatch(cache, request)) ||
+      (request.mode === 'navigate' ? await safeCacheMatch(cache, INDEX_URL) : undefined);
+    if (cachedResponse) return cachedResponse;
+  }
+  if (cache) cacheInBackground(event, cache, request, networkResponse);
   return networkResponse;
 }
 
@@ -310,27 +359,35 @@ self.addEventListener('message', (event) => {
 
   if (type === 'CLEAR_CACHE') {
     event.waitUntil(
-      clearScopedCaches().then((success) => event.ports[0]?.postMessage({ success }))
+      clearScopedCaches()
+        .then((success) => event.ports[0]?.postMessage({ success }))
+        .catch(() => event.ports[0]?.postMessage({ success: false }))
     );
     return;
   }
 
   if (type === 'GET_CACHE_SIZE') {
-    event.waitUntil(getCacheStats().then((stats) => event.ports[0]?.postMessage(stats)));
+    event.waitUntil(
+      getCacheStats()
+        .then((stats) => event.ports[0]?.postMessage(stats))
+        .catch(() => event.ports[0]?.postMessage({}))
+    );
     return;
   }
 
   if (type === 'GET_BUILD_INFO') {
     event.waitUntil(
-      getCacheStats().then((cachesForScope) =>
-        event.ports[0]?.postMessage({
-          buildId: BUILD_ID,
-          cacheVersion: CACHE_VERSION,
-          scope: SCOPE_URL.href,
-          scopeKey: SCOPE_KEY,
-          caches: cachesForScope,
-        })
-      )
+      getCacheStats()
+        .catch(() => ({}))
+        .then((cachesForScope) =>
+          event.ports[0]?.postMessage({
+            buildId: BUILD_ID,
+            cacheVersion: CACHE_VERSION,
+            scope: SCOPE_URL.href,
+            scopeKey: SCOPE_KEY,
+            caches: cachesForScope,
+          })
+        )
     );
   }
 });

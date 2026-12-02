@@ -39,11 +39,12 @@ const RAIN_DROPS = Array.from({ length: 50 }, (_, index) => ({
 const LIGHTNING_REPEAT_DELAY = seededUnit(211) * 5;
 
 // Whole-word matching only: substring tests read 'Raw Grain Inventory' as rain
-// and the 'Service Windows' achievement as wind.
-const WEATHER_RE = /\b(storm|storms|rain|rainfall|wind|winds|snow|weather)\b/i;
-const RAIN_RE = /\brain(fall)?\b/i;
-const WIND_RE = /\bwinds?\b/i;
-const SNOW_RE = /\bsnow\b/i;
+// and the 'Service Windows' achievement as wind. Covers EN and pt-BR alerts.
+const WEATHER_RE =
+  /\b(storm|storms|rain|rainfall|wind|winds|snow|weather|tempestade|tempestades|chuva|chuvas|vento|ventos|neve|climático|climatico)\b/i;
+const RAIN_RE = /\b(rain(fall)?|chuvas?)\b/i;
+const WIND_RE = /\b(winds?|ventos?)\b/i;
+const SNOW_RE = /\b(snow|neve)\b/i;
 
 export const WeatherEffectsOverlay: React.FC = () => {
   // Optimized selector: Derived state inside useStore + useShallow
@@ -89,15 +90,15 @@ export const WeatherEffectsOverlay: React.FC = () => {
   const getWeatherIcon = () => {
     switch (weatherAlert.type) {
       case 'storm':
-        return <CloudLightning className="w-8 h-8 text-amber-400" />;
+        return <CloudLightning className="w-8 h-8 text-amber-400" aria-hidden="true" />;
       case 'rain':
-        return <CloudRain className="w-8 h-8 text-blue-400" />;
+        return <CloudRain className="w-8 h-8 text-blue-400" aria-hidden="true" />;
       case 'wind':
-        return <Wind className="w-8 h-8 text-cyan-400" />;
+        return <Wind className="w-8 h-8 text-cyan-400" aria-hidden="true" />;
       case 'snow':
-        return <Snowflake className="w-8 h-8 text-white" />;
+        return <Snowflake className="w-8 h-8 text-white" aria-hidden="true" />;
       default:
-        return <CloudRain className="w-8 h-8 text-slate-400" />;
+        return <CloudRain className="w-8 h-8 text-slate-400" aria-hidden="true" />;
     }
   };
 
@@ -155,7 +156,7 @@ export const WeatherEffectsOverlay: React.FC = () => {
                   ? 'text-red-400'
                   : weatherAlert.severity === 'medium'
                     ? 'text-amber-400'
-                    : 'text-slate-400'
+                    : 'text-slate-300'
               }`}
             >
               {t('severity', { severity: weatherAlert.severity })}
@@ -165,7 +166,7 @@ export const WeatherEffectsOverlay: React.FC = () => {
 
         {/* Rain: transform-only so the drops stay on the compositor; skipped for reduced motion. */}
         {!reduceMotion && (weatherAlert.type === 'rain' || weatherAlert.type === 'storm') && (
-          <div className="absolute inset-0 overflow-hidden">
+          <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
             {RAIN_DROPS.slice(0, weatherAlert.severity === 'high' ? 50 : 25).map((drop, i) => (
               <motion.div
                 key={i}
@@ -191,6 +192,7 @@ export const WeatherEffectsOverlay: React.FC = () => {
         {/* Lightning flash for storms */}
         {!reduceMotion && weatherAlert.type === 'storm' && weatherAlert.severity === 'high' && (
           <motion.div
+            aria-hidden="true"
             className="absolute inset-0 bg-white/10"
             initial={{ opacity: 0 }}
             animate={{ opacity: [0, 0, 1, 0, 0, 0.5, 0, 0, 0, 0, 0, 0] }}

@@ -21,8 +21,8 @@ export const strategicPriorityCardsMessages = defineMessages({
     focus: 'Foco: {machine}',
     aiInsight: 'Análise da IA',
     dismissInsight: 'Dispensar análise',
-    tradeoff: 'Compromisso',
-    dismissTradeoff: 'Dispensar compromisso',
+    tradeoff: 'Trade-off',
+    dismissTradeoff: 'Dispensar trade-off',
     aiConfidence: 'Confiança da IA',
   },
 });

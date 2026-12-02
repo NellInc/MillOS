@@ -48,7 +48,7 @@ export const sharedMessages = defineMessages({
     machineRecovered: 'Boa notícia! {machine} voltou a funcionar.',
     milestone100: 'Parabéns, pessoal! Batemos a meta do dia!',
     programmeDelivered: 'Parabéns, pessoal! O programa foi entregue!',
-    drillStarted: 'Atenção, isto é um simulado. Os equipamentos vão parar para checagem de saída.',
+    drillStarted: 'Atenção, isto é um simulado. Os equipamentos vão parar.',
     drillComplete: 'Simulado concluído. Todas as saídas estão livres.',
     drillCompleteRerouted: 'Simulado concluído. Uma saída precisou de outra rota.',
     drillCompleteReroutedMany: 'Simulado concluído. Algumas saídas precisaram de outra rota.',

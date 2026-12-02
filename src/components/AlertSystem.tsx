@@ -7,7 +7,7 @@ import type { AlertData } from '../types';
 import { translate } from '../i18n';
 import { alertSystemMessages } from './AlertSystem.messages';
 import { LiveRegionPortal } from './ui/LiveRegionPortal';
-import { registerAlertCatalog } from '../i18n/alertCopy';
+import { alertText, registerAlertCatalog } from '../i18n/alertCopy';
 
 const ALERT_SYSTEM_CATALOG = 'alertSystem';
 registerAlertCatalog(ALERT_SYSTEM_CATALOG, alertSystemMessages);
@@ -128,12 +128,13 @@ export const AlertSystem: React.FC = () => {
         fresh
           .filter((alert) => alert.announce === level)
           .reverse()
-          .map((alert) =>
-            translate(alertSystemMessages, 'politeLiveRegion', {
-              title: alert.title,
-              message: alert.message,
-            })
-          )
+          .map((alert) => {
+            const copy = alertText(alert);
+            return translate(alertSystemMessages, 'politeLiveRegion', {
+              title: copy.title,
+              message: copy.message,
+            });
+          })
           .join(' ');
       const assertive = read('assertive');
       const polite = read('polite');

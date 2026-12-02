@@ -262,8 +262,16 @@ export const workplaceLabMessages = defineMessages({
     accountsLine:
       'Workplace credits: closing cash {cash}; wages {wages}; compensation {compensation}; improvements {improvements}; allocations {allocations}.',
     cumulativeEvidence: 'Cumulative campaign evidence',
-    totalsLine:
-      '{shifts} shifts reviewed; refusals respected {refusals}; promises kept {promises}; repairs {repairs}; objections resolved {resolved} of {raised}.',
+    totalsLine: (p: {
+      shifts: string;
+      shiftsCount: number;
+      refusals: string;
+      promises: string;
+      repairs: string;
+      resolved: string;
+      raised: string;
+    }): string =>
+      `${p.shifts} ${p.shiftsCount === 1 ? 'shift' : 'shifts'} reviewed; refusals respected ${p.refusals}; promises kept ${p.promises}; repairs ${p.repairs}; objections resolved ${p.resolved} of ${p.raised}.`,
     memberTotals:
       '{role}: extra {extra} min; rest {rest} min; earned pay {pay} credits; compensation paid {compensation} credits; recovery delivered {recovery} min; owed {owed} min.',
     shiftHistory: 'Shift {number}: {title}, shipped {shipped}; decision {decision}.',
@@ -348,10 +356,17 @@ export const workplaceLabMessages = defineMessages({
     restartDiscussion: 'Restart discussion with this seed',
     // 5.6: the plan forecast from the plant as it stands.
     forecastFromPlant: 'Forecast from the plant now',
-    forecastPlantLine:
-      ': packs {low} to {high} kg this shift; at most {ship} kg can leave, and the dock expects {expected} kg on {trucks} trucks.',
-    forecastPlantAbstain:
-      ': the adviser abstains on packing; the dock expects {expected} kg on {trucks} trucks.',
+    forecastPlantLine: (p: {
+      low: string;
+      high: string;
+      ship: string;
+      expected: string;
+      trucks: string;
+      truckCount: number;
+    }): string =>
+      `: packs ${p.low} to ${p.high} kg this shift; at most ${p.ship} kg can leave, and the dock expects ${p.expected} kg on ${p.trucks} ${p.truckCount === 1 ? 'truck' : 'trucks'}.`,
+    forecastPlantAbstain: (p: { expected: string; trucks: string; truckCount: number }): string =>
+      `: the adviser abstains on packing; the dock expects ${p.expected} kg on ${p.trucks} ${p.truckCount === 1 ? 'truck' : 'trucks'}.`,
     forecastNoChange: 'Its pacing is the plant’s own: it changes no dispatch.',
     forecastSequence: 'It changes which order leaves first.',
     // Review 2: what the plan ships for the season, from the orders it credits.
@@ -412,7 +427,7 @@ export const workplaceLabMessages = defineMessages({
     mode: 'Modo',
     scenarioSeed: 'Semente do cenário',
     seedInvalid: 'A semente é um número inteiro de 1 a {max}.',
-    heldSeparateTurns: 'No modo cada um na sua vez, cada função responde por si.',
+    heldSeparateTurns: 'No modo "cada um na sua vez", cada função responde por si.',
     livingCooperative: 'Temporada cooperativa',
     adoptionProfile: 'Perfil de adoção',
     startCampaign: 'Iniciar temporada cooperativa de 3 turnos (1x)',
@@ -538,8 +553,16 @@ export const workplaceLabMessages = defineMessages({
     accountsLine:
       'Créditos do local de trabalho: caixa final {cash}; remuneração {wages}; compensação {compensation}; melhorias {improvements}; destinações {allocations}.',
     cumulativeEvidence: 'Evidências acumuladas da campanha',
-    totalsLine:
-      '{shifts} turnos revisados; recusas respeitadas {refusals}; promessas cumpridas {promises}; reparações {repairs}; objeções resolvidas {resolved} de {raised}.',
+    totalsLine: (p: {
+      shifts: string;
+      shiftsCount: number;
+      refusals: string;
+      promises: string;
+      repairs: string;
+      resolved: string;
+      raised: string;
+    }): string =>
+      `${p.shifts} ${p.shiftsCount === 1 ? 'turno revisado' : 'turnos revisados'}; recusas respeitadas ${p.refusals}; promessas cumpridas ${p.promises}; reparações ${p.repairs}; objeções resolvidas ${p.resolved} de ${p.raised}.`,
     memberTotals:
       '{role}: extra {extra} min; descanso {rest} min; remuneração conquistada {pay} créditos; compensação paga {compensation} créditos; recuperação entregue {recovery} min; devida {owed} min.',
     shiftHistory: 'Turno {number}: {title}, expedidos {shipped}; decisão {decision}.',
@@ -624,10 +647,17 @@ export const workplaceLabMessages = defineMessages({
     compareAllPlans: 'Comparar todos os planos com esta semente',
     restartDiscussion: 'Reiniciar a discussão com esta semente',
     forecastFromPlant: 'Prever a partir do moinho agora',
-    forecastPlantLine:
-      ': ensaca de {low} a {high} kg neste turno; no máximo {ship} kg podem sair, e a doca espera {expected} kg em {trucks} caminhões.',
-    forecastPlantAbstain:
-      ': o conselheiro se abstém sobre o ensaque; a doca espera {expected} kg em {trucks} caminhões.',
+    forecastPlantLine: (p: {
+      low: string;
+      high: string;
+      ship: string;
+      expected: string;
+      trucks: string;
+      truckCount: number;
+    }): string =>
+      `: ensaca de ${p.low} a ${p.high} kg neste turno; no máximo ${p.ship} kg podem sair, e a doca espera ${p.expected} kg em ${p.trucks} ${p.truckCount === 1 ? 'caminhão' : 'caminhões'}.`,
+    forecastPlantAbstain: (p: { expected: string; trucks: string; truckCount: number }): string =>
+      `: o conselheiro se abstém sobre o ensaque; a doca espera ${p.expected} kg em ${p.trucks} ${p.truckCount === 1 ? 'caminhão' : 'caminhões'}.`,
     forecastNoChange: 'O ritmo é o do próprio moinho: não muda nenhuma expedição.',
     forecastSequence: 'Muda qual pedido sai primeiro.',
     forecastSeason: 'A temporada expede {kg} kg dos seus pedidos.',

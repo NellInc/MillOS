@@ -603,9 +603,16 @@ export const useSafetyStore = create<SafetyStore>()(
         speedZoneSlowdown: 0.5, // share of its speed kept inside a speed zone
       },
       setSafetyConfig: (config) =>
-        set((state) => ({
-          safetyConfig: { ...state.safetyConfig, ...config },
-        })),
+        set((state) => {
+          const next = { ...state.safetyConfig };
+          for (const key of Object.keys(next) as Array<keyof typeof next>) {
+            const value = config[key];
+            if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+              next[key] = value;
+            }
+          }
+          return { safetyConfig: next };
+        }),
 
       // Speed zones (speedZoneLimit, ForkliftSystem): ceilings on the
       // forklifts inside them, autopilot and driven alike.

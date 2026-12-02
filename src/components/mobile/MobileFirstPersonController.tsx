@@ -483,9 +483,10 @@ export const MobileFPSInstructions: React.FC<{ visible: boolean; onDismiss: () =
         </div>
 
         <button
+          type="button"
           ref={dismissButtonRef}
           onClick={onDismiss}
-          className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg font-medium transition-colors text-sm"
+          className="w-full py-2.5 bg-cyan-700 hover:bg-cyan-600 text-white rounded-lg font-medium transition-colors text-sm"
         >
           {t('startExploring')}
         </button>

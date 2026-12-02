@@ -41,10 +41,17 @@ let pendingLyricsModule: Promise<LyricsModule> | null = null;
 function loadLyricsModule(): Promise<LyricsModule> {
   if (cachedLyricsModule) return Promise.resolve(cachedLyricsModule);
   if (!pendingLyricsModule) {
-    pendingLyricsModule = import('../../audio/millosSoundtrackLyrics').then((mod) => {
-      cachedLyricsModule = mod;
-      return mod;
-    });
+    pendingLyricsModule = import('../../audio/millosSoundtrackLyrics').then(
+      (mod) => {
+        cachedLyricsModule = mod;
+        return mod;
+      },
+      (error: unknown) => {
+        // A failed chunk fetch is retried on the next open, not cached.
+        pendingLyricsModule = null;
+        throw error;
+      }
+    );
   }
   return pendingLyricsModule;
 }
@@ -177,9 +184,12 @@ export const MillOSMusicPlayer: React.FC<{
   useEffect(() => {
     if ((!liveLyricsVisible && !lyricsOpen) || lyricsModule) return;
     let active = true;
-    void loadLyricsModule().then((mod) => {
-      if (active) setLyricsModule(mod);
-    });
+    loadLyricsModule().then(
+      (mod) => {
+        if (active) setLyricsModule(mod);
+      },
+      () => undefined
+    );
     return () => {
       active = false;
     };
@@ -386,7 +396,7 @@ export const MillOSMusicPlayer: React.FC<{
               >
                 {player.hiddenTracks.map((track) => (
                   <li key={track.id} className="flex items-center gap-0.5">
-                    <span className="flex min-w-0 flex-1 items-center gap-2 px-2 text-xs text-slate-500 line-through">
+                    <span className="flex min-w-0 flex-1 items-center gap-2 px-2 text-xs text-slate-400 line-through">
                       <span className="w-5 shrink-0 text-[10px] tabular-nums">
                         {String(track.trackNumber ?? 0).padStart(2, '0')}
                       </span>
@@ -455,7 +465,7 @@ const TrackVisibilityButton: React.FC<{
     disabled={disabled}
     aria-label={label}
     title={label}
-    className="flex min-w-11 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-35"
+    className="flex min-w-11 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-35"
   >
     {children}
   </button>
@@ -485,7 +495,7 @@ const LyricLine = React.memo<{
       className={`block w-full rounded-xl px-3 py-2 text-left text-xl font-semibold leading-relaxed transition-colors sm:text-2xl ${
         isActiveLine
           ? 'bg-cyan-400/10 text-white'
-          : 'text-slate-500 hover:bg-white/5 hover:text-slate-300'
+          : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
       }`}
     >
       {line.words.map((word, wordIndex) => (
@@ -533,7 +543,7 @@ const MiniLyricLine: React.FC<{
   const text = (
     <span
       aria-hidden="true"
-      className={`line-clamp-2 ${sung ? 'text-slate-200' : 'text-slate-500'}`}
+      className={`line-clamp-2 ${sung ? 'text-slate-200' : 'text-slate-400'}`}
     >
       {line?.words.map((word, wordIndex) => (
         <React.Fragment key={`${shown?.lineIndex}-${wordIndex}`}>
@@ -598,23 +608,28 @@ const LyricsDialog: React.FC<{
         dialog.querySelectorAll<HTMLElement>(
           'button:not([disabled]), select:not([disabled]), input:not([disabled])'
         )
-      );
-    focusable()[0]?.focus();
+      ).filter((el) => !el.closest('[hidden], [inert]'));
+    (focusable()[0] ?? dialog).focus();
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
         event.preventDefault();
         onClose();
         return;
       }
       if (event.key !== 'Tab') return;
       const items = focusable();
-      if (items.length === 0) return;
+      if (items.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
       const first = items[0];
       const last = items.at(-1);
-      if (event.shiftKey && document.activeElement === first) {
+      const focusOutside = !items.includes(document.activeElement as HTMLElement);
+      if (event.shiftKey && (document.activeElement === first || focusOutside)) {
         event.preventDefault();
         last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && (document.activeElement === last || focusOutside)) {
         event.preventDefault();
         first.focus();
       }
@@ -642,6 +657,7 @@ const LyricsDialog: React.FC<{
         role="dialog"
         aria-modal="true"
         aria-labelledby="millos-lyrics-title"
+        tabIndex={-1}
         className="flex h-[min(52rem,calc(100dvh-1.5rem))] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-slate-950 shadow-2xl"
       >
         <HeldFocusHandoff held={held} />
@@ -675,9 +691,12 @@ const LyricsDialog: React.FC<{
         </header>
 
         <div className="grid min-h-0 flex-1 md:grid-cols-[16rem_minmax(0,1fr)]">
-          <aside className="border-b border-white/10 p-3 md:overflow-y-auto md:border-b-0 md:border-r">
+          <aside
+            aria-label={t('originalSoundtrackSongs')}
+            className="border-b border-white/10 p-3 overscroll-contain md:overflow-y-auto md:border-b-0 md:border-r"
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400">
+              <span className="text-[10px] uppercase tracking-wider text-slate-300">
                 {t('playOrder')}
               </span>
               <button
@@ -709,7 +728,7 @@ const LyricsDialog: React.FC<{
                       : 'text-slate-300 hover:bg-white/5'
                   }`}
                 >
-                  <span className="w-5 shrink-0 font-mono text-[10px] text-slate-500">
+                  <span className="w-5 shrink-0 font-mono tabular-nums text-[10px] text-slate-300">
                     {String(track.trackNumber ?? index + 1).padStart(2, '0')}
                   </span>
                   <span className="truncate">{track.name}</span>
@@ -718,14 +737,17 @@ const LyricsDialog: React.FC<{
             </div>
           </aside>
 
-          <div className="select-text overflow-y-auto px-4 py-8 sm:px-10 sm:py-12" aria-live="off">
+          <div
+            className="select-text overflow-y-auto overscroll-contain px-4 py-8 sm:px-10 sm:py-12"
+            aria-live="off"
+          >
             {(sheet?.lines ?? []).map((line, lineIndex) => {
               if (line.kind === 'blank') return <div key={`blank-${lineIndex}`} className="h-5" />;
               if (line.kind === 'section') {
                 return (
                   <p
                     key={`section-${lineIndex}`}
-                    className="mb-3 mt-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-400/70"
+                    className="mb-3 mt-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-300/90"
                   >
                     {line.text.replace(/^\[|\]$/g, '')}
                   </p>
@@ -764,7 +786,7 @@ const LyricsDialog: React.FC<{
           <PlayerButton label={t('nextSong')} onClick={player.nextTrack}>
             <SkipForward size={17} aria-hidden="true" />
           </PlayerButton>
-          <span className="ml-2 font-mono text-[10px] text-slate-400">
+          <span className="ml-2 font-mono tabular-nums text-[10px] text-slate-300">
             {formatMusicTime(player.positionSeconds)} / {formatMusicTime(player.durationSeconds)}
           </span>
           <input

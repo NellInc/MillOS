@@ -59,6 +59,35 @@
     color: white;
   }
 
+  ::selection {
+    background-color: rgb(21 94 117 / 0.85);
+    color: #ecfeff;
+  }
+
+  input,
+  textarea {
+    caret-color: #22d3ee;
+  }
+
+  a {
+    text-underline-offset: 0.2em;
+  }
+
+  time,
+  output,
+  td {
+    font-variant-numeric: tabular-nums;
+  }
+
+  html,
+  body,
+  [class*='overflow-y-auto'],
+  [class*='overflow-x-auto'],
+  [class*='overflow-auto'] {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.55) rgba(30, 41, 59, 0.45);
+  }
+
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -81,12 +110,16 @@
   :focus-visible {
     outline: 2px solid #22d3ee;
     outline-offset: 2px;
+    scroll-margin-top: 4.5rem;
+    scroll-margin-bottom: 4.5rem;
   }
 
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
   select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
   [role='button']:focus-visible,
   [tabindex]:focus-visible {
     outline: 2px solid #22d3ee;
@@ -108,7 +141,10 @@
       scroll-behavior: auto !important;
     }
 
-    .animate-pulse {
+    .animate-pulse,
+    .animate-spin,
+    .animate-ping,
+    .animate-bounce {
       animation: none !important;
     }
   }
@@ -124,7 +160,10 @@
     scroll-behavior: auto !important;
   }
 
-  html[data-motion='reduce'] .animate-pulse {
+  html[data-motion='reduce'] .animate-pulse,
+  html[data-motion='reduce'] .animate-spin,
+  html[data-motion='reduce'] .animate-ping,
+  html[data-motion='reduce'] .animate-bounce {
     animation: none !important;
   }
 }
@@ -190,10 +229,16 @@
       0 0 10px rgba(249, 115, 22, 0.5);
   }
 
-  @media (prefers-contrast: high) {
+  @media (prefers-contrast: more) {
     button,
     [role='button'] {
       border: 1px solid currentColor;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .millos-glass {
+      border: 1px solid CanvasText;
     }
   }
 
@@ -289,12 +334,17 @@
   }
 
   .millos-glass.millos-glass-scroll {
+    overscroll-behavior: contain;
     box-shadow:
       0 1px 2px rgb(0 0 0 / 0.3),
       0 10px 24px -6px rgb(0 0 0 / 0.45),
       0 28px 56px -16px rgb(0 0 0 / 0.5),
       inset 1px 1px 0 rgb(255 255 255 / 0.07),
       inset -1px -1px 0 rgb(165 243 252 / 0.06);
+  }
+
+  .custom-scrollbar {
+    overscroll-behavior: contain;
   }
 
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {

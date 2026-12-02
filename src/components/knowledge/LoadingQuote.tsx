@@ -15,6 +15,7 @@ import {
   LoadingFact,
   useKnowledgeStore,
 } from '../../stores/knowledgeStore';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 interface LoadingQuoteProps {
   /** How often to rotate facts (ms). Default 8000 */
@@ -26,6 +27,7 @@ interface LoadingQuoteProps {
 export function LoadingQuote({ rotationInterval = 8000, className = '' }: LoadingQuoteProps) {
   const [fact, setFact] = useState<LoadingFact>(getRandomLoadingFact);
   const showLoadingQuotes = useKnowledgeStore((s) => s.showLoadingQuotes);
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     if (!showLoadingQuotes) return;
@@ -55,10 +57,10 @@ export function LoadingQuote({ rotationInterval = 8000, className = '' }: Loadin
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={fact.text}
-        initial={{ opacity: 0, y: 10 }}
+        initial={reducedMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        transition={{ duration: 0.5 }}
+        exit={reducedMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: -10 }}
+        transition={{ duration: reducedMotion ? 0 : 0.5 }}
         className={`text-center ${className}`}
       >
         <p className="text-base text-slate-300 mb-2 max-w-lg mx-auto">{fact.text}</p>
@@ -87,7 +89,7 @@ export function StaticQuote({ quote, size = 'md', className = '' }: StaticQuoteP
 
   return (
     <div className={`${className}`}>
-      <Quote className="w-5 h-5 text-amber-500/50 mb-2" />
+      <Quote className="w-5 h-5 text-amber-500/50 mb-2" aria-hidden="true" />
       <p className={`text-slate-300 italic mb-1 ${sizeClasses[size]}`}>"{quote.text}"</p>
       <p className="text-sm text-slate-400">— {quote.author}</p>
     </div>

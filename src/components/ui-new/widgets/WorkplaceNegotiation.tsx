@@ -104,7 +104,7 @@ export function WorkplaceNegotiation({ state }: { state: WorkplaceState }) {
           </div>
         ))}
       </dl>
-      <p className="text-xs leading-5 text-slate-300">
+      <p className="text-xs leading-5 tabular-nums text-slate-300">
         {t('termsOffered', {
           extra: formatFixed(moment.retainedPacking.extraMinutes, 1),
           cover: formatFixed(offer.optionalCoverMinutes, 0),
@@ -113,14 +113,14 @@ export function WorkplaceNegotiation({ state }: { state: WorkplaceState }) {
         })}
       </p>
       <details>
-        <summary className="min-h-11 cursor-pointer py-2 font-medium text-cyan-100">
+        <summary className="min-h-11 cursor-pointer rounded py-2 font-medium text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('sequenceSummary')}
         </summary>
         <ol className="space-y-3 pb-2" aria-label={t('sequenceLabel')}>
           {stages.map(([label, detail]) => (
             <li key={label}>
               <strong className="text-white">{label}</strong>
-              <p className="mt-1 text-slate-300">{detail}</p>
+              <p className="mt-1 tabular-nums text-slate-300">{detail}</p>
             </li>
           ))}
         </ol>
@@ -164,7 +164,7 @@ export function WorkplacePracticeProposal({ state }: { state: WorkplaceState }) 
       <h4 className="font-semibold text-white">{t('proposalHeading')}</h4>
       <p>{proposal.scope}</p>
       <details>
-        <summary className="min-h-11 cursor-pointer py-2 font-medium text-cyan-100">
+        <summary className="min-h-11 cursor-pointer rounded py-2 font-medium text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('boundariesSummary')}
         </summary>
         <div className="space-y-3 pb-3">

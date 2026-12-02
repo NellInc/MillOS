@@ -65,14 +65,14 @@ export function WorkplaceCompanion({ onOpen }: { onOpen: () => void }) {
       className="pointer-events-auto fixed bottom-[11.5rem] left-3 right-3 z-40 max-h-[calc(100dvh-15.5rem)] overflow-y-auto overscroll-contain rounded-xl border border-cyan-400/30 bg-slate-950/95 p-4 text-sm leading-6 text-slate-200 selection:bg-cyan-800 selection:text-cyan-100 sm:left-auto sm:right-4 sm:w-[360px]"
     >
       <h2 className="font-semibold text-white">{t('heading')}</h2>
-      <p className="mt-1 text-xs text-cyan-200">
+      <p className="mt-1 text-xs tabular-nums text-cyan-200">
         {t('revisionLine', {
           name: improvement?.arrangement ?? plan?.title ?? state.planId,
           revision: formatFixed(state.revision, 0),
         })}
       </p>
       {state.improvement?.advice && (
-        <p className="mt-2 text-xs text-slate-300">
+        <p className="mt-2 text-xs tabular-nums text-slate-300">
           {state.improvement.advice.reasonToAbstain
             ? t('adviserAbstained')
             : t('frozenBound', {
@@ -114,7 +114,7 @@ export function WorkplaceCompanion({ onOpen }: { onOpen: () => void }) {
         </p>
       )}
       {state.phase === 'active' && cover && state.coverRemainingMinutes > 0 && (
-        <p className="mt-2">
+        <p className="mt-2 tabular-nums">
           {t('currentCover', {
             role: cover.role,
             minutes: formatFixed(state.coverRemainingMinutes, 1),

@@ -189,8 +189,9 @@ export interface FacilityBaseLoad {
  * Other: 15 kW constant (security, IT, fire systems)
  */
 export function getFacilityBaseLoad(gameTime: number): FacilityBaseLoad {
-  // Normalize hour to 0-24
-  const hour = ((gameTime % 24) + 24) % 24;
+  // Normalize hour to 0-24 (guard non-finite input from poisoning lighting/HVAC)
+  const safeTime = Number.isFinite(gameTime) ? gameTime : 12;
+  const hour = ((safeTime % 24) + 24) % 24;
 
   // Lighting: Full power at night, reduced during day
   let lighting: number;

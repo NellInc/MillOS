@@ -1,4 +1,4 @@
-import { Component, ErrorInfo, ReactNode, useRef } from 'react';
+import { Component, ErrorInfo, ReactNode, useEffect, useRef } from 'react';
 import { AlertTriangle, RotateCcw, X } from 'lucide-react';
 import { LazyRecoveryContext } from '../utils/recoverableLazy';
 import { useT } from '../i18n';
@@ -27,18 +27,18 @@ interface State {
 const DefaultErrorFallback = ({ error }: { error: Error | null }) => {
   const t = useT(errorBoundaryMessages);
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-slate-950">
+    <div className="fixed inset-0 flex items-center justify-center bg-slate-950 p-4">
       <div
         role="alert"
-        className="bg-slate-900 border border-red-500/50 rounded-xl p-8 max-w-md text-center"
+        className="bg-slate-900 border border-red-500/50 rounded-xl p-8 max-w-md w-full text-center"
       >
         <AlertTriangle className="w-12 h-12 text-red-500 mx-auto mb-4" aria-hidden="true" />
         <h2 className="text-xl font-bold text-white mb-2">{t('somethingWentWrong')}</h2>
-        <p className="text-slate-400 mb-4">{error?.message}</p>
+        <p className="text-slate-300 break-words mb-4">{error?.message}</p>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="flex items-center gap-2 px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg mx-auto"
+          className="flex items-center gap-2 px-4 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg mx-auto"
         >
           <RotateCcw className="w-4 h-4" aria-hidden="true" />
           {t('reload')}
@@ -135,9 +135,18 @@ export const RecoverableFeatureBoundary = ({
   // first control in the region: the recovered feature's, or the new Retry.
   // Working if Retry keeps keyboard focus inside the feature's place.
   const regionRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    },
+    []
+  );
   const retryKeepingFocus = (reset: () => void) => {
     reset();
-    requestAnimationFrame(() => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
       const active = document.activeElement;
       if (active && active !== document.body && active.isConnected) return;
       regionRef.current?.querySelector<HTMLElement>(FOCUSABLE_IN_REGION)?.focus();

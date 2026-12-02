@@ -54,7 +54,11 @@ export const RotateDeviceOverlay: React.FC<RotateDeviceOverlayProps> = ({ visibl
         </div>
         {/* Rotation arrow */}
         <div className="absolute -right-8 top-1/2 -translate-y-1/2 text-cyan-400">
-          <RotateCcw className="w-8 h-8" style={{ transform: 'rotate(-90deg)' }} />
+          <RotateCcw
+            className="w-8 h-8"
+            style={{ transform: 'rotate(-90deg)' }}
+            aria-hidden="true"
+          />
         </div>
       </div>
 
@@ -62,11 +66,11 @@ export const RotateDeviceOverlay: React.FC<RotateDeviceOverlayProps> = ({ visibl
       <h2 id="rotate-device-title" className="text-2xl font-bold text-white mb-2 text-center">
         {t('title')}
       </h2>
-      <p className="text-slate-400 text-center max-w-xs">{t('body')}</p>
+      <p className="text-slate-300 text-center max-w-xs">{t('body')}</p>
 
       {/* Mill branding */}
       <div
-        className="absolute text-slate-600 text-sm flex items-center gap-2"
+        className="absolute text-slate-300 text-sm flex items-center gap-2"
         style={{ bottom: 'max(32px, env(safe-area-inset-bottom))' }}
       >
         <Factory className="w-4 h-4" aria-hidden="true" />

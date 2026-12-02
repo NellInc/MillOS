@@ -15,7 +15,8 @@ interface AboutModalProps {
 export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }) => {
   const bgClass = theme === 'light' ? 'bg-white' : 'bg-slate-900';
   const textClass = theme === 'light' ? 'text-slate-800' : 'text-slate-200';
-  const mutedClass = theme === 'light' ? 'text-slate-500' : 'text-slate-400';
+  const mutedClass = theme === 'light' ? 'text-slate-600' : 'text-slate-300';
+  const linkClass = theme === 'light' ? 'text-blue-700' : 'text-cyan-300';
   const borderClass = theme === 'light' ? 'border-slate-200' : 'border-slate-700';
 
   const t = useT(aboutModalMessages);
@@ -48,7 +49,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            className={`fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[1000] w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto ${bgClass} rounded-lg shadow-xl border ${borderClass} pointer-events-auto`}
+            className={`fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[1000] w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain ${bgClass} rounded-lg shadow-xl border ${borderClass} pointer-events-auto`}
           >
             {/* Header */}
             <div className={`flex items-center justify-between p-4 border-b ${borderClass}`}>
@@ -62,7 +63,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
                 type="button"
                 onClick={onClose}
                 aria-label={t('close')}
-                className={`min-h-11 min-w-11 flex items-center justify-center rounded hover:bg-slate-500/20 focus:outline-none focus:ring-2 focus:ring-cyan-500 ${mutedClass}`}
+                className={`min-h-11 min-w-11 flex items-center justify-center rounded hover:bg-slate-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${mutedClass}`}
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -83,7 +84,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
                         href="https://incompetech.com"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-blue-500 hover:underline inline-flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-cyan-500 rounded"
+                        className={`${linkClass} hover:underline inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
                       >
                         Kevin MacLeod <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>{' '}
@@ -107,7 +108,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
                         href="https://huggingface.co/gradium"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-blue-500 hover:underline inline-flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-cyan-500 rounded"
+                        className={`${linkClass} hover:underline inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
                       >
                         Gradium <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>{' '}
@@ -116,7 +117,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
                         href="https://creativecommons.org/licenses/by-nc/4.0/"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-blue-500 hover:underline focus:outline-none focus:ring-2 focus:ring-cyan-500 rounded"
+                        className={`${linkClass} hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
                       >
                         CC BY-NC 4.0
                       </a>
@@ -125,7 +126,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
                         href="https://github.com/blixt/phonon"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-blue-500 hover:underline inline-flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-cyan-500 rounded"
+                        className={`${linkClass} hover:underline inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
                       >
                         blixt/phonon <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>
@@ -146,7 +147,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
                         href="https://sketchfab.com/3d-models/forklift-d40cae50e04145dd997cdca415cd72ad"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-blue-500 hover:underline inline-flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-cyan-500 rounded"
+                        className={`${linkClass} hover:underline inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
                       >
                         Sketchfab <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>{' '}

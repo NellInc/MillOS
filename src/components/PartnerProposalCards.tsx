@@ -113,7 +113,7 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
               {proposalKindLabel(proposal.kind, locale)}
             </span>
             <span
-              className="ml-auto inline-flex items-center gap-1 text-[10px] text-amber-200"
+              className="ml-auto inline-flex items-center gap-1 text-[10px] tabular-nums text-amber-200"
               data-testid="partner-proposal-time-left"
             >
               <Clock3 className="h-3 w-3" aria-hidden="true" />
@@ -150,7 +150,7 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
                   <span className="shrink-0 whitespace-nowrap font-semibold">
                     {proposalOptionLabel(option.id, locale)}
                   </span>
-                  <span className="text-slate-300">
+                  <span className="tabular-nums text-slate-300">
                     {formatProposalPrice(option.price, locale)}
                   </span>
                 </button>
@@ -167,7 +167,7 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
             aria-label={proposalKindLabel(kind, locale)}
             className="flex items-center gap-1 text-[10px]"
           >
-            <span className="flex-1 text-slate-400">{proposalKindLabel(kind, locale)}</span>
+            <span className="flex-1 text-slate-300">{proposalKindLabel(kind, locale)}</span>
             {(['ask', 'decide'] as const).map((value) => (
               <button
                 key={value}
@@ -177,7 +177,7 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
                 className={`min-h-7 rounded px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   delegation[kind] === value
                     ? 'bg-cyan-500/20 text-cyan-200'
-                    : 'bg-slate-800/60 text-slate-400 hover:bg-slate-700'
+                    : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700 hover:text-white'
                 }`}
               >
                 {t(value === 'ask' ? 'delegationAsk' : 'delegationDecide')}

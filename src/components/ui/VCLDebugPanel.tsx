@@ -7,7 +7,7 @@
  * uses structured telemetry, so this comparison is illustrative.
  */
 
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useId } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronDown,
@@ -35,11 +35,15 @@ export const VCLDebugPanel: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [showComparison, setShowComparison] = useState(true);
+  const contentId = useId();
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
 
   // Cleanup timer on unmount to prevent memory leaks
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
@@ -84,10 +88,12 @@ export const VCLDebugPanel: React.FC = () => {
       // Let the missing API throw so the catch shows "Copy failed".
       if (!navigator.clipboard) throw new Error('Clipboard API unavailable');
       await navigator.clipboard.writeText(vclEncoding);
+      if (!mountedRef.current) return;
       setCopyFailed(false);
       setCopied(true);
       copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
     } catch {
+      if (!mountedRef.current) return;
       setCopied(false);
       setCopyFailed(true);
       copyTimerRef.current = setTimeout(() => setCopyFailed(false), 2000);
@@ -100,8 +106,10 @@ export const VCLDebugPanel: React.FC = () => {
     <div className="bg-gradient-to-br from-slate-900 via-purple-950/50 to-slate-900 rounded-xl border-2 border-cyan-400/40 overflow-hidden shadow-2xl shadow-cyan-500/10">
       {/* Premium Header */}
       <button
+        type="button"
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
+        aria-controls={contentId}
         className="w-full flex items-center justify-between p-4 hover:bg-cyan-500/5 transition-all"
       >
         <div className="flex items-center gap-3">
@@ -115,14 +123,14 @@ export const VCLDebugPanel: React.FC = () => {
           <div className="text-left">
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold text-white">Value Context Protocol</span>
-              <span className="text-[9px] px-2 py-0.5 bg-gradient-to-r from-emerald-500/30 to-cyan-500/30 text-emerald-300 rounded-full font-semibold text-center">
+              <span className="text-[10px] px-2 py-0.5 bg-gradient-to-r from-emerald-500/30 to-cyan-500/30 text-emerald-300 rounded-full font-semibold text-center tabular-nums">
                 {t('savedBadge', { percent: formatFixed(savingsPercent, 0) })}
               </span>
             </div>
           </div>
         </div>
         <motion.div animate={{ rotate: expanded ? 180 : 0 }} transition={{ duration: 0.2 }}>
-          <ChevronDown className="w-5 h-5 text-cyan-400" />
+          <ChevronDown className="w-5 h-5 text-cyan-400" aria-hidden="true" />
         </motion.div>
       </button>
 
@@ -131,10 +139,10 @@ export const VCLDebugPanel: React.FC = () => {
         <div className="px-4 pb-4">
           <div className="bg-slate-950/80 rounded-xl p-4 border border-cyan-500/20">
             <div className="flex items-center gap-2 mb-3">
-              <Sparkles className="w-4 h-4 text-cyan-400" />
+              <Sparkles className="w-4 h-4 text-cyan-400" aria-hidden="true" />
               <span className="text-xs text-cyan-300 font-medium">{t('liveFactoryState')}</span>
-              <ArrowRight className="w-3 h-3 text-slate-500" />
-              <span className="text-xs text-slate-400">
+              <ArrowRight className="w-3 h-3 text-slate-300" aria-hidden="true" />
+              <span className="text-xs tabular-nums text-slate-300">
                 {t('chars', { count: formatFixed(vclLength, 0) })}
               </span>
             </div>
@@ -148,6 +156,7 @@ export const VCLDebugPanel: React.FC = () => {
       <AnimatePresence>
         {expanded && (
           <motion.div
+            id={contentId}
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -158,11 +167,13 @@ export const VCLDebugPanel: React.FC = () => {
               {/* The saved badge carries the reduction; no explainer (D14). */}
               <div className="flex items-start justify-end gap-4">
                 <button
+                  type="button"
                   onClick={() => setShowComparison(!showComparison)}
+                  aria-pressed={showComparison}
                   className={`flex-shrink-0 px-4 py-2 text-[10px] font-medium rounded-lg transition-all whitespace-nowrap ${
                     showComparison
                       ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
-                      : 'bg-slate-700/50 text-slate-400 border border-slate-600'
+                      : 'bg-slate-700/50 text-slate-200 border border-slate-600'
                   }`}
                 >
                   {showComparison ? t('hideComparison') : t('showComparison')}
@@ -176,13 +187,13 @@ export const VCLDebugPanel: React.FC = () => {
                 {/* Verbose Text */}
                 <div className="bg-red-950/30 rounded-xl border border-red-500/30 overflow-hidden">
                   <div className="flex items-center gap-2 px-3 py-2 bg-red-950/50 border-b border-red-500/20">
-                    <FileText className="w-4 h-4 text-red-400" />
+                    <FileText className="w-4 h-4 text-red-400" aria-hidden="true" />
                     <span className="text-xs font-medium text-red-300">{t('traditionalText')}</span>
-                    <span className="text-[9px] px-1.5 py-0.5 bg-red-500/20 text-red-400 rounded ml-auto font-mono">
+                    <span className="text-[10px] px-1.5 py-0.5 bg-red-500/20 text-red-300 rounded ml-auto font-mono tabular-nums">
                       {t('chars', { count: formatFixed(verboseLength, 0) })}
                     </span>
                   </div>
-                  <pre className="p-3 text-[8px] font-mono text-red-200/70 leading-tight whitespace-pre-wrap break-words">
+                  <pre className="p-3 text-[10px] font-mono text-red-200/85 leading-snug whitespace-pre-wrap break-words">
                     {verboseExample}
                   </pre>
                 </div>
@@ -190,9 +201,9 @@ export const VCLDebugPanel: React.FC = () => {
                 {/* VCP Encoded */}
                 <div className="bg-emerald-950/30 rounded-xl border border-emerald-500/30 overflow-hidden">
                   <div className="flex items-center gap-2 px-3 py-2 bg-emerald-950/50 border-b border-emerald-500/20">
-                    <Zap className="w-4 h-4 text-emerald-400" />
+                    <Zap className="w-4 h-4 text-emerald-400" aria-hidden="true" />
                     <span className="text-xs font-medium text-emerald-300">{t('vcpEncoded')}</span>
-                    <span className="text-[9px] px-1.5 py-0.5 bg-emerald-500/20 text-emerald-400 rounded ml-auto font-mono">
+                    <span className="text-[10px] px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 rounded ml-auto font-mono tabular-nums">
                       {t('chars', { count: formatFixed(vclLength, 0) })}
                     </span>
                   </div>
@@ -200,7 +211,7 @@ export const VCLDebugPanel: React.FC = () => {
                     <div className="font-mono text-xl text-white tracking-widest text-center">
                       {vclEncoding}
                     </div>
-                    <p className="text-[9px] text-emerald-400/70 mt-2 text-center">
+                    <p className="text-[11px] tabular-nums text-emerald-300 mt-2 text-center">
                       {t('sameInformation', { percent: formatFixed(savingsPercent, 0) })}
                     </p>
                   </div>
@@ -212,24 +223,24 @@ export const VCLDebugPanel: React.FC = () => {
             <div className="px-4 py-3">
               <div className="grid grid-cols-3 gap-2">
                 <div className="bg-slate-800/50 rounded-lg p-2 text-center border border-slate-700/50 overflow-hidden">
-                  <div className="text-xl font-bold text-emerald-400 truncate">
+                  <div className="text-xl font-bold tabular-nums text-emerald-400 truncate">
                     {formatFixed(savingsPercent, 0)}%
                   </div>
-                  <div className="text-[8px] text-slate-400 mt-0.5 truncate">
+                  <div className="text-[10px] text-slate-300 mt-0.5 truncate">
                     {t('sizeReduction')}
                   </div>
                 </div>
                 <div className="bg-slate-800/50 rounded-lg p-2 text-center border border-slate-700/50 overflow-hidden">
-                  <div className="text-xl font-bold text-cyan-400 truncate">
+                  <div className="text-xl font-bold tabular-nums text-cyan-400 truncate">
                     ~{formatFixed(tokensSaved, 0)}
                   </div>
-                  <div className="text-[8px] text-slate-400 mt-0.5 truncate">
+                  <div className="text-[10px] text-slate-300 mt-0.5 truncate">
                     {t('tokensSaved')}
                   </div>
                 </div>
                 <div className="bg-slate-800/50 rounded-lg p-2 text-center border border-slate-700/50 overflow-hidden">
-                  <div className="text-lg font-bold text-purple-400 truncate">{t('example')}</div>
-                  <div className="text-[8px] text-slate-400 mt-0.5 truncate">
+                  <div className="text-lg font-bold text-purple-300 truncate">{t('example')}</div>
+                  <div className="text-[10px] text-slate-300 mt-0.5 truncate">
                     {t('notLiveSavings')}
                   </div>
                 </div>
@@ -241,24 +252,31 @@ export const VCLDebugPanel: React.FC = () => {
               <div className="bg-slate-950/80 rounded-xl p-4 border border-cyan-500/20">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                    <div
+                      className="w-2 h-2 bg-green-500 rounded-full animate-pulse motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
                     <span className="text-xs text-cyan-300 font-medium">
                       {t('liveFactoryState')}
                     </span>
                   </div>
                   <button
+                    type="button"
                     onClick={handleCopy}
-                    className="flex items-center gap-1.5 px-2 py-1 bg-slate-700/50 hover:bg-slate-600/50 rounded text-[10px] text-slate-300 transition-colors"
+                    className="flex min-h-7 items-center gap-1.5 px-2.5 py-1 bg-slate-700/50 hover:bg-slate-600/50 rounded text-[10px] text-slate-200 transition-colors"
                   >
                     {copied ? (
-                      <Check className="w-3 h-3 text-green-400" />
+                      <Check className="w-3 h-3 text-green-400" aria-hidden="true" />
                     ) : copyFailed ? (
-                      <AlertTriangle className="w-3 h-3 text-red-400" />
+                      <AlertTriangle className="w-3 h-3 text-red-400" aria-hidden="true" />
                     ) : (
-                      <Copy className="w-3 h-3" />
+                      <Copy className="w-3 h-3" aria-hidden="true" />
                     )}
                     {copied ? t('copied') : copyFailed ? t('copyFailed') : t('copy')}
                   </button>
+                  <span role="status" aria-live="polite" className="sr-only">
+                    {copied ? t('copied') : copyFailed ? t('copyFailed') : ''}
+                  </span>
                 </div>
                 <div className="font-mono text-xl text-white tracking-widest text-center py-3 bg-slate-900/50 rounded-lg border border-slate-800">
                   {vclEncoding}
@@ -270,7 +288,7 @@ export const VCLDebugPanel: React.FC = () => {
             <div className="px-4 pb-4">
               <div className="bg-slate-800/30 rounded-xl p-4 border border-slate-700/50">
                 <div className="flex items-center gap-2 mb-3">
-                  <Sparkles className="w-4 h-4 text-yellow-400" />
+                  <Sparkles className="w-4 h-4 text-yellow-400" aria-hidden="true" />
                   <span className="text-xs font-bold text-white">{t('emojiDictionary')}</span>
                 </div>
 
@@ -351,7 +369,7 @@ export const VCLDebugPanel: React.FC = () => {
 
                 {/* Format Explanation */}
                 <div className="mt-3 pt-3 border-t border-slate-700/50">
-                  <div className="text-[10px] text-slate-400">
+                  <div className="text-[10px] text-slate-300">
                     <span className="text-cyan-400 font-semibold">{t('format')}</span>
                     <span className="font-mono bg-slate-900/50 px-1.5 py-0.5 rounded">
                       {t('formatSpec')}

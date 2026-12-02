@@ -410,7 +410,7 @@ export const STEWARD_DECK: ChronicleEventDefinition[] = [
   {
     id: 'evt-sacks-short-again',
     title: 'The bales come up short again',
-    text: 'The packers count a bale by hand for the first time since arbitration day, and it is four sacks short. The supplier has been short-counting since arbitration day.',
+    text: 'The packers count a bale by hand for the first time since arbitration day, and it is four sacks short. The supplier has been short-counting for weeks.',
     polarity: 'negative',
     weight: 1,
     routine: false,
@@ -615,7 +615,6 @@ export const STEWARD_DECK: ChronicleEventDefinition[] = [
         id: 'speak',
         label: 'Answer from the mill’s record',
         requires: {
-          suspended: false,
           anyOf: [
             { party: { id: 'growers', tier: 'warm' } },
             { party: { id: 'village', tier: 'warm' } },
@@ -885,13 +884,7 @@ export const STEWARD_DECK: ChronicleEventDefinition[] = [
       {
         id: 'decline',
         label: 'Decline the premium',
-        effect: {
-          relationship: [
-            { customer: 'riverside', delta: 2 },
-            { customer: 'school', delta: 2 },
-          ],
-          result: 'The wholesaler looks elsewhere, and the regular local customers take note.',
-        },
+        effect: { result: 'The wholesaler looks elsewhere.' },
       },
     ],
     defaultChoiceId: 'decline',

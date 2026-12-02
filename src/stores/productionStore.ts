@@ -720,7 +720,10 @@ export const useProductionStore = create<ProductionStore>()(
     resetTruckSchedule: () => useTruckScheduleStore.getState().resetTruckSchedule(),
 
     productionSpeed: 1,
-    setProductionSpeed: (speed) => set({ productionSpeed: speed }),
+    setProductionSpeed: (speed) => {
+      if (!Number.isFinite(speed)) return;
+      set({ productionSpeed: Math.min(2, Math.max(0, speed)) });
+    },
 
     machines: [],
     selectedMachine: null,

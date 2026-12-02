@@ -45,7 +45,7 @@ const VOTE_LABEL: Record<CrewVote, keyof typeof messages.en> = {
 const VOTE_CLASS: Record<CrewVote, string> = {
   for: 'text-emerald-300',
   against: 'text-rose-300',
-  abstain: 'text-slate-400',
+  abstain: 'text-slate-300',
 };
 
 /**
@@ -118,7 +118,7 @@ export function PolicyTab({ state }: { state: ChronicleState }) {
         <Section title={t('p0', { ladder: getLadder(standing.proposal.ladder).label })}>
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-white">
             <span>{getRung(standing.proposal.ladder, standing.proposal.from).label}</span>
-            <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+            <ArrowRight className="h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
             <span className="sr-only">{t('m1')}</span>
             <span>{getRung(standing.proposal.ladder, standing.proposal.to).label}:</span>
             <span className="tabular-nums">
@@ -151,6 +151,7 @@ export function PolicyTab({ state }: { state: ChronicleState }) {
                   {concession && ballot.vote === 'against' && (
                     <>
                       <button
+                        type="button"
                         className={`${BUTTON} mt-1`}
                         disabled={!active || refused(ballot.memberId)}
                         onClick={() => actions.meetNeed(ballot.memberId)}
@@ -165,7 +166,7 @@ export function PolicyTab({ state }: { state: ChronicleState }) {
               );
             })}
           </ul>
-          <button className={BUTTON} onClick={actions.withdraw}>
+          <button type="button" className={BUTTON} onClick={actions.withdraw}>
             {t('m9')}
           </button>
         </Section>
@@ -207,6 +208,7 @@ export function PolicyTab({ state }: { state: ChronicleState }) {
               const consequences = setsOff(ladder.id as PolicyLadder, step, adjacent);
               return (
                 <button
+                  type="button"
                   key={rung.label}
                   className={`${BUTTON} text-left`}
                   disabled={blocked !== null}
@@ -215,7 +217,9 @@ export function PolicyTab({ state }: { state: ChronicleState }) {
                 >
                   <span className="font-semibold">{rung.label}</span>: {rung.effectText}
                   {adjacent && blocked === null && <CostTag state={state} cost={POLICY_COST} />}
-                  {consequences && <span className="block text-amber-200">{consequences}</span>}
+                  {consequences && (
+                    <span className="block tabular-nums text-amber-200">{consequences}</span>
+                  )}
                   {/* Every held step says why, a far one too ("one step at a time"). */}
                   {reason !== null && (
                     <span id={`${heldId}-${ladder.id}-${step}`} className="block text-rose-200">
@@ -278,7 +282,7 @@ export function PolicyTab({ state }: { state: ChronicleState }) {
           {gov.countdowns.map((countdown) => {
             const left = Math.max(0, countdown.dueShift - state.shift);
             return (
-              <div key={countdown.id} className="flex items-start gap-2 text-xs">
+              <div key={countdown.id} className="flex items-start gap-2 text-xs tabular-nums">
                 <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-300" aria-hidden="true" />
                 <span>
                   <span className="text-white">{localizedStakeholderName(countdown.party)}</span>:{' '}
@@ -339,6 +343,7 @@ export function PolicyTab({ state }: { state: ChronicleState }) {
                 </div>
                 {active && objection && concession?.kind === 'objection' && (
                   <button
+                    type="button"
                     className={`${BUTTON_PRIMARY} mt-2`}
                     disabled={!active}
                     onClick={() => actions.meetNeed(member.id)}

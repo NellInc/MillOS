@@ -87,7 +87,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
   React.useEffect(() => {
     if (!isVisible) return;
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.isComposing) return;
       // A dialog that took this Escape (the keyboard help, which has no exit
       // animation) is already gone from the page by the time it reaches here.
       if (event.defaultPrevented) return;
@@ -265,6 +265,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                 </div>
               </div>
               <button
+                type="button"
                 onClick={onClose}
                 className="-m-2 shrink-0 p-3 hover:bg-white/10 rounded-lg transition-colors text-slate-300 hover:text-white"
                 aria-label={t('closePanel')}
@@ -306,7 +307,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                       Mill<span className="text-cyan-300">OS</span>
                     </span>
                     <select
-                      className="text-[12px] ml-1 bg-transparent border-none cursor-pointer text-slate-400 hover:text-cyan-300 transition-colors"
+                      className="text-[12px] ml-1 bg-transparent border-none cursor-pointer text-slate-300 hover:text-cyan-300 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors"
                       value={pendingVersion ?? CURRENT_RELEASE_VERSION}
                       onChange={(e) => {
                         const value = e.target.value;
@@ -324,10 +325,11 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                     </select>
                     {pendingVersion && (
                       <button
+                        type="button"
                         onClick={() => {
                           window.location.href = `/${pendingVersion}/`;
                         }}
-                        className="ml-1 inline-flex items-center gap-0.5 text-[12px] px-1 py-0.5 rounded bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30 transition-colors"
+                        className="ml-1 inline-flex min-h-6 items-center gap-0.5 text-[12px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 transition-colors"
                         aria-label={t('goToVersion', { version: pendingVersion.slice(1) })}
                       >
                         {t('go')}
@@ -339,6 +341,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                 <div className="flex items-center gap-2 text-[12px]">
                   <span className="text-cyan-400 italic">Nell Watson</span>
                   <button
+                    type="button"
                     onClick={() => setShowAbout(true)}
                     className="flex items-center gap-1 text-slate-400 hover:text-cyan-400 transition-colors"
                     aria-label={t('aboutLabel')}
@@ -381,7 +384,7 @@ const LoadingPlaceholder = () => {
   const t = useT(contextSidebarMessages);
   return (
     <div
-      className="flex items-center justify-center h-full text-cyan-500 animate-pulse"
+      className="flex items-center justify-center h-full text-cyan-500 animate-pulse motion-reduce:animate-none"
       role="status"
       aria-live="polite"
     >

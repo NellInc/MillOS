@@ -25,9 +25,21 @@ export function WindmillLearningCard() {
       }))
     );
   const heading = useRef<HTMLHeadingElement>(null);
+  const summaryRef = useRef<HTMLElement>(null);
+  const startButtonRef = useRef<HTMLButtonElement>(null);
+  const returnFocusToTrigger = useRef(false);
   const headingId = useId();
   useEffect(() => {
-    if (open) heading.current?.focus();
+    if (open) {
+      heading.current?.focus();
+    } else if (returnFocusToTrigger.current) {
+      returnFocusToTrigger.current = false;
+      if (startButtonRef.current && !startButtonRef.current.disabled) {
+        startButtonRef.current.focus();
+      } else {
+        summaryRef.current?.focus();
+      }
+    }
   }, [open, stage]);
   useEffect(() => () => useWindmillLearningStore.getState().close(), []);
   const question = stage === 'power' || stage === 'grind';
@@ -35,6 +47,10 @@ export function WindmillLearningCard() {
     if (!ready) return;
     useProcessInspectionStore.getState().close();
     start();
+  };
+  const closeAndReturnFocus = () => {
+    returnFocusToTrigger.current = true;
+    close();
   };
 
   return (
@@ -46,7 +62,8 @@ export function WindmillLearningCard() {
         }}
       >
         <summary
-          className="cursor-pointer text-sm font-semibold"
+          ref={summaryRef}
+          className="flex min-h-8 cursor-pointer items-center rounded text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           onClick={(event) => {
             event.preventDefault();
             if (open) close();
@@ -57,7 +74,12 @@ export function WindmillLearningCard() {
         </summary>
         {open && (
           <section className="mt-3 space-y-3" aria-labelledby={headingId}>
-            <h3 id={headingId} ref={heading} tabIndex={-1} className="text-sm font-semibold">
+            <h3
+              id={headingId}
+              ref={heading}
+              tabIndex={-1}
+              className="rounded text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
               {t('follow')}: {t(`${stage}Title`)}
             </h3>
             <p className="text-xs leading-relaxed">{t(stage)}</p>
@@ -70,7 +92,12 @@ export function WindmillLearningCard() {
                     ? (['sails', 'runner'] as const)
                     : (['runner', 'bed'] as const)
                   ).map((choice) => (
-                    <button key={choice} className={buttonClass} onClick={() => answer(choice)}>
+                    <button
+                      type="button"
+                      key={choice}
+                      className={buttonClass}
+                      onClick={() => answer(choice)}
+                    >
                       {t(choice)}
                     </button>
                   ))}
@@ -85,17 +112,26 @@ export function WindmillLearningCard() {
                   : ''}
             </p>
             <div className="flex flex-wrap gap-2">
-              <button className={buttonClass} disabled={stage === 'power'} onClick={back}>
+              <button
+                type="button"
+                className={buttonClass}
+                disabled={stage === 'power'}
+                onClick={back}
+              >
                 {t('back')}
               </button>
               <button
+                type="button"
                 className={buttonClass}
                 disabled={question && feedback !== 'correct'}
-                onClick={next}
+                onClick={() => {
+                  if (stage === 'collect') returnFocusToTrigger.current = true;
+                  next();
+                }}
               >
                 {t(stage === 'collect' ? 'finish' : 'next')}
               </button>
-              <button className={buttonClass} onClick={close}>
+              <button type="button" className={buttonClass} onClick={closeAndReturnFocus}>
                 {t('close')}
               </button>
             </div>
@@ -103,7 +139,13 @@ export function WindmillLearningCard() {
         )}
       </details>
       {!open && (
-        <button className={`${buttonClass} mt-2`} disabled={!ready} onClick={startLesson}>
+        <button
+          ref={startButtonRef}
+          type="button"
+          className={`${buttonClass} mt-2`}
+          disabled={!ready}
+          onClick={startLesson}
+        >
           {t('start')}
         </button>
       )}

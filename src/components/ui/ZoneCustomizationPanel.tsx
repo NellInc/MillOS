@@ -84,21 +84,26 @@ export const ZoneCustomizationPanel: React.FC = () => {
       className={`border-t pt-2 mt-2 ${theme === 'light' ? 'border-slate-200' : 'border-slate-700/50'}`}
     >
       <button
+        type="button"
         ref={toggleRef}
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         aria-controls="zone-customization-content"
-        className={`w-full flex items-center justify-between text-xs font-medium transition-colors py-1 ${
+        className={`w-full min-h-8 flex items-center justify-between rounded text-xs font-medium transition-colors py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
           theme === 'light'
             ? 'text-slate-600 hover:text-slate-800'
             : 'text-slate-300 hover:text-white'
         }`}
       >
         <span className="flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-amber-500" />
+          <MapPin className="w-4 h-4 text-amber-500" aria-hidden="true" />
           {t('title', { count: formatFixed(speedZones.length, 0) })}
         </span>
-        {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        {expanded ? (
+          <ChevronUp className="w-4 h-4" aria-hidden="true" />
+        ) : (
+          <ChevronDown className="w-4 h-4" aria-hidden="true" />
+        )}
       </button>
 
       <AnimatePresence>
@@ -129,7 +134,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                         {zoneName}
                       </div>
                       <div
-                        className={`text-[9px] ${theme === 'light' ? 'text-slate-400' : 'text-slate-500'}`}
+                        className={`text-[11px] tabular-nums ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                       >
                         {t('zoneGeometry', {
                           x: formatZoneNumber(zone.x),
@@ -140,8 +145,9 @@ export const ZoneCustomizationPanel: React.FC = () => {
                     </div>
                     {confirmingId === zone.id ? (
                       <button
+                        type="button"
                         onClick={() => handleRemoveClick(zone.id)}
-                        className="opacity-100 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-red-600 hover:bg-red-500 text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400 transition-all whitespace-nowrap"
+                        className="opacity-100 min-h-6 px-2 py-1 rounded text-[10px] font-semibold bg-red-700 hover:bg-red-600 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 transition-all whitespace-nowrap"
                         title={t('confirmRemove', { name: zoneName })}
                         aria-label={t('confirmRemove', { name: zoneName })}
                       >
@@ -149,10 +155,11 @@ export const ZoneCustomizationPanel: React.FC = () => {
                       </button>
                     ) : (
                       <button
+                        type="button"
                         onClick={() => handleRemoveClick(zone.id)}
-                        className={`opacity-100 md:opacity-0 md:group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none p-1 transition-all ${
+                        className={`opacity-100 md:opacity-0 md:group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 min-h-6 min-w-6 flex items-center justify-center rounded p-1 transition-all ${
                           theme === 'light'
-                            ? 'text-red-500 hover:text-red-600'
+                            ? 'text-red-600 hover:text-red-700'
                             : 'text-red-400 hover:text-red-300'
                         }`}
                         title={t('removeZoneTitle')}
@@ -183,17 +190,17 @@ export const ZoneCustomizationPanel: React.FC = () => {
                   placeholder={t('zoneName')}
                   value={newZone.name}
                   onChange={(e) => setNewZone({ ...newZone, name: e.target.value })}
-                  className={`w-full rounded px-2 py-1 text-xs border outline-none ${
+                  className={`w-full rounded px-2 py-1 text-xs border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     theme === 'light'
-                      ? 'bg-white text-slate-700 placeholder-slate-400 border-slate-300 focus:border-amber-500'
-                      : 'bg-slate-900 text-white placeholder-slate-500 border-slate-700 focus:border-amber-500'
+                      ? 'bg-white text-slate-800 placeholder-slate-500 border-slate-300 focus:border-amber-500'
+                      : 'bg-slate-900 text-white placeholder-slate-400 border-slate-700 focus:border-amber-500'
                   }`}
                 />
                 <div className="grid grid-cols-3 gap-1">
                   <div>
                     <label
                       htmlFor="zone-x"
-                      className={`text-[9px] ${theme === 'light' ? 'text-slate-400' : 'text-slate-500'}`}
+                      className={`text-[11px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                     >
                       X
                     </label>
@@ -202,9 +209,9 @@ export const ZoneCustomizationPanel: React.FC = () => {
                       type="number"
                       value={newZone.x}
                       onChange={(e) => setNewZone({ ...newZone, x: e.target.value })}
-                      className={`w-full rounded px-1.5 py-0.5 text-xs border outline-none ${
+                      className={`w-full rounded px-1.5 py-0.5 text-xs tabular-nums border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         theme === 'light'
-                          ? 'bg-white text-slate-700 border-slate-300 focus:border-amber-500'
+                          ? 'bg-white text-slate-800 border-slate-300 focus:border-amber-500'
                           : 'bg-slate-900 text-white border-slate-700 focus:border-amber-500'
                       }`}
                     />
@@ -212,7 +219,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                   <div>
                     <label
                       htmlFor="zone-z"
-                      className={`text-[9px] ${theme === 'light' ? 'text-slate-400' : 'text-slate-500'}`}
+                      className={`text-[11px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                     >
                       Z
                     </label>
@@ -221,9 +228,9 @@ export const ZoneCustomizationPanel: React.FC = () => {
                       type="number"
                       value={newZone.z}
                       onChange={(e) => setNewZone({ ...newZone, z: e.target.value })}
-                      className={`w-full rounded px-1.5 py-0.5 text-xs border outline-none ${
+                      className={`w-full rounded px-1.5 py-0.5 text-xs tabular-nums border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         theme === 'light'
-                          ? 'bg-white text-slate-700 border-slate-300 focus:border-amber-500'
+                          ? 'bg-white text-slate-800 border-slate-300 focus:border-amber-500'
                           : 'bg-slate-900 text-white border-slate-700 focus:border-amber-500'
                       }`}
                     />
@@ -231,7 +238,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                   <div>
                     <label
                       htmlFor="zone-radius"
-                      className={`text-[9px] ${theme === 'light' ? 'text-slate-400' : 'text-slate-500'}`}
+                      className={`text-[11px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                     >
                       {t('radius')}
                     </label>
@@ -242,9 +249,9 @@ export const ZoneCustomizationPanel: React.FC = () => {
                       step="0.5"
                       value={newZone.radius}
                       onChange={(e) => setNewZone({ ...newZone, radius: e.target.value })}
-                      className={`w-full rounded px-1.5 py-0.5 text-xs border outline-none ${
+                      className={`w-full rounded px-1.5 py-0.5 text-xs tabular-nums border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         theme === 'light'
-                          ? 'bg-white text-slate-700 border-slate-300 focus:border-amber-500'
+                          ? 'bg-white text-slate-800 border-slate-300 focus:border-amber-500'
                           : 'bg-slate-900 text-white border-slate-700 focus:border-amber-500'
                       }`}
                     />
@@ -252,7 +259,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                 </div>
                 {!newZone.name.trim() && (
                   <p
-                    className={`text-[9px] ${theme === 'light' ? 'text-slate-400' : 'text-slate-500'}`}
+                    className={`text-[11px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                   >
                     {t('enterName')}
                   </p>
@@ -261,7 +268,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                   <button
                     type="submit"
                     disabled={!newZone.name.trim()}
-                    className="flex-1 bg-amber-600 hover:bg-amber-500 disabled:bg-amber-600/40 disabled:cursor-not-allowed disabled:hover:bg-amber-600/40 text-white py-1 rounded text-xs font-medium transition-colors"
+                    className="flex-1 min-h-8 bg-amber-700 hover:bg-amber-600 disabled:bg-amber-700/40 disabled:cursor-not-allowed disabled:hover:bg-amber-700/40 text-white py-1.5 rounded text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('addZone')}
                   </button>
@@ -271,7 +278,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                       setShowAddForm(false);
                       focusNext.current = addButtonRef;
                     }}
-                    className={`px-2 py-1 rounded text-xs transition-colors ${
+                    className={`min-h-8 px-2 py-1.5 rounded text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       theme === 'light'
                         ? 'bg-slate-200 hover:bg-slate-300 text-slate-700'
                         : 'bg-slate-700 hover:bg-slate-600 text-white'
@@ -283,18 +290,19 @@ export const ZoneCustomizationPanel: React.FC = () => {
               </form>
             ) : (
               <button
+                type="button"
                 ref={addButtonRef}
                 onClick={() => {
                   setShowAddForm(true);
                   focusNext.current = nameInputRef;
                 }}
-                className={`w-full flex items-center justify-center gap-1 py-1.5 rounded text-xs transition-colors ${
+                className={`w-full min-h-8 flex items-center justify-center gap-1 py-1.5 rounded text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   theme === 'light'
-                    ? 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                    ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
                 }`}
               >
-                <Plus className="w-3 h-3" />
+                <Plus className="w-3 h-3" aria-hidden="true" />
                 {t('addSpeedZone')}
               </button>
             )}

@@ -111,10 +111,16 @@ export const useAINarrationStore = create<AINarrationState>()(
         shownNarrations: [...state.shownNarrations],
       }),
       merge: (persisted, current) => {
-        const state = persisted as Partial<{ shownNarrations: string[] }> | undefined;
+        const record =
+          persisted !== null && typeof persisted === 'object' && !Array.isArray(persisted)
+            ? (persisted as Partial<{ shownNarrations: unknown }>)
+            : undefined;
+        const shown = Array.isArray(record?.shownNarrations)
+          ? record.shownNarrations.filter((id): id is string => typeof id === 'string')
+          : [];
         return {
           ...current,
-          shownNarrations: new Set(state?.shownNarrations ?? []),
+          shownNarrations: new Set(shown),
           enabled: true,
         };
       },
