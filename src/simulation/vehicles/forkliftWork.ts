@@ -162,14 +162,25 @@ export function nearestPedestrianAhead(
   lookAhead = FORKLIFT_PEDESTRIAN_LOOKAHEAD,
   corridor = FORKLIFT_PEDESTRIAN_CORRIDOR
 ): number {
-  if (count <= 0) return Infinity;
+  if (
+    !Number.isFinite(count) ||
+    count <= 0 ||
+    !Number.isFinite(lookAhead) ||
+    lookAhead < 0.5 ||
+    !Number.isFinite(corridor)
+  ) {
+    return Infinity;
+  }
+  const limit = Math.min(people.length, Math.trunc(count));
   for (let distance = 0.5; distance <= lookAhead + 1e-9; distance += 0.5) {
     const point = ahead(distance);
-    for (let index = 0; index < count; index += 1) {
+    for (let index = 0; index < limit; index += 1) {
       const person = people[index];
+      if (!person) continue;
       const dx = person.x - point.x;
       const dz = person.z - point.z;
-      const reach = corridor + (person.extra ?? 0);
+      const extra = Number.isFinite(person.extra) ? (person.extra as number) : 0;
+      const reach = Math.max(0, corridor + extra);
       if (dx * dx + dz * dz <= reach * reach) return distance;
     }
   }
@@ -219,7 +230,8 @@ export function manualWorkRefusal(
   surface: number,
   speed: number
 ): ManualWorkRefusal | null {
-  if (Math.abs(speed) > FORKLIFT_WORK_SPEED) return 'tooFast';
+  if (!Number.isFinite(speed) || Math.abs(speed) > FORKLIFT_WORK_SPEED) return 'tooFast';
+  if (!Number.isFinite(forkHeight) || !Number.isFinite(surface)) return 'forksLow';
   if (action === 'pickup' && forkHeight > surface + MANUAL_WORK_FORK_TOLERANCE)
     return 'forksRaised';
   if (forkHeight < surface - MANUAL_WORK_FORK_TOLERANCE) return 'forksLow';

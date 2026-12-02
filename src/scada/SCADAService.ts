@@ -108,7 +108,11 @@ export class SCADAService {
     };
     lastConnectionConfig = this.config.connection;
 
-    this.historySampleInterval = this.config.historySampleRate!;
+    const sampleRate = this.config.historySampleRate;
+    this.historySampleInterval =
+      typeof sampleRate === 'number' && Number.isFinite(sampleRate) && sampleRate >= 0
+        ? sampleRate
+        : 1000;
     this.tagRegistry = new Map(MILL_TAGS.map((t) => [t.id, t]));
     this.alarmManager = new AlarmManager(MILL_TAGS);
     this.historyStore = new HistoryStore({
@@ -384,7 +388,7 @@ export class SCADAService {
     if (due.length > 0) this.historyStore.writeTagValues(due);
 
     // Notify value listeners
-    this.valueListeners.forEach((cb) => {
+    [...this.valueListeners].forEach((cb) => {
       try {
         cb(values);
       } catch {
@@ -425,7 +429,7 @@ export class SCADAService {
     });
 
     // Notify alarm listeners
-    this.alarmListeners.forEach((cb) => {
+    [...this.alarmListeners].forEach((cb) => {
       try {
         cb(alarms);
       } catch {

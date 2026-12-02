@@ -871,7 +871,9 @@ function startFireDrillHandler(): AgentCommandHandler {
       const totalZones = command.parameters.totalZones;
       useGameSimulationStore
         .getState()
-        .startEmergencyDrill(typeof totalZones === 'number' ? totalZones : undefined);
+        .startEmergencyDrill(
+          typeof totalZones === 'number' && Number.isFinite(totalZones) ? totalZones : undefined
+        );
       const changed = before !== useGameSimulationStore.getState().emergencyDrillMode;
       // A drill started is a decision in the shift review, credited to whoever
       // issued the command, as a setpoint write is.
@@ -995,9 +997,10 @@ function writeSetpointHandler(): AgentCommandHandler {
             'PRE.TAG.RANGE',
             Boolean(
               tag &&
-              Number.isFinite(Number(command.parameters.value)) &&
-              Number(command.parameters.value) >= tag.engLow &&
-              Number(command.parameters.value) <= tag.engHigh
+              typeof command.parameters.value === 'number' &&
+              Number.isFinite(command.parameters.value) &&
+              command.parameters.value >= tag.engLow &&
+              command.parameters.value <= tag.engHigh
             ),
             'Value must lie within the tag engineering range.'
           ),
@@ -1032,7 +1035,10 @@ function writeSetpointHandler(): AgentCommandHandler {
       verify(
         'VERIFY.SCADA.SETPOINT_READBACK',
         record(result).changed === true &&
-          Math.abs(Number(record(result).readback) - Number(command.parameters.value)) <= 1e-6,
+          typeof record(result).readback === 'number' &&
+          Number.isFinite(record(result).readback) &&
+          typeof command.parameters.value === 'number' &&
+          Math.abs(Number(record(result).readback) - command.parameters.value) <= 1e-6,
         'SimulationAdapter readback matches the requested setpoint.'
       ),
     ],

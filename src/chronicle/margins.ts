@@ -57,15 +57,20 @@ export function restorers(
   const lifts = (next: ChronicleState, at = stamp) => {
     const after = qualityMargins(next, at, incidentPenalty, wheatPenalty);
     return short.every((margin) => {
-      const now = after.find((m) => m.recipe === margin.recipe)!;
-      return now.best >= now.minimum;
+      const now = after.find((m) => m.recipe === margin.recipe);
+      return Boolean(now && now.best >= now.minimum);
     });
   };
   const found: Restorer[] = [];
   // An incident's points last until it is recovered, which restores them.
   if (Number.isFinite(incidentPenalty) && incidentPenalty > 0) {
     const clear = qualityMargins(state, stamp, 0, wheatPenalty);
-    if (short.every((m) => clear.find((c) => c.recipe === m.recipe)!.best >= m.minimum))
+    if (
+      short.every((m) => {
+        const now = clear.find((c) => c.recipe === m.recipe);
+        return Boolean(now && now.best >= m.minimum);
+      })
+    )
       found.push({ kind: 'incident' });
   }
   if (

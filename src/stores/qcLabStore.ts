@@ -878,9 +878,10 @@ export function stepLabBench(
 ): void {
   const lab = useQCLabStore.getState();
   const flow = useMaterialFlowStore.getState();
-  let bench = lab.qcLab.bench ?? null;
-  const benchBatch = bench
-    ? flow.productionBatches.find((batch) => batch.id === bench!.batchId)
+  const initialBench = lab.qcLab.bench ?? null;
+  let bench = initialBench;
+  const benchBatch = initialBench
+    ? flow.productionBatches.find((batch) => batch.id === initialBench.batchId)
     : undefined;
   // A batch that left the bench's reach (recalled, held, or dropped from the
   // record) frees it.
@@ -914,9 +915,10 @@ export function stepLabBench(
     useQCLabStore.setState((state) => ({ qcLab: { ...state.qcLab, bench: running } }));
     return;
   }
+  const completedBatchId = bench.batchId;
   const batch = useMaterialFlowStore
     .getState()
-    .productionBatches.find((candidate) => candidate.id === bench!.batchId);
+    .productionBatches.find((candidate) => candidate.id === completedBatchId);
   if (!batch) {
     useQCLabStore.setState((state) => ({ qcLab: { ...state.qcLab, bench: null } }));
     return;

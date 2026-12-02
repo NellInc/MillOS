@@ -9,7 +9,7 @@
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Activity,
   AlertTriangle,
@@ -70,10 +70,7 @@ import type {
   Alarm,
 } from '../scada/types';
 import { useGraphicsStore } from '../stores/graphicsStore';
-import {
-  selectInAppReducedMotion,
-  useMotionPreferenceStore,
-} from '../stores/motionPreferenceStore';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { processTrendHistory, TREND_QUALITY_SUFFIX, type TrendRow } from '../scada/trendProcessing';
 import { OPERATION_TAG_IDS } from '../scada/tagDatabase';
@@ -310,9 +307,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
   } = useSCADAAlarms();
   const scadaEnabled = useGraphicsStore((state) => state.graphics.enableSCADA);
   const setSCADAEnabled = useGraphicsStore((state) => state.setSCADAEnabled);
-  // framer's hook reads only the OS media query; the in-app setting is OR'd in.
-  const inAppReducedMotion = useMotionPreferenceStore(selectInAppReducedMotion);
-  const reduceMotion = useReducedMotion() || inAppReducedMotion;
+  const reduceMotion = useReducedMotion();
   const t = useT(scadaPanelMessages);
   const locale = useLocale();
   // English keeps the browser default (unchanged output); pt-BR dates and times follow pt-BR.

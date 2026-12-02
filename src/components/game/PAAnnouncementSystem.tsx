@@ -368,10 +368,12 @@ export const PAAnnouncementSystem: React.FC = () => {
           stopPAVoice();
           return;
         }
-        voiceHoldRef.current = {
-          id: announcementId,
-          until: Date.now() + spoken.seconds * 1000 + VOICE_TAIL_MS,
-        };
+        if (Number.isFinite(spoken.seconds) && spoken.seconds > 0) {
+          voiceHoldRef.current = {
+            id: announcementId,
+            until: Date.now() + spoken.seconds * 1000 + VOICE_TAIL_MS,
+          };
+        }
       });
     }
 

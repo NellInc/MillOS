@@ -14,21 +14,25 @@ const panelImports = {
 
 type PanelKey = keyof typeof panelImports;
 
-// Track which panels have been preloaded
+// Track which panels have been preloaded or are currently loading
 const preloadedPanels = new Set<PanelKey>();
+const inFlightPanels = new Set<PanelKey>();
 
 /**
  * Preload a specific panel
  */
 export const preloadPanel = async (panel: PanelKey): Promise<void> => {
-  if (preloadedPanels.has(panel)) return;
+  if (preloadedPanels.has(panel) || inFlightPanels.has(panel)) return;
+  inFlightPanels.add(panel);
 
   try {
     await panelImports[panel]();
     preloadedPanels.add(panel);
-  } catch (e) {
+  } catch {
     // Silently ignore preload failures - they'll load on demand
     console.debug(`Panel preload skipped: ${panel}`);
+  } finally {
+    inFlightPanels.delete(panel);
   }
 };
 

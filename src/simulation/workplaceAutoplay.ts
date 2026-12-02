@@ -168,8 +168,9 @@ export function autoplayWorkplaceStep(
       return store.sharePreference('packing', privacy.length === 0);
     for (const actor of ['packing', 'mind']) {
       for (const id of requiredChecks(actor)) {
-        const q = WORKPLACE_CHECKS.find((q) => q.id === id)!;
-        if (c.checks[actor]?.[id] !== q.correct) return store.answerCheck(actor, id, q.correct);
+        const q = WORKPLACE_CHECKS.find((candidate) => candidate.id === id);
+        if (q && c.checks[actor]?.[id] !== q.correct)
+          return store.answerCheck(actor, id, q.correct);
       }
       const m = s.members.find((m) => m.id === actor);
       if (!m) continue;
@@ -279,6 +280,10 @@ export const useWorkplaceAutoplay = create<{
         // finish. Announced once per stop. Live SCADA control still stops it.
         // Working if a drill mid-season leaves the season running afterwards.
         let held = false;
+        if (demonstrationInterval !== null) {
+          clearInterval(demonstrationInterval);
+          demonstrationInterval = null;
+        }
         demonstrationInterval = setInterval(() => {
           if (safetyStopActive()) {
             if (held) return;

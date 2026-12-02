@@ -289,6 +289,7 @@ export const useHistoricalPlaybackStore = create<HistoricalPlaybackState>((set, 
   logDecision: (decision: AIDecision) => {
     ensurePlantSampler();
     const entry = toEntry(decision);
+    if (!Number.isFinite(entry.timestamp)) return;
 
     set((state) => {
       const newHistory = [...state.decisionHistory, entry];

@@ -65,7 +65,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new ChatGPTClientError('companionNotRunning', true);
   }
-  if (!response.headers.get('content-type')?.startsWith('application/json')) {
+  if (!response.headers.get('content-type')?.trim().toLowerCase().startsWith('application/json')) {
     throw new ChatGPTClientError('companionNotRunning', true);
   }
   let data: Record<string, unknown>;
@@ -108,7 +108,7 @@ export const chatgptClient = {
     try {
       const status = await api<ChatGPTStatus>('/status');
       const accounts = Array.isArray(status.accounts) ? status.accounts : [];
-      const active = accounts.find((account) => account.id === status.activeId);
+      const active = accounts.find((account) => account?.id === status.activeId);
       connected = Boolean(active?.signedIn && active.model);
       return { ...status, accounts };
     } catch (error) {
@@ -117,11 +117,14 @@ export const chatgptClient = {
     }
   },
   async start(id?: string): Promise<string> {
-    const result = await api<{ url: string }>('/start', {
+    const result = await api<{ url?: unknown }>('/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(id ? { id } : {}),
     });
+    if (typeof result.url !== 'string' || !result.url) {
+      throw new ChatGPTClientError('requestFailed', false);
+    }
     return result.url;
   },
   async models(): Promise<ChatGPTModel[]> {

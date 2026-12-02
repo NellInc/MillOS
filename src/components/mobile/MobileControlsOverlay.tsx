@@ -231,7 +231,7 @@ const SprintButton: React.FC = () => {
       e.stopPropagation();
       setIsSprinting(true);
       // Haptic feedback
-      if (navigator.vibrate) {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(20);
       }
     },

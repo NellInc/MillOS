@@ -68,6 +68,9 @@ export function getCulvertWaterHeight(
   wetness: number,
   precipitation: number
 ): number {
-  const response = Math.max(0, Math.min(1, wetness * 0.55 + precipitation * 0.45));
-  return -radius * (0.52 - response * 0.34);
+  const safeRadius = Number.isFinite(radius) ? Math.max(0, radius) : 0;
+  const safeWetness = Number.isFinite(wetness) ? wetness : 0;
+  const safePrecipitation = Number.isFinite(precipitation) ? precipitation : 0;
+  const response = Math.max(0, Math.min(1, safeWetness * 0.55 + safePrecipitation * 0.45));
+  return -safeRadius * (0.52 - response * 0.34);
 }

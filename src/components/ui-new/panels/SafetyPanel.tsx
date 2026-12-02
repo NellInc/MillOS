@@ -329,9 +329,10 @@ export const SafetyPanel: React.FC = () => {
                       {safetyEventCopy(latestClearedSafetyEvent, 'recovery')}
                     </p>
                     {latestClearedSafetyEvent.kind === 'fire_drill' &&
-                      (latestClearedSafetyEvent.drillZones?.length ?? 0) > 0 && (
+                      Array.isArray(latestClearedSafetyEvent.drillZones) &&
+                      latestClearedSafetyEvent.drillZones.length > 0 && (
                         <ul className="mt-2 space-y-1" aria-label={t('drillRecordLabel')}>
-                          {latestClearedSafetyEvent.drillZones!.map((zone) => (
+                          {latestClearedSafetyEvent.drillZones.map((zone) => (
                             <li
                               key={zone.zoneId}
                               className={`text-[11px] ${

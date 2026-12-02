@@ -91,5 +91,8 @@ export function trialKg(
   pace: number = MEASURED_PLANT.shiftKg,
   goldPace: number = GOLD_PACE
 ): number {
-  return Math.round((goldPace * pace * goldShifts) / 500) * 500;
+  if (!Number.isFinite(goldShifts) || !Number.isFinite(pace) || !Number.isFinite(goldPace)) {
+    return 0;
+  }
+  return Math.max(0, Math.round((goldPace * pace * goldShifts) / 500) * 500);
 }

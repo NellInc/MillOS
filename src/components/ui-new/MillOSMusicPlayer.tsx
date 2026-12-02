@@ -209,7 +209,12 @@ export const MillOSMusicPlayer: React.FC<{
           } as React.CSSProperties
         }
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && playlistVisible && !lyricsOpen) {
+          if (
+            event.key === 'Escape' &&
+            !event.nativeEvent.isComposing &&
+            playlistVisible &&
+            !lyricsOpen
+          ) {
             event.preventDefault();
             event.stopPropagation();
             setPlayerExpanded(false);
@@ -626,12 +631,17 @@ const LyricsDialog: React.FC<{
       ).filter((el) => !el.closest('[hidden], [inert]'));
     (focusable()[0] ?? dialog).focus();
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !event.isComposing &&
+        event.keyCode !== 229
+      ) {
         event.preventDefault();
         onClose();
         return;
       }
-      if (event.key !== 'Tab') return;
+      if (event.key !== 'Tab' || event.defaultPrevented || event.isComposing) return;
       const items = focusable();
       if (items.length === 0) {
         event.preventDefault();

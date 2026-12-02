@@ -19,6 +19,7 @@ export function recordSetpointDecision(
   value: number,
   actor: SetpointWriteActor
 ): void {
+  if (!Number.isFinite(value)) return;
   const number = formatGrouped(value, { maximumFractionDigits: 1 });
   const reading = tag.engUnit ? `${number} ${tag.engUnit}` : number;
   useOperationsCampaignStore.getState().addLogEntry(

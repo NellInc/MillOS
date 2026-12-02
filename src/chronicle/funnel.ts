@@ -140,8 +140,9 @@ export function stepFunnel(log: FunnelLog, prev: Observed, next: Observed, now: 
   if (!charter) {
     // Only a charter seen being signed counts as signed in this log.
     if (next.status !== 'active' || prevSeed === nextSeed) return out;
-    out = withCharter(out, newCharter(nextSeed, now, next), true);
-    charter = activeCharter(out, nextSeed)!;
+    const created = newCharter(nextSeed, now, next);
+    out = withCharter(out, created, true);
+    charter = created;
   }
 
   let updated = charter;
@@ -193,13 +194,26 @@ export function parseFunnelLog(raw: string | null): FunnelLog {
       value?.version !== 1 ||
       !Array.isArray(value.charters) ||
       typeof value.sessions !== 'number' ||
-      typeof value.chartersSigned !== 'number'
+      !Number.isFinite(value.sessions) ||
+      value.sessions < 0 ||
+      typeof value.chartersSigned !== 'number' ||
+      !Number.isFinite(value.chartersSigned) ||
+      value.chartersSigned < 0
     )
       return emptyFunnelLog();
     // Same version: the counter is new, so an older log gains it at zero.
     const offers = value.charterOffersOpened;
+    const validCharters = value.charters.filter(
+      (entry): entry is CharterFunnel =>
+        Boolean(entry) &&
+        typeof entry === 'object' &&
+        typeof entry.seed === 'number' &&
+        Number.isFinite(entry.seed) &&
+        (entry.outcome === 'active' || entry.outcome === 'ended' || entry.outcome === 'abandoned')
+    );
     return {
       ...(value as FunnelLog),
+      charters: validCharters,
       charterOffersOpened:
         typeof offers === 'number' && Number.isFinite(offers) && offers >= 0 ? offers : 0,
     };

@@ -468,7 +468,7 @@ export const useChronicleStore = create<ChronicleStore>()(
       },
       nextQuizQuestion: () => {
         const quiz = get().quiz;
-        if (!quiz || quiz.picked === null) return;
+        if (!quiz || quiz.finished || quiz.picked === null) return;
         if (quiz.index + 1 >= quiz.questionIds.length) {
           set({
             quiz: { ...quiz, finished: true },
@@ -691,6 +691,30 @@ export const useChronicleStore = create<ChronicleStore>()(
           return current;
         const base = createInitialState();
         const chronicle = { ...base, ...restored } as ChronicleState;
+        chronicle.shift =
+          typeof chronicle.shift === 'number' && Number.isFinite(chronicle.shift)
+            ? Math.max(0, Math.floor(chronicle.shift))
+            : base.shift;
+        chronicle.sequence =
+          typeof chronicle.sequence === 'number' && Number.isFinite(chronicle.sequence)
+            ? Math.max(0, Math.floor(chronicle.sequence))
+            : base.sequence;
+        chronicle.deliveries =
+          typeof chronicle.deliveries === 'number' && Number.isFinite(chronicle.deliveries)
+            ? Math.max(0, Math.floor(chronicle.deliveries))
+            : base.deliveries;
+        chronicle.aiSpentThisShift =
+          typeof chronicle.aiSpentThisShift === 'number' &&
+          Number.isFinite(chronicle.aiSpentThisShift)
+            ? Math.max(0, chronicle.aiSpentThisShift)
+            : base.aiSpentThisShift;
+        chronicle.delegation =
+          chronicle.delegation === 0 ||
+          chronicle.delegation === 1 ||
+          chronicle.delegation === 2 ||
+          chronicle.delegation === 3
+            ? chronicle.delegation
+            : base.delegation;
         for (const key of Object.keys(base) as Array<keyof ChronicleState>) {
           if (Array.isArray(base[key]) && !Array.isArray(chronicle[key]))
             (chronicle as unknown as Record<string, unknown>)[key] = base[key];

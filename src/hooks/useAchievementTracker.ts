@@ -175,7 +175,8 @@ const startTracking = (): (() => void) => {
     if (!Number.isFinite(total) || total <= 0) return;
     const store = useAchievementsStore.getState();
     for (const id of BAG_ACHIEVEMENT_IDS) {
-      const baseline = store.getAchievement(id)?.countedFromBags ?? 0;
+      const rawBaseline = store.getAchievement(id)?.countedFromBags ?? 0;
+      const baseline = Number.isFinite(rawBaseline) ? Math.max(0, rawBaseline) : 0;
       // A total below the baseline means the counter itself restarted.
       const sinceReset = total >= baseline ? total - baseline : total;
       if (sinceReset > 0) store.updateAchievementProgress(id, sinceReset);
@@ -480,7 +481,7 @@ export const useAchievementTracker = (): void => {
     trackerMounts += 1;
     if (trackerMounts === 1) stopTracking = startTracking();
     return () => {
-      trackerMounts -= 1;
+      trackerMounts = Math.max(0, trackerMounts - 1);
       if (trackerMounts === 0) {
         stopTracking?.();
         stopTracking = null;

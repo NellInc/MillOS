@@ -356,7 +356,7 @@ export const StatusHUD: React.FC<{
       }
     };
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing) return;
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
       // A modal opened over the list (Reset, About, the shortcuts help) and a
       // text field clearing its search own this Escape; this capture listener
       // stopped it before either saw it. Working if the first Escape closes
@@ -476,7 +476,10 @@ export const StatusHUD: React.FC<{
       return alertText(alert);
     if (typeof params.window !== 'number') return alertText(alert);
     const closes = closesById.get(alert.id.slice(PROPOSAL_ALERT_PREFIX.length));
-    const window = closes === undefined ? 0 : Math.max(0, closes - elapsedMinutes);
+    const window =
+      closes === undefined || !Number.isFinite(closes) || !Number.isFinite(elapsedMinutes)
+        ? 0
+        : Math.max(0, closes - elapsedMinutes);
     return alertText({ ...alert, copy: { ...alert.copy, params: { ...params, window } } });
   };
   // 44 px on a phone (min-h-11), as every touch control in the repo is.
@@ -687,9 +690,9 @@ export const StatusHUD: React.FC<{
                 role="group"
                 className="flex shrink-0 items-center gap-1.5 text-[12px] text-amber-200"
                 aria-label={
-                  lineChangingOver
+                  lineChangingOver && prestagingCustomer
                     ? t('lineChangeoverLabel', {
-                        customer: customerDisplayName(prestagingCustomer!),
+                        customer: customerDisplayName(prestagingCustomer),
                       })
                     : t('lineIdleLabel')
                 }

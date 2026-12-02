@@ -30,6 +30,8 @@ export function useKnowledgeIntegration(onNarration?: (narration: NarrationEntry
     }))
   );
   const extendedPlayTriggered = useRef(false);
+  const onNarrationRef = useRef(onNarration);
+  onNarrationRef.current = onNarration;
 
   const triggerNarration = useCallback(
     (trigger: NarrationTrigger) => {
@@ -44,15 +46,17 @@ export function useKnowledgeIntegration(onNarration?: (narration: NarrationEntry
       // a sidebar or a safety state, and the card marks itself as it mounts.
       // Marked at delivery, a reload while it waited lost a one-time note.
       if (narration.unlocksEntry) unlockEntry(narration.unlocksEntry);
-      onNarration?.(narration);
+      onNarrationRef.current?.(narration);
     },
-    [enabled, getNarration, onNarration, unlockEntry]
+    [enabled, getNarration, unlockEntry]
   );
 
   useEffect(() => {
     if (firstPlayTriggered.current || hasBeenShown('welcome-autonomous-mill') || !enabled) return;
-    firstPlayTriggered.current = true;
-    const timer = window.setTimeout(() => triggerNarration('first-play'), 1800);
+    const timer = window.setTimeout(() => {
+      firstPlayTriggered.current = true;
+      triggerNarration('first-play');
+    }, 1800);
     return () => window.clearTimeout(timer);
   }, [enabled, hasBeenShown, triggerNarration]);
 

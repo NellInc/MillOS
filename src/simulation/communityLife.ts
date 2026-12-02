@@ -190,7 +190,8 @@ export interface CommunityAgreementCue {
 
 /** 5.11: game minutes the four mapped people stand together at the staff block once an agreement starts. */
 export const AGREEMENT_GATHER_MINUTES = 3;
-const STAFF_DOOR = FACILITY_DOOR_APPROACHES.find((a) => a.door === 'staff-room-door')!.outside;
+const STAFF_DOOR: Vec3Tuple = FACILITY_DOOR_APPROACHES.find((a) => a.door === 'staff-room-door')
+  ?.outside ?? [0, 0, 0];
 /**
  * 5.11: the gathering, on the open hall floor a metre north of the staff
  * room's door (D-057), one place each, 0.9 m apart, facing the door.
@@ -234,7 +235,9 @@ function agreementPlacement(
       activatedAt = workplace.events[i].minute;
       break;
     }
-  const spot = AGREEMENT_GATHER_SPOTS[memberId];
+  const spot = Object.prototype.hasOwnProperty.call(AGREEMENT_GATHER_SPOTS, memberId)
+    ? AGREEMENT_GATHER_SPOTS[memberId]
+    : undefined;
   return spot &&
     activatedAt !== null &&
     workplace.minute >= activatedAt &&
@@ -274,7 +277,15 @@ export function communityAgreementCue(
   workplace: WorkplaceState
 ): CommunityAgreementCue | null {
   if ((!workplace.campaign && !workplace.improvement) || workplace.mode !== 'game') return null;
-  const member = workplace.members.find((m) => m.id === COMMUNITY_AGREEMENT_MEMBERS[personId]);
+  const agreementMemberId = Object.prototype.hasOwnProperty.call(
+    COMMUNITY_AGREEMENT_MEMBERS,
+    personId
+  )
+    ? COMMUNITY_AGREEMENT_MEMBERS[personId]
+    : undefined;
+  const member = agreementMemberId
+    ? workplace.members.find((m) => m.id === agreementMemberId)
+    : undefined;
   if (!member || !['active', 'review'].includes(workplace.phase)) return null;
   const covering =
     workplace.phase === 'active' &&
@@ -561,7 +572,9 @@ function resolveCommunityWorkResponse(
       workOrder.phase === 'restart_requested'
         ? 'idle'
         : 'working';
-    out.task = MAINTENANCE_TASKS[workOrder.phase];
+    out.task = Object.prototype.hasOwnProperty.call(MAINTENANCE_TASKS, workOrder.phase)
+      ? MAINTENANCE_TASKS[workOrder.phase]
+      : out.task;
     return out;
   }
   const machine = operations.machines.find((candidate) => candidate.id === person.machineId);

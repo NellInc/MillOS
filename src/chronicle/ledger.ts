@@ -122,10 +122,14 @@ export function recordFund(
   inShift = true
 ): ChronicleLedger {
   if (!Number.isFinite(amount) || amount === 0) return ledger;
-  const current = Number.isFinite(ledger.fund[source]) ? ledger.fund[source] : 0;
-  const currentShift = Number.isFinite(ledger.sinceCloseFund[source])
-    ? (ledger.sinceCloseFund[source] as number)
+  const rawCurrent = Object.prototype.hasOwnProperty.call(ledger.fund, source)
+    ? ledger.fund[source]
     : 0;
+  const current = Number.isFinite(rawCurrent) ? rawCurrent : 0;
+  const rawShift = Object.prototype.hasOwnProperty.call(ledger.sinceCloseFund, source)
+    ? ledger.sinceCloseFund[source]
+    : 0;
+  const currentShift = typeof rawShift === 'number' && Number.isFinite(rawShift) ? rawShift : 0;
   return {
     ...ledger,
     fund: { ...ledger.fund, [source]: round(current + amount) },
@@ -142,10 +146,14 @@ export function recordKnowHow(
   inShift = true
 ): ChronicleLedger {
   if (!Number.isFinite(amount) || amount === 0) return ledger;
-  const current = Number.isFinite(ledger.knowHow[source]) ? ledger.knowHow[source] : 0;
-  const currentShift = Number.isFinite(ledger.sinceCloseKnowHow[source])
-    ? (ledger.sinceCloseKnowHow[source] as number)
+  const rawCurrent = Object.prototype.hasOwnProperty.call(ledger.knowHow, source)
+    ? ledger.knowHow[source]
     : 0;
+  const current = Number.isFinite(rawCurrent) ? rawCurrent : 0;
+  const rawShift = Object.prototype.hasOwnProperty.call(ledger.sinceCloseKnowHow, source)
+    ? ledger.sinceCloseKnowHow[source]
+    : 0;
+  const currentShift = typeof rawShift === 'number' && Number.isFinite(rawShift) ? rawShift : 0;
   return {
     ...ledger,
     knowHow: { ...ledger.knowHow, [source]: round(current + amount) },
@@ -198,7 +206,10 @@ export function sourceLines<K extends string>(
   labels: Record<K, string>
 ): SourceLine[] {
   return (Object.keys(labels) as K[])
-    .map((key) => ({ key, label: labels[key], value: round(values[key] ?? 0) }))
+    .map((key) => {
+      const rawValue = Object.prototype.hasOwnProperty.call(values, key) ? values[key] : 0;
+      return { key, label: labels[key], value: round(rawValue ?? 0) };
+    })
     .filter((line) => line.value !== 0)
     .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
 }
@@ -272,8 +283,11 @@ export function economicsLines(economics: PlantLedger): SourceLine[] {
 }
 
 export function localizedEconomicsLines(economics: PlantLedger): SourceLine[] {
+  const localized = localizedSourceLabels(ECONOMICS_LABELS);
   return economicsLines(economics).map((line) => ({
     ...line,
-    label: localizedSourceLabels(ECONOMICS_LABELS)[line.key as keyof PlantLedger],
+    label: Object.prototype.hasOwnProperty.call(localized, line.key)
+      ? localized[line.key as keyof PlantLedger]
+      : line.label,
   }));
 }

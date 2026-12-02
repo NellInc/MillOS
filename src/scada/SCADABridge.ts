@@ -195,7 +195,9 @@ function getMachineTagPrefix(machineId: string, machineName?: string): string | 
   // Packer mapping: packer-0 → PACKER_1, etc.
   if (machineId.startsWith('packer-')) {
     const index = parseInt(machineId.replace('packer-', ''), 10);
-    return `PACKER_${index + 1}`;
+    if (Number.isInteger(index) && index >= 0) {
+      return `PACKER_${index + 1}`;
+    }
   }
 
   if (machineName && machineName.toUpperCase().startsWith('PACK LINE')) {
@@ -424,9 +426,16 @@ export function vibrationTagToStoreVelocity(
   value: number,
   tagDef?: { engUnit?: string; alarmLo?: number; alarmHi?: number }
 ): number {
-  if (tagDef?.engUnit !== 'mm') return value;
+  if (!Number.isFinite(value) || tagDef?.engUnit !== 'mm') return value;
   const { alarmLo, alarmHi } = tagDef;
-  if (alarmLo === undefined || alarmHi === undefined || !(alarmHi > alarmLo)) return value;
+  if (
+    alarmLo === undefined ||
+    alarmHi === undefined ||
+    !Number.isFinite(alarmLo) ||
+    !Number.isFinite(alarmHi) ||
+    !(alarmHi > alarmLo)
+  )
+    return value;
   const centre = (alarmLo + alarmHi) / 2;
   const halfBand = (alarmHi - alarmLo) / 2;
   const deviation = Math.abs(value - centre) / halfBand;
@@ -589,5 +598,5 @@ export function getAlarmVisualConfig(
     },
   };
 
-  return configs[priority];
+  return Object.prototype.hasOwnProperty.call(configs, priority) ? configs[priority] : configs.LOW;
 }

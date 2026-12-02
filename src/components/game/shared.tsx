@@ -328,9 +328,11 @@ const retireRecoveredFaultLines = (): void => {
   const machines = useProductionStore.getState().machines ?? [];
   const recovered = new Set<string>();
   for (const entry of faultTopics) {
-    const machineId = entry.topic!.slice(MACHINE_TOPIC_PREFIX.length);
+    const topic = entry.topic;
+    if (!topic) continue;
+    const machineId = topic.slice(MACHINE_TOPIC_PREFIX.length);
     const status = machines.find((machine) => machine.id === machineId)?.status;
-    if (status !== 'warning' && status !== 'critical') recovered.add(entry.topic!);
+    if (status !== 'warning' && status !== 'critical') recovered.add(topic);
   }
   if (recovered.size === 0) return;
   announcements.dismissMatching(
@@ -372,20 +374,27 @@ const checkEventAnnouncements = (addAnnouncement: (input: AnnouncementInput) => 
   // D-061: a paused or muted plant builds no urgency. Muted, the fault itself is still filed.
   const clockRunning = useGameSimulationStore.getState().gameSpeed > 0 && !audioManager.muted;
   for (const machine of state.machines ?? []) {
-    const previous = lastMachineStatuses[machine.id];
+    const previous = Object.prototype.hasOwnProperty.call(lastMachineStatuses, machine.id)
+      ? lastMachineStatuses[machine.id]
+      : undefined;
     const current = machine.status;
     // 'running' is only a recovery when it follows a fault; idle-to-running is
     // a routine start or a restore after a hold, and nothing recovered.
     if (
       previous &&
       previous !== current &&
-      current in MACHINE_STATUS_NOTICES &&
+      Object.prototype.hasOwnProperty.call(MACHINE_STATUS_NOTICES, current) &&
       (current !== 'running' || previous === 'warning' || previous === 'critical')
     ) {
       // Keyed per machine: a status-only key dropped a second machine's
       // critical alarm raised within the cooldown of the first.
       const cooldownKey = `${machine.id}:${current}`;
-      const lastTime = lastMachineStatusAnnouncementTime[cooldownKey] ?? 0;
+      const lastTime = Object.prototype.hasOwnProperty.call(
+        lastMachineStatusAnnouncementTime,
+        cooldownKey
+      )
+        ? lastMachineStatusAnnouncementTime[cooldownKey]
+        : 0;
       const status = current as keyof typeof MACHINE_STATUS_NOTICES;
       if (now - lastTime >= MACHINE_STATUS_COOLDOWN_MS[status]) {
         const notice = MACHINE_STATUS_NOTICES[status];
@@ -413,7 +422,9 @@ const checkEventAnnouncements = (addAnnouncement: (input: AnnouncementInput) => 
     lastMachineStatuses[machine.id] = current;
 
     if (current === 'warning' || current === 'critical') {
-      const tracked = faultEscalation[machine.id];
+      const tracked = Object.prototype.hasOwnProperty.call(faultEscalation, machine.id)
+        ? faultEscalation[machine.id]
+        : undefined;
       if (!tracked || tracked.status !== current) {
         faultEscalation[machine.id] = { status: current, unresolvedMs: 0, level: 0 };
       } else if (clockRunning && tracked.level < FAULT_ESCALATION_AFTER_MS.length) {

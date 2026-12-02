@@ -133,6 +133,7 @@ export function perfWarn(label: string, thresholdMs: number = 1) {
 
 // Frame budget tracker
 export function updateFrameBudget(category: 'useFrame' | 'render' | 'store', duration: number) {
+  if (!Number.isFinite(duration) || duration < 0) return;
   frameBudget[category] += duration;
 }
 
@@ -416,13 +417,14 @@ let autoReportInterval: ReturnType<typeof setInterval> | null = null;
 
 export function startAutoReport(intervalMs: number = 10000) {
   if (autoReportInterval) clearInterval(autoReportInterval);
+  const safeInterval = Number.isFinite(intervalMs) && intervalMs >= 100 ? intervalMs : 10000;
   autoReportInterval = setInterval(() => {
     perfReport();
     perfCountReport();
-  }, intervalMs);
+  }, safeInterval);
   if (import.meta.env.DEV) {
     logger.perf.info(
-      `Auto-report started (every ${intervalMs / 1000}s). Call perfReport() manually anytime.`
+      `Auto-report started (every ${safeInterval / 1000}s). Call perfReport() manually anytime.`
     );
   }
 }

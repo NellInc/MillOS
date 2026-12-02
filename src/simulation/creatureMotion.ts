@@ -12,6 +12,14 @@ export function creatureTravelDistance(
   delta: number,
   speed: number
 ): number {
+  if (
+    !Number.isFinite(distanceToTarget) ||
+    !Number.isFinite(headingError) ||
+    !Number.isFinite(delta) ||
+    !Number.isFinite(speed)
+  ) {
+    return 0;
+  }
   return Math.min(
     Math.max(0, distanceToTarget),
     Math.max(0, speed * delta) * Math.max(0, Math.cos(headingError))
@@ -24,7 +32,11 @@ export function advanceCreatureStride(
   distance: number,
   radiansPerMetre: number
 ): number {
-  return (phase + Math.max(0, distance) * radiansPerMetre) % (Math.PI * 2);
+  const safePhase = Number.isFinite(phase) ? phase : 0;
+  if (!Number.isFinite(distance) || !Number.isFinite(radiansPerMetre)) {
+    return safePhase % (Math.PI * 2);
+  }
+  return (safePhase + Math.max(0, distance) * radiansPerMetre) % (Math.PI * 2);
 }
 
 /** Model metres per cycle. The farm driver divides world travel by instance scale. */
@@ -69,18 +81,30 @@ export function sampleHoofStep(
 
 /** Match the authored 15 Hz blend while remaining stable across dropped frames. */
 export function creaturePoseBlend(authoredBlend: number, elapsed: number): number {
-  return 1 - Math.pow(1 - authoredBlend, Math.max(0, elapsed) * 15);
+  if (!Number.isFinite(authoredBlend) || !Number.isFinite(elapsed)) return 0;
+  const clampedBlend = Math.max(0, Math.min(1, authoredBlend));
+  return 1 - Math.pow(1 - clampedBlend, Math.max(0, elapsed) * 15);
 }
 
 /** Keep the entire .5m-radius generated ripple inside its measured 1.28m pool. */
 export function fountainRippleScale(phase: number, poolRadius: number, ringRadius: number): number {
+  if (
+    !Number.isFinite(phase) ||
+    !Number.isFinite(poolRadius) ||
+    !Number.isFinite(ringRadius) ||
+    !(ringRadius > 0)
+  ) {
+    return 1;
+  }
   return 1 + Math.max(0, Math.min(1, phase)) * (poolRadius / ringRadius - 1);
 }
 
 /** Individual forage bouts with quiet, head-up rests; never changes navigation. */
 export function creatureForageWeight(time: number, seed: number): number {
-  const period = 30 + sampleAmbientSequence(seed, 31) * 18;
-  const phase = ((Math.max(0, time) / period + sampleAmbientSequence(seed, 32)) % 1) * period;
+  const safeTime = Number.isFinite(time) ? Math.max(0, time) : 0;
+  const safeSeed = Number.isFinite(seed) ? seed : 0;
+  const period = 30 + sampleAmbientSequence(safeSeed, 31) * 18;
+  const phase = ((safeTime / period + sampleAmbientSequence(safeSeed, 32)) % 1) * period;
   const feedingEnd = period * 0.7;
   const ramp = Math.max(0, Math.min(1, phase / 2, (feedingEnd - phase) / 2));
   return ramp * ramp * (3 - 2 * ramp);
@@ -88,10 +112,13 @@ export function creatureForageWeight(time: number, seed: number): number {
 
 /** A brief look left or right, separated by long still intervals. */
 export function creaturePerchLook(time: number, seed: number): number {
-  const period = 15 + sampleAmbientSequence(seed, 41) * 9;
-  const phase = (Math.max(0, time) + sampleAmbientSequence(seed, 42) * period) % period;
+  const safeTime = Number.isFinite(time) ? Math.max(0, time) : 0;
+  const safeSeed = Number.isFinite(seed) ? seed : 0;
+  const period = 15 + sampleAmbientSequence(safeSeed, 41) * 9;
+  const phase = (safeTime + sampleAmbientSequence(safeSeed, 42) * period) % period;
   return phase < 4
-    ? Math.sin((phase / 4) * Math.PI) ** 2 * (sampleAmbientSequence(seed, 43) < 0.5 ? -0.4 : 0.4)
+    ? Math.sin((phase / 4) * Math.PI) ** 2 *
+        (sampleAmbientSequence(safeSeed, 43) < 0.5 ? -0.4 : 0.4)
     : 0;
 }
 
@@ -494,7 +521,7 @@ export function stepPigSpace(
     states[i].moving = p.distance > 0.00001;
     states[i].stridePhase = advanceCreatureStride(
       states[i].stridePhase,
-      p.distance / root.scale.x,
+      root.scale.x > 0 ? p.distance / root.scale.x : 0,
       (Math.PI * 2) / config.cycle
     );
   }
@@ -660,7 +687,7 @@ export function stepChickenSpace(
     states[i].moving = workspace.distance[i] > 0.00001;
     states[i].stridePhase = advanceCreatureStride(
       states[i].stridePhase,
-      workspace.distance[i] / root.scale.x,
+      root.scale.x > 0 ? workspace.distance[i] / root.scale.x : 0,
       (Math.PI * 2) / config.cycle
     );
   }

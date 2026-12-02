@@ -180,13 +180,15 @@ export function capturePackingPlant(
     if (
       !Array.isArray(sources) ||
       !sources.length ||
-      sources.some(
-        (s) =>
+      sources.some((s) => {
+        const lot = data.sourceLots.get(s.lotId);
+        return (
           !nonnegative(s.amount) ||
           !Array.isArray(s.path) ||
-          !data.sourceLots.has(s.lotId) ||
-          !['released', 'hold', 'recalled'].includes(data.sourceLots.get(s.lotId)!.disposition)
-      ) ||
+          !lot ||
+          !['released', 'hold', 'recalled'].includes(lot.disposition)
+        );
+      }) ||
       Math.abs(sources.reduce((n, s) => n + s.amount, 0) - mass) > 0.01
     )
       provenanceValid = false;
@@ -268,9 +270,9 @@ export function capturePackingPlant(
     campaignMultiplier: cleanNumber(context.campaignMultiplier),
     gameSpeed: cleanNumber(context.gameSpeed),
     qualityRelease: typeof context.qualityRelease === 'boolean' ? context.qualityRelease : null,
-    truckCapacityKg: loadKnown ? load!.capacityKg : null,
-    truckLoadedKg: loadKnown ? load!.loadedKg : null,
-    truckStatus: loadKnown ? load!.status : null,
+    truckCapacityKg: loadKnown && load ? load.capacityKg : null,
+    truckLoadedKg: loadKnown && load ? load.loadedKg : null,
+    truckStatus: loadKnown && load ? load.status : null,
     missingFacts: [...new Set(missing)],
   };
   // Hash all physical facts, and only the relevant order fields; no customer or private role data is retained in advice.
@@ -299,7 +301,12 @@ export function capturePackingPlant(
 }
 function simulate(capture: PackingCapture, arrangement: PackingArrangement, step: number) {
   const store = createMaterialFlowStore(capture.data);
-  const recipe = capture.context.order!.recipe;
+  const order = capture.context.order;
+  if (!order) {
+    return { packed: 0, released: 0, error: 0, firstPackedMinute: null };
+  }
+  const recipe = order.recipe;
+  const remainingOrderKg = capture.evidence.remainingOrderKg ?? 0;
   const packed = (state: MaterialFlowState) =>
     state.productionBatches
       .filter((b) => b.materialType === recipe.finishedMaterial)
@@ -334,7 +341,7 @@ function simulate(capture: PackingCapture, arrangement: PackingArrangement, step
           : capture.context.productionSpeed *
               capture.context.campaignMultiplier *
               ARRANGEMENTS[arrangement].pacing,
-        { ...recipe, remainingFinishedKg: capture.evidence.remainingOrderKg! }
+        { ...recipe, remainingFinishedKg: remainingOrderKg }
       );
     elapsed += delta;
     if (firstPackedMinute === null && packed(store.getState()) > before)
@@ -383,15 +390,17 @@ function modelPackingAdvice(
   }
   base.packedLowKg = Math.min(coarse.packed, fine.packed);
   base.packedHighKg = Math.max(coarse.packed, fine.packed);
-  const load = capture.context.dispatchLoad!;
+  const load = capture.context.dispatchLoad;
   if (
+    load &&
+    evidence.remainingOrderKg !== null &&
     evidence.qualityRelease &&
     load.materialType === evidence.finishedMaterial &&
     (load.status === 'loading' || load.status === 'ready') &&
     !load.blockReason
   )
     base.dispatchUpperKg = Math.min(
-      evidence.remainingOrderKg!,
+      evidence.remainingOrderKg,
       Math.max(coarse.released, fine.released),
       // The shipping controller reserves the load; it removes packed stock
       // only on departure. Total departure includes the already loaded mass.
@@ -511,7 +520,11 @@ export function packingInspectionPrompts(advice: PackingAdvice) {
       view: 'Shipping',
       action: translate(msg, 'viewShippingDock'),
       fact:
-        known && e.truckStatus !== null && e.truckLoadedKg !== null && e.truckCapacityKg !== null
+        known &&
+        e.truckStatus !== null &&
+        Object.prototype.hasOwnProperty.call(TRUCK_STATUS_KEYS, e.truckStatus) &&
+        e.truckLoadedKg !== null &&
+        e.truckCapacityKg !== null
           ? translate(msg, 'truckFact', {
               status: translate(msg, TRUCK_STATUS_KEYS[e.truckStatus]),
               loaded: formatKg(e.truckLoadedKg),

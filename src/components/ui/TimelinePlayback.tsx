@@ -10,9 +10,10 @@
  */
 
 import React, { useCallback, useEffect, useState, useRef } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { PlayCircle, PauseCircle, SkipBack, X, Clock, Activity, Brain } from 'lucide-react';
 import { useHistoricalMode } from '../../hooks/useHistoricalMode';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import {
   plantClockAt,
   useHistoricalPlaybackStore,

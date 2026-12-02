@@ -117,10 +117,10 @@ function getExtendedSnapshot(): AudioState & { currentTrack: AudioTrack } {
   if (
     cachedExtendedSnapshot === null ||
     cachedExtendedSnapshot.muted !== base.muted ||
-    cachedExtendedSnapshot.volume !== base.volume ||
+    !Object.is(cachedExtendedSnapshot.volume, base.volume) ||
     cachedExtendedSnapshot.musicEnabled !== base.musicEnabled ||
-    cachedExtendedSnapshot.musicVolume !== base.musicVolume ||
-    cachedExtendedSnapshot.machineVolume !== base.machineVolume ||
+    !Object.is(cachedExtendedSnapshot.musicVolume, base.musicVolume) ||
+    !Object.is(cachedExtendedSnapshot.machineVolume, base.machineVolume) ||
     lastCurrentTrackId !== currentTrack.id
   ) {
     lastCurrentTrackId = currentTrack.id;
@@ -212,10 +212,13 @@ export function useAudioStateWithControls(): AudioStateWithControls {
     []
   );
 
-  return {
-    ...state,
-    ...controls,
-  };
+  return useMemo(
+    () => ({
+      ...state,
+      ...controls,
+    }),
+    [state, controls]
+  );
 }
 
 export function useMusicPlayerState(): MusicPlayerStateWithControls {
@@ -238,7 +241,7 @@ export function useMusicPlayerState(): MusicPlayerStateWithControls {
     }),
     []
   );
-  return { ...state, ...controls };
+  return useMemo(() => ({ ...state, ...controls }), [state, controls]);
 }
 
 /**

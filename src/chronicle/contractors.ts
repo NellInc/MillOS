@@ -107,7 +107,8 @@ function traitFactor(contractor: Contractor | null, group: TraitGroup): number {
   let signed = 0;
   for (const trait of [contractor.strength, contractor.weakness]) {
     if (trait.group !== group) continue;
-    signed += (trait.positive ? 1 : -1) * trait.magnitude;
+    const magnitude = Number.isFinite(trait.magnitude) ? trait.magnitude : 0;
+    signed += (trait.positive ? 1 : -1) * magnitude;
   }
   return signed / 100;
 }
@@ -129,10 +130,11 @@ export function contractorSnagChance(contractor: Contractor | null): number {
 
 /** Install duration in shifts: Expeditious shortens it, Passive lengthens it. */
 export function contractorInstallShifts(contractor: Contractor | null, baseShifts: number): number {
+  const safeBase = Number.isFinite(baseShifts) && baseShifts > 0 ? baseShifts : 1;
   const multiplier = contractor
     ? Math.max(0.5, 1 - traitFactor(contractor, 'speed'))
     : IN_HOUSE_DURATION_MULTIPLIER;
-  return Math.max(1, Math.round(baseShifts * multiplier));
+  return Math.max(1, Math.round(safeBase * multiplier));
 }
 
 export function localizedTraitLabel(trait: ContractorTrait): string {

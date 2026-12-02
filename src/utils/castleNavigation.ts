@@ -97,11 +97,9 @@ export function isWithinWalkingDomain(x: number, z: number, radius = 0.4): boole
  * the old valley clamp before the existing free-ground search.
  */
 export function clampWalkingSpawn(x: number, z: number, radius = 0.4): [number, number] {
-  if (!Number.isFinite(x) || !Number.isFinite(z)) return [0, 0];
-  const safeRadius = Number.isFinite(radius) && radius >= 0 ? radius : 0.4;
-  if (isWithinWalkingDomain(x, z, safeRadius)) return [x, z];
+  if (isWithinWalkingDomain(x, z, radius)) return [x, z];
   const distance = Math.hypot(x, z);
-  const scale = distance > 0 ? Math.max(0, WORLD_RADIUS - safeRadius - 1) / distance : 0;
+  const scale = distance > 0 ? (WORLD_RADIUS - radius - 1) / distance : 0;
   return [x * scale, z * scale];
 }
 

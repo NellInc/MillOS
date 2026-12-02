@@ -6,7 +6,8 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { DollarSign, Zap, Brain, TrendingUp, GripVertical } from 'lucide-react';
 import { getActiveCloudPricing, useAIConfigStore } from '../../stores/aiConfigStore';
 import { capitalizeIn, formatFixed, useLocale, useT } from '../../i18n';

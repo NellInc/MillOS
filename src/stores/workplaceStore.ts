@@ -113,7 +113,10 @@ export function workplaceReasonText(
   result: Pick<WorkplaceTransitionResult, 'reason' | 'reasonCopy'>
 ): string | null {
   const copy = result.reasonCopy;
-  const catalog = copy ? (REASON_CATALOGS[copy.catalog] as typeof msg | undefined) : undefined;
+  const catalog =
+    copy && Object.prototype.hasOwnProperty.call(REASON_CATALOGS, copy.catalog)
+      ? (REASON_CATALOGS[copy.catalog] as typeof msg | undefined)
+      : undefined;
   if (!copy || !catalog || !Object.prototype.hasOwnProperty.call(catalog.en, copy.key))
     return result.reason;
   // A joined reason with a key that no longer resolves answers empty.
@@ -486,21 +489,23 @@ export function planPlantEffect(
     );
     if (!effect) lines.push(translate(wm, 'effectNoResequence'));
     else {
-      const first = operations.orders.find((o) => o.id === effect.targetOrderId)!;
-      const list = effect.inHand
-        .map((entry) =>
-          translate(wm, entry.minutes < 0 ? 'effectLate' : 'effectInHand', {
-            customer: customerDisplayName(entry.customer),
-            minutes: formatFixed(Math.abs(entry.minutes), 0),
+      const first = operations.orders.find((o) => o.id === effect.targetOrderId);
+      if (first) {
+        const list = effect.inHand
+          .map((entry) =>
+            translate(wm, entry.minutes < 0 ? 'effectLate' : 'effectInHand', {
+              customer: customerDisplayName(entry.customer),
+              minutes: formatFixed(Math.abs(entry.minutes), 0),
+            })
+          )
+          .join('; ');
+        lines.push(
+          translate(wm, effect.rushFirst ? 'effectRushFirst' : 'effectRushLast', {
+            customer: customerDisplayName(first.customer),
+            list,
           })
-        )
-        .join('; ');
-      lines.push(
-        translate(wm, effect.rushFirst ? 'effectRushFirst' : 'effectRushLast', {
-          customer: customerDisplayName(first.customer),
-          list,
-        })
-      );
+        );
+      }
     }
   }
   return lines;
@@ -859,7 +864,7 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
           const retained = [...get().completedCampaigns, ...get().leftCampaigns];
           const numbered = retained
             .filter((s) => s.campaign?.season !== undefined)
-            .sort((a, b) => b.campaign!.season! - a.campaign!.season!);
+            .sort((a, b) => (b.campaign?.season ?? 0) - (a.campaign?.season ?? 0));
           const last =
             numbered[0] ??
             [get().completedCampaigns.at(-1), get().leftCampaigns.at(-1)]
@@ -1195,9 +1200,10 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
           const refreshed = current.improvement && linkedMission();
           if (refreshed && refreshed.evidence !== 'current')
             return refuse('dispatchEvidenceRequired');
-          const activationInput = refreshed
-            ? { ...current, improvement: { ...current.improvement!, mission: refreshed } }
-            : current;
+          const activationInput =
+            refreshed && current.improvement
+              ? { ...current, improvement: { ...current.improvement, mission: refreshed } }
+              : current;
           // Review 2: the order resequencing makes active is linked from its
           // shipped weight now, so its deliveries count for the season.
           const sequencedOrder = resequencing(current)
@@ -1331,9 +1337,9 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
         return {
           ...current,
           participationMode:
-            !('participationMode' in saved) || saved.participationMode === 'solo'
-              ? 'solo'
-              : 'separate-turns',
+            'participationMode' in saved && saved.participationMode === 'separate-turns'
+              ? 'separate-turns'
+              : 'solo',
           turn: null,
           workplace,
           completedCampaigns,

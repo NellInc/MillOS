@@ -78,16 +78,17 @@ export function aimDistance(
   radius: number,
   reach: number
 ): number | null {
+  if (!Number.isFinite(radius) || !Number.isFinite(reach) || radius <= 0 || reach <= 0) return null;
   _toCentre.subVectors(centre, origin);
   const distanceSq = _toCentre.lengthSq();
-  if (distanceSq > reach * reach) return null;
+  if (!Number.isFinite(distanceSq) || distanceSq > reach * reach) return null;
   const along = _toCentre.dot(direction);
   const missSq = distanceSq - along * along;
   const radiusSq = radius * radius;
   if (missSq > radiusSq) return null;
   if (distanceSq <= radiusSq) return 0;
   if (along <= 0) return null;
-  return along - Math.sqrt(radiusSq - missSq);
+  return along - Math.sqrt(Math.max(0, radiusSq - missSq));
 }
 
 /** The nearest registered target the view ray meets within its reach. */

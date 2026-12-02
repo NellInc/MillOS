@@ -1,5 +1,6 @@
 import React from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { AppMotionConfig } from './AppMotionConfig';
 import { X } from 'lucide-react';
 import { GameInterface } from './ui-new/GameInterface';

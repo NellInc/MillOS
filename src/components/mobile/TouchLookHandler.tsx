@@ -36,8 +36,8 @@ export const TouchLookHandler: React.FC<TouchLookHandlerProps> = ({
 
     const handleTouchStart = (e: TouchEvent) => {
       // Check if touch started on a UI element
-      const target = e.target as HTMLElement;
-      if (target.closest('.pointer-events-auto')) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('.pointer-events-auto')) return;
 
       // No preventDefault here: cancelling touchstart suppresses the
       // synthesized click that R3F onClick (forklifts, props) listens for.
@@ -65,13 +65,15 @@ export const TouchLookHandler: React.FC<TouchLookHandlerProps> = ({
       if (now - lastTouchTimeRef.current < TOUCH_THROTTLE_MS) return;
       lastTouchTimeRef.current = now;
 
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
 
       // Handle single-finger drag (look) - use targetTouches for simultaneous D-pad + look
       if (!touchStartRef.current || e.targetTouches.length !== 1) return;
 
       const deltaX = e.targetTouches[0].clientX - touchStartRef.current.x;
       const deltaY = e.targetTouches[0].clientY - touchStartRef.current.y;
+      const safeSensitivity = Number.isFinite(sensitivity) ? sensitivity : 0.004;
+      if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
 
       // Apply rotation by manipulating camera position around target
       const controls = orbitControlsRef.current;
@@ -89,8 +91,8 @@ export const TouchLookHandler: React.FC<TouchLookHandlerProps> = ({
         let phi = Math.acos(Math.max(-1, Math.min(1, offset.y / radius))); // polar angle
 
         // Apply rotation (deltaX rotates horizontally, deltaY rotates vertically)
-        theta -= deltaX * sensitivity;
-        phi += deltaY * sensitivity;
+        theta -= deltaX * safeSensitivity;
+        phi += deltaY * safeSensitivity;
 
         // Same limits as the orbit rig and the D-pad look, so the first drag
         // from a low preset does not snap the camera upward.
@@ -113,8 +115,9 @@ export const TouchLookHandler: React.FC<TouchLookHandlerProps> = ({
     };
 
     const handleTouchEnd = (e: TouchEvent) => {
-      // Only end look state if all touches are released
-      if (e.touches.length === 0) {
+      // End look state once no touch remains on the canvas (even if another
+      // finger is still holding the D-pad).
+      if (e.touches.length === 0 || e.targetTouches.length === 0) {
         touchStartRef.current = null;
         setIsTouchLooking(false);
         return;

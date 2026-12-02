@@ -244,7 +244,8 @@ export const AVOIDED_COST_RATE = 1;
 
 /** The share reinvested with authored reinvestment points added (see AUTHORED_REINVESTMENT_SHARE). */
 export function reinvestmentShare(points: number): number {
-  return Math.max(0, REINVESTMENT_SHARE * (1 + points / AUTHORED_REINVESTMENT_SHARE));
+  const safePoints = Number.isFinite(points) ? points : 0;
+  return Math.max(0, REINVESTMENT_SHARE * (1 + safePoints / AUTHORED_REINVESTMENT_SHARE));
 }
 export const BASE_UPKEEP = 6;
 export const KNOW_HOW_PER_GRADE: Record<'A' | 'B' | 'C' | 'D' | 'F', number> = {
@@ -552,6 +553,7 @@ export function knowHowOf(state: ChronicleState): number {
 
 /** A fund price after training mode. */
 export function price(state: ChronicleState, base: number): number {
+  if (!Number.isFinite(base)) return 0;
   return Math.round(base * (state.trainingMode ? TRAINING_MODE.costMultiplier : 1));
 }
 
@@ -657,6 +659,7 @@ export function signCharter(
   // A full chronicle stores no length, so its state is the one it always was.
   const { length, ...rest } = choice;
   const charter: Charter = { ...rest, ...(length === 'short' ? { length } : {}), seed };
+  const openingCrop = createCropYear(charter, 0);
   let state: ChronicleState = {
     ...createInitialState(),
     lastReportId: baseline.reportId,
@@ -686,7 +689,7 @@ export function signCharter(
     quizBest: previous.quizBest,
     status: 'active',
     charter,
-    crop: createCropYear(charter, 0),
+    crop: openingCrop,
     customers: initialRelationships(charterStartingRelationship(charter.customers)),
     stakeholders: initialStakeholders(),
     governance: createGovernance(charter),
@@ -707,7 +710,7 @@ export function signCharter(
     state,
     'era',
     'The chronicle begins',
-    `${eraById('village').label}, crop year 1: ${CROP_YEARS[state.crop!.kind].label.toLowerCase()}.`
+    `${eraById('village').label}, crop year 1: ${CROP_YEARS[openingCrop.kind].label.toLowerCase()}.`
   );
   return unlockTrigger({ state, commands: [] }, 'charter_signed');
 }
@@ -1217,10 +1220,12 @@ function advanceInstalls(step: Step): Step {
     if (progress.phase !== 'installing' || progress.completesShift === null) continue;
     if (next.state.shift < progress.completesShift) continue;
     const state = next.state;
+    const charter = state.charter;
+    if (!charter) continue;
     const contractor =
       state.contractor && state.contractor.id === progress.contractorId ? state.contractor : null;
     const snag =
-      chronicleChance(state.charter!.seed, `snag:${progress.id}`, progress.completesShift) <
+      chronicleChance(charter.seed, `snag:${progress.id}`, progress.completesShift) <
       contractorSnagChance(contractor);
     const plan = improvementById(progress.id);
     if (snag) {
@@ -1560,8 +1565,10 @@ function resolveForecasts(step: Step, evidence: ShiftCloseEvidence): Step {
       };
       continue;
     }
+    const charter = state.charter;
+    if (!charter) continue;
     const chance = currentForecastChance(state, forecast);
-    const roll = chronicleChance(state.charter!.seed, `forecast:${forecast.id}`, state.shift);
+    const roll = chronicleChance(charter.seed, `forecast:${forecast.id}`, state.shift);
     const alreadyActive = evidence.incidents.some(
       (incident) => incident.kind === forecast.kind && incident.phase !== 'resolved'
     );
@@ -1608,8 +1615,8 @@ function resolveForecasts(step: Step, evidence: ShiftCloseEvidence): Step {
 
 function issueForecast(step: Step, evidence: ShiftCloseEvidence): Step {
   const state = step.state;
-  if (state.forecasts.some((f) => f.status === 'pending')) return step;
-  const seed = state.charter!.seed;
+  if (!state.charter || state.forecasts.some((f) => f.status === 'pending')) return step;
+  const seed = state.charter.seed;
   if (chronicleChance(seed, 'forecast-issue', state.shift) >= FORECAST_ISSUE_CHANCE) return step;
   const candidates = FORECAST_KINDS.filter(
     (kind) => !evidence.incidents.some((i) => i.kind === kind && i.phase !== 'resolved')
@@ -1778,11 +1785,13 @@ function eventEligible(state: ChronicleState, event: ChronicleEventDefinition): 
 
 function drawEvent(step: Step, deck: readonly ChronicleEventDefinition[]): Step {
   const state = step.state;
-  const seed = state.charter!.seed;
+  const charter = state.charter;
+  if (!charter) return step;
+  const seed = charter.seed;
   // Nothing new on the closing shift: a decision there could never matter.
-  if (state.shift >= chronicleShifts(state.charter)) return step;
+  if (state.shift >= chronicleShifts(charter)) return step;
   if (chronicleChance(seed, 'event', state.shift) >= EVENT_CHANCE) return step;
-  const fortune = state.charter!.fortune;
+  const fortune = charter.fortune;
   const weights = fortuneWeights(fortune);
   const candidates = deck.filter((event) => {
     if (!eventEligible(state, event)) return false;
@@ -2469,11 +2478,13 @@ export function fireChance(state: ChronicleState, dustIncidentActive: boolean): 
 
 function rollFire(step: Step, evidence: ShiftCloseEvidence): Step {
   const state = step.state;
+  const charter = state.charter;
   if (
+    !charter ||
     state.fire.active ||
     evidence.challengeActive ||
-    state.charter?.mode === 'sandbox' ||
-    state.shift >= chronicleShifts(state.charter)
+    charter.mode === 'sandbox' ||
+    state.shift >= chronicleShifts(charter)
   )
     return step;
   const dust = evidence.incidents.some(
@@ -2481,7 +2492,7 @@ function rollFire(step: Step, evidence: ShiftCloseEvidence): Step {
   );
   const chance = fireChance(state, dust);
   if (chance <= 0) return step;
-  if (chronicleChance(state.charter!.seed, 'fire', state.shift) >= chance) return step;
+  if (chronicleChance(charter.seed, 'fire', state.shift) >= chance) return step;
   let next: Step = {
     state: notice(
       { ...state, fire: { active: true, suppressing: false, resolveAtMinute: null } },
@@ -3243,7 +3254,8 @@ export function answerQuizQuestion(
 }
 
 export function recordQuizRound(state: ChronicleState, score: number): ChronicleState {
-  return { ...state, quizBest: Math.max(state.quizBest ?? 0, score) };
+  if (!Number.isFinite(score)) return state;
+  return { ...state, quizBest: Math.max(state.quizBest ?? 0, Math.max(0, score)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -3252,12 +3264,13 @@ export function recordQuizRound(state: ChronicleState, score: number): Chronicle
 
 function advanceEra(step: Step): Step {
   const state = step.state;
+  if (!state.charter) return step;
   const era = reachedEra(
     state.era,
     installedCount(state),
     knowHowEarned(state.ledger),
     trialsPassed(state),
-    state.charter!.mode,
+    state.charter.mode,
     standingOf(state.certifier),
     state.certifier.suspended
   );

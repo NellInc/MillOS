@@ -664,9 +664,9 @@ class MQTTWebSocketClient {
     const payload = new TextDecoder().decode(bytes.slice(offset, packetEnd));
 
     // Notify subscribers
-    this.subscriptions.forEach((callbacks, pattern) => {
+    [...this.subscriptions.entries()].forEach(([pattern, callbacks]) => {
       if (this.topicMatches(pattern, topic)) {
-        callbacks.forEach((cb) => {
+        [...callbacks].forEach((cb) => {
           try {
             cb(topic, payload);
           } catch {

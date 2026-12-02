@@ -29,6 +29,7 @@ import {
 import { useAchievementsStore } from '../../stores/achievementsStore';
 import { useProductionStore } from '../../stores/productionStore';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { Achievement } from '../../stores/achievementsStore';
 import { formatFixed, useT } from '../../i18n';
 import { achievementsPanelMessages } from './AchievementsPanel.messages';
@@ -39,6 +40,7 @@ const formatCount = (value: number): string =>
 
 export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const t = useT(achievementsPanelMessages);
+  const reducedMotion = useReducedMotion();
   // Read the owning store: productionStore's achievements getter is flattened
   // into a frozen array by its first set(), so unlocks never reached the panel.
   const achievements = useAchievementsStore((state) => state.achievements);
@@ -139,9 +141,10 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
       data-owns-keys=""
       // Focusable, so a click on its text keeps focus (and Escape) in the dialog.
       tabIndex={-1}
-      initial={{ opacity: 0, scale: 0.9 }}
+      initial={reducedMotion ? false : { opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9 }}
+      exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
+      transition={reducedMotion ? { duration: 0 } : undefined}
       drag
       dragMomentum={false}
       dragElastic={0}
@@ -170,8 +173,13 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
         {visibleAchievements.map((achievement: Achievement) => {
           const IconComponent = getIconComponent(achievement.icon);
           const isUnlocked = achievement.unlocked || !!achievement.unlockedAt;
-          const progress =
-            achievement.target > 0 ? (achievement.progress / achievement.target) * 100 : 0;
+          const safeTarget = Number.isFinite(achievement.target)
+            ? Math.max(0, achievement.target)
+            : 0;
+          const safeProgress = Number.isFinite(achievement.progress)
+            ? Math.max(0, achievement.progress)
+            : 0;
+          const progress = safeTarget > 0 ? (safeProgress / safeTarget) * 100 : 0;
 
           return (
             <div
@@ -202,14 +210,14 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
                     <div className="flex justify-between text-[10px] mb-1">
                       <span className="text-slate-300">{t('progress')}</span>
                       <span className="text-slate-300 tabular-nums">
-                        {formatCount(achievement.progress)} / {formatCount(achievement.target)}
+                        {formatCount(safeProgress)} / {formatCount(safeTarget)}
                       </span>
                     </div>
                     <div
                       role="progressbar"
                       aria-valuemin={0}
-                      aria-valuemax={achievement.target}
-                      aria-valuenow={Math.min(achievement.progress, achievement.target)}
+                      aria-valuemax={safeTarget}
+                      aria-valuenow={Math.min(safeProgress, safeTarget)}
                       aria-label={t('progressLabel', { name: achievement.name })}
                       className="h-1.5 bg-slate-700 rounded-full overflow-hidden"
                     >

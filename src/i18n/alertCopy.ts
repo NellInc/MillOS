@@ -77,7 +77,7 @@ export function keyedText(copy: KeyedLine | undefined, fallback: string): string
 
 /** A persisted keyed line, or undefined when the stored shape is not one. */
 export function sanitizeKeyedLine(value: unknown): KeyedLine | undefined {
-  if (!value || typeof value !== 'object') return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const entry = value as Record<string, unknown>;
   if (typeof entry.catalog !== 'string' || typeof entry.key !== 'string') return undefined;
   let params: Record<string, string | number> | undefined;

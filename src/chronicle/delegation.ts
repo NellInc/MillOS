@@ -52,6 +52,7 @@ export function canStartInstalls(level: DelegationLevel): boolean {
 }
 
 export function aiShiftBudget(fund: number): number {
+  if (!Number.isFinite(fund)) return 0;
   return Math.max(0, Math.floor(fund * AI_SHIFT_BUDGET_SHARE));
 }
 

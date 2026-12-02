@@ -23,12 +23,14 @@ import type {
 } from './types';
 
 function signed(value: number): string {
-  return `${value > 0 ? '+' : ''}${value}`;
+  const safe = Number.isFinite(value) ? value : 0;
+  return `${safe > 0 ? '+' : ''}${safe}`;
 }
 
 /** Standing moves in hundredths of a point, as Castles II's plot variables do. */
 export function signedHundredths(value: number): string {
-  return `${value > 0 ? '+' : '-'}${formatFixed(Math.abs(value) / 100, 2, 'en')}`;
+  const safe = Number.isFinite(value) ? value : 0;
+  return `${safe > 0 ? '+' : '-'}${formatFixed(Math.abs(safe) / 100, 2, 'en')}`;
 }
 
 export function describeModifier(values: ModifierValues): string[] {
@@ -81,12 +83,20 @@ export function describeEffect(
     parts.push(`standing ${signedHundredths(effect.standing)}`);
   // What a mark does at once is shown; what it leads to later is the record's to tell.
   for (const id of effect.marks ?? []) {
-    for (const prepare of MARKS[id]?.prepares ?? [])
-      parts.push(`prepares ${FRONTS[prepare.front].subject} for the long night`);
-    for (const [kind, relief] of Object.entries(MARKS[id]?.forecastRelief ?? {}))
-      parts.push(
-        `${FORECASTS[kind as ForecastKind].title.toLowerCase()} -${Math.round((relief ?? 0) * 100)} points`
-      );
+    const mark = Object.prototype.hasOwnProperty.call(MARKS, id) ? MARKS[id] : undefined;
+    if (!mark) continue;
+    for (const prepare of mark.prepares ?? []) {
+      if (Object.prototype.hasOwnProperty.call(FRONTS, prepare.front)) {
+        parts.push(`prepares ${FRONTS[prepare.front].subject} for the long night`);
+      }
+    }
+    for (const [kind, relief] of Object.entries(mark.forecastRelief ?? {})) {
+      if (Object.prototype.hasOwnProperty.call(FORECASTS, kind)) {
+        parts.push(
+          `${FORECASTS[kind as ForecastKind].title.toLowerCase()} -${Math.round((relief ?? 0) * 100)} points`
+        );
+      }
+    }
   }
   if (effect.suspend)
     parts.push(`approval suspended; all customers ${signed(SUSPENSION_CUSTOMER_DELTA)}`);
@@ -101,14 +111,21 @@ export function describeEffect(
             ? context.resolveRuling(event, conventional)
             : conventional;
         // Each case's default is itself a hand-over, so name the ruling by its record entry.
-        const label = choice?.effect.marks?.[0] ? MARKS[choice.effect.marks[0]]?.label : null;
+        const markId = choice?.effect.marks?.[0];
+        const label =
+          markId && Object.prototype.hasOwnProperty.call(MARKS, markId)
+            ? MARKS[markId].label
+            : null;
         return label ? label.charAt(0).toLowerCase() + label.slice(1) : null;
       })
       .filter(Boolean);
     parts.push(`the AI partner rules the rest${rulings.length ? `: ${rulings.join(', ')}` : ''}`);
   }
   if (effect.treatCrop) parts.push('treats this crop year');
-  if (effect.incident)
+  if (
+    effect.incident &&
+    Object.prototype.hasOwnProperty.call(INCIDENT_DEFINITIONS, effect.incident)
+  )
     parts.push(`raises: ${INCIDENT_DEFINITIONS[effect.incident].title.toLowerCase()}`);
   if (effect.closeInspection) parts.push('closes the inspection');
   return parts.join('; ');
@@ -164,16 +181,28 @@ export function localizedDescribeEffect(
   const changes = localizedEffectChanges(effect, context);
   if (changes) parts.push(changes);
   // What a mark does at once is shown; what it leads to later is the record's to tell.
+  let cachedFronts: ReturnType<typeof getFronts> | null = null;
+  let cachedForecasts: ReturnType<typeof getForecasts> | null = null;
   for (const id of effect.marks ?? []) {
-    for (const prepare of MARKS[id]?.prepares ?? [])
-      parts.push(t('m14', { front: getFronts()[prepare.front].subject }));
-    for (const [kind, relief] of Object.entries(MARKS[id]?.forecastRelief ?? {}))
-      parts.push(
-        t('m15', {
-          forecast: getForecasts()[kind as ForecastKind].title.toLowerCase(),
-          value: formatGrouped(Math.round((relief ?? 0) * 100)),
-        })
-      );
+    const mark = Object.prototype.hasOwnProperty.call(MARKS, id) ? MARKS[id] : undefined;
+    if (!mark) continue;
+    for (const prepare of mark.prepares ?? []) {
+      cachedFronts ??= getFronts();
+      if (Object.prototype.hasOwnProperty.call(cachedFronts, prepare.front)) {
+        parts.push(t('m14', { front: cachedFronts[prepare.front].subject }));
+      }
+    }
+    for (const [kind, relief] of Object.entries(mark.forecastRelief ?? {})) {
+      cachedForecasts ??= getForecasts();
+      if (Object.prototype.hasOwnProperty.call(cachedForecasts, kind)) {
+        parts.push(
+          t('m15', {
+            forecast: cachedForecasts[kind as ForecastKind].title.toLowerCase(),
+            value: formatGrouped(Math.round((relief ?? 0) * 100)),
+          })
+        );
+      }
+    }
   }
   if (effect.suspend) parts.push(t('m16', { value: localizedSigned(SUSPENSION_CUSTOMER_DELTA) }));
   if (effect.reinstate) parts.push(t('m17'));
@@ -246,8 +275,10 @@ export function localizedResultChanges(
 }
 
 export function localizedSignedHundredths(value: number): string {
-  return `${value > 0 ? '+' : '-'}${formatFixed(Math.abs(value) / 100, 2)}`;
+  const safe = Number.isFinite(value) ? value : 0;
+  return `${safe > 0 ? '+' : '-'}${formatFixed(Math.abs(safe) / 100, 2)}`;
 }
 function localizedSigned(value: number): string {
-  return `${value > 0 ? '+' : ''}${formatGrouped(value)}`;
+  const safe = Number.isFinite(value) ? value : 0;
+  return `${safe > 0 ? '+' : ''}${formatGrouped(safe)}`;
 }

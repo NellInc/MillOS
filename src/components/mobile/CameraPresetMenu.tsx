@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect, useRef, useId } from 'react';
 import { Camera, X, Eye, Factory, Wheat, Filter, Package, Truck, Warehouse } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCameraStore, CAMERA_PRESETS } from '../CameraController';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useT } from '../../i18n';
 import { cameraPresetMenuMessages } from './CameraPresetMenu.messages';
 import { cameraControllerMessages } from '../CameraController.messages';
@@ -24,6 +25,7 @@ const PRESET_ICONS = [
 export const CameraPresetMenu: React.FC = () => {
   const t = useT(cameraPresetMenuMessages);
   const tPreset = useT(cameraControllerMessages);
+  const reducedMotion = useReducedMotion();
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -37,7 +39,7 @@ export const CameraPresetMenu: React.FC = () => {
   const handleToggle = useCallback(() => {
     setIsOpen((prev) => !prev);
     // Haptic feedback
-    if (navigator.vibrate) {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(15);
     }
   }, []);
@@ -47,7 +49,7 @@ export const CameraPresetMenu: React.FC = () => {
       setPreset(index);
       closeMenu();
       // Haptic feedback
-      if (navigator.vibrate) {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(10);
       }
     },
@@ -58,7 +60,7 @@ export const CameraPresetMenu: React.FC = () => {
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.isComposing) {
+      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) {
         if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
         e.preventDefault();
         e.stopPropagation();
@@ -123,10 +125,10 @@ export const CameraPresetMenu: React.FC = () => {
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.8, y: -10 }}
+            initial={reducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.8, y: -10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8, y: -10 }}
-            transition={{ duration: 0.15 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.8, y: -10 }}
+            transition={{ duration: reducedMotion ? 0 : 0.15 }}
             id={menuId}
             role="group"
             aria-label={t('viewsGroup')}

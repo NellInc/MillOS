@@ -34,13 +34,15 @@ export function chronicleShifts(charter: Clock): number {
 
 /** A full-chronicle shift on this chronicle's clock. */
 export function onSchedule(charter: Clock, fullShift: number): number {
-  if (chronicleLength(charter) === 'full') return fullShift;
-  return Math.floor((fullShift * SHORT_CHRONICLE_SHIFTS) / FULL_CHRONICLE_SHIFTS);
+  const safeShift = Number.isFinite(fullShift) ? fullShift : 0;
+  if (chronicleLength(charter) === 'full') return safeShift;
+  return Math.floor((safeShift * SHORT_CHRONICLE_SHIFTS) / FULL_CHRONICLE_SHIFTS);
 }
 
 /** The closed-shift count at which crop year `index` (0-based) begins. */
 export function cropYearStart(charter: Clock, index: number): number {
-  return onSchedule(charter, index * SHIFTS_PER_CROP_YEAR);
+  const safeIndex = Number.isFinite(index) ? index : 0;
+  return onSchedule(charter, safeIndex * SHIFTS_PER_CROP_YEAR);
 }
 
 /** The crop year (0-based) a closed-shift count falls in; the closing shift reads as one past the last. */
@@ -55,7 +57,8 @@ export function cropYearAt(charter: Clock, shift: number): number {
 
 /** How many shifts crop year `index` runs. */
 export function cropYearShifts(charter: Clock, index: number): number {
-  return cropYearStart(charter, index + 1) - cropYearStart(charter, index);
+  const safeIndex = Number.isFinite(index) ? index : 0;
+  return cropYearStart(charter, safeIndex + 1) - cropYearStart(charter, safeIndex);
 }
 
 /** The chronicle's trials, with their windows and goals. */

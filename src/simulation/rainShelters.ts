@@ -41,6 +41,7 @@ export const RAIN_SHELTERS: readonly RainShelter[] = [
 
 /** Drops are discarded under every shelter. Mirrors `rainSheltered` in the shader. */
 export function rainReachesPoint(x: number, y: number, z: number): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return false;
   return !RAIN_SHELTERS.some(
     (box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ && y < box.maxY
   );

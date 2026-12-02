@@ -100,11 +100,16 @@ export function withMaterialBaseline(
   const order = orders.find((candidate) => candidate.id === run.orderId);
   if (!order) return run;
   const totals = materialShipmentTotals(orders, order.recipe.finishedMaterial);
+  const orderShipped = Number.isFinite(order.shippedKg) ? order.shippedKg : 0;
+  const startShipped = Number.isFinite(run.startingShippedKg) ? run.startingShippedKg : 0;
+  const orderFailure = Number.isFinite(order.qualityFailureKg) ? order.qualityFailureKg : 0;
+  const startFailure = Number.isFinite(run.startingQualityFailureKg)
+    ? run.startingQualityFailureKg
+    : 0;
   return {
     ...run,
-    startingMaterialShippedKg: totals.shippedKg - (order.shippedKg - run.startingShippedKg),
-    startingMaterialQualityFailureKg:
-      totals.qualityFailureKg - (order.qualityFailureKg - run.startingQualityFailureKg),
+    startingMaterialShippedKg: totals.shippedKg - (orderShipped - startShipped),
+    startingMaterialQualityFailureKg: totals.qualityFailureKg - (orderFailure - startFailure),
   };
 }
 
@@ -121,9 +126,19 @@ export function challengeCredit(
   if (!order) return null;
   const baseline = withMaterialBaseline(run, orders);
   const totals = materialShipmentTotals(orders, order.recipe.finishedMaterial);
+  const baseShipped =
+    typeof baseline.startingMaterialShippedKg === 'number' &&
+    Number.isFinite(baseline.startingMaterialShippedKg)
+      ? baseline.startingMaterialShippedKg
+      : 0;
+  const baseFailure =
+    typeof baseline.startingMaterialQualityFailureKg === 'number' &&
+    Number.isFinite(baseline.startingMaterialQualityFailureKg)
+      ? baseline.startingMaterialQualityFailureKg
+      : 0;
   return {
-    shippedKg: totals.shippedKg - (baseline.startingMaterialShippedKg ?? 0),
-    qualityFailureKg: totals.qualityFailureKg - (baseline.startingMaterialQualityFailureKg ?? 0),
+    shippedKg: totals.shippedKg - baseShipped,
+    qualityFailureKg: totals.qualityFailureKg - baseFailure,
   };
 }
 export interface OperationsPlaySnapshot {

@@ -18,6 +18,7 @@ import {
 import { motion } from 'framer-motion';
 import { useUIStore } from '../../../stores/uiStore';
 import { useMobileDetection } from '../../../hooks/useMobileDetection';
+import { useReducedMotion } from '../../../hooks/useReducedMotion';
 import { useMobileControlStore } from '../../../stores/mobileControlStore';
 import { translate, useT } from '../../../i18n';
 import { dockMessages } from './Dock.messages';
@@ -153,7 +154,7 @@ export const Dock: React.FC<DockProps> = ({
         items[(Math.max(index, 0) + (index === -1 ? 0 : step)) % items.length]?.focus();
         return;
       }
-      if (event.key !== 'Escape' || event.isComposing) return;
+      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
       // Capture phase + stopPropagation: Escape dismisses only the menu, not
       // the sidebar workspace or the selection underneath it.
       event.preventDefault();
@@ -200,7 +201,9 @@ export const Dock: React.FC<DockProps> = ({
           await doc.webkitExitFullscreen();
         }
       }
-      if (navigator.vibrate) navigator.vibrate(15);
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(15);
+      }
     } catch {
       // Fullscreen request failed - silently continue
     }
@@ -509,6 +512,7 @@ const DockItem: React.FC<{
   isMobile?: boolean;
 }> = ({ mode, icon, label, isActive, onClick, isMobile }) => {
   const t = useT(dockMessages);
+  const reducedMotion = useReducedMotion();
   return (
     <button
       type="button"
@@ -532,7 +536,8 @@ const DockItem: React.FC<{
       )}
       {isActive && (
         <motion.div
-          layoutId="dock-active"
+          layoutId={reducedMotion ? undefined : 'dock-active'}
+          transition={reducedMotion ? { duration: 0 } : undefined}
           className="absolute bottom-0 left-2 right-2 h-px bg-cyan-300"
           aria-hidden="true"
         />

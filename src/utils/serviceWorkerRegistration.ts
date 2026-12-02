@@ -276,6 +276,8 @@ export interface ServiceWorkerUpdatePolicy {
  * Working if an open scene is never reloaded by a deploy, and the reload after
  * a deploy happens on the loader of the next startup instead.
  */
+let releaseUpdatePolicyListener: (() => void) | null = null;
+
 export async function registerServiceWorkerWithUpdatePolicy(
   policy: ServiceWorkerUpdatePolicy,
   config?: ServiceWorkerConfig
@@ -299,11 +301,17 @@ export async function registerServiceWorkerWithUpdatePolicy(
     reloading = true;
     policy.reload();
   };
-  container.addEventListener('controllerchange', () => {
+  releaseUpdatePolicyListener?.();
+  const onControllerChange = (): void => {
     // First install claims the page without a build change; only a
     // replacement controller means the shell on screen is stale.
     if (hadController) reloadOnce();
-  });
+  };
+  container.addEventListener('controllerchange', onControllerChange);
+  releaseUpdatePolicyListener = () => {
+    container.removeEventListener('controllerchange', onControllerChange);
+    releaseUpdatePolicyListener = null;
+  };
 
   let activating = false;
   const activateWaiting = (reloadWhenActivated: boolean): void => {
@@ -463,6 +471,7 @@ export function isRunningOffline(): boolean {
 }
 
 export function addConnectivityListener(callback: (online: boolean) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
   const handleOnline = (): void => callback(true);
   const handleOffline = (): void => callback(false);
   window.addEventListener('online', handleOnline);

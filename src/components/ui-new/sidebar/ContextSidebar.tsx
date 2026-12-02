@@ -89,7 +89,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
   React.useEffect(() => {
     if (!isVisible) return;
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing) return;
+      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
       // A dialog that took this Escape (the keyboard help, which has no exit
       // animation) is already gone from the page by the time it reaches here.
       if (event.defaultPrevented) return;
@@ -331,7 +331,9 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          window.location.href = `/${pendingVersion}/`;
+                          if (SELECTABLE_RELEASES.some((r) => r.version === pendingVersion)) {
+                            window.location.href = `/${pendingVersion}/`;
+                          }
                         }}
                         className="ml-1 inline-flex min-h-6 items-center gap-0.5 text-[12px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors"
                         aria-label={t('goToVersion', { version: pendingVersion.slice(1) })}

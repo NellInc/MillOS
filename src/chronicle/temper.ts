@@ -116,7 +116,8 @@ export function waterToDryKg(grainKg: number, moisturePct: number): number {
     !(moisturePct > DRIED_MOISTURE_PCT)
   )
     return 0;
-  return (grainKg * (moisturePct - DRIED_MOISTURE_PCT)) / (100 - DRIED_MOISTURE_PCT);
+  const clampedMoisture = Math.min(100, moisturePct);
+  return (grainKg * (clampedMoisture - DRIED_MOISTURE_PCT)) / (100 - DRIED_MOISTURE_PCT);
 }
 
 const isNumber = (value: unknown): value is number =>

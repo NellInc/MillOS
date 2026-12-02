@@ -299,6 +299,7 @@ export function createForkliftRoutePlan(
         if (same(sample, vertex)) {
           const previous = built.samples[index === 0 ? lastIndex - 1 : index - 1];
           const length = Math.hypot(sample.x - previous.x, sample.z - previous.z);
+          if (length <= 1e-9) return { ...sample, curvature: 0 };
           return {
             ...sample,
             tangentX: (sample.x - previous.x) / length,
@@ -308,6 +309,7 @@ export function createForkliftRoutePlan(
         }
         if (same(sample, split)) {
           const length = Math.hypot(split.x - vertex.x, split.z - vertex.z);
+          if (length <= 1e-9) return { ...sample, curvature: 0 };
           // The span runs back to the vertex sample just before this one.
           pivots.push({
             start: built.samples[index - 1].distance,
@@ -361,6 +363,14 @@ export function distanceAheadOnClosedPath(
   fromDistance: number,
   toDistance: number
 ): number {
+  if (
+    !Number.isFinite(fromDistance) ||
+    !Number.isFinite(toDistance) ||
+    !Number.isFinite(path.totalLength) ||
+    path.totalLength <= 0
+  ) {
+    return 0;
+  }
   const direct = toDistance - fromDistance;
   return direct >= 0 ? direct : path.totalLength + direct;
 }
@@ -399,6 +409,14 @@ export function forkliftActionHoldDistance(
   clearance: number
 ): number {
   const total = plan.path.totalLength;
+  if (
+    !Number.isFinite(total) ||
+    total <= 0 ||
+    !Number.isFinite(markerDistance) ||
+    !Number.isFinite(clearance)
+  ) {
+    return Number.isFinite(markerDistance) ? markerDistance : 0;
+  }
   const blocked = (distance: number) => {
     const sample = sampleArcLengthPath(plan.path, ((distance % total) + total) % total);
     return corridors.some((bounds) => circleMeetsBounds(sample.x, sample.z, clearance, bounds));
@@ -499,14 +517,14 @@ const lookAheadCurvatureSpeedLimit = (
   state: Pick<ForkliftMotionState, 'speed' | 'acceleration'>,
   limits: LongitudinalMotionLimits
 ): number => {
-  const speed = Math.max(0, state.speed);
+  const speed = Number.isFinite(state.speed) ? Math.max(0, state.speed) : 0;
+  const accel = Number.isFinite(state.acceleration) ? Math.max(0, state.acceleration) : 0;
+  const jerk = Number.isFinite(limits.maximumJerk) ? Math.max(1e-6, limits.maximumJerk) : 1;
   // Braking cannot start at once: the jerk limit first has to wind the
   // current acceleration round to the planned deceleration, and the vehicle
   // covers this much ground meanwhile. Without it an unloaded forklift
   // accelerating out of a pivot met the next corner 0.9 m/s over its limit.
-  const reversal =
-    (speed * (Math.max(0, state.acceleration) + FORKLIFT_PLANNED_DECELERATION)) /
-    Math.max(1e-6, limits.maximumJerk);
+  const reversal = (speed * (accel + FORKLIFT_PLANNED_DECELERATION)) / jerk;
   const reach = Math.max(
     0.8,
     (speed * speed) / (2 * FORKLIFT_PLANNED_DECELERATION) + reversal + speed * 0.3

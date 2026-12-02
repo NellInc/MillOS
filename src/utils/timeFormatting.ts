@@ -35,7 +35,7 @@ export function readPlantClock(): PlantClock | undefined {
 
 /** A restored value that is a usable plant clock, else undefined. */
 export function sanitizePlantClock(value: unknown): PlantClock | undefined {
-  if (!value || typeof value !== 'object') return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const { day, hour } = value as Record<string, unknown>;
   return typeof day === 'number' &&
     Number.isFinite(day) &&

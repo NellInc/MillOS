@@ -956,9 +956,11 @@ export const SettingsPanel: React.FC<{
                 const url = URL.createObjectURL(blob);
                 const anchor = document.createElement('a');
                 anchor.href = url;
-                anchor.download = `millos-diagnostic-${new Date(data.exportedAt)
-                  .toISOString()
-                  .replaceAll(':', '-')}.json`;
+                const exportedDate = new Date(data.exportedAt);
+                const stamp = Number.isFinite(exportedDate.getTime())
+                  ? exportedDate.toISOString().replaceAll(':', '-')
+                  : 'unknown';
+                anchor.download = `millos-diagnostic-${stamp}.json`;
                 // Attach, click, then revoke on the next tick: a synchronous
                 // revoke cancels the download in Firefox and some Safari versions.
                 document.body.appendChild(anchor);
@@ -1018,7 +1020,9 @@ export const SettingsPanel: React.FC<{
         tone="amber"
         confirmLabel={t('resetToTen')}
         message={t('resetDayMessage')}
-        onCancel={() => setResetConfirm(null)}
+        onCancel={() => {
+          if (!fullResetRunning) setResetConfirm(null);
+        }}
         onConfirm={() => {
           clearPersistedState();
           setResetConfirm(null);
@@ -1037,7 +1041,9 @@ export const SettingsPanel: React.FC<{
             ? t('resetFullMessageWithMotion')
             : t('resetFullMessage')
         }
-        onCancel={() => setResetConfirm(null)}
+        onCancel={() => {
+          if (!fullResetRunning) setResetConfirm(null);
+        }}
         onConfirm={() => {
           // The reload waits on the historian clear; a second press meanwhile
           // must not stop the service or clear again.

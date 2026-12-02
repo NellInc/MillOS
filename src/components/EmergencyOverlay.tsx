@@ -1,11 +1,8 @@
 import React from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { OctagonX, Siren } from 'lucide-react';
 import { useSafetyStore } from '../stores/safetyStore';
-import {
-  selectInAppReducedMotion,
-  useMotionPreferenceStore,
-} from '../stores/motionPreferenceStore';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { useChronicleStore } from '../stores/chronicleStore';
 import { useMobileControlStore } from '../stores/mobileControlStore';
@@ -38,9 +35,7 @@ export const EmergencyOverlay: React.FC = () => {
   const chronicleCleaning = useChronicleStore(
     (state) => state.chronicle.fire.active && state.chronicle.fire.suppressing
   );
-  // framer's hook reads only the OS media query; the in-app setting is OR'd in.
-  const inAppReducedMotion = useMotionPreferenceStore(selectInAppReducedMotion);
-  const reduceMotion = useReducedMotion() || inAppReducedMotion;
+  const reduceMotion = useReducedMotion();
 
   // Either emergency type triggers the overlay
   const isEmergency = forkliftEmergencyStop || emergencyActive;

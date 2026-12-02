@@ -352,10 +352,12 @@ export class RESTAdapter implements IProtocolAdapter {
     }
 
     uniqueTagIds.forEach((id) => {
-      if (!this.subscribers.has(id)) {
-        this.subscribers.set(id, new Set());
+      let set = this.subscribers.get(id);
+      if (!set) {
+        set = new Set();
+        this.subscribers.set(id, set);
       }
-      this.subscribers.get(id)!.add(callback);
+      set.add(callback);
     });
 
     return () => {
@@ -624,7 +626,7 @@ export class RESTAdapter implements IProtocolAdapter {
 
   private notifySubscribers(tagValues: TagValue[]): void {
     // Notify global subscribers
-    this.globalSubscribers.forEach((callback) => {
+    [...this.globalSubscribers].forEach((callback) => {
       try {
         callback(tagValues.map((value) => ({ ...value })));
       } catch {
@@ -639,10 +641,12 @@ export class RESTAdapter implements IProtocolAdapter {
       const callbacks = this.subscribers.get(tv.tagId);
       if (callbacks) {
         callbacks.forEach((cb) => {
-          if (!subscriberUpdates.has(cb)) {
-            subscriberUpdates.set(cb, []);
+          let list = subscriberUpdates.get(cb);
+          if (!list) {
+            list = [];
+            subscriberUpdates.set(cb, list);
           }
-          subscriberUpdates.get(cb)!.push(tv);
+          list.push(tv);
         });
       }
     });

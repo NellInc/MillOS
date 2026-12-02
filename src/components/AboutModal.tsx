@@ -1,7 +1,8 @@
 import React, { useRef } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { X, Info, ExternalLink } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import pkg from '../../package.json';
 import { useT } from '../i18n';
 import { aboutModalMessages } from './AboutModal.messages';

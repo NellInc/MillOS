@@ -7,6 +7,7 @@ import { positionRegistry, type EntityPosition } from '../../utils/positionRegis
 import { FACTORY_ZONE_Z, SITE_LAYOUT } from '../../constants/siteLayout';
 import { SERVICE_EGRESS_POINTS } from '../../stores/gameSimulationStore';
 import { firstPersonPose } from '../../utils/firstPersonPose';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useT } from '../../i18n';
 import { miniMapMessages } from './MiniMap.messages';
 import { focusDockItem } from '../ui-new/dock/focusDockItem';
@@ -66,6 +67,7 @@ const {
 
 export const MiniMap: React.FC = () => {
   const t = useT(miniMapMessages);
+  const reducedMotion = useReducedMotion();
   const { showMiniMap, setShowMiniMap } = useUIStore(
     useShallow((state) => ({
       showMiniMap: state.showMiniMap,
@@ -122,8 +124,9 @@ export const MiniMap: React.FC = () => {
     <motion.div
       role="region"
       aria-label={t('title')}
-      initial={{ opacity: 0, scale: 0.9 }}
+      initial={reducedMotion ? false : { opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
+      transition={reducedMotion ? { duration: 0 } : undefined}
       drag
       dragMomentum={false}
       dragElastic={0}
@@ -270,7 +273,7 @@ export const MiniMap: React.FC = () => {
                   top: '50%',
                   transformOrigin: 'center top',
                   // Facing yaw 0 looks toward -z, up the map.
-                  transform: `translateX(-50%) rotate(${180 - positions.player.yaw * (180 / Math.PI)}deg)`,
+                  transform: `translateX(-50%) rotate(${180 - (Number.isFinite(positions.player.yaw) ? positions.player.yaw : 0) * (180 / Math.PI)}deg)`,
                 }}
               />
             </div>

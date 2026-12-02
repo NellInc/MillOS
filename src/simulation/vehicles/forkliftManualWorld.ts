@@ -102,6 +102,14 @@ export function manualStaticBlocked(
   originGround: number,
   segments: number
 ): boolean {
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(z) ||
+    !Number.isFinite(radius) ||
+    !Number.isFinite(originGround)
+  ) {
+    return true;
+  }
   if (Math.hypot(x, z) > WORLD_RADIUS - radius) return true;
   for (const box of BOXES) if (circleMeetsBox(x, z, radius, box)) return true;
   if (hallWallBlocks(x, z, radius)) return true;
@@ -203,28 +211,29 @@ const cornerZ = (block: (typeof DOCK_BLOCKS)[number]) =>
  */
 const cornerLaneByPlan = new WeakMap<ForkliftRoutePlan, Float64Array>();
 const cornerLane = (plan: ForkliftRoutePlan): Float64Array => {
-  let table = cornerLaneByPlan.get(plan);
-  if (!table) {
-    table = new Float64Array(DOCK_BLOCKS.length * 2 * 3);
-    DOCK_BLOCKS.forEach((block, index) => {
-      for (const side of SIDES) {
-        const cx = side * (block.halfWidth + DETOUR_MARGIN_METRES);
-        const cz = cornerZ(block);
-        const at = (index * 2 + (side > 0 ? 1 : 0)) * 3;
-        table![at + 2] = Infinity;
-        for (let d = 0; d < plan.path.totalLength; d += 0.5) {
-          const sample = sampleArcLengthPath(plan.path, d);
-          const distance = Math.hypot(sample.x - cx, sample.z - cz);
-          if (distance < table![at + 2]) {
-            table![at] = sample.x;
-            table![at + 1] = sample.z;
-            table![at + 2] = distance;
-          }
+  const cached = cornerLaneByPlan.get(plan);
+  if (cached) return cached;
+  const table = new Float64Array(DOCK_BLOCKS.length * 2 * 3);
+  const totalLength =
+    Number.isFinite(plan.path.totalLength) && plan.path.totalLength > 0 ? plan.path.totalLength : 0;
+  DOCK_BLOCKS.forEach((block, index) => {
+    for (const side of SIDES) {
+      const cx = side * (block.halfWidth + DETOUR_MARGIN_METRES);
+      const cz = cornerZ(block);
+      const at = (index * 2 + (side > 0 ? 1 : 0)) * 3;
+      table[at + 2] = Infinity;
+      for (let d = 0; d < totalLength; d += 0.5) {
+        const sample = sampleArcLengthPath(plan.path, d);
+        const distance = Math.hypot(sample.x - cx, sample.z - cz);
+        if (distance < table[at + 2]) {
+          table[at] = sample.x;
+          table[at + 1] = sample.z;
+          table[at + 2] = distance;
         }
       }
-    });
-    cornerLaneByPlan.set(plan, table);
-  }
+    }
+  });
+  cornerLaneByPlan.set(plan, table);
   return table;
 };
 
@@ -236,7 +245,9 @@ const lineClearsBlock = (
   bz: number,
   block: (typeof DOCK_BLOCKS)[number]
 ): boolean => {
-  const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5));
+  const span = Math.hypot(bx - ax, bz - az);
+  if (!Number.isFinite(span)) return false;
+  const steps = Math.max(1, Math.ceil(span / 0.5));
   for (let i = 0; i <= steps; i += 1) {
     const t = i / steps;
     const x = ax + (bx - ax) * t;
@@ -253,7 +264,9 @@ const lineClearsBlock = (
 
 /** Whether a straight leg passes a registered truck's body (a docked trailer splits the apron). */
 const legMeetsTruck = (ax: number, az: number, bx: number, bz: number): boolean => {
-  const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+  const span = Math.hypot(bx - ax, bz - az);
+  if (!Number.isFinite(span)) return true;
+  const steps = Math.max(1, Math.ceil(span));
   for (const other of positionRegistry.getAllEntities()) {
     if (other.kind !== 'truck') continue;
     const body = other.id.endsWith('-trailer') ? TRUCK_BODY.trailer : TRUCK_BODY.tractor;

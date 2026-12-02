@@ -56,7 +56,9 @@ interface ReplayClock {
 let clock: ReplayClock | null = null;
 export const isWorkplaceReplayActive = () => clock !== null;
 export function beginReplayClock(seed: number, epoch: number) {
-  clock = { epoch, milliseconds: 0, randomState: seed >>> 0 || 1 };
+  const safeEpoch = Number.isFinite(epoch) ? epoch : Date.now();
+  const safeSeed = Number.isFinite(seed) ? seed : 1;
+  clock = { epoch: safeEpoch, milliseconds: 0, randomState: safeSeed >>> 0 || 1 };
 }
 export function endReplayClock() {
   clock = null;
@@ -71,7 +73,7 @@ export function onReplayRecordChanged(listener: () => void): () => void {
   return () => replayRecordListeners.delete(listener);
 }
 export function notifyReplayRecordChanged(): void {
-  replayRecordListeners.forEach((listener) => listener());
+  [...replayRecordListeners].forEach((listener) => listener());
 }
 export function advanceReplayClock(milliseconds: number) {
   if (clock && Number.isFinite(milliseconds) && milliseconds > 0)

@@ -35,7 +35,7 @@ const BUILD_ID = typeof __MILLOS_BUILD_ID__ === 'string' ? __MILLOS_BUILD_ID__ :
  * enter this object, so query revisions cannot change because of those surfaces.
  */
 export function captureMillOSAgentState(now = new Date()): AgentDomainCapture {
-  const observedAt = now.toISOString();
+  const observedAt = Number.isFinite(now.getTime()) ? now.toISOString() : new Date().toISOString();
   const simulation = useGameSimulationStore.getState();
   const production = useProductionStore.getState();
   const material = useMaterialFlowStore.getState();

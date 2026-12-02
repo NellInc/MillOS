@@ -74,7 +74,8 @@ function capture(value: string, template: string, fixed: Params = {}): Params | 
     .map((part) => {
       const name = /^\{(\w+)\}$/.exec(part)?.[1];
       if (!name) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (fixed[name] !== undefined) return fixed[name].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (Object.prototype.hasOwnProperty.call(fixed, name) && fixed[name] !== undefined)
+        return fixed[name].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       if (!/^[ng]\d+$/.test(name)) return '(?!)';
       names.push(name);
       return name.startsWith('g') ? `(${grouped})` : `(${numeric})`;
@@ -364,7 +365,7 @@ function governanceCandidates(notice: ChronicleNotice): Rendered[] {
     if (title !== null && body !== null) out.push({ title, body });
   };
   const ladders = ladderPairs();
-  const ladderOf = (id: PolicyLadder) => ladders.find((pair) => pair.raw.id === id)!;
+  const ladderOf = (id: PolicyLadder) => ladders.find((pair) => pair.raw.id === id) ?? ladders[0];
   const lines = getRedLines();
   const lineCopy = RED_LINES.map((line, index) => {
     const ladder = ladderOf(line.ladder);
@@ -670,7 +671,10 @@ function localizedCurrentNotice(notice: ChronicleNotice): ChronicleNotice {
             );
         });
         // Answers since retired still read in saves (item 4.4 removed "Cover the roller floor").
-        for (const id of RETIRED_CHOICES[event.id] ?? []) {
+        const retiredChoices = Object.prototype.hasOwnProperty.call(RETIRED_CHOICES, event.id)
+          ? RETIRED_CHOICES[event.id]
+          : [];
+        for (const id of retiredChoices) {
           const copy = (field: string) => {
             const key = `${event.id}.choices.${id}.${field}` as keyof typeof stewardDeckMessages.en;
             return { raw: stewardDeckMessages.en[key], local: translate(stewardDeckMessages, key) };
@@ -823,7 +827,11 @@ function localizedCurrentNotice(notice: ChronicleNotice): ChronicleNotice {
           body: `${local.briefing} ${local.floor}`,
         });
       // Saved before item 4.1 re-tuned the goals: the old briefing, translated.
-      for (const legacy of list === TRIALS ? (LEGACY_BRIEFINGS[raw.id] ?? []) : []) {
+      const legacyBriefings =
+        list === TRIALS && Object.prototype.hasOwnProperty.call(LEGACY_BRIEFINGS, raw.id)
+          ? (LEGACY_BRIEFINGS[raw.id] ?? [])
+          : [];
+      for (const legacy of legacyBriefings) {
         if (soon && notice.body === `${legacy} ${raw.floor}`)
           candidates.push({
             title: render('trialSoon', { title: local.title }, soon),
@@ -887,12 +895,12 @@ function localizedCurrentNotice(notice: ChronicleNotice): ChronicleNotice {
         const parts = notice.body.split(/(?<=\.) /);
         // trials.ts groups both figures in English ('7,462 of 12,000 kg').
         const firstMatch = /^(\d+(?:,\d{3})*) of (\d+(?:,\d{3})*) kg dispatched\.$/.exec(parts[0]);
-        const first = firstMatch ? { n0: firstMatch[1].replaceAll(',', '') } : null;
-        if (first) {
+        if (firstMatch) {
+          const first = { n0: firstMatch[1].replaceAll(',', '') };
           const localized = [
             render(
               'dispatchFail',
-              { target: formatFixed(Number(firstMatch![2].replaceAll(',', ''))) },
+              { target: formatFixed(Number(firstMatch[2].replaceAll(',', ''))) },
               first
             ),
           ];

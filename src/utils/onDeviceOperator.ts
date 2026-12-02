@@ -82,7 +82,7 @@ function addRecord(incident: OperationalIncident, queue: Queue | null, outcome: 
     ...records,
     { incidentId: incident.id, kind: incident.kind, title: incident.title, minute, queue, outcome },
   ].slice(-MAX_RECORDS);
-  listeners.forEach((listener) => listener());
+  [...listeners].forEach((listener) => listener());
 }
 
 /** For useSyncExternalStore: the record changes whenever the operator settles an incident. */
@@ -283,7 +283,7 @@ async function command(
     idempotencyKey: `on-device-${capabilityId}-${incident.id}`,
   });
   const left = preview.authority?.commandsRemaining;
-  if (typeof left === 'number') {
+  if (typeof left === 'number' && Number.isFinite(left)) {
     // The kernel spends one command on every executed commit, verified or failed.
     const spent = receipt?.status === 'verified' || receipt?.status === 'failed';
     commandsLeft = Math.max(0, spent ? left - 1 : left);
@@ -345,7 +345,10 @@ async function handle(incident: OperationalIncident, queuedUnder: number): Promi
   }
   const acknowledged = await command('incident.acknowledge', incident, queue);
   if (acknowledged) return record('refused', acknowledged);
-  if (queue !== INCIDENT_QUEUE[incident.kind]) return record('misrouted');
+  const expectedQueue = Object.prototype.hasOwnProperty.call(INCIDENT_QUEUE, incident.kind)
+    ? INCIDENT_QUEUE[incident.kind]
+    : undefined;
+  if (queue !== expectedQueue) return record('misrouted');
   const mitigated = await command('incident.mitigate', incident, queue);
   return record(mitigated ? 'refused' : 'handled', mitigated ?? undefined);
 }

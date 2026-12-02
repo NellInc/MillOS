@@ -43,7 +43,12 @@ export function avoidedByPlan(
     if (progress.phase !== 'installed') return [];
     const plan = improvementById(progress.id);
     if (!plan) return [];
-    const scale = progress.effectScale ?? 1;
+    const scale =
+      typeof progress.effectScale === 'number' &&
+      Number.isFinite(progress.effectScale) &&
+      progress.effectScale > 0
+        ? progress.effectScale
+        : 1;
     return [
       {
         id: plan.id,
@@ -54,17 +59,22 @@ export function avoidedByPlan(
   });
   const out: Record<string, number> = {};
   const share = (key: 'energy' | 'wear', booked: number) => {
-    const savers = installed.filter((plan) => plan[key] > 0 && plan[key] < 1);
-    if (!savers.length || !(booked > 0)) return;
+    const savers = installed.filter(
+      (plan) => Number.isFinite(plan[key]) && plan[key] > 0 && plan[key] < 1
+    );
+    if (!savers.length || !Number.isFinite(booked) || !(booked > 0)) return;
     const product = savers.reduce((m, plan) => m * plan[key], 1);
     const total = booked * (1 / product - 1);
     const weights = savers.map((plan) => 1 / plan[key] - 1);
     const sum = weights.reduce((s, w) => s + w, 0);
+    if (!Number.isFinite(total) || !Number.isFinite(sum) || sum <= 0) return;
     savers.forEach((plan, i) => {
       out[plan.id] = (out[plan.id] ?? 0) + (total * weights[i]) / sum;
     });
   };
-  share('energy', Math.max(0, ledger.energyCost));
-  share('wear', Math.max(0, ledger.maintenanceCost) + Math.max(0, ledger.partsCost ?? 0));
+  const finitePositive = (value: number | undefined) =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : 0;
+  share('energy', finitePositive(ledger.energyCost));
+  share('wear', finitePositive(ledger.maintenanceCost) + finitePositive(ledger.partsCost));
   return out;
 }

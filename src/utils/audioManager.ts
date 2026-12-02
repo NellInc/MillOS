@@ -322,6 +322,7 @@ class AudioManager {
       const stored = localStorage.getItem(this.STORAGE_KEY);
       if (stored) {
         const settings = JSON.parse(stored);
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return;
         if (typeof settings.muted === 'boolean') this._muted = settings.muted;
         if (typeof settings.volume === 'number' && Number.isFinite(settings.volume))
           this._volume = Math.max(0, Math.min(1, settings.volume));
@@ -634,6 +635,7 @@ class AudioManager {
 
   /** Muted navigation leaves audio dormant; a later unmuted gesture still starts it. */
   onFirstUnmutedGesture(initialize: () => void): () => void {
+    if (typeof window === 'undefined') return () => {};
     const cleanup = () => {
       window.removeEventListener('click', handleInteraction);
       window.removeEventListener('keydown', handleInteraction);
@@ -649,7 +651,9 @@ class AudioManager {
   }
 
   private notifyListeners(): void {
-    this.listeners.forEach((listener) => listener());
+    for (const listener of [...this.listeners]) {
+      listener();
+    }
   }
 
   private getContext(): AudioContext | null {
@@ -2017,6 +2021,7 @@ class AudioManager {
 
   // Update camera position for spatial audio calculations
   updateCameraPosition(x: number, y: number, z: number, refreshAmbient = true) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
     const refresh =
       refreshAmbient ||
       this.cameraAcousticRegion(this.cameraPosition.x, this.cameraPosition.z) !==
@@ -2185,6 +2190,7 @@ class AudioManager {
 
   // Register a sound source position
   registerSoundPosition(id: string, x: number, y: number, z: number) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
     this.soundPositions.set(id, { x, y, z });
   }
 

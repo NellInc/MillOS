@@ -20,8 +20,16 @@ const WEAK_RENDERER =
 
 export function isWeakDevice(probe: DeviceProbe): boolean {
   if (probe.renderer && WEAK_RENDERER.test(probe.renderer)) return true;
-  if (Number.isFinite(probe.deviceMemoryGb) && probe.deviceMemoryGb! <= 4) return true;
-  if (Number.isFinite(probe.cores) && probe.cores! <= 4) return true;
+  if (
+    typeof probe.deviceMemoryGb === 'number' &&
+    Number.isFinite(probe.deviceMemoryGb) &&
+    probe.deviceMemoryGb <= 4
+  ) {
+    return true;
+  }
+  if (typeof probe.cores === 'number' && Number.isFinite(probe.cores) && probe.cores <= 4) {
+    return true;
+  }
   return false;
 }
 

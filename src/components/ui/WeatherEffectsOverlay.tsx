@@ -7,17 +7,14 @@
  */
 
 import React from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { CloudRain, CloudLightning, Wind, Snowflake } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useUIStore } from '../../stores';
 import { useMobileControlStore } from '../../stores/mobileControlStore';
 import { useChronicleStore } from '../../stores/chronicleStore';
-import {
-  selectInAppReducedMotion,
-  useMotionPreferenceStore,
-} from '../../stores/motionPreferenceStore';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useT } from '../../i18n';
 import { weatherEffectsOverlayMessages } from './WeatherEffectsOverlay.messages';
 import { useModalDialogOpen } from './useModalDialogOpen';
@@ -74,9 +71,7 @@ export const WeatherEffectsOverlay: React.FC = () => {
     })
   );
 
-  // framer's hook reads only the OS media query; the in-app setting is OR'd in.
-  const inAppReducedMotion = useMotionPreferenceStore(selectInAppReducedMotion);
-  const reduceMotion = useReducedMotion() || inAppReducedMotion;
+  const reduceMotion = useReducedMotion();
   const t = useT(weatherEffectsOverlayMessages);
   // The badge drew over an open phone sheet: its layer and the sheet's sit in
   // different stacking contexts, so, as the crosshair does, it steps aside.

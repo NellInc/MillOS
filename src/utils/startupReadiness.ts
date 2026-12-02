@@ -127,7 +127,7 @@ function update(changes: Partial<StartupSnapshot>, resourceChanged = true): void
   notificationQueued = true;
   queueMicrotask(() => {
     notificationQueued = false;
-    listeners.forEach((listener) => listener());
+    [...listeners].forEach((listener) => listener());
   });
 }
 
@@ -154,8 +154,10 @@ export function beginStartupTask(): (failed?: boolean) => void {
 
 /** Loading-bar count only: never a resource change, never readiness. */
 export function setStartupShaderProgress(ready: number, total: number): void {
-  if (snapshot.shaderProgramsReady === ready && snapshot.shaderPrograms === total) return;
-  update({ shaderProgramsReady: ready, shaderPrograms: total }, false);
+  const safeReady = Number.isFinite(ready) ? Math.max(0, Math.floor(ready)) : 0;
+  const safeTotal = Number.isFinite(total) ? Math.max(0, Math.floor(total)) : 0;
+  if (snapshot.shaderProgramsReady === safeReady && snapshot.shaderPrograms === safeTotal) return;
+  update({ shaderProgramsReady: safeReady, shaderPrograms: safeTotal }, false);
 }
 
 /**
@@ -199,7 +201,9 @@ export function noteStartupSectionBuilt(type: object): void {
  * the cover nine times, not every frame, while the frames are being timed.
  */
 export function setStartupSettleFrames(frames: number): void {
-  const step = frames >= STARTUP_SETTLE_FRAMES ? STARTUP_SETTLE_FRAMES : frames - (frames % 5);
+  const safeFrames = Number.isFinite(frames) ? Math.max(0, Math.floor(frames)) : 0;
+  const step =
+    safeFrames >= STARTUP_SETTLE_FRAMES ? STARTUP_SETTLE_FRAMES : safeFrames - (safeFrames % 5);
   if (snapshot.settleFrames !== step) update({ settleFrames: step }, false);
 }
 
@@ -231,9 +235,15 @@ manager.itemError = (url) => {
 export function markStartupReady(): void {
   if (snapshot.ready) return;
   update({ ready: true, prepared: true, opened: true }, false);
-  document.documentElement.dataset.millosStartupReady = 'true';
-  performance.mark('millos:startup-ready');
-  window.dispatchEvent(new Event('millos:startup-ready'));
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.millosStartupReady = 'true';
+  }
+  if (typeof performance !== 'undefined') {
+    performance.mark('millos:startup-ready');
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('millos:startup-ready'));
+  }
 }
 
 /** Preparation never grants access or changes the resource revision. */
@@ -274,7 +284,9 @@ export function openPreparedStartup(): boolean {
     return false;
   }
   update({ opened: true }, false);
-  document.documentElement.dataset.millosStartupDegraded = 'true';
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.millosStartupDegraded = 'true';
+  }
   return true;
 }
 
@@ -320,6 +332,7 @@ export class StartupFrameWindow {
   }
 
   sample({ now, prerequisitesReady, revision }: StartupFrame): boolean {
+    if (!Number.isFinite(now)) return false;
     const elapsed = this.previousTime === null ? 0 : now - this.previousTime;
     this.previousTime = now;
     if (!prerequisitesReady || revision !== this.revision || elapsed <= 0) {

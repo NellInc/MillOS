@@ -267,7 +267,10 @@ function expandContributions(value: unknown): SavedContribution[] {
 export function encodePhysicalSession(value: PhysicalSession): string {
   const encoded = JSON.stringify(value, function (this: Record<string, unknown>, key, v: unknown) {
     const original = this[key];
-    if (original instanceof Date) return { [TAG]: 'date', value: original.toISOString() };
+    if (original instanceof Date) {
+      if (!Number.isFinite(original.getTime())) throw new Error(`Invalid saved date at ${key}`);
+      return { [TAG]: 'date', value: original.toISOString() };
+    }
     if (original instanceof Map) return { [TAG]: 'map', value: [...original] };
     if (typeof v === 'number' && !Number.isFinite(v))
       throw new Error(`Non-finite saved value at ${key}`);
@@ -457,7 +460,10 @@ export function decodePhysicalSession(raw: string): PhysicalSession {
       throw new Error('Missing physical domain');
     for (const key of REMOVED_PHYSICAL_FIELDS[domain] ?? []) Reflect.deleteProperty(saved, key);
     for (const [key, entry] of Object.entries(saved)) {
-      if (!(key in expected) || typeof (expected as Record<string, unknown>)[key] === 'function')
+      if (
+        !Object.prototype.hasOwnProperty.call(expected, key) ||
+        typeof (expected as Record<string, unknown>)[key] === 'function'
+      )
         throw new Error(`Unknown physical field ${domain}.${key}`);
       const before = (expected as Record<string, unknown>)[key];
       if (
@@ -595,7 +601,12 @@ export function decodePhysicalSession(raw: string): PhysicalSession {
         !Array.isArray(w.audit) ||
         ![w.requiredParts, w.consumedParts].every(
           (parts) =>
-            Array.isArray(parts) && parts.every((p) => p in value.maintenance.partsInventory)
+            Array.isArray(parts) &&
+            parts.every(
+              (p) =>
+                typeof p === 'string' &&
+                Object.prototype.hasOwnProperty.call(value.maintenance.partsInventory, p)
+            )
         )
     )
   )
@@ -713,10 +724,11 @@ function finishRestore() {
   if (pending.participants.some((p) => !owners.some((o) => o.id === p.id)))
     throw new Error('Scene continuation changed');
   const saved = pending;
+  const savedParticipantValues = new Map(saved.participants.map((p) => [p.id, p.value]));
   restoreReplayParticipants(
-    owners
-      .filter((o) => saved.participants.some((p) => p.id === o.id))
-      .map((o) => ({ ...o, value: saved.participants.find((p) => p.id === o.id)!.value }))
+    owners.flatMap((o) =>
+      savedParticipantValues.has(o.id) ? [{ ...o, value: savedParticipantValues.get(o.id) }] : []
+    )
   );
   // The mount hook resets tick carry, so restore it only after the real assembly
   // registers. The existing clock restore rebases elapsed render time.
@@ -932,6 +944,7 @@ export function installPhysicalSession(
   };
   document.addEventListener('visibilitychange', visibility);
   return () => {
+    disabled = true;
     window.clearInterval(timer);
     window.clearTimeout(stallTimer);
     startup();

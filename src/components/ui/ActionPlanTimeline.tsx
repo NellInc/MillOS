@@ -6,7 +6,8 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { CheckCircle, Circle, Pause, Play, RotateCcw, Timer } from 'lucide-react';
 import { useAIConfigStore } from '../../stores/aiConfigStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';

@@ -197,9 +197,11 @@ export const MachineInspector: React.FC<{
   const wearConfig = getWearConfig(machine.type);
   // performMaintenance refuses below this; a broken-down unit is exempt.
   const minimumWear = minimumServiceWear(machine.type);
-  const belowMinimumWear = machine.status !== 'critical' && (metrics?.wear ?? 0) < minimumWear;
+  const safeWear =
+    typeof metrics?.wear === 'number' && Number.isFinite(metrics.wear) ? metrics.wear : 0;
+  const belowMinimumWear = machine.status !== 'critical' && safeWear < minimumWear;
   const belowMinimumReason = t('maintenanceBelowMinimum', {
-    wear: formatFixed(metrics?.wear ?? 0, 1),
+    wear: formatFixed(safeWear, 1),
     minimum: formatFixed(minimumWear, 1),
   });
 

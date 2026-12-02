@@ -85,7 +85,14 @@ export function useHistoricalMode(): UseHistoricalModeReturn {
         await historyStore.init();
         const stats = await historyStore.getStats();
         if (ignore) return;
-        if (stats.oldestTimestamp && stats.newestTimestamp) {
+        if (
+          typeof stats.oldestTimestamp === 'number' &&
+          Number.isFinite(stats.oldestTimestamp) &&
+          stats.oldestTimestamp > 0 &&
+          typeof stats.newestTimestamp === 'number' &&
+          Number.isFinite(stats.newestTimestamp) &&
+          stats.newestTimestamp > 0
+        ) {
           found = true;
           setStoreAvailableRange(stats.oldestTimestamp, stats.newestTimestamp);
           setAvailableRange({
@@ -127,11 +134,12 @@ export function useHistoricalMode(): UseHistoricalModeReturn {
 
       if (history.length === 0) return null;
 
-      // Find closest point
-      let closest = history[0];
-      let minDist = Math.abs(closest.timestamp - timestamp);
+      // Find closest finite point
+      let closest: TagHistoryPoint | null = null;
+      let minDist = Infinity;
 
       for (const point of history) {
+        if (!Number.isFinite(point.timestamp) || !Number.isFinite(point.value)) continue;
         const dist = Math.abs(point.timestamp - timestamp);
         if (dist < minDist) {
           minDist = dist;
@@ -139,7 +147,7 @@ export function useHistoricalMode(): UseHistoricalModeReturn {
         }
       }
 
-      return closest.value;
+      return closest ? closest.value : null;
     },
     []
   );

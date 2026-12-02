@@ -8,7 +8,8 @@
  */
 
 import React, { useEffect, useMemo } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useShallow } from 'zustand/react/shallow';
 import { Activity, Gauge, Zap, Target, TrendingUp, TrendingDown } from 'lucide-react';
 import { useProductionStore } from '../../stores/productionStore';

@@ -754,6 +754,9 @@ const HALL_WALLS: readonly WalkingSolid[] = hallWallSolids();
  * driven forklift, which treats the walls as walkers do (report 04 P6).
  */
 export function hallWallBlocks(x: number, z: number, radius: number): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius < 0) {
+    return false;
+  }
   for (const box of HALL_WALLS)
     if (
       x + radius > box.minX &&
@@ -844,18 +847,22 @@ function villageCivicSolids(): WalkingSolid[] {
 
 /** The town hall's privet, every landscape hedge row and the two exterior rows. */
 function hedgeSolids(): WalkingSolid[] {
-  const hall = VILLAGE_CIVIC_PLACEMENTS.find((p) => p.asset === 'townhall')!;
-  const toVillage = groupToParent(hall.position, hall.rotation);
-  const { halfWidth, endReach } = TOWN_HALL_PRIVET;
-  const privet = TOWN_HALL_PRIVET.runs.map(({ x, z, length, alongZ }, i) => {
-    const [across, along] = [halfWidth, length / 2 + endReach];
-    const [hx, hz] = alongZ ? [across, along] : [along, across];
-    return worldBox(
-      `village-town-hall-privet-${i}`,
-      { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz },
-      (lx, lz) => villageToWorld(...toVillage(lx, lz))
-    );
-  });
+  const hall = VILLAGE_CIVIC_PLACEMENTS.find((p) => p.asset === 'townhall');
+  const privet = hall
+    ? (() => {
+        const toVillage = groupToParent(hall.position, hall.rotation);
+        const { halfWidth, endReach } = TOWN_HALL_PRIVET;
+        return TOWN_HALL_PRIVET.runs.map(({ x, z, length, alongZ }, i) => {
+          const [across, along] = [halfWidth, length / 2 + endReach];
+          const [hx, hz] = alongZ ? [across, along] : [along, across];
+          return worldBox(
+            `village-town-hall-privet-${i}`,
+            { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz },
+            (lx, lz) => villageToWorld(...toVillage(lx, lz))
+          );
+        });
+      })()
+    : [];
   return [
     ...privet,
     ...LANDSCAPE_HEDGE_ROWS.map(({ start, end, width }, i) =>
@@ -877,6 +884,9 @@ export const WALKING_OBSTACLES: readonly WalkingSolid[] = buildWalkingObstacles(
 
 /** The solid a body of `radius` standing at (x, z) would overlap, if any. */
 export function walkingObstacleAt(x: number, z: number, radius = 0.4): WalkingSolid | null {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius < 0) {
+    return null;
+  }
   for (const box of WALKING_OBSTACLES) {
     if (
       !(

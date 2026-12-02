@@ -8,7 +8,8 @@
  */
 
 import React, { useState, useMemo, useRef, useEffect, useId } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import {
   ChevronDown,
   Copy,

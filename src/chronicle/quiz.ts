@@ -863,23 +863,34 @@ function recordQuestion(
 /** What a plan changes, in the words its plan card uses. */
 function planChange(plan: ImprovementDefinition): string {
   const parts = localizedDescribeModifier(plan.effect);
-  for (const [kind, relief] of Object.entries(plan.forecastRelief ?? {}))
-    parts.push(
-      recordCopy('planForecast', {
-        forecast: getForecasts()[kind as keyof ReturnType<typeof getForecasts>].title,
-        relief: formatGrouped(Math.round((relief ?? 0) * 100)),
-      })
-    );
-  for (const kind of plan.cropRelief ?? []) {
-    const crop = getCropYears()[kind];
-    parts.push(
-      crop.treatedPenalty > 0
-        ? recordCopy('planCropPartial', {
-            crop: crop.label.toLowerCase(),
-            value: formatGrouped(crop.treatedPenalty),
-          })
-        : recordCopy('planCropNone', { crop: crop.label.toLowerCase() })
-    );
+  const forecastEntries = Object.entries(plan.forecastRelief ?? {});
+  if (forecastEntries.length > 0) {
+    const forecasts = getForecasts();
+    for (const [kind, relief] of forecastEntries) {
+      if (!Object.prototype.hasOwnProperty.call(forecasts, kind)) continue;
+      parts.push(
+        recordCopy('planForecast', {
+          forecast: forecasts[kind as keyof typeof forecasts].title,
+          relief: formatGrouped(Math.round((relief ?? 0) * 100)),
+        })
+      );
+    }
+  }
+  const cropRelief = plan.cropRelief ?? [];
+  if (cropRelief.length > 0) {
+    const crops = getCropYears();
+    for (const kind of cropRelief) {
+      if (!Object.prototype.hasOwnProperty.call(crops, kind)) continue;
+      const crop = crops[kind];
+      parts.push(
+        crop.treatedPenalty > 0
+          ? recordCopy('planCropPartial', {
+              crop: crop.label.toLowerCase(),
+              value: formatGrouped(crop.treatedPenalty),
+            })
+          : recordCopy('planCropNone', { crop: crop.label.toLowerCase() })
+      );
+    }
   }
   if (plan.knowHowPerShift)
     parts.push(recordCopy('planKnowHow', { value: formatGrouped(plan.knowHowPerShift) }));
@@ -1050,7 +1061,8 @@ export function presentQuizQuestion<
   options: string[];
   correctIndex: number;
 } {
-  const draw = chronicleStream(seed, `quiz-options:${question.id}`, 0);
+  const safeSeed = Number.isFinite(seed) ? seed : 0;
+  const draw = chronicleStream(safeSeed, `quiz-options:${question.id}`, 0);
   const order = question.options
     .map((_, index) => ({ index, key: draw() }))
     .sort((a, b) => a.key - b.key)

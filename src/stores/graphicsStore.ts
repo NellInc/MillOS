@@ -761,12 +761,30 @@ export const useGraphicsStore = create<GraphicsStore>()(
         }),
 
       setGraphicsSetting: (key, value) =>
-        set((state) => ({
-          graphics: {
-            ...state.graphics,
-            [key]: value,
-          },
-        })),
+        set((state) => {
+          if (typeof value === 'number' && !Number.isFinite(value)) return state;
+          let sanitizedValue = value;
+          if (key === 'resolutionScale' && typeof value === 'number') {
+            sanitizedValue = Math.min(1, Math.max(0.25, value)) as GraphicsSettings[typeof key];
+          } else if (key === 'dustParticleCount' && typeof value === 'number') {
+            sanitizedValue = Math.round(
+              Math.min(2000, Math.max(0, value))
+            ) as GraphicsSettings[typeof key];
+          } else if (key === 'aoQuality' && typeof value === 'number') {
+            sanitizedValue = Math.round(
+              Math.min(AO_QUALITY_LEVELS.length - 1, Math.max(0, value))
+            ) as GraphicsSettings[typeof key];
+          } else if (key === 'machineLodDistance' && typeof value === 'number') {
+            sanitizedValue = Math.min(1000, Math.max(0, value)) as GraphicsSettings[typeof key];
+          }
+          if (state.graphics[key] === sanitizedValue) return state;
+          return {
+            graphics: {
+              ...state.graphics,
+              [key]: sanitizedValue,
+            },
+          };
+        }),
       setSCADAEnabled: (enabled) =>
         set((state) => ({
           graphics: {
@@ -824,36 +842,41 @@ export const useGraphicsStore = create<GraphicsStore>()(
       // v6: adaptive quality is off; the tier changes only when someone picks it.
       version: 6,
       migrate: (persisted: unknown, version: number) => {
-        const p = persisted as
-          | {
-              graphics?: {
+        const p =
+          persisted && typeof persisted === 'object' && !Array.isArray(persisted)
+            ? (persisted as {
+                graphics?: unknown;
+              })
+            : undefined;
+        const graphics =
+          p?.graphics && typeof p.graphics === 'object' && !Array.isArray(p.graphics)
+            ? (p.graphics as {
                 quality?: GraphicsQuality;
                 resolutionScale?: number;
-              } & Record<string, unknown>;
-            }
-          | undefined;
-        if (version < 2 && p?.graphics) {
-          const quality = p.graphics.quality;
+              } & Record<string, unknown>)
+            : null;
+        if (version < 2 && graphics) {
+          const quality = graphics.quality;
           if (
             isGraphicsQuality(quality) &&
-            (p.graphics.resolutionScale === 0.25 || p.graphics.resolutionScale === 0.5)
+            (graphics.resolutionScale === 0.25 || graphics.resolutionScale === 0.5)
           ) {
-            p.graphics.resolutionScale = GRAPHICS_PRESETS[quality].resolutionScale;
+            graphics.resolutionScale = GRAPHICS_PRESETS[quality].resolutionScale;
           }
         }
-        if (version < 3 && p?.graphics) {
-          const quality = p.graphics.quality;
+        if (version < 3 && graphics) {
+          const quality = graphics.quality;
           const preset = isGraphicsQuality(quality)
             ? GRAPHICS_PRESETS[quality]
             : GRAPHICS_PRESETS.medium;
           for (const key of POST_PROCESSING_KEYS) {
-            p.graphics[key] = preset[key];
+            graphics[key] = preset[key];
           }
           // Retired keys. `enableSSAO` addressed a sub-pixel SSAO that no
           // longer exists, and `ssaoSamples` fed it. Leaving them behind would
           // keep a dead value in storage that no consumer reads.
-          delete p.graphics.enableSSAO;
-          delete p.graphics.ssaoSamples;
+          delete graphics.enableSSAO;
+          delete graphics.ssaoSamples;
           // The resolution ladder moved with the AA change; a persisted value
           // that exactly matches an old preset is a default, not a choice.
           const previousResolutionDefaults: Record<GraphicsQuality, number> = {
@@ -864,13 +887,13 @@ export const useGraphicsStore = create<GraphicsStore>()(
           };
           if (
             isGraphicsQuality(quality) &&
-            p.graphics.resolutionScale === previousResolutionDefaults[quality]
+            graphics.resolutionScale === previousResolutionDefaults[quality]
           ) {
-            p.graphics.resolutionScale = preset.resolutionScale;
+            graphics.resolutionScale = preset.resolutionScale;
           }
         }
-        if (version < 4 && p?.graphics) {
-          const quality = p.graphics.quality;
+        if (version < 4 && graphics) {
+          const quality = graphics.quality;
           const preset = isGraphicsQuality(quality)
             ? GRAPHICS_PRESETS[quality]
             : GRAPHICS_PRESETS.medium;
@@ -896,24 +919,24 @@ export const useGraphicsStore = create<GraphicsStore>()(
             // MillScene never mounted GrainFlow below high, so the Settings
             // toggle was inert at that tier. A HIGH user who switched it off
             // did make a real choice, and `!== true` leaves that intact.
-            if (p.graphics.enableGrainFlow === previousGrainFlowDefaults[quality]) {
-              p.graphics.enableGrainFlow = preset.enableGrainFlow;
+            if (graphics.enableGrainFlow === previousGrainFlowDefaults[quality]) {
+              graphics.enableGrainFlow = preset.enableGrainFlow;
             }
-            if (p.graphics.dustParticleCount === previousDustDefaults[quality]) {
-              p.graphics.dustParticleCount = preset.dustParticleCount;
+            if (graphics.dustParticleCount === previousDustDefaults[quality]) {
+              graphics.dustParticleCount = preset.dustParticleCount;
             }
           }
         }
-        if (version < 5 && p?.graphics) {
-          delete p.graphics.enableMachineLOD;
-          delete p.graphics.enableTextureFiltering;
+        if (version < 5 && graphics) {
+          delete graphics.enableMachineLOD;
+          delete graphics.enableTextureFiltering;
         }
         // v6: the tier never changes by itself (Nell, 2026-11-07: "Don't switch
         // graphics mode please. There was a stutter, and then all the
         // gorgeousness went away."). No control ever set this flag, so a
         // persisted `true` is the old default, not a choice.
-        if (version < 6 && p?.graphics) {
-          p.graphics.enableAdaptiveQuality = false;
+        if (version < 6 && graphics) {
+          graphics.enableAdaptiveQuality = false;
         }
         return persisted as GraphicsStore;
       },

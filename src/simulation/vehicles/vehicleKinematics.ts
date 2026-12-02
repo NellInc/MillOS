@@ -126,7 +126,7 @@ export function sampleArcLengthPath(
   const distance = normalizeDistance(path, requestedDistance);
   const samples = path.samples;
   if (distance <= 0) return { ...samples[0], distance };
-  if (distance >= path.totalLength) return { ...samples.at(-1)!, distance };
+  if (distance >= path.totalLength) return { ...samples[samples.length - 1], distance };
 
   let low = 0;
   let high = samples.length - 1;
@@ -190,15 +190,25 @@ export function advanceLongitudinalMotion(
   if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return state;
   const currentSpeed = Number.isFinite(state.speed) ? state.speed : 0;
   const currentAcceleration = Number.isFinite(state.acceleration) ? state.acceleration : 0;
+  const maxForward = Number.isFinite(limits.maximumForwardSpeed)
+    ? Math.abs(limits.maximumForwardSpeed)
+    : 0;
+  const maxReverse = Number.isFinite(limits.maximumReverseSpeed)
+    ? Math.abs(limits.maximumReverseSpeed)
+    : 0;
+  const maxAccel = Number.isFinite(limits.maximumAcceleration)
+    ? Math.abs(limits.maximumAcceleration)
+    : 0;
+  const maxDecel = Number.isFinite(limits.maximumDeceleration)
+    ? Math.abs(limits.maximumDeceleration)
+    : 0;
+  const jerk = Number.isFinite(limits.maximumJerk) ? Math.abs(limits.maximumJerk) : 0;
   const targetSpeed = Math.max(
-    -Math.abs(limits.maximumReverseSpeed),
-    Math.min(
-      Math.abs(limits.maximumForwardSpeed),
-      Number.isFinite(requestedTargetSpeed) ? requestedTargetSpeed : 0
-    )
+    -maxReverse,
+    Math.min(maxForward, Number.isFinite(requestedTargetSpeed) ? requestedTargetSpeed : 0)
   );
   const speedError = targetSpeed - currentSpeed;
-  const maximumAccelerationChange = Math.abs(limits.maximumJerk) * deltaSeconds;
+  const maximumAccelerationChange = jerk * deltaSeconds;
   if (Math.abs(speedError) <= EPSILON) {
     const acceleration =
       Math.abs(currentAcceleration) <= maximumAccelerationChange
@@ -211,12 +221,9 @@ export function advanceLongitudinalMotion(
   // always asked for the full rate arrived with it still applied, and when the
   // target then moved back the other way it carried on for a/j seconds: it
   // overshot a moving limit by metres per second, or braked through zero.
-  const jerk = Math.abs(limits.maximumJerk);
   const easedRate = jerk > 0 ? Math.sqrt(2 * jerk * Math.abs(speedError)) : Infinity;
   const desiredAcceleration =
-    speedError > 0
-      ? Math.min(Math.abs(limits.maximumAcceleration), easedRate)
-      : -Math.min(Math.abs(limits.maximumDeceleration), easedRate);
+    speedError > 0 ? Math.min(maxAccel, easedRate) : -Math.min(maxDecel, easedRate);
   const accelerationChange = Math.max(
     -maximumAccelerationChange,
     Math.min(maximumAccelerationChange, desiredAcceleration - currentAcceleration)

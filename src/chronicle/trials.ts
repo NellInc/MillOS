@@ -74,7 +74,9 @@ export function briefingParams(
 }
 
 function fill(template: string, params: Record<string, string>): string {
-  return template.replace(/\{(\w+)\}/g, (match, key: string) => params[key] ?? match);
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    Object.prototype.hasOwnProperty.call(params, key) ? params[key] : match
+  );
 }
 
 /** A dispatch trial's goal, window and briefing, the tonnage set from the measured pace. */
@@ -298,7 +300,8 @@ export interface TrialShiftEvidence {
 }
 
 export function medalFor(definition: TrialDefinition, shiftsUsed: number): Medal {
-  const spare = definition.durationShifts - shiftsUsed;
+  const safeShiftsUsed = Number.isFinite(shiftsUsed) ? shiftsUsed : definition.durationShifts;
+  const spare = definition.durationShifts - safeShiftsUsed;
   if (spare >= definition.goldSpare) return 'gold';
   if (spare >= definition.silverSpare) return 'silver';
   return 'bronze';
@@ -334,23 +337,25 @@ export function advanceTrial(
     ? Math.max(0, evidence.qualityFailureKg)
     : 0;
   const safeEnergy = Number.isFinite(evidence.energyCost) ? Math.max(0, evidence.energyCost) : 0;
-  const validGrade =
-    evidence.grade !== null && Object.prototype.hasOwnProperty.call(GRADE_POINTS, evidence.grade);
+  const grade =
+    evidence.grade !== null && Object.prototype.hasOwnProperty.call(GRADE_POINTS, evidence.grade)
+      ? evidence.grade
+      : null;
   const next: TrialProgress = {
     ...progress,
     shiftsUsed: progress.shiftsUsed + 1,
     dispatchedKg: progress.dispatchedKg + safeDispatched,
     qualityFailureKg: progress.qualityFailureKg + safeFailure,
     energyCost: progress.energyCost + safeEnergy,
-    gradePoints: progress.gradePoints + (validGrade ? GRADE_POINTS[evidence.grade!] : 0),
-    gradedShifts: gradedShiftsOf(progress) + (validGrade ? 1 : 0),
+    gradePoints: progress.gradePoints + (grade !== null ? GRADE_POINTS[grade] : 0),
+    gradedShifts: gradedShiftsOf(progress) + (grade !== null ? 1 : 0),
   };
   const goal = definition.goal;
   let complete = false;
   if (goal.kind === 'clean_closes') {
     const causes: CleanCloseBreak[] = [];
     if (!evidence.qcPassedThisShift) causes.push('qc');
-    if (evidence.qualityFailureKg > 0) causes.push('quality');
+    if (safeFailure > 0) causes.push('quality');
     if (evidence.unresolvedHighIncident) causes.push('incident');
     next.cleanCloses = causes.length === 0 ? progress.cleanCloses + 1 : 0;
     // The close the run broke at: the trial's start plus the shifts it has used.
@@ -413,12 +418,12 @@ export function trialFailure(definition: TrialDefinition, progress: TrialProgres
   if (goal.kind === 'clean_closes') {
     // A save's record of the break is read only when it has its shape.
     const broken = progress.brokenAt;
-    const causes =
-      broken && Number.isFinite(broken.shift) && Array.isArray(broken.causes) ? broken.causes : [];
+    const breakShift = broken && Number.isFinite(broken.shift) ? broken.shift : null;
+    const causes = breakShift !== null && Array.isArray(broken?.causes) ? broken.causes : [];
     return [
       ...causes.map((cause) =>
-        Object.prototype.hasOwnProperty.call(CLEAN_BREAK_TEXT, cause)
-          ? CLEAN_BREAK_TEXT[cause].replace('{shift}', formatFixed(broken!.shift, 0, 'en'))
+        breakShift !== null && Object.prototype.hasOwnProperty.call(CLEAN_BREAK_TEXT, cause)
+          ? CLEAN_BREAK_TEXT[cause].replace('{shift}', formatFixed(breakShift, 0, 'en'))
           : undefined
       ),
       trialShortfall(definition, progress),
@@ -426,28 +431,30 @@ export function trialFailure(definition: TrialDefinition, progress: TrialProgres
       .filter(Boolean)
       .join(' ');
   }
+  const safeDispatched = Number.isFinite(progress.dispatchedKg) ? progress.dispatchedKg : 0;
+  const safeEnergy = Number.isFinite(progress.energyCost) ? progress.energyCost : 0;
+  const safeGradePoints = Number.isFinite(progress.gradePoints) ? progress.gradePoints : 0;
   const parts: string[] = [];
-  if (Math.round(progress.dispatchedKg) < goal.kg)
+  if (Math.round(safeDispatched) < goal.kg)
     parts.push(
-      `Dispatch broke it: ${formatGrouped(Math.round(progress.dispatchedKg), undefined, 'en')} of ${formatGrouped(goal.kg, undefined, 'en')} kg dispatched.`
+      `Dispatch broke it: ${formatGrouped(Math.round(safeDispatched), undefined, 'en')} of ${formatGrouped(goal.kg, undefined, 'en')} kg dispatched.`
     );
   if (
     goal.maxEnergyPerKg !== undefined &&
-    progress.dispatchedKg > 0 &&
-    Math.round((progress.energyCost / progress.dispatchedKg) * ENERGY_SCALE) / ENERGY_SCALE >
-      goal.maxEnergyPerKg
+    safeDispatched > 0 &&
+    Math.round((safeEnergy / safeDispatched) * ENERGY_SCALE) / ENERGY_SCALE > goal.maxEnergyPerKg
   )
     parts.push(
-      `Energy broke it: ${formatFixed(progress.energyCost / progress.dispatchedKg, ENERGY_DIGITS, 'en')} per kg against ${formatGrouped(goal.maxEnergyPerKg, undefined, 'en')}.`
+      `Energy broke it: ${formatFixed(safeEnergy / safeDispatched, ENERGY_DIGITS, 'en')} per kg against ${formatGrouped(goal.maxEnergyPerKg, undefined, 'en')}.`
     );
   const graded = gradedShiftsOf(progress);
   if (
     goal.minAverageGrade !== undefined &&
     graded > 0 &&
-    progress.gradePoints / graded < GRADE_POINTS[goal.minAverageGrade]
+    safeGradePoints / graded < GRADE_POINTS[goal.minAverageGrade]
   )
     parts.push(
-      `The grade broke it: average grade points ${formatFixed(progress.gradePoints / graded, 1, 'en')} against ${GRADE_POINTS[goal.minAverageGrade]}.`
+      `The grade broke it: average grade points ${formatFixed(safeGradePoints / graded, 1, 'en')} against ${GRADE_POINTS[goal.minAverageGrade]}.`
     );
   // Every condition held to the figure printed yet the window closed: say what it reached.
   return parts.length ? parts.join(' ') : trialShortfall(definition, progress);
@@ -455,19 +462,24 @@ export function trialFailure(definition: TrialDefinition, progress: TrialProgres
 
 export function trialShortfall(definition: TrialDefinition, progress: TrialProgress): string {
   const goal = definition.goal;
-  if (goal.kind === 'clean_closes')
-    return `${progress.cleanCloses} of ${goal.closes} consecutive clean shift closes.`;
+  if (goal.kind === 'clean_closes') {
+    const safeCleanCloses = Number.isFinite(progress.cleanCloses) ? progress.cleanCloses : 0;
+    return `${safeCleanCloses} of ${goal.closes} consecutive clean shift closes.`;
+  }
+  const safeDispatched = Number.isFinite(progress.dispatchedKg) ? progress.dispatchedKg : 0;
+  const safeEnergy = Number.isFinite(progress.energyCost) ? progress.energyCost : 0;
+  const safeGradePoints = Number.isFinite(progress.gradePoints) ? progress.gradePoints : 0;
   const parts = [
-    `${formatGrouped(Math.round(progress.dispatchedKg), undefined, 'en')} of ${formatGrouped(goal.kg, undefined, 'en')} kg dispatched.`,
+    `${formatGrouped(Math.round(safeDispatched), undefined, 'en')} of ${formatGrouped(goal.kg, undefined, 'en')} kg dispatched.`,
   ];
-  if (goal.maxEnergyPerKg !== undefined && progress.dispatchedKg > 0)
+  if (goal.maxEnergyPerKg !== undefined && safeDispatched > 0)
     parts.push(
-      `Energy ${formatFixed(progress.energyCost / progress.dispatchedKg, ENERGY_DIGITS, 'en')} per kg against ${formatGrouped(goal.maxEnergyPerKg, undefined, 'en')}.`
+      `Energy ${formatFixed(safeEnergy / safeDispatched, ENERGY_DIGITS, 'en')} per kg against ${formatGrouped(goal.maxEnergyPerKg, undefined, 'en')}.`
     );
   const graded = gradedShiftsOf(progress);
   if (goal.minAverageGrade !== undefined && graded > 0)
     parts.push(
-      `Average grade points ${formatFixed(progress.gradePoints / graded, 1, 'en')} against ${GRADE_POINTS[goal.minAverageGrade]}.`
+      `Average grade points ${formatFixed(safeGradePoints / graded, 1, 'en')} against ${GRADE_POINTS[goal.minAverageGrade]}.`
     );
   return parts.join(' ');
 }
@@ -519,7 +531,13 @@ export function challengeMedal(run: {
   deadlineMinute: number;
   endedAtMinute: number | null;
 }): Medal | null {
-  if (run.status !== 'completed' || run.endedAtMinute === null) return null;
+  if (
+    run.status !== 'completed' ||
+    run.endedAtMinute === null ||
+    !Number.isFinite(run.deadlineMinute) ||
+    !Number.isFinite(run.endedAtMinute)
+  )
+    return null;
   const spare = run.deadlineMinute - run.endedAtMinute;
   if (spare >= CHALLENGE_GOLD_SPARE_MINUTES) return 'gold';
   if (spare >= CHALLENGE_SILVER_SPARE_MINUTES) return 'silver';
@@ -543,21 +561,26 @@ export function localizedTrialShortfall(
   progress: TrialProgress
 ): string {
   const goal = definition.goal;
-  if (goal.kind === 'clean_closes')
+  if (goal.kind === 'clean_closes') {
+    const safeCleanCloses = Number.isFinite(progress.cleanCloses) ? progress.cleanCloses : 0;
     return copy('{done} of {total} consecutive clean shift closes.', {
-      done: formatFixed(progress.cleanCloses),
+      done: formatFixed(safeCleanCloses),
       total: formatFixed(goal.closes),
     });
+  }
+  const safeDispatched = Number.isFinite(progress.dispatchedKg) ? progress.dispatchedKg : 0;
+  const safeEnergy = Number.isFinite(progress.energyCost) ? progress.energyCost : 0;
+  const safeGradePoints = Number.isFinite(progress.gradePoints) ? progress.gradePoints : 0;
   const parts = [
     copy('{done} of {total} kg dispatched.', {
-      done: formatGrouped(Math.round(progress.dispatchedKg)),
+      done: formatGrouped(Math.round(safeDispatched)),
       total: formatGrouped(goal.kg),
     }),
   ];
-  if (goal.maxEnergyPerKg !== undefined && progress.dispatchedKg > 0)
+  if (goal.maxEnergyPerKg !== undefined && safeDispatched > 0)
     parts.push(
       copy('Energy {actual} per kg against {target}.', {
-        actual: formatFixed(progress.energyCost / progress.dispatchedKg, ENERGY_DIGITS),
+        actual: formatFixed(safeEnergy / safeDispatched, ENERGY_DIGITS),
         target: formatGrouped(goal.maxEnergyPerKg),
       })
     );
@@ -565,7 +588,7 @@ export function localizedTrialShortfall(
   if (goal.minAverageGrade !== undefined && graded > 0)
     parts.push(
       copy('Average grade points {actual} against {target}.', {
-        actual: formatFixed(progress.gradePoints / graded, 1),
+        actual: formatFixed(safeGradePoints / graded, 1),
         target: formatFixed(GRADE_POINTS[goal.minAverageGrade]),
       })
     );

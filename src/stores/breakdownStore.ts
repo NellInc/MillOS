@@ -183,7 +183,9 @@ const PART_LABEL_KEYS: Record<keyof PartsInventory, BreakdownMessageKey> = {
 const partList = (parts: (keyof PartsInventory)[]): string =>
   parts
     .map((part) =>
-      PART_LABEL_KEYS[part] ? translate(breakdownStoreMessages, PART_LABEL_KEYS[part]) : part
+      Object.prototype.hasOwnProperty.call(PART_LABEL_KEYS, part)
+        ? translate(breakdownStoreMessages, PART_LABEL_KEYS[part])
+        : part
     )
     .join(', ');
 
@@ -250,8 +252,14 @@ export const partsOnOrder = (inventory: PartsInventory): Partial<PartsInventory>
 /** What a set of parts costs at PART_PRICE. */
 export const partsPrice = (parts: Partial<Record<keyof PartsInventory, number>>): number =>
   (Object.entries(parts) as [keyof PartsInventory, number | undefined][]).reduce(
-    (sum, [part, count]) =>
-      sum + (PART_PRICE[part] ?? 0) * (Number.isFinite(count) ? Math.max(0, count!) : 0),
+    (sum, [part, count]) => {
+      const unitPrice = Object.prototype.hasOwnProperty.call(PART_PRICE, part)
+        ? PART_PRICE[part]
+        : 0;
+      const safeCount =
+        typeof count === 'number' && Number.isFinite(count) ? Math.max(0, count) : 0;
+      return sum + unitPrice * safeCount;
+    },
     0
   );
 
@@ -508,7 +516,13 @@ export const promoteCoveredOrders = (
 ): MaintenanceWorkOrder[] => {
   if (!workOrders.some((order) => order.phase === 'awaiting_parts' || order.phase === 'diagnosed'))
     return workOrders;
-  const free = { ...inventory };
+  const free: PartsInventory = {
+    bearings: Number.isFinite(inventory.bearings) ? inventory.bearings : 0,
+    belts: Number.isFinite(inventory.belts) ? inventory.belts : 0,
+    filters: Number.isFinite(inventory.filters) ? inventory.filters : 0,
+    motors: Number.isFinite(inventory.motors) ? inventory.motors : 0,
+    sensors: Number.isFinite(inventory.sensors) ? inventory.sensors : 0,
+  };
   const reserve = (parts: (keyof PartsInventory)[]) =>
     (Object.entries(countParts(parts)) as [keyof PartsInventory, number][]).forEach(
       ([part, count]) => {
@@ -704,11 +718,16 @@ export const useBreakdownStore = create<BreakdownStore>()(
 
     triggerBreakdown: (machineId, machineName, type) => {
       let createdBreakdown: BreakdownEvent | null = null;
+      const breakdownTypes: BreakdownType[] = [
+        'mechanical',
+        'electrical',
+        'overheating',
+        'vibration_failure',
+      ];
       const breakdownType =
-        type ??
-        (['mechanical', 'electrical', 'overheating', 'vibration_failure'] as BreakdownType[])[
-          Math.floor(workplaceSimulationRandom() * 4)
-        ];
+        type && Object.prototype.hasOwnProperty.call(BREAKDOWN_DESCRIPTIONS, type)
+          ? type
+          : breakdownTypes[Math.floor(workplaceSimulationRandom() * breakdownTypes.length)];
       const descriptions = BREAKDOWN_DESCRIPTIONS[breakdownType];
       const now = workplaceSimulationNow();
 
@@ -825,7 +844,8 @@ export const useBreakdownStore = create<BreakdownStore>()(
         const counts = countParts(workOrder.requiredParts);
         const partsInventory = { ...state.partsInventory };
         (Object.entries(counts) as [keyof PartsInventory, number][]).forEach(([part, count]) => {
-          partsInventory[part] -= count;
+          const currentStock = Number.isFinite(partsInventory[part]) ? partsInventory[part] : 0;
+          partsInventory[part] = Math.max(0, currentStock - count);
         });
         const now = workplaceSimulationNow();
         result = { started: true, missingParts: [] };
@@ -1255,7 +1275,8 @@ export const useBreakdownStore = create<BreakdownStore>()(
       set((state) => {
         const partsInventory = { ...state.partsInventory };
         (Object.entries(arrived) as [keyof PartsInventory, number][]).forEach(([part, count]) => {
-          partsInventory[part] = (partsInventory[part] ?? 0) + count;
+          const currentStock = Number.isFinite(partsInventory[part]) ? partsInventory[part] : 0;
+          partsInventory[part] = Math.max(0, currentStock + count);
         });
         return {
           partsInventory,
@@ -1308,9 +1329,12 @@ export const useBreakdownStore = create<BreakdownStore>()(
                 ...started,
               },
             ];
+        const currentStock = Number.isFinite(state.partsInventory[part])
+          ? state.partsInventory[part]
+          : 0;
         return {
           idSequence: nextSequence,
-          partsInventory: { ...state.partsInventory, [part]: state.partsInventory[part] - 1 },
+          partsInventory: { ...state.partsInventory, [part]: Math.max(0, currentStock - 1) },
           maintenanceSchedule,
         };
       });
@@ -1372,7 +1396,7 @@ export const useBreakdownStore = create<BreakdownStore>()(
         const part =
           endedEarly === 'faulted' &&
           running.servicePartUsed &&
-          running.servicePartUsed in state.partsInventory
+          Object.prototype.hasOwnProperty.call(state.partsInventory, running.servicePartUsed)
             ? running.servicePartUsed
             : undefined;
         returned = part;
@@ -1390,7 +1414,10 @@ export const useBreakdownStore = create<BreakdownStore>()(
         const maintenanceSchedule = ended.filter((task) => !task.completed || keep.has(task.id));
         if (!part) return { maintenanceSchedule };
         // A returned part may cover the repair that ended the service.
-        const partsInventory = { ...state.partsInventory, [part]: state.partsInventory[part] + 1 };
+        const currentStock = Number.isFinite(state.partsInventory[part])
+          ? state.partsInventory[part]
+          : 0;
+        const partsInventory = { ...state.partsInventory, [part]: Math.max(0, currentStock + 1) };
         return {
           maintenanceSchedule,
           partsInventory,
@@ -1400,7 +1427,10 @@ export const useBreakdownStore = create<BreakdownStore>()(
       return returned;
     },
 
-    getPartsForBreakdown: (type) => PARTS_FOR_BREAKDOWN[type],
+    getPartsForBreakdown: (type) =>
+      Object.prototype.hasOwnProperty.call(PARTS_FOR_BREAKDOWN, type)
+        ? PARTS_FOR_BREAKDOWN[type]
+        : [],
 
     scheduleMaintenanceTask: (task) =>
       set((state) => {
@@ -1432,8 +1462,11 @@ export const useBreakdownStore = create<BreakdownStore>()(
           return {};
         }
         completed = true;
+        const currentStock = Number.isFinite(state.partsInventory[part])
+          ? state.partsInventory[part]
+          : 0;
         return {
-          partsInventory: { ...state.partsInventory, [part]: state.partsInventory[part] - 1 },
+          partsInventory: { ...state.partsInventory, [part]: Math.max(0, currentStock - 1) },
           maintenanceSchedule: state.maintenanceSchedule.map((candidate) =>
             candidate.id === taskId ? { ...candidate, completed: true } : candidate
           ),

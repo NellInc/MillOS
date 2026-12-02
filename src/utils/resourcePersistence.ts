@@ -92,12 +92,16 @@ export function persistResource(metadata: ResourceMetadata): void {
 
     // Enforce max entries (remove oldest first)
     if (resources.size >= MAX_ENTRIES) {
-      const sortedEntries = Array.from(resources.entries()).sort(
-        ([, a], [, b]) => a.createdAt - b.createdAt
-      );
+      const sortedEntries = Array.from(resources.entries()).sort(([, a], [, b]) => {
+        const aTime =
+          typeof a?.createdAt === 'number' && Number.isFinite(a.createdAt) ? a.createdAt : 0;
+        const bTime =
+          typeof b?.createdAt === 'number' && Number.isFinite(b.createdAt) ? b.createdAt : 0;
+        return aTime - bTime;
+      });
 
       // Remove oldest 10%
-      const toRemove = Math.ceil(MAX_ENTRIES * 0.1);
+      const toRemove = Math.min(sortedEntries.length, Math.ceil(MAX_ENTRIES * 0.1));
       for (let i = 0; i < toRemove; i++) {
         resources.delete(sortedEntries[i][0]);
       }
@@ -199,7 +203,11 @@ export function getGPUSettings(): GPUSettings {
 
     // Validate each field individually - corrupted/legacy localStorage data
     // must not overwrite sane defaults (mirrors audioManager.loadSettings)
-    const parsed = JSON.parse(data) as Partial<GPUSettings>;
+    const rawParsed = JSON.parse(data) as unknown;
+    if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+      return { ...DEFAULT_SETTINGS };
+    }
+    const parsed = rawParsed as Partial<GPUSettings>;
     const settings: GPUSettings = { ...DEFAULT_SETTINGS };
     if (Number.isFinite(parsed.memoryBudget) && (parsed.memoryBudget as number) > 0) {
       settings.memoryBudget = parsed.memoryBudget as number;
@@ -266,7 +274,11 @@ export function getStorageStats(): {
   let oldest: number | null = null;
 
   resources.forEach((r) => {
-    if (oldest === null || r.createdAt < oldest) {
+    if (
+      typeof r?.createdAt === 'number' &&
+      Number.isFinite(r.createdAt) &&
+      (oldest === null || r.createdAt < oldest)
+    ) {
       oldest = r.createdAt;
     }
   });
@@ -293,10 +305,18 @@ export function getGeometryRecreationParams(
   id: string
 ): { geometryType: string; params: Record<string, unknown> } | null {
   const metadata = getPersistedResource(id);
-  if (!metadata || metadata.type !== 'geometry') return null;
+  if (
+    !metadata ||
+    metadata.type !== 'geometry' ||
+    !metadata.params ||
+    typeof metadata.params !== 'object' ||
+    typeof metadata.params.geometryType !== 'string'
+  ) {
+    return null;
+  }
 
   return {
-    geometryType: metadata.params.geometryType as string,
+    geometryType: metadata.params.geometryType,
     params: metadata.params,
   };
 }
@@ -306,9 +326,17 @@ export function getGeometryRecreationParams(
  */
 export function getTextureReloadPath(id: string): string | null {
   const metadata = getPersistedResource(id);
-  if (!metadata || metadata.type !== 'texture') return null;
+  if (
+    !metadata ||
+    metadata.type !== 'texture' ||
+    !metadata.params ||
+    typeof metadata.params !== 'object' ||
+    typeof metadata.params.path !== 'string'
+  ) {
+    return null;
+  }
 
-  return metadata.params.path as string;
+  return metadata.params.path;
 }
 
 // Types already exported via interface declarations above

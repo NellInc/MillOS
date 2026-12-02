@@ -153,10 +153,15 @@ export const DPad: React.FC<DPadProps> = ({
       e.stopPropagation();
       lastTouchAtRef.current = Date.now();
       if (disabled) return;
+      const pending = nudgeTimersRef.current.get(direction);
+      if (pending) {
+        clearTimeout(pending);
+        nudgeTimersRef.current.delete(direction);
+      }
       activeDirectionsRef.current.add(direction);
       updateDirection();
       // Haptic feedback on button press
-      if (navigator.vibrate) {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(10);
       }
     },

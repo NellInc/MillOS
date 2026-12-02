@@ -129,7 +129,9 @@ export function safetyEventCopy(
   field: SafetyEventCopyField
 ): string {
   const ref = event.copy?.[field];
-  return ref ? translate(gameSimulationStoreMessages, ref.key, ref.params) : event[field];
+  return ref && Object.prototype.hasOwnProperty.call(gameSimulationStoreMessages.en, ref.key)
+    ? translate(gameSimulationStoreMessages, ref.key, ref.params)
+    : event[field];
 }
 
 /** Text plus its catalogue key, for a new or updated safety event. */
@@ -154,7 +156,8 @@ export interface DrillMetrics {
 // Front and back are marked outside the level personnel doors beside the docks
 // (PERSONNEL_DOORS, 2026-11-07); they were at x 0, in the dock channels.
 const personnelDoorMarker = (id: 'front' | 'back') => {
-  const [x, z] = PERSONNEL_DOORS.find((door) => door.id === id)!.marker;
+  const door = PERSONNEL_DOORS.find((candidate) => candidate.id === id);
+  const [x, z] = door ? door.marker : [0, 0];
   return { x, z };
 };
 export const SERVICE_EGRESS_POINTS = [
@@ -1224,13 +1227,20 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
           };
         }),
       clearCelebration: () =>
-        set((state) => ({
-          celebrations: {
-            ...state.celebrations,
-            milestoneQueue: state.celebrations.milestoneQueue.slice(1),
-            celebrationActive: state.celebrations.milestoneQueue.length > 1,
-          },
-        })),
+        set((state) => {
+          if (
+            state.celebrations.milestoneQueue.length === 0 &&
+            !state.celebrations.celebrationActive
+          )
+            return {};
+          return {
+            celebrations: {
+              ...state.celebrations,
+              milestoneQueue: state.celebrations.milestoneQueue.slice(1),
+              celebrationActive: state.celebrations.milestoneQueue.length > 1,
+            },
+          };
+        }),
       discardCelebrations: () =>
         set((state) =>
           state.celebrations.milestoneQueue?.length
@@ -1254,9 +1264,11 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
           };
         }),
       setPackerBellEnabled: (enabled) =>
-        set((state) => ({
-          celebrations: { ...state.celebrations, packerBellEnabled: enabled },
-        })),
+        set((state) =>
+          state.celebrations.packerBellEnabled === enabled
+            ? {}
+            : { celebrations: { ...state.celebrations, packerBellEnabled: enabled } }
+        ),
     }),
     {
       name: 'millos-autonomous-simulation',

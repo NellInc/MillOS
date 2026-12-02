@@ -71,6 +71,14 @@ export function eraRequirementsMet(
   mode: ChronicleMode,
   standing = 9
 ): boolean {
+  if (
+    !Number.isFinite(installed) ||
+    !Number.isFinite(knowHowEarned) ||
+    !Number.isFinite(trialsPassed) ||
+    !Number.isFinite(standing)
+  ) {
+    return false;
+  }
   if (era.minStanding !== undefined && standing < era.minStanding) return false;
   const trialsOk =
     mode === 'historical'

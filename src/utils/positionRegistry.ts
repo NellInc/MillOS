@@ -74,12 +74,14 @@ class PositionRegistry {
   }
 
   isInsideObstacle(x: number, z: number, padding = 0.5): boolean {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    const safePadding = Number.isFinite(padding) ? padding : 0.5;
     return this.obstacles.some(
       (obstacle) =>
-        x >= obstacle.minX - padding &&
-        x <= obstacle.maxX + padding &&
-        z >= obstacle.minZ - padding &&
-        z <= obstacle.maxZ + padding
+        x >= obstacle.minX - safePadding &&
+        x <= obstacle.maxX + safePadding &&
+        z >= obstacle.minZ - safePadding &&
+        z <= obstacle.maxZ + safePadding
     );
   }
 
@@ -139,13 +141,15 @@ class PositionRegistry {
     safetyRadius: number,
     samplePath?: (distanceAhead: number) => { x: number; z: number }
   ): boolean {
+    if (!Number.isFinite(checkDistance) || checkDistance < 1) return true;
+    const safeRadius = Number.isFinite(safetyRadius) ? safetyRadius : 0;
     for (let distance = 1; distance <= checkDistance; distance += 0.5) {
       const point = samplePath?.(distance);
       if (
         this.isInsideObstacle(
           point?.x ?? x + dirX * distance,
           point?.z ?? z + dirZ * distance,
-          safetyRadius * 0.5
+          safeRadius * 0.5
         )
       )
         return false;
@@ -165,6 +169,8 @@ class PositionRegistry {
     y = 0,
     samplePath?: (distanceAhead: number) => { x: number; z: number }
   ): boolean {
+    if (!Number.isFinite(checkDistance) || checkDistance < 1) return true;
+    const safeRadius = Number.isFinite(safetyRadius) ? safetyRadius : 0;
     for (let distance = 1; distance <= checkDistance; distance += 0.5) {
       // A turning vehicle follows its route, while callers without a route
       // keep the straight-line check. Working if a clear turn stays open and
@@ -172,8 +178,8 @@ class PositionRegistry {
       const point = samplePath?.(distance);
       const checkX = point?.x ?? x + dirX * distance;
       const checkZ = point?.z ?? z + dirZ * distance;
-      if (this.anyForkliftWithin(checkX, checkZ, safetyRadius, forkliftId, y)) return false;
-      if (checkObstacles && this.isInsideObstacle(checkX, checkZ, safetyRadius * 0.5)) return false;
+      if (this.anyForkliftWithin(checkX, checkZ, safeRadius, forkliftId, y)) return false;
+      if (checkObstacles && this.isInsideObstacle(checkX, checkZ, safeRadius * 0.5)) return false;
     }
     return true;
   }

@@ -56,7 +56,9 @@ const PEAK_START_MINUTE = 9 * 60;
 const PEAK_END_MINUTE = 21 * 60;
 
 export const isPeakTariffMinute = (minuteOfDay: number): boolean =>
-  minuteOfDay >= PEAK_START_MINUTE && minuteOfDay <= PEAK_END_MINUTE;
+  Number.isFinite(minuteOfDay) &&
+  minuteOfDay >= PEAK_START_MINUTE &&
+  minuteOfDay <= PEAK_END_MINUTE;
 
 /** The rate per kWh billed at this minute of the day. */
 export const energyTariffPerKwh = (minuteOfDay: number): number =>
@@ -70,7 +72,7 @@ export const OVERDRIVE_THRESHOLD_RATE = 1;
 
 /** The multiplier the line rate puts on a working unit's demand; 1 at or below 100%. */
 export const lineEnergyFactor = (lineRate: number): number =>
-  lineOverdrive(lineRate, OVERDRIVE_ENERGY_SLOPE);
+  lineOverdrive(Number.isFinite(lineRate) ? lineRate : 1, OVERDRIVE_ENERGY_SLOPE);
 
 /** Lowest load of a unit that is working (machineLoad.ts targets 50 + line rate * 30). */
 const WORKING_LOAD_FLOOR = 50;
@@ -108,7 +110,10 @@ export function getMachineEnergyDetailed(
   // 0-24 hours = soon due, uses 5-25% more energy (linear)
   // >24 hours = well maintained, normal energy
   let maintenancePenalty = 1.0;
-  if (machine.maintenanceCountdown !== undefined) {
+  if (
+    typeof machine.maintenanceCountdown === 'number' &&
+    Number.isFinite(machine.maintenanceCountdown)
+  ) {
     if (machine.maintenanceCountdown <= 0) {
       maintenancePenalty = 1.25; // 25% penalty when overdue
     } else if (machine.maintenanceCountdown < 24) {
@@ -347,7 +352,11 @@ export function getMachineEnergyByType(
         stat.idleCount++;
       }
 
-      if (machine.maintenanceCountdown !== undefined && machine.maintenanceCountdown <= 0) {
+      if (
+        typeof machine.maintenanceCountdown === 'number' &&
+        Number.isFinite(machine.maintenanceCountdown) &&
+        machine.maintenanceCountdown <= 0
+      ) {
         stat.overdueCount++;
       }
     }

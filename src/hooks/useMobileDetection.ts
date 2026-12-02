@@ -40,7 +40,9 @@ export function useMobileDetection(): MobileDetectionResult {
         isLandscape: false,
       };
     }
-    const hasTouchSupport = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const hasTouchSupport =
+      'ontouchstart' in window ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
     const isLandscape = window.innerWidth > window.innerHeight;
     const isSmallScreen = window.innerWidth < 768;
     const isMobile =
@@ -57,7 +59,9 @@ export function useMobileDetection(): MobileDetectionResult {
   });
 
   useEffect(() => {
-    const hasTouchSupport = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const hasTouchSupport =
+      'ontouchstart' in window ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
 
     const handleResize = () => {
       const isLandscape = window.innerWidth > window.innerHeight;
@@ -89,10 +93,14 @@ export function useMobileDetection(): MobileDetectionResult {
 
     window.addEventListener('resize', handleResize);
     window.addEventListener('orientationchange', handleResize);
+    const coarseQuery =
+      typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)') : null;
+    coarseQuery?.addEventListener?.('change', handleResize);
 
     return () => {
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleResize);
+      coarseQuery?.removeEventListener?.('change', handleResize);
     };
   }, []);
 
@@ -113,7 +121,8 @@ export function getMobileDetection(): MobileDetectionResult {
       isLandscape: false,
     };
   }
-  const hasTouchSupport = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  const hasTouchSupport =
+    'ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
   const isLandscape = window.innerWidth > window.innerHeight;
   const isSmallScreen = window.innerWidth < 768;
   const isMobile =

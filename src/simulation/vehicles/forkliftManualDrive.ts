@@ -95,6 +95,7 @@ export function forkliftFootprintBlocked(
   loaded: boolean,
   blocked: ManualFootprintBlocked
 ): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(heading)) return true;
   const forwardX = Math.sin(heading);
   const forwardZ = Math.cos(heading);
   for (const [along, radius] of BODY_CIRCLES) {
@@ -400,7 +401,10 @@ const laneSearchSamples = new WeakMap<ForkliftRoutePlan, Float64Array>();
 const coarseLaneSamples = (plan: ForkliftRoutePlan): Float64Array => {
   const cached = laneSearchSamples.get(plan);
   if (cached) return cached;
-  const count = Math.ceil(plan.path.totalLength / LANE_SEARCH_STEP_METRES);
+  const count =
+    Number.isFinite(plan.path.totalLength) && plan.path.totalLength > 0
+      ? Math.ceil(plan.path.totalLength / LANE_SEARCH_STEP_METRES)
+      : 0;
   const samples = new Float64Array(count * LANE_SAMPLE_STRIDE);
   for (let index = 0; index < count; index += 1) {
     const distance = index * LANE_SEARCH_STEP_METRES;
@@ -434,6 +438,17 @@ export function findLaneRejoinTarget(
   out: LaneRejoinTarget = { distance: 0, lateral: Infinity, headingError: Math.PI }
 ): LaneRejoinTarget {
   const samples = coarseLaneSamples(plan);
+  if (
+    samples.length === 0 ||
+    !Number.isFinite(state.x) ||
+    !Number.isFinite(state.z) ||
+    !Number.isFinite(state.heading)
+  ) {
+    out.distance = 0;
+    out.lateral = Infinity;
+    out.headingError = Math.PI;
+    return out;
+  }
   // A sample's cost is at least its distance, so one farther than a cost some
   // sample reaches cannot win: skipped before the root and the angle, which
   // were nearly all of a lane-return step. The bound starts at the cost of the

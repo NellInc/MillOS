@@ -42,7 +42,7 @@ export const useFocusTrap = (ref: RefObject<HTMLElement>, isOpen: boolean, onClo
     (getFocusable()[0] ?? modalElement).focus();
 
     const handleTabKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return;
+      if (e.key !== 'Tab' || e.defaultPrevented || e.isComposing) return;
 
       const focusable = getFocusable();
       if (focusable.length === 0) {
@@ -74,7 +74,7 @@ export const useFocusTrap = (ref: RefObject<HTMLElement>, isOpen: boolean, onClo
     // document.body) can intercept Escape via preventDefault() before the trap
     // closes the dialog, while still running before window-level shortcuts.
     const handleEscapeKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
       const target = e.target instanceof Node ? e.target : null;
       if (
         !(

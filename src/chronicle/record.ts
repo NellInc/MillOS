@@ -213,7 +213,7 @@ export function isFiledOutcome(mark: Pick<DecisionMark, 'id' | 'actor'>): boolea
 }
 
 export function markLabel(id: MarkId): string {
-  return MARKS[id]?.label ?? id;
+  return Object.prototype.hasOwnProperty.call(MARKS, id) ? MARKS[id].label : id;
 }
 
 // ---------------------------------------------------------------------------
@@ -328,7 +328,13 @@ export function markForecastRelief(
   kind: ForecastKind
 ): number {
   let relief = 0;
-  for (const id of Object.keys(context.marks)) relief += MARKS[id]?.forecastRelief?.[kind] ?? 0;
+  for (const id of Object.keys(context.marks)) {
+    if (!Object.prototype.hasOwnProperty.call(MARKS, id)) continue;
+    const forecastRelief = MARKS[id].forecastRelief;
+    if (!forecastRelief || !Object.prototype.hasOwnProperty.call(forecastRelief, kind)) continue;
+    const delta = forecastRelief[kind];
+    if (typeof delta === 'number' && Number.isFinite(delta)) relief += delta;
+  }
   return relief;
 }
 
@@ -353,7 +359,8 @@ export function leaningCounts(context: Pick<RecordContext, 'marks'>): Record<Lea
     valley: 0,
   };
   for (const id of Object.keys(context.marks)) {
-    const leaning = MARKS[id]?.leaning;
+    if (!Object.prototype.hasOwnProperty.call(MARKS, id)) continue;
+    const leaning = MARKS[id].leaning;
     if (leaning) counts[leaning] += 1;
   }
   return counts;
@@ -374,7 +381,9 @@ export function millCharacter(context: Pick<RecordContext, 'marks'>): {
 
 /** The record as a list, oldest first. */
 export function recordEntries(context: Pick<RecordContext, 'marks'>): DecisionMark[] {
-  return Object.values(context.marks).sort((a, b) => a.shift - b.shift);
+  return Object.values(context.marks).sort(
+    (a, b) => (Number.isFinite(a.shift) ? a.shift : 0) - (Number.isFinite(b.shift) ? b.shift : 0)
+  );
 }
 
 /** Read-time presentation; canonical marks and saved record entries stay unchanged. */

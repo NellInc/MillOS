@@ -4,6 +4,7 @@ import { SkipBack, SkipForward, Play, Pause } from 'lucide-react';
 import { useIncidentReplayStore, type ReplayFrame } from '../../stores/incidentReplayStore';
 import { useProductionStore } from '../../stores/productionStore';
 import { useMobileControlStore } from '../../stores/mobileControlStore';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useShallow } from 'zustand/react/shallow';
 import { formatFixed, useT } from '../../i18n';
 import { formatTime } from '../../utils/timeFormatting';
@@ -15,7 +16,7 @@ const LISTED_ITEMS = 3;
 
 /** HH:MM on the plant clock from fractional game hours. */
 const plantClockTime = (hour: number): string => {
-  const minuteOfDay = Math.floor((((hour % 24) + 24) % 24) * 60 + 1e-6);
+  const minuteOfDay = Math.floor((((hour % 24) + 24) % 24) * 60 + 1e-6) % (24 * 60);
   return `${String(Math.floor(minuteOfDay / 60)).padStart(2, '0')}:${String(minuteOfDay % 60).padStart(2, '0')}`;
 };
 
@@ -26,6 +27,7 @@ const hasPlantClock = (
 
 export const IncidentReplayControls: React.FC = () => {
   const t = useT(incidentReplayControlsMessages);
+  const reducedMotion = useReducedMotion();
   // Select from the owning store. productionStore's replay getters are
   // flattened into plain values by its first set(), so they never update.
   const { replayMode, replayFrames, currentReplayIndex, setReplayMode, setReplayIndex } =
@@ -112,7 +114,9 @@ export const IncidentReplayControls: React.FC = () => {
 
   if (!replayMode) return null;
 
-  const frame = replayFrames[currentReplayIndex];
+  const maxIndex = Math.max(0, replayFrames.length - 1);
+  const safeIndex = Math.max(0, Math.min(maxIndex, currentReplayIndex));
+  const frame = replayFrames[safeIndex];
   const frameTime = frame?.timestamp;
   // Player-facing event times read on the plant clock (as the maintenance log
   // does); a frame recorded without one falls back to its capture time.
@@ -165,8 +169,9 @@ export const IncidentReplayControls: React.FC = () => {
       ref={barRef}
       role="region"
       aria-label={t('replayMode')}
-      initial={{ opacity: 0, y: 50 }}
+      initial={reducedMotion ? false : { opacity: 0, y: 50 }}
       animate={{ opacity: 1, y: 0 }}
+      transition={reducedMotion ? { duration: 0 } : undefined}
       className="fixed bottom-[11.5rem] left-1/2 -translate-x-1/2 z-50 pointer-events-auto"
     >
       <div className="millos-glass millos-glass-thick rounded-xl border-red-500/30 px-4 py-3">

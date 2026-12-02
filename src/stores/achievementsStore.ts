@@ -156,8 +156,10 @@ const localizeAchievement = (achievement: Achievement): Achievement => {
   const rebased = !achievement.unlocked && !!definition && definition.basis !== achievement.basis;
   const sameCopy =
     !copy || (copy.name === achievement.name && copy.description === achievement.description);
-  if (sameCopy && target === achievement.target && !rebased) return achievement;
-  const progress = rebased ? 0 : Math.min(achievement.progress, target);
+  const progressFinite = Number.isFinite(achievement.progress);
+  if (sameCopy && target === achievement.target && !rebased && progressFinite) return achievement;
+  const safeProgress = progressFinite ? Math.max(0, achievement.progress) : 0;
+  const progress = rebased ? 0 : Math.min(safeProgress, target);
   const earned = !achievement.unlocked && progress >= target;
   const next: Achievement = {
     ...achievement,
@@ -402,13 +404,18 @@ export const useAchievementsStore = create<AchievementsStore>()(
     achievements: createDefaultAchievements(),
 
     unlockAchievement: (achievementId: string) =>
-      set((state) => ({
-        achievements: state.achievements.map((a) =>
-          a.id === achievementId && !a.unlocked
-            ? { ...a, unlocked: true, unlockedAt: new Date(), progress: a.target }
-            : a
-        ),
-      })),
+      set((state) => {
+        if (!state.achievements.some((a) => a.id === achievementId && !a.unlocked)) {
+          return state;
+        }
+        return {
+          achievements: state.achievements.map((a) =>
+            a.id === achievementId && !a.unlocked
+              ? { ...a, unlocked: true, unlockedAt: new Date(), progress: a.target }
+              : a
+          ),
+        };
+      }),
 
     updateAchievementProgress: (achievementId: string, progress: number) =>
       set((state) => {

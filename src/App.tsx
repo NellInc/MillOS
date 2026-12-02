@@ -251,7 +251,8 @@ const App: React.FC = () => {
   const uiScale = useUIStore((state) => state.uiScale);
 
   useEffect(() => {
-    document.documentElement.style.setProperty('--ui-scale', uiScale.toString());
+    const safeScale = Number.isFinite(uiScale) && uiScale > 0 ? uiScale : 1;
+    document.documentElement.style.setProperty('--ui-scale', safeScale.toString());
   }, [uiScale]);
 
   useEffect(() => {
@@ -495,9 +496,11 @@ const App: React.FC = () => {
   });
 
   // Initialize audio on first user interaction (required by Web Audio API)
+  const audioInitStartedRef = useRef(false);
   const initializeAudio = useCallback(() => {
     if (runtimeMode.benchmark) return;
-    if (!audioInitialized) {
+    if (!audioInitialized && !audioInitStartedRef.current) {
+      audioInitStartedRef.current = true;
       audioManager
         .resume()
         .then(() => {
@@ -839,6 +842,18 @@ const App: React.FC = () => {
               canvasQuality
             )}
             onCreated={({ gl }) => {
+              const previousGl = glRef.current;
+              const previousHandlers = webglHandlersRef.current;
+              if (previousGl?.domElement && previousHandlers) {
+                previousGl.domElement.removeEventListener(
+                  'webglcontextlost',
+                  previousHandlers.lost
+                );
+                previousGl.domElement.removeEventListener(
+                  'webglcontextrestored',
+                  previousHandlers.restored
+                );
+              }
               glRef.current = gl;
               gl.domElement.dataset.millosFpsEntry = 'true';
 

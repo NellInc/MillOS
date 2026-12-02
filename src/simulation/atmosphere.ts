@@ -202,7 +202,9 @@ export function sampleAtmosphere(
     Math.exp(-Math.pow((normalizedHour - 6) / 1.8, 2)) +
     Math.exp(-Math.pow((normalizedHour - 18) / 1.8, 2));
 
-  const profile = WEATHER_PROFILES[weather] ?? WEATHER_PROFILES.clear;
+  const profile = Object.prototype.hasOwnProperty.call(WEATHER_PROFILES, weather)
+    ? WEATHER_PROFILES[weather]
+    : WEATHER_PROFILES.clear;
 
   target.simulationMinutes = simulationMinutes;
   target.solarAngle = solarAngle;
@@ -265,7 +267,8 @@ export function sampleCelestial(
   const orbitX = Math.cos(atmosphere.solarAngle);
   const orbitY = atmosphere.solarElevation * Math.cos(SITE_LATITUDE);
   const orbitZ = atmosphere.solarElevation * Math.sin(SITE_LATITUDE);
-  const inverseLength = 1 / Math.hypot(orbitX, orbitY, orbitZ);
+  const orbitLength = Math.hypot(orbitX, orbitY, orbitZ);
+  const inverseLength = Number.isFinite(orbitLength) && orbitLength > 1e-8 ? 1 / orbitLength : 1;
   // Dawn enters from site east (+X); afternoon crosses the west and south
   // process glazing. Sky, water, IBL and shadows all use this common orbit.
   // Working if the afternoon key reaches -X and +Z and stays unit length.

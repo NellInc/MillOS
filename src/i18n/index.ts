@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
 
 /**
@@ -166,12 +167,15 @@ function resolve<E extends MessageTable, K extends keyof E & string>(
   key: K,
   params?: unknown
 ): string {
-  const localeTable = catalog[locale] as MessageTable;
-  const message = Object.prototype.hasOwnProperty.call(localeTable, key)
-    ? localeTable[key]
-    : Object.prototype.hasOwnProperty.call(catalog.en, key)
-      ? catalog.en[key]
-      : undefined;
+  const localeTable = Object.prototype.hasOwnProperty.call(catalog, locale)
+    ? (catalog[locale] as MessageTable)
+    : undefined;
+  const message =
+    localeTable && Object.prototype.hasOwnProperty.call(localeTable, key)
+      ? localeTable[key]
+      : Object.prototype.hasOwnProperty.call(catalog.en, key)
+        ? catalog.en[key]
+        : undefined;
   if (typeof message === 'function') return (message as (p: unknown) => string)(params);
   if (typeof message === 'string') return interpolate(message, params as MessageParams);
   return key;
@@ -201,7 +205,7 @@ export function createTranslator<E extends MessageTable>(
 /** React components: re-renders when the language changes. */
 export function useT<E extends MessageTable>(catalog: MessageCatalog<E>): Translator<E> {
   const locale = useLocale();
-  return createTranslator(catalog, locale);
+  return useMemo(() => createTranslator(catalog, locale), [catalog, locale]);
 }
 
 // ---------------------------------------------------------------------------

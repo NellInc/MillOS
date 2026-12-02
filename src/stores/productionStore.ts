@@ -462,7 +462,11 @@ function enrichDecisionProvenance(
 ): AIDecision {
   if (decision.provenance) return decision;
 
-  const capturedAt = decision.timestamp.getTime();
+  const rawCapturedAt =
+    decision.timestamp instanceof Date
+      ? decision.timestamp.getTime()
+      : new Date(decision.timestamp).getTime();
+  const capturedAt = Number.isFinite(rawCapturedAt) ? rawCapturedAt : Date.now();
   const machine = decision.machineId
     ? state.machines.find((candidate) => candidate.id === decision.machineId)
     : undefined;
@@ -944,7 +948,10 @@ export const useProductionStore = create<ProductionStore>()(
         };
       }
 
-      const currentWear = machine.metrics.wear ?? 0;
+      const currentWear =
+        typeof machine.metrics.wear === 'number' && Number.isFinite(machine.metrics.wear)
+          ? Math.max(0, machine.metrics.wear)
+          : 0;
       // A broken-down machine is always serviceable: a campaign fault (e.g. a
       // bearing overheat) can trip a machine at any wear, and its controlled
       // restart must still return it to service.
@@ -1115,8 +1122,15 @@ export const useProductionStore = create<ProductionStore>()(
 
       if (!machine) return null;
 
-      const wear = machine.metrics.wear ?? 0;
-      const efficiency = machine.metrics.efficiency ?? 100;
+      const wear =
+        typeof machine.metrics.wear === 'number' && Number.isFinite(machine.metrics.wear)
+          ? Math.max(0, machine.metrics.wear)
+          : 0;
+      const efficiency =
+        typeof machine.metrics.efficiency === 'number' &&
+        Number.isFinite(machine.metrics.efficiency)
+          ? machine.metrics.efficiency
+          : 100;
       const wearConfig = getWearConfig(machine.type);
 
       return {
@@ -1139,9 +1153,18 @@ export const useProductionStore = create<ProductionStore>()(
       lastRecalcTime: Date.now(),
     },
     updateMetrics: (metrics: Partial<ProductionStore['metrics']>) =>
-      set((state) => ({
-        metrics: { ...state.metrics, ...metrics },
-      })),
+      set((state) => {
+        const next = { ...state.metrics };
+        let changed = false;
+        for (const key of ['throughput', 'efficiency', 'uptime', 'quality'] as const) {
+          const value = metrics[key];
+          if (typeof value === 'number' && Number.isFinite(value) && next[key] !== value) {
+            next[key] = value;
+            changed = true;
+          }
+        }
+        return changed ? { metrics: next } : state;
+      }),
 
     // Recalculate all metrics from current simulation state
     recalculateMetrics: () =>

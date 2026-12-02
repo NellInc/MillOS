@@ -246,15 +246,21 @@ export interface SafetyMetrics {
  * conflict showed "99%" in the HUD next to "100%" in the panel.
  */
 export const computeSafetyScore = (metrics?: Partial<SafetyMetrics> | null): number => {
-  const nearMisses = Number.isFinite(metrics?.nearMisses)
-    ? Math.max(0, metrics!.nearMisses as number)
-    : 0;
-  const safetyStops = Number.isFinite(metrics?.safetyStops)
-    ? Math.max(0, metrics!.safetyStops as number)
-    : 0;
-  const routeConflicts = Number.isFinite(metrics?.routeConflicts)
-    ? Math.max(0, metrics!.routeConflicts as number)
-    : 0;
+  const rawNearMisses = metrics?.nearMisses;
+  const rawSafetyStops = metrics?.safetyStops;
+  const rawRouteConflicts = metrics?.routeConflicts;
+  const nearMisses =
+    typeof rawNearMisses === 'number' && Number.isFinite(rawNearMisses)
+      ? Math.max(0, rawNearMisses)
+      : 0;
+  const safetyStops =
+    typeof rawSafetyStops === 'number' && Number.isFinite(rawSafetyStops)
+      ? Math.max(0, rawSafetyStops)
+      : 0;
+  const routeConflicts =
+    typeof rawRouteConflicts === 'number' && Number.isFinite(rawRouteConflicts)
+      ? Math.max(0, rawRouteConflicts)
+      : 0;
   return Math.max(0, Math.min(100, 100 - nearMisses * 5 - safetyStops * 2 - routeConflicts));
 };
 
@@ -478,16 +484,24 @@ export const useSafetyStore = create<SafetyStore>()(
         if (now - lastUpdate < 100) return; // Skip this update
 
         set((state) => {
-          const existing = state.forkliftMetrics[forkliftId] || {
-            totalMovingTime: 0,
-            totalStoppedTime: 0,
-            lastUpdateTime: now,
-            isMoving: true,
-          };
+          const existing = Object.prototype.hasOwnProperty.call(state.forkliftMetrics, forkliftId)
+            ? state.forkliftMetrics[forkliftId]
+            : {
+                totalMovingTime: 0,
+                totalStoppedTime: 0,
+                lastUpdateTime: now,
+                isMoving: true,
+              };
 
           const timeDelta = Number.isFinite(existing.lastUpdateTime)
             ? Math.max(0, (now - existing.lastUpdateTime) / 1000)
             : 0; // Convert to seconds, clamped against backward clock jumps
+          const movingBase = Number.isFinite(existing.totalMovingTime)
+            ? existing.totalMovingTime
+            : 0;
+          const stoppedBase = Number.isFinite(existing.totalStoppedTime)
+            ? existing.totalStoppedTime
+            : 0;
 
           // Update both metrics and update times
           const newUpdateTimes = new Map(state.forkliftUpdateTimes);
@@ -497,8 +511,8 @@ export const useSafetyStore = create<SafetyStore>()(
             forkliftMetrics: {
               ...state.forkliftMetrics,
               [forkliftId]: {
-                totalMovingTime: existing.totalMovingTime + (existing.isMoving ? timeDelta : 0),
-                totalStoppedTime: existing.totalStoppedTime + (!existing.isMoving ? timeDelta : 0),
+                totalMovingTime: movingBase + (existing.isMoving ? timeDelta : 0),
+                totalStoppedTime: stoppedBase + (!existing.isMoving ? timeDelta : 0),
                 lastUpdateTime: now,
                 isMoving,
               },
@@ -509,6 +523,7 @@ export const useSafetyStore = create<SafetyStore>()(
       },
       resumeForkliftMetrics: (forkliftId) =>
         set((state) => {
+          if (!Object.prototype.hasOwnProperty.call(state.forkliftMetrics, forkliftId)) return {};
           const existing = state.forkliftMetrics[forkliftId];
           if (!existing) return {};
           const now = Date.now();

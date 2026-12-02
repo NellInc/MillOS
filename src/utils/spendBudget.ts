@@ -113,7 +113,7 @@ export class SpendBudget {
     } catch {
       // If session storage is unavailable, the cap remains enforced in memory.
     }
-    for (const listener of this.listeners) listener();
+    for (const listener of [...this.listeners]) listener();
   }
 
   setCap(value: number | null): void {

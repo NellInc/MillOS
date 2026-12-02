@@ -232,6 +232,7 @@ export const useUIStore = create<UIStore>()(
         }),
       dismissAlert: (alertId) =>
         set((state) => {
+          if (!state.alerts.some((a) => a.id === alertId)) return {};
           const updatedAlerts = state.alerts.filter((a) => a.id !== alertId);
           return {
             alerts: updatedAlerts,
@@ -242,6 +243,7 @@ export const useUIStore = create<UIStore>()(
         }),
       acknowledgeAlert: (alertId) =>
         set((state) => {
+          if (!state.alerts.some((a) => a.id === alertId && !a.acknowledged)) return {};
           const updatedAlerts = state.alerts.map((a) =>
             a.id === alertId ? { ...a, acknowledged: true } : a
           );
@@ -285,6 +287,7 @@ export const useUIStore = create<UIStore>()(
         }),
       removeAlert: (alertId) =>
         set((state) => {
+          if (!state.alerts.some((a) => a.id === alertId)) return {};
           const updatedAlerts = state.alerts.filter((a) => a.id !== alertId);
           return {
             alerts: updatedAlerts,
@@ -346,7 +349,10 @@ export const useUIStore = create<UIStore>()(
 
       // Legend position
       legendPosition: { x: -1, y: -1 }, // -1 means use default position
-      setLegendPosition: (pos: { x: number; y: number }) => set({ legendPosition: pos }),
+      setLegendPosition: (pos: { x: number; y: number }) => {
+        if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
+        set({ legendPosition: { x: pos.x, y: pos.y } });
+      },
       resetLegendPosition: () => set({ legendPosition: { x: -1, y: -1 } }),
 
       // Gamification bar visibility

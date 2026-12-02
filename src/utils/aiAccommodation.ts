@@ -192,8 +192,13 @@ const CLEAR_REASONING: Partial<Record<EgressZoneId, MessageKey>> = {
 };
 
 export function egressAccessDecision(result: StepFreeEgressResult): AIDecision | null {
-  const keys = ZONE_KEY[result.zoneId];
+  const keys = Object.prototype.hasOwnProperty.call(ZONE_KEY, result.zoneId)
+    ? ZONE_KEY[result.zoneId]
+    : undefined;
   if (!keys) return null;
+  const clearReasoning = Object.prototype.hasOwnProperty.call(CLEAR_REASONING, result.zoneId)
+    ? CLEAR_REASONING[result.zoneId]
+    : undefined;
   return accommodationCard(
     'egress',
     {
@@ -208,7 +213,7 @@ export function egressAccessDecision(result: StepFreeEgressResult): AIDecision |
       reasoning: {
         key:
           result.status === 'clear'
-            ? (CLEAR_REASONING[result.zoneId] ?? 'accessEgressClearReasoning')
+            ? (clearReasoning ?? 'accessEgressClearReasoning')
             : result.status === 'alternative'
               ? alternativeReasoning(result)
               : 'accessEgressBlockedReasoning',
@@ -353,7 +358,10 @@ function fileMoveNotice(day: number, plan: PlannedLoudTask): boolean {
   const decision = loudTaskMovedDecision(plan);
   if (!decision) return false;
   noticedMoves.add(key);
-  if (noticedMoves.size > 64) noticedMoves.delete(noticedMoves.values().next().value!);
+  if (noticedMoves.size > 64) {
+    const oldest = noticedMoves.values().next().value;
+    if (oldest !== undefined) noticedMoves.delete(oldest);
+  }
   file(decision);
   return true;
 }
