@@ -265,16 +265,19 @@ function nowMinute(): number {
  */
 function qcTestKeys(): ShiftCloseEvidence['qcTests'] {
   const run = useMaterialFlowStore.getState().sessionId;
-  return useQCLabStore.getState().qcLab.testHistory.map((test) => ({
-    id: `${test.id}@${new Date(test.timestamp).getTime()}`,
-    passed: test.passed,
-    batchId: test.batchId ? `${run}:${test.batchId}` : test.batchId,
-    // Only the player's own test earns in the Chronicle (close-out 3 of plan
-    // item 7c): the bench's routine (fix-up d), and a test an agent or the
-    // partner ran for the player, are the plant's work and earn nothing. A
-    // test that names no source records the bench's.
-    ...(test.controlSource === OPERATOR_CONTROL_SOURCE ? {} : { bench: true }),
-  }));
+  return useQCLabStore.getState().qcLab.testHistory.map((test) => {
+    const ts = new Date(test.timestamp).getTime();
+    return {
+      id: `${test.id}@${Number.isFinite(ts) ? ts : 0}`,
+      passed: test.passed,
+      batchId: test.batchId ? `${run}:${test.batchId}` : test.batchId,
+      // Only the player's own test earns in the Chronicle (close-out 3 of plan
+      // item 7c): the bench's routine (fix-up d), and a test an agent or the
+      // partner ran for the player, are the plant's work and earn nothing. A
+      // test that names no source records the bench's.
+      ...(test.controlSource === OPERATOR_CONTROL_SOURCE ? {} : { bench: true }),
+    };
+  });
 }
 
 /**
@@ -314,10 +317,11 @@ function cooperativeSeasons(): CooperativeSeasonFact[] {
  */
 function dryingAvoided(chronicle: ChronicleState, booked: number, kwh: number | undefined): number {
   const m = chronicleEffect(effectInput(chronicle), true).dryingEnergyMultiplier;
-  if (!(m < 1)) return 0;
-  if (m > 0) return booked * (1 / m - 1);
+  if (!Number.isFinite(m) || !(m < 1)) return 0;
+  if (m > 0) return Number.isFinite(booked) && booked > 0 ? booked * (1 / m - 1) : 0;
   const energy = typeof kwh === 'number' && Number.isFinite(kwh) ? Math.max(0, kwh) : 0;
-  const minuteOfDay = (useGameSimulationStore.getState().gameTime ?? 0) * 60;
+  const gameTime = useGameSimulationStore.getState().gameTime;
+  const minuteOfDay = (Number.isFinite(gameTime) ? gameTime : 0) * 60;
   return energy * energyTariffPerKwh(minuteOfDay);
 }
 
@@ -788,7 +792,9 @@ export const useChronicleStore = create<ChronicleStore>()(
         }
         if (
           chronicle.status !== 'unsigned' &&
-          (!isRecord(chronicle.charter) || typeof chronicle.charter.seed !== 'number')
+          (!isRecord(chronicle.charter) ||
+            typeof chronicle.charter.seed !== 'number' ||
+            !Number.isFinite(chronicle.charter.seed))
         )
           return current;
         // A short chronicle saves its length (item 4.2); absent, or anything else,
@@ -821,6 +827,7 @@ export const useChronicleStore = create<ChronicleStore>()(
         if (
           !isRecord(chronicle.certifier) ||
           typeof chronicle.certifier.score !== 'number' ||
+          !Number.isFinite(chronicle.certifier.score) ||
           typeof chronicle.certifier.suspended !== 'boolean'
         )
           chronicle.certifier = base.certifier;
@@ -856,7 +863,10 @@ export const useChronicleStore = create<ChronicleStore>()(
           ).map((event) => event.id);
         chronicle.forecasts = chronicle.forecasts.map((forecast) => ({
           ...forecast,
-          paidFund: typeof forecast.paidFund === 'number' ? forecast.paidFund : 0,
+          paidFund:
+            typeof forecast.paidFund === 'number' && Number.isFinite(forecast.paidFund)
+              ? forecast.paidFund
+              : 0,
           // A chronicle saved after it ended, before the end settled its forecasts.
           ...(chronicle.status === 'ended' && forecast.status === 'pending'
             ? { status: 'passed' as const }

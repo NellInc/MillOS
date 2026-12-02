@@ -68,7 +68,8 @@ const OBJECTIVE_COLORS: Record<string, { text: string; bar: string }> = {
 };
 const DEFAULT_OBJECTIVE_COLOR = { text: 'text-cyan-400', bar: 'bg-cyan-500' };
 
-const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
+const clampPercent = (value: number) =>
+  Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
 
 export const MultiObjectiveDashboard: React.FC = () => {
   const showMultiObjective = useAIConfigStore((state) => state.showMultiObjective);

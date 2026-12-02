@@ -27,12 +27,14 @@
 // Deterministic pseudo-random based on seed - no Math.random()!
 // Uses simple hash function for consistent results
 export function deterministicVariance(seed: number, time: number, amplitude: number = 1): number {
+  if (!Number.isFinite(seed) || !Number.isFinite(time) || !Number.isFinite(amplitude)) return 0;
   const x = Math.sin(seed * 12.9898 + time * 78.233) * 43758.5453;
   return (x - Math.floor(x)) * 2 * amplitude - amplitude; // Returns -amplitude to +amplitude
 }
 
 // Deterministic 0-1 value based on seed
 export function deterministicValue(seed: number, time: number): number {
+  if (!Number.isFinite(seed) || !Number.isFinite(time)) return 0;
   const x = Math.sin(seed * 12.9898 + time * 78.233) * 43758.5453;
   return x - Math.floor(x); // Returns 0 to 1
 }
@@ -115,7 +117,7 @@ class CentralTickSystemImpl {
     this.callbacks.set(id, {
       id,
       callback,
-      priority,
+      priority: Number.isFinite(priority) ? priority : TICK_PRIORITY.NORMAL,
       enabled: true,
     });
     this.needsSort = true;

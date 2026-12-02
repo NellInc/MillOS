@@ -89,7 +89,8 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
   const question = stage === 0 || stage === 2;
   // The silo question reads the level its cutaway draws; the wrong choice is
   // half a silo away, so the two can be told apart at a glance.
-  const fill = liveFillPercent ?? 0;
+  const fill =
+    typeof liveFillPercent === 'number' && Number.isFinite(liveFillPercent) ? liveFillPercent : 0;
   const params = {
     breakLow: formatFixed(BREAK_ROLL_DIFFERENTIAL_RANGE[0], 1),
     breakHigh: formatFixed(BREAK_ROLL_DIFFERENTIAL_RANGE[1], 1),

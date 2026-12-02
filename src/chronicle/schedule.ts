@@ -45,10 +45,11 @@ export function cropYearStart(charter: Clock, index: number): number {
 
 /** The crop year (0-based) a closed-shift count falls in; the closing shift reads as one past the last. */
 export function cropYearAt(charter: Clock, shift: number): number {
-  if (chronicleLength(charter) === 'full')
-    return Math.floor(Math.max(0, shift) / SHIFTS_PER_CROP_YEAR);
+  const safeShift = Number.isFinite(shift) ? Math.max(0, shift) : 0;
+  if (chronicleLength(charter) === 'full') return Math.floor(safeShift / SHIFTS_PER_CROP_YEAR);
   let index = 0;
-  while (index < CROP_YEARS_PER_CHRONICLE && cropYearStart(charter, index + 1) <= shift) index++;
+  while (index < CROP_YEARS_PER_CHRONICLE && cropYearStart(charter, index + 1) <= safeShift)
+    index++;
   return index;
 }
 

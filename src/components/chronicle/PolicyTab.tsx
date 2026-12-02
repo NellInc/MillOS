@@ -133,15 +133,18 @@ export function PolicyTab({ state }: { state: ChronicleState }) {
             {standing.ballots.map((ballot) => {
               const member = gov.crew.find((m) => m.id === ballot.memberId);
               const shown = member ? localizedCrewMember(member) : undefined;
-              const Icon = VOTE_ICON[ballot.vote];
+              const voteKey: CrewVote = Object.prototype.hasOwnProperty.call(VOTE_ICON, ballot.vote)
+                ? ballot.vote
+                : 'abstain';
+              const Icon = VOTE_ICON[voteKey];
               const concession = concessionFor(state, ballot.memberId);
               return (
                 <li key={ballot.memberId} className="text-xs">
                   <div className="flex items-start gap-2">
                     <Icon
                       role="img"
-                      className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${VOTE_CLASS[ballot.vote]}`}
-                      aria-label={t(VOTE_LABEL[ballot.vote])}
+                      className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${VOTE_CLASS[voteKey]}`}
+                      aria-label={t(VOTE_LABEL[voteKey])}
                     />
                     <span className="text-slate-200">
                       <span className="text-white">{shown?.role}</span>:{' '}
@@ -239,6 +242,7 @@ export function PolicyTab({ state }: { state: ChronicleState }) {
         ) : (
           gov.conditions.map((condition) => {
             const definition = conditions[condition.id];
+            if (!definition) return null;
             const progress = active
               ? conditionProgress(gov, condition.id, installed, state.shift)
               : null;

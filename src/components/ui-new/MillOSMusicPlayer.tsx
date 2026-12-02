@@ -311,10 +311,25 @@ export const MillOSMusicPlayer: React.FC<{
                 <input
                   type="range"
                   min={0}
-                  max={Math.max(player.durationSeconds, 1)}
+                  max={Math.max(
+                    Number.isFinite(player.durationSeconds) ? player.durationSeconds : 0,
+                    1
+                  )}
                   step={1}
-                  value={Math.min(player.positionSeconds, Math.max(player.durationSeconds, 1))}
-                  onChange={(event) => player.seek(Number(event.target.value))}
+                  value={Math.min(
+                    Math.max(
+                      0,
+                      Number.isFinite(player.positionSeconds) ? player.positionSeconds : 0
+                    ),
+                    Math.max(
+                      Number.isFinite(player.durationSeconds) ? player.durationSeconds : 0,
+                      1
+                    )
+                  )}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    if (Number.isFinite(next)) player.seek(next);
+                  }}
                   aria-label={t('songPosition')}
                   aria-valuetext={t('positionOfDuration', {
                     position: formatMusicTime(player.positionSeconds),
@@ -792,10 +807,16 @@ const LyricsDialog: React.FC<{
           <input
             type="range"
             min={0}
-            max={Math.max(player.durationSeconds, 1)}
+            max={Math.max(Number.isFinite(player.durationSeconds) ? player.durationSeconds : 0, 1)}
             step={1}
-            value={Math.min(player.positionSeconds, Math.max(player.durationSeconds, 1))}
-            onChange={(event) => player.seek(Number(event.target.value))}
+            value={Math.min(
+              Math.max(0, Number.isFinite(player.positionSeconds) ? player.positionSeconds : 0),
+              Math.max(Number.isFinite(player.durationSeconds) ? player.durationSeconds : 0, 1)
+            )}
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              if (Number.isFinite(next)) player.seek(next);
+            }}
             aria-label={t('songPosition')}
             aria-valuetext={t('positionOfDuration', {
               position: formatMusicTime(player.positionSeconds),

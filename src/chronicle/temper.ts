@@ -61,7 +61,7 @@ const MAX_ENTRIES = 4;
 
 /** The temper at the rolls at a minute: the latest answer whose grain is there, else the standard. */
 export function temperAt(temper: TemperState | undefined, minute: number): TemperOptionId {
-  if (!temper) return 'standard';
+  if (!temper || !Number.isFinite(minute)) return 'standard';
   for (let i = temper.schedule.length - 1; i >= 0; i--) {
     const entry = temper.schedule[i];
     if (entry.fromMinute <= minute && minute < entry.untilMinute) return entry.option;
@@ -80,21 +80,23 @@ export function withTemperAnswer(
   option: TemperOptionId,
   minute: number
 ): TemperState {
-  const fromMinute = minute + TEMPER_REST_MINUTES;
+  const safeMinute = Number.isFinite(minute) ? minute : 0;
+  const fromMinute = safeMinute + TEMPER_REST_MINUTES;
   const entry: TemperEntry = {
     option,
     fromMinute,
     untilMinute: fromMinute + TEMPER_COVER_MINUTES,
   };
-  const kept = (temper?.schedule ?? []).filter((e) => e.untilMinute > minute);
+  const kept = (temper?.schedule ?? []).filter((e) => e.untilMinute > safeMinute);
   return {
-    inForce: temperAt(temper, minute),
+    inForce: temperAt(temper, safeMinute),
     schedule: [...kept, entry].slice(-MAX_ENTRIES),
   };
 }
 
 /** The temper as it stands at `minute`; the same object when nothing changed. */
 export function stepTemperState(temper: TemperState, minute: number): TemperState {
+  if (!Number.isFinite(minute)) return temper;
   const inForce = temperAt(temper, minute);
   const schedule = temper.schedule.filter((entry) => entry.untilMinute > minute);
   if (inForce === temper.inForce && schedule.length === temper.schedule.length) return temper;
@@ -107,7 +109,13 @@ export function stepTemperState(temper: TemperState, minute: number): TemperStat
  * grain is already at or under it.
  */
 export function waterToDryKg(grainKg: number, moisturePct: number): number {
-  if (!(grainKg > 0) || !(moisturePct > DRIED_MOISTURE_PCT)) return 0;
+  if (
+    !Number.isFinite(grainKg) ||
+    !Number.isFinite(moisturePct) ||
+    !(grainKg > 0) ||
+    !(moisturePct > DRIED_MOISTURE_PCT)
+  )
+    return 0;
   return (grainKg * (moisturePct - DRIED_MOISTURE_PCT)) / (100 - DRIED_MOISTURE_PCT);
 }
 

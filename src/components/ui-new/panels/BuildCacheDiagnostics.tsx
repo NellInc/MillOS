@@ -144,7 +144,10 @@ export function BuildCacheDiagnostics(): ReactElement {
   const workerMismatch =
     diagnostics?.worker != null && diagnostics.worker.buildId !== diagnostics.appBuildId;
   const busy = action !== 'idle';
-  const cacheGroups = diagnostics?.worker ? Object.entries(diagnostics.worker.caches) : [];
+  const cacheGroups =
+    diagnostics?.worker?.caches && typeof diagnostics.worker.caches === 'object'
+      ? Object.entries(diagnostics.worker.caches)
+      : [];
 
   return (
     <section aria-labelledby="build-cache-heading">
@@ -201,7 +204,7 @@ export function BuildCacheDiagnostics(): ReactElement {
                 <div key={name} className="flex items-start justify-between gap-3 text-[10px]">
                   <dt className="min-w-0 break-all font-mono text-slate-300">{name}</dt>
                   <dd className="shrink-0 tabular-nums text-slate-200">
-                    {formatFixed(cache.entries, 0)}
+                    {formatFixed(Number.isFinite(cache?.entries) ? cache.entries : 0, 0)}
                   </dd>
                 </div>
               ))}

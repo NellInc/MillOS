@@ -229,8 +229,9 @@ export function roundedPlanningRoute(dock: Dock, points: readonly Vec3Tuple[]): 
  */
 const loadingRatios = new WeakMap<LogisticsProposal, number>();
 export function logisticsLoadingRate(proposal: LogisticsProposal, canonicalRate = 400): number {
+  const safeRate = Number.isFinite(canonicalRate) ? canonicalRate : 400;
   const cached = loadingRatios.get(proposal);
-  if (cached !== undefined) return canonicalRate * cached;
+  if (cached !== undefined) return safeRate * cached;
   const serviceSeconds = (layout: LogisticsProposal) => {
     const score = scoreLogisticsLayout(layout, DEFAULT_PLANNING_ASSUMPTIONS, []);
     const stage = stagingBounds('shipping', layout.staging.shipping);
@@ -243,7 +244,7 @@ export function logisticsLoadingRate(proposal: LogisticsProposal, canonicalRate 
   const ratio = serviceSeconds(currentLogisticsLayout()) / serviceSeconds(proposal);
   const bounded = Number.isFinite(ratio) && ratio > 0 ? Math.max(0.25, Math.min(2, ratio)) : 0;
   loadingRatios.set(proposal, bounded);
-  return canonicalRate * bounded;
+  return safeRate * bounded;
 }
 
 const distance = (a: Vec3Tuple, b: Vec3Tuple) => Math.hypot(a[0] - b[0], a[2] - b[2]);
@@ -290,7 +291,8 @@ export function minimumRoundedTurnRadius(dock: Dock, points: readonly Vec3Tuple[
       bz = outgoing[1] * setback;
     const dx = bx - ax,
       dz = bz - az;
-    const t = Math.max(0, Math.min(1, -(ax * dx + az * dz) / (dx * dx + dz * dz)));
+    const denom = dx * dx + dz * dz;
+    const t = denom > 1e-12 ? Math.max(0, Math.min(1, -(ax * dx + az * dz) / denom)) : 0;
     const cross = Math.abs(ax * bz - az * bx);
     const radius = cross < 1e-9 ? 0 : (2 * Math.hypot(ax + t * dx, az + t * dz) ** 3) / cross;
     minimum = Math.min(minimum, radius);
@@ -479,17 +481,29 @@ export function optimizeLogisticsLayout(
 }
 
 export function planningQueueSummary(buffers: readonly MachineBuffer[]) {
+  const finiteAmt = (amount: number) => (Number.isFinite(amount) && amount > 0 ? amount : 0);
   return buffers
-    .map((buffer) => ({
-      id: buffer.machineId,
-      inputKg: buffer.inputBuffer.reduce((sum, material) => sum + material.amount, 0),
-      outputKg: buffer.outputBuffer.reduce((sum, material) => sum + material.amount, 0),
-      utilization: Math.max(
-        buffer.inputBuffer.reduce((sum, m) => sum + m.amount, 0) /
-          Math.max(1, buffer.inputCapacity),
-        buffer.outputBuffer.reduce((sum, m) => sum + m.amount, 0) /
-          Math.max(1, buffer.outputCapacity)
-      ),
-    }))
+    .map((buffer) => {
+      const inputKg = buffer.inputBuffer.reduce(
+        (sum, material) => sum + finiteAmt(material.amount),
+        0
+      );
+      const outputKg = buffer.outputBuffer.reduce(
+        (sum, material) => sum + finiteAmt(material.amount),
+        0
+      );
+      const inputCap = Number.isFinite(buffer.inputCapacity)
+        ? Math.max(1, buffer.inputCapacity)
+        : 1;
+      const outputCap = Number.isFinite(buffer.outputCapacity)
+        ? Math.max(1, buffer.outputCapacity)
+        : 1;
+      return {
+        id: buffer.machineId,
+        inputKg,
+        outputKg,
+        utilization: Math.max(inputKg / inputCap, outputKg / outputCap),
+      };
+    })
     .sort((a, b) => b.utilization - a.utilization);
 }

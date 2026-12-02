@@ -38,7 +38,7 @@ export interface AckermannSteeringAngles {
 const EPSILON = 1e-6;
 
 export const normalizeVehicleAngle = (angle: number): number =>
-  Math.atan2(Math.sin(angle), Math.cos(angle));
+  Number.isFinite(angle) ? Math.atan2(Math.sin(angle), Math.cos(angle)) : 0;
 
 export const shortestVehicleAngle = (from: number, to: number): number =>
   normalizeVehicleAngle(to - from);
@@ -188,6 +188,8 @@ export function advanceLongitudinalMotion(
   limits: LongitudinalMotionLimits
 ): LongitudinalMotionState {
   if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return state;
+  const currentSpeed = Number.isFinite(state.speed) ? state.speed : 0;
+  const currentAcceleration = Number.isFinite(state.acceleration) ? state.acceleration : 0;
   const targetSpeed = Math.max(
     -Math.abs(limits.maximumReverseSpeed),
     Math.min(
@@ -195,13 +197,13 @@ export function advanceLongitudinalMotion(
       Number.isFinite(requestedTargetSpeed) ? requestedTargetSpeed : 0
     )
   );
-  const speedError = targetSpeed - state.speed;
+  const speedError = targetSpeed - currentSpeed;
   const maximumAccelerationChange = Math.abs(limits.maximumJerk) * deltaSeconds;
   if (Math.abs(speedError) <= EPSILON) {
     const acceleration =
-      Math.abs(state.acceleration) <= maximumAccelerationChange
+      Math.abs(currentAcceleration) <= maximumAccelerationChange
         ? 0
-        : state.acceleration - Math.sign(state.acceleration) * maximumAccelerationChange;
+        : currentAcceleration - Math.sign(currentAcceleration) * maximumAccelerationChange;
     return { speed: targetSpeed, acceleration };
   }
   // Ask for no more acceleration than can be wound back to zero, at the jerk
@@ -217,15 +219,15 @@ export function advanceLongitudinalMotion(
       : -Math.min(Math.abs(limits.maximumDeceleration), easedRate);
   const accelerationChange = Math.max(
     -maximumAccelerationChange,
-    Math.min(maximumAccelerationChange, desiredAcceleration - state.acceleration)
+    Math.min(maximumAccelerationChange, desiredAcceleration - currentAcceleration)
   );
-  const acceleration = state.acceleration + accelerationChange;
-  const candidateSpeed = state.speed + acceleration * deltaSeconds;
+  const acceleration = currentAcceleration + accelerationChange;
+  const candidateSpeed = currentSpeed + acceleration * deltaSeconds;
   // Braking ends at a standstill: it never carries a vehicle through zero
   // into the opposite direction from the one it was asked for.
   if (
-    (state.speed >= 0 && targetSpeed >= 0 && candidateSpeed < 0) ||
-    (state.speed <= 0 && targetSpeed <= 0 && candidateSpeed > 0)
+    (currentSpeed >= 0 && targetSpeed >= 0 && candidateSpeed < 0) ||
+    (currentSpeed <= 0 && targetSpeed <= 0 && candidateSpeed > 0)
   ) {
     return { speed: 0, acceleration: 0 };
   }
@@ -235,9 +237,9 @@ export function advanceLongitudinalMotion(
 
   if (crossesTarget) {
     const settledAcceleration =
-      Math.abs(state.acceleration) <= maximumAccelerationChange
+      Math.abs(currentAcceleration) <= maximumAccelerationChange
         ? 0
-        : state.acceleration - Math.sign(state.acceleration) * maximumAccelerationChange;
+        : currentAcceleration - Math.sign(currentAcceleration) * maximumAccelerationChange;
     return { speed: targetSpeed, acceleration: settledAcceleration };
   }
 
@@ -289,6 +291,7 @@ export function integrateTrailerYaw(
     !Number.isFinite(trailerYaw) ||
     !Number.isFinite(tractorYaw) ||
     !Number.isFinite(signedSpeed) ||
+    !Number.isFinite(trailerAxleDistance) ||
     !Number.isFinite(deltaSeconds) ||
     trailerAxleDistance <= EPSILON ||
     deltaSeconds <= 0
@@ -300,7 +303,7 @@ export function integrateTrailerYaw(
   const yawRate = (signedSpeed / trailerAxleDistance) * Math.sin(articulation);
   let nextYaw = normalizeVehicleAngle(trailerYaw + yawRate * deltaSeconds);
   const nextArticulation = shortestVehicleAngle(nextYaw, tractorYaw);
-  const limit = Math.abs(maximumArticulation);
+  const limit = Number.isFinite(maximumArticulation) ? Math.abs(maximumArticulation) : 0;
   if (limit > 0 && Math.abs(nextArticulation) > limit) {
     nextYaw = normalizeVehicleAngle(tractorYaw - Math.sign(nextArticulation) * limit);
   }
@@ -312,6 +315,7 @@ export function calculateSignedTravel(
   next: VehiclePathPoint,
   heading: number
 ): number {
+  if (!finitePoint(previous) || !finitePoint(next) || !Number.isFinite(heading)) return 0;
   const dx = next.x - previous.x;
   const dz = next.z - previous.z;
   const forwardX = Math.sin(heading);

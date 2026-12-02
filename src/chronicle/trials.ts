@@ -327,14 +327,23 @@ export function advanceTrial(
   evidence: TrialShiftEvidence
 ): TrialProgress {
   if (progress.phase !== 'active') return progress;
+  const safeDispatched = Number.isFinite(evidence.dispatchedKg)
+    ? Math.max(0, evidence.dispatchedKg)
+    : 0;
+  const safeFailure = Number.isFinite(evidence.qualityFailureKg)
+    ? Math.max(0, evidence.qualityFailureKg)
+    : 0;
+  const safeEnergy = Number.isFinite(evidence.energyCost) ? Math.max(0, evidence.energyCost) : 0;
+  const validGrade =
+    evidence.grade !== null && Object.prototype.hasOwnProperty.call(GRADE_POINTS, evidence.grade);
   const next: TrialProgress = {
     ...progress,
     shiftsUsed: progress.shiftsUsed + 1,
-    dispatchedKg: progress.dispatchedKg + Math.max(0, evidence.dispatchedKg),
-    qualityFailureKg: progress.qualityFailureKg + Math.max(0, evidence.qualityFailureKg),
-    energyCost: progress.energyCost + Math.max(0, evidence.energyCost),
-    gradePoints: progress.gradePoints + (evidence.grade ? GRADE_POINTS[evidence.grade] : 0),
-    gradedShifts: gradedShiftsOf(progress) + (evidence.grade ? 1 : 0),
+    dispatchedKg: progress.dispatchedKg + safeDispatched,
+    qualityFailureKg: progress.qualityFailureKg + safeFailure,
+    energyCost: progress.energyCost + safeEnergy,
+    gradePoints: progress.gradePoints + (validGrade ? GRADE_POINTS[evidence.grade!] : 0),
+    gradedShifts: gradedShiftsOf(progress) + (validGrade ? 1 : 0),
   };
   const goal = definition.goal;
   let complete = false;
@@ -408,7 +417,9 @@ export function trialFailure(definition: TrialDefinition, progress: TrialProgres
       broken && Number.isFinite(broken.shift) && Array.isArray(broken.causes) ? broken.causes : [];
     return [
       ...causes.map((cause) =>
-        CLEAN_BREAK_TEXT[cause]?.replace('{shift}', formatFixed(broken!.shift, 0, 'en'))
+        Object.prototype.hasOwnProperty.call(CLEAN_BREAK_TEXT, cause)
+          ? CLEAN_BREAK_TEXT[cause].replace('{shift}', formatFixed(broken!.shift, 0, 'en'))
+          : undefined
       ),
       trialShortfall(definition, progress),
     ]
@@ -488,8 +499,12 @@ export function trialGoalText(definition: TrialDefinition): string {
 /** Progress toward the goal, 0..1, for the trial bar. */
 export function trialFraction(definition: TrialDefinition, progress: TrialProgress): number {
   const goal = definition.goal;
-  if (goal.kind === 'clean_closes') return Math.min(1, progress.cleanCloses / goal.closes);
-  return Math.min(1, progress.dispatchedKg / goal.kg);
+  if (goal.kind === 'clean_closes') {
+    if (!Number.isFinite(progress.cleanCloses) || !(goal.closes > 0)) return 0;
+    return Math.min(1, Math.max(0, progress.cleanCloses / goal.closes));
+  }
+  if (!Number.isFinite(progress.dispatchedKg) || !(goal.kg > 0)) return 0;
+  return Math.min(1, Math.max(0, progress.dispatchedKg / goal.kg));
 }
 
 // ---------------------------------------------------------------------------

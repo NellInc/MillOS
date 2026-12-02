@@ -48,9 +48,11 @@ export function easeToward(
   plantSeconds: number,
   timeConstantSeconds: number
 ): number {
-  if (!(plantSeconds > 0)) return current;
-  const next =
-    target + (current - target) * Math.exp(-plantSeconds / Math.max(1e-3, timeConstantSeconds));
+  if (!Number.isFinite(target)) return Number.isFinite(current) ? current : 0;
+  if (!Number.isFinite(current)) return target;
+  if (!Number.isFinite(plantSeconds) || plantSeconds <= 0) return current;
+  const tc = Number.isFinite(timeConstantSeconds) ? Math.max(1e-3, timeConstantSeconds) : 1e-3;
+  const next = target + (current - target) * Math.exp(-plantSeconds / tc);
   return Math.abs(next - target) < 1e-3 ? target : next;
 }
 

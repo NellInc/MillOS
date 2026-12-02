@@ -29,7 +29,10 @@ function Lines({
   format?: (value: number) => string;
 }) {
   const t = useT(messages);
-  const largest = Math.max(1, ...lines.map((line) => Math.abs(line.value)));
+  const largest = Math.max(
+    1,
+    ...lines.map((line) => (Number.isFinite(line.value) ? Math.abs(line.value) : 0))
+  );
   return (
     <table className="w-full text-xs">
       <caption className="sr-only">{t('m8', { unit })}</caption>
@@ -41,7 +44,9 @@ function Lines({
               <div className="mt-0.5 h-1 w-full rounded bg-slate-800" aria-hidden="true">
                 <div
                   className={`h-1 rounded ${line.value >= 0 ? 'bg-emerald-400' : 'bg-rose-400'}`}
-                  style={{ width: `${(Math.abs(line.value) / largest) * 100}%` }}
+                  style={{
+                    width: `${Math.min(100, Math.max(0, Number.isFinite(line.value) ? (Math.abs(line.value) / largest) * 100 : 0))}%`,
+                  }}
                 />
               </div>
             </th>

@@ -30,7 +30,7 @@ export const CostEstimationOverlay: React.FC = () => {
         )
       : llmBackend === 'webgpu'
         ? webgpuModelReady
-        : connectedProviders[llmBackend];
+        : Boolean(connectedProviders?.[llmBackend]);
   const aiMode = useAIConfigStore((state) => state.aiMode);
   const costTracking = useAIConfigStore((state) => state.costTracking);
   const spendCapUsd = useAIConfigStore((state) => state.spendCapUsd);
@@ -62,7 +62,8 @@ export const CostEstimationOverlay: React.FC = () => {
   } = costTracking;
 
   // Calculate session duration
-  const sessionDurationMs = Math.max(0, Math.max(now, Date.now()) - sessionStartTime);
+  const safeStart = Number.isFinite(sessionStartTime) ? sessionStartTime : now;
+  const sessionDurationMs = Math.max(0, Math.max(now, Date.now()) - safeStart);
   const sessionMinutes = Math.floor(sessionDurationMs / 60000);
   const sessionHours = Math.floor(sessionMinutes / 60);
   const displayDuration =
@@ -75,17 +76,19 @@ export const CostEstimationOverlay: React.FC = () => {
 
   // Format cost display
   const formatCost = (cost: number) => {
-    if (cost === 0) return t('usd', { amount: formatFixed(0, 2) });
-    if (cost < 0.0001) return t('usd', { amount: formatFixed(cost, 6) });
-    if (cost < 0.01) return t('usd', { amount: formatFixed(cost, 4) });
-    return t('usd', { amount: formatFixed(cost, 2) });
+    const safe = Number.isFinite(cost) ? Math.max(0, cost) : 0;
+    if (safe === 0) return t('usd', { amount: formatFixed(0, 2) });
+    if (safe < 0.0001) return t('usd', { amount: formatFixed(safe, 6) });
+    if (safe < 0.01) return t('usd', { amount: formatFixed(safe, 4) });
+    return t('usd', { amount: formatFixed(safe, 2) });
   };
 
   // Format token count
   const formatTokens = (tokens: number) => {
-    if (tokens >= 1000000) return `${formatFixed(tokens / 1000000, 2)}M`;
-    if (tokens >= 1000) return `${formatFixed(tokens / 1000, 1)}K`;
-    return formatFixed(tokens, 0);
+    const safe = Number.isFinite(tokens) ? Math.max(0, tokens) : 0;
+    if (safe >= 1000000) return `${formatFixed(safe / 1000000, 2)}M`;
+    if (safe >= 1000) return `${formatFixed(safe / 1000, 1)}K`;
+    return formatFixed(safe, 0);
   };
 
   return (

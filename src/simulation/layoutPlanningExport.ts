@@ -63,12 +63,16 @@ export function layoutPlanSvg(
         .filter(
           (s) => s.fromMachineId === route.fromMachineId && s.toMachineId === route.toMachineId
         )
-        .reduce((sum, s) => sum + s.currentLoad, 0);
+        .reduce(
+          (sum, s) => sum + (Number.isFinite(s.currentLoad) ? Math.max(0, s.currentLoad) : 0),
+          0
+        );
+      const flowRate = Number.isFinite(segment?.flowRate) ? segment.flowRate : 0;
       return `<polyline points="${points}" fill="none" stroke="#86adb0" stroke-width="${n(1 + Math.min(3, load / 100))}" marker-end="url(#${arrowId})" ${route.provenance === 'modeled' ? 'stroke-dasharray="5 4"' : ''}><title>${xml(
         translate(layoutPlanExportMessages, 'flowTitle', {
           key,
           load: copyN(load),
-          rate: copyN(segment.flowRate * 60),
+          rate: copyN(flowRate * 60),
           provenance: route.provenance,
           seconds: copyN(route.transitSeconds ?? 0),
         })
@@ -113,6 +117,7 @@ export function layoutPlanSvg(
     .join('');
   const logistics = PLANNING_DOCKS.map((dock) => {
     const route = roundedPlanningRoute(dock, proposal.routes[dock]);
+    if (route.points.length === 0) return '';
     const points = [...route.points, route.points[0]]
       .map(([px, , pz]) => `${n(x(px))},${n(z(pz))}`)
       .join(' ');

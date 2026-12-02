@@ -212,10 +212,9 @@ export const WEAR_CONFIG: Record<MachineType, WearConfig> = {
 
 /** Wear configuration for a machine type, falling back to the roller-mill profile. */
 export function getWearConfig(machineType: string): WearConfig {
-  return (
-    (WEAR_CONFIG as Record<string, WearConfig | undefined>)[machineType] ??
-    WEAR_CONFIG[MachineType.ROLLER_MILL]
-  );
+  return Object.prototype.hasOwnProperty.call(WEAR_CONFIG, machineType)
+    ? WEAR_CONFIG[machineType as MachineType]
+    : WEAR_CONFIG[MachineType.ROLLER_MILL];
 }
 
 /**
@@ -248,11 +247,13 @@ export function minimumServiceWear(machineType: string): number {
  * fall to 60% at the breakdown threshold, and 0% once broken down.
  */
 export function calculateEfficiency(wear: number, machineType: string): number {
+  if (!Number.isFinite(wear)) return 100;
   const config = getWearConfig(machineType);
   const knee = minimumServiceWear(machineType);
   if (wear >= config.breakdownThreshold) return 0;
   if (wear < knee) return 100;
   const degradationRange = config.breakdownThreshold - knee;
+  if (degradationRange <= 0) return 60;
   const wearInRange = wear - knee;
   const degradation = Math.min(1, wearInRange / degradationRange);
   return Math.round((1 - degradation * 0.4) * 100);
@@ -290,10 +291,11 @@ export function maintenanceRecordText(
     from: formatFixed(figures.fromWear, 1),
     to: formatFixed(figures.toWear, 1),
   });
+  const minute = Math.min(1439, Math.max(0, Math.floor(figures.minuteOfDay)));
   return {
     date: translate(productionStoreMessages, 'maintenanceRecordDate', {
       day: formatFixed(figures.day, 0),
-      time: `${String(Math.floor(figures.minuteOfDay / 60)).padStart(2, '0')}:${String(figures.minuteOfDay % 60).padStart(2, '0')}`,
+      time: `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`,
     }),
     notes: figures.restart
       ? translate(productionStoreMessages, 'maintenanceRecordRestartNote', { wear: wearNote })
@@ -1010,7 +1012,7 @@ export const useProductionStore = create<ProductionStore>()(
       // Game day N reads 'Day N + 1', as every other plant stamp does.
       const day = Number.isFinite(clock.gameDay) ? Math.max(0, Math.floor(clock.gameDay)) + 1 : 1;
       const minuteOfDay = Number.isFinite(clock.gameTime)
-        ? Math.floor((((clock.gameTime % 24) + 24) % 24) * 60 + 1e-6)
+        ? Math.min(1439, Math.max(0, Math.floor((((clock.gameTime % 24) + 24) % 24) * 60 + 1e-6)))
         : 0;
       const history = machine.maintenanceHistory ?? [];
       const baseId = `${machineId}-svc-${day}-${minuteOfDay}`;
@@ -1156,12 +1158,21 @@ export const useProductionStore = create<ProductionStore>()(
         // Uptime: percentage of time machines have been running
         const tracking = state._metricTracking;
         const uptime =
+          Number.isFinite(tracking.totalElapsedSeconds) &&
+          Number.isFinite(tracking.totalRunningSeconds) &&
           tracking.totalElapsedSeconds > 0
-            ? Math.round(
-                (tracking.totalRunningSeconds / (tracking.totalElapsedSeconds * totalMachines)) *
-                  100 *
-                  10
-              ) / 10
+            ? Math.min(
+                100,
+                Math.max(
+                  0,
+                  Math.round(
+                    (tracking.totalRunningSeconds /
+                      (tracking.totalElapsedSeconds * totalMachines)) *
+                      100 *
+                      10
+                  ) / 10
+                )
+              )
             : 100;
 
         // Quality: Get from QC Lab store - fetch latest test result for quality score
@@ -1171,7 +1182,9 @@ export const useProductionStore = create<ProductionStore>()(
         let quality = 99.5; // Default before any tests
         if (latestTest) {
           const gradeScores: Record<string, number> = { A: 100, B: 85, C: 70, FAIL: 0 };
-          quality = gradeScores[latestTest.grade] ?? 99.5;
+          quality = Object.prototype.hasOwnProperty.call(gradeScores, latestTest.grade)
+            ? gradeScores[latestTest.grade]
+            : 99.5;
         }
 
         // Throughput: Use REAL material flow rate from materialFlowStore
@@ -1186,7 +1199,7 @@ export const useProductionStore = create<ProductionStore>()(
 
         // If material flow is not initialized yet, fall back to RPM-based calculation
         let throughput: number;
-        if (flowRateKgPerSec > 0) {
+        if (Number.isFinite(flowRateKgPerSec) && flowRateKgPerSec > 0) {
           // Real throughput from material flow: bags per game hour
           throughput = bagsPerGameHour(flowRateKgPerSec, BAG_WEIGHT_KG);
         } else {
@@ -1196,10 +1209,19 @@ export const useProductionStore = create<ProductionStore>()(
           const runningPackers = packers.filter(
             (m) => m.status === 'running' || m.status === 'warning'
           );
+          const speed = Number.isFinite(state.productionSpeed)
+            ? Math.max(0, state.productionSpeed)
+            : 0;
           throughput = Math.round(
-            runningPackers.reduce((sum, p) => sum + p.metrics.rpm * BAGS_PER_RPM_PER_MIN, 0) *
+            runningPackers.reduce(
+              (sum, p) =>
+                sum +
+                (Number.isFinite(p.metrics.rpm) ? Math.max(0, p.metrics.rpm) : 0) *
+                  BAGS_PER_RPM_PER_MIN,
+              0
+            ) *
               60 *
-              state.productionSpeed
+              speed
           );
         }
 
@@ -1215,7 +1237,7 @@ export const useProductionStore = create<ProductionStore>()(
       // rebuild (and the resulting subscriber churn) when nothing consumes it.
       // History starts fresh when the overlay is re-enabled — acceptable for a
       // live overlay.
-      if (!get().showHeatMap) return;
+      if (!get().showHeatMap || !Number.isFinite(x) || !Number.isFinite(z)) return;
       set((state) => {
         const threshold = 2;
         const gridKey = getGridKey(x, z, threshold);

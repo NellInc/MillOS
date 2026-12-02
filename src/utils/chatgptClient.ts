@@ -107,9 +107,10 @@ export const chatgptClient = {
   async status(): Promise<ChatGPTStatus> {
     try {
       const status = await api<ChatGPTStatus>('/status');
-      const active = status.accounts.find((account) => account.id === status.activeId);
+      const accounts = Array.isArray(status.accounts) ? status.accounts : [];
+      const active = accounts.find((account) => account.id === status.activeId);
       connected = Boolean(active?.signedIn && active.model);
-      return status;
+      return { ...status, accounts };
     } catch (error) {
       connected = false;
       throw error;
@@ -124,7 +125,8 @@ export const chatgptClient = {
     return result.url;
   },
   async models(): Promise<ChatGPTModel[]> {
-    return (await api<{ models: ChatGPTModel[] }>('/models')).models;
+    const result = await api<{ models?: ChatGPTModel[] }>('/models');
+    return Array.isArray(result.models) ? result.models : [];
   },
   async selectModel(slug: string): Promise<void> {
     await api('/model', {
@@ -141,23 +143,23 @@ export const chatgptClient = {
     });
   },
   async signOut(): Promise<boolean> {
-    const result = await api<{ remoteRevocationConfirmed: boolean }>('/signout', {
+    const result = await api<{ remoteRevocationConfirmed?: boolean }>('/signout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
     });
     connected = false;
-    return result.remoteRevocationConfirmed;
+    return Boolean(result.remoteRevocationConfirmed);
   },
   async generateContent(prompt: string): Promise<string | null> {
     try {
-      const result = await api<{ text: string }>('/infer', {
+      const result = await api<{ text?: string }>('/infer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt }),
         signal: AbortSignal.timeout(125_000),
       });
-      return result.text || null;
+      return typeof result.text === 'string' && result.text.length > 0 ? result.text : null;
     } catch (error) {
       if (
         error instanceof ChatGPTClientError

@@ -118,11 +118,13 @@ const modes: { value: WorkplaceMode; labelKey: 'modeGame' | 'modeWorkshop' | 'mo
 ];
 /** Integers and authored decimals exactly as String(n) renders them in English. */
 const formatPlain = (value: number) =>
-  Number.isInteger(value)
-    ? formatFixed(value, 0)
-    : getLocale() === 'en'
-      ? String(value)
-      : formatGrouped(value, { maximumFractionDigits: 6 });
+  !Number.isFinite(value)
+    ? formatFixed(0, 0)
+    : Number.isInteger(value)
+      ? formatFixed(value, 0)
+      : getLocale() === 'en'
+        ? String(value)
+        : formatGrouped(value, { maximumFractionDigits: 6 });
 type LabMessageKey = {
   [K in keyof typeof messages.en]: (typeof messages.en)[K] extends string ? K : never;
 }[keyof typeof messages.en];
@@ -229,7 +231,7 @@ export const WorkplaceLab: React.FC = () => {
   const [showManagementComparison, setShowManagementComparison] = useState(false);
   // 5.6: kept from the press; six flow simulations are not run per render.
   const [plantForecast, setPlantForecast] = useState<PlanForecast[] | null>(null);
-  const plan = WORKPLACE_PLANS.find((item) => item.id === state.planId)!;
+  const plan = WORKPLACE_PLANS.find((item) => item.id === state.planId) ?? WORKPLACE_PLANS[0];
   const readiness = workplaceReadiness(state);
   const alternatives = workplaceAlternatives(state);
   const campaign = state.campaign;

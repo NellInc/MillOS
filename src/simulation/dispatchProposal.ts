@@ -108,7 +108,7 @@ export const dispatchKind: ProposalKindDefinition<'dispatch'> = {
       // Hold: the other order's flour waits at the dock with the truck.
       kg: Math.round(optionId === 'hold' ? Math.max(0, finite(facts.heldKg)) : owed),
       minutes,
-      quality: facts.qualityNow,
+      quality: finite(facts.qualityNow),
       gradeRisk: owed > 0 && finite(facts.dueInMinutes) < minutes,
     };
   },

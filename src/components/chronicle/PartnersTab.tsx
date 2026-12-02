@@ -191,7 +191,10 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
           </span>
           {!state.certifier.suspended && (
             <span className="text-xs tabular-nums text-slate-300">
-              {formatFixed(state.certifier.score / 100, 2)}
+              {formatFixed(
+                Number.isFinite(state.certifier.score) ? state.certifier.score / 100 : 0,
+                2
+              )}
             </span>
           )}
         </div>

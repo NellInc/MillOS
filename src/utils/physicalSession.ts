@@ -227,7 +227,7 @@ function compactContributions(list: readonly SavedContribution[]) {
   const paths: string[][] = [];
   const index = new Map<string, number>();
   const rows = list.map((c) => {
-    const key = c.path.join('>');
+    const key = JSON.stringify(c.path);
     let at = index.get(key);
     if (at === undefined) {
       at = paths.length;
@@ -254,6 +254,7 @@ function expandContributions(value: unknown): SavedContribution[] {
       row.length !== 3 ||
       typeof row[0] !== 'string' ||
       typeof row[1] !== 'number' ||
+      !Number.isFinite(row[1]) ||
       !Number.isInteger(row[2]) ||
       row[2] < 0 ||
       row[2] >= paths.length

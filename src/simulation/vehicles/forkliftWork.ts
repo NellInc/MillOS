@@ -38,7 +38,9 @@ export const FORKLIFT_APPROACH_SPEED = 1.5;
 export const FORKLIFT_APPROACH_METRES = 5;
 
 const smoothstep = (edge0: number, edge1: number, value: number): number => {
-  const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
+  const span = edge1 - edge0;
+  if (!(span > 0) || !Number.isFinite(value)) return 0;
+  const t = Math.max(0, Math.min(1, (value - edge0) / span));
   return t * t * (3 - 2 * t);
 };
 
@@ -71,6 +73,7 @@ export const forkliftWorkAlong = (offset: { insert: number; reverse: number }): 
 /** The heading a forklift arrives at a marker with: along the leg that ends there. */
 export function markerArrivalHeading(plan: ForkliftRoutePlan, markerDistance: number): number {
   const total = plan.path.totalLength;
+  if (!Number.isFinite(total) || total <= 1e-9 || !Number.isFinite(markerDistance)) return 0;
   const back = (((markerDistance - 0.5) % total) + total) % total;
   const a = sampleArcLengthPath(plan.path, back);
   const b = sampleArcLengthPath(plan.path, markerDistance);
@@ -88,15 +91,21 @@ export function isSpurMarker(
   markerDistance: number,
   reverse = FORKLIFT_REVERSE_METRES
 ): boolean {
+  const total = plan.path.totalLength;
+  if (
+    !Number.isFinite(total) ||
+    total <= 1e-9 ||
+    !Number.isFinite(markerDistance) ||
+    !Number.isFinite(reverse)
+  ) {
+    return false;
+  }
   const heading = markerArrivalHeading(plan, markerDistance);
   const marker = sampleArcLengthPath(plan.path, markerDistance);
-  const after = sampleArcLengthPath(plan.path, (markerDistance + reverse) % plan.path.totalLength);
+  const after = sampleArcLengthPath(plan.path, (markerDistance + reverse) % total);
   const backX = marker.x - Math.sin(heading) * reverse;
   const backZ = marker.z - Math.cos(heading) * reverse;
-  const ahead = sampleArcLengthPath(
-    plan.path,
-    (markerDistance + reverse + 0.5) % plan.path.totalLength
-  );
+  const ahead = sampleArcLengthPath(plan.path, (markerDistance + reverse + 0.5) % total);
   const leaving = Math.atan2(ahead.x - after.x, ahead.z - after.z);
   return (
     Math.hypot(after.x - backX, after.z - backZ) <= 0.15 &&
@@ -189,6 +198,7 @@ export function manualWorkLinedUp(
   heading: number,
   start: { readonly x: number; readonly z: number; readonly heading: number }
 ): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(heading)) return false;
   return (
     Math.hypot(x - start.x, z - start.z) <= MANUAL_WORK_REACH_METRES &&
     Math.abs(shortestVehicleAngle(heading, start.heading)) <= MANUAL_WORK_HEADING_RADIANS

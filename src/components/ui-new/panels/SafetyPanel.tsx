@@ -178,7 +178,7 @@ export const SafetyPanel: React.FC = () => {
       : null;
 
   return (
-    <div className="p-4 space-y-6 h-full overflow-y-auto custom-scrollbar">
+    <div className="p-4 space-y-6 h-full overflow-y-auto overscroll-contain custom-scrollbar">
       {/* Tab strip */}
       <div
         className="flex gap-1 bg-slate-800/50 p-1 rounded-lg border border-white/5"
@@ -258,7 +258,7 @@ export const SafetyPanel: React.FC = () => {
               <h3
                 ref={responseHeadingRef}
                 tabIndex={-1}
-                className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2 focus:outline-none"
+                className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2 focus:outline-none"
               >
                 <Shield size={14} className="text-orange-500" aria-hidden="true" />
                 {t('emergencyResponse')}

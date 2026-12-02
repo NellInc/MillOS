@@ -185,7 +185,7 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
             : t('noReading')}
         </span>
         {readingTag && (
-          <span className="text-slate-400">
+          <span className="text-slate-300">
             {currentReading !== undefined
               ? readingText(readingTag.name, currentReading)
               : t('noReading')}
@@ -215,7 +215,7 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
           }}
           className="w-28 rounded border border-slate-600/70 bg-slate-800/70 px-2 py-1 text-sm text-white tabular-nums focus:border-cyan-500/60 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-red-400/80"
         />
-        <span className="text-slate-400" aria-hidden="true">
+        <span className="text-slate-300" aria-hidden="true">
           {unit}
         </span>
         {/* A pending write marks Apply busy rather than disabling it: a browser
@@ -228,7 +228,7 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
           aria-disabled={busy || undefined}
           aria-busy={busy || undefined}
           aria-describedby={disabledReason ? reasonId : undefined}
-          className="ml-auto rounded bg-cyan-700 px-3 py-1 text-sm font-medium text-white hover:bg-cyan-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:cursor-not-allowed disabled:bg-slate-700/60 disabled:text-slate-400"
+          className="ml-auto min-h-8 rounded bg-cyan-700 px-3 py-1 text-sm font-medium text-white hover:bg-cyan-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:cursor-not-allowed disabled:bg-slate-700/60 disabled:text-slate-400"
         >
           {busy ? t('applying') : t('apply')}
         </button>

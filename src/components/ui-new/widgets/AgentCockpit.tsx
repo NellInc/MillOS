@@ -269,7 +269,7 @@ export const AgentCockpit: React.FC = () => {
             >
               <Bot className="h-4 w-4" aria-hidden="true" /> {t('situationBrief')}
             </h3>
-            <p className="mt-1 text-[10px] leading-4 text-slate-400">
+            <p className="mt-1 text-[10px] leading-4 text-slate-300">
               {t('briefStatusLine', {
                 status:
                   briefData.status === undefined
@@ -370,7 +370,7 @@ export const AgentCockpit: React.FC = () => {
                 <p className="mt-1 text-slate-300">
                   {t('agentText', { text: pending.command.reason })}
                 </p>
-                <p className="mt-0.5 text-slate-400">
+                <p className="mt-0.5 text-slate-300">
                   {t('requestedBy', { actor: pending.command.actorUri })}
                 </p>
                 <div className="mt-2 flex gap-2">
@@ -584,7 +584,7 @@ export const AgentCockpit: React.FC = () => {
             <FileClock className="h-4 w-4 text-violet-400" aria-hidden="true" />{' '}
             {t('causalWorkspace')}
           </h3>
-          <ol className="mt-2 space-y-1 text-[10px] text-slate-400">
+          <ol className="mt-2 space-y-1 text-[10px] tabular-nums text-slate-300">
             {array(record(trace.data).records).map((item, index) => {
               const event = record(item);
               return (

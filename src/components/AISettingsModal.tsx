@@ -254,7 +254,9 @@ const WebGPUModelPanel: React.FC = () => {
 
   const isLoadingState =
     webgpuStatus === 'checking' || webgpuStatus === 'loading' || webgpuStatus === 'compiling';
-  const percent = Math.round(webgpuProgress * 100);
+  const percent = Number.isFinite(webgpuProgress)
+    ? Math.min(100, Math.max(0, Math.round(webgpuProgress * 100)))
+    : 0;
 
   useEffect(() => {
     if (!refocusLoad || isLoadingState) return;
@@ -288,8 +290,11 @@ const WebGPUModelPanel: React.FC = () => {
 
   const handleUnload = useCallback(async () => {
     setBusy(true);
-    await unloadWebGPUModel();
-    setBusy(false);
+    try {
+      await unloadWebGPUModel();
+    } finally {
+      setBusy(false);
+    }
   }, [unloadWebGPUModel]);
 
   const handleDeleteCache = useCallback(async () => {
@@ -318,7 +323,7 @@ const WebGPUModelPanel: React.FC = () => {
       </div>
 
       {/* Model info */}
-      <div className="flex justify-between text-[11px] text-slate-400 font-mono">
+      <div className="flex justify-between text-[11px] text-slate-300 font-mono">
         <span>{t('modelInfo', { model: DEFAULT_WEBGPU_MODEL_LABEL })}</span>
         <span>{t('backendInfo')}</span>
       </div>
@@ -342,20 +347,20 @@ const WebGPUModelPanel: React.FC = () => {
       {/* Progress */}
       {isLoadingState && (
         <div>
-          <div className="flex justify-between text-[10px] text-slate-400 font-mono mb-1">
+          <div className="flex justify-between text-[10px] text-slate-300 font-mono mb-1">
             <span className="uppercase tracking-wider">
               {webgpuStatus === 'compiling' ? t('compilingShaders') : t('downloadingWeights')}
             </span>
-            <span className="text-emerald-400/80">{formatFixed(percent, 0)}%</span>
+            <span className="tabular-nums text-emerald-300">{formatFixed(percent, 0)}%</span>
           </div>
           <div className="w-full h-2 bg-slate-700 rounded-full overflow-hidden">
             <div
-              className="h-full bg-emerald-500 transition-all duration-300 ease-out rounded-full"
+              className="h-full bg-emerald-500 transition-all motion-reduce:transition-none duration-300 ease-out rounded-full"
               style={{ width: `${percent}%` }}
             />
           </div>
           {webgpuMessage && (
-            <p className="text-[10px] text-slate-400 mt-1 truncate">{webgpuMessage}</p>
+            <p className="text-[10px] text-slate-300 mt-1 truncate">{webgpuMessage}</p>
           )}
           <button
             type="button"
@@ -1142,7 +1147,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 </p>
                 {cloudBackend.startsWith('openrouter-') && (
                   <>
-                    <p className="text-xs text-slate-400">{t('openRouterKeyAdvice')}</p>
+                    <p className="text-xs text-slate-300">{t('openRouterKeyAdvice')}</p>
                     <label className="flex items-start gap-2 text-xs text-slate-300">
                       <input
                         type="checkbox"
@@ -1154,7 +1159,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     </label>
                   </>
                 )}
-                <p className="text-[10px] text-slate-400 leading-relaxed">
+                <p className="text-[10px] text-slate-300 leading-relaxed">
                   {t('keyMemoryNote', { provider: CLOUD_MODELS[cloudBackend!].provider })}{' '}
                   {cloudBackend.startsWith('openrouter-')
                     ? t('keyCheckFree')
@@ -1277,7 +1282,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                       <strong className="text-purple-400">{t('hybridMode')}</strong>
                       {t('hybridExplanation')}
                     </p>
-                    <p className="text-xs text-slate-400 mt-2">
+                    <p className="text-xs text-slate-300 mt-2">
                       <strong className="text-cyan-400">
                         {isLocal ? t('localOnly') : t('modelOnly', { model: modelLabel })}
                       </strong>{' '}
@@ -1321,7 +1326,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                       setShowLLMConfirmation(false);
                       setRefocusMode('model');
                     }}
-                    className="px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-300 transition-colors"
+                    className="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors"
                   >
                     {t('cancel')}
                   </button>

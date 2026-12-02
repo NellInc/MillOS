@@ -60,6 +60,7 @@ export function reconcileLogisticsMotion(
   const start = nextPlan.markers[(nextAction + count - 1) % count].distance;
   const end = nextPlan.markers[nextAction].distance;
   const total = nextPlan.path.totalLength;
+  if (!Number.isFinite(total) || total <= 1e-9) return null;
   const legLength = (((end - start) % total) + total) % total;
   const oldTangent = sampleArcLengthPath(oldPlan.path, motion.routeDistance);
   const matches: number[] = [];

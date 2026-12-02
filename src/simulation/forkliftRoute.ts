@@ -62,6 +62,10 @@ export function createRoundedForkliftRoute(
     return { path: path.map((point) => [...point]), actions: [...actions] };
   }
 
+  const safeRadius = Number.isFinite(cornerRadius) ? Math.max(0, cornerRadius) : 2;
+  const safeSamples = Number.isFinite(samplesPerCorner)
+    ? Math.max(1, Math.trunc(samplesPerCorner))
+    : 4;
   const roundedPath: [number, number, number][] = [];
   const roundedActions: ForkliftWaypointAction[] = [];
   const noAction: ForkliftWaypointAction = { type: 'none', duration: 0 };
@@ -87,7 +91,7 @@ export function createRoundedForkliftRoute(
     }
 
     const radius = Math.min(
-      cornerRadius,
+      safeRadius,
       distance2d(previous, corner) * 0.32,
       distance2d(corner, next) * 0.32
     );
@@ -102,8 +106,8 @@ export function createRoundedForkliftRoute(
       corner[2] + outgoing[1] * radius,
     ];
 
-    for (let sample = 0; sample <= samplesPerCorner; sample++) {
-      roundedPath.push(quadraticPoint(entry, corner, exit, sample / samplesPerCorner));
+    for (let sample = 0; sample <= safeSamples; sample++) {
+      roundedPath.push(quadraticPoint(entry, corner, exit, sample / safeSamples));
       roundedActions.push(noAction);
     }
   });
@@ -112,6 +116,8 @@ export function createRoundedForkliftRoute(
 }
 
 export function moveTowards(current: number, target: number, maxDelta: number): number {
+  if (!Number.isFinite(current)) return Number.isFinite(target) ? target : 0;
+  if (!Number.isFinite(target) || !Number.isFinite(maxDelta) || maxDelta <= 0) return current;
   if (Math.abs(target - current) <= maxDelta) return target;
   return current + Math.sign(target - current) * maxDelta;
 }
@@ -122,6 +128,16 @@ export function dampAngle(
   response: number,
   deltaSeconds: number
 ): number {
+  if (!Number.isFinite(current)) return Number.isFinite(target) ? target : 0;
+  if (
+    !Number.isFinite(target) ||
+    !Number.isFinite(response) ||
+    !Number.isFinite(deltaSeconds) ||
+    response <= 0 ||
+    deltaSeconds <= 0
+  ) {
+    return current;
+  }
   const difference = Math.atan2(Math.sin(target - current), Math.cos(target - current));
   return current + difference * (1 - Math.exp(-response * deltaSeconds));
 }
@@ -170,6 +186,7 @@ export function resolveForkliftMastTilt(
 }
 
 export function smoothOperationHeight(progress: number, maximumHeight: number): number {
+  if (!Number.isFinite(progress) || !Number.isFinite(maximumHeight)) return 0;
   const clamped = Math.max(0, Math.min(1, progress));
   const triangle = clamped < 0.5 ? clamped * 2 : (1 - clamped) * 2;
   const eased = triangle * triangle * (3 - 2 * triangle);

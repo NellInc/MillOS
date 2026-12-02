@@ -44,9 +44,10 @@ export function runningProgramme(
   let open = false;
   for (const order of orders) {
     if (order.status === 'cancelled' || programmeKey(order.id) !== key) continue;
-    const required = Math.max(0, order.requiredKg);
+    const required = Number.isFinite(order.requiredKg) ? Math.max(0, order.requiredKg) : 0;
+    const shipped = Number.isFinite(order.shippedKg) ? Math.max(0, order.shippedKg) : 0;
     committedKg += required;
-    shippedKg += Math.min(required, Math.max(0, order.shippedKg));
+    shippedKg += Math.min(required, shipped);
     if (order.status !== 'fulfilled') open = true;
   }
   return committedKg > 0 ? { key, committedKg, shippedKg, open } : null;
@@ -85,7 +86,9 @@ export function openProgramme(
   for (const order of orders) {
     if (programmeKey(order.id) !== running.key) continue;
     if (order.status === 'cancelled' || order.status === 'fulfilled') continue;
-    nextDueAtMinute = Math.min(nextDueAtMinute, order.dueAtMinute);
+    if (Number.isFinite(order.dueAtMinute)) {
+      nextDueAtMinute = Math.min(nextDueAtMinute, order.dueAtMinute);
+    }
     if (order.status === 'late') late = true;
   }
   return {

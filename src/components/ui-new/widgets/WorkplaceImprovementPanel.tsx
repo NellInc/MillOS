@@ -561,9 +561,8 @@ export function WorkplaceImprovementPanel({
             // Walk mode has no camera controller; leave it first, as the
             // number keys do, or the view moves nothing now and flies on exit.
             if (useUIStore.getState().fpsMode) useUIStore.getState().setFpsMode(false);
-            useCameraStore
-              .getState()
-              .setPreset(CAMERA_PRESETS.findIndex((p) => p.name === 'Packing'));
+            const packingIndex = CAMERA_PRESETS.findIndex((p) => p.name === 'Packing');
+            if (packingIndex >= 0) useCameraStore.getState().setPreset(packingIndex);
           }}
         >
           {t('watchPackingHandoff')}
@@ -655,7 +654,12 @@ export function WorkplaceImprovementPanel({
                   ? t('abstainedReview')
                   : t('forecastReview', {
                       // The pace vocabulary (Standard, 1x), as the frozen advice prints it.
-                      speed: formatFixed(advice.evidence.gameSpeed / STANDARD_GAME_SPEED, 1),
+                      speed: formatFixed(
+                        Number.isFinite(advice.evidence.gameSpeed)
+                          ? advice.evidence.gameSpeed / STANDARD_GAME_SPEED
+                          : 0,
+                        1
+                      ),
                       kg: formatKg(s.shippedKg),
                       within: s.shippedKg <= advice.dispatchUpperKg,
                     })

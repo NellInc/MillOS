@@ -77,7 +77,7 @@ export const VCLDebugPanel: React.FC = () => {
   // Calculate savings
   const verboseLength = verboseExample.length;
   const vclLength = vclEncoding.length;
-  const savingsPercent = Math.round((1 - vclLength / verboseLength) * 100);
+  const savingsPercent = verboseLength > 0 ? Math.round((1 - vclLength / verboseLength) * 100) : 0;
   const tokensSaved = Math.round((verboseLength - vclLength) / 4); // ~4 chars per token
 
   const handleCopy = async () => {

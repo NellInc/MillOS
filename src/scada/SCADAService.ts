@@ -846,7 +846,7 @@ export class SCADAService {
     // overflows the call stack past ~100k tags.
     let latest = 0;
     for (const value of this.currentValues.values()) {
-      if (value.timestamp > latest) latest = value.timestamp;
+      if (Number.isFinite(value.timestamp) && value.timestamp > latest) latest = value.timestamp;
     }
     return latest;
   }

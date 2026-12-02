@@ -28,8 +28,11 @@ export function fromSimulationMinutes(totalMinutes: number): SimulationClockSnap
 }
 
 export function formatSimulationTimestamp(totalMinutes: number): string {
-  const { day, hour } = fromSimulationMinutes(totalMinutes);
-  const wholeHour = Math.floor(hour);
-  const minute = Math.floor((hour - wholeHour) * 60 + 1e-6);
+  const safeMinutes = Number.isFinite(totalMinutes) ? Math.max(0, totalMinutes) : 0;
+  const roundedMinutes = Math.floor(safeMinutes + 1e-6);
+  const day = Math.floor(roundedMinutes / MINUTES_PER_DAY);
+  const dayMinutes = roundedMinutes % MINUTES_PER_DAY;
+  const wholeHour = Math.floor(dayMinutes / 60);
+  const minute = dayMinutes % 60;
   return `Day ${day + 1}, ${String(wholeHour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }

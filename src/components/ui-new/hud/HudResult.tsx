@@ -32,19 +32,27 @@ type Shown =
 export function resultText(event: CelebrationEvent, locale: Locale): string | null {
   const t = createTranslator(hudResultMessages, locale);
   if (event.type === 'order_fulfilled') {
-    if (!event.customer || event.value === undefined) return null;
+    if (!event.customer || typeof event.value !== 'number' || !Number.isFinite(event.value))
+      return null;
     const kg = formatGrouped(Math.round(event.value), undefined, locale);
-    const result = event.lateMinutes
-      ? t('fulfilledLate', {
-          customer: customerDisplayName(event.customer),
-          kg,
-          duration: formatShiftDuration(event.lateMinutes, locale),
-        })
-      : t('fulfilledOnTime', { customer: customerDisplayName(event.customer), kg });
-    return event.offSpecKg
+    const lateMinutes =
+      typeof event.lateMinutes === 'number' && Number.isFinite(event.lateMinutes)
+        ? event.lateMinutes
+        : 0;
+    const offSpecKg =
+      typeof event.offSpecKg === 'number' && Number.isFinite(event.offSpecKg) ? event.offSpecKg : 0;
+    const result =
+      lateMinutes > 0
+        ? t('fulfilledLate', {
+            customer: customerDisplayName(event.customer),
+            kg,
+            duration: formatShiftDuration(lateMinutes, locale),
+          })
+        : t('fulfilledOnTime', { customer: customerDisplayName(event.customer), kg });
+    return offSpecKg > 0
       ? t('withQualityFailure', {
           result,
-          kg: formatGrouped(event.offSpecKg, undefined, locale),
+          kg: formatGrouped(offSpecKg, undefined, locale),
         })
       : result;
   }

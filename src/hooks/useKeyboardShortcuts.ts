@@ -49,7 +49,8 @@ const WORKSPACE_KEYS: Readonly<Record<string, WorkspaceKeyVerb>> = {
  * Working if + and - from 85 % give 90 % and 80 %, and from a mark move 10 %.
  */
 const stepSpeed = (speed: number, direction: 1 | -1): number => {
-  const tenths = speed * 10;
+  const safeSpeed = Number.isFinite(speed) ? speed : 1;
+  const tenths = safeSpeed * 10;
   const mark = direction > 0 ? Math.floor(tenths + 1e-6) + 1 : Math.ceil(tenths - 1e-6) - 1;
   return Math.min(20, Math.max(0, mark)) / 10;
 };
@@ -287,7 +288,7 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
       }
 
       // Graphics quality shortcuts (F1-F4)
-      if (qualityKeys[e.key]) {
+      if (Object.prototype.hasOwnProperty.call(qualityKeys, e.key)) {
         e.preventDefault();
         if (e.repeat) return;
         const quality = qualityKeys[e.key];
@@ -387,7 +388,9 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
 
       // N, B, L, M - the commitment, the bell, Safety, the Chronicle. Ctrl+B
       // (blueprint) returned above, so B here is the bare key.
-      const verb = WORKSPACE_KEYS[key];
+      const verb = Object.prototype.hasOwnProperty.call(WORKSPACE_KEYS, key)
+        ? WORKSPACE_KEYS[key]
+        : undefined;
       if (verb) {
         e.preventDefault();
         audioManager.playClick();

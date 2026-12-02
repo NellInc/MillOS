@@ -42,7 +42,7 @@ import { productionStoreMessages } from '../../stores/productionStore.messages';
 const messages = predictiveMaintenancePanelMessages;
 
 const formatDowntime = (downtimeSeconds: number): string => {
-  const s = Math.round(downtimeSeconds);
+  const s = Number.isFinite(downtimeSeconds) ? Math.max(0, Math.round(downtimeSeconds)) : 0;
   if (s < 60) return `${s}s`;
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };

@@ -20,7 +20,14 @@ export const SiloLotReadings: React.FC<{ machineId: string }> = ({ machineId }) 
     for (const material of buffer.outputBuffer)
       for (const source of material.sourceContributions ?? []) {
         const crop = state.sourceLots.get(source.lotId)?.crop;
-        if (!crop || !(source.amount > 0)) continue;
+        if (
+          !crop ||
+          !Number.isFinite(source.amount) ||
+          !(source.amount > 0) ||
+          !Number.isFinite(crop.fallingNumberS) ||
+          !Number.isFinite(crop.moisturePct)
+        )
+          continue;
         mass += source.amount;
         falling += crop.fallingNumberS * source.amount;
         moisture += crop.moisturePct * source.amount;

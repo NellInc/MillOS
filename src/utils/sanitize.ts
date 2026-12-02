@@ -43,7 +43,9 @@ export function encodeHtmlEntities(input: string): string {
   if (typeof input !== 'string') {
     return '';
   }
-  return input.replace(/[&<>"'`=/]/g, (char) => HTML_ENTITIES[char] ?? char);
+  return input.replace(/[&<>"'`=/]/g, (char) =>
+    Object.prototype.hasOwnProperty.call(HTML_ENTITIES, char) ? HTML_ENTITIES[char] : char
+  );
 }
 
 // =============================================================================
@@ -109,8 +111,9 @@ export function sanitizeString(input: unknown, options: SanitizeStringOptions = 
   }
 
   // Step 2: Enforce maximum length (truncate, don't reject)
-  if (result.length > maxLength) {
-    result = result.slice(0, maxLength);
+  const limit = Number.isFinite(maxLength) ? Math.max(0, Math.floor(maxLength)) : 1000;
+  if (result.length > limit) {
+    result = result.slice(0, limit);
   }
 
   // Step 3: Remove disallowed characters

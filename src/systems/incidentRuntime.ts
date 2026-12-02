@@ -106,7 +106,8 @@ function energyCostPerHour(): number {
     game.emergencyActive,
     production.productionSpeed
   );
-  return Math.round(kw * energyTariffPerKwh(game.gameTime * 60) * 100) / 100;
+  const raw = kw * energyTariffPerKwh(game.gameTime * 60);
+  return Number.isFinite(raw) ? Math.round(raw * 100) / 100 : 0;
 }
 
 function delayFacts(inputs: PartnerTickInputs, delayMinutes: number) {
@@ -153,7 +154,11 @@ function heldBySupplierAlerts(): number {
     .productionBatches.filter(
       (batch) => batch.disposition === 'hold' && (named.has(batch.id) || named.size === 0)
     )
-    .reduce((sum, batch) => sum + Math.max(0, batch.availableKg), 0);
+    .reduce(
+      (sum, batch) =>
+        sum + (Number.isFinite(batch.availableKg) ? Math.max(0, batch.availableKg) : 0),
+      0
+    );
 }
 
 function incidentFacts(
@@ -198,7 +203,10 @@ export function incidentWorld(
   inputs: PartnerTickInputs,
   hooks: TickHooks | null
 ): Pick<PlantWorld, 'incidents' | 'incidentOutcome'> {
-  const delayMinutes = hooks?.shippingDelayMinutes ?? 0;
+  const delayMinutes =
+    typeof hooks?.shippingDelayMinutes === 'number' && Number.isFinite(hooks.shippingDelayMinutes)
+      ? Math.max(0, hooks.shippingDelayMinutes)
+      : 0;
   const owned = chronicleOwned();
   const incidents: IncidentWorldEntry[] = useOperationsCampaignStore
     .getState()

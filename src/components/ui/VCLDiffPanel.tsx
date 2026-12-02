@@ -37,10 +37,13 @@ export const VCLDiffPanel: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
 
   // Cleanup timer on unmount to prevent memory leaks
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
@@ -79,13 +82,16 @@ export const VCLDiffPanel: React.FC = () => {
   const handleCopy = async () => {
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     try {
+      if (!navigator.clipboard) throw new Error('Clipboard API unavailable');
       await navigator.clipboard.writeText(
         t('clipboard', { previous: previousVCL, current: currentVCL })
       );
+      if (!mountedRef.current) return;
       setCopyFailed(false);
       setCopied(true);
       copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
     } catch {
+      if (!mountedRef.current) return;
       setCopied(false);
       setCopyFailed(true);
       copyTimerRef.current = setTimeout(() => setCopyFailed(false), 2000);
@@ -135,7 +141,7 @@ export const VCLDiffPanel: React.FC = () => {
             type="button"
             onClick={handleCopy}
             aria-label={copied ? t('copied') : copyFailed ? t('copyFailed') : t('copy')}
-            className="p-1.5 hover:bg-indigo-500/20 rounded transition-colors"
+            className="min-h-7 min-w-7 flex items-center justify-center p-1.5 hover:bg-indigo-500/20 rounded transition-colors"
           >
             {copied ? (
               <Check className="w-3.5 h-3.5 text-green-400" aria-hidden="true" />

@@ -170,7 +170,10 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
     recordTruckDeparture: (dock, simulationMinutes) => {
       if (!Number.isFinite(simulationMinutes) || simulationMinutes < 0) return;
       set((state) => {
-        const departureCount = state.truckSchedule[dock].departureCount + 1;
+        const prevCount = Number.isFinite(state.truckSchedule[dock].departureCount)
+          ? Math.max(0, Math.trunc(state.truckSchedule[dock].departureCount))
+          : 0;
+        const departureCount = prevCount + 1;
         return {
           truckSchedule: {
             ...state.truckSchedule,
@@ -211,10 +214,10 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
 
         // Tick down arrival timers
         if (!newReceiving.truckActive) {
-          newReceiving.nextArrivalMinutes = Math.max(
-            0,
-            newReceiving.nextArrivalMinutes - deltaMinutes
-          );
+          const currentReceiving = Number.isFinite(newReceiving.nextArrivalMinutes)
+            ? newReceiving.nextArrivalMinutes
+            : 0;
+          newReceiving.nextArrivalMinutes = Math.max(0, currentReceiving - deltaMinutes);
           if (newReceiving.nextArrivalMinutes <= 0) {
             newReceiving.truckActive = true;
             newReceiving.arrivalReady = true;
@@ -223,10 +226,10 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
         }
 
         if (!newShipping.truckActive) {
-          newShipping.nextArrivalMinutes = Math.max(
-            0,
-            newShipping.nextArrivalMinutes - deltaMinutes
-          );
+          const currentShipping = Number.isFinite(newShipping.nextArrivalMinutes)
+            ? newShipping.nextArrivalMinutes
+            : 0;
+          newShipping.nextArrivalMinutes = Math.max(0, currentShipping - deltaMinutes);
           if (newShipping.nextArrivalMinutes <= 0) {
             newShipping.truckActive = true;
             newShipping.arrivalReady = true;

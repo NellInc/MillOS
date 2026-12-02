@@ -80,6 +80,7 @@ export function buildProgramme(
   const count = templates.length;
   if (count === 0) return [];
   const number = Number.isFinite(programmeNumber) ? Math.max(2, Math.floor(programmeNumber)) : 2;
+  const startMinute = Number.isFinite(elapsedMinutes) ? Math.max(0, elapsedMinutes) : 0;
   // Programme 2 leads with the second customer, so the guided programme's
   // lead is not the first rush.
   const rushIndex = (number - 1) % count;
@@ -100,7 +101,7 @@ export function buildProgramme(
     {
       ...fresh(rush, 0),
       requiredKg: PROGRAMME_RUSH.kg,
-      dueAtMinute: elapsedMinutes + PROGRAMME_RUSH.windowMinutes,
+      dueAtMinute: startMinute + PROGRAMME_RUSH.windowMinutes,
       priority: 'critical',
       revenuePerKg: roundMoney(rush.revenuePerKg * (1 + PROGRAMME_RUSH.premiumPercent / 100)),
       latePenaltyPerKgHour: roundMoney(
@@ -111,14 +112,14 @@ export function buildProgramme(
     {
       ...fresh(pick(1), 1),
       requiredKg: PROGRAMME_STANDARD.kg,
-      dueAtMinute: elapsedMinutes + PROGRAMME_STANDARD.windowMinutes,
+      dueAtMinute: startMinute + PROGRAMME_STANDARD.windowMinutes,
       priority: 'high',
     },
     {
       ...fresh(pick(2), 2),
       requiredKg: night ? PROGRAMME_BULK.nightKg : PROGRAMME_BULK.kg,
       dueAtMinute:
-        elapsedMinutes + (night ? PROGRAMME_BULK.nightWindowMinutes : PROGRAMME_BULK.windowMinutes),
+        startMinute + (night ? PROGRAMME_BULK.nightWindowMinutes : PROGRAMME_BULK.windowMinutes),
       priority: 'normal',
     },
   ];

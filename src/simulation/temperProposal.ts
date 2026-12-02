@@ -180,7 +180,10 @@ export function sanitizeTemperFacts(value: Record<string, unknown>): TemperFacts
   ];
   if (!numbers.every(num)) return null;
   if (!(TEMPER_OPTION_IDS as readonly unknown[]).includes(value.inForce)) return null;
-  if (!Array.isArray(value.openMinimums) || !value.openMinimums.every((m) => typeof m === 'number'))
+  if (
+    !Array.isArray(value.openMinimums) ||
+    !value.openMinimums.every((m) => typeof m === 'number' && Number.isFinite(m))
+  )
     return null;
   return {
     shiftIndex: value.shiftIndex as number,

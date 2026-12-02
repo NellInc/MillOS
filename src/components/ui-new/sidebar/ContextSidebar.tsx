@@ -343,7 +343,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowAbout(true)}
-                    className="flex items-center gap-1 text-slate-400 hover:text-cyan-400 transition-colors"
+                    className="flex items-center gap-1 text-slate-300 hover:text-cyan-400 transition-colors"
                     aria-label={t('aboutLabel')}
                   >
                     <Info size={12} aria-hidden="true" />
@@ -353,7 +353,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                     href="https://github.com/NellWatson/MillOS"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-slate-400 hover:text-cyan-400 transition-colors"
+                    className="flex items-center gap-1 text-slate-300 hover:text-cyan-400 transition-colors"
                     aria-label={t('sourceLabel')}
                   >
                     <svg

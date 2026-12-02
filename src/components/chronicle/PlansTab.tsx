@@ -251,7 +251,7 @@ function localizedInstallBlockReason(state: ChronicleState, id: string): string 
     'Too late to finish before the chronicle ends.': t('x26'),
     'Not enough fund.': t('x27'),
   };
-  if (fixed[reason]) return fixed[reason];
+  if (Object.prototype.hasOwnProperty.call(fixed, reason)) return fixed[reason];
   if (state.contractor && reason === state.contractor.name + ' is busy.')
     return t('x28', { name: state.contractor.name });
   const plan = getImprovements().find((p) => p.id === id);

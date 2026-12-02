@@ -220,6 +220,7 @@ export function TeachingPace({ releases }: { releases?: 'workplace' } = {}) {
             // A new running pace is the player's decision; a pause to inspect is
             // not (the same rule as the Overview pace buttons).
             const value = Number(e.target.value);
+            if (!Number.isFinite(value)) return;
             const before = selectPaceUnderPause(useGameSimulationStore.getState());
             // A feature's hold refuses the choice and is named (D21).
             if (choosePace(value, releases) !== null) {

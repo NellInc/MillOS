@@ -47,28 +47,25 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
     [t('m7'), score.training],
   ];
   const character = localizedMillCharacter(state);
+  const rankLabels: Record<string, string> = {
+    'a sack-carrier': t('x25'),
+    'an apprentice miller': t('x26'),
+    'a journeyman miller': t('x27'),
+    'a master miller': t('x28'),
+    'a millwright of renown': t('x29'),
+    'a steward of the cooperative': t('x30'),
+    'a founder of the federation': t('x31'),
+    'the keeper of the millstream': t('x32'),
+    'the spirit of the millstream': t('x33'),
+  };
+  const rankLabel = Object.prototype.hasOwnProperty.call(rankLabels, score.rank)
+    ? rankLabels[score.rank]
+    : score.rank;
   return (
     <div className="space-y-3">
       <Section title={state.status === 'ended' ? t('m8') : t('m9')}>
         <p className="text-lg font-semibold tabular-nums text-white">{score.total}</p>
-        <p className="text-sm text-cyan-200">
-          {t('m10', {
-            rank:
-              (
-                {
-                  'a sack-carrier': t('x25'),
-                  'an apprentice miller': t('x26'),
-                  'a journeyman miller': t('x27'),
-                  'a master miller': t('x28'),
-                  'a millwright of renown': t('x29'),
-                  'a steward of the cooperative': t('x30'),
-                  'a founder of the federation': t('x31'),
-                  'the keeper of the millstream': t('x32'),
-                  'the spirit of the millstream': t('x33'),
-                } as Record<string, string>
-              )[score.rank] ?? score.rank,
-          })}
-        </p>
+        <p className="text-sm text-cyan-200">{t('m10', { rank: rankLabel })}</p>
         {state.status !== 'ended' && (
           <p className="text-sm text-violet-200">{t('m11', { title: character.title })}</p>
         )}

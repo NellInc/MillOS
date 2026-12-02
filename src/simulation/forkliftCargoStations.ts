@@ -105,7 +105,8 @@ export const createCargoStation = (
   empties: 0,
 });
 
-const clamp01 = (value: number): number => (value <= 0 ? 0 : value >= 1 ? 1 : value);
+const clamp01 = (value: number): number =>
+  !Number.isFinite(value) || value <= 0 ? 0 : value >= 1 ? 1 : value;
 
 /** One plant-time step of a station. `dt` is plant seconds; mutates and returns it. */
 export function stepCargoStation(

@@ -83,7 +83,7 @@ export const ProductionTargetWidget: React.FC = () => {
     if (!programme) return null;
     // The production metric is bags per game hour, the same clock as the
     // deadline (src/simulation/pace.ts), so it needs no pace conversion.
-    const currentThroughputBags = metrics.throughput || 0;
+    const currentThroughputBags = Number.isFinite(metrics.throughput) ? metrics.throughput : 0;
     const paused = gameSpeed <= 0;
     const currentThroughputMass = paused ? 0 : currentThroughputBags * BAG_WEIGHT_KG;
     // Campaign minutes run on the game clock: the next order due, if not yet past.
@@ -104,7 +104,9 @@ export const ProductionTargetWidget: React.FC = () => {
       committedT: programme.committedT,
       hoursToDue: Number.isFinite(hoursToDue) && hoursToDue > 0 ? hoursToDue : null,
       currentRateMass: currentThroughputMass,
-      progress: programme.percent,
+      progress: Number.isFinite(programme.percent)
+        ? Math.min(100, Math.max(0, programme.percent))
+        : 0,
       status,
     };
   }, [programme, metrics.throughput, elapsedMinutes, gameSpeed, orderBookPacked]);
@@ -269,7 +271,7 @@ export const ProductionTargetWidget: React.FC = () => {
         dragMomentum={false}
         dragElastic={0.1}
         dragConstraints={dragConstraints}
-        className={`fixed bottom-[min(11rem,30dvh)] left-4 max-h-[calc(100dvh-min(11rem,30dvh)-9rem)] overflow-y-auto w-72 max-w-[calc(100vw-2rem)] sm:max-w-[calc(50vw-2rem)] millos-glass millos-glass-thick millos-glass-scroll ${colors.border} rounded-lg p-4 z-30`}
+        className={`fixed bottom-[min(11rem,30dvh)] left-4 max-h-[calc(100dvh-min(11rem,30dvh)-9rem)] overflow-y-auto overscroll-contain w-72 max-w-[calc(100vw-2rem)] sm:max-w-[calc(50vw-2rem)] millos-glass millos-glass-thick millos-glass-scroll ${colors.border} rounded-lg p-4 z-30`}
       >
         {/* Header - Drag Handle */}
         <div
@@ -307,7 +309,7 @@ export const ProductionTargetWidget: React.FC = () => {
               }}
               onPointerDownCapture={(e) => e.stopPropagation()}
               aria-label={t('closeTracker')}
-              className="-m-2.5 -mr-3.5 p-3.5 rounded text-slate-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+              className="-m-2.5 -mr-3.5 p-3.5 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -333,19 +335,19 @@ export const ProductionTargetWidget: React.FC = () => {
 
         {/* Stats */}
         <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
-          <div className="text-slate-400">
+          <div className="text-slate-300">
             {t('shipped')}{' '}
             <span className="text-white font-mono whitespace-nowrap">
               {t('tonnes', { value: formatFixed(targetData.shippedT, 1) })}
             </span>
           </div>
-          <div className="text-slate-400">
+          <div className="text-slate-300">
             {t('target')}{' '}
             <span className="text-white font-mono whitespace-nowrap">
               {t('tonnes', { value: formatFixed(targetData.committedT, 1) })}
             </span>
           </div>
-          <div className="col-span-2 text-slate-400">
+          <div className="col-span-2 text-slate-300">
             {t('rate')}{' '}
             <span className="text-white font-mono whitespace-nowrap">
               {t('ratePerGameHour', {

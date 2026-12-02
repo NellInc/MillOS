@@ -71,7 +71,9 @@ export function encodeMachineVCL(machine: MachineData): string {
   if (!machine?.id) return '❓';
   const family = machineFamily(machine);
   const typeGlyph = family ? MACHINE_TYPE_GLYPH[family] : '❓';
-  const statusGlyph = MACHINE_STATUS_GLYPH[machine.status] ?? '❓';
+  const statusGlyph = Object.prototype.hasOwnProperty.call(MACHINE_STATUS_GLYPH, machine.status)
+    ? MACHINE_STATUS_GLYPH[machine.status]
+    : '❓';
   return `${typeGlyph}${statusGlyph}${glyphForLoad(machine.metrics?.load ?? 0)}`;
 }
 
@@ -93,7 +95,11 @@ export function encodeMachinesVCL(machines: MachineData[]): string {
       );
       const averageLoad =
         members.length > 0
-          ? members.reduce((sum, machine) => sum + (machine.metrics?.load ?? 0), 0) / members.length
+          ? members.reduce(
+              (sum, machine) =>
+                sum + (Number.isFinite(machine.metrics?.load) ? machine.metrics.load : 0),
+              0
+            ) / members.length
           : 0;
       return `${MACHINE_TYPE_GLYPH[family]}${active}/${members.length}${glyphForLoad(averageLoad)}${degraded ? '⚠️' : ''}`;
     })
@@ -118,8 +124,12 @@ export function encodeFactoryContextVCL(
           : hour < 22
             ? TIME_GLYPH.evening
             : TIME_GLYPH.night;
-  const runWindow = RUN_WINDOW_GLYPH[currentRunWindow] ?? '?';
-  const weatherGlyph = WEATHER_GLYPH[weather] ?? WEATHER_GLYPH.clear;
+  const runWindow = Object.prototype.hasOwnProperty.call(RUN_WINDOW_GLYPH, currentRunWindow)
+    ? RUN_WINDOW_GLYPH[currentRunWindow]
+    : '?';
+  const weatherGlyph = Object.prototype.hasOwnProperty.call(WEATHER_GLYPH, weather)
+    ? WEATHER_GLYPH[weather]
+    : WEATHER_GLYPH.clear;
   // Active alarms only: an acknowledged alert, or one whose condition cleared,
   // stays listed for the record but no longer stands.
   const criticalAlerts = alerts.filter(

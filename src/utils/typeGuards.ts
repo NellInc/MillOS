@@ -281,8 +281,15 @@ export function safeFinite(value: unknown, fallback = 0): number {
  */
 export function safeArrayAverage(arr: number[], fallback = 0): number {
   if (!arr || arr.length === 0) return fallback;
-  const sum = arr.reduce((a, b) => a + b, 0);
-  return sum / arr.length;
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < arr.length; i += 1) {
+    if (Number.isFinite(arr[i])) {
+      sum += arr[i];
+      count += 1;
+    }
+  }
+  return count > 0 ? sum / count : fallback;
 }
 
 /**
@@ -293,7 +300,15 @@ export function safeArrayAverage(arr: number[], fallback = 0): number {
  */
 export function safeArrayMax(arr: number[], fallback = 0): number {
   if (!arr || arr.length === 0) return fallback;
-  return Math.max(...arr);
+  let best = -Infinity;
+  let found = false;
+  for (let i = 0; i < arr.length; i += 1) {
+    if (Number.isFinite(arr[i]) && (!found || arr[i] > best)) {
+      best = arr[i];
+      found = true;
+    }
+  }
+  return found ? best : fallback;
 }
 
 /**
@@ -304,7 +319,15 @@ export function safeArrayMax(arr: number[], fallback = 0): number {
  */
 export function safeArrayMin(arr: number[], fallback = 0): number {
   if (!arr || arr.length === 0) return fallback;
-  return Math.min(...arr);
+  let best = Infinity;
+  let found = false;
+  for (let i = 0; i < arr.length; i += 1) {
+    if (Number.isFinite(arr[i]) && (!found || arr[i] < best)) {
+      best = arr[i];
+      found = true;
+    }
+  }
+  return found ? best : fallback;
 }
 
 /**
@@ -315,5 +338,21 @@ export function safeArrayMin(arr: number[], fallback = 0): number {
  */
 export function safeArrayRange(arr: number[], fallback = 0): number {
   if (!arr || arr.length === 0) return fallback;
-  return Math.max(...arr) - Math.min(...arr);
+  let min = Infinity;
+  let max = -Infinity;
+  let found = false;
+  for (let i = 0; i < arr.length; i += 1) {
+    const v = arr[i];
+    if (Number.isFinite(v)) {
+      if (!found) {
+        min = v;
+        max = v;
+        found = true;
+      } else {
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+    }
+  }
+  return found ? max - min : fallback;
 }

@@ -143,7 +143,8 @@ const EnergyDashboardBody: React.FC = () => {
       getSiteDemandKw(machines, gameTime, emergencyActive, lineRate) * energyMultiplier;
 
     // The tariff tickCampaign bills at this minute of the day (energyCalculations).
-    const hour = ((gameTime % 24) + 24) % 24;
+    const safeTime = Number.isFinite(gameTime) ? gameTime : 12;
+    const hour = ((safeTime % 24) + 24) % 24;
     const isPeakHours = isPeakTariffMinute(hour * 60);
     const rate = energyTariffPerKwh(hour * 60);
     const estimatedCostPerHour = totalEnergy * rate;
@@ -226,7 +227,7 @@ const EnergyDashboardBody: React.FC = () => {
             onPointerDownCapture={(e) => e.stopPropagation()}
             onClick={() => useAIConfigStore.getState().setShowEnergyDashboard(false)}
             aria-label={t('close')}
-            className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-700/50"
+            className="flex min-h-7 min-w-7 items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-700/50"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -243,22 +244,22 @@ const EnergyDashboardBody: React.FC = () => {
             </div>
             <div className="grid grid-cols-3 gap-2 text-[10px]">
               <div className="text-center">
-                <div className="text-red-300 font-mono">
+                <div className="text-red-300 font-mono tabular-nums">
                   {formatNumber(metrics.emergencyLoad.lighting)} kW
                 </div>
-                <div className="text-slate-400">{t('emergencyLighting')}</div>
+                <div className="text-slate-300">{t('emergencyLighting')}</div>
               </div>
               <div className="text-center">
-                <div className="text-red-300 font-mono">
+                <div className="text-red-300 font-mono tabular-nums">
                   {formatNumber(metrics.emergencyLoad.hvac)} kW
                 </div>
-                <div className="text-slate-400">{t('emergencyHvac')}</div>
+                <div className="text-slate-300">{t('emergencyHvac')}</div>
               </div>
               <div className="text-center">
-                <div className="text-red-300 font-mono">
+                <div className="text-red-300 font-mono tabular-nums">
                   {formatNumber(metrics.emergencyLoad.baseSystems)} kW
                 </div>
-                <div className="text-slate-400">{t('baseSystems')}</div>
+                <div className="text-slate-300">{t('baseSystems')}</div>
               </div>
             </div>
           </div>
@@ -267,10 +268,10 @@ const EnergyDashboardBody: React.FC = () => {
         {/* Total Energy */}
         <div className="text-center">
           <div
-            className={`text-3xl font-bold ${emergencyActive ? 'text-red-400' : 'text-emerald-400'}`}
+            className={`text-3xl font-bold tabular-nums ${emergencyActive ? 'text-red-400' : 'text-emerald-400'}`}
           >
             {formatNumber(metrics.totalEnergy)}
-            <span className="text-sm font-normal text-slate-400 ml-1">kW</span>
+            <span className="text-sm font-normal text-slate-300 ml-1">kW</span>
           </div>
           {/* The figure's name, for screen readers: on screen the title and
               the emergency banner already say what it is. */}
@@ -349,7 +350,7 @@ const EnergyDashboardBody: React.FC = () => {
             {/* Load Factor */}
             <div className="bg-slate-800/50 rounded-lg p-2">
               <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] text-slate-400">{t('loadFactor')}</span>
+                <span className="text-[10px] text-slate-300">{t('loadFactor')}</span>
                 <span className="text-[10px] font-mono tabular-nums text-blue-400">
                   {metrics.onLoadCurveCount > 0
                     ? `${Math.round(metrics.avgDemandFactor * 100)}%`
@@ -358,9 +359,11 @@ const EnergyDashboardBody: React.FC = () => {
               </div>
               <div className="h-1.5 bg-slate-700 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-blue-500 to-cyan-400 rounded-full transition-all"
+                  className="h-full bg-gradient-to-r from-blue-500 to-cyan-400 rounded-full transition-all motion-reduce:transition-none"
                   // The figure printed above, not the motor load: 94% beside an 80% bar.
-                  style={{ width: `${Math.round(metrics.avgDemandFactor * 100)}%` }}
+                  style={{
+                    width: `${Math.min(100, Math.max(0, Math.round(metrics.avgDemandFactor * 100)))}%`,
+                  }}
                 />
               </div>
             </div>
@@ -378,11 +381,11 @@ const EnergyDashboardBody: React.FC = () => {
                   }`}
                   aria-hidden="true"
                 />
-                <span className="text-[10px] text-slate-400">{t('warningStatus')}</span>
+                <span className="text-[10px] text-slate-300">{t('warningStatus')}</span>
               </div>
               <div
                 className={`text-sm font-mono tabular-nums ${
-                  metrics.warningCount > 0 ? 'text-amber-400' : 'text-slate-400'
+                  metrics.warningCount > 0 ? 'text-amber-400' : 'text-slate-300'
                 }`}
               >
                 {metrics.warningCount > 0
@@ -404,11 +407,11 @@ const EnergyDashboardBody: React.FC = () => {
                   }`}
                   aria-hidden="true"
                 />
-                <span className="text-[10px] text-slate-400">{t('maintenanceDue')}</span>
+                <span className="text-[10px] text-slate-300">{t('maintenanceDue')}</span>
               </div>
               <div
                 className={`text-sm font-mono tabular-nums ${
-                  metrics.maintenanceDueCount > 0 ? 'text-yellow-400' : 'text-slate-400'
+                  metrics.maintenanceDueCount > 0 ? 'text-yellow-400' : 'text-slate-300'
                 }`}
               >
                 {/* A count, not a percentage: the bill charges no penalty for wear. */}
@@ -431,11 +434,11 @@ const EnergyDashboardBody: React.FC = () => {
                   }`}
                   aria-hidden="true"
                 />
-                <span className="text-[10px] text-slate-400">{t('overdue')}</span>
+                <span className="text-[10px] text-slate-300">{t('overdue')}</span>
               </div>
               <div
                 className={`text-sm font-mono tabular-nums ${
-                  metrics.overdueCount > 0 ? 'text-red-400' : 'text-slate-400'
+                  metrics.overdueCount > 0 ? 'text-red-400' : 'text-slate-300'
                 }`}
               >
                 {metrics.overdueCount > 0 ? formatFixed(metrics.overdueCount, 0) : t('none')}
@@ -456,7 +459,7 @@ const EnergyDashboardBody: React.FC = () => {
                   }`}
                   aria-hidden="true"
                 />
-                <span className="text-[10px] text-slate-400">{t('lineRate')}</span>
+                <span className="text-[10px] text-slate-300">{t('lineRate')}</span>
               </div>
               <div
                 className={`text-sm font-mono tabular-nums ${
@@ -474,8 +477,8 @@ const EnergyDashboardBody: React.FC = () => {
                 it the parts below did not add up to the demand above. */}
             {Math.abs(energyMultiplier - 1) > 1e-6 && (
               <div className="col-span-2 flex items-center justify-between bg-slate-800/50 rounded-lg p-2 border border-sky-500/30">
-                <span className="text-[10px] text-slate-400">{t('siteConditions')}</span>
-                <span className="text-sm font-mono text-sky-400">
+                <span className="text-[10px] text-slate-300">{t('siteConditions')}</span>
+                <span className="text-sm font-mono tabular-nums text-sky-400">
                   {t('siteFactor', { value: formatFixed(energyMultiplier, 2) })}
                 </span>
               </div>
@@ -496,7 +499,7 @@ const EnergyDashboardBody: React.FC = () => {
                 <Lightbulb className="w-3.5 h-3.5 text-yellow-400" aria-hidden="true" />
                 <span className="text-slate-300">{t('lighting')}</span>
               </div>
-              <span className="text-yellow-400 font-mono">
+              <span className="text-yellow-400 font-mono tabular-nums">
                 {formatNumber(metrics.facilityRows.lighting)} kW
               </span>
             </div>
@@ -507,7 +510,7 @@ const EnergyDashboardBody: React.FC = () => {
                 <ThermometerSun className="w-3.5 h-3.5 text-orange-400" aria-hidden="true" />
                 <span className="text-slate-300">{t('hvac')}</span>
               </div>
-              <span className="text-orange-400 font-mono">
+              <span className="text-orange-400 font-mono tabular-nums">
                 {formatNumber(metrics.facilityRows.hvac)} kW
               </span>
             </div>
@@ -518,7 +521,7 @@ const EnergyDashboardBody: React.FC = () => {
                 <Shield className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                 <span className="text-slate-300">{t('other')}</span>
               </div>
-              <span className="text-slate-400 font-mono">
+              <span className="text-slate-300 font-mono tabular-nums">
                 {formatNumber(metrics.facilityRows.other)} kW
               </span>
             </div>
@@ -528,12 +531,12 @@ const EnergyDashboardBody: React.FC = () => {
         {/* Cost & Carbon */}
         <div className="pt-2 border-t border-slate-700/50 space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-400">{t('simulationCost')}</span>
+            <span className="text-slate-300">{t('simulationCost')}</span>
             <span
               className={`font-mono tabular-nums ${metrics.isPeakHours ? 'text-amber-400' : 'text-emerald-400'}`}
             >
               {t('costPerHour', { value: formatNumber(metrics.estimatedCostPerHour, 2) })}
-              <span className="text-[10px] text-slate-400 ml-1">
+              <span className="text-[10px] text-slate-300 ml-1">
                 {t('tariff', { rate: formatFixed(metrics.rate, 2) })}
               </span>
             </span>

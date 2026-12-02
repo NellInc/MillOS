@@ -60,10 +60,14 @@ export function lookAtRefusingRole(): string | null {
   const events = useWorkplaceStore.getState().workplace.events;
   let first = events.length;
   while (first > 0 && events[first - 1].kind === 'authored-refusal') first -= 1;
-  const preset = REFUSAL_CAMERA[events[first]?.actorId ?? ''];
+  const actorId = events[first]?.actorId ?? '';
+  const preset = Object.prototype.hasOwnProperty.call(REFUSAL_CAMERA, actorId)
+    ? REFUSAL_CAMERA[actorId]
+    : undefined;
   if (!preset) return null;
   if (useUIStore.getState().fpsMode) useUIStore.getState().setFpsMode(false);
-  useCameraStore.getState().setPreset(CAMERA_PRESETS.findIndex((p) => p.name === preset));
+  const presetIndex = CAMERA_PRESETS.findIndex((p) => p.name === preset);
+  if (presetIndex >= 0) useCameraStore.getState().setPreset(presetIndex);
   return preset;
 }
 
@@ -194,8 +198,9 @@ export function WorkplaceStep({
   const guide = deriveWorkplaceGuidance(state);
   const deliberating = state.phase === 'deliberating';
   const reviewing = state.phase === 'review';
-  const plan = WORKPLACE_PLANS.find((p) => p.id === state.planId)!;
-  const packing = state.members.find((m) => m.id === 'packing')!;
+  const plan = WORKPLACE_PLANS.find((p) => p.id === state.planId) ?? WORKPLACE_PLANS[0];
+  const packing = state.members.find((m) => m.id === 'packing') ?? state.members[0];
+  if (!plan || !packing) return null;
   const pendingChecks = WORKPLACE_CHECKS.filter(
     (q) => requiredChecks('packing').includes(q.id) && campaign.checks.packing?.[q.id] !== q.correct
   );
@@ -290,7 +295,7 @@ export function WorkplaceStep({
 
   const table = (
     <table aria-label={t('roleTable')} className="w-full table-fixed border-collapse text-left">
-      <thead className="text-slate-400">
+      <thead className="text-slate-300">
         <tr>
           <th scope="col" className="w-[34%] px-1 py-1 font-medium">
             {t('colRole')}

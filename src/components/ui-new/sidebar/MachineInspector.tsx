@@ -263,7 +263,7 @@ export const MachineInspector: React.FC<{
   const maintenanceLogs = machine.maintenanceHistory ?? [];
 
   return (
-    <div className="p-6 space-y-4 overflow-y-auto h-full custom-scrollbar">
+    <div className="p-6 space-y-4 overflow-y-auto overscroll-contain h-full custom-scrollbar">
       <div className="border-b border-white/10 pb-6">
         <p
           className={`flex items-center gap-3 text-lg ${capitalizeIn(locale)} text-slate-200`}
@@ -399,7 +399,14 @@ export const MachineInspector: React.FC<{
                 aria-hidden="true"
               />
               {t('servicingMinutesLeft', {
-                minutes: formatFixed(Math.ceil(serviceMinutesLeft ?? 0), 0),
+                minutes: formatFixed(
+                  Math.ceil(
+                    typeof serviceMinutesLeft === 'number' && Number.isFinite(serviceMinutesLeft)
+                      ? Math.max(0, serviceMinutesLeft)
+                      : 0
+                  ),
+                  0
+                ),
               })}
             </>
           ) : awaitingCrew ? (
@@ -477,7 +484,12 @@ export const MachineInspector: React.FC<{
                   <dt>{t('inputBuffer')}</dt>
                   <dd className="mt-1 font-mono tabular-nums text-white">
                     {formatGrouped(
-                      buffer.inputBuffer.reduce((sum, material) => sum + material.amount, 0),
+                      buffer.inputBuffer.reduce(
+                        (sum, material) =>
+                          sum +
+                          (Number.isFinite(material.amount) ? Math.max(0, material.amount) : 0),
+                        0
+                      ),
                       { maximumFractionDigits: 1 }
                     )}{' '}
                     kg
@@ -487,7 +499,12 @@ export const MachineInspector: React.FC<{
                   <dt>{t('outputBuffer')}</dt>
                   <dd className="mt-1 font-mono tabular-nums text-white">
                     {formatGrouped(
-                      buffer.outputBuffer.reduce((sum, material) => sum + material.amount, 0),
+                      buffer.outputBuffer.reduce(
+                        (sum, material) =>
+                          sum +
+                          (Number.isFinite(material.amount) ? Math.max(0, material.amount) : 0),
+                        0
+                      ),
                       { maximumFractionDigits: 1 }
                     )}{' '}
                     kg

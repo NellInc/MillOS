@@ -213,7 +213,7 @@ function NumberField({
       <input
         type="number"
         className={fieldClass}
-        value={value}
+        value={Number.isFinite(value) ? value : 0}
         min={min}
         max={max}
         step="0.25"
@@ -494,7 +494,11 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     change(next);
   };
   const saving =
-    currentScore.feasible && proposalScore.feasible && currentScore.weightedCost > 0
+    currentScore.feasible &&
+    proposalScore.feasible &&
+    Number.isFinite(currentScore.weightedCost) &&
+    Number.isFinite(proposalScore.weightedCost) &&
+    currentScore.weightedCost > 0
       ? (1 - proposalScore.weightedCost / currentScore.weightedCost) * 100
       : null;
 
@@ -517,7 +521,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             <X size={20} aria-hidden="true" />
           </button>
         </header>
-        <div className="overflow-y-auto p-4 sm:p-6 custom-scrollbar">
+        <div className="overflow-y-auto overscroll-contain p-4 sm:p-6 custom-scrollbar">
           {snapshot.machines.length === 0 ? (
             <p role="status" className="mb-4 text-amber-200">
               {t('noMachines')}
@@ -967,8 +971,12 @@ function ObservedComparison({
   after: LogisticsObservation;
 }) {
   const t = useT(layoutPlannerMessages);
-  const rate = (o: LogisticsObservation | null, n: number | undefined) =>
-    o && o.activeSeconds > 0 ? ((n ?? 0) * 60) / o.activeSeconds : NaN;
+  const rate = (o: LogisticsObservation | null, n: number | undefined) => {
+    const amount = n ?? 0;
+    return o && Number.isFinite(o.activeSeconds) && o.activeSeconds > 0 && Number.isFinite(amount)
+      ? (amount * 60) / o.activeSeconds
+      : NaN;
+  };
   const pending = !before?.conditions.length || !after.conditions.length;
   const matched =
     !pending &&

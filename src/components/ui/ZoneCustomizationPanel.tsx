@@ -8,7 +8,10 @@ import { zoneCustomizationPanelMessages } from './ZoneCustomizationPanel.message
 
 // A typed coordinate, in the active language; English reads as the raw number.
 const formatZoneNumber = (value: number): string =>
-  formatGrouped(value, { maximumFractionDigits: 2, useGrouping: false });
+  formatGrouped(Number.isFinite(value) ? value : 0, {
+    maximumFractionDigits: 2,
+    useGrouping: false,
+  });
 
 export const ZoneCustomizationPanel: React.FC = () => {
   const t = useT(zoneCustomizationPanelMessages);
@@ -116,7 +119,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
             className="space-y-2 pt-2 overflow-hidden"
           >
             {/* Zone List */}
-            <div className="max-h-32 overflow-y-auto space-y-1">
+            <div className="max-h-32 overflow-y-auto overscroll-contain space-y-1">
               {speedZones.map((zone) => {
                 // Read now, so a language switch reaches an app-named default zone.
                 const zoneName = speedZoneName(zone);

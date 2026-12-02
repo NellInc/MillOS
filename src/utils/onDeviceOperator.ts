@@ -188,7 +188,9 @@ const noticeCopy = (locale: Locale) => {
       return t(p.outcome as OperatorOutcome, {
         // The incident's stored title is in the language active when it fired.
         incident: incidentTitle({ kind, title: p.title }, locale),
-        expected: INCIDENT_QUEUE[kind] ? jevQueueLabel(INCIDENT_QUEUE[kind], locale) : '',
+        expected: Object.prototype.hasOwnProperty.call(INCIDENT_QUEUE, kind)
+          ? jevQueueLabel(INCIDENT_QUEUE[kind], locale)
+          : '',
         problem,
       });
     },

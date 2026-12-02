@@ -15,9 +15,11 @@ import { safetyAnalyticsPanelMessages } from './SafetyAnalyticsPanel.messages';
 const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) => {
   const t = useT(safetyAnalyticsPanelMessages);
   // Plant hours at one-minute resolution: enough to age Last Hour, no more.
-  const plantHours = useGameSimulationStore(
-    (state) => Math.floor((state.gameDay * 24 + state.gameTime) * 60) / 60
-  );
+  const plantHours = useGameSimulationStore((state) => {
+    const safeDay = Number.isFinite(state.gameDay) ? state.gameDay : 1;
+    const safeTime = Number.isFinite(state.gameTime) ? state.gameTime : 0;
+    return Math.floor((safeDay * 24 + safeTime) * 60) / 60;
+  });
   // Two-step inline confirmation for destructive, irreversible data wipes.
   const [confirmClearHeatMap, setConfirmClearHeatMap] = useState(false);
   const clearConfirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -77,7 +79,9 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
   // A stamp ahead of the clock was logged before the clock was wound back
   // (Reset to 10 AM); it ages on the wall clock, as the Last Event card does.
   const lastHourIncidents = safetyIncidents.filter((i) => {
-    if (!i.gameClock) return i.timestamp >= lastHourMs;
+    if (!i.gameClock || !Number.isFinite(i.gameClock.day) || !Number.isFinite(i.gameClock.hour)) {
+      return i.timestamp >= lastHourMs;
+    }
     const stampHours = Math.floor((i.gameClock.day * 24 + i.gameClock.hour) * 60) / 60;
     const age = plantHours - stampHours;
     if (age < 0) return i.timestamp >= lastHourMs;
@@ -90,11 +94,12 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
 
   // Generate safety report
   const generateReport = () => {
+    const nowIso = new Date().toISOString();
     const report = {
-      generatedAt: new Date().toISOString(),
+      generatedAt: nowIso,
       period: {
         start: new Date(weekAgoMs).toISOString(),
-        end: new Date().toISOString(),
+        end: nowIso,
       },
       summary: {
         // Every incident this session; the log below holds the latest 50.
@@ -107,14 +112,17 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
           evasion: weekIncidents.filter((i) => i.type === 'evasion').length,
         },
       },
-      incidents: weekIncidents.map((i) => ({
-        timestamp: new Date(i.timestamp).toISOString(),
-        type: i.type,
-        description: incidentDescription(i),
-        gameClock: i.gameClock,
-        location: i.location,
-        forkliftId: i.forkliftId,
-      })),
+      incidents: weekIncidents.map((i) => {
+        const tsDate = new Date(i.timestamp);
+        return {
+          timestamp: Number.isNaN(tsDate.getTime()) ? nowIso : tsDate.toISOString(),
+          type: i.type,
+          description: incidentDescription(i),
+          gameClock: i.gameClock,
+          location: i.location,
+          forkliftId: i.forkliftId,
+        };
+      }),
       // The ten hottest cells. The heat map is kept in insertion order.
       hotspots: [...incidentHeatMap]
         .sort((a, b) => (b.intensity ?? 0) - (a.intensity ?? 0))
@@ -199,7 +207,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
               onClick={() => setShowIncidentHeatMap(!showIncidentHeatMap)}
               aria-pressed={showIncidentHeatMap}
               aria-label={t('showHeatMap')}
-              className={`py-1 px-3 rounded text-[10px] font-medium transition-all ${
+              className={`min-h-7 py-1 px-3 rounded text-[10px] font-medium transition-all ${
                 showIncidentHeatMap
                   ? 'bg-red-700 text-white hover:bg-red-600'
                   : theme === 'light'
@@ -213,7 +221,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
               type="button"
               onClick={handleClearHeatMap}
               aria-label={confirmClearHeatMap ? t('confirmClearLabel') : t('clearLabel')}
-              className={`py-1 px-2 rounded text-[10px] font-medium ${
+              className={`min-h-7 py-1 px-2 rounded text-[10px] font-medium ${
                 confirmClearHeatMap
                   ? 'bg-red-700 text-white hover:bg-red-600'
                   : theme === 'light'
@@ -255,7 +263,7 @@ export const SafetyAnalyticsPanel: React.FC = () => {
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         aria-controls="safety-analytics-content"
-        className={`w-full flex items-center justify-between text-xs font-medium transition-colors py-1 ${
+        className={`w-full min-h-7 flex items-center justify-between text-xs font-medium transition-colors py-1 ${
           theme === 'light'
             ? 'text-slate-600 hover:text-slate-800'
             : 'text-slate-300 hover:text-white'

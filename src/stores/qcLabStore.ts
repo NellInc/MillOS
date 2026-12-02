@@ -363,7 +363,10 @@ const sequenceOf = (id: string, prefix: string): number | null => {
   return match ? Number(match[1]) : null;
 };
 
-const timeOf = (value: Date | string | number): number => new Date(value).getTime();
+const timeOf = (value: Date | string | number): number => {
+  const ms = new Date(value).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+};
 
 /**
  * Batches of `alert` whose latest test passed after the alert was raised: the
@@ -841,7 +844,7 @@ export function benchQueue(
   const dueFor = (material: string) =>
     orders.reduce(
       (due, order) =>
-        order.product === material && order.remainingKg > 0
+        order.product === material && order.remainingKg > 0 && Number.isFinite(order.dueAtMinute)
           ? Math.min(due, order.dueAtMinute)
           : due,
       Number.POSITIVE_INFINITY
@@ -904,7 +907,8 @@ export function stepLabBench(
     // This tick's minutes count: a test takes the same game time at any pace.
   }
   const minutes = Number.isFinite(gameMinutes) ? Math.max(0, gameMinutes) : 0;
-  const progress = Math.min(1, bench.progress + minutes / BENCH_TEST_MINUTES);
+  const currentProgress = Number.isFinite(bench.progress) ? Math.max(0, bench.progress) : 0;
+  const progress = Math.min(1, currentProgress + minutes / BENCH_TEST_MINUTES);
   if (progress < 1 - 1e-9) {
     const running: BenchTest = { ...bench, progress };
     useQCLabStore.setState((state) => ({ qcLab: { ...state.qcLab, bench: running } }));
@@ -912,7 +916,11 @@ export function stepLabBench(
   }
   const batch = useMaterialFlowStore
     .getState()
-    .productionBatches.find((candidate) => candidate.id === bench!.batchId)!;
+    .productionBatches.find((candidate) => candidate.id === bench!.batchId);
+  if (!batch) {
+    useQCLabStore.setState((state) => ({ qcLab: { ...state.qcLab, bench: null } }));
+    return;
+  }
   const order = benchOrderFor(batch, orders);
   const { grade, passed } = readAgainstOrder(batch.qualityScore, order?.minimumQuality ?? null);
   const lots = flow.sourceLots;

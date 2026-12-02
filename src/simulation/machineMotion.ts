@@ -21,7 +21,9 @@ const FEED_JUDGED_TYPES: ReadonlySet<MachineBuffer['machineType']> = new Set([
 
 const totalKg = (materials: MachineBuffer['inputBuffer']): number => {
   let kg = 0;
-  for (const material of materials) kg += material.amount;
+  for (const material of materials) {
+    if (Number.isFinite(material.amount)) kg += Math.max(0, material.amount);
+  }
   return kg;
 };
 

@@ -34,8 +34,17 @@ interface OutdoorLayerNodes {
   lfo?: OscillatorNode;
 }
 
-const proximity = (x: number, z: number, targetX: number, targetZ: number, range: number): number =>
-  Math.max(0, 1 - Math.hypot(x - targetX, z - targetZ) / range);
+const proximity = (
+  x: number,
+  z: number,
+  targetX: number,
+  targetZ: number,
+  range: number
+): number => {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(range) || !(range > 0))
+    return 0;
+  return Math.max(0, 1 - Math.hypot(x - targetX, z - targetZ) / range);
+};
 
 /** No playhead movement and no download progress for this long is a stall. */
 const MUSIC_STALL_MS = 10_000;
@@ -55,12 +64,15 @@ export function calculateOutdoorAmbientMix(
 ): OutdoorAmbientMix {
   const insideFactory = camera.x > -60 && camera.x < 60 && camera.z > -50 && camera.z < 50;
   const exterior = insideFactory ? 0.12 : 1;
-  const weatherMix = {
+  const weatherTable = {
     clear: { birds: 1, wind: 1, water: 1, animals: 1 },
     cloudy: { birds: 0.75, wind: 1.25, water: 1, animals: 0.85 },
     rain: { birds: 0.16, wind: 1.7, water: 1.35, animals: 0.25 },
     storm: { birds: 0, wind: 2.8, water: 1.75, animals: 0.08 },
-  }[weather];
+  } as const;
+  const weatherMix = Object.prototype.hasOwnProperty.call(weatherTable, weather)
+    ? weatherTable[weather]
+    : weatherTable.clear;
   const daylight = timeOfDay === 'day' ? 1 : 0.25;
   const waterProximity = Math.max(
     proximity(camera.x, camera.z, VILLAGE_POND_POSITION[0], VILLAGE_POND_POSITION[2], 70),

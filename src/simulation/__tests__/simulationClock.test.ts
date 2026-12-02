@@ -23,5 +23,11 @@ describe('simulation clock contract', () => {
   it('clamps malformed values to the simulation origin', () => {
     expect(toSimulationMinutes({ day: -2, hour: Number.NaN })).toBe(0);
     expect(fromSimulationMinutes(-10)).toEqual({ day: 0, hour: 0 });
+    expect(formatSimulationTimestamp(Number.NaN)).toBe('Day 1, 00:00');
+  });
+
+  it('never formats minute 60 on floating-point hour or day rollovers', () => {
+    expect(formatSimulationTimestamp(60 - 5e-7)).toBe('Day 1, 01:00');
+    expect(formatSimulationTimestamp(24 * 60 - 5e-7)).toBe('Day 2, 00:00');
   });
 });

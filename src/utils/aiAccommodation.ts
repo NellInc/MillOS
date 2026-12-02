@@ -300,8 +300,9 @@ export function planLoudTasks(
 
 /** Plant hours as a clock reading, the same in both languages. */
 export function clockReading(hour: number): string {
-  const minutes = Math.round((((hour % 24) + 24) % 24) * 60);
-  return `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  const safeHour = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 0;
+  const minutes = Math.round(safeHour * 60) % 1440;
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
 export function loudTaskMovedDecision(plan: PlannedLoudTask): AIDecision | null {

@@ -91,9 +91,10 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
   );
   useEffect(() => {
     if (!result) return;
+    const receivedAt = Number.isFinite(result.receivedAt) ? result.receivedAt : Date.now();
     const timer = setTimeout(
       () => setResult(null),
-      Math.max(0, result.receivedAt + JEV_RESULT_TTL_MS - Date.now())
+      Math.max(0, receivedAt + JEV_RESULT_TTL_MS - Date.now())
     );
     return () => clearTimeout(timer);
   }, [result]);
@@ -302,7 +303,7 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
           </button>
         )}
       </div>
-      {!local && <p className="text-slate-400">{t('sendNote')}</p>}
+      {!local && <p className="text-slate-300">{t('sendNote')}</p>}
       {error && (
         <p
           role="alert"

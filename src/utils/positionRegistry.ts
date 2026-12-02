@@ -39,11 +39,13 @@ class PositionRegistry {
     kind: EntityPosition['kind'] = 'forklift',
     manual = false
   ): void {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    const safeY = Number.isFinite(y) ? y : 0;
     const existing = this.positions.get(id);
     if (existing) {
       existing.manual = manual;
       existing.x = x;
-      existing.y = y;
+      existing.y = safeY;
       existing.z = z;
       existing.dirX = dirX;
       existing.dirZ = dirZ;
@@ -51,7 +53,7 @@ class PositionRegistry {
       existing.kind = kind;
       return;
     }
-    this.positions.set(id, { id, x, y, z, dirX, dirZ, isStopped, kind, manual });
+    this.positions.set(id, { id, x, y: safeY, z, dirX, dirZ, isStopped, kind, manual });
   }
 
   /** Read the live position without allocating a registry snapshot. */
@@ -88,6 +90,9 @@ class PositionRegistry {
     excludeId: string,
     y?: number
   ): EntityPosition[] {
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius <= 0) {
+      return [];
+    }
     const nearby: EntityPosition[] = [];
     const radiusSquared = radius * radius;
     this.positions.forEach((position) => {
@@ -107,6 +112,9 @@ class PositionRegistry {
     excludeId: string,
     y: number
   ): boolean {
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius <= 0) {
+      return false;
+    }
     const radiusSquared = radius * radius;
     for (const position of this.positions.values()) {
       if (position.id === excludeId) continue;

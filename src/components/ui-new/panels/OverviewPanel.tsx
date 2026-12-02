@@ -103,8 +103,9 @@ const GameClock: React.FC = React.memo(() => {
   const t = useT(overviewPanelMessages);
 
   const formatGameTime = (time: number) => {
-    const hours = Math.floor(time);
-    const minutes = Math.floor((time % 1) * 60);
+    const safe = Number.isFinite(time) ? ((time % 24) + 24) % 24 : 0;
+    const hours = Math.floor(safe);
+    const minutes = Math.floor((safe % 1) * 60);
     return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
   };
 
@@ -201,7 +202,9 @@ export const manifestStamp = (manifest: Pick<MaterialManifest, 'simulationTime' 
   formatPlantStamp(manifest.gameClock) ?? formatManifestTime(manifest.simulationTime);
 
 const formatManifestTime = (simulationTime: number): string => {
-  const totalSeconds = Math.max(0, Math.floor(simulationTime));
+  const totalSeconds = Number.isFinite(simulationTime)
+    ? Math.max(0, Math.floor(simulationTime))
+    : 0;
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
@@ -432,15 +435,17 @@ export function dispositionReasonText(
   reasonKey: DispositionReasonKey | undefined
 ): string {
   const resolve = (reason: DispositionReasonKey): string | null => {
-    const catalog = REASON_CATALOGS[reason.catalog];
+    const catalog = Object.prototype.hasOwnProperty.call(REASON_CATALOGS, reason.catalog)
+      ? REASON_CATALOGS[reason.catalog]
+      : undefined;
     if (!catalog || !Object.prototype.hasOwnProperty.call(catalog.en, reason.key)) return null;
     const params: Record<string, string | number> = {};
     for (const [name, value] of Object.entries(reason.params ?? {})) {
-      if (typeof value === 'object') {
+      if (value !== null && typeof value === 'object') {
         const nested = resolve(value);
         if (nested === null) return null;
         params[name] = nested;
-      } else {
+      } else if (typeof value === 'string' || typeof value === 'number') {
         params[name] = value;
       }
     }
@@ -699,7 +704,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
             <Link2 size={14} className="text-cyan-400" aria-hidden="true" />
             {t('batchGenealogy')}
           </h3>
-          <p className="mt-1 text-[10px] text-slate-400">
+          <p className="mt-1 text-[10px] tabular-nums text-slate-300">
             {t('lotSummary', {
               lots: formatFixed(sourceLotCount, 0),
               lotCount: sourceLotCount,
@@ -710,7 +715,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
         </div>
         <div
           role="status"
-          className={`rounded border px-2 py-1 font-mono text-[10px] ${
+          className={`rounded border px-2 py-1 font-mono tabular-nums text-[10px] ${
             Math.abs(genealogyErrorKg) <= 0.01
               ? 'border-emerald-500/40 text-emerald-300'
               : 'border-amber-500/50 text-amber-300'
@@ -723,7 +728,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
         </div>
       </div>
       {displayedBatches.length === 0 ? (
-        <p className="py-2 text-xs text-slate-400">{t('firstBatch')}</p>
+        <p className="py-2 text-xs text-slate-300">{t('firstBatch')}</p>
       ) : (
         <ol className="space-y-2" aria-label={t('batchListLabel')}>
           {displayedBatches.map((batch) => {
@@ -741,7 +746,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
                     <div className="font-mono text-[11px] font-semibold text-slate-200">
                       {batch.id.toUpperCase()}
                     </div>
-                    <div className="mt-0.5 text-[10px] text-slate-400">
+                    <div className="mt-0.5 text-[10px] tabular-nums text-slate-300">
                       {t('batchAvailable', {
                         material: t('material', { value: batch.materialType }),
                         kg: formatKgTenths(batch.availableKg),
@@ -761,16 +766,25 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
                   </span>
                 </div>
                 {batch.dispositionReason && (
-                  <p className="mt-1 text-[10px] text-slate-400">
+                  <p className="mt-1 text-[10px] text-slate-300">
                     {dispositionReasonText(batch.dispositionReason, batch.dispositionReasonKey)}
                   </p>
                 )}
                 {batch.awaitingTest && batch.disposition === 'released' && (
-                  <p role="status" className="mt-1 font-mono text-[10px] text-cyan-200">
+                  <p
+                    role="status"
+                    className="mt-1 font-mono tabular-nums text-[10px] text-cyan-200"
+                  >
                     {bench?.batchId === batch.id
                       ? t('benchRunning', {
                           minutes: formatFixed(
-                            Math.max(1, Math.ceil((1 - bench.progress) * BENCH_TEST_MINUTES)),
+                            Math.max(
+                              1,
+                              Math.ceil(
+                                (1 - (Number.isFinite(bench.progress) ? bench.progress : 0)) *
+                                  BENCH_TEST_MINUTES
+                              )
+                            ),
                             0
                           ),
                         })
@@ -1110,8 +1124,8 @@ export const OverviewPanel: React.FC = React.memo(() => {
       {programme && (
         <section className="bg-slate-800/50 border border-white/5 rounded-xl p-3">
           <div className="flex justify-between items-center mb-2">
-            <span className="text-xs text-slate-400">{t('programme')}</span>
-            <span className="text-xs font-mono text-cyan-400">
+            <span className="text-xs text-slate-300">{t('programme')}</span>
+            <span className="text-xs font-mono tabular-nums text-cyan-400">
               {t('programmeTonnes', {
                 shipped: formatFixed(programme.shippedT, 1),
                 committed: formatFixed(programme.committedT, 1),
@@ -1120,11 +1134,13 @@ export const OverviewPanel: React.FC = React.memo(() => {
           </div>
           <div className="w-full h-2 bg-slate-700 rounded-full overflow-hidden">
             <div
-              className="h-full bg-cyan-500 transition-all duration-500"
-              style={{ width: `${programme.percent}%` }}
+              className="h-full bg-cyan-500 transition-all duration-500 motion-reduce:transition-none"
+              style={{
+                width: `${Math.min(100, Math.max(0, Number.isFinite(programme.percent) ? programme.percent : 0))}%`,
+              }}
             />
           </div>
-          <div className="text-right text-[10px] text-slate-400 mt-1">
+          <div className="text-right text-[10px] tabular-nums text-slate-300 mt-1">
             {t('percentComplete', { value: formatFixed(programme.percent, 1) })}
           </div>
         </section>
@@ -1300,12 +1316,12 @@ const MiniStat: React.FC<{ label: string; value: number; color: string }> = ({
     green: 'text-green-400 bg-green-500/10',
     yellow: 'text-yellow-400 bg-yellow-500/10',
     red: 'text-red-400 bg-red-500/10',
-    slate: 'text-slate-400 bg-slate-500/10',
+    slate: 'text-slate-300 bg-slate-500/10',
   };
 
   return (
-    <div className={`${colorClasses[color]} rounded-lg p-2 text-center`}>
-      <div className="text-lg font-bold">{value}</div>
+    <div className={`${colorClasses[color] ?? colorClasses.slate} rounded-lg p-2 text-center`}>
+      <div className="text-lg font-bold tabular-nums">{value}</div>
       {/* Full strength: at opacity-70 the critical and idle labels fell to 3.5-3.8:1. */}
       <div className="text-[10px] uppercase tracking-wider">{label}</div>
     </div>
@@ -1319,29 +1335,31 @@ const DockCard: React.FC<{ label: string; status: string; eta: number; receiving
   receiving = false,
 }) => {
   const statusColors: Record<string, { bg: string; text: string }> = {
-    clear: { bg: 'bg-slate-600/20', text: 'text-slate-400' },
+    clear: { bg: 'bg-slate-600/20', text: 'text-slate-300' },
     arriving: { bg: 'bg-amber-500/20', text: 'text-amber-400' },
     loading: { bg: 'bg-cyan-500/20', text: 'text-cyan-400' },
     departing: { bg: 'bg-green-500/20', text: 'text-green-400' },
   };
 
-  const colors = statusColors[status] || statusColors.clear;
+  const colors = Object.prototype.hasOwnProperty.call(statusColors, status)
+    ? statusColors[status]
+    : statusColors.clear;
   const t = useT(overviewPanelMessages);
   const locale = useLocale();
 
   return (
     <div className={`${colors.bg} border border-white/5 rounded-lg p-3`}>
-      <div className="text-[10px] text-slate-400 uppercase tracking-wider mb-1">{label}</div>
+      <div className="text-[10px] text-slate-300 uppercase tracking-wider mb-1">{label}</div>
       <div className={`text-sm font-bold ${capitalizeIn(locale)} ${colors.text}`}>
         {receiving && status === 'loading' ? t('unloading') : t('dockState', { value: status })}
       </div>
       {status === 'clear' && eta > 0 && (
-        <div className="text-[10px] text-slate-400">
+        <div className="text-[10px] tabular-nums text-slate-300">
           {t('nextTruck', { minutes: formatFixed(eta, 0) })}
         </div>
       )}
       {status !== 'clear' && eta > 0 && (
-        <div className="text-[10px] text-slate-400">
+        <div className="text-[10px] tabular-nums text-slate-300">
           {t('eta', { minutes: formatFixed(eta, 0) })}
         </div>
       )}
@@ -1510,7 +1528,7 @@ export const QuickActionsSection: React.FC = () => {
           <button
             type="button"
             onClick={handleScreenshot}
-            className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-400 hover:bg-slate-600 hover:text-white transition-colors"
+            className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-200 hover:bg-slate-600 hover:text-white transition-colors"
             title={t('screenshot')}
           >
             <Image size={12} aria-hidden="true" />
@@ -1519,7 +1537,7 @@ export const QuickActionsSection: React.FC = () => {
           <button
             type="button"
             onClick={handleExport}
-            className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-400 hover:bg-slate-600 hover:text-white transition-colors"
+            className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-200 hover:bg-slate-600 hover:text-white transition-colors"
             title={t('exportReport')}
           >
             <Download size={12} aria-hidden="true" />

@@ -95,7 +95,9 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
   // Format timestamp for display
   // English keeps the browser default ([]), so its output is unchanged; pt-BR is 24-hour.
   const formatWallTime = (ts: number): string => {
+    if (!Number.isFinite(ts)) return '--:--:--';
     const date = new Date(ts);
+    if (Number.isNaN(date.getTime())) return '--:--:--';
     return date.toLocaleTimeString(locale === 'en' ? [] : locale, {
       hour: '2-digit',
       minute: '2-digit',
@@ -108,7 +110,8 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
     formatPlantStamp(plantClockAt(ts)) ?? formatWallTime(ts);
 
   const formatDuration = (ms: number): string => {
-    const totalSec = Math.floor(ms / 1000);
+    const safeMs = Number.isFinite(ms) ? Math.max(0, ms) : 0;
+    const totalSec = Math.floor(safeMs / 1000);
     if (totalSec < 60) return t('justNow');
     const hours = Math.floor(totalSec / 3600);
     const mins = Math.floor((totalSec % 3600) / 60);
@@ -119,7 +122,8 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
   };
 
   const formatSpan = (ms: number): string => {
-    const totalMins = Math.floor(ms / 60000);
+    const safeMs = Number.isFinite(ms) ? Math.max(0, ms) : 0;
+    const totalMins = Math.floor(safeMs / 60000);
     if (totalMins < 60) return t('spanMinutes', { minutes: formatFixed(totalMins, 0) });
     return t('spanHoursMinutes', {
       hours: formatFixed(Math.floor(totalMins / 60), 0),
@@ -152,6 +156,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
   const handleSliderChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const value = parseInt(e.target.value, 10);
+      if (!Number.isFinite(value)) return;
       scrubTo(value);
       setIsPlaying(false); // Pause when manually scrubbing
     },
@@ -180,6 +185,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
   if (!isReplaying) {
     return (
       <motion.button
+        type="button"
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
         onClick={() => enterReplay()}
@@ -212,25 +218,25 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
             aria-label={t('exitReplay')}
             className="min-h-8 min-w-8 flex items-center justify-center hover:bg-slate-700/50 rounded transition-colors"
           >
-            <X className="w-4 h-4 text-slate-400 hover:text-white" aria-hidden="true" />
+            <X className="w-4 h-4 text-slate-300 hover:text-white" aria-hidden="true" />
           </button>
         </div>
 
         {/* Empty state: replay entered but no telemetry recorded yet */}
         {!availableRange ? (
           // Blank while the store answers: "nothing recorded" would be false.
-          <div className="text-center py-6 px-2 text-sm text-slate-400">
+          <div className="text-center py-6 px-2 text-sm text-slate-300">
             {rangeLoaded ? t('nothingRecorded') : null}
           </div>
         ) : (
           <>
             {/* Current Time Display */}
             <div className="text-center mb-3">
-              <div className="text-2xl font-mono text-white">
+              <div className="text-2xl font-mono tabular-nums text-white">
                 {playbackTime ? formatTime(playbackTime) : '--:--:--'}
               </div>
               {playbackTime && availableRange && (
-                <div className="text-xs text-slate-400">
+                <div className="text-xs text-slate-300">
                   {formatDuration(
                     plantSpanMs(plantClockAt(playbackTime), readPlantClock()) ??
                       Date.now() - playbackTime
@@ -264,7 +270,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                 [&::-webkit-slider-thumb]:shadow-lg
                 [&::-webkit-slider-thumb]:cursor-pointer"
                 />
-                <div className="flex justify-between text-[10px] text-slate-400 mt-1">
+                <div className="flex justify-between text-[10px] text-slate-300 tabular-nums mt-1">
                   {/* Both ends on one clock: plant only when both have a stamp. */}
                   <span>{formatEnd(availableRange.start)}</span>
                   <span>{formatEnd(availableRange.end)}</span>
@@ -309,7 +315,10 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
               </button>
               <select
                 value={playbackSpeed}
-                onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
+                onChange={(e) => {
+                  const speed = Number(e.target.value);
+                  if (Number.isFinite(speed) && speed > 0) setPlaybackSpeed(speed);
+                }}
                 aria-label={t('playbackSpeed')}
                 className="min-h-7 bg-slate-700 text-slate-200 text-xs tabular-nums rounded px-2 py-1 border border-slate-600"
               >

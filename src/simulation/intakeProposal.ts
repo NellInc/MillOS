@@ -248,7 +248,10 @@ export function sanitizeIntakeFacts(value: Record<string, unknown>): IntakeFacts
   if (!numbers.every(num)) return null;
   if (typeof value.siloId !== 'string') return null;
   if (!CROP_KINDS.includes(value.cropKind as CropKind)) return null;
-  if (!Array.isArray(value.openMinimums) || !value.openMinimums.every((m) => typeof m === 'number'))
+  if (
+    !Array.isArray(value.openMinimums) ||
+    !value.openMinimums.every((m) => typeof m === 'number' && Number.isFinite(m))
+  )
     return null;
   return {
     deliveryIndex: value.deliveryIndex as number,

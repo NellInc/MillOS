@@ -141,7 +141,7 @@ export function buildIntakeFacts(
     fallingNumberS: lot.crop.fallingNumberS,
     siloId,
     blendSiloId: offerBlend?.id ?? null,
-    base: Math.round(base * 100) / 100,
+    base: Number.isFinite(base) ? Math.round(base * 100) / 100 : 0,
     straightPenalty,
     blendPenalty: offerBlend?.penalty ?? null,
     refusePenalty,
@@ -178,12 +178,14 @@ function refusalShortMinutes(flow: MaterialFlowState): number {
   let flourInProcessKg = 0;
   flow.machineBuffers.forEach((buffer) => {
     for (const material of [...buffer.inputBuffer, ...buffer.outputBuffer]) {
+      if (!Number.isFinite(material.amount) || material.amount <= 0) continue;
       if (material.type === 'wheat_grain') wheatKg += material.amount;
       else if (material.type === 'flour') flourInProcessKg += material.amount;
     }
   });
   for (const segment of flow.network.segments)
     for (const material of segment.inTransit) {
+      if (!Number.isFinite(material.amount) || material.amount <= 0) continue;
       if (material.type === 'wheat_grain') wheatKg += material.amount;
       else if (material.type === 'flour') flourInProcessKg += material.amount;
     }
@@ -207,7 +209,10 @@ function refusalShortMinutes(flow: MaterialFlowState): number {
 
 /** The intake record an hour on: the line's stamp base now and the open flour minimums. */
 export function intakeOutcome(base: number): { base: number; openMinimums: number[] } {
-  return { base: Math.round(base * 100) / 100, openMinimums: openFlourMinimums() };
+  return {
+    base: Number.isFinite(base) ? Math.round(base * 100) / 100 : 0,
+    openMinimums: openFlourMinimums(),
+  };
 }
 
 /** Take a lot in, into a named silo, and buy what the silo took. False when no silo took any. */

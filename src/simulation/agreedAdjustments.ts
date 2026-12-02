@@ -115,8 +115,11 @@ export function quietRoomBookingAt(hourOfDay: number): QuietRoomBooking | undefi
   return QUIET_ROOM_BOOKINGS.find((booking) => h >= booking.start && h < booking.end);
 }
 
-const clock = (hour: number) =>
-  `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.round((hour % 1) * 60)).padStart(2, '0')}`;
+const clock = (hour: number) => {
+  const safeHour = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 0;
+  const totalMinutes = Math.round(safeHour * 60) % 1440;
+  return `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`;
+};
 
 /**
  * The quiet room's door sign: its standing bookings, as the room's schedule.

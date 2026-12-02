@@ -19,6 +19,7 @@ import { MILL_TAGS, getTagsByMachine } from './tagDatabase';
  * Interpolate between two hex colors
  */
 function lerpColor(color1: string, color2: string, t: number): string {
+  const clamped = Number.isFinite(t) ? Math.max(0, Math.min(1, t)) : 0;
   const c1 = parseInt(color1.slice(1), 16);
   const c2 = parseInt(color2.slice(1), 16);
 
@@ -30,9 +31,9 @@ function lerpColor(color1: string, color2: string, t: number): string {
   const g2 = (c2 >> 8) & 0xff;
   const b2 = c2 & 0xff;
 
-  const r = Math.round(r1 + (r2 - r1) * t);
-  const g = Math.round(g1 + (g2 - g1) * t);
-  const b = Math.round(b1 + (b2 - b1) * t);
+  const r = Math.round(r1 + (r2 - r1) * clamped);
+  const g = Math.round(g1 + (g2 - g1) * clamped);
+  const b = Math.round(b1 + (b2 - b1) * clamped);
 
   return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
 }
@@ -47,20 +48,24 @@ export function temperatureToColor(
   normalMax = 50,
   criticalMax = 80
 ): string {
+  if (!Number.isFinite(temp)) return '#22c55e';
   if (temp <= normalMin) {
     // Cold range: blue
     return '#3b82f6';
   } else if (temp <= normalMax) {
     // Normal range: blue → green
-    const t = (temp - normalMin) / (normalMax - normalMin);
+    const span = normalMax - normalMin;
+    const t = span > 0 ? (temp - normalMin) / span : 1;
     return lerpColor('#3b82f6', '#22c55e', t);
   } else if (temp <= (normalMax + criticalMax) / 2) {
     // Warm range: green → yellow
-    const t = (temp - normalMax) / ((criticalMax - normalMax) / 2);
+    const halfSpan = (criticalMax - normalMax) / 2;
+    const t = halfSpan > 0 ? (temp - normalMax) / halfSpan : 1;
     return lerpColor('#22c55e', '#eab308', t);
   } else {
     // Hot range: yellow → red
-    const t = (temp - (normalMax + criticalMax) / 2) / ((criticalMax - normalMax) / 2);
+    const halfSpan = (criticalMax - normalMax) / 2;
+    const t = halfSpan > 0 ? (temp - (normalMax + criticalMax) / 2) / halfSpan : 1;
     return lerpColor('#eab308', '#ef4444', Math.min(t, 1));
   }
 }
@@ -75,13 +80,16 @@ export function vibrationToColor(
   warningMax = 5,
   criticalMax = 8
 ): string {
+  if (!Number.isFinite(vibration)) return '#22c55e';
   if (vibration <= normalMax) {
     return '#22c55e'; // Green - normal
   } else if (vibration <= warningMax) {
-    const t = (vibration - normalMax) / (warningMax - normalMax);
+    const span = warningMax - normalMax;
+    const t = span > 0 ? (vibration - normalMax) / span : 1;
     return lerpColor('#22c55e', '#f59e0b', t);
   } else if (vibration <= criticalMax) {
-    const t = (vibration - warningMax) / (criticalMax - warningMax);
+    const span = criticalMax - warningMax;
+    const t = span > 0 ? (vibration - warningMax) / span : 1;
     return lerpColor('#f59e0b', '#ef4444', t);
   } else {
     return '#ef4444'; // Red - critical
@@ -93,6 +101,7 @@ export function vibrationToColor(
  * Empty (red) → Low (orange) → Normal (green) → High (yellow) → Full (red)
  */
 export function levelToColor(level: number): string {
+  if (!Number.isFinite(level)) return '#22c55e';
   if (level <= 5) {
     return '#ef4444'; // Critical low
   } else if (level <= 15) {
@@ -296,7 +305,8 @@ export function calculateMachineVisuals(
 
     props.vibrationColor = vibrationToColor(vib, normalMax * 0.8, normalMax, criticalMax);
     // Vibration intensity: 0.5 at normal, up to 2.0 at critical
-    props.vibrationIntensity = 0.5 + Math.min(vib / (normalMax * 2), 1.5);
+    props.vibrationIntensity =
+      normalMax > 0 ? 0.5 + Math.min(Math.max(0, vib) / (normalMax * 2), 1.5) : 0.5;
   }
 
   // RPM processing
@@ -308,7 +318,7 @@ export function calculateMachineVisuals(
     const maxRpm = rpmDef?.engHigh ?? 2000;
 
     // RPM multiplier: 0 when stopped, 1 at max speed
-    props.rpmMultiplier = Math.min(rpm / maxRpm, 1);
+    props.rpmMultiplier = maxRpm > 0 ? Math.max(0, Math.min(rpm / maxRpm, 1)) : 0;
   }
 
   // Current processing
@@ -469,7 +479,7 @@ export function scadaToStoreMetrics(
   const feed = getNumericValue(feedTag);
   if (feed !== undefined && sync.metrics.load === undefined) {
     // Use feed rate as proxy for load if no level
-    sync.metrics.load = Math.min(100, (feed / 30) * 100);
+    sync.metrics.load = Math.max(0, Math.min(100, (feed / 30) * 100));
   }
 
   // Derive status from alarms. Only standing, in-service alarms count: a

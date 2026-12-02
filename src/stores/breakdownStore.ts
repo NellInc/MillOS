@@ -317,7 +317,13 @@ export const freePartsInventory = (
   inventory: PartsInventory,
   order: ReservingOrder | null = null
 ): PartsInventory => {
-  const free = { ...inventory };
+  const free: PartsInventory = {
+    bearings: Number.isFinite(inventory.bearings) ? inventory.bearings : 0,
+    belts: Number.isFinite(inventory.belts) ? inventory.belts : 0,
+    filters: Number.isFinite(inventory.filters) ? inventory.filters : 0,
+    motors: Number.isFinite(inventory.motors) ? inventory.motors : 0,
+    sensors: Number.isFinite(inventory.sensors) ? inventory.sensors : 0,
+  };
   workOrders
     .filter((other) => outranks(other, order))
     .forEach((other) =>
@@ -850,7 +856,8 @@ export const useBreakdownStore = create<BreakdownStore>()(
       return result;
     },
 
-    updateRepairProgress: (breakdownId, progressDelta) =>
+    updateRepairProgress: (breakdownId, progressDelta) => {
+      if (!Number.isFinite(progressDelta)) return;
       set((state) => {
         const workOrder = state.workOrders.find(
           (candidate) => candidate.breakdownId === breakdownId
@@ -858,7 +865,10 @@ export const useBreakdownStore = create<BreakdownStore>()(
         const breakdown = state.activeBreakdowns.find((candidate) => candidate.id === breakdownId);
         if (!workOrder || !breakdown || workOrder.phase !== 'repairing') return {};
         // Snap the last float ulps: n ticks of 100/n must finish, not read 99.99...
-        const rawProgress = Math.max(0, breakdown.repairProgress + progressDelta);
+        const currentProgress = Number.isFinite(breakdown.repairProgress)
+          ? breakdown.repairProgress
+          : 0;
+        const rawProgress = Math.max(0, currentProgress + progressDelta);
         const completed = rawProgress >= 100 - 1e-9;
         const repairProgress = completed ? 100 : rawProgress;
         const now = workplaceSimulationNow();
@@ -885,7 +895,8 @@ export const useBreakdownStore = create<BreakdownStore>()(
               : candidate
           ),
         };
-      }),
+      });
+    },
 
     verifyRepair: (breakdownId, note = translate(breakdownStoreMessages, 'auditVerified')) => {
       let verified = false;
@@ -1030,7 +1041,9 @@ export const useBreakdownStore = create<BreakdownStore>()(
       set((state) => ({
         activeBreakdowns: state.activeBreakdowns.map((breakdown) => ({
           ...breakdown,
-          downtimeSeconds: breakdown.downtimeSeconds + deltaSeconds,
+          downtimeSeconds:
+            (Number.isFinite(breakdown.downtimeSeconds) ? breakdown.downtimeSeconds : 0) +
+            deltaSeconds,
         })),
         // A restored save may hold orders whose phase disagrees with the
         // stock; the tick files them as the stock says.
@@ -1038,7 +1051,12 @@ export const useBreakdownStore = create<BreakdownStore>()(
           state.workOrders.map((workOrder) =>
             workOrder.phase === 'returned_to_service'
               ? workOrder
-              : { ...workOrder, downtimeSeconds: workOrder.downtimeSeconds + deltaSeconds }
+              : {
+                  ...workOrder,
+                  downtimeSeconds:
+                    (Number.isFinite(workOrder.downtimeSeconds) ? workOrder.downtimeSeconds : 0) +
+                    deltaSeconds,
+                }
           ),
           state.partsInventory
         ),
@@ -1076,17 +1094,20 @@ export const useBreakdownStore = create<BreakdownStore>()(
       ) {
         return;
       }
+      const vibration = Number.isFinite(metrics.vibration) ? metrics.vibration : 0;
+      const temperature = Number.isFinite(metrics.temperature) ? metrics.temperature : 0;
+      const load = Number.isFinite(metrics.load) ? metrics.load : 0;
       let predictedFailureType: BreakdownType;
       let confidence: number;
-      if (metrics.vibration > 4) {
+      if (vibration > 4) {
         predictedFailureType = 'vibration_failure';
-        confidence = Math.min(95, 60 + metrics.vibration * 8);
-      } else if (metrics.temperature >= 80) {
+        confidence = Math.min(95, 60 + vibration * 8);
+      } else if (temperature >= 80) {
         predictedFailureType = 'overheating';
-        confidence = Math.min(95, 50 + (metrics.temperature - 50) * 3);
-      } else if (metrics.load > 95) {
+        confidence = Math.min(95, 50 + (temperature - 50) * 3);
+      } else if (load > 95) {
         predictedFailureType = 'mechanical';
-        confidence = Math.min(90, 55 + (metrics.load - 80) * 2);
+        confidence = Math.min(90, 55 + (load - 80) * 2);
       } else {
         predictedFailureType = 'electrical';
         confidence = 55;
@@ -1195,27 +1216,38 @@ export const useBreakdownStore = create<BreakdownStore>()(
       }),
 
     consumePart: (partType) => {
-      if (get().partsInventory[partType] <= 0) return false;
-      set((state) => ({
-        partsInventory: {
-          ...state.partsInventory,
-          [partType]: state.partsInventory[partType] - 1,
-        },
-      }));
+      const current = get().partsInventory[partType];
+      if (!Number.isFinite(current) || current <= 0) return false;
+      set((state) => {
+        const stock = Number.isFinite(state.partsInventory[partType])
+          ? state.partsInventory[partType]
+          : 0;
+        return {
+          partsInventory: {
+            ...state.partsInventory,
+            [partType]: Math.max(0, stock - 1),
+          },
+        };
+      });
       return true;
     },
 
-    restockPart: (partType, quantity) =>
+    restockPart: (partType, quantity) => {
+      if (!Number.isFinite(quantity) || quantity <= 0) return;
       set((state) => {
+        const stock = Number.isFinite(state.partsInventory[partType])
+          ? state.partsInventory[partType]
+          : 0;
         const partsInventory = {
           ...state.partsInventory,
-          [partType]: Math.max(0, state.partsInventory[partType] + Math.max(0, quantity)),
+          [partType]: Math.max(0, stock + quantity),
         };
         return {
           partsInventory,
           workOrders: promoteCoveredOrders(state.workOrders, partsInventory),
         };
-      }),
+      });
+    },
 
     restockDelivery: () => {
       const arrived = partsOnOrder(get().partsInventory);
@@ -1416,7 +1448,8 @@ export const useBreakdownStore = create<BreakdownStore>()(
       get().workOrders.find((workOrder) => workOrder.breakdownId === breakdownId),
     getAlertsForMachine: (machineId) =>
       get().predictiveAlerts.filter((alert) => alert.machineId === machineId),
-    hasLowInventory: () => Object.values(get().partsInventory).some((count) => count < 3),
+    hasLowInventory: () =>
+      Object.values(get().partsInventory).some((count) => !Number.isFinite(count) || count < 3),
     resetBreakdownStore: () => {
       lastTickClock = undefined;
       set(initialState());

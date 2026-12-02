@@ -112,7 +112,7 @@ export function finishShiftClose(ledger: ChronicleLedger): ChronicleLedger {
 }
 
 function round(value: number): number {
-  return Math.round(value * 100) / 100;
+  return Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
 }
 
 export function recordFund(
@@ -122,11 +122,15 @@ export function recordFund(
   inShift = true
 ): ChronicleLedger {
   if (!Number.isFinite(amount) || amount === 0) return ledger;
+  const current = Number.isFinite(ledger.fund[source]) ? ledger.fund[source] : 0;
+  const currentShift = Number.isFinite(ledger.sinceCloseFund[source])
+    ? (ledger.sinceCloseFund[source] as number)
+    : 0;
   return {
     ...ledger,
-    fund: { ...ledger.fund, [source]: round(ledger.fund[source] + amount) },
+    fund: { ...ledger.fund, [source]: round(current + amount) },
     sinceCloseFund: inShift
-      ? { ...ledger.sinceCloseFund, [source]: round((ledger.sinceCloseFund[source] ?? 0) + amount) }
+      ? { ...ledger.sinceCloseFund, [source]: round(currentShift + amount) }
       : ledger.sinceCloseFund,
   };
 }
@@ -138,24 +142,35 @@ export function recordKnowHow(
   inShift = true
 ): ChronicleLedger {
   if (!Number.isFinite(amount) || amount === 0) return ledger;
+  const current = Number.isFinite(ledger.knowHow[source]) ? ledger.knowHow[source] : 0;
+  const currentShift = Number.isFinite(ledger.sinceCloseKnowHow[source])
+    ? (ledger.sinceCloseKnowHow[source] as number)
+    : 0;
   return {
     ...ledger,
-    knowHow: { ...ledger.knowHow, [source]: round(ledger.knowHow[source] + amount) },
+    knowHow: { ...ledger.knowHow, [source]: round(current + amount) },
     sinceCloseKnowHow: inShift
       ? {
           ...ledger.sinceCloseKnowHow,
-          [source]: round((ledger.sinceCloseKnowHow[source] ?? 0) + amount),
+          [source]: round(currentShift + amount),
         }
       : ledger.sinceCloseKnowHow,
   };
 }
 
 export function fundBalance(ledger: ChronicleLedger): number {
-  return round(Object.values(ledger.fund).reduce((sum, value) => sum + value, 0));
+  return round(
+    Object.values(ledger.fund).reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0)
+  );
 }
 
 export function knowHowBalance(ledger: ChronicleLedger): number {
-  return round(Object.values(ledger.knowHow).reduce((sum, value) => sum + value, 0));
+  return round(
+    Object.values(ledger.knowHow).reduce(
+      (sum, value) => sum + (Number.isFinite(value) ? value : 0),
+      0
+    )
+  );
 }
 
 /** Know-how ever earned (spending on plans and forced maintenance excluded). */
@@ -163,7 +178,9 @@ export function knowHowEarned(ledger: ChronicleLedger): number {
   return round(
     Object.entries(ledger.knowHow).reduce(
       (sum, [source, value]) =>
-        source === 'plans' || source === 'forced_maintenance' ? sum : sum + Math.max(0, value),
+        source === 'plans' || source === 'forced_maintenance' || !Number.isFinite(value)
+          ? sum
+          : sum + Math.max(0, value),
       0
     )
   );

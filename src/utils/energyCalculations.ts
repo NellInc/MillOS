@@ -99,7 +99,9 @@ export function getMachineEnergyDetailed(
   /** The line rate: above 1 a working unit runs past its rating (machineLoad lineOverdrive). */
   lineRate = 1
 ): MachineEnergyBreakdown {
-  const consumption = MACHINE_ENERGY_CONSUMPTION[machine.type] || { running: 20, idle: 1 };
+  const consumption = Object.prototype.hasOwnProperty.call(MACHINE_ENERGY_CONSUMPTION, machine.type)
+    ? MACHINE_ENERGY_CONSUMPTION[machine.type]
+    : { running: 20, idle: 1 };
 
   // Maintenance penalty calculation
   // 0 or negative = overdue, uses 25% more energy
@@ -258,9 +260,9 @@ export interface EmergencyLoad {
  * Only 30% lighting + 50% HVAC + base systems (approximately 42-53 kW).
  */
 export function getEmergencyLoad(baseLoad: FacilityBaseLoad): EmergencyLoad {
-  const lighting = baseLoad.lighting * 0.3;
-  const hvac = baseLoad.hvac * 0.5;
-  const baseSystems = baseLoad.other + 10; // Extra for emergency systems
+  const lighting = (Number.isFinite(baseLoad.lighting) ? baseLoad.lighting : 0) * 0.3;
+  const hvac = (Number.isFinite(baseLoad.hvac) ? baseLoad.hvac : 0) * 0.5;
+  const baseSystems = (Number.isFinite(baseLoad.other) ? baseLoad.other : 0) + 10; // Extra for emergency systems
 
   // Unrounded, as every other demand is: rounding the total left the parts the
   // dashboard lists (10.5 + 10 + 25) short of the 46 kW it billed.

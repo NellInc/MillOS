@@ -894,20 +894,27 @@ function trialCauses(definition: TrialDefinition, progress: TrialProgress): Tria
   const goal = definition.goal;
   if (goal.kind !== 'dispatch') return [];
   const causes: TrialCause[] = [];
-  if (goal.noQualityFailure && progress.qualityFailureKg > 0) causes.push('trialQuality');
-  if (Math.round(progress.dispatchedKg) < goal.kg) causes.push('trialTonnage');
+  const dispatchedKg = Number.isFinite(progress.dispatchedKg) ? progress.dispatchedKg : 0;
+  const energyCost = Number.isFinite(progress.energyCost) ? progress.energyCost : 0;
+  const qualityFailureKg = Number.isFinite(progress.qualityFailureKg)
+    ? progress.qualityFailureKg
+    : 0;
+  const gradePoints = Number.isFinite(progress.gradePoints) ? progress.gradePoints : 0;
+  if (goal.noQualityFailure && qualityFailureKg > 0) causes.push('trialQuality');
+  if (Math.round(dispatchedKg) < goal.kg) causes.push('trialTonnage');
   if (
     goal.maxEnergyPerKg !== undefined &&
-    progress.dispatchedKg > 0 &&
-    Math.round((progress.energyCost / progress.dispatchedKg) * ENERGY_SCALE) / ENERGY_SCALE >
-      goal.maxEnergyPerKg
+    dispatchedKg > 0 &&
+    Math.round((energyCost / dispatchedKg) * ENERGY_SCALE) / ENERGY_SCALE > goal.maxEnergyPerKg
   )
     causes.push('trialEnergy');
-  const graded = progress.gradedShifts ?? progress.shiftsUsed;
+  const rawGraded = progress.gradedShifts ?? progress.shiftsUsed;
+  const graded = Number.isFinite(rawGraded) ? rawGraded : 0;
   if (
     goal.minAverageGrade !== undefined &&
     graded > 0 &&
-    progress.gradePoints / graded < GRADE_POINTS[goal.minAverageGrade]
+    Object.prototype.hasOwnProperty.call(GRADE_POINTS, goal.minAverageGrade) &&
+    gradePoints / graded < GRADE_POINTS[goal.minAverageGrade]
   )
     causes.push('trialGrade');
   return causes;
@@ -1062,17 +1069,19 @@ export function presentQuizQuestion<
  * the round and the attempts made so far, so a reload does not deal it again.
  */
 export function dealQuizRound(state: ChronicleState, round: number, size = 10): string[] {
+  const limit = Number.isFinite(size) ? Math.max(0, Math.floor(size)) : 10;
+  if (limit === 0) return [];
   const attempted = new Set([...state.quizAnswered, ...(state.quizAttempted ?? [])]);
   const next = chronicleStream(
     state.charter?.seed ?? 1,
     `quiz:${attempted.size}:${state.sequence}`,
-    round
+    Number.isFinite(round) ? round : 0
   );
   const rank = (question: ShownQuizQuestion) =>
     (attempted.has(question.id) ? 2 : 0) + (question.noteId === null ? 0 : 1);
   return quizPool(state)
     .map((question) => ({ question, rank: rank(question), key: next() }))
     .sort((a, b) => a.rank - b.rank || a.key - b.key)
-    .slice(0, size)
+    .slice(0, limit)
     .map((entry) => entry.question.id);
 }

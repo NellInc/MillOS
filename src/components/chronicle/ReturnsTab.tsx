@@ -29,12 +29,12 @@ type T = Translator<typeof messages.en>;
 const GRADE_LETTERS = ['F', 'D', 'C', 'B', 'A'];
 
 function grade(t: T, points: number | null): string {
-  if (points === null) return t('m0');
+  if (points === null || !Number.isFinite(points)) return t('m0');
   return `${GRADE_LETTERS[Math.round(points)] ?? '?'} (${formatFixed(points, 1)})`;
 }
 
 function delta(t: T, value: number, previous: number | undefined): string {
-  if (previous === undefined) return '';
+  if (previous === undefined || !Number.isFinite(value) || !Number.isFinite(previous)) return '';
   const change = Math.round(value - previous);
   if (change === 0) return t('m1');
   return ` (${change > 0 ? '+' : '-'}${whole(Math.abs(change))})`;
@@ -100,7 +100,7 @@ function ReturnRow({ filed, previous }: { filed: CropYearReturn; previous?: Crop
         {getPolicyLadders()
           .map(
             (ladder) =>
-              `${ladder.label}: ${ladder.rungs[filed.policies[ladder.id]].label.toLowerCase()}`
+              `${ladder.label}: ${ladder.rungs[filed.policies[ladder.id]]?.label.toLowerCase() ?? ''}`
           )
           .join('; ')}
         {filed.conditions.length
@@ -134,7 +134,7 @@ export function ReturnsTab({ state }: { state: ChronicleState }) {
   const quota = gov.quotaKg;
   // An even pace: the share of the year's shifts already closed.
   const yearShifts = cropYearShifts(state.charter, tally.year);
-  const paceShare = tally.shifts / yearShifts;
+  const paceShare = yearShifts > 0 ? Math.max(0, tally.shifts / yearShifts) : 0;
   // Judged on the kilograms the tab prints, as the return itself is filed.
   const onPace = quota === null || Math.round(tally.dispatchedKg) >= quota * paceShare;
   const active = state.status === 'active';
@@ -174,7 +174,7 @@ export function ReturnsTab({ state }: { state: ChronicleState }) {
               <div
                 aria-hidden="true"
                 className="absolute -top-0.5 h-3 w-0.5 rounded bg-amber-300"
-                style={{ left: `${Math.min(100, paceShare * 100)}%` }}
+                style={{ left: `${Math.min(100, Math.max(0, paceShare * 100))}%` }}
               />
             </div>
           )}

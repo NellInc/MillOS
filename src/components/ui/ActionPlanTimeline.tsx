@@ -160,8 +160,9 @@ export const ActionPlanTimeline: React.FC = () => {
   }, [strategic.actionPlan, activeStep, countdown, isRunning]);
 
   const formatTime = (seconds: number): string => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
+    const safeSec = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+    const mins = Math.floor(safeSec / 60);
+    const secs = safeSec % 60;
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
@@ -228,7 +229,7 @@ export const ActionPlanTimeline: React.FC = () => {
                 onClick={togglePause}
                 aria-label={isRunning ? t('pausePlan') : t('resumePlan')}
                 title={isRunning ? t('pause') : t('resume')}
-                className="p-1.5 rounded text-slate-400 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors"
+                className="min-h-7 min-w-7 flex items-center justify-center rounded text-slate-300 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors"
               >
                 {isRunning ? (
                   <Pause className="w-3.5 h-3.5" aria-hidden="true" />
@@ -241,7 +242,7 @@ export const ActionPlanTimeline: React.FC = () => {
                 onClick={restart}
                 aria-label={t('restartPlan')}
                 title={t('restart')}
-                className="p-1.5 rounded text-slate-400 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors"
+                className="min-h-7 min-w-7 flex items-center justify-center rounded text-slate-300 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -315,7 +316,7 @@ export const ActionPlanTimeline: React.FC = () => {
                       ? 'text-slate-200'
                       : status === 'completed'
                         ? 'text-slate-300'
-                        : 'text-slate-400'
+                        : 'text-slate-300'
                   }`}
                 >
                   {step.action}

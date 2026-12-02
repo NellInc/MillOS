@@ -37,7 +37,12 @@ const CHALLENGE_LABEL_KEYS = {
   network_recovery: 'challengeNetworkRecovery',
 } as const satisfies Record<OperationsChallengeId, string>;
 export const challengeLabel = (id: OperationsChallengeId) =>
-  translate(operationsPlayMessages, CHALLENGE_LABEL_KEYS[id]);
+  translate(
+    operationsPlayMessages,
+    Object.prototype.hasOwnProperty.call(CHALLENGE_LABEL_KEYS, id)
+      ? CHALLENGE_LABEL_KEYS[id]
+      : 'challengeFallback'
+  );
 export interface OperationsChallengeRun {
   id: string;
   challengeId: OperationsChallengeId;
@@ -72,8 +77,8 @@ export function materialShipmentTotals(
   let qualityFailureKg = 0;
   for (const order of orders) {
     if (order.recipe.finishedMaterial !== material) continue;
-    shippedKg += order.shippedKg;
-    qualityFailureKg += order.qualityFailureKg;
+    if (Number.isFinite(order.shippedKg)) shippedKg += order.shippedKg;
+    if (Number.isFinite(order.qualityFailureKg)) qualityFailureKg += order.qualityFailureKg;
   }
   return { shippedKg, qualityFailureKg };
 }
@@ -432,19 +437,23 @@ export function deriveOperationsPlay(
       blockedReason,
     })),
     challengeProgress: run
-      ? {
-          label: OPERATIONS_CHALLENGES.some((challenge) => challenge.id === run.challengeId)
-            ? challengeLabel(run.challengeId)
-            : translate(operationsPlayMessages, 'challengeFallback'),
-          dispatchedKg: Math.max(0, challengeCredit(run, state.orders)?.shippedKg ?? 0),
-          targetKg: run.targetKg,
-          remainingMinutes: Math.max(0, run.deadlineMinute - state.elapsedMinutes),
-          instruction,
-          phase:
-            challengeIncident?.phase === 'resolved'
-              ? ('recovering' as const)
-              : ('responding' as const),
-        }
+      ? (() => {
+          const credit = challengeCredit(run, state.orders)?.shippedKg ?? 0;
+          const remaining = run.deadlineMinute - state.elapsedMinutes;
+          return {
+            label: OPERATIONS_CHALLENGES.some((challenge) => challenge.id === run.challengeId)
+              ? challengeLabel(run.challengeId)
+              : translate(operationsPlayMessages, 'challengeFallback'),
+            dispatchedKg: Number.isFinite(credit) ? Math.max(0, credit) : 0,
+            targetKg: Number.isFinite(run.targetKg) ? Math.max(0, run.targetKg) : 0,
+            remainingMinutes: Number.isFinite(remaining) ? Math.max(0, remaining) : 0,
+            instruction,
+            phase:
+              challengeIncident?.phase === 'resolved'
+                ? ('recovering' as const)
+                : ('responding' as const),
+          };
+        })()
       : null,
   };
 }

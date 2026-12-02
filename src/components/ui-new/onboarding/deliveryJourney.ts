@@ -77,9 +77,10 @@ export function deriveDeliveryDeadline(order: CustomerOrder | null, elapsedMinut
  * Working if no surface shows "4,000 / 4,000" for an order still open.
  */
 export function shownShippedKg(order: Pick<CustomerOrder, 'shippedKg' | 'requiredKg' | 'status'>) {
-  const shipped = Math.max(0, Math.round(order.shippedKg));
+  const shipped = Number.isFinite(order.shippedKg) ? Math.max(0, Math.round(order.shippedKg)) : 0;
   if (order.status === 'fulfilled') return shipped;
-  return Math.min(shipped, Math.max(0, Math.round(order.requiredKg) - 1));
+  const required = Number.isFinite(order.requiredKg) ? Math.round(order.requiredKg) : 0;
+  return Math.min(shipped, Math.max(0, required - 1));
 }
 
 /** The shipping dock as the guide reads it; read-only. */
@@ -98,8 +99,9 @@ function deriveTripStatus(
   load: OrderExecutionState['dispatchLoad'],
   truck: ShippingTruckView | undefined
 ): string {
-  const capacity = load.capacityKg > 0 ? load.capacityKg : 5000;
-  const leftKg = Math.max(0, order.requiredKg - order.shippedKg);
+  const capacity = Number.isFinite(load.capacityKg) && load.capacityKg > 0 ? load.capacityKg : 5000;
+  const rawLeft = order.requiredKg - order.shippedKg;
+  const leftKg = Number.isFinite(rawLeft) ? Math.max(0, rawLeft) : 0;
   if (leftKg <= CAMPAIGN_MASS_EPSILON_KG) return '';
   const loads = Math.ceil((leftKg - CAMPAIGN_MASS_EPSILON_KG) / capacity);
   const trip = translate(m, 'tripStatus', {
@@ -110,12 +112,13 @@ function deriveTripStatus(
     left: formatGrouped(Math.max(1, Math.round(leftKg))),
   });
   if (!truck || truck.docked) return trip;
+  const nextArrival = Number.isFinite(truck.nextArrivalMinutes) ? truck.nextArrivalMinutes : 1;
   return (
     trip +
     (truck.active
       ? translate(m, 'nextTruckOnWay')
       : translate(m, 'nextTruckDue', {
-          minutes: formatFixed(Math.max(1, Math.ceil(truck.nextArrivalMinutes)), 0),
+          minutes: formatFixed(Math.max(1, Math.ceil(nextArrival)), 0),
         }))
   );
 }
@@ -292,7 +295,7 @@ export function deriveDeliveryJourney(
     detail: translate(m, 'followDetail', {
       sourceKg: formatGrouped(Math.round(execution.sourceInventoryKg)),
       grain,
-      speed: formatFixed(productionSpeed * 100, 0),
+      speed: formatFixed((Number.isFinite(productionSpeed) ? productionSpeed : 1) * 100, 0),
       product,
       releasedKg: formatGrouped(Math.round(execution.releasedFinishedKg)),
       quality,

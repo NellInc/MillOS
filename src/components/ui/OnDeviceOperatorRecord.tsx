@@ -60,7 +60,9 @@ export function OnDeviceOperatorRecord() {
                 {/* By kind, in the language chosen now; the stored title is the fallback. */}
                 <span className="font-medium text-slate-100">{incidentTitle(record)}</span>
                 <span className="tabular-nums text-slate-300">
-                  {t('minute', { minute: formatFixed(record.minute, 0) })}
+                  {t('minute', {
+                    minute: formatFixed(Number.isFinite(record.minute) ? record.minute : 0, 0),
+                  })}
                 </span>
               </div>
               <p className="text-slate-300">

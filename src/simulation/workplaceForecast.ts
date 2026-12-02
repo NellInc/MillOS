@@ -122,10 +122,11 @@ const open = (order: CustomerOrder) =>
 
 /** Trucks leaving within `minutes`, from the next one on the dock's turn. */
 export function departuresWithin(dock: ResequenceDock, minutes = FORECAST_MINUTES): number {
+  const safeMinutes = Number.isFinite(minutes) ? minutes : FORECAST_MINUTES;
   const cycle = Math.max(1, Number.isFinite(dock.cycleMinutes) ? dock.cycleMinutes : 81);
   let slot = Math.max(0, Number.isFinite(dock.nextTruckInMinutes) ? dock.nextTruckInMinutes : 0);
   let count = 0;
-  while (slot <= minutes && count < 100) {
+  while (slot <= safeMinutes && count < 100) {
     count += 1;
     slot += cycle;
   }
@@ -137,28 +138,35 @@ export function forecastPlans(
   plans: readonly WorkplacePlanId[] = ['steady', 'resequence', 'cover']
 ): PlanForecast[] {
   const abstains = !!input.advice.reasonToAbstain;
-  const owedKg = input.orders
-    .filter(open)
-    .reduce((sum, order) => sum + (order.requiredKg - order.shippedKg), 0);
+  const owedKg = input.orders.filter(open).reduce((sum, order) => {
+    const remaining = order.requiredKg - order.shippedKg;
+    return sum + (Number.isFinite(remaining) && remaining > 0 ? remaining : 0);
+  }, 0);
   const departures = departuresWithin(input.dock);
-  const capacity = Math.max(1, input.dock.capacityKg);
+  const capacity = Math.max(
+    1,
+    Number.isFinite(input.dock.capacityKg) ? input.dock.capacityKg : 5000
+  );
   const stock = input.dock.stock;
   const evidence = input.advice.evidence;
   const product = evidence.finishedMaterial;
   const loadableKg =
-    stock && product ? stock[product].tested + stock[product].bench : Number.POSITIVE_INFINITY;
+    stock && product
+      ? (Number.isFinite(stock[product].tested) ? stock[product].tested : 0) +
+        (Number.isFinite(stock[product].bench) ? stock[product].bench : 0)
+      : Number.POSITIVE_INFINITY;
   // The bound is physical: nothing of the order leaves that is not loadable
   // now or packed for it in the shift. The dock's departures are its
   // projection, not a bound (a yard can turn faster than its measured mean,
   // and a programme taken in the shift adds to what is owed), so they are
   // stated beside it.
+  const safePackedHigh = Number.isFinite(input.advice.packedHighKg)
+    ? Math.max(0, input.advice.packedHighKg)
+    : 0;
   const shippedHighKg =
-    abstains || evidence.remainingOrderKg === null
+    abstains || evidence.remainingOrderKg === null || !Number.isFinite(evidence.remainingOrderKg)
       ? null
-      : Math.max(
-          0,
-          Math.min(evidence.remainingOrderKg, loadableKg + Math.max(0, input.advice.packedHighKg))
-        );
+      : Math.max(0, Math.min(evidence.remainingOrderKg, loadableKg + safePackedHigh));
   const expectedKg = Math.max(0, Math.min(owedKg, departures * capacity));
   const shippedLowKg = 0;
   const sequence = resequenceTarget(input.orders);

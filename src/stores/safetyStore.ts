@@ -160,7 +160,9 @@ export function speedZoneName(zone: { id: string; name: string; nameKey?: string
     Object.prototype.hasOwnProperty.call(msg.en, zone.nameKey)
   )
     return translate(msg, zone.nameKey as SpeedZoneNameKey);
-  const key = DEFAULT_ZONE_NAME_KEYS[zone.id];
+  const key = Object.prototype.hasOwnProperty.call(DEFAULT_ZONE_NAME_KEYS, zone.id)
+    ? DEFAULT_ZONE_NAME_KEYS[zone.id]
+    : undefined;
   if (!key) return zone.name;
   return zone.name === msg.en[key] || zone.name === msg['pt-BR'][key]
     ? translate(msg, key)
@@ -187,6 +189,7 @@ export function speedZoneLimit(
   rate: number,
   baseSpeed: number
 ): number {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return Infinity;
   const share = Number.isFinite(rate) ? Math.min(1, Math.max(0.2, rate)) : 0.5;
   const cap = Math.max(SPEED_ZONE_MIN_SPEED, (Number.isFinite(baseSpeed) ? baseSpeed : 0) * share);
   let limit = Infinity;
@@ -242,17 +245,18 @@ export interface SafetyMetrics {
  * their own copies and disagreed by the route-conflict term, so a single
  * conflict showed "99%" in the HUD next to "100%" in the panel.
  */
-export const computeSafetyScore = (metrics?: Partial<SafetyMetrics> | null): number =>
-  Math.max(
-    0,
-    Math.min(
-      100,
-      100 -
-        (metrics?.nearMisses ?? 0) * 5 -
-        (metrics?.safetyStops ?? 0) * 2 -
-        (metrics?.routeConflicts ?? 0)
-    )
-  );
+export const computeSafetyScore = (metrics?: Partial<SafetyMetrics> | null): number => {
+  const nearMisses = Number.isFinite(metrics?.nearMisses)
+    ? Math.max(0, metrics!.nearMisses as number)
+    : 0;
+  const safetyStops = Number.isFinite(metrics?.safetyStops)
+    ? Math.max(0, metrics!.safetyStops as number)
+    : 0;
+  const routeConflicts = Number.isFinite(metrics?.routeConflicts)
+    ? Math.max(0, metrics!.routeConflicts as number)
+    : 0;
+  return Math.max(0, Math.min(100, 100 - nearMisses * 5 - safetyStops * 2 - routeConflicts));
+};
 
 interface SafetyStore {
   // Safety metrics
@@ -621,6 +625,13 @@ export const useSafetyStore = create<SafetyStore>()(
       speedZones: defaultSpeedZones(),
       addSpeedZone: (zone) =>
         set((state) => {
+          if (
+            !Number.isFinite(zone.x) ||
+            !Number.isFinite(zone.z) ||
+            !Number.isFinite(zone.radius)
+          ) {
+            return {};
+          }
           const baseId = `zone-${Date.now()}`;
           const existingIds = new Set(state.speedZones.map((speedZone) => speedZone.id));
           let id = baseId;
@@ -629,7 +640,9 @@ export const useSafetyStore = create<SafetyStore>()(
             id = `${baseId}-${suffix}`;
             suffix += 1;
           }
-          return { speedZones: [...state.speedZones, { ...zone, id }] };
+          return {
+            speedZones: [...state.speedZones, { ...zone, radius: Math.max(0, zone.radius), id }],
+          };
         }),
       removeSpeedZone: (id) =>
         set((state) => ({
@@ -639,10 +652,16 @@ export const useSafetyStore = create<SafetyStore>()(
         set((state) => ({
           speedZones: state.speedZones.map((z) => {
             if (z.id !== id) return z;
+            const sanitized: Partial<{ x: number; z: number; radius: number; name: string }> = {};
+            if (updates.x !== undefined && Number.isFinite(updates.x)) sanitized.x = updates.x;
+            if (updates.z !== undefined && Number.isFinite(updates.z)) sanitized.z = updates.z;
+            if (updates.radius !== undefined && Number.isFinite(updates.radius))
+              sanitized.radius = Math.max(0, updates.radius);
+            if (updates.name !== undefined) sanitized.name = updates.name;
             // A new name is the player's text, so the default key no longer names it.
-            if (updates.name === undefined) return { ...z, ...updates };
+            if (sanitized.name === undefined) return { ...z, ...sanitized };
             const { nameKey: _defaultName, ...named } = z;
-            return { ...named, ...updates };
+            return { ...named, ...sanitized };
           }),
         })),
     }),
@@ -690,7 +709,8 @@ export const useSafetyStore = create<SafetyStore>()(
         const safetyConfig = { ...current.safetyConfig };
         for (const key of Object.keys(safetyConfig) as Array<keyof typeof safetyConfig>) {
           const value = (persistedConfig as Record<string, unknown>)[key];
-          if (typeof value === 'number' && Number.isFinite(value)) safetyConfig[key] = value;
+          if (typeof value === 'number' && Number.isFinite(value) && value >= 0)
+            safetyConfig[key] = value;
         }
         return {
           ...current,

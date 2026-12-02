@@ -53,7 +53,7 @@ export function sanitizePlantClock(value: unknown): PlantClock | undefined {
 export function formatPlantStamp(clock: PlantClock | undefined | null): string | null {
   const usable = sanitizePlantClock(clock);
   if (!usable) return null;
-  const minuteOfDay = Math.floor((((usable.hour % 24) + 24) % 24) * 60 + 1e-6);
+  const minuteOfDay = Math.min(1439, Math.floor((((usable.hour % 24) + 24) % 24) * 60 + 1e-6));
   return translate(timeFormattingMessages, 'plantStamp', {
     day: formatFixed(Math.max(0, Math.floor(usable.day)) + 1, 0),
     time: `${String(Math.floor(minuteOfDay / 60)).padStart(2, '0')}:${String(minuteOfDay % 60).padStart(2, '0')}`,

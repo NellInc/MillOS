@@ -100,7 +100,9 @@ export function NotesTab({ state }: { state: ChronicleState }) {
           <ol className="space-y-2">
             {[...state.notices].reverse().map((savedEntry) => {
               const entry = localizedNotice(savedEntry);
-              const Icon = NOTICE_ICON[entry.kind];
+              const Icon = Object.prototype.hasOwnProperty.call(NOTICE_ICON, entry.kind)
+                ? NOTICE_ICON[entry.kind]
+                : ScrollText;
               return (
                 <li key={entry.id} className="flex gap-2 text-xs">
                   <Icon className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
@@ -206,7 +208,7 @@ function QuizSection({ state }: { state: ChronicleState }) {
       <div ref={sectionRef}>
         <Section title={t('p19', { best })}>
           {quiz?.finished && (
-            <p className="text-white">
+            <p className="tabular-nums text-white">
               {quiz.score} / {quiz.questionIds.length} {t('m9')}
             </p>
           )}

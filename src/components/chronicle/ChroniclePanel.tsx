@@ -28,7 +28,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id'];
 
 // The sidebar host clips; each workspace owns its padding and scrolling.
-const SCROLL = 'h-full overflow-y-auto custom-scrollbar p-3';
+const SCROLL = 'h-full overflow-y-auto overscroll-contain custom-scrollbar p-3';
 
 /** The Mill Chronicle workspace (docs/CHRONICLE.md). */
 export function ChroniclePanel() {

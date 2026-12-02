@@ -58,9 +58,11 @@ export const DecisionHistoryPanel: React.FC = () => {
 
   // Sort by timestamp descending (most recent first)
   const sortedDecisions = useMemo(() => {
-    return [...aiDecisions].sort(
-      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-    );
+    const timeOf = (ts: Date | string | number): number => {
+      const ms = new Date(ts).getTime();
+      return Number.isFinite(ms) ? ms : 0;
+    };
+    return [...aiDecisions].sort((a, b) => timeOf(b.timestamp) - timeOf(a.timestamp));
   }, [aiDecisions]);
 
   const totalPages = Math.ceil(sortedDecisions.length / ITEMS_PER_PAGE);
@@ -180,11 +182,13 @@ export const DecisionHistoryPanel: React.FC = () => {
                             >
                               {t('priority', { value: decision.priority })}
                             </span>
-                            {typeof decision.confidence === 'number' && decision.confidence > 0 && (
-                              <span className="text-[10px] tabular-nums text-cyan-300">
-                                {formatFixed(decision.confidence, 0)}%
-                              </span>
-                            )}
+                            {typeof decision.confidence === 'number' &&
+                              Number.isFinite(decision.confidence) &&
+                              decision.confidence > 0 && (
+                                <span className="text-[10px] tabular-nums text-cyan-300">
+                                  {formatFixed(decision.confidence, 0)}%
+                                </span>
+                              )}
                           </div>
                         </div>
                       </div>

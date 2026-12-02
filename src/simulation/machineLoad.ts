@@ -10,7 +10,9 @@ export const MACHINE_BASE_TEMPERATURE_C: Readonly<Record<string, number>> = {
 };
 
 export const machineBaseTemperature = (type: string): number =>
-  MACHINE_BASE_TEMPERATURE_C[type] ?? 30;
+  Object.prototype.hasOwnProperty.call(MACHINE_BASE_TEMPERATURE_C, type)
+    ? MACHINE_BASE_TEMPERATURE_C[type]
+    : 30;
 
 /**
  * A metric-only trip lifts to 'warning' once within this many degrees of its
@@ -75,10 +77,10 @@ export function storeOwnedLoad(
   fed = true
 ): number {
   const current = machine.metrics.load;
-  const isRunning =
-    productionSpeed > 0 && (machine.status === 'running' || machine.status === 'warning');
+  const safeSpeed = Number.isFinite(productionSpeed) ? productionSpeed : 0;
+  const isRunning = safeSpeed > 0 && (machine.status === 'running' || machine.status === 'warning');
   let target = current;
-  if (isRunning) target = fed ? 50 + productionSpeed * 30 : 0;
+  if (isRunning) target = fed ? 50 + safeSpeed * 30 : 0;
   else if (machine.status !== 'critical') target = 0;
   const clamp = (n: number): number => Math.max(0, Math.min(100, n));
   if (!Number.isFinite(current)) return Number.isFinite(target) ? clamp(target) : 0;
@@ -109,6 +111,6 @@ export const OVERDRIVE_ENERGY_SLOPE = 1.5;
 
 /** The multiplier a line rate above 100% puts on a working unit's wear or energy; 1 at or below. */
 export function lineOverdrive(lineRate: number, slope: number): number {
-  if (!Number.isFinite(lineRate) || lineRate <= 1) return 1;
+  if (!Number.isFinite(lineRate) || lineRate <= 1 || !Number.isFinite(slope)) return 1;
   return 1 + Math.max(0, slope) * (lineRate - 1);
 }

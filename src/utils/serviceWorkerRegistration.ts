@@ -434,9 +434,14 @@ export async function getBuildCacheDiagnostics(): Promise<BuildCacheDiagnostics>
     }
   }
 
-  const cacheEntries = worker
-    ? Object.values(worker.caches).reduce((total, cache) => total + cache.entries, 0)
-    : 0;
+  const cacheEntries =
+    worker && worker.caches && typeof worker.caches === 'object'
+      ? Object.values(worker.caches).reduce(
+          (total, cache) =>
+            total + (cache && Number.isFinite(cache.entries) ? Math.max(0, cache.entries) : 0),
+          0
+        )
+      : 0;
 
   return {
     appBuildId: APP_BUILD_ID,

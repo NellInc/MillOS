@@ -118,7 +118,13 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
             >
               <Clock3 className="h-3 w-3" aria-hidden="true" />
               {t('timeLeft', {
-                minutes: formatFixed(Math.ceil(minutesLeft(proposal, minute)), 0),
+                minutes: formatFixed(
+                  (() => {
+                    const left = minutesLeft(proposal, minute);
+                    return Number.isFinite(left) ? Math.max(0, Math.ceil(left)) : 0;
+                  })(),
+                  0
+                ),
               })}
             </span>
           </div>

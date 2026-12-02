@@ -216,7 +216,15 @@ export function resolveCameraCollision(
   requested: Vec3Tuple,
   clearance: number = DEFAULT_CLEARANCE
 ): CameraCollisionResult {
-  const maxRadius = SITE_LAYOUT.world.radius - clearance;
+  if (!requested.every(Number.isFinite)) {
+    const fallback: Vec3Tuple = previous.every(Number.isFinite)
+      ? [previous[0], Math.max(CAMERA_MIN_HEIGHT, previous[1]), previous[2]]
+      : [0, CAMERA_MIN_HEIGHT, 0];
+    return { position: fallback, collidedWith: null };
+  }
+  const safePrevious: Vec3Tuple = previous.every(Number.isFinite) ? previous : requested;
+  const safeClearance = Number.isFinite(clearance) ? Math.max(0, clearance) : DEFAULT_CLEARANCE;
+  const maxRadius = Math.max(1, SITE_LAYOUT.world.radius - safeClearance);
   const requestedRadius = Math.hypot(requested[0], requested[2]);
   let candidate: Vec3Tuple =
     requestedRadius > maxRadius
@@ -263,24 +271,24 @@ export function resolveCameraCollision(
 
   for (const wall of walls) {
     const crossingResolution = resolveWallCrossing(
-      previous,
+      safePrevious,
       candidate,
       wall.axis,
       wall.boundary,
       wall.span,
       wall.portal,
-      clearance
+      safeClearance
     );
     const slabResolution =
       crossingResolution ??
       resolveWallSlab(
         candidate,
-        previous,
+        safePrevious,
         wall.axis,
         wall.boundary,
         wall.span,
         wall.portal,
-        clearance
+        safeClearance
       );
     if (slabResolution) {
       candidate = slabResolution;
@@ -291,8 +299,8 @@ export function resolveCameraCollision(
   let earliestEntry = 1;
   let earliestObstacle: FactoryObstacle | null = null;
   for (const obstacle of MACHINE_OBSTACLES) {
-    if (isInsideExpandedObstacle(previous, obstacle, clearance)) continue;
-    const entry = getSegmentEntry(previous, candidate, obstacle, clearance);
+    if (isInsideExpandedObstacle(safePrevious, obstacle, safeClearance)) continue;
+    const entry = getSegmentEntry(safePrevious, candidate, obstacle, safeClearance);
     if (entry !== null && entry < earliestEntry) {
       earliestEntry = entry;
       earliestObstacle = obstacle;
@@ -302,16 +310,16 @@ export function resolveCameraCollision(
   if (earliestObstacle) {
     const safeEntry = Math.max(0, earliestEntry - 0.002);
     candidate = [
-      previous[0] + (candidate[0] - previous[0]) * safeEntry,
-      previous[1] + (candidate[1] - previous[1]) * safeEntry,
-      previous[2] + (candidate[2] - previous[2]) * safeEntry,
+      safePrevious[0] + (candidate[0] - safePrevious[0]) * safeEntry,
+      safePrevious[1] + (candidate[1] - safePrevious[1]) * safeEntry,
+      safePrevious[2] + (candidate[2] - safePrevious[2]) * safeEntry,
     ];
     collidedWith = earliestObstacle.id;
   }
 
   for (const obstacle of MACHINE_OBSTACLES) {
-    if (isInsideExpandedObstacle(candidate, obstacle, clearance)) {
-      candidate = pushOutsideObstacle(candidate, obstacle, clearance);
+    if (isInsideExpandedObstacle(candidate, obstacle, safeClearance)) {
+      candidate = pushOutsideObstacle(candidate, obstacle, safeClearance);
       collidedWith = obstacle.id;
     }
   }

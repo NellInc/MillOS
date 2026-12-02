@@ -40,7 +40,9 @@ export const IncidentHistoryPanel: React.FC = () => {
   };
 
   const formatTime = (timestamp: number) => {
+    if (!Number.isFinite(timestamp)) return '--:--:--';
     const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return '--:--:--';
     // pt-BR reads clock times as 24-hour.
     return date.toLocaleTimeString(locale === 'en' ? 'en-US' : 'pt-BR', {
       hour: '2-digit',
@@ -125,7 +127,7 @@ export const IncidentHistoryPanel: React.FC = () => {
               </div>
             ) : (
               <>
-                <div className="max-h-40 overflow-y-auto space-y-1">
+                <div className="max-h-40 overflow-y-auto overscroll-contain space-y-1">
                   {safetyIncidents.slice(0, 20).map((incident) => {
                     // Read now, so a language switch after the incident applies;
                     // an entry without a plant clock keeps its wall time.

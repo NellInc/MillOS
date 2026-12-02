@@ -17,7 +17,7 @@ export const CHIP =
   'inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200';
 
 export function whole(value: number): string {
-  return formatGrouped(Math.round(value));
+  return formatGrouped(Number.isFinite(value) ? Math.round(value) : 0);
 }
 
 /**
@@ -25,7 +25,8 @@ export function whole(value: number): string {
  * and rounding 7.5 to 8 showed an 8 know-how plan as affordable when it was not.
  */
 export function amount(value: number): string {
-  const tenths = Math.round(value * 10) / 10;
+  const safe = Number.isFinite(value) ? value : 0;
+  const tenths = Math.round(safe * 10) / 10;
   return Number.isInteger(tenths) ? whole(tenths) : formatFixed(tenths, 1);
 }
 
@@ -139,9 +140,14 @@ export function ProgressBar({ value, label }: { value: number; label: string }) 
 }
 
 export function plural(count: number, one: string, many = `${one}s`): string {
+  const safeCount = Number.isFinite(count) ? count : 0;
   const unit =
-    one === 'shift' ? translate(messages, count === 1 ? 'm3' : 'm4') : count === 1 ? one : many;
-  return `${formatGrouped(count)} ${unit}`;
+    one === 'shift'
+      ? translate(messages, safeCount === 1 ? 'm3' : 'm4')
+      : safeCount === 1
+        ? one
+        : many;
+  return `${formatGrouped(safeCount)} ${unit}`;
 }
 
 /**

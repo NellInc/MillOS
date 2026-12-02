@@ -36,12 +36,15 @@ const STATE_WORDS: Record<string, StateWordKey> = {
 export function WorkplaceNegotiation({ state }: { state: WorkplaceState }) {
   const t = useT(workplaceNegotiationMessages);
   const word = (value: string) => {
-    const key = STATE_WORDS[value];
+    const key = Object.prototype.hasOwnProperty.call(STATE_WORDS, value)
+      ? STATE_WORDS[value]
+      : undefined;
     return key ? t(key) : value;
   };
   const moment = thursdayNegotiation(state);
   if (!moment) return null;
-  const offer = WORKPLACE_PLANS.find((plan) => plan.id === state.planId)!;
+  const offer = WORKPLACE_PLANS.find((plan) => plan.id === state.planId) ?? WORKPLACE_PLANS[0];
+  if (!offer) return null;
   const open = state.objections.filter((item) => item.status === 'open');
   const adviser = open.length
     ? t('adviserHoldExecution')

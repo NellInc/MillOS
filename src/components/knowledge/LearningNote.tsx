@@ -15,7 +15,7 @@ export function LearningNote({ entryId }: { entryId: string }) {
         {t('whyItMatters', { title: entry.title })}
       </summary>
       <p className="mt-1 leading-5">{entry.brief}</p>
-      <p className="mt-2 leading-5 text-slate-400">
+      <p className="mt-2 leading-5 text-slate-300">
         {t('seeItIn', { places: entry.seeInAction.join(', ') })}
       </p>
     </details>

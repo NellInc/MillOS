@@ -302,6 +302,7 @@ export const useHistoricalPlaybackStore = create<HistoricalPlaybackState>((set, 
 
   // Get decisions near a timestamp (for replay display)
   getDecisionsAt: (timestamp: number, windowMs = 60000) => {
+    if (!Number.isFinite(timestamp) || !Number.isFinite(windowMs) || windowMs < 0) return [];
     const { decisionHistory } = get();
     const start = timestamp - windowMs;
     const end = timestamp + windowMs;
@@ -310,6 +311,7 @@ export const useHistoricalPlaybackStore = create<HistoricalPlaybackState>((set, 
 
   // Get decisions in a range
   getDecisionsBetween: (start: number, end: number) => {
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return [];
     const { decisionHistory } = get();
     return decisionHistory.filter((d) => d.timestamp >= start && d.timestamp <= end);
   },

@@ -13,7 +13,9 @@ import { safetyMetricsDisplayMessages as messages } from './SafetyMetricsDisplay
  * passes it again, so it ages on the wall clock meanwhile.
  */
 const stampAheadOfClock = (clock: PlantClock | null | undefined, plantHours: number): boolean =>
-  clock ? clock.day * 24 + clock.hour - plantHours > 1 / 60 : false;
+  clock && Number.isFinite(clock.day) && Number.isFinite(clock.hour) && Number.isFinite(plantHours)
+    ? clock.day * 24 + clock.hour - plantHours > 1 / 60
+    : false;
 
 // Ages on the plant clock, like the Incident Log's stamps, so it holds while
 // paused and keeps pace; an older record with no plant stamp uses wall time.
@@ -22,9 +24,16 @@ const formatTimeSince = (
   lastIncidentClock: PlantClock | null | undefined,
   plantHours: number
 ): string => {
-  if (!lastIncidentTime) return translate(messages, 'cleanRecord');
+  if (typeof lastIncidentTime !== 'number' || !Number.isFinite(lastIncidentTime)) {
+    return translate(messages, 'cleanRecord');
+  }
+  const hasValidClock =
+    Boolean(lastIncidentClock) &&
+    Number.isFinite(lastIncidentClock?.day) &&
+    Number.isFinite(lastIncidentClock?.hour) &&
+    Number.isFinite(plantHours);
   const seconds =
-    lastIncidentClock && !stampAheadOfClock(lastIncidentClock, plantHours)
+    hasValidClock && lastIncidentClock && !stampAheadOfClock(lastIncidentClock, plantHours)
       ? Math.max(
           0,
           Math.floor((plantHours - (lastIncidentClock.day * 24 + lastIncidentClock.hour)) * 3600)
@@ -42,9 +51,11 @@ export const SafetyMetricsDisplay: React.FC = () => {
   const safetyMetrics = useSafetyStore((state) => state.safetyMetrics);
   const theme = useUIStore((state) => state.theme);
   // Plant hours at one-minute resolution, enough for the Last Event card.
-  const plantHours = useGameSimulationStore(
-    (state) => Math.floor((state.gameDay * 24 + state.gameTime) * 60) / 60
-  );
+  const plantHours = useGameSimulationStore((state) => {
+    const safeDay = Number.isFinite(state.gameDay) ? state.gameDay : 1;
+    const safeTime = Number.isFinite(state.gameTime) ? state.gameTime : 0;
+    return Math.floor((safeDay * 24 + safeTime) * 60) / 60;
+  });
   const [flashStop, setFlashStop] = useState(false);
   const [, setTick] = useState(0);
   const prevStopsRef = useRef(safetyMetrics.safetyStops);

@@ -374,7 +374,8 @@ export const useUIStore = create<UIStore>()(
       blueprintTransition: 0,
       setBlueprintMode: (enabled: boolean) => set({ blueprintMode: enabled }),
       toggleBlueprintMode: () => set((state) => ({ blueprintMode: !state.blueprintMode })),
-      setBlueprintTransition: (value: number) => set({ blueprintTransition: value }),
+      setBlueprintTransition: (value: number) =>
+        set({ blueprintTransition: Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0 }),
     }),
     {
       name: UI_STORAGE_KEY,

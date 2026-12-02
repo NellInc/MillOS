@@ -119,8 +119,9 @@ export function incidentPrice(optionId: string, facts: IncidentFacts): OptionPri
   }
   if (facts.incidentKind === 'delayed_truck' && response.action !== 'relief') {
     currency += finite(facts.delayLateCost);
-    if (facts.delayLateMinutes > 0.5) {
-      minutes = Math.round(facts.delayLateMinutes);
+    const lateMins = finite(facts.delayLateMinutes);
+    if (lateMins > 0.5) {
+      minutes = Math.round(lateMins);
       late = true;
     }
   }
@@ -222,7 +223,10 @@ export function sanitizeIncidentFacts(value: Record<string, unknown>): IncidentF
   if (!INCIDENT_KINDS.includes(value.incidentKind as IncidentKind)) return null;
   if (value.origin !== 'plant' && value.origin !== 'chronicle') return null;
   if (!numbers.every(num)) return null;
-  if (!Array.isArray(value.openMinimums) || !value.openMinimums.every((m) => typeof m === 'number'))
+  if (
+    !Array.isArray(value.openMinimums) ||
+    !value.openMinimums.every((m) => typeof m === 'number' && Number.isFinite(m))
+  )
     return null;
   const facts = {
     incidentId: value.incidentId,
@@ -272,6 +276,7 @@ export function delayLateCost(
     );
   const capacity = Math.max(1, finite(dock.capacityKg, 5000));
   const cycle = Math.max(1, finite(dock.cycleMinutes, 80));
+  const safeMinute = finite(minute);
   const departures = (delay: number) => {
     const out: number[] = [];
     let truck = 0;
@@ -294,7 +299,7 @@ export function delayLateCost(
         }
       }
       const delayed = truck >= (dock.truckActive ? 1 : 0) ? delay : 0;
-      out.push(minute + Math.max(0, finite(dock.nextTruckInMinutes)) + delayed + truck * cycle);
+      out.push(safeMinute + Math.max(0, finite(dock.nextTruckInMinutes)) + delayed + truck * cycle);
       if (room <= 1e-6) {
         truck += 1;
         room = capacity;

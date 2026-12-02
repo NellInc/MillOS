@@ -28,7 +28,12 @@ const buttonClass =
   'min-h-9 rounded-md border border-cyan-300/25 px-2 py-1.5 text-xs font-medium text-cyan-100 hover:bg-cyan-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-50';
 const profiles: WorkplaceProfile[] = ['toe-dip', 'team', 'cooperative'];
 /** Locale-aware String(n): English prints exactly what String(n) printed. */
-const formatPlain = (n: number) => formatFixed(n, (String(n).split('.')[1] ?? '').length);
+const formatPlain = (n: number) => {
+  if (!Number.isFinite(n)) return formatFixed(0, 0);
+  const raw = String(n);
+  const decimals = raw.includes('e') || raw.includes('E') ? 0 : (raw.split('.')[1] ?? '').length;
+  return formatFixed(n, Math.min(6, decimals));
+};
 export type WorkplaceSection =
   | 'Shift'
   | 'Practices'

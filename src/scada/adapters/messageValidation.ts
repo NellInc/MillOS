@@ -187,7 +187,7 @@ export function isValidWSMessage(data: unknown): data is WSMessage {
         return false;
       }
       for (const id of msg.tagIds) {
-        if (typeof id !== 'string' || id.length === 0) {
+        if (typeof id !== 'string' || id.length === 0 || id.length > MAX_TAG_ID_LENGTH) {
           return false;
         }
       }

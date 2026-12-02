@@ -158,12 +158,17 @@ export function bookUnitServiceForQuiet(machineId: string): boolean {
 /** Owed finished kg (open orders) not yet packed, over both products. */
 function owedUnpackedKg(): number {
   const owed = { flour: 0, semolina: 0 };
-  for (const order of useOperationsCampaignStore.getState().orders)
-    if (order.status !== 'fulfilled' && order.status !== 'cancelled')
-      owed[order.recipe.finishedMaterial] += Math.max(0, order.requiredKg - order.shippedKg);
+  for (const order of useOperationsCampaignStore.getState().orders) {
+    if (order.status === 'fulfilled' || order.status === 'cancelled') continue;
+    const mat = order.recipe.finishedMaterial;
+    if (mat !== 'flour' && mat !== 'semolina') continue;
+    const rem = order.requiredKg - order.shippedKg;
+    if (Number.isFinite(rem) && rem > 0) owed[mat] += rem;
+  }
   const packed = { flour: 0, semolina: 0 };
   for (const batch of useMaterialFlowStore.getState().productionBatches)
     if (
+      Number.isFinite(batch.availableKg) &&
       batch.availableKg > 0 &&
       (batch.materialType === 'flour' || batch.materialType === 'semolina')
     )
@@ -184,16 +189,18 @@ export function minutesToQuiet(): number | null {
   if (plantIsQuiet()) return 0;
   const flow = useMaterialFlowStore.getState();
   const production = useProductionStore.getState();
-  const speed =
+  const rawSpeed =
     production.productionSpeed * useOperationsCampaignStore.getState().getProductionMultiplier();
+  const speed = Number.isFinite(rawSpeed) ? Math.max(0, rawSpeed) : 0;
   let kgPerPlantSecond = 0;
   for (const machine of production.machines) {
     if (machine.status !== 'running' && machine.status !== 'warning') continue;
     const buffer = flow.machineBuffers.get(machine.id);
-    if (buffer?.machineType === 'packer') kgPerPlantSecond += Math.max(0, buffer.processingRate);
+    if (buffer?.machineType === 'packer' && Number.isFinite(buffer.processingRate))
+      kgPerPlantSecond += Math.max(0, buffer.processingRate);
   }
-  const perGameMinute = kgPerPlantSecond * Math.max(0, speed) * plantSecondsForGameSeconds(60);
-  if (!(perGameMinute > 0)) return null;
+  const perGameMinute = kgPerPlantSecond * speed * plantSecondsForGameSeconds(60);
+  if (!Number.isFinite(perGameMinute) || !(perGameMinute > 0)) return null;
   return owedUnpackedKg() / perGameMinute;
 }
 

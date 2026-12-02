@@ -63,12 +63,18 @@ export function restorers(
   };
   const found: Restorer[] = [];
   // An incident's points last until it is recovered, which restores them.
-  if (incidentPenalty > 0) {
+  if (Number.isFinite(incidentPenalty) && incidentPenalty > 0) {
     const clear = qualityMargins(state, stamp, 0, wheatPenalty);
     if (short.every((m) => clear.find((c) => c.recipe === m.recipe)!.best >= m.minimum))
       found.push({ kind: 'incident' });
   }
-  if (ceiling > stamp && lifts(state, ceiling)) found.push({ kind: 'service' });
+  if (
+    Number.isFinite(ceiling) &&
+    Number.isFinite(stamp) &&
+    ceiling > stamp &&
+    lifts(state, ceiling)
+  )
+    found.push({ kind: 'service' });
   if (!cropTreatmentMoot(state) && lifts({ ...state, crop: { ...state.crop, treated: true } }))
     found.push({ kind: 'treatment' });
   if (
@@ -114,15 +120,18 @@ export function qualityMargins(
   wheatPenalty?: WheatPenalty
 ): QualityMargin[] {
   const input = effectInput(state);
+  const safeStamp = Number.isFinite(stamp) ? stamp : 0;
+  const safeIncident = Number.isFinite(incidentPenalty) ? Math.max(0, incidentPenalty) : 0;
   return RECIPES.map((recipe) => {
     const definition = MILL_RECIPES[recipe];
     const wheat = definition.sourceMaterial === 'wheat_grain';
-    const chronicle =
+    const rawChronicle =
       wheat && wheatPenalty ? wheatPenalty(state) : chronicleEffect(input, wheat).qualityPenalty;
-    const penalty = chronicle + Math.max(0, incidentPenalty);
+    const chronicle = Number.isFinite(rawChronicle) ? rawChronicle : 0;
+    const penalty = chronicle + safeIncident;
     return {
       recipe,
-      best: Math.round(Math.max(0, stamp - penalty) * 10) / 10,
+      best: Math.round(Math.max(0, safeStamp - penalty) * 10) / 10,
       minimum: definition.minimumQuality,
     };
   });

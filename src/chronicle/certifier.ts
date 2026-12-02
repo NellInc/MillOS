@@ -44,7 +44,7 @@ export function clampScore(score: number): number {
 
 /** Add hundredths; a suspended mill's standing does not move until reinstated. */
 export function adjustStanding(certifier: CertifierState, hundredths: number): CertifierState {
-  if (certifier.suspended || !hundredths) return certifier;
+  if (certifier.suspended || !Number.isFinite(hundredths) || !hundredths) return certifier;
   return { ...certifier, score: clampScore(certifier.score + hundredths) };
 }
 

@@ -33,13 +33,23 @@ export function celebrateCampaignResults(
   for (const order of campaign.orders) {
     if (order.status !== 'fulfilled' || !openBefore.has(order.id)) continue;
     const completed = order.completedAtMinute ?? campaign.elapsedMinutes;
-    const late = completed > order.dueAtMinute + 1e-6 ? completed - order.dueAtMinute : 0;
+    const late =
+      Number.isFinite(completed) &&
+      Number.isFinite(order.dueAtMinute) &&
+      completed > order.dueAtMinute + 1e-6
+        ? completed - order.dueAtMinute
+        : 0;
+    const shippedKg = Number.isFinite(order.shippedKg) ? Math.max(0, order.shippedKg) : 0;
+    const qualityFailureKg =
+      Number.isFinite(order.qualityFailureKg) && order.qualityFailureKg > 0
+        ? order.qualityFailureKg
+        : 0;
     game.triggerCelebration('order_fulfilled', {
       customer: order.customer,
-      value: Math.round(order.shippedKg),
+      value: Math.round(shippedKg),
       lateMinutes: late > 0 ? Math.max(1, Math.ceil(late)) : 0,
       // The shift review names this too (describeOrderOutcome); it is no win.
-      offSpecKg: order.qualityFailureKg > 0 ? order.qualityFailureKg : 0,
+      offSpecKg: qualityFailureKg,
     });
   }
   const report = campaign.reports.at(-1);

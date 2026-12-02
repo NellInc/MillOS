@@ -141,7 +141,9 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                   ? t('localCoreAnalyzing')
                   : llmBackend === 'chatgpt'
                     ? t('modelAnalyzing', { model: 'ChatGPT' })
-                    : t('modelAnalyzing', { model: CLOUD_MODELS[llmBackend].label })}
+                    : t('modelAnalyzing', {
+                        model: CLOUD_MODELS[llmBackend]?.label ?? String(llmBackend),
+                      })}
               </span>
             </div>
           </motion.div>
@@ -198,12 +200,9 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                   onClick={() => dismissPriority(index)}
                   data-dismiss-slot={index}
                   aria-label={t('dismissPriority')}
-                  className="p-1 hover:bg-slate-700/50 rounded transition-colors"
+                  className="flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-slate-700/50 hover:text-white transition-colors"
                 >
-                  <X
-                    aria-hidden="true"
-                    className="w-3.5 h-3.5 text-slate-400 hover:text-slate-200"
-                  />
+                  <X aria-hidden="true" className="w-3.5 h-3.5" />
                 </button>
               </div>
 
@@ -248,9 +247,9 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                 onClick={() => dismissPriority(-1)}
                 data-dismiss-slot={-1}
                 aria-label={t('dismissInsight')}
-                className="p-1 hover:bg-purple-800/30 rounded transition-colors ml-auto"
+                className="ml-auto flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded text-purple-300 hover:bg-purple-800/30 hover:text-purple-100 transition-colors"
               >
-                <X aria-hidden="true" className="w-3 h-3 text-purple-400" />
+                <X aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
             </div>
           </motion.div>
@@ -281,9 +280,9 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                 onClick={() => dismissPriority(-2)}
                 data-dismiss-slot={-2}
                 aria-label={t('dismissTradeoff')}
-                className="p-1 hover:bg-amber-800/30 rounded transition-colors ml-auto"
+                className="ml-auto flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded text-amber-300 hover:bg-amber-800/30 hover:text-amber-100 transition-colors"
               >
-                <X aria-hidden="true" className="w-3 h-3 text-amber-400" />
+                <X aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
             </div>
           </motion.div>
@@ -304,7 +303,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
               size="md"
             />
             {strategic.confidenceScores.reasoning && (
-              <p className="text-[10px] text-slate-400 mt-1.5">
+              <p className="text-[10px] text-slate-300 mt-1.5">
                 {strategic.confidenceScores.reasoning}
               </p>
             )}

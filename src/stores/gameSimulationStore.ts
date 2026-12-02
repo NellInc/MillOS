@@ -364,6 +364,7 @@ const MAX_DIRECT_TICK_DELTA_SECONDS = 1;
 const MAX_PERSISTED_CELEBRATION_SCAN = 50;
 
 export const getShiftForHour = (hour: number): RunWindow => {
+  if (!Number.isFinite(hour)) return 'morning';
   const normalized = ((hour % 24) + 24) % 24;
   if (normalized >= 6 && normalized < 14) return 'morning';
   if (normalized >= 14 && normalized < 22) return 'afternoon';
@@ -384,7 +385,9 @@ export const SHIFT_CLOSING_TIME: Record<RunWindow, string> = {
  * Working if 22:00 to 06:00 closes exactly one Night report.
  */
 export function getShiftWindowKey(gameDay: number, gameTime: number, shift: RunWindow): string {
-  const day = shift === 'night' && gameTime < 6 ? Math.max(0, gameDay - 1) : gameDay;
+  const safeDay = Number.isFinite(gameDay) ? Math.max(0, Math.floor(gameDay)) : 0;
+  const safeTime = Number.isFinite(gameTime) ? gameTime : 0;
+  const day = shift === 'night' && safeTime < 6 ? Math.max(0, safeDay - 1) : safeDay;
   return `day-${day}-${shift}`;
 }
 
