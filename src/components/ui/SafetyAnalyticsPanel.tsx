@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { TrendingUp, ChevronDown, ChevronUp, FileText, Download } from 'lucide-react';
 import { incidentDescription, useSafetyStore } from '../../stores/safetyStore';
 import { useUIStore } from '../../stores/uiStore';
@@ -125,7 +125,11 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
       }),
       // The ten hottest cells. The heat map is kept in insertion order.
       hotspots: [...incidentHeatMap]
-        .sort((a, b) => (b.intensity ?? 0) - (a.intensity ?? 0))
+        .sort((a, b) => {
+          const aInt = Number.isFinite(a.intensity) ? a.intensity : 0;
+          const bInt = Number.isFinite(b.intensity) ? b.intensity : 0;
+          return bInt - aInt;
+        })
         .slice(0, 10)
         .map((h) => ({
           location: { x: h.x, z: h.z },
@@ -207,7 +211,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
               onClick={() => setShowIncidentHeatMap(!showIncidentHeatMap)}
               aria-pressed={showIncidentHeatMap}
               aria-label={t('showHeatMap')}
-              className={`min-h-7 py-1 px-3 rounded text-[10px] font-medium transition-all ${
+              className={`min-h-7 py-1 px-3 rounded text-[10px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 showIncidentHeatMap
                   ? 'bg-red-700 text-white hover:bg-red-600'
                   : theme === 'light'
@@ -221,7 +225,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
               type="button"
               onClick={handleClearHeatMap}
               aria-label={confirmClearHeatMap ? t('confirmClearLabel') : t('clearLabel')}
-              className={`min-h-7 py-1 px-2 rounded text-[10px] font-medium ${
+              className={`min-h-7 py-1 px-2 rounded text-[10px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 confirmClearHeatMap
                   ? 'bg-red-700 text-white hover:bg-red-600'
                   : theme === 'light'
@@ -239,7 +243,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
       <button
         type="button"
         onClick={generateReport}
-        className="w-full py-2 rounded-lg font-medium text-xs bg-gradient-to-r from-cyan-700 to-blue-700 text-white hover:from-cyan-600 hover:to-blue-600 transition-all flex items-center justify-center gap-2"
+        className="w-full py-2 rounded-lg font-medium text-xs bg-gradient-to-r from-cyan-700 to-blue-700 text-white hover:from-cyan-600 hover:to-blue-600 transition-all flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         <FileText className="w-4 h-4" aria-hidden="true" />
         {t('downloadReport')}
@@ -250,6 +254,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
 };
 
 export const SafetyAnalyticsPanel: React.FC = () => {
+  const reducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
   const theme = useUIStore((state) => state.theme);
   const t = useT(safetyAnalyticsPanelMessages);
@@ -263,7 +268,7 @@ export const SafetyAnalyticsPanel: React.FC = () => {
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         aria-controls="safety-analytics-content"
-        className={`w-full min-h-7 flex items-center justify-between text-xs font-medium transition-colors py-1 ${
+        className={`w-full min-h-7 flex items-center justify-between text-xs font-medium transition-colors py-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
           theme === 'light'
             ? 'text-slate-600 hover:text-slate-800'
             : 'text-slate-300 hover:text-white'
@@ -284,9 +289,10 @@ export const SafetyAnalyticsPanel: React.FC = () => {
         {expanded && (
           <motion.div
             id="safety-analytics-content"
-            initial={{ opacity: 0, height: 0 }}
+            initial={reducedMotion ? false : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
+            exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
+            transition={reducedMotion ? { duration: 0 } : undefined}
             className="space-y-3 pt-2 overflow-hidden"
           >
             <SafetyAnalyticsBody theme={theme} />

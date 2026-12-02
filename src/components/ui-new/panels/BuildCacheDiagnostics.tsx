@@ -159,7 +159,7 @@ export function BuildCacheDiagnostics(): ReactElement {
         {t('heading')}
       </h3>
       <div className="space-y-3 rounded-xl border border-white/5 bg-slate-800/50 p-3">
-        <div className="grid grid-cols-2 gap-2 text-[10px]">
+        <div className="grid grid-cols-2 gap-2 text-xs">
           <DiagnosticValue
             label={t('applicationBuild')}
             value={diagnostics?.appBuildId ?? t('reading')}
@@ -196,12 +196,12 @@ export function BuildCacheDiagnostics(): ReactElement {
 
         {cacheGroups.length > 0 && (
           <details className="rounded-lg border border-slate-700/70 bg-slate-950/40 p-2">
-            <summary className="min-h-7 cursor-pointer py-1 text-[10px] font-medium tabular-nums text-slate-300">
+            <summary className="min-h-7 cursor-pointer rounded py-1 text-xs font-medium tabular-nums text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
               {t('cacheGroups', { count: formatFixed(cacheGroups.length, 0) })}
             </summary>
             <dl className="mt-2 space-y-1">
               {cacheGroups.map(([name, cache]) => (
-                <div key={name} className="flex items-start justify-between gap-3 text-[10px]">
+                <div key={name} className="flex items-start justify-between gap-3 text-xs">
                   <dt className="min-w-0 break-all font-mono text-slate-300">{name}</dt>
                   <dd className="shrink-0 tabular-nums text-slate-200">
                     {formatFixed(Number.isFinite(cache?.entries) ? cache.entries : 0, 0)}
@@ -242,11 +242,7 @@ export function BuildCacheDiagnostics(): ReactElement {
           />
         </div>
 
-        <p
-          className="min-h-4 text-[10px] leading-4 text-slate-300"
-          role="status"
-          aria-live="polite"
-        >
+        <p className="min-h-4 text-xs leading-4 text-slate-300" role="status" aria-live="polite">
           {/* An action's own result (Cache cleared, could not activate) is read
               as it is; the waiting note stands in only for the plain status.
               Working if Activate update failing says so with a build waiting. */}
@@ -295,9 +291,7 @@ function StatusNote({
         ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-200'
         : 'border-slate-700 bg-slate-900/50 text-slate-300';
   return (
-    <p
-      className={`flex items-start gap-2 rounded-lg border p-2 text-[10px] leading-4 ${toneClass}`}
-    >
+    <p className={`flex items-start gap-2 rounded-lg border p-2 text-xs leading-4 ${toneClass}`}>
       {tone === 'warning' ? (
         <AlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
       ) : tone === 'success' ? (
@@ -330,7 +324,7 @@ function ActionButton({
         if (!disabled) onClick();
       }}
       aria-disabled={disabled}
-      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-900/70 px-2 text-[10px] font-medium text-slate-200 transition-colors hover:border-cyan-500/40 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-900/70 px-2 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500/40 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
     >
       {icon}
       {label}

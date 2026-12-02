@@ -8,7 +8,7 @@
  */
 
 import React, { useState, useMemo, useRef, useEffect, useId } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   ChevronDown,
   Copy,
@@ -27,6 +27,7 @@ import { formatFixed, useT } from '../../i18n';
 import { vclDebugPanelMessages } from './VCLDebugPanel.messages';
 
 export const VCLDebugPanel: React.FC = () => {
+  const reducedMotion = useReducedMotion();
   const t = useT(vclDebugPanelMessages);
   // Example verbose text that VCL replaces, resolved in the active language.
   const verboseExample = t('verboseExample');
@@ -110,7 +111,7 @@ export const VCLDebugPanel: React.FC = () => {
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         aria-controls={contentId}
-        className="w-full flex items-center justify-between p-4 hover:bg-cyan-500/5 transition-all"
+        className="w-full flex items-center justify-between p-4 hover:bg-cyan-500/5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
       >
         <div className="flex items-center gap-3">
           <div className="p-1 rounded-lg bg-gradient-to-br from-cyan-500/20 to-purple-500/20 border border-cyan-500/30 overflow-hidden">
@@ -129,7 +130,10 @@ export const VCLDebugPanel: React.FC = () => {
             </div>
           </div>
         </div>
-        <motion.div animate={{ rotate: expanded ? 180 : 0 }} transition={{ duration: 0.2 }}>
+        <motion.div
+          animate={{ rotate: expanded ? 180 : 0 }}
+          transition={reducedMotion ? { duration: 0 } : { duration: 0.2 }}
+        >
           <ChevronDown className="w-5 h-5 text-cyan-400" aria-hidden="true" />
         </motion.div>
       </button>
@@ -157,10 +161,10 @@ export const VCLDebugPanel: React.FC = () => {
         {expanded && (
           <motion.div
             id={contentId}
-            initial={{ height: 0, opacity: 0 }}
+            initial={reducedMotion ? false : { height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: 'easeInOut' }}
+            exit={reducedMotion ? undefined : { height: 0, opacity: 0 }}
+            transition={reducedMotion ? { duration: 0 } : { duration: 0.3, ease: 'easeInOut' }}
           >
             {/* Hero Section */}
             <div className="px-4 py-3 bg-gradient-to-r from-cyan-950/50 to-purple-950/50 border-t border-b border-cyan-500/20">
@@ -170,7 +174,7 @@ export const VCLDebugPanel: React.FC = () => {
                   type="button"
                   onClick={() => setShowComparison(!showComparison)}
                   aria-pressed={showComparison}
-                  className={`flex-shrink-0 px-4 py-2 text-[10px] font-medium rounded-lg transition-all whitespace-nowrap ${
+                  className={`flex-shrink-0 px-4 py-2 text-[10px] font-medium rounded-lg transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     showComparison
                       ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
                       : 'bg-slate-700/50 text-slate-200 border border-slate-600'
@@ -263,7 +267,7 @@ export const VCLDebugPanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleCopy}
-                    className="flex min-h-7 items-center gap-1.5 px-2.5 py-1 bg-slate-700/50 hover:bg-slate-600/50 rounded text-[10px] text-slate-200 transition-colors"
+                    className="flex min-h-7 items-center gap-1.5 px-2.5 py-1 bg-slate-700/50 hover:bg-slate-600/50 rounded text-[10px] text-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {copied ? (
                       <Check className="w-3 h-3 text-green-400" aria-hidden="true" />

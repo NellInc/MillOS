@@ -291,8 +291,10 @@ function renderCopy(entry: DecisionCopyEntry | undefined, stored: string, locale
     return stored;
   const params: Record<string, string> = {};
   for (const [name, value] of Object.entries(entry.params ?? {})) {
-    params[name] =
-      typeof value === 'number' ? formatFixed(value, COPY_PARAM_DIGITS[name] ?? 0, locale) : value;
+    const digits = Object.prototype.hasOwnProperty.call(COPY_PARAM_DIGITS, name)
+      ? COPY_PARAM_DIGITS[name]
+      : 0;
+    params[name] = typeof value === 'number' ? formatFixed(value, digits, locale) : value;
   }
   return createTranslator(msg, locale)(entry.key, params);
 }
@@ -608,9 +610,11 @@ function recordDecisionOutcome(decision: AIDecision, success: boolean): void {
 
   impactStats.totalDecisions += 1;
   if (success) impactStats.successfulDecisions += 1;
-  const typeStats = impactStats.byType[decision.type];
-  typeStats.count += 1;
-  typeStats.successRate = Math.round(rate * 100);
+  if (Object.prototype.hasOwnProperty.call(impactStats.byType, decision.type)) {
+    const typeStats = impactStats.byType[decision.type];
+    typeStats.count += 1;
+    typeStats.successRate = Math.round(rate * 100);
+  }
   if (
     success &&
     // pt-BR words match the same engine decisions as the English ones (aiEngine.messages.ts).
@@ -815,10 +819,12 @@ function scheduleAlertReactions(alerts: AlertData[]): void {
 }
 
 function armAlertReaction(alert: AlertData): void {
+  if (alertReactionUsers <= 0) return;
   alertReactionTimeouts.set(
     alert.id,
     setTimeout(() => {
       alertReactionTimeouts.delete(alert.id);
+      if (alertReactionUsers <= 0) return;
       // Only a standing alert is a reason to act: one dismissed (often while
       // the clock was held) or returned to normal before this was due is not.
       const live = useUIStore.getState().alerts.find((item) => item.id === alert.id);

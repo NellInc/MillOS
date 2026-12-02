@@ -74,12 +74,12 @@ export function forecastChance(
   kind: ForecastKind,
   options: { shift: number; relief: number; mitigated: boolean }
 ): number {
+  if (!Object.prototype.hasOwnProperty.call(FORECASTS, kind)) return 0.05;
   const definition = FORECASTS[kind];
+  const shift = Number.isFinite(options.shift) ? options.shift : 0;
+  const relief = Number.isFinite(options.relief) ? options.relief : 0;
   return clampChance(
-    definition.baseChance +
-      options.shift -
-      options.relief -
-      (options.mitigated ? definition.mitigationRelief : 0)
+    definition.baseChance + shift - relief - (options.mitigated ? definition.mitigationRelief : 0)
   );
 }
 

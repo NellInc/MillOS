@@ -24,7 +24,7 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
           lang={option}
           aria-pressed={locale === option}
           onClick={() => setLocale(option)}
-          className={`min-h-9 rounded-md border px-2.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
+          className={`min-h-9 rounded-md border px-2.5 py-1 transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
             locale === option
               ? 'border-cyan-400/70 bg-cyan-500/15 text-white'
               : 'border-slate-600 text-slate-300 hover:border-slate-400 hover:text-white'

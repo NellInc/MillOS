@@ -217,31 +217,40 @@ export const MiniMap: React.FC = () => {
           })}
 
           {/* Forklifts */}
-          {positions.forklifts.map((forklift) => (
-            <div
-              key={forklift.id}
-              data-testid="mini-map-forklift"
-              className="absolute"
-              style={{
-                ...toMap(forklift.x, forklift.z),
-                transform: 'translate(-50%, -50%)',
-              }}
-            >
-              <div className="w-3 h-3 bg-amber-500 rounded-sm border border-amber-300" />
-              {/* Direction indicator */}
-              {forklift.dirX !== undefined && forklift.dirZ !== undefined && (
-                <div
-                  className="absolute w-0.5 h-2 bg-amber-300"
-                  style={{
-                    left: '50%',
-                    top: '50%',
-                    transformOrigin: 'center top',
-                    transform: `translateX(-50%) rotate(${Math.atan2(-forklift.dirX, forklift.dirZ) * (180 / Math.PI)}deg)`,
-                  }}
-                />
-              )}
-            </div>
-          ))}
+          {positions.forklifts.map((forklift) => {
+            const at = toMap(forklift.x, forklift.z);
+            if (!onMap(at)) return null;
+            const hasDirection =
+              typeof forklift.dirX === 'number' &&
+              Number.isFinite(forklift.dirX) &&
+              typeof forklift.dirZ === 'number' &&
+              Number.isFinite(forklift.dirZ);
+            return (
+              <div
+                key={forklift.id}
+                data-testid="mini-map-forklift"
+                className="absolute"
+                style={{
+                  ...at,
+                  transform: 'translate(-50%, -50%)',
+                }}
+              >
+                <div className="w-3 h-3 bg-amber-500 rounded-sm border border-amber-300" />
+                {/* Direction indicator */}
+                {hasDirection && (
+                  <div
+                    className="absolute w-0.5 h-2 bg-amber-300"
+                    style={{
+                      left: '50%',
+                      top: '50%',
+                      transformOrigin: 'center top',
+                      transform: `translateX(-50%) rotate(${Math.atan2(-(forklift.dirX as number), forklift.dirZ as number) * (180 / Math.PI)}deg)`,
+                    }}
+                  />
+                )}
+              </div>
+            );
+          })}
 
           {/* The player, in first person: a dot with a tick toward where they face. */}
           {positions.player && onMap(toMap(positions.player.x, positions.player.z)) && (

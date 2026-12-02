@@ -81,6 +81,8 @@ export const DPad: React.FC<DPadProps> = ({
   const panelOpen = useMobileControlStore((state) => state.mobilePanelVisible);
   useEffect(() => {
     if (!panelOpen && !disabled) return;
+    for (const timer of nudgeTimersRef.current.values()) clearTimeout(timer);
+    nudgeTimersRef.current.clear();
     if (activeDirectionsRef.current.size === 0) return;
     activeDirectionsRef.current.clear();
     updateDirection();

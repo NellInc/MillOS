@@ -9,6 +9,7 @@ export function handleRovingKeyDown(
   event: React.KeyboardEvent<HTMLElement>,
   role: 'tab' | 'radio'
 ): void {
+  if (event.nativeEvent?.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
   const { key } = event;
   const isNext = key === 'ArrowRight' || (role === 'radio' && key === 'ArrowDown');
   const isPrev = key === 'ArrowLeft' || (role === 'radio' && key === 'ArrowUp');

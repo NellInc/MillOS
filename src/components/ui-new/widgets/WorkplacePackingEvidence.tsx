@@ -204,7 +204,7 @@ export function FrozenPackingAdvice({ advice }: { advice: PackingAdvice }) {
         </>
       )}
       <details>
-        <summary className="min-h-11 cursor-pointer py-2 font-medium text-cyan-100">
+        <summary className="min-h-11 cursor-pointer rounded py-2 font-medium text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('factsSummary')}
         </summary>
         {advice.reasonToAbstain ? (
@@ -234,7 +234,10 @@ export function FrozenPackingAdvice({ advice }: { advice: PackingAdvice }) {
               <dt className="inline text-slate-300">{t('intendedPace')}</dt>
               <dd className="inline">
                 {t('paceValue', {
-                  speed: formatFixed(e.gameSpeed / STANDARD_GAME_SPEED, 1),
+                  speed: formatFixed(
+                    Number.isFinite(e.gameSpeed) ? e.gameSpeed / STANDARD_GAME_SPEED : 0,
+                    1
+                  ),
                   seconds: formatFixed(advice.physicalSeconds, 1),
                 })}
               </dd>
@@ -256,9 +259,10 @@ export function FrozenPackingAdvice({ advice }: { advice: PackingAdvice }) {
                   // it. Leave it first, as the number keys do. Working if the
                   // view moves now and stays put after leaving walk mode.
                   if (useUIStore.getState().fpsMode) useUIStore.getState().setFpsMode(false);
-                  useCameraStore
-                    .getState()
-                    .setPreset(CAMERA_PRESETS.findIndex((preset) => preset.name === item.view));
+                  const presetIndex = CAMERA_PRESETS.findIndex(
+                    (preset) => preset.name === item.view
+                  );
+                  if (presetIndex >= 0) useCameraStore.getState().setPreset(presetIndex);
                 }}
               >
                 {item.action}
@@ -438,7 +442,7 @@ export function MatchedPackingRehearsal({
   if (state.mode !== 'game') return null;
   return (
     <details className="space-y-2">
-      <summary className="min-h-11 cursor-pointer py-2 font-medium text-cyan-100">
+      <summary className="min-h-11 cursor-pointer rounded py-2 font-medium text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
         {t('compareSummary')}
       </summary>
       <label className="block space-y-1">
@@ -514,7 +518,7 @@ export function MatchedPackingRehearsal({
                 </p>
               ))}
               <details className="space-y-3 border-t border-slate-700 pt-3">
-                <summary className="min-h-11 cursor-pointer py-2 font-medium text-cyan-100">
+                <summary className="min-h-11 cursor-pointer rounded py-2 font-medium text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                   {t('firstPackingSummary')}
                 </summary>
                 {result.firstPacking.length ? (
@@ -559,7 +563,7 @@ export function MatchedPackingRehearsal({
                 )}
               </details>
               <details className="space-y-2 border-t border-slate-700 pt-3">
-                <summary className="min-h-11 cursor-pointer py-2 font-medium text-cyan-100">
+                <summary className="min-h-11 cursor-pointer rounded py-2 font-medium text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                   {t('releaseSummary')}
                 </summary>
                 <label className="block space-y-1">
@@ -734,7 +738,7 @@ export function HandoffConduct({ state }: { state: WorkplaceState }) {
         })}
       </p>
       <details>
-        <summary className="min-h-11 cursor-pointer py-2 font-medium text-cyan-100">
+        <summary className="min-h-11 cursor-pointer rounded py-2 font-medium text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('receiptsSummary')}
         </summary>
         <ol className="space-y-2 text-xs text-slate-300">

@@ -370,6 +370,7 @@ export const DELEGATION_EVIDENCE: Record<
 
 /** A kind's default delegation, from DELEGATION_EVIDENCE. */
 export function defaultDelegationFor(kind: ProposalKind): Delegation {
+  if (!Object.prototype.hasOwnProperty.call(DELEGATION_EVIDENCE, kind)) return 'decide';
   const evidence = DELEGATION_EVIDENCE[kind];
   return evidence.otherBetter !== null && evidence.otherWorse !== null ? 'ask' : 'decide';
 }
@@ -611,7 +612,13 @@ const countParts = (parts: readonly PartName[]): Partial<Record<PartName, number
 export function minutesToFailure(
   facts: Pick<ServiceFacts, 'wear' | 'breakdownWear' | 'wearPerMinute'>
 ) {
-  if (!(facts.wearPerMinute > 0)) return null;
+  if (
+    !Number.isFinite(facts.wearPerMinute) ||
+    !(facts.wearPerMinute > 0) ||
+    !Number.isFinite(facts.breakdownWear) ||
+    !Number.isFinite(facts.wear)
+  )
+    return null;
   return Math.max(0, (facts.breakdownWear - facts.wear) / facts.wearPerMinute);
 }
 
@@ -1693,7 +1700,7 @@ export const closesAtMinute = (
 export const minutesLeft = (
   proposal: Pick<PartnerProposal, 'raisedAtMinute' | 'windowMinutes'>,
   minute: number
-) => Math.max(0, closesAtMinute(proposal) - minute);
+) => Math.max(0, finite(closesAtMinute(proposal) - minute));
 
 export const isExpired = (
   proposal: Pick<PartnerProposal, 'raisedAtMinute' | 'windowMinutes' | 'status'>,
@@ -1726,9 +1733,9 @@ export function withdrawProposal<P extends PartnerProposal>(proposal: P): P {
  * with a verdict before that was known reads without one.
  */
 export function recordNamesBest(proposal: Pick<PartnerProposal, 'kind' | 'facts'>): boolean {
-  const def = (PROPOSAL_KINDS as Record<string, ProposalKindDefinition<ProposalKind>>)[
-    proposal.kind
-  ];
+  const def = Object.prototype.hasOwnProperty.call(PROPOSAL_KINDS, proposal.kind)
+    ? (PROPOSAL_KINDS as Record<string, ProposalKindDefinition<ProposalKind>>)[proposal.kind]
+    : undefined;
   return def?.judged?.(proposal as PartnerProposal<ProposalKind>) ?? true;
 }
 
@@ -1745,12 +1752,12 @@ export const comparisonDue = (proposal: PartnerProposal, minute: number) =>
  * Minutes offline are not ranked: they cost this plant nothing measurable.
  */
 function priceRank(price: OptionPrice): [number, number, number, number, number] {
-  const parts = Object.values(price.parts).reduce((sum, count) => sum + (count ?? 0), 0);
+  const parts = Object.values(price.parts).reduce((sum, count) => sum + finite(count ?? 0), 0);
   return [
     price.gradeRisk ? 1 : 0,
     round2(price.currency),
     parts,
-    price.minutes ?? 0,
+    finite(price.minutes ?? 0),
     round2(price.waitMinutes ?? 0),
   ];
 }

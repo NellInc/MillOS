@@ -167,7 +167,8 @@ export function ladderById(id: PolicyLadder): PolicyLadderDefinition {
 }
 
 export function rungOf(ladder: PolicyLadder, rung: PolicyRung): PolicyRungDefinition {
-  return ladderById(ladder).rungs[rung];
+  const def = ladderById(ladder);
+  return def.rungs[rung] ?? def.rungs[1];
 }
 
 export const MIDDLE_POLICIES: Readonly<Policies> = Object.freeze({
@@ -183,24 +184,30 @@ export const POLICY_LOCK_SHIFTS = 3;
 export const POLICY_KNOW_HOW = 4;
 
 export function policyValues(policies: Policies): ModifierValues[] {
-  return POLICY_LADDERS.map((ladder) => ladder.rungs[policies[ladder.id]].effect);
+  return POLICY_LADDERS.map(
+    (ladder) => (ladder.rungs[policies[ladder.id]] ?? ladder.rungs[1]).effect
+  );
 }
 
 /** Signed forecast points the standing policies add (negative is relief). */
 export function policyForecastShift(policies: Policies, kind: ForecastKind): number {
   return POLICY_LADDERS.reduce(
-    (sum, ladder) => sum + (ladder.rungs[policies[ladder.id]].forecast?.[kind] ?? 0),
+    (sum, ladder) =>
+      sum + ((ladder.rungs[policies[ladder.id]] ?? ladder.rungs[1]).forecast?.[kind] ?? 0),
     0
   );
 }
 
 export function policyYearly(policies: Policies): RelationshipDelta[] {
-  return POLICY_LADDERS.flatMap((ladder) => ladder.rungs[policies[ladder.id]].yearly ?? []);
+  return POLICY_LADDERS.flatMap(
+    (ladder) => (ladder.rungs[policies[ladder.id]] ?? ladder.rungs[1]).yearly ?? []
+  );
 }
 
 export function shiftsUntilUnlocked(gov: GovernanceState, ladder: PolicyLadder, shift: number) {
   const changed = gov.changedShift[ladder];
-  return changed === null ? 0 : Math.max(0, changed + POLICY_LOCK_SHIFTS - shift);
+  if (changed === null || !Number.isFinite(changed) || !Number.isFinite(shift)) return 0;
+  return Math.max(0, changed + POLICY_LOCK_SHIFTS - shift);
 }
 
 // ---------------------------------------------------------------------------
@@ -725,25 +732,33 @@ export function conditionProgress(
   installedCount: number,
   shift: number
 ): { done: number; of: number } | null {
+  const clampCount = (n: number, max: number) =>
+    Number.isFinite(n) ? Math.max(0, Math.min(n, max)) : 0;
   switch (id) {
     case 'tired-machinery':
-      return { done: Math.min(installedCount, RENEWAL_INSTALLS), of: RENEWAL_INSTALLS };
+      return { done: clampCount(installedCount, RENEWAL_INSTALLS), of: RENEWAL_INSTALLS };
     case 'deferred-maintenance':
       return {
-        done: Math.min(gov.streaks.outOfAusterity, DEFERRED_MAINTENANCE_CLEARS),
+        done: clampCount(gov.streaks.outOfAusterity, DEFERRED_MAINTENANCE_CLEARS),
         of: DEFERRED_MAINTENANCE_CLEARS,
       };
     case 'worn-rolls':
       return {
-        done: Math.min(gov.streaks.offRunToFailure, WORN_ROLLS_CLEARS),
+        done: clampCount(gov.streaks.offRunToFailure, WORN_ROLLS_CLEARS),
         of: WORN_ROLLS_CLEARS,
       };
     case 'thin-stocks':
-      return { done: Math.min(gov.streaks.stockedUp, THIN_STOCKS_CLEARS), of: THIN_STOCKS_CLEARS };
+      return {
+        done: clampCount(gov.streaks.stockedUp, THIN_STOCKS_CLEARS),
+        of: THIN_STOCKS_CLEARS,
+      };
     case 'administration':
       return gov.administration
         ? {
-            done: ADMINISTRATION_SHIFTS - Math.max(0, gov.administration.untilShift - shift),
+            done: clampCount(
+              ADMINISTRATION_SHIFTS - Math.max(0, gov.administration.untilShift - shift),
+              ADMINISTRATION_SHIFTS
+            ),
             of: ADMINISTRATION_SHIFTS,
           }
         : null;
@@ -937,7 +952,8 @@ export function getLadder(id: PolicyLadder): PolicyLadderDefinition {
 }
 
 export function getRung(ladder: PolicyLadder, rung: PolicyRung): PolicyRungDefinition {
-  return getLadder(ladder).rungs[rung];
+  const def = getLadder(ladder);
+  return def.rungs[rung] ?? def.rungs[1];
 }
 
 export function getStandingConditions(): Record<StandingConditionId, StandingConditionDefinition> {
@@ -1112,6 +1128,7 @@ export const QUOTA_RELATIONSHIP = 6;
 
 /** Down to the hundred, so a quota set from a dispatch never asks for more than it. */
 export function roundQuota(kg: number): number {
+  if (!Number.isFinite(kg)) return 0;
   return Math.max(0, Math.floor(kg / 100) * 100);
 }
 
@@ -1121,8 +1138,10 @@ export function roundQuota(kg: number): number {
  * sets no quota; it sets the baseline.
  */
 export function nextQuota(quota: number | null, dispatchedKg: number): number {
-  if (quota === null) return roundQuota(dispatchedKg * FIRST_QUOTA_SHARE);
-  return Math.max(quota, roundQuota(dispatchedKg));
+  const safeDispatched = Number.isFinite(dispatchedKg) ? Math.max(0, dispatchedKg) : 0;
+  if (quota === null || !Number.isFinite(quota))
+    return roundQuota(safeDispatched * FIRST_QUOTA_SHARE);
+  return Math.max(Math.max(0, quota), roundQuota(safeDispatched));
 }
 
 // ---------------------------------------------------------------------------

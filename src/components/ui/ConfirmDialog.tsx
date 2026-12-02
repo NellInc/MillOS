@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AlertTriangle, X } from 'lucide-react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useT } from '../../i18n';
 import { confirmDialogMessages } from './ConfirmDialog.messages';
 
@@ -42,6 +43,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onCancel,
 }) => {
   const t = useT(confirmDialogMessages);
+  const reducedMotion = useReducedMotion();
   const modalRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
   const descId = useId();
@@ -75,6 +77,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={reducedMotion ? { duration: 0 } : undefined}
             className="fixed inset-0 bg-black/50 z-[1000] pointer-events-auto"
             onClick={cancel}
             aria-hidden="true"
@@ -90,9 +93,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             // A click on the message focuses the dialog, not <body>, where the
             // global shortcuts (Space stops the forklifts) no longer saw it.
             tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+            animate={reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+            transition={reducedMotion ? { duration: 0 } : undefined}
             className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[1000] w-[calc(100%-2rem)] max-w-sm bg-slate-900 rounded-lg shadow-xl border border-slate-700 pointer-events-auto"
           >
             {/* Header */}

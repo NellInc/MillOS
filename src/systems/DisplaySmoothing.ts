@@ -35,10 +35,12 @@ export function getDisplayVariance(
   elapsedTime: number,
   variancePercent: number = 0.02
 ): number {
-  if (baseValue === 0) return 0;
+  if (!Number.isFinite(baseValue) || baseValue === 0) return 0;
+  const safeTime = Number.isFinite(elapsedTime) ? elapsedTime : 0;
+  const safePercent = Number.isFinite(variancePercent) ? variancePercent : 0.02;
 
   const seed = idToSeed(id) + idToSeed(field);
-  const variance = deterministicVariance(seed, elapsedTime * 0.5, baseValue * variancePercent);
+  const variance = deterministicVariance(seed, safeTime * 0.5, baseValue * safePercent);
   return Math.round(baseValue + variance);
 }
 
@@ -60,7 +62,9 @@ export function getDisplayLoad(machineId: string, baseLoad: number, elapsedTime:
  * Get temperature display value with subtle variance
  */
 export function getDisplayTemp(machineId: string, baseTemp: number, elapsedTime: number): number {
-  const variance = deterministicVariance(idToSeed(machineId) + 999, elapsedTime * 0.3, 0.5);
+  if (!Number.isFinite(baseTemp)) return 0;
+  const safeTime = Number.isFinite(elapsedTime) ? elapsedTime : 0;
+  const variance = deterministicVariance(idToSeed(machineId) + 999, safeTime * 0.3, 0.5);
   return Math.round(baseTemp + variance);
 }
 
@@ -83,15 +87,19 @@ export function getInterpolatedValue(
   lerpFactor: number = 0.1
 ): number {
   const current = interpolationCache.get(key);
+  if (!Number.isFinite(targetValue)) {
+    return current ?? 0;
+  }
 
-  if (current === undefined) {
+  if (current === undefined || !Number.isFinite(current)) {
     // First time - set directly
     interpolationCache.set(key, targetValue);
     return targetValue;
   }
 
+  const safeFactor = Number.isFinite(lerpFactor) ? Math.min(1, Math.max(0, lerpFactor)) : 0.1;
   // Lerp toward target
-  const newValue = current + (targetValue - current) * lerpFactor;
+  const newValue = current + (targetValue - current) * safeFactor;
   interpolationCache.set(key, newValue);
   return newValue;
 }

@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   X,
   ChevronRight,
@@ -72,7 +72,9 @@ const ICON_MAP: Record<KnowledgeIcon, LucideIcon> = {
 
 // Render a Lucide icon from its identifier
 function KnowledgeIconComponent({ icon, className }: { icon: KnowledgeIcon; className?: string }) {
-  const IconComponent = ICON_MAP[icon];
+  const IconComponent = Object.prototype.hasOwnProperty.call(ICON_MAP, icon)
+    ? ICON_MAP[icon]
+    : undefined;
   if (!IconComponent) return null;
   return <IconComponent className={className} aria-hidden="true" />;
 }
@@ -92,6 +94,7 @@ export function UnlockNotification({
   onDismiss,
   autoDismissMs = 8000,
 }: UnlockNotificationProps) {
+  const reducedMotion = useReducedMotion();
   const t = useT(unlockNotificationMessages);
   const showUnlockNotifications = useKnowledgeStore((s) => s.showUnlockNotifications);
   const [isVisible, setIsVisible] = useState(true);
@@ -131,10 +134,12 @@ export function UnlockNotification({
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          initial={{ opacity: 0, y: 50, scale: 0.95 }}
+          initial={reducedMotion ? false : { opacity: 0, y: 50, scale: 0.95 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 50, scale: 0.95 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+          exit={reducedMotion ? undefined : { opacity: 0, y: 50, scale: 0.95 }}
+          transition={
+            reducedMotion ? { duration: 0 } : { type: 'spring', damping: 25, stiffness: 300 }
+          }
           className="fixed bottom-6 right-6 z-50 w-80 max-w-[calc(100vw-3rem)]"
         >
           <div className="bg-slate-800 border border-amber-500/50 rounded-xl shadow-2xl overflow-hidden">
@@ -151,7 +156,7 @@ export function UnlockNotification({
                 type="button"
                 onClick={handleDismiss}
                 aria-label={t('dismiss')}
-                className="min-w-10 min-h-10 shrink-0 flex items-center justify-center rounded p-1 text-slate-300 hover:text-white transition-colors"
+                className="min-w-10 min-h-10 shrink-0 flex items-center justify-center rounded p-1 text-slate-300 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -168,7 +173,7 @@ export function UnlockNotification({
               <button
                 type="button"
                 onClick={handleReadNow}
-                className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-amber-500 hover:bg-amber-400 text-black text-sm font-medium rounded-lg transition-colors"
+                className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-amber-500 hover:bg-amber-400 text-black text-sm font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {t('readNow')}
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
@@ -176,7 +181,7 @@ export function UnlockNotification({
               <button
                 type="button"
                 onClick={handleDismiss}
-                className="px-3 py-2 text-slate-300 hover:text-white text-sm transition-colors"
+                className="px-3 py-2 rounded-lg text-slate-300 hover:text-white text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {t('later')}
               </button>

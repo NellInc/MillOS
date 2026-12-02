@@ -166,9 +166,10 @@ export async function speakPAVoice(
   try {
     // The whole line, then one playback: at many times real time a sentence
     // is ready in tens of milliseconds, and one buffer cannot click between chunks.
+    const safeSpeed = Number.isFinite(speed) ? Math.min(1.3, Math.max(0.5, speed)) : 1;
     const speech = await entry.tts.speak(speakableText(text, locale), {
       voice: entry.voices.has(voice) ? voice : entry.fallback,
-      speed,
+      speed: safeSpeed,
       signal: current.controller.signal,
     });
     if (speaking !== current || audioManager.muted) {

@@ -161,7 +161,14 @@ export class WonderwareAdapter implements IHistorian {
 
   constructor(config: WonderwareConnectionConfig) {
     this.serverHost = config.serverHost;
-    this.serverPort = config.serverPort ?? (config.protocol === 'rest' ? 32568 : 1433);
+    const defaultPort = config.protocol === 'rest' ? 32568 : 1433;
+    this.serverPort =
+      typeof config.serverPort === 'number' &&
+      Number.isInteger(config.serverPort) &&
+      config.serverPort >= 1 &&
+      config.serverPort <= 65535
+        ? config.serverPort
+        : defaultPort;
     this.protocol = config.protocol;
     this.timeout = boundedPositiveIntegerOr(
       config.timeout,
@@ -175,13 +182,17 @@ export class WonderwareAdapter implements IHistorian {
     // are also blocked as mixed content when MillOS is served over https.
     this.baseUrl = `https://${this.serverHost}:${this.serverPort}/Historian/v1`;
 
-    // Build authorization header
+    // Build authorization header (UTF-8 safe Base64)
+    const encodeBasic = (raw: string): string => {
+      const bytes = new TextEncoder().encode(raw);
+      return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
+    };
     if (config.authMode === 'windows' && config.domain && config.username && config.password) {
       // NTLM auth (browser may handle automatically)
-      const credentials = btoa(`${config.domain}\\${config.username}:${config.password}`);
+      const credentials = encodeBasic(`${config.domain}\\${config.username}:${config.password}`);
       this.authHeader = `Basic ${credentials}`;
     } else if (config.authMode === 'sql' && config.username && config.password) {
-      const credentials = btoa(`${config.username}:${config.password}`);
+      const credentials = encodeBasic(`${config.username}:${config.password}`);
       this.authHeader = `Basic ${credentials}`;
     }
   }
@@ -364,7 +375,7 @@ export class WonderwareAdapter implements IHistorian {
         return null;
       }
 
-      if (!data || data.TimeStamp === undefined) {
+      if (!data || typeof data !== 'object' || data.TimeStamp === undefined) {
         return null;
       }
       const points = this.mapWWValuesToHistoryPoints([data]);
@@ -545,7 +556,8 @@ export class WonderwareAdapter implements IHistorian {
     for (const candidate of items) {
       if (candidate === null || typeof candidate !== 'object') continue;
       const item = candidate as Record<string, unknown>;
-      const timestamp = new Date(item.TimeStamp as string).getTime();
+      if (typeof item.TimeStamp !== 'string' || item.TimeStamp.trim().length === 0) continue;
+      const timestamp = new Date(item.TimeStamp).getTime();
       const value = toFiniteNumber(item.Value);
       if (!Number.isFinite(timestamp) || value === null) continue;
 

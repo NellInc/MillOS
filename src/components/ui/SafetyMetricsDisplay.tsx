@@ -56,9 +56,12 @@ export const SafetyMetricsDisplay: React.FC = () => {
     const safeTime = Number.isFinite(state.gameTime) ? state.gameTime : 0;
     return Math.floor((safeDay * 24 + safeTime) * 60) / 60;
   });
+  const safeStops = Number.isFinite(safetyMetrics.safetyStops)
+    ? Math.max(0, safetyMetrics.safetyStops)
+    : 0;
   const [flashStop, setFlashStop] = useState(false);
   const [, setTick] = useState(0);
-  const prevStopsRef = useRef(safetyMetrics.safetyStops);
+  const prevStopsRef = useRef(safeStops);
   const stopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Flash the Stops card when its counter rises. The previous value lives in a
@@ -67,13 +70,13 @@ export const SafetyMetricsDisplay: React.FC = () => {
   // There is no conflicts card: forklift yields stay out of the safety record
   // (ForkliftSystem), so nothing raises routeConflicts and it would read 0.
   useEffect(() => {
-    if (safetyMetrics.safetyStops > prevStopsRef.current) {
+    if (safeStops > prevStopsRef.current) {
       setFlashStop(true);
       if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
       stopTimerRef.current = setTimeout(() => setFlashStop(false), 500);
     }
-    prevStopsRef.current = safetyMetrics.safetyStops;
-  }, [safetyMetrics.safetyStops]);
+    prevStopsRef.current = safeStops;
+  }, [safeStops]);
 
   useEffect(() => {
     return () => {
@@ -117,7 +120,7 @@ export const SafetyMetricsDisplay: React.FC = () => {
         </span>
       </div>
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {t('liveStatus', { stops: formatFixed(safetyMetrics.safetyStops, 0) })}
+        {t('liveStatus', { stops: formatFixed(safeStops, 0) })}
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div
@@ -134,7 +137,7 @@ export const SafetyMetricsDisplay: React.FC = () => {
               theme === 'light' ? 'text-amber-700' : 'text-amber-400'
             }`}
           >
-            {formatFixed(safetyMetrics.safetyStops, 0)}
+            {formatFixed(safeStops, 0)}
           </div>
           <div
             className={`text-[10px] uppercase ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}

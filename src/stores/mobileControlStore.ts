@@ -45,7 +45,15 @@ export const useMobileControlStore = create<MobileControlStore>((set) => ({
     })),
 
   dpadDirection: null,
-  setDpadDirection: (direction) => set({ dpadDirection: direction }),
+  setDpadDirection: (direction) =>
+    set({
+      dpadDirection: direction
+        ? {
+            x: Number.isFinite(direction.x) ? Math.max(-1, Math.min(1, direction.x)) : 0,
+            y: Number.isFinite(direction.y) ? Math.max(-1, Math.min(1, direction.y)) : 0,
+          }
+        : null,
+    }),
 
   // Sprint state
   isSprinting: false,

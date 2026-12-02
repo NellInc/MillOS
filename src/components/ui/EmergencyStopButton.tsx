@@ -65,7 +65,7 @@ export const EmergencyStopButton: React.FC = () => {
       }
       aria-checked={forkliftEmergencyStop}
       role="switch"
-      className={`w-full py-2.5 rounded-lg font-bold text-sm transition-all flex items-center justify-center gap-2 ${
+      className={`w-full py-2.5 rounded-lg font-bold text-sm transition-all flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
         locked
           ? 'cursor-not-allowed border border-amber-500/50 bg-amber-900/30 text-amber-200'
           : forkliftEmergencyStop

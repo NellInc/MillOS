@@ -43,19 +43,24 @@ export function effectSummary(plan: ImprovementDefinition): string {
   if (e.qualityPenalty) parts.push(t('p15', { value: formatGrouped(-e.qualityPenalty) }));
   if (e.upkeep) parts.push(t('p16', { value: formatGrouped(e.upkeep) }));
   // Relief comes off the forecast's chance in points, as the forecast card counts it.
-  for (const [kind, relief] of Object.entries(plan.forecastRelief ?? {}))
+  const forecasts = getForecasts();
+  for (const [kind, relief] of Object.entries(plan.forecastRelief ?? {})) {
+    if (!Object.prototype.hasOwnProperty.call(forecasts, kind)) continue;
     parts.push(
       t('p17', {
-        forecast: getForecasts()[kind as keyof ReturnType<typeof getForecasts>].title.toLowerCase(),
+        forecast: forecasts[kind as keyof typeof forecasts].title.toLowerCase(),
         relief: formatGrouped(Math.round((relief ?? 0) * 100)),
       })
     );
+  }
+  const crops = getCropYears();
   for (const kind of plan.cropRelief ?? []) {
-    const left = getCropYears()[kind].treatedPenalty;
+    if (!Object.prototype.hasOwnProperty.call(crops, kind)) continue;
+    const left = crops[kind].treatedPenalty;
     parts.push(
       left > 0
-        ? t('p18', { crop: getCropYears()[kind].label.toLowerCase(), value: formatGrouped(left) })
-        : t('p19', { crop: getCropYears()[kind].label.toLowerCase() })
+        ? t('p18', { crop: crops[kind].label.toLowerCase(), value: formatGrouped(left) })
+        : t('p19', { crop: crops[kind].label.toLowerCase() })
     );
   }
   if (plan.knowHowPerShift) parts.push(t('p20', { value: formatGrouped(plan.knowHowPerShift) }));

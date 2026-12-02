@@ -77,7 +77,9 @@ const ICON_MAP: Record<KnowledgeIcon, LucideIcon> = {
 
 // Render a Lucide icon from its identifier
 function KnowledgeIconComponent({ icon, className }: { icon: KnowledgeIcon; className?: string }) {
-  const IconComponent = ICON_MAP[icon];
+  const IconComponent = Object.prototype.hasOwnProperty.call(ICON_MAP, icon)
+    ? ICON_MAP[icon]
+    : undefined;
   if (!IconComponent) return null;
   return <IconComponent className={className} aria-hidden="true" />;
 }
@@ -191,6 +193,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
       // Headers
       if (line.startsWith('**') && line.endsWith('**') && !line.includes('|')) {
         flushList(index);
+        flushTable(index);
         elements.push(
           <h4 key={index} className="text-amber-400 font-semibold mt-4 mb-2">
             {line.replace(/\*\*/g, '')}

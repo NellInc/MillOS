@@ -355,7 +355,9 @@ export function createAgentCommandKernel(dependencies: KernelDependencies) {
       throw new Error('Preview does not exist or has fallen outside the bounded preview history.');
     if (stored.status !== 'requires-approval')
       throw new Error('This preview does not require approval.');
-    if (Date.parse(stored.expiresAt) <= now().getTime()) throw new Error('Preview has expired.');
+    const expiresAtMs = Date.parse(stored.expiresAt);
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= now().getTime())
+      throw new Error('Preview has expired.');
     // An approval is a human attestation. The approver must be a registered
     // human actor and must not be the actor that drafted the command, or the
     // agent could self-approve its own high-risk previews through the same
@@ -708,7 +710,8 @@ export function createAgentCommandKernel(dependencies: KernelDependencies) {
     const pending: AgentCommandPreview[] = [];
     for (const stored of previews.values()) {
       if (stored.status !== 'requires-approval') continue;
-      if (Date.parse(stored.expiresAt) <= currentTime) continue;
+      const expiresAtMs = Date.parse(stored.expiresAt);
+      if (!Number.isFinite(expiresAtMs) || expiresAtMs <= currentTime) continue;
       if (receipts.has(stored.command.idempotencyKey)) continue;
       pending.push(stored);
     }
@@ -833,7 +836,7 @@ function observedRevisionFor(
             .map((segment) => segment.replace(/\[(?:target)?\]$/, ''));
           return (
             segments[0].length > 0 &&
-            segments[0] in record &&
+            Object.prototype.hasOwnProperty.call(record, segments[0]) &&
             !segments.some((segment) => VOLATILE_FIELDS.has(segment))
           );
         })
@@ -913,7 +916,8 @@ function validateCommit(
     return [...problems, blocking('PREVIEW_REQUIRED', 'A current preview is required.')];
   if (preview.status === 'denied')
     problems.push(blocking('PREVIEW_DENIED', 'The supplied preview is denied.'));
-  if (Date.parse(preview.expiresAt) <= currentTime)
+  const previewExpiresMs = Date.parse(preview.expiresAt);
+  if (!Number.isFinite(previewExpiresMs) || previewExpiresMs <= currentTime)
     problems.push(blocking('PREVIEW_EXPIRED', 'The supplied preview has expired.'));
   if (
     canonicalStringify(materialCommand(command)) !==
@@ -935,7 +939,8 @@ function validateCommit(
           'Approval is bound to materially different parameters.'
         )
       );
-    if (Date.parse(approval.expiresAt) <= currentTime)
+    const approvalExpiresMs = Date.parse(approval.expiresAt);
+    if (!Number.isFinite(approvalExpiresMs) || approvalExpiresMs <= currentTime)
       problems.push(blocking('APPROVAL_EXPIRED', 'Approval has expired.'));
   }
   return problems;
@@ -947,24 +952,27 @@ function validateSchema(
 ): AgentStructuredProblem[] {
   const problems: AgentStructuredProblem[] = [];
   for (const required of schema.required) {
-    if (parameters[required] === undefined)
+    if (
+      !Object.prototype.hasOwnProperty.call(parameters, required) ||
+      parameters[required] === undefined
+    )
       problems.push(blocking('PARAMETER_REQUIRED', `Missing required parameter: ${required}.`));
   }
   if (!schema.additionalProperties) {
     for (const key of Object.keys(parameters)) {
-      if (!(key in schema.properties))
+      if (!Object.prototype.hasOwnProperty.call(schema.properties, key))
         problems.push(blocking('PARAMETER_UNKNOWN', `Unknown parameter: ${key}.`));
     }
   }
   for (const [key, rawRules] of Object.entries(schema.properties)) {
-    if (!(key in parameters)) continue;
+    if (!Object.prototype.hasOwnProperty.call(parameters, key)) continue;
     const rules = rawRules as Record<string, unknown>;
     const value = parameters[key];
     if (rules.type === 'string' && typeof value !== 'string')
       problems.push(blocking('PARAMETER_TYPE', `${key} must be a string.`));
-    if (rules.type === 'number' && typeof value !== 'number')
+    if (rules.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value)))
       problems.push(blocking('PARAMETER_TYPE', `${key} must be a number.`));
-    if (rules.type === 'integer' && (!Number.isInteger(value) || typeof value !== 'number'))
+    if (rules.type === 'integer' && (typeof value !== 'number' || !Number.isInteger(value)))
       problems.push(blocking('PARAMETER_TYPE', `${key} must be an integer.`));
     if (rules.type === 'boolean' && typeof value !== 'boolean')
       problems.push(blocking('PARAMETER_TYPE', `${key} must be a boolean.`));
@@ -983,9 +991,19 @@ function validateSchema(
       !new RegExp(rules.pattern).test(value)
     )
       problems.push(blocking('PARAMETER_PATTERN', `${key} does not match its semantic pattern.`));
-    if (typeof value === 'number' && typeof rules.minimum === 'number' && value < rules.minimum)
+    if (
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      typeof rules.minimum === 'number' &&
+      value < rules.minimum
+    )
       problems.push(blocking('PARAMETER_MINIMUM', `${key} is below its minimum.`));
-    if (typeof value === 'number' && typeof rules.maximum === 'number' && value > rules.maximum)
+    if (
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      typeof rules.maximum === 'number' &&
+      value > rules.maximum
+    )
       problems.push(blocking('PARAMETER_MAXIMUM', `${key} exceeds its maximum.`));
   }
   return problems;

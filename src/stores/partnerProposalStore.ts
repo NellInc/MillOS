@@ -84,7 +84,10 @@ export const usePartnerProposalStore = create<PartnerProposalStore>()((set) => (
         .map((proposal) => `${proposal.kind}:${proposal.subject}`);
       return {
         proposals: kept,
-        sequence: sequence ?? state.sequence,
+        sequence:
+          typeof sequence === 'number' && Number.isFinite(sequence)
+            ? Math.max(0, Math.floor(sequence))
+            : state.sequence,
         ...(dropped.length > 0
           ? {
               settledSubjects: [...state.settledSubjects, ...dropped].slice(-MAX_SETTLED_SUBJECTS),
@@ -94,6 +97,11 @@ export const usePartnerProposalStore = create<PartnerProposalStore>()((set) => (
     }),
   setDelegation: (kind, delegation) =>
     set((state) => {
+      if (
+        !Object.prototype.hasOwnProperty.call(state.delegation, kind) ||
+        (delegation !== 'ask' && delegation !== 'decide')
+      )
+        return {};
       const chosen = state.delegationChosen ?? [];
       if (state.delegation[kind] === delegation && chosen.includes(kind)) return {};
       return {
@@ -143,15 +151,22 @@ export function readSavedProposals(saved: unknown): PartnerProposalState {
       )
     : null;
   const delegationChosen: ProposalKind[] = [];
-  if (record.delegation && typeof record.delegation === 'object')
+  if (
+    record.delegation &&
+    typeof record.delegation === 'object' &&
+    !Array.isArray(record.delegation)
+  ) {
+    const savedDelegation = record.delegation as Record<string, unknown>;
     for (const kind of PROPOSAL_KIND_IDS) {
-      const value = (record.delegation as Record<string, unknown>)[kind];
+      if (!Object.prototype.hasOwnProperty.call(savedDelegation, kind)) continue;
+      const value = savedDelegation[kind];
       if (value !== 'ask' && value !== 'decide') continue;
       const chosen = chosenList ? chosenList.includes(kind) : value === 'decide';
       if (!chosen) continue;
       delegation[kind] = value;
       delegationChosen.push(kind);
     }
+  }
   // The id sequence never runs behind the ids it has issued.
   const highest = proposals.reduce((max, proposal) => {
     const n = Number(/(\d+)$/.exec(proposal.id)?.[1]);

@@ -165,7 +165,9 @@ const CONNECTION_LABELS: Record<Exclude<ConnectionConfig['type'], 'simulation'>,
 const connectionLabel = (type: ConnectionConfig['type']): string =>
   type === 'simulation'
     ? translate(scadaPanelMessages, 'connSimulation')
-    : (CONNECTION_LABELS[type] ?? type);
+    : Object.prototype.hasOwnProperty.call(CONNECTION_LABELS, type)
+      ? CONNECTION_LABELS[type]
+      : type;
 
 const STAGE_STATE_LABEL_KEYS = {
   critical: 'stageStateCritical',
@@ -211,6 +213,7 @@ const formatValue = (value: TagValue, tag: TagDefinition): string => {
       : translate(scadaPanelMessages, 'boolOff', { unit: tag.engUnit });
   }
   if (typeof v === 'number') {
+    if (!Number.isFinite(v)) return '---';
     const text =
       tag.dataType === 'INT16' || tag.dataType === 'INT32'
         ? formatFixed(Math.round(v), 0)
@@ -221,7 +224,7 @@ const formatValue = (value: TagValue, tag: TagDefinition): string => {
 };
 
 const withUnit = (value: number, digits: number, unit?: string): string =>
-  `${formatFixed(value, digits)}${unit ? ` ${unit}` : ''}`;
+  Number.isFinite(value) ? `${formatFixed(value, digits)}${unit ? ` ${unit}` : ''}` : '---';
 
 const normalizeMachineId = (machineId: string) => machineId.toLowerCase().replace(/[^a-z0-9]/g, '');
 

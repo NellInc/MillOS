@@ -8,6 +8,7 @@ import {
   thursdayNegotiation,
 } from '../../../simulation/workplaceCampaign';
 import { CAMERA_PRESETS, useCameraStore } from '../../CameraController';
+import { useUIStore } from '../../../stores/uiStore';
 import { formatFixed, useT } from '../../../i18n';
 import { workplaceCompanionMessages } from './WorkplaceCompanion.messages';
 
@@ -184,11 +185,11 @@ export function WorkplaceCompanion({ onOpen }: { onOpen: () => void }) {
       {(negotiation || improvement) && (
         <button
           type="button"
-          onClick={() =>
-            useCameraStore
-              .getState()
-              .setPreset(CAMERA_PRESETS.findIndex((preset) => preset.name === 'Packing'))
-          }
+          onClick={() => {
+            if (useUIStore.getState().fpsMode) useUIStore.getState().setFpsMode(false);
+            const packingIndex = CAMERA_PRESETS.findIndex((preset) => preset.name === 'Packing');
+            if (packingIndex >= 0) useCameraStore.getState().setPreset(packingIndex);
+          }}
           className="mt-2 min-h-11 rounded-lg border border-slate-600 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
         >
           {t('viewPacking')}

@@ -295,9 +295,11 @@ export function stepManualForklift(
     Math.max(0, Number.isFinite(options.deltaSeconds) ? options.deltaSeconds : 0)
   );
   if (remaining <= 0) return state;
-  const maximumSpeed = options.maximumSpeed ?? Infinity;
-  const forwardCap = Math.min(maximumSpeed, options.maximumForwardSpeed ?? Infinity);
-  const reverseCap = Math.min(maximumSpeed, options.maximumReverseSpeed ?? Infinity);
+  const safeCap = (value: number | undefined): number =>
+    typeof value === 'number' && !Number.isNaN(value) ? Math.max(0, value) : Infinity;
+  const maximumSpeed = safeCap(options.maximumSpeed);
+  const forwardCap = Math.min(maximumSpeed, safeCap(options.maximumForwardSpeed));
+  const reverseCap = Math.min(maximumSpeed, safeCap(options.maximumReverseSpeed));
   // Usually clear, and then the cheap early-out test serves every substep.
   const depthOf = (pose: ManualForkliftState): number =>
     forkliftFootprintBlocked(pose.x, pose.z, pose.heading, options.loaded, options.blocked)
@@ -362,7 +364,7 @@ export function manualPedestrianAhead(
  * stops within the stop distance.
  */
 export const pedestrianGiveWaySpeed = (distance: number): number =>
-  distance <= FORKLIFT_PEDESTRIAN_STOP
+  Number.isNaN(distance) || distance <= FORKLIFT_PEDESTRIAN_STOP
     ? 0
     : distance <= FORKLIFT_PEDESTRIAN_LOOKAHEAD
       ? FORKLIFT_PEDESTRIAN_SLOW_SPEED
@@ -469,8 +471,9 @@ export function findLaneRejoinTarget(
   // Refine around the coarse best to the true foot of the perpendicular.
   const coarse = out.distance;
   const length = plan.path.totalLength;
+  if (!Number.isFinite(length) || length <= 0) return out;
   for (let offset = -LANE_SEARCH_STEP_METRES; offset <= LANE_SEARCH_STEP_METRES; offset += 0.025) {
-    const distance = (coarse + offset + length) % length;
+    const distance = (((coarse + offset) % length) + length) % length;
     const sample = sampleArcLengthPath(plan.path, distance);
     const lateral = Math.hypot(state.x - sample.x, state.z - sample.z);
     if (lateral >= bestCost) continue;

@@ -81,9 +81,10 @@ export function sanitizeKeyedLine(value: unknown): KeyedLine | undefined {
   const entry = value as Record<string, unknown>;
   if (typeof entry.catalog !== 'string' || typeof entry.key !== 'string') return undefined;
   let params: Record<string, string | number> | undefined;
-  if (entry.params && typeof entry.params === 'object') {
-    params = {};
+  if (entry.params && typeof entry.params === 'object' && !Array.isArray(entry.params)) {
+    params = Object.create(null) as Record<string, string | number>;
     for (const [name, param] of Object.entries(entry.params as Record<string, unknown>)) {
+      if (name === '__proto__' || name === 'constructor' || name === 'prototype') continue;
       if (typeof param === 'string' || (typeof param === 'number' && Number.isFinite(param))) {
         params[name] = param;
       }

@@ -301,8 +301,12 @@ export class SimulationAdapter implements IProtocolAdapter {
 
     // For setpoints, update the base value in simulation
     if (tag.simulation) {
-      tag.simulation.baseValue = value as number;
-      if (typeof value === 'number' && Number.isFinite(value)) storeSetpoint(tagId, value);
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        this.stats.errorCount++;
+        return false;
+      }
+      tag.simulation.baseValue = value;
+      storeSetpoint(tagId, value);
     }
 
     const tagValue: TagValue = {
@@ -388,8 +392,8 @@ export class SimulationAdapter implements IProtocolAdapter {
       this.machineStates.set(m.id, {
         id: m.id,
         status: m.status,
-        load: m.metrics.load,
-        rpm: m.metrics.rpm,
+        load: Number.isFinite(m.metrics.load) ? Math.max(0, m.metrics.load) : 0,
+        rpm: Number.isFinite(m.metrics.rpm) ? Math.max(0, m.metrics.rpm) : 0,
       });
     });
   }
@@ -433,12 +437,20 @@ export class SimulationAdapter implements IProtocolAdapter {
    * Inject a fault into a tag for testing alarm and anomaly detection
    */
   injectFault(fault: FaultInjection): void {
+    const duration =
+      typeof fault.duration === 'number' && Number.isFinite(fault.duration) && fault.duration >= 0
+        ? fault.duration
+        : 0;
+    const severity =
+      typeof fault.severity === 'number' && Number.isFinite(fault.severity) && fault.severity >= 0
+        ? fault.severity
+        : 1.0;
     this.activeFaults.set(fault.tagId, {
       tagId: fault.tagId,
       faultType: fault.faultType,
       startTime: Date.now(),
-      duration: fault.duration ?? 0,
-      severity: fault.severity ?? 1.0,
+      duration,
+      severity,
       elapsedPlantMs: 0,
     });
 
@@ -741,7 +753,12 @@ export class SimulationAdapter implements IProtocolAdapter {
       const correlatedValue = this.values.get(correlatedTagId);
       const correlatedDef = this.tags.get(correlatedTagId);
 
-      if (correlatedValue && correlatedDef) {
+      if (
+        correlatedValue &&
+        correlatedDef &&
+        typeof correlatedValue.value === 'number' &&
+        Number.isFinite(correlatedValue.value)
+      ) {
         // Guard against a degenerate/misconfigured engineering range; dividing
         // by a zero (or negative) span would yield NaN/Infinity that propagates
         // into the tag value and the 3D bridge.
@@ -749,8 +766,7 @@ export class SimulationAdapter implements IProtocolAdapter {
         if (range <= 0) return;
 
         // Normalize correlated value to 0-1 range
-        const normalizedCorrelated =
-          ((correlatedValue.value as number) - correlatedDef.engLow) / range;
+        const normalizedCorrelated = (correlatedValue.value - correlatedDef.engLow) / range;
 
         // Apply correlation: when correlated tag is high, this tag increases
         const correlationEffect =

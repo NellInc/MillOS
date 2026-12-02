@@ -258,6 +258,11 @@ const PRIORITY_RANK: Record<ShipmentOrder['priority'], number> = {
   normal: 2,
 };
 
+const priorityRank = (priority: ShipmentOrder['priority']): number =>
+  Object.prototype.hasOwnProperty.call(PRIORITY_RANK, priority) ? PRIORITY_RANK[priority] : 2;
+const safeDueMinute = (dueAtMinute: number): number =>
+  Number.isFinite(dueAtMinute) ? dueAtMinute : Number.POSITIVE_INFINITY;
+
 /**
  * The dispatch queue's order: priority, then due time. Crediting, order
  * activation and the line's pre-staging all sort by it.
@@ -266,7 +271,10 @@ export function compareDispatchOrder(
   a: { priority: ShipmentOrder['priority']; dueAtMinute: number },
   b: { priority: ShipmentOrder['priority']; dueAtMinute: number }
 ): number {
-  return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.dueAtMinute - b.dueAtMinute;
+  return (
+    priorityRank(a.priority) - priorityRank(b.priority) ||
+    safeDueMinute(a.dueAtMinute) - safeDueMinute(b.dueAtMinute)
+  );
 }
 
 /**
@@ -342,9 +350,10 @@ function allocationOrder(
 /** The first `kg` of an allocation, in its order. */
 export function trimLoads(loads: readonly ShipmentLoad[], kg: number): ShipmentLoad[] {
   const trimmed: ShipmentLoad[] = [];
-  let left = kg;
+  let left = Number.isFinite(kg) ? Math.max(0, kg) : 0;
   for (const load of loads) {
     if (left <= READY_TOLERANCE_KG) break;
+    if (!Number.isFinite(load.kg) || load.kg <= 0) continue;
     const take = Math.min(load.kg, left);
     trimmed.push({ ...load, kg: take });
     left -= take;
@@ -377,7 +386,8 @@ function firstOwed(
 }
 
 const compareDue = (a: ShipmentOrder, b: ShipmentOrder) =>
-  a.dueAtMinute - b.dueAtMinute || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+  safeDueMinute(a.dueAtMinute) - safeDueMinute(b.dueAtMinute) ||
+  priorityRank(a.priority) - priorityRank(b.priority);
 
 export function planShipment(input: ShipmentPlanInput): ShipmentPlan {
   const policy = input.policy ?? DEFAULT_SHIPMENT_POLICY;

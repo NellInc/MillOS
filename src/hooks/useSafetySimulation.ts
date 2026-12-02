@@ -21,19 +21,23 @@ export function useSafetySimulation() {
 
   // Sync game days to days since incident
   useEffect(() => {
-    if (gameDay > prevGameDayRef.current) {
-      // A new day has passed - increment days safe counter
-      const daysElapsed = gameDay - prevGameDayRef.current;
+    if (
+      Number.isFinite(gameDay) &&
+      Number.isFinite(prevGameDayRef.current) &&
+      gameDay > prevGameDayRef.current
+    ) {
+      // A new day has passed - increment days safe counter (bounded against corrupt jumps)
+      const daysElapsed = Math.min(365, Math.floor(gameDay - prevGameDayRef.current));
       for (let i = 0; i < daysElapsed; i++) {
         incrementDaysSafe();
       }
     }
-    prevGameDayRef.current = gameDay;
+    if (Number.isFinite(gameDay)) prevGameDayRef.current = gameDay;
   }, [gameDay, incrementDaysSafe]);
 
   // Generate random safety events during active simulation
   useEffect(() => {
-    if (gameSpeed === 0) return; // Paused - no events
+    if (!Number.isFinite(gameSpeed) || gameSpeed <= 0) return; // Paused - no events
 
     const interval = setInterval(() => {
       const now = Date.now();

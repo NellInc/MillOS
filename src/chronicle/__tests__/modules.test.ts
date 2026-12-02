@@ -195,6 +195,24 @@ describe('effects', () => {
       qualityPenalty: 0,
       dryingEnergyMultiplier: 1,
     });
+    // Non-finite quality penalty falls back to 0 (neutral), never 1.
+    expect(
+      chronicleEffect(
+        {
+          ...base,
+          modifiers: [
+            {
+              id: 'm-nan',
+              sourceId: 's',
+              label: 'Corrupt',
+              qualityPenalty: Number.NaN,
+              remainingShifts: 1,
+            },
+          ],
+        },
+        true
+      ).qualityPenalty
+    ).toBe(0);
   });
   it('carries the drying multiplier through the effect, clamped to 0..1 (review 2, finding 2)', () => {
     const withModifier = (dryingEnergy: number) =>

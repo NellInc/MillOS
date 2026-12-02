@@ -168,8 +168,14 @@ function subscribeToTag(tagId: string, listener: () => void): () => void {
   if (!tagListeners.has(tagId)) {
     tagListeners.set(tagId, new Set());
   }
-  tagListeners.get(tagId)!.add(listener);
-  return () => tagListeners.get(tagId)?.delete(listener);
+  const set = tagListeners.get(tagId)!;
+  set.add(listener);
+  return () => {
+    set.delete(listener);
+    if (set.size === 0 && tagListeners.get(tagId) === set) {
+      tagListeners.delete(tagId);
+    }
+  };
 }
 
 // Subscribe to specific machine updates only
@@ -177,8 +183,14 @@ function subscribeToMachine(machineId: string, listener: () => void): () => void
   if (!machineListeners.has(machineId)) {
     machineListeners.set(machineId, new Set());
   }
-  machineListeners.get(machineId)!.add(listener);
-  return () => machineListeners.get(machineId)?.delete(listener);
+  const set = machineListeners.get(machineId)!;
+  set.add(listener);
+  return () => {
+    set.delete(listener);
+    if (set.size === 0 && machineListeners.get(machineId) === set) {
+      machineListeners.delete(machineId);
+    }
+  };
 }
 
 // Subscribe to alarm updates only
@@ -479,7 +491,7 @@ export function useSCADA(): UseSCADAReturn {
   // Get history for a tag
   const getHistory = useCallback(
     async (tagId: string, duration: number = 5 * 60 * 1000): Promise<TagHistoryPoint[]> => {
-      if (!state.isConnected) return [];
+      if (!state.isConnected || !Number.isFinite(duration) || duration <= 0) return [];
       const endTime = Date.now();
       const startTime = endTime - duration;
       return getSCADAService().getHistory(tagId, startTime, endTime);
@@ -533,7 +545,7 @@ export function useSCADA(): UseSCADAReturn {
   // Export functions
   const exportToCSV = useCallback(
     async (tagIds: string[], duration: number) => {
-      if (!state.isConnected) return;
+      if (!state.isConnected || !Number.isFinite(duration) || duration <= 0) return;
       const service = getSCADAService();
       const endTime = Date.now();
       const startTime = endTime - duration;
@@ -546,7 +558,7 @@ export function useSCADA(): UseSCADAReturn {
 
   const exportToJSON = useCallback(
     async (tagIds: string[], duration: number) => {
-      if (!state.isConnected) return;
+      if (!state.isConnected || !Number.isFinite(duration) || duration <= 0) return;
       const service = getSCADAService();
       const endTime = Date.now();
       const startTime = endTime - duration;
@@ -670,13 +682,25 @@ export function useSCADATag(tagId: string): {
 
   const tag = useMemo(() => MILL_TAGS.find((t) => t.id === tagId), [tagId]);
 
+  const historyRequestRef = useRef(0);
+  useEffect(() => {
+    historyRequestRef.current += 1;
+    setHistory([]);
+    return () => {
+      historyRequestRef.current += 1;
+    };
+  }, [tagId]);
+
   const loadHistory = useCallback(
     async (duration: number) => {
-      if (!sharedState.isConnected) return;
+      if (!sharedState.isConnected || !Number.isFinite(duration) || duration <= 0) return;
+      const requestId = ++historyRequestRef.current;
       const endTime = Date.now();
       const startTime = endTime - duration;
       const h = await getSCADAService().getHistory(tagId, startTime, endTime);
-      setHistory(h);
+      if (requestId === historyRequestRef.current) {
+        setHistory(h);
+      }
     },
     [tagId]
   );

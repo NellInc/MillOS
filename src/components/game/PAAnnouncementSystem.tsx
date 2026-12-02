@@ -111,12 +111,20 @@ export function selectAnnouncementForDisplay(
   const eligible = safety.length > 0 ? safety : active;
   if (eligible.length === 0) return null;
 
+  const channelRank = (channel: PAChannel): number =>
+    Object.prototype.hasOwnProperty.call(PA_CHANNEL_RANK, channel) ? PA_CHANNEL_RANK[channel] : 0;
+  const safePriority = (priority: number): number => (Number.isFinite(priority) ? priority : 0);
+  const safeTimestamp = (ts: Date | string | number): number => {
+    const ms = ts instanceof Date ? ts.getTime() : new Date(ts).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  };
+
   return [...eligible].sort((left, right) => {
-    const priorityDifference = right.priority - left.priority;
+    const priorityDifference = safePriority(right.priority) - safePriority(left.priority);
     if (priorityDifference !== 0) return priorityDifference;
-    const channelDifference = PA_CHANNEL_RANK[right.channel] - PA_CHANNEL_RANK[left.channel];
+    const channelDifference = channelRank(right.channel) - channelRank(left.channel);
     if (channelDifference !== 0) return channelDifference;
-    return left.timestamp.getTime() - right.timestamp.getTime();
+    return safeTimestamp(left.timestamp) - safeTimestamp(right.timestamp);
   })[0];
 }
 

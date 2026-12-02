@@ -24,6 +24,7 @@ import { capitalizeIn, useLocale, useT } from '../../../i18n';
 import { contextSidebarMessages } from './ContextSidebar.messages';
 import { useUIStore } from '../../../stores/uiStore';
 import { useWindmillLearningStore } from '../../../stores/windmillLearningStore';
+import { useReducedMotion } from '../../../hooks/useReducedMotion';
 
 // Lazy load the heavy panels
 const AICommandCenter = recoverableLazy(() =>
@@ -84,6 +85,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
   );
   const t = useT(contextSidebarMessages);
   const locale = useLocale();
+  const reducedMotion = useReducedMotion();
   React.useEffect(() => {
     if (!isVisible) return;
     const handleEscape = (event: KeyboardEvent) => {
@@ -228,10 +230,12 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
         {isVisible && (
           <motion.aside
             id="context-sidebar"
-            initial={{ x: '100%', opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: '100%', opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+            initial={reducedMotion ? { opacity: 0 } : { x: '100%', opacity: 0 }}
+            animate={reducedMotion ? { opacity: 1 } : { x: 0, opacity: 1 }}
+            exit={reducedMotion ? { opacity: 0 } : { x: '100%', opacity: 0 }}
+            transition={
+              reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 30 }
+            }
             data-context-sidebar=""
             className="fixed top-12 right-0 bottom-0 w-[var(--millos-sidebar-width,min(24rem,42vw))] millos-glass millos-glass-thick border-0 border-l z-40 overflow-hidden flex flex-col pointer-events-auto"
             aria-label={t('panelLabel', { title: headerTitle })}
@@ -267,7 +271,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="-m-2 shrink-0 p-3 hover:bg-white/10 rounded-lg transition-colors text-slate-300 hover:text-white"
+                className="-m-2 shrink-0 p-3 hover:bg-white/10 rounded-lg transition-colors text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 aria-label={t('closePanel')}
               >
                 <X size={16} aria-hidden="true" />
@@ -329,7 +333,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                         onClick={() => {
                           window.location.href = `/${pendingVersion}/`;
                         }}
-                        className="ml-1 inline-flex min-h-6 items-center gap-0.5 text-[12px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 transition-colors"
+                        className="ml-1 inline-flex min-h-6 items-center gap-0.5 text-[12px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors"
                         aria-label={t('goToVersion', { version: pendingVersion.slice(1) })}
                       >
                         {t('go')}
@@ -343,7 +347,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowAbout(true)}
-                    className="flex items-center gap-1 text-slate-300 hover:text-cyan-400 transition-colors"
+                    className="flex items-center gap-1 rounded text-slate-300 hover:text-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors"
                     aria-label={t('aboutLabel')}
                   >
                     <Info size={12} aria-hidden="true" />
@@ -353,7 +357,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                     href="https://github.com/NellWatson/MillOS"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-slate-300 hover:text-cyan-400 transition-colors"
+                    className="flex items-center gap-1 rounded text-slate-300 hover:text-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors"
                     aria-label={t('sourceLabel')}
                   >
                     <svg

@@ -40,11 +40,15 @@ export const LONG_NIGHT_SCORE = 3;
 export const RESERVE_PREPARATION_BALANCE = 100;
 
 function reserveSource(context: RecordContext, label: string): PreparationSource {
+  const balance = context.governance?.reserve.balance;
   return {
     id: 'reserve',
     label,
     weight: 1,
-    met: (context.governance?.reserve.balance ?? 0) >= RESERVE_PREPARATION_BALANCE,
+    met:
+      typeof balance === 'number' &&
+      Number.isFinite(balance) &&
+      balance >= RESERVE_PREPARATION_BALANCE,
   };
 }
 
@@ -132,6 +136,7 @@ export function frontSources(context: RecordContext, front: FrontId): Preparatio
       });
     }
   }
+  if (!Object.prototype.hasOwnProperty.call(FRONTS, front)) return sources;
   const definition = FRONTS[front];
   const plan = definition.plans.find((id) =>
     context.improvements.some((p) => p.id === id && p.phase === 'installed')
@@ -187,6 +192,7 @@ export function localizedFrontSources(context: RecordContext, front: FrontId): P
       });
     }
   }
+  if (!Object.prototype.hasOwnProperty.call(FRONTS, front)) return sources;
   const definition = FRONTS[front];
   const plan = definition.plans.find((id) =>
     context.improvements.some((p) => p.id === id && p.phase === 'installed')

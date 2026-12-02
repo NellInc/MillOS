@@ -37,11 +37,11 @@ function ReviewRecord({ state, left = false }: { state: WorkplaceState; left?: b
     link.href = url;
     link.download = `millos-${left ? 'left' : 'completed'}-campaign-${state.seed}-r${state.revision}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   };
   return (
     <details className="border-t border-slate-700 py-2">
-      <summary className="min-h-11 cursor-pointer py-2 text-cyan-100">
+      <summary className="min-h-11 cursor-pointer rounded py-2 text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
         {left
           ? t('leftSummary', {
               shift: formatFixed((state.campaign?.shift ?? 0) + 1, 0),
@@ -115,7 +115,7 @@ export function FollowOnNotice({ state }: { state: WorkplaceState }) {
       })}{' '}
       {next
         ? t('followOnReplacement', { customer: customerDisplayName(next) })
-        : t(state.campaign!.shift >= 2 ? 'followOnLastShift' : 'followOnNoReplacement')}
+        : t((state.campaign?.shift ?? 0) >= 2 ? 'followOnLastShift' : 'followOnNoReplacement')}
     </p>
   );
 }
@@ -293,7 +293,7 @@ export function WorkplaceCampaignArchive({ onFreshExercise }: { onFreshExercise:
       )}
       {left.length > 0 && (
         <details>
-          <summary className="min-h-11 cursor-pointer py-2 font-semibold text-cyan-100">
+          <summary className="min-h-11 cursor-pointer rounded py-2 font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
             {t('leftSeasons', { count: formatFixed(left.length, 0) })}
           </summary>
           {[...left].reverse().map((review) => (
@@ -303,7 +303,7 @@ export function WorkplaceCampaignArchive({ onFreshExercise }: { onFreshExercise:
       )}
       {reviews.length > 0 && (
         <details>
-          <summary className="min-h-11 cursor-pointer py-2 font-semibold text-cyan-100">
+          <summary className="min-h-11 cursor-pointer rounded py-2 font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
             {t('retainedReviews', { count: formatFixed(reviews.length, 0) })}
           </summary>
           {[...reviews].reverse().map((review) => (

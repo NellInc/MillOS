@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowRight, RefreshCw, Copy, Check, X, GitCompare } from 'lucide-react';
 import { useAIConfigStore } from '../../stores/aiConfigStore';
 import { useProductionStore } from '../../stores/productionStore';
@@ -30,6 +30,7 @@ function graphemes(value: string): string[] {
 }
 
 export const VCLDiffPanel: React.FC = () => {
+  const reducedMotion = useReducedMotion();
   const t = useT(vclDiffPanelMessages);
   const showVCLDebug = useAIConfigStore((state) => state.showVCLDebug);
   const [previousVCL, setPreviousVCL] = useState<string>('');
@@ -121,9 +122,10 @@ export const VCLDiffPanel: React.FC = () => {
   return (
     <AnimatePresence>
       <motion.div
-        initial={{ opacity: 0, height: 0 }}
+        initial={reducedMotion ? false : { opacity: 0, height: 0 }}
         animate={{ opacity: 1, height: 'auto' }}
-        exit={{ opacity: 0, height: 0 }}
+        exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
+        transition={reducedMotion ? { duration: 0 } : undefined}
         className="bg-slate-900/90 rounded-lg border border-indigo-500/30 overflow-hidden"
       >
         {/* Header */}
@@ -141,7 +143,7 @@ export const VCLDiffPanel: React.FC = () => {
             type="button"
             onClick={handleCopy}
             aria-label={copied ? t('copied') : copyFailed ? t('copyFailed') : t('copy')}
-            className="min-h-7 min-w-7 flex items-center justify-center p-1.5 hover:bg-indigo-500/20 rounded transition-colors"
+            className="min-h-7 min-w-7 flex items-center justify-center p-1.5 hover:bg-indigo-500/20 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {copied ? (
               <Check className="w-3.5 h-3.5 text-green-400" aria-hidden="true" />

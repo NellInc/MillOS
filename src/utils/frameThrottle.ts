@@ -20,7 +20,9 @@ import.meta.hot?.dispose(() => stopFrameCounter?.());
 // throttle: 1 = every frame, 2 = every 2nd frame, 3 = every 3rd, etc.
 // offset: shift the frame check to distribute load (0 to throttle-1)
 export const shouldRunThisFrame = (throttle: number = 2, offset: number = 0): boolean => {
-  return (globalFrameCount + offset) % throttle === 0;
+  const safeThrottle = Number.isFinite(throttle) && throttle >= 1 ? Math.floor(throttle) : 1;
+  const safeOffset = Number.isFinite(offset) ? Math.floor(offset) : 0;
+  return (((globalFrameCount + safeOffset) % safeThrottle) + safeThrottle) % safeThrottle === 0;
 };
 
 // Get current frame count for components that need their own tracking

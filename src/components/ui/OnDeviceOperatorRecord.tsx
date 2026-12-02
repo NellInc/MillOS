@@ -68,7 +68,9 @@ export function OnDeviceOperatorRecord() {
               <p className="text-slate-300">
                 {record.queue ? jevQueueLabel(record.queue, locale) : t('noRoute')} ·{' '}
                 {t(record.outcome, {
-                  expected: jevQueueLabel(INCIDENT_QUEUE[record.kind], locale),
+                  expected: Object.prototype.hasOwnProperty.call(INCIDENT_QUEUE, record.kind)
+                    ? jevQueueLabel(INCIDENT_QUEUE[record.kind], locale)
+                    : t('noRoute'),
                 })}
               </p>
               <p className={record.outcome === 'handled' ? 'text-emerald-300' : 'text-amber-200'}>

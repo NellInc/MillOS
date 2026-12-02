@@ -158,7 +158,7 @@ export const GameSpeedControls: React.FC = React.memo(() => {
             }}
             aria-label={pace(`pace${value}`)}
             aria-pressed={gameSpeed === value}
-            className={`flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg py-2 text-xs font-bold transition-all ${
+            className={`flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg py-2 text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               gameSpeed === value
                 ? 'bg-orange-800 text-white'
                 : 'bg-slate-700 text-slate-200 hover:bg-slate-600'
@@ -189,7 +189,7 @@ const ShiftDisplay: React.FC = React.memo(() => {
 
   return (
     <div>
-      <div className="text-[10px] text-slate-400 uppercase tracking-wider">{t('runWindow')}</div>
+      <div className="text-[10px] text-slate-300 uppercase tracking-wider">{t('runWindow')}</div>
       <div className={`text-sm font-bold text-white ${capitalizeIn(locale)}`}>
         {t('runWindowValue', { value: currentShift })}
       </div>
@@ -227,7 +227,7 @@ const MaterialTraceabilitySection: React.FC = React.memo(() => {
 
   return (
     <section className="bg-slate-800/50 border border-white/5 rounded-xl p-3">
-      <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+      <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
         <History size={14} className="text-teal-400" aria-hidden="true" />
         {t('materialTraceability')}
       </h3>
@@ -700,7 +700,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
     >
       <div className="mb-3 flex items-start justify-between gap-2">
         <div>
-          <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+          <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
             <Link2 size={14} className="text-cyan-400" aria-hidden="true" />
             {t('batchGenealogy')}
           </h3>
@@ -1084,7 +1084,7 @@ export const OverviewPanel: React.FC = React.memo(() => {
       <ShiftDebrief />
       {/* Production Summary */}
       <section>
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+        <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
           <Activity size={14} className="text-cyan-400" aria-hidden="true" />
           {t('productionSummary')}
         </h3>
@@ -1148,7 +1148,7 @@ export const OverviewPanel: React.FC = React.memo(() => {
 
       {/* Machine Status */}
       <section>
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+        <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
           <Activity size={14} className="text-orange-400" aria-hidden="true" />
           {t('machineStatus')}
         </h3>
@@ -1452,7 +1452,7 @@ export const QuickActionsSection: React.FC = () => {
   return (
     <>
       <section>
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+        <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
           <Activity size={14} className="text-purple-400" aria-hidden="true" />
           {t('quickActions')}
         </h3>

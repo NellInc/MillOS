@@ -157,7 +157,7 @@ export function WorkplacePracticeProposal({ state }: { state: WorkplaceState }) 
     link.href = url;
     link.download = `millos-practice-draft-r${state.revision}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   };
   return (
     <section

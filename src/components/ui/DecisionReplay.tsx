@@ -6,7 +6,7 @@
  */
 
 import React, { useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   X,
   Clock,
@@ -104,6 +104,7 @@ interface DecisionReplayProps {
 }
 
 export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClose }) => {
+  const reducedMotion = useReducedMotion();
   const modalRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(modalRef as React.RefObject<HTMLElement>, !!decision, onClose);
   const t = useT(decisionReplayMessages);
@@ -163,9 +164,10 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
   return (
     <AnimatePresence>
       <motion.div
-        initial={{ opacity: 0 }}
+        initial={reducedMotion ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
+        exit={reducedMotion ? undefined : { opacity: 0 }}
+        transition={reducedMotion ? { duration: 0 } : undefined}
         className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[1000] flex items-center justify-center p-4"
         onClick={onClose}
       >
@@ -176,15 +178,21 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
           aria-label={t('dialogLabel')}
           // Focusable, so a click on its text keeps focus (and Escape) in the dialog.
           tabIndex={-1}
-          initial={{ scale: 0.95, opacity: 0, y: 15 }}
+          initial={reducedMotion ? false : { scale: 0.95, opacity: 0, y: 15 }}
           animate={{
             scale: 1,
             opacity: 1,
             y: 0,
-            transition: { type: 'spring', stiffness: 350, damping: 25 },
+            transition: reducedMotion
+              ? { duration: 0 }
+              : { type: 'spring', stiffness: 350, damping: 25 },
           }}
-          exit={{ scale: 0.95, opacity: 0, y: 15, transition: { duration: 0.15 } }}
-          className="bg-slate-900/95 rounded-xl border border-cyan-500/30 shadow-2xl max-w-lg w-full max-h-[80vh] overflow-hidden"
+          exit={
+            reducedMotion
+              ? undefined
+              : { scale: 0.95, opacity: 0, y: 15, transition: { duration: 0.15 } }
+          }
+          className="bg-slate-900/95 rounded-xl border border-cyan-500/30 shadow-2xl max-w-lg w-full max-h-[80vh] overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
@@ -197,7 +205,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
               type="button"
               onClick={onClose}
               aria-label={t('close')}
-              className="min-h-10 min-w-10 flex items-center justify-center hover:bg-slate-700/50 rounded transition-colors"
+              className="min-h-10 min-w-10 flex items-center justify-center hover:bg-slate-700/50 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <X className="w-5 h-5 text-slate-300" aria-hidden="true" />
             </button>
@@ -215,19 +223,19 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                 </span>
                 <div className="flex items-center gap-2">
                   {getStatusIcon(decision.status)}
-                  <span className="text-xs text-slate-400">
+                  <span className="text-xs text-slate-300">
                     {t('status', { value: decision.status })}
                   </span>
                 </div>
               </div>
               <p className="text-sm text-white font-medium">{text.action}</p>
-              <p className="text-xs text-slate-400 mt-1">{text.reasoning}</p>
+              <p className="text-xs text-slate-300 mt-1">{text.reasoning}</p>
             </div>
 
             {/* Metadata */}
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-slate-800/30 rounded-lg p-3">
-                <div className="flex items-center gap-2 text-slate-400 mb-1">
+                <div className="flex items-center gap-2 text-slate-300 mb-1">
                   <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                   <span className="text-[10px] uppercase">{t('timestamp')}</span>
                 </div>
@@ -236,7 +244,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                 </p>
               </div>
               <div className="bg-slate-800/30 rounded-lg p-3">
-                <div className="flex items-center gap-2 text-slate-400 mb-1">
+                <div className="flex items-center gap-2 text-slate-300 mb-1">
                   <Gauge className="w-3.5 h-3.5" aria-hidden="true" />
                   <span className="text-[10px] uppercase">{t('confidence')}</span>
                 </div>
@@ -265,7 +273,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
             {/* Machine Context (if available) */}
             {decision.machineId && (
               <div className="bg-slate-800/30 rounded-lg p-3">
-                <div className="flex items-center gap-2 text-slate-400 mb-2">
+                <div className="flex items-center gap-2 text-slate-300 mb-2">
                   <Factory className="w-3.5 h-3.5" aria-hidden="true" />
                   <span className="text-[10px] uppercase">{t('affectedMachine')}</span>
                 </div>
@@ -316,12 +324,13 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                             </th>
                             <td className="py-1.5 pr-2 font-mono tabular-nums text-white">
                               {/* Stored raw: a metric, or a machine status. */}
-                              {typeof observation.value === 'number'
+                              {typeof observation.value === 'number' &&
+                              Number.isFinite(observation.value)
                                 ? formatFixed(
                                     observation.value,
                                     Number.isInteger(observation.value) ? 0 : 1
                                   )
-                                : t('observationText', { value: observation.value })}
+                                : t('observationText', { value: String(observation.value) })}
                               {observation.unit
                                 ? ` ${t('observationUnit', { unit: observation.unit })}`
                                 : ''}
@@ -340,7 +349,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                 </section>
 
                 <section className="rounded-lg bg-slate-800/30 p-3">
-                  <h3 className="mb-2 text-[10px] uppercase tracking-wider text-slate-400">
+                  <h3 className="mb-2 text-[10px] uppercase tracking-wider text-slate-300">
                     {t('assumptions')}
                   </h3>
                   <ul className="space-y-1 text-xs text-slate-300">
@@ -356,7 +365,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                 </section>
 
                 <section className="rounded-lg bg-slate-800/30 p-3">
-                  <h3 className="mb-2 text-[10px] uppercase tracking-wider text-slate-400">
+                  <h3 className="mb-2 text-[10px] uppercase tracking-wider text-slate-300">
                     {t('alternativesConsidered')}
                   </h3>
                   <div className="space-y-2">
@@ -365,7 +374,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                         <p className="text-xs font-medium text-slate-200">
                           {evidenceText(alternative.action, locale)}
                         </p>
-                        <p className="text-[10px] text-slate-400">
+                        <p className="text-[10px] text-slate-300">
                           {evidenceText(alternative.tradeoff, locale)}
                         </p>
                       </div>
@@ -375,7 +384,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-lg bg-slate-800/30 p-3">
-                    <div className="mb-1 text-[10px] uppercase text-slate-400">
+                    <div className="mb-1 text-[10px] uppercase text-slate-300">
                       {t('affectedSystems')}
                     </div>
                     <p className="text-xs text-slate-200">
@@ -385,7 +394,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                     </p>
                   </div>
                   <div className="rounded-lg bg-slate-800/30 p-3">
-                    <div className="mb-1 text-[10px] uppercase text-slate-400">
+                    <div className="mb-1 text-[10px] uppercase text-slate-300">
                       {t('affectedEquipment')}
                     </div>
                     <p className="text-xs text-slate-200">
@@ -399,7 +408,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
             )}
 
             <section className="rounded-lg border border-slate-700/60 bg-slate-800/30 p-3">
-              <h3 className="mb-2 text-[10px] uppercase tracking-wider text-slate-400">
+              <h3 className="mb-2 text-[10px] uppercase tracking-wider text-slate-300">
                 {t('decisionResponse')}
               </h3>
               {decision.response ? (
@@ -407,10 +416,10 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                   <p className={`text-xs font-medium ${capitalizeIn(locale)} text-slate-200`}>
                     {t('disposition', { value: decision.response.disposition })}
                   </p>
-                  {text.note && <p className="text-[10px] text-slate-400">{text.note}</p>}
+                  {text.note && <p className="text-[10px] text-slate-300">{text.note}</p>}
                 </div>
               ) : (
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-300">
                   {decision.status === 'pending' ? t('awaitingResponse') : t('noControlResponse')}
                 </p>
               )}
@@ -423,7 +432,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                   : 'border-slate-700/60 bg-slate-800/30'
               }`}
             >
-              <h3 className="mb-2 text-[10px] uppercase tracking-wider text-slate-400">
+              <h3 className="mb-2 text-[10px] uppercase tracking-wider text-slate-300">
                 {t('measuredOutcome')}
               </h3>
               {decision.measuredOutcome ? (
@@ -445,7 +454,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                           {t('measurementLabel', { key: label })}
                         </dt>
                         <dd className="font-mono tabular-nums text-[11px] text-slate-200">
-                          {typeof value === 'number'
+                          {typeof value === 'number' && Number.isFinite(value)
                             ? formatFixed(value, Number.isInteger(value) ? 0 : 1)
                             : String(value)}
                         </dd>
@@ -454,7 +463,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                   </dl>
                 </>
               ) : (
-                <p className="text-xs text-slate-400">{t('noMeasuredResult')}</p>
+                <p className="text-xs text-slate-300">{t('noMeasuredResult')}</p>
               )}
             </section>
           </div>
@@ -464,7 +473,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
             <button
               type="button"
               onClick={onClose}
-              className="w-full py-2 px-4 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 rounded-lg text-sm font-medium transition-colors"
+              className="w-full py-2 px-4 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {t('closeReplay')}
             </button>

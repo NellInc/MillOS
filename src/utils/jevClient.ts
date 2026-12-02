@@ -166,7 +166,8 @@ function keyedError(key: MessageKey, params?: Record<string, string | number>): 
   });
 }
 function providerKey(provider: AdvisoryProvider, base: string): MessageKey {
-  return `${base}${SUFFIX[provider]}` as MessageKey;
+  const suffix = Object.prototype.hasOwnProperty.call(SUFFIX, provider) ? SUFFIX[provider] : '';
+  return `${base}${suffix}` as MessageKey;
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -241,7 +242,9 @@ function adviceFrom(
   probabilities: Record<string, unknown>,
   invalid: 'invalidAdvisory' | 'invalidAdvisoryOpenAI'
 ): JevAdvice {
-  const values = JEV_QUEUES.map((queue) => probabilities[queue]);
+  const values = JEV_QUEUES.map((queue) =>
+    Object.prototype.hasOwnProperty.call(probabilities, queue) ? probabilities[queue] : undefined
+  );
   if (
     !JEV_QUEUES.some((queue) => queue === choice) ||
     Object.keys(probabilities).length !== JEV_QUEUES.length ||
@@ -366,7 +369,10 @@ async function requestLocalAdvice(text: string, signal: AbortSignal): Promise<Je
     throw keyedError('textLength', { max: formatFixed(JEV_MAX_TEXT_LENGTH, 0) });
   }
   if (signal.aborted) throw keyedError('cancelled');
-  const tokens = LOCAL_QUEUE_TOKENS[webgpuClient.getModelId()];
+  const modelId = webgpuClient.getModelId();
+  const tokens = Object.prototype.hasOwnProperty.call(LOCAL_QUEUE_TOKENS, modelId)
+    ? LOCAL_QUEUE_TOKENS[modelId]
+    : undefined;
   if (!tokens || !webgpuClient.isConnected()) {
     throw keyedError('unavailableLocal');
   }
@@ -433,6 +439,9 @@ export async function requestJevAdvice({
   }
   if (signal.aborted) throw keyedError('cancelled');
   const requestJson = JSON.stringify(requestBody(provider, text.trim()));
+  if (!Object.prototype.hasOwnProperty.call(ADVISORY_BILLING, provider)) {
+    throw keyedError('invalidAdvisory');
+  }
   const billing = ADVISORY_BILLING[provider];
   // Throws SpendCapError, whose message says no paid request was sent, at the cap.
   const reservation = spendBudget.reserve(requestJson, billing.maxOutputTokens, billing.rates);

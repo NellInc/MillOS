@@ -106,7 +106,12 @@ function ReturnRow({ filed, previous }: { filed: CropYearReturn; previous?: Crop
         {filed.conditions.length
           ? t('p15', {
               conditions: filed.conditions
-                .map((id) => getStandingConditions()[id]?.label.toLowerCase() ?? id)
+                .map((id) => {
+                  const standingConditions = getStandingConditions();
+                  return Object.prototype.hasOwnProperty.call(standingConditions, id)
+                    ? standingConditions[id].label.toLowerCase()
+                    : id;
+                })
                 .join(', '),
             })
           : ''}
@@ -134,7 +139,8 @@ export function ReturnsTab({ state }: { state: ChronicleState }) {
   const quota = gov.quotaKg;
   // An even pace: the share of the year's shifts already closed.
   const yearShifts = cropYearShifts(state.charter, tally.year);
-  const paceShare = yearShifts > 0 ? Math.max(0, tally.shifts / yearShifts) : 0;
+  const paceShare =
+    yearShifts > 0 && Number.isFinite(tally.shifts) ? Math.max(0, tally.shifts / yearShifts) : 0;
   // Judged on the kilograms the tab prints, as the return itself is filed.
   const onPace = quota === null || Math.round(tally.dispatchedKg) >= quota * paceShare;
   const active = state.status === 'active';

@@ -88,7 +88,9 @@ export function stakeholderStanding(
         : null;
   if (id === 'village')
     return tier === 'warm' ? `storm front -${VILLAGE_FORECAST * 100} points` : null;
-  return tier === 'warm' ? `reinvestment +${FEDERATION_REINVESTMENT * 100}%` : null;
+  if (id === 'federation')
+    return tier === 'warm' ? `reinvestment +${FEDERATION_REINVESTMENT * 100}%` : null;
+  return null;
 }
 
 export function localizedStakeholderPhrase(id: StakeholderId): string {
@@ -120,7 +122,9 @@ export function localizedStakeholderStanding(
     return tier === 'warm'
       ? copy('storm front -{points} points', { points: formatFixed(VILLAGE_FORECAST * 100) })
       : null;
-  return tier === 'warm'
-    ? copy('reinvestment +{points}%', { points: formatFixed(FEDERATION_REINVESTMENT * 100) })
-    : null;
+  if (id === 'federation')
+    return tier === 'warm'
+      ? copy('reinvestment +{points}%', { points: formatFixed(FEDERATION_REINVESTMENT * 100) })
+      : null;
+  return null;
 }

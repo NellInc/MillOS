@@ -88,7 +88,7 @@ export function WorkplaceParticipation({
   return (
     <section aria-label={t('regionLabel')} className="space-y-3 border-b border-slate-700 pb-4">
       <details open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
-        <summary className="min-h-11 cursor-pointer py-2 font-semibold text-white">
+        <summary className="min-h-11 cursor-pointer rounded py-2 font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('ownershipPrefix')}{' '}
           {store.participationMode === 'solo'
             ? t('soloRolePlay')
@@ -260,7 +260,7 @@ export function WorkplaceSeasonEntry({
   if (store.workplace.phase !== 'idle' || !firstDone) return null;
   return (
     <details className="space-y-3 border-t border-slate-700 pt-3">
-      <summary className="min-h-11 cursor-pointer py-2 font-semibold text-white">
+      <summary className="min-h-11 cursor-pointer rounded py-2 font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
         {t('seasonSummary')}
       </summary>
       <label className="block">
@@ -298,7 +298,7 @@ export function WorkplaceFairness() {
   const s = useWorkplaceStore((state) => state.workplace);
   return (
     <details className="border-t border-slate-700 pt-3">
-      <summary className="min-h-11 cursor-pointer py-2 font-semibold text-white">
+      <summary className="min-h-11 cursor-pointer rounded py-2 font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
         {t('fairnessSummary')}
       </summary>
       {fairnessReceipt(s).map((r) => (
@@ -423,7 +423,7 @@ export function WorkplaceDemonstration({
               a.href = url;
               a.download = `millos-cooperative-receipt-${store.workplace.seed}-r${store.workplace.revision}.json`;
               a.click();
-              URL.revokeObjectURL(url);
+              setTimeout(() => URL.revokeObjectURL(url), 0);
             }}
           >
             {t('downloadReceipt')}
@@ -728,9 +728,8 @@ export function WorkplaceAutoplayStatus() {
           // 5.11: the player is Packing; the camera goes to the packing line
           // (walk mode has no camera controller, so it is left first).
           if (useUIStore.getState().fpsMode) useUIStore.getState().setFpsMode(false);
-          useCameraStore
-            .getState()
-            .setPreset(CAMERA_PRESETS.findIndex((preset) => preset.name === 'Packing'));
+          const packingIndex = CAMERA_PRESETS.findIndex((preset) => preset.name === 'Packing');
+          if (packingIndex >= 0) useCameraStore.getState().setPreset(packingIndex);
         }}
       >
         {compact ? t('takeOverCompact') : t('takeOver')}

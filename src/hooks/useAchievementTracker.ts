@@ -103,7 +103,7 @@ const STREAK_BREAKING_INCIDENTS: ReadonlySet<string> = new Set(['stop', 'near_mi
  * rather than a local tally keeps "Reset all achievements" honest.
  */
 const addProgress = (achievementId: string, delta: number): void => {
-  if (delta <= 0) return;
+  if (!Number.isFinite(delta) || delta <= 0) return;
   const store = useAchievementsStore.getState();
   const achievement = store.getAchievement(achievementId);
   if (!achievement || achievement.unlocked) return;

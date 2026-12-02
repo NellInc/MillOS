@@ -83,10 +83,10 @@ function getSnapshot(): AudioState {
   if (
     cachedSnapshot === null ||
     lastMuted !== currentMuted ||
-    lastVolume !== currentVolume ||
+    !Object.is(lastVolume, currentVolume) ||
     lastMusicEnabled !== currentMusicEnabled ||
-    lastMusicVolume !== currentMusicVolume ||
-    lastMachineVolume !== currentMachineVolume
+    !Object.is(lastMusicVolume, currentMusicVolume) ||
+    !Object.is(lastMachineVolume, currentMachineVolume)
   ) {
     lastMuted = currentMuted;
     lastVolume = currentVolume;
@@ -149,13 +149,18 @@ function getMusicPlayerSnapshot(): MusicPlayerState {
     // Quantised: currentTime advances between the two getSnapshot() calls of a
     // single render, and an ever-changing field makes useSyncExternalStore
     // re-render in a loop. The 100 ms progress ticker drives updates.
-    positionSeconds: Math.round(audioManager.musicPositionSeconds * 10) / 10,
-    durationSeconds: audioManager.musicDurationSeconds,
+    positionSeconds: Number.isFinite(audioManager.musicPositionSeconds)
+      ? Math.round(audioManager.musicPositionSeconds * 10) / 10
+      : 0,
+    durationSeconds: Number.isFinite(audioManager.musicDurationSeconds)
+      ? audioManager.musicDurationSeconds
+      : 0,
   };
   if (
     cachedMusicPlayerSnapshot === null ||
     Object.entries(next).some(
-      ([key, value]) => cachedMusicPlayerSnapshot?.[key as keyof MusicPlayerState] !== value
+      ([key, value]) =>
+        !Object.is(cachedMusicPlayerSnapshot?.[key as keyof MusicPlayerState], value)
     )
   ) {
     cachedMusicPlayerSnapshot = next;

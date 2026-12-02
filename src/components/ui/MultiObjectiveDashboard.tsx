@@ -8,7 +8,7 @@
  */
 
 import React, { useEffect, useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { Activity, Gauge, Zap, Target, TrendingUp, TrendingDown } from 'lucide-react';
 import { useProductionStore } from '../../stores/productionStore';
@@ -72,6 +72,7 @@ const clampPercent = (value: number) =>
   Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
 
 export const MultiObjectiveDashboard: React.FC = () => {
+  const reducedMotion = useReducedMotion();
   const showMultiObjective = useAIConfigStore((state) => state.showMultiObjective);
   // Open together, the two dashboards sit side by side right of the left column.
   const energyOpen = useAIConfigStore((state) => state.showEnergyDashboard);
@@ -132,44 +133,49 @@ export const MultiObjectiveDashboard: React.FC = () => {
     // The site's instantaneous demand (kW), the figure the Energy dashboard
     // shows and the campaign bills: machines at the line rate, standby and
     // facility load, times the incident and Chronicle energy multipliers.
-    const energyKw =
+    const safeLineRate = Number.isFinite(lineRate) ? lineRate : 1;
+    const rawEnergyKw =
       getSiteDemandKw(
         machines,
         Number.isFinite(gameTime) ? gameTime : 0,
         emergencyActive,
-        lineRate
+        safeLineRate
       ) *
-      incidentEnergy *
-      chronicleEnergy;
-    const overdrive = lineEnergyFactor(lineRate);
+      (Number.isFinite(incidentEnergy) ? incidentEnergy : 1) *
+      (Number.isFinite(chronicleEnergy) ? chronicleEnergy : 1);
+    const energyKw = Number.isFinite(rawEnergyKw) ? Math.max(0, rawEnergyKw) : 0;
+    const rawOverdrive = lineEnergyFactor(safeLineRate);
+    const overdrive = Number.isFinite(rawOverdrive) && rawOverdrive > 0 ? rawOverdrive : 1;
     const energyMet = overdrive <= 1;
 
     // The production goal is the running programme: kilograms shipped of the
     // kilograms its customers committed (D11). On pace while no order of it is
     // late, the campaign's own word. With no programme open it is not shown.
+    const safeShippedKg =
+      programme && Number.isFinite(programme.shippedKg) ? Math.max(0, programme.shippedKg) : 0;
+    const safeCommittedKg =
+      programme && Number.isFinite(programme.committedKg) ? Math.max(0, programme.committedKg) : 0;
     const production: ObjectiveMetric[] = programme
       ? [
           {
             label: 'Production',
             // Whole kilograms, rounded down: a part-shipped kilogram is not in.
-            value: Math.floor(programme.shippedKg),
+            value: Math.floor(safeShippedKg),
             unit: 'kg',
             icon: <Activity className="w-4 h-4" aria-hidden="true" />,
             color: 'cyan',
             trend: programme.late ? 'down' : 'up',
             met: !programme.late,
-            progress: clampPercent(
-              (programme.shippedKg / Math.max(1, programme.committedKg)) * 100
-            ),
-            targetLines: [
-              t('target', { target: formatGrouped(programme.committedKg), unit: 'kg' }),
-            ],
+            progress: clampPercent((safeShippedKg / Math.max(1, safeCommittedKg)) * 100),
+            targetLines: [t('target', { target: formatGrouped(safeCommittedKg), unit: 'kg' })],
           },
         ]
       : [];
     // With no order on the line there is no minimum to meet.
+    const safeOrderMinimum =
+      orderMinimum !== null && Number.isFinite(orderMinimum) ? orderMinimum : null;
     const qualityObjective: ObjectiveMetric[] =
-      orderMinimum !== null
+      safeOrderMinimum !== null
         ? [
             {
               label: 'Quality',
@@ -177,10 +183,10 @@ export const MultiObjectiveDashboard: React.FC = () => {
               unit: '',
               icon: <Gauge className="w-4 h-4" aria-hidden="true" />,
               color: 'green',
-              trend: quality >= orderMinimum ? 'up' : 'down',
-              met: quality >= orderMinimum,
-              progress: clampPercent((quality / Math.max(1, orderMinimum)) * 100),
-              targetLines: [t('orderMinimum', { minimum: formatFixed(orderMinimum, 0) })],
+              trend: quality >= safeOrderMinimum ? 'up' : 'down',
+              met: quality >= safeOrderMinimum,
+              progress: clampPercent((quality / Math.max(1, safeOrderMinimum)) * 100),
+              targetLines: [t('orderMinimum', { minimum: formatFixed(safeOrderMinimum, 0) })],
             },
           ]
         : [];
@@ -203,7 +209,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
           }),
           t('overdriveLine', {
             threshold: formatFixed(OVERDRIVE_THRESHOLD_RATE * 100, 0),
-            rate: formatFixed(lineRate * 100, 0),
+            rate: formatFixed(safeLineRate * 100, 0),
             factor: formatFixed(overdrive, 2),
           }),
         ],
@@ -233,9 +239,10 @@ export const MultiObjectiveDashboard: React.FC = () => {
       aria-label={t('regionLabel')}
       // Escape closes this before the tour or delivery guide behind it.
       data-escape-layer=""
-      initial={{ opacity: 0, x: -20 }}
+      initial={reducedMotion ? false : { opacity: 0, x: -20 }}
       animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -20 }}
+      exit={reducedMotion ? undefined : { opacity: 0, x: -20 }}
+      transition={reducedMotion ? { duration: 0 } : undefined}
       // At 1280 x 720 it sat over the production tracker and the soundtrack
       // bar. Right of that column, below the HUD and any banner under it, and
       // above the dock, scrolling in itself; right of the energy dashboard
@@ -257,7 +264,9 @@ export const MultiObjectiveDashboard: React.FC = () => {
       {/* Objectives Grid */}
       <div className="p-3 grid grid-cols-2 gap-2">
         {objectives.map((obj) => {
-          const colorClasses = OBJECTIVE_COLORS[obj.color] ?? DEFAULT_OBJECTIVE_COLOR;
+          const colorClasses = Object.prototype.hasOwnProperty.call(OBJECTIVE_COLORS, obj.color)
+            ? OBJECTIVE_COLORS[obj.color]
+            : DEFAULT_OBJECTIVE_COLOR;
           return (
             <div
               key={obj.label}
@@ -284,9 +293,9 @@ export const MultiObjectiveDashboard: React.FC = () => {
               {/* Progress bar */}
               <div className="mt-1.5 h-1 bg-slate-700/50 rounded-full overflow-hidden">
                 <motion.div
-                  initial={{ width: 0 }}
+                  initial={reducedMotion ? false : { width: 0 }}
                   animate={{ width: `${obj.progress}%` }}
-                  transition={{ duration: 0.5 }}
+                  transition={reducedMotion ? { duration: 0 } : { duration: 0.5 }}
                   className={`h-full ${colorClasses.bar} rounded-full`}
                 />
               </div>
@@ -304,7 +313,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
       <div className="px-3 pb-3">
         <div
           aria-live="polite"
-          className={`p-2 rounded-lg text-[10px] ${
+          className={`p-2 rounded-lg text-xs ${
             offTarget.length === 0
               ? 'bg-green-500/10 text-green-300 border border-green-500/20'
               : 'bg-amber-500/10 text-amber-300 border border-amber-500/20'

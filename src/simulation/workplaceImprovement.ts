@@ -298,12 +298,15 @@ export function improvementForecast(s: WorkplaceState, legacy = false) {
   const previous = s.improvement?.history.at(-1);
   // A bounded correction to a teaching forecast, derived from the last actual
   // shift. It never fabricates an outcome or claims a causal improvement.
+  const prevShipped =
+    previous && Number.isFinite(previous.snapshot.shippedKg) ? previous.snapshot.shippedKg : null;
+  const prevForecast =
+    previous && Number.isFinite(previous.forecastKg ?? nominal)
+      ? (previous.forecastKg ?? nominal)
+      : nominal;
   const adjustment =
-    previous && s.mode === 'game'
-      ? Math.max(
-          -100,
-          Math.min(100, previous.snapshot.shippedKg - (previous.forecastKg ?? nominal))
-        ) * 0.25
+    prevShipped !== null && s.mode === 'game'
+      ? Math.max(-100, Math.min(100, prevShipped - prevForecast)) * 0.25
       : 0;
   return {
     kg: s.improvement?.forecastKg ?? Math.max(0, nominal + adjustment),
@@ -313,12 +316,14 @@ export function improvementForecast(s: WorkplaceState, legacy = false) {
 }
 export function improvementReviewWinner(s: WorkplaceState) {
   const i = s.improvement;
-  if (!i || s.members.some((m) => !i.ballots[m.id])) return null;
-  if (s.governance === 'consultative') return i.ballots.coordinator ?? null;
+  const ballotOf = (id: string) =>
+    i && Object.prototype.hasOwnProperty.call(i.ballots, id) ? i.ballots[id] : undefined;
+  if (!i || s.members.some((m) => !ballotOf(m.id))) return null;
+  if (s.governance === 'consultative') return ballotOf('coordinator') ?? null;
   const threshold = s.governance === 'team-consent' ? s.members.length : 3;
   return (
     IMPROVEMENT_VERDICTS.find(
-      (v) => Object.values(i.ballots).filter((b) => b === v).length >= threshold
+      (v) => s.members.filter((m) => ballotOf(m.id) === v).length >= threshold
     ) ??
     // 5.9: under member governance the elected chair breaks a two-two tie.
     chairBreaksTie(s, i.ballots)
@@ -370,6 +375,7 @@ export function improvementSummary(s: WorkplaceState) {
   if (!i) return null;
   const origin = campaignTotals(i.origin);
   const records = [...i.history.map((h) => h.snapshot), s];
+  const safeNum = (v: number) => (Number.isFinite(v) ? v : 0);
   return {
     cycle: i.history.length + 1,
     ...improvementTerms(s),
@@ -381,15 +387,21 @@ export function improvementSummary(s: WorkplaceState) {
     mission: i.mission ? structuredClone(i.mission) : null,
     remainingKg: i.mission ? Math.max(0, i.mission.originalTargetKg - i.mission.creditedKg) : null,
     lifetimeWages:
-      origin.members.reduce((n, m) => n + m.earnedPay, 0) +
-      records.reduce((n, r) => n + r.finance.wagesPaid + r.finance.distributed, 0),
+      origin.members.reduce((n, m) => n + safeNum(m.earnedPay), 0) +
+      records.reduce(
+        (n, r) => n + safeNum(r.finance.wagesPaid) + safeNum(r.finance.distributed),
+        0
+      ),
     lifetimeCompensation:
-      origin.members.reduce((n, m) => n + m.compensationPaid, 0) +
-      records.reduce((n, r) => n + r.finance.compensationPaid, 0),
+      origin.members.reduce((n, m) => n + safeNum(m.compensationPaid), 0) +
+      records.reduce((n, r) => n + safeNum(r.finance.compensationPaid), 0),
     lifetimeRecoveryMinutes:
-      origin.members.reduce((n, m) => n + m.recoveryMinutes, 0) +
-      records.reduce((n, r) => n + r.members.reduce((sum, m) => sum + m.recoveryMinutes, 0), 0),
-    currentRecoveryOwedMinutes: s.members.reduce((n, m) => n + m.recoveryOwedMinutes, 0),
+      origin.members.reduce((n, m) => n + safeNum(m.recoveryMinutes), 0) +
+      records.reduce(
+        (n, r) => n + r.members.reduce((sum, m) => sum + safeNum(m.recoveryMinutes), 0),
+        0
+      ),
+    currentRecoveryOwedMinutes: s.members.reduce((n, m) => n + safeNum(m.recoveryOwedMinutes), 0),
     history: i.history.map((h, n) => ({
       cycle: n + 1,
       proposalId: h.proposalId,

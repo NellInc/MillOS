@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { MapPin, ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { speedZoneName, useSafetyStore } from '../../stores/safetyStore';
 import { useUIStore } from '../../stores/uiStore';
@@ -14,6 +14,7 @@ const formatZoneNumber = (value: number): string =>
   });
 
 export const ZoneCustomizationPanel: React.FC = () => {
+  const reducedMotion = useReducedMotion();
   const t = useT(zoneCustomizationPanelMessages);
   const [expanded, setExpanded] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -113,9 +114,10 @@ export const ZoneCustomizationPanel: React.FC = () => {
         {expanded && (
           <motion.div
             id="zone-customization-content"
-            initial={{ opacity: 0, height: 0 }}
+            initial={reducedMotion ? false : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
+            exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
+            transition={reducedMotion ? { duration: 0 } : undefined}
             className="space-y-2 pt-2 overflow-hidden"
           >
             {/* Zone List */}

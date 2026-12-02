@@ -42,7 +42,9 @@ export function getDecisionTypeIcon(
   type: DecisionType | string,
   size: IconSize = 'sm'
 ): React.ReactNode {
-  const sizeClass = iconSizeClasses[size];
+  const sizeClass = Object.prototype.hasOwnProperty.call(iconSizeClasses, size)
+    ? iconSizeClasses[size]
+    : iconSizeClasses.sm;
   switch (type) {
     case 'coordination':
       return <Network className={`${sizeClass} text-green-400`} aria-hidden="true" />;
@@ -66,7 +68,9 @@ export function getDecisionStatusIcon(
   status: DecisionStatus | string,
   size: IconSize = 'sm'
 ): React.ReactNode {
-  const sizeClass = iconSizeClasses[size];
+  const sizeClass = Object.prototype.hasOwnProperty.call(iconSizeClasses, size)
+    ? iconSizeClasses[size]
+    : iconSizeClasses.sm;
   // The icon is often the only status signal on a card, so it is labelled
   // (a label also stops lucide from auto-hiding it from assistive tech).
   switch (status) {
@@ -143,7 +147,7 @@ export function getDecisionPriorityBadge(priority: DecisionPriority): string {
     medium: 'bg-yellow-500/20 text-yellow-200 border-yellow-500/40',
     low: 'bg-slate-500/20 text-slate-200 border-slate-500/40',
   };
-  return colors[priority] || colors.medium;
+  return Object.prototype.hasOwnProperty.call(colors, priority) ? colors[priority] : colors.medium;
 }
 
 /**

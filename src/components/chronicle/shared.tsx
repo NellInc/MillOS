@@ -8,9 +8,9 @@ import { fundOf, knowHowOf, price } from '../../chronicle/engine';
 import type { Cost } from '../../chronicle/types';
 
 export const BUTTON =
-  'min-h-11 rounded-lg border border-cyan-400/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/10 disabled:cursor-not-allowed disabled:border-slate-700 disabled:opacity-60';
+  'min-h-11 rounded-lg border border-cyan-400/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:border-slate-700 disabled:opacity-60';
 export const BUTTON_PRIMARY =
-  'min-h-11 rounded-lg border border-cyan-300/60 bg-cyan-400/15 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-400/25 disabled:cursor-not-allowed disabled:border-slate-700 disabled:opacity-60';
+  'min-h-11 rounded-lg border border-cyan-300/60 bg-cyan-400/15 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-400/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:border-slate-700 disabled:opacity-60';
 export const CARD =
   'rounded-xl border border-cyan-400/20 bg-slate-900/90 p-3 text-sm text-slate-200';
 export const CHIP =

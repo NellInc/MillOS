@@ -83,19 +83,25 @@ export function PolicyTab({ state }: { state: ChronicleState }) {
           shifts: plural(COUNTDOWN_SHIFTS, 'shift'),
         })
       ),
-      ...raised.map((condition) =>
-        condition.afterShifts !== undefined
-          ? t('rungConditionAfter', {
-              condition: conditions[condition.id].label,
-              shifts: plural(condition.afterShifts, 'shift'),
-            })
-          : t('rungConditionForecast', {
-              condition: conditions[condition.id].label,
-              forecast: condition.forecast
-                ? getForecasts()[condition.forecast].title.toLowerCase()
-                : '',
-            })
-      ),
+      ...raised.flatMap((condition) => {
+        if (!Object.prototype.hasOwnProperty.call(conditions, condition.id)) return [];
+        const forecasts = getForecasts();
+        const forecastTitle =
+          condition.forecast && Object.prototype.hasOwnProperty.call(forecasts, condition.forecast)
+            ? forecasts[condition.forecast].title.toLowerCase()
+            : '';
+        return [
+          condition.afterShifts !== undefined
+            ? t('rungConditionAfter', {
+                condition: conditions[condition.id].label,
+                shifts: plural(condition.afterShifts, 'shift'),
+              })
+            : t('rungConditionForecast', {
+                condition: conditions[condition.id].label,
+                forecast: forecastTitle,
+              }),
+        ];
+      }),
     ];
     // A tally of the assembly, never a person's (Chronicle rule 8).
     if (adjacent && !gov.proposal && !gov.administration) {
@@ -241,7 +247,9 @@ export function PolicyTab({ state }: { state: ChronicleState }) {
           <p className="text-xs text-slate-300">{t('m13')}</p>
         ) : (
           gov.conditions.map((condition) => {
-            const definition = conditions[condition.id];
+            const definition = Object.prototype.hasOwnProperty.call(conditions, condition.id)
+              ? conditions[condition.id]
+              : undefined;
             if (!definition) return null;
             const progress = active
               ? conditionProgress(gov, condition.id, installed, state.shift)
@@ -315,10 +323,12 @@ export function PolicyTab({ state }: { state: ChronicleState }) {
                   <div className="space-y-0.5 text-slate-200">
                     <div className="font-semibold text-white">{member.role}</div>
                     <div>{t('p20', { value: member.value })}</div>
-                    <div>
-                      {temperaments[member.temperament].label}:{' '}
-                      {temperaments[member.temperament].rule}
-                    </div>
+                    {Object.prototype.hasOwnProperty.call(temperaments, member.temperament) && (
+                      <div>
+                        {temperaments[member.temperament].label}:{' '}
+                        {temperaments[member.temperament].rule}
+                      </div>
+                    )}
                     <div>
                       {t('p21', {
                         ladder: getLadder(member.prefers.ladder).label.toLowerCase(),

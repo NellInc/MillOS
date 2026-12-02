@@ -158,6 +158,19 @@ describe('MillOS agent query service', () => {
     fixture.service.trace();
     expect(JSON.stringify(fixture.capture())).toBe(before);
   });
+
+  it('ignores prototype-traversal field paths in domain queries', () => {
+    const fixture = createFixture();
+    const response = fixture.service.query({
+      view: 'domain',
+      domainId: 'campaign',
+      fields: ['activeOrderId', '__proto__.polluted', 'constructor.prototype', 'toString'],
+    });
+    const record = response.data.state as Record<string, unknown>;
+    expect(record).toEqual({ activeOrderId: 'order-001' });
+    expect(Object.prototype.hasOwnProperty.call(record, 'toString')).toBe(false);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
 });
 
 function createFixture(machineCount = 12) {

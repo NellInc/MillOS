@@ -127,7 +127,12 @@ export function WorkplaceImprovementPanel({
   };
   if (!i || !summary)
     return (
-      <section ref={panelRef} tabIndex={-1} aria-label={t('regionLabel')} className="space-y-4">
+      <section
+        ref={panelRef}
+        tabIndex={-1}
+        aria-label={t('regionLabel')}
+        className="space-y-4 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+      >
         <h4 className="text-base font-semibold text-white">{t('introHeading')}</h4>
         {s.phase === 'idle' && (
           <div className="grid gap-2 sm:grid-cols-2">
@@ -208,7 +213,12 @@ export function WorkplaceImprovementPanel({
   // A deliberation a reload interrupted resumes; it is never reviewed as a cycle.
   const resumable = shiftResumable(s);
   return (
-    <section ref={panelRef} tabIndex={-1} aria-label={t('regionLabel')} className="space-y-4">
+    <section
+      ref={panelRef}
+      tabIndex={-1}
+      aria-label={t('regionLabel')}
+      className="space-y-4 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+    >
       <div className="space-y-2 border-b border-slate-700 pb-4">
         <h4 className="text-base font-semibold text-white">
           {t('shiftHeading', { cycle: formatFixed(summary.cycle, 0) })}
@@ -678,32 +688,39 @@ export function WorkplaceImprovementPanel({
             <TeachingPace releases="workplace" />
           )}
           {!i.verdict &&
-            s.members.map((m) => (
-              <label key={m.id} className="block">
-                {t('reviewDecision', { role: m.role })}
-                <select
-                  aria-label={t('reviewDecision', { role: m.role })}
-                  className={input}
-                  disabled={!i.reviewAcknowledged || !ownsRole(m.id) || authoredRole(m.id)}
-                  value={i.ballots[m.id] ?? ''}
-                  onChange={(e) =>
-                    perform(store.voteImprovementReview(m.id, e.target.value as ImprovementVerdict))
-                  }
-                >
-                  <option value="" disabled>
-                    {t('chooseReviewDecision')}
-                  </option>
-                  <option value="adopt" disabled={i.stopped || !i.funded || s.minute !== 90}>
-                    {t('verdictAdopt')}
-                  </option>
-                  <option value="amend">{t('verdictAmend')}</option>
-                  <option value="stop">{t('verdictStop')}</option>
-                </select>
-                {authoredRole(m.id) && i.ballots[m.id] && (
-                  <span className="mt-1 block text-slate-300">{authoredWhy(s, m.id)}</span>
-                )}
-              </label>
-            ))}
+            s.members.map((m) => {
+              const memberBallot = Object.prototype.hasOwnProperty.call(i.ballots, m.id)
+                ? i.ballots[m.id]
+                : undefined;
+              return (
+                <label key={m.id} className="block">
+                  {t('reviewDecision', { role: m.role })}
+                  <select
+                    aria-label={t('reviewDecision', { role: m.role })}
+                    className={input}
+                    disabled={!i.reviewAcknowledged || !ownsRole(m.id) || authoredRole(m.id)}
+                    value={memberBallot ?? ''}
+                    onChange={(e) =>
+                      perform(
+                        store.voteImprovementReview(m.id, e.target.value as ImprovementVerdict)
+                      )
+                    }
+                  >
+                    <option value="" disabled>
+                      {t('chooseReviewDecision')}
+                    </option>
+                    <option value="adopt" disabled={i.stopped || !i.funded || s.minute !== 90}>
+                      {t('verdictAdopt')}
+                    </option>
+                    <option value="amend">{t('verdictAmend')}</option>
+                    <option value="stop">{t('verdictStop')}</option>
+                  </select>
+                  {authoredRole(m.id) && memberBallot && (
+                    <span className="mt-1 block text-slate-300">{authoredWhy(s, m.id)}</span>
+                  )}
+                </label>
+              );
+            })}
           {!i.verdict ? (
             <button
               type="button"
@@ -746,7 +763,7 @@ export function WorkplaceImprovementPanel({
       )}
       {s.phase === 'review' && <HandoffConduct state={s} />}
       <details>
-        <summary className="min-h-11 cursor-pointer py-2 font-medium text-cyan-100">
+        <summary className="min-h-11 cursor-pointer rounded py-2 font-medium text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('earlierDecisions')}
         </summary>
         <p className="text-xs text-slate-300">

@@ -184,7 +184,7 @@ function digitWords(digits: string, locale: Locale): string {
 /** "87.5" reads "eighty-seven point five"; pt-BR "oitenta e sete vírgula cinco". */
 function numberWords(whole: string, fraction: string | undefined, locale: Locale): string | null {
   const n = Number(whole);
-  if (!Number.isSafeInteger(n) || n > MAX_SPOKEN) return null;
+  if (!Number.isSafeInteger(n) || n < 0 || n > MAX_SPOKEN) return null;
   const spoken = integerWords(n, locale);
   if (!fraction) return spoken;
   if (locale === 'pt-BR') {
@@ -243,7 +243,7 @@ function spokenNumberWithGender(digits: string, locale: Locale, feminine: boolea
   const whole = wholeRaw.replace(GROUP_MARK[locale], '');
   if (!feminine || locale !== 'pt-BR' || fraction) return numberWords(whole, fraction, locale);
   const n = Number(whole);
-  if (!Number.isSafeInteger(n) || n > MAX_SPOKEN) return null;
+  if (!Number.isSafeInteger(n) || n < 0 || n > MAX_SPOKEN) return null;
   return ptInteger(n, true);
 }
 
@@ -255,7 +255,15 @@ function replaceNumbers(text: string, locale: Locale): string {
 
 function clockTime(hourText: string, minutes: number, locale: Locale): string | null {
   const hours = Number(hourText);
-  if (hours > 23 || minutes > 59) return null;
+  if (
+    !Number.isSafeInteger(hours) ||
+    !Number.isSafeInteger(minutes) ||
+    hours < 0 ||
+    minutes < 0 ||
+    hours > 23 ||
+    minutes > 59
+  )
+    return null;
   if (locale === 'pt-BR') {
     const h = integerWords(hours, locale, true);
     const unit = hours === 1 ? 'hora' : 'horas';
@@ -279,7 +287,7 @@ function clockTime(hourText: string, minutes: number, locale: Locale): string | 
 function pounds(amount: string, locale: Locale): string | null {
   const [whole, pence] = amount.split(locale === 'pt-BR' ? ',' : '.');
   const n = Number(whole.replace(GROUP_MARK[locale], ''));
-  if (!Number.isSafeInteger(n) || n > MAX_SPOKEN) return null;
+  if (!Number.isSafeInteger(n) || n < 0 || n > MAX_SPOKEN) return null;
   const p = pence ? Number(pence.padEnd(2, '0').slice(0, 2)) : 0;
   if (locale === 'pt-BR') {
     const head = `${integerWords(n, locale, true)} ${n === 1 ? 'libra' : 'libras'}`;
@@ -326,10 +334,14 @@ export function speakableText(text: string, locale: Locale): string {
     return `${ROLLER_MILL[locale]} ${designationWords(digits, locale)}`;
   });
   out = out.replace(/(?<=\s)([A-Z])(?=[.,!?;]|$)/g, (match, letter: string) => {
-    return LONE_LETTER[locale][letter] ?? match;
+    return Object.prototype.hasOwnProperty.call(LONE_LETTER[locale], letter)
+      ? LONE_LETTER[locale][letter]
+      : match;
   });
   out = out.replace(/(?<=\b[A-Z][a-z]+ )([A-Z])(?=\s|'s\b|’s\b)/g, (match, letter: string) => {
-    return LONE_LETTER[locale][letter] ?? match;
+    return Object.prototype.hasOwnProperty.call(LONE_LETTER[locale], letter)
+      ? LONE_LETTER[locale][letter]
+      : match;
   });
   // Clock times before plain numbers, so "14:05" is one time, not two numbers.
   out = out.replace(/(?<![\w:])(\d{1,2}):(\d{2})(?![\w:])/g, (match, h: string, m: string) => {
@@ -345,7 +357,9 @@ export function speakableText(text: string, locale: Locale): string {
   out = out.replace(
     /(?<![\w.,])(\d[\d.,]*\d|\d)\s?(t\/h|mm\/s|km\/h|°C|kg|kW|RPM|min|h|m|t)(?![\w/])/g,
     (match, digits: string, unit: string) => {
-      const forms = UNITS[locale][unit];
+      const forms = Object.prototype.hasOwnProperty.call(UNITS[locale], unit)
+        ? UNITS[locale][unit]
+        : undefined;
       if (!forms) return match;
       const label = digits === '1' ? forms[0] : forms[1];
       const spokenNum = forms[2] ? spokenNumberWithGender(digits, locale, true) : null;

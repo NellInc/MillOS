@@ -469,7 +469,11 @@ export const useKnowledgeStore = create<KnowledgeState>()(
               }
         ),
       markAsRead: (entryId) =>
-        set((state) => ({ readEntries: new Set([...state.readEntries, entryId]) })),
+        set((state) =>
+          state.readEntries.has(entryId)
+            ? state
+            : { readEntries: new Set([...state.readEntries, entryId]) }
+        ),
       recordLessonCompleted: (lessonId) =>
         set((state) =>
           state.completedLessons.has(lessonId)
@@ -478,6 +482,7 @@ export const useKnowledgeStore = create<KnowledgeState>()(
         ),
       clearNewBadge: (entryId) =>
         set((state) => {
+          if (!state.newEntries.has(entryId)) return state;
           const next = new Set(state.newEntries);
           next.delete(entryId);
           return { newEntries: next };

@@ -207,7 +207,7 @@ const percent = (share: number, locale: Locale) => formatFixed(share * 100, 1, l
  */
 export function describeShiftOee(metrics: ShiftCampaignMetrics, locale: Locale): string | null {
   const oee = shiftOee(metrics);
-  if (!oee || !(metrics.dispatchedKg > 0)) return null;
+  if (!oee || !Number.isFinite(metrics.dispatchedKg) || !(metrics.dispatchedKg > 0)) return null;
   const t = createTranslator(shiftReviewMessages, locale);
   return t('oeeLine', {
     availability: percent(oee.availability, locale),
@@ -278,22 +278,22 @@ export function shiftGradeBasis(
   dueInWindow?: number,
   riskSubjects?: (string | null)[]
 ): ShiftGradeBasis {
-  const commitmentMinutes = Math.max(0, metrics.commitmentMinutes ?? 0);
+  const commitmentMinutes = Math.max(0, finiteOrZero(metrics.commitmentMinutes));
   const hours = commitmentMinutes / 60;
   return {
     commitmentMinutes,
-    dispatchedKg: metrics.dispatchedKg,
+    dispatchedKg: Math.max(0, finiteOrZero(metrics.dispatchedKg)),
     margin: shiftMargin(metrics),
     risks: [...risks],
     ...(riskLabelKeys ? { riskLabelKeys: [...riskLabelKeys] } : {}),
     ...(riskSubjects ? { riskSubjects: [...riskSubjects] } : {}),
     unsafeTitles: [...unsafeTitles],
     ...(openIncidents ? { openIncidents: openIncidents.map((incident) => ({ ...incident })) } : {}),
-    qualityFailureKg: metrics.qualityFailureKg ?? 0,
-    lateDeliveries: Math.max(0, lateDeliveries),
+    qualityFailureKg: Math.max(0, finiteOrZero(metrics.qualityFailureKg)),
+    lateDeliveries: Math.max(0, finiteOrZero(lateDeliveries)),
     kgForA: Math.ceil(GRADE_A_KG_PER_COMMITMENT_HOUR * hours),
     kgForB: Math.ceil(GRADE_B_KG_PER_COMMITMENT_HOUR * hours),
-    ...(dueInWindow !== undefined ? { dueInWindow: Math.max(0, dueInWindow) } : {}),
+    ...(dueInWindow !== undefined ? { dueInWindow: Math.max(0, finiteOrZero(dueInWindow)) } : {}),
   };
 }
 
@@ -490,7 +490,7 @@ export function shiftGradeGap(
 /** "3h 43m" in English, "3h 43min" in pt-BR. */
 export function formatShiftDuration(minutes: number, locale: Locale): string {
   const t = createTranslator(shiftReviewMessages, locale);
-  const total = Math.max(0, Math.round(minutes));
+  const total = Number.isFinite(minutes) ? Math.max(0, Math.round(minutes)) : 0;
   const hours = Math.floor(total / 60);
   const rest = total % 60;
   return hours > 0
@@ -501,7 +501,8 @@ export function formatShiftDuration(minutes: number, locale: Locale): string {
     : t('durationMinutes', { minutes: formatFixed(rest, 0, locale) });
 }
 
-const kgText = (kg: number, locale: Locale) => formatGrouped(Math.round(kg), undefined, locale);
+const kgText = (kg: number, locale: Locale) =>
+  formatGrouped(Math.round(finiteOrZero(kg)), undefined, locale);
 
 /** The one-line headline: never a repeat of the reasons listed under it. */
 export function shiftHeadline(
@@ -688,7 +689,7 @@ export function describeOrderOutcome(
   // contradicts the grade, which counts any delivery past its due time as late.
   // Working if "due in" and "overdue" name the card's minutes.
   const duration = (minutes: number) =>
-    formatShiftDuration(Math.max(1, Math.ceil(minutes)), locale);
+    formatShiftDuration(Number.isFinite(minutes) ? Math.max(1, Math.ceil(minutes)) : 1, locale);
   const kg = {
     customer: customerDisplayName(outcome.customer),
     shipped: kgText(outcome.shippedKg, locale),

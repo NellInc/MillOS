@@ -231,7 +231,7 @@ export const MillOSMusicPlayer: React.FC<{
           >
             <Music2 className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
             <span className="min-w-0 flex-1">
-              <span className="block text-[10px] leading-4 text-slate-400">
+              <span className="block text-[11px] leading-4 text-slate-300">
                 {player.playing ? t('nowPlaying') : t('soundtrack')}
               </span>
               <span className="block truncate text-xs font-medium text-white" aria-live="polite">
@@ -240,9 +240,9 @@ export const MillOSMusicPlayer: React.FC<{
             </span>
             {!distractionFree &&
               (playlistVisible ? (
-                <ChevronUp size={14} className="shrink-0 text-slate-400" aria-hidden="true" />
+                <ChevronUp size={14} className="shrink-0 text-slate-300" aria-hidden="true" />
               ) : (
-                <ChevronDown size={14} className="shrink-0 text-slate-400" aria-hidden="true" />
+                <ChevronDown size={14} className="shrink-0 text-slate-300" aria-hidden="true" />
               ))}
           </button>
           <button
@@ -699,7 +699,7 @@ const LyricsDialog: React.FC<{
             type="button"
             onClick={onClose}
             aria-label={t('closeLyrics')}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
           >
             <X size={20} aria-hidden="true" />
           </button>
@@ -711,14 +711,14 @@ const LyricsDialog: React.FC<{
             className="border-b border-white/10 p-3 overscroll-contain md:overflow-y-auto md:border-b-0 md:border-r"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] uppercase tracking-wider text-slate-300">
+              <span className="text-xs uppercase tracking-wider text-slate-300">
                 {t('playOrder')}
               </span>
               <button
                 type="button"
                 onClick={() => player.setShuffle(!player.shuffle)}
                 aria-pressed={player.shuffle}
-                className={`flex min-h-10 items-center gap-2 rounded-xl px-3 text-xs font-medium ${
+                className={`flex min-h-10 items-center gap-2 rounded-xl px-3 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
                   player.shuffle ? 'bg-cyan-400 text-cyan-950' : 'bg-slate-800 text-white'
                 }`}
               >
@@ -737,7 +737,7 @@ const LyricsDialog: React.FC<{
                   type="button"
                   onClick={() => player.selectTrack(index)}
                   aria-current={index === player.trackIndex ? 'true' : undefined}
-                  className={`flex min-h-10 w-full items-center gap-2 rounded-xl px-2.5 text-left text-xs ${
+                  className={`flex min-h-10 w-full items-center gap-2 rounded-xl px-2.5 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
                     index === player.trackIndex
                       ? 'bg-cyan-400/15 text-cyan-100'
                       : 'text-slate-300 hover:bg-white/5'

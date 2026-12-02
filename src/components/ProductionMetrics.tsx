@@ -32,7 +32,9 @@ const MACHINE_ENERGY_CONSUMPTION: Record<MachineType, { running: number; idle: n
 
 // Calculate energy for a single machine based on its current state
 function getMachineEnergy(machine: MachineData): number {
-  const consumption = MACHINE_ENERGY_CONSUMPTION[machine.type] || { running: 20, idle: 1 };
+  const consumption = Object.prototype.hasOwnProperty.call(MACHINE_ENERGY_CONSUMPTION, machine.type)
+    ? MACHINE_ENERGY_CONSUMPTION[machine.type]
+    : { running: 20, idle: 1 };
 
   // Maintenance penalty: machines close to or overdue for maintenance use more energy
   // maintenanceCountdown: hours until maintenance needed (lower = more overdue)
@@ -40,7 +42,10 @@ function getMachineEnergy(machine: MachineData): number {
   // 0-24 hours = soon due, uses 5-25% more energy (linear)
   // >24 hours = well maintained, normal energy
   let maintenancePenalty = 1.0;
-  if (machine.maintenanceCountdown !== undefined) {
+  if (
+    typeof machine.maintenanceCountdown === 'number' &&
+    Number.isFinite(machine.maintenanceCountdown)
+  ) {
     if (machine.maintenanceCountdown <= 0) {
       maintenancePenalty = 1.25; // 25% penalty when overdue
     } else if (machine.maintenanceCountdown < 24) {
@@ -51,11 +56,15 @@ function getMachineEnergy(machine: MachineData): number {
 
   let baseEnergy: number;
   switch (machine.status) {
-    case 'running':
+    case 'running': {
       // Running machines also factor in load - higher load = more energy
-      const loadFactor = 0.7 + (machine.metrics.load / 100) * 0.3; // 70-100% based on load
+      const safeLoad = Number.isFinite(machine.metrics.load)
+        ? Math.max(0, Math.min(100, machine.metrics.load))
+        : 0;
+      const loadFactor = 0.7 + (safeLoad / 100) * 0.3; // 70-100% based on load
       baseEnergy = consumption.running * loadFactor;
       break;
+    }
     case 'warning':
       // Warning state - running but potentially inefficient (slightly higher energy)
       baseEnergy = consumption.running * 1.1;
@@ -79,7 +88,8 @@ function getMachineEnergy(machine: MachineData): number {
 // Calculate base facility load (lighting, HVAC, etc.) based on time of day
 function getFacilityBaseLoad(gameTime: number): { lighting: number; hvac: number; other: number } {
   // Normalize hour to 0-24
-  const hour = ((gameTime % 24) + 24) % 24;
+  const safeGameTime = Number.isFinite(gameTime) ? gameTime : 0;
+  const hour = ((safeGameTime % 24) + 24) % 24;
 
   // Lighting: Full power at night (18:00-06:00), reduced during day
   // Dawn/dusk transitions (06:00-08:00, 17:00-19:00) have partial lighting
@@ -136,7 +146,9 @@ export const ProductionMetrics: React.FC = () => {
     // The unified tick owns the packer-derived bags/hour figure. The metrics
     // card only converts that conserved value into display units, so the HUD,
     // SCADA, target widget, and chart cannot tell different production stories.
-    const bagsPerHour = Math.max(0, storeMetrics.throughput);
+    const bagsPerHour = Number.isFinite(storeMetrics.throughput)
+      ? Math.max(0, storeMetrics.throughput)
+      : 0;
     const tonnesPerHour = bagsPerHourToTonnesPerHour(bagsPerHour);
     const bagsPerMinute = Math.round(bagsPerHour / 60);
 
@@ -177,12 +189,13 @@ export const ProductionMetrics: React.FC = () => {
   // Track previous efficiency for trend calculation. The delta is committed
   // from an effect, not computed inside render: a render-phase ref write ran
   // twice under StrictMode and the second pass always read +0.0%.
+  const safeEfficiency = Number.isFinite(storeMetrics.efficiency) ? storeMetrics.efficiency : 0;
   const [efficiencyDiff, setEfficiencyDiff] = useState(0);
-  const prevEfficiencyRef = useRef(storeMetrics.efficiency);
+  const prevEfficiencyRef = useRef(safeEfficiency);
   useEffect(() => {
-    setEfficiencyDiff(storeMetrics.efficiency - prevEfficiencyRef.current);
-    prevEfficiencyRef.current = storeMetrics.efficiency;
-  }, [storeMetrics.efficiency]);
+    setEfficiencyDiff(safeEfficiency - prevEfficiencyRef.current);
+    prevEfficiencyRef.current = safeEfficiency;
+  }, [safeEfficiency]);
   const efficiencyTrend =
     efficiencyDiff >= 0
       ? `+${formatFixed(efficiencyDiff, 1)}%`
@@ -190,8 +203,12 @@ export const ProductionMetrics: React.FC = () => {
 
   // Calculate time since last safety incident
   const getTimeSinceIncident = () => {
-    if (!safetyMetrics.lastIncidentTime) return 'Clean record';
-    const elapsed = Date.now() - safetyMetrics.lastIncidentTime;
+    if (
+      typeof safetyMetrics.lastIncidentTime !== 'number' ||
+      !Number.isFinite(safetyMetrics.lastIncidentTime)
+    )
+      return 'Clean record';
+    const elapsed = Math.max(0, Date.now() - safetyMetrics.lastIncidentTime);
     const seconds = Math.floor(elapsed / 1000);
     const minutes = Math.floor(seconds / 60);
     const hours = Math.floor(minutes / 60);
@@ -235,38 +252,41 @@ export const ProductionMetrics: React.FC = () => {
       {/* Live KPIs */}
       <div className="grid grid-cols-3 gap-1">
         <div className="bg-slate-800/50 rounded p-1.5 border border-slate-700/50">
-          <div className="text-[10px] text-slate-400 uppercase">Throughput</div>
+          <div className="text-[10px] text-slate-300 uppercase">Throughput</div>
           <div className="text-base font-bold text-white font-mono leading-tight">
             {liveMetrics.throughput}
           </div>
-          <div className="text-[10px] text-slate-400">t/hr</div>
+          <div className="text-[10px] text-slate-300">t/hr</div>
         </div>
         <div className="bg-slate-800/50 rounded p-1.5 border border-slate-700/50">
-          <div className="text-[10px] text-slate-400 uppercase">Efficiency</div>
+          <div className="text-[10px] text-slate-300 uppercase">Efficiency</div>
           <div className="text-base font-bold text-green-400 font-mono leading-tight">
             {liveMetrics.efficiency}%
           </div>
           <div
-            className={`text-[10px] ${efficiencyTrend.startsWith('+') ? 'text-green-500/50' : 'text-red-500/50'}`}
+            className={`text-[10px] ${efficiencyTrend.startsWith('+') ? 'text-green-400/80' : 'text-red-400/80'}`}
           >
             {efficiencyTrend}
           </div>
         </div>
         <div className="bg-slate-800/50 rounded p-1.5 border border-slate-700/50">
-          <div className="text-[10px] text-slate-400 uppercase">Quality</div>
+          <div className="text-[10px] text-slate-300 uppercase">Quality</div>
           <div className="text-base font-bold text-purple-400 font-mono leading-tight">
             {liveMetrics.quality}%
           </div>
-          <div className="text-[10px] text-purple-500/50">Grade A</div>
+          <div className="text-[10px] text-purple-300/80">Grade A</div>
         </div>
       </div>
 
       {/* Mini Charts */}
       <div className="bg-slate-800/30 rounded p-1.5 border border-slate-700/30">
         <div className="flex items-center justify-between mb-0.5">
-          <span className="text-[9px] text-slate-400">Recent production</span>
+          <span className="text-[9px] text-slate-300">Recent production</span>
           <span className="text-[8px] text-cyan-400 flex items-center gap-0.5">
-            <span className="w-1 h-1 bg-cyan-400 rounded-full animate-pulse" />
+            <span
+              className="w-1 h-1 bg-cyan-400 rounded-full animate-pulse motion-reduce:animate-none"
+              aria-hidden="true"
+            />
             Live
           </span>
         </div>
@@ -323,19 +343,19 @@ export const ProductionMetrics: React.FC = () => {
           <div className="text-sm font-bold text-orange-400 font-mono leading-tight">
             {liveMetrics.bagsPerMinute}
           </div>
-          <div className="text-[10px] text-slate-400">bags/min</div>
+          <div className="text-[10px] text-slate-300">bags/min</div>
         </div>
         <div className="bg-slate-800/30 rounded p-1">
           <div className="text-sm font-bold text-blue-400 font-mono leading-tight">
             {liveMetrics.uptime}%
           </div>
-          <div className="text-[10px] text-slate-400">uptime</div>
+          <div className="text-[10px] text-slate-300">uptime</div>
         </div>
         <div className="bg-slate-800/30 rounded p-1">
           <div className="text-sm font-bold text-yellow-400 font-mono leading-tight">
             {liveMetrics.energyUsage}
           </div>
-          <div className="text-[10px] text-slate-400">kWh</div>
+          <div className="text-[10px] text-slate-300">kWh</div>
         </div>
       </div>
 
@@ -343,6 +363,7 @@ export const ProductionMetrics: React.FC = () => {
       <div className="bg-gradient-to-r from-green-900/30 to-emerald-900/30 rounded p-1.5 border border-green-700/30">
         <div className="flex items-center gap-1 mb-1">
           <svg
+            aria-hidden="true"
             className="w-2.5 h-2.5 text-green-400"
             fill="none"
             viewBox="0 0 24 24"
@@ -362,25 +383,28 @@ export const ProductionMetrics: React.FC = () => {
             <div className="text-sm font-bold text-green-400 font-mono leading-tight">
               {safetyMetrics.safetyStops}
             </div>
-            <div className="text-[10px] text-slate-400">stops</div>
+            <div className="text-[10px] text-slate-300">stops</div>
           </div>
           <div className="bg-slate-900/50 rounded p-1">
             <div className="text-sm font-bold text-emerald-400 font-mono leading-tight">
               {safetyMetrics.routeConflicts}
             </div>
-            <div className="text-[10px] text-slate-400">evasions</div>
+            <div className="text-[10px] text-slate-300">evasions</div>
           </div>
           <div className="bg-slate-900/50 rounded p-1 min-w-[60px]">
             <div className="text-[10px] font-bold text-teal-400 font-mono leading-tight whitespace-nowrap h-4 flex items-center justify-center">
               {getTimeSinceIncident()}
             </div>
-            <div className="text-[10px] text-slate-400">elapsed</div>
+            <div className="text-[10px] text-slate-300">elapsed</div>
           </div>
         </div>
         {safetyMetrics.safetyStops === 0 && (
           <div className="mt-1 text-center">
-            <span className="text-[8px] text-green-500/70 flex items-center justify-center gap-0.5">
-              <span className="w-1 h-1 bg-green-500 rounded-full animate-pulse" />
+            <span className="text-[8px] text-green-400/90 flex items-center justify-center gap-0.5">
+              <span
+                className="w-1 h-1 bg-green-500 rounded-full animate-pulse motion-reduce:animate-none"
+                aria-hidden="true"
+              />
               All safe
             </span>
           </div>

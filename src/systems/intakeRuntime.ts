@@ -47,11 +47,18 @@ function wheatSilos(flow: MaterialFlowState): WheatSilo[] {
     if (buffer.machineType !== 'silo') return;
     const index = Number.parseInt(buffer.machineId.replace('silo-', ''), 10) || 0;
     if (index % 2 !== 0) return;
-    const kg = buffer.outputBuffer.reduce((sum, material) => sum + material.amount, 0);
+    const kg = buffer.outputBuffer.reduce(
+      (sum, material) =>
+        sum + (Number.isFinite(material.amount) && material.amount > 0 ? material.amount : 0),
+      0
+    );
+    const capacity = Number.isFinite(buffer.outputCapacity)
+      ? Math.max(0, buffer.outputCapacity)
+      : 0;
     silos.push({
       id: buffer.machineId,
       kg,
-      space: Math.max(0, buffer.outputCapacity - kg),
+      space: Math.max(0, capacity - kg),
       grain: buffer.outputBuffer
         .filter((material) => material.type === 'wheat_grain')
         .flatMap((material) => material.sourceContributions ?? []),
@@ -65,7 +72,11 @@ function emptiestSiloStoresWheat(flow: MaterialFlowState): string | null {
   let best: { id: string; kg: number } | null = null;
   flow.machineBuffers.forEach((buffer) => {
     if (buffer.machineType !== 'silo') return;
-    const kg = buffer.outputBuffer.reduce((sum, material) => sum + material.amount, 0);
+    const kg = buffer.outputBuffer.reduce(
+      (sum, material) =>
+        sum + (Number.isFinite(material.amount) && material.amount > 0 ? material.amount : 0),
+      0
+    );
     if (!best || kg < best.kg) best = { id: buffer.machineId, kg };
   });
   const chosen = best as { id: string; kg: number } | null;
@@ -112,9 +123,17 @@ export function buildIntakeFacts(
   const lineMix = (into: string | null) =>
     silos.flatMap((silo) => {
       const grain = silo.id === into ? [...silo.grain, arriving] : silo.grain;
-      const mass = grain.reduce((sum, source) => sum + Math.max(0, source.amount), 0);
+      const mass = grain.reduce(
+        (sum, source) =>
+          sum + (Number.isFinite(source.amount) && source.amount > 0 ? source.amount : 0),
+        0
+      );
       return mass > 0
-        ? grain.map((source) => ({ lotId: source.lotId, amount: source.amount / mass }))
+        ? grain.map((source) => ({
+            lotId: source.lotId,
+            amount:
+              (Number.isFinite(source.amount) && source.amount > 0 ? source.amount : 0) / mass,
+          }))
         : [];
     });
   const straightPenalty = stampPenaltyFor(lineMix(siloId), withLot);
@@ -197,10 +216,18 @@ function refusalShortMinutes(flow: MaterialFlowState): number {
         order.status !== 'cancelled' &&
         order.recipe.finishedMaterial === 'flour'
     )
-    .reduce((sum, order) => sum + Math.max(0, order.requiredKg - order.shippedKg), 0);
+    .reduce((sum, order) => {
+      const req = Number.isFinite(order.requiredKg) ? order.requiredKg : 0;
+      const ship = Number.isFinite(order.shippedKg) ? order.shippedKg : 0;
+      return sum + Math.max(0, req - ship);
+    }, 0);
   const packedKg = flow.productionBatches
     .filter((batch) => batch.materialType === 'flour' && batch.disposition !== 'recalled')
-    .reduce((sum, batch) => sum + Math.max(0, batch.availableKg), 0);
+    .reduce(
+      (sum, batch) =>
+        sum + (Number.isFinite(batch.availableKg) && batch.availableKg > 0 ? batch.availableKg : 0),
+      0
+    );
   const makeable = wheatKg * FLOUR_PER_WHEAT_KG + flourInProcessKg + packedKg;
   if (makeable + 1e-6 >= owedKg) return 0;
   const next = useTruckScheduleStore.getState().truckSchedule.receiving.nextArrivalMinutes;
@@ -246,7 +273,9 @@ export function refuseLot(
   effect: { deliveryIndex: number; fee: number },
   delayNextTruck: ((minutes: number) => void) | undefined
 ): boolean {
-  useOperationsCampaignStore.getState().bookDemurrageCharge(effect.fee);
+  if (Number.isFinite(effect.fee) && effect.fee > 0) {
+    useOperationsCampaignStore.getState().bookDemurrageCharge(effect.fee);
+  }
   const seed = useChronicleStore.getState().chronicle.charter?.seed ?? 0;
   if (refusalDelays(seed, effect.deliveryIndex, seededUnit))
     delayNextTruck?.(REFUSAL_DELAY_MINUTES);

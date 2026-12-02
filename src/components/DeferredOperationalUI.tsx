@@ -1,5 +1,5 @@
 import React from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AppMotionConfig } from './AppMotionConfig';
 import { X } from 'lucide-react';
 import { GameInterface } from './ui-new/GameInterface';
@@ -80,7 +80,9 @@ function useForkliftCrewStatus(forkliftId: string | undefined): CrewStatus {
     const read = () => {
       const entry = forkliftCrewLive(forkliftId);
       const next =
-        entry.state && isForkliftCrewActive(entry, forkliftCrewNow())
+        entry.state &&
+        isForkliftCrewActive(entry, forkliftCrewNow()) &&
+        Object.prototype.hasOwnProperty.call(CREW_STATUS, entry.state.phase)
           ? CREW_STATUS[entry.state.phase]
           : 'seated';
       setStatus((prev) => (prev === next ? prev : next));
@@ -153,6 +155,7 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
   enableAudioReactive,
 }) => {
   const t = useT(deferredOperationalUIMessages);
+  const prefersReducedMotion = useReducedMotion();
   // The X-key stop's notice, in the language it was raised in, marks the
   // emergency styling; an English literal missed it in pt-BR.
   const tShortcuts = useT(keyboardShortcutsMessages);
@@ -205,9 +208,10 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
           <motion.aside
             id="forklift-inspector"
             aria-label={t('forkliftRegion', { id: selectedForklift.id })}
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 20 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 20 }}
+            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, x: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 20 }}
+            transition={prefersReducedMotion ? { duration: 0 } : undefined}
             className="pointer-events-auto fixed right-4 top-20 z-50 min-w-64 millos-glass millos-glass-thick rounded-lg border-amber-500/30 p-4"
           >
             <div className="mb-3 flex items-center justify-between gap-4">
@@ -216,7 +220,7 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
                 type="button"
                 onClick={onClearForklift}
                 aria-label={t('closeForklift')}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-slate-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-slate-300 transition-colors motion-reduce:transition-none hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -231,7 +235,11 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
                 <dd className="text-white">
                   {drivenForkliftId === selectedForklift.id
                     ? t('controlPlayer')
-                    : t(CREW_LABEL[crewStatus])}
+                    : t(
+                        Object.prototype.hasOwnProperty.call(CREW_LABEL, crewStatus)
+                          ? CREW_LABEL[crewStatus]
+                          : CREW_LABEL.seated
+                      )}
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
@@ -269,9 +277,10 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
           <motion.div
             aria-hidden="true"
             data-shortcut-notice=""
-            initial={{ opacity: 0, scale: 0.92 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.92 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
+            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
+            transition={prefersReducedMotion ? { duration: 0 } : undefined}
             className={`pointer-events-none fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 ${noticeCovered ? 'invisible' : ''}`}
           >
             <div

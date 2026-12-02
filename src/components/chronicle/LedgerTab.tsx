@@ -105,20 +105,21 @@ function PlanSavingsTable({ state }: { state: ChronicleState }) {
           </tr>
         </thead>
         <tbody>
-          {installed.map((plan) => (
-            <tr key={plan.id}>
-              <th scope="row" className="py-1 pr-2 text-left font-normal text-slate-200">
-                {plan.label}
-              </th>
-              <td className="py-1 text-right text-rose-300">-{whole(plan.upkeep)}</td>
-              <td className="py-1 text-right text-emerald-300">
-                +{amount(saved[plan.id]?.last ?? 0)}
-              </td>
-              <td className="py-1 text-right text-emerald-300">
-                +{amount(saved[plan.id]?.total ?? 0)}
-              </td>
-            </tr>
-          ))}
+          {installed.map((plan) => {
+            const savings = Object.prototype.hasOwnProperty.call(saved, plan.id)
+              ? saved[plan.id]
+              : undefined;
+            return (
+              <tr key={plan.id}>
+                <th scope="row" className="py-1 pr-2 text-left font-normal text-slate-200">
+                  {plan.label}
+                </th>
+                <td className="py-1 text-right text-rose-300">-{whole(plan.upkeep)}</td>
+                <td className="py-1 text-right text-emerald-300">+{amount(savings?.last ?? 0)}</td>
+                <td className="py-1 text-right text-emerald-300">+{amount(savings?.total ?? 0)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </Section>
@@ -133,7 +134,8 @@ export function LedgerTab({ state }: { state: ChronicleState }) {
   const sinceClose = sourceLines(state.ledger.sinceCloseFund, labels);
   // Before the first close there is no close to count from.
   const sinceTitle = state.shift > 0 ? t('m4') : t('m9');
-  const net = (lines: SourceLine[]) => lines.reduce((sum, line) => sum + line.value, 0);
+  const net = (lines: SourceLine[]) =>
+    lines.reduce((sum, line) => sum + (Number.isFinite(line.value) ? line.value : 0), 0);
   return (
     <div className="space-y-3">
       <Section title={t('m1')}>

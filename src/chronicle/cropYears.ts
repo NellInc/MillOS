@@ -79,6 +79,7 @@ export const CROP_YEARS: Record<CropKind, CropYearDefinition> = {
 
 /** Crop year index (0-based) for a closed-shift count. */
 export function cropYearIndexForShift(shift: number): number {
+  if (!Number.isFinite(shift)) return 0;
   return Math.floor(Math.max(0, shift) / SHIFTS_PER_CROP_YEAR);
 }
 
@@ -136,7 +137,7 @@ export function cropWheatPenalty(
   crop: CropYearState | null,
   relieved: readonly CropKind[]
 ): number {
-  if (!crop) return 0;
+  if (!crop || !Object.prototype.hasOwnProperty.call(CROP_YEARS, crop.kind)) return 0;
   const definition = CROP_YEARS[crop.kind];
   if (crop.treated || relieved.includes(crop.kind)) return definition.treatedPenalty;
   if (crop.kind === 'wet' && crop.temper?.inForce === 'dry-first') return definition.treatedPenalty;
@@ -174,7 +175,15 @@ export function qcReadingsForLots(
   let protein = 0;
   let falling = 0;
   for (const lot of lots) {
-    if (!lot.crop || !(lot.amountKg > 0)) continue;
+    if (
+      !lot.crop ||
+      !Number.isFinite(lot.amountKg) ||
+      !(lot.amountKg > 0) ||
+      !Number.isFinite(lot.crop.moisturePct) ||
+      !Number.isFinite(lot.crop.proteinPct) ||
+      !Number.isFinite(lot.crop.fallingNumberS)
+    )
+      continue;
     mass += lot.amountKg;
     moisture += lot.crop.moisturePct * lot.amountKg;
     protein += lot.crop.proteinPct * lot.amountKg;

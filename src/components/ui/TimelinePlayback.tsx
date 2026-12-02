@@ -10,7 +10,7 @@
  */
 
 import React, { useCallback, useEffect, useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { PlayCircle, PauseCircle, SkipBack, X, Clock, Activity, Brain } from 'lucide-react';
 import { useHistoricalMode } from '../../hooks/useHistoricalMode';
 import {
@@ -56,6 +56,7 @@ interface TimelinePlaybackProps {
 }
 
 export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = '' }) => {
+  const reducedMotion = useReducedMotion();
   const t = useT(timelinePlaybackMessages);
   const tAi = useT(aiCommandCenterMessages);
   const locale = useLocale();
@@ -133,7 +134,13 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
 
   // Auto-play logic
   useEffect(() => {
-    if (isPlaying && isReplaying && playbackTime && availableRange) {
+    if (
+      isPlaying &&
+      isReplaying &&
+      playbackTime !== null &&
+      Number.isFinite(playbackTime) &&
+      availableRange
+    ) {
       playIntervalRef.current = setInterval(() => {
         const newTime = playbackTime + 1000 * playbackSpeed;
         if (newTime >= availableRange.end) {
@@ -172,7 +179,8 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
   }, [availableRange, scrubTo]);
 
   // Decisions near current playback time
-  const nearbyDecisions = isReplaying && playbackTime ? getDecisionsAt(playbackTime) : [];
+  const hasPlaybackTime = playbackTime !== null && Number.isFinite(playbackTime);
+  const nearbyDecisions = isReplaying && hasPlaybackTime ? getDecisionsAt(playbackTime) : [];
 
   const endsOnPlantClock =
     !!availableRange &&
@@ -186,10 +194,11 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
     return (
       <motion.button
         type="button"
-        initial={{ opacity: 0, scale: 0.9 }}
+        initial={reducedMotion ? false : { opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
+        transition={reducedMotion ? { duration: 0 } : undefined}
         onClick={() => enterReplay()}
-        className={`flex items-center gap-2 px-3 py-2 bg-slate-800/90 backdrop-blur-sm rounded-lg border border-slate-700/50 hover:border-cyan-500/50 transition-colors ${className}`}
+        className={`flex items-center gap-2 px-3 py-2 bg-slate-800/90 backdrop-blur-sm rounded-lg border border-slate-700/50 hover:border-cyan-500/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${className}`}
       >
         <Clock className="w-4 h-4 text-cyan-400" aria-hidden="true" />
         <span className="text-xs text-slate-300">{t('history')}</span>
@@ -201,9 +210,10 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
   return (
     <AnimatePresence>
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={reducedMotion ? false : { opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 20 }}
+        exit={reducedMotion ? undefined : { opacity: 0, y: 20 }}
+        transition={reducedMotion ? { duration: 0 } : undefined}
         className={`bg-slate-900/95 backdrop-blur-sm rounded-xl border border-cyan-500/30 shadow-lg shadow-cyan-500/10 p-4 ${className}`}
       >
         {/* Header */}
@@ -216,7 +226,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
             type="button"
             onClick={handleExit}
             aria-label={t('exitReplay')}
-            className="min-h-8 min-w-8 flex items-center justify-center hover:bg-slate-700/50 rounded transition-colors"
+            className="min-h-8 min-w-8 flex items-center justify-center hover:bg-slate-700/50 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <X className="w-4 h-4 text-slate-300 hover:text-white" aria-hidden="true" />
           </button>
@@ -233,9 +243,9 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
             {/* Current Time Display */}
             <div className="text-center mb-3">
               <div className="text-2xl font-mono tabular-nums text-white">
-                {playbackTime ? formatTime(playbackTime) : '--:--:--'}
+                {hasPlaybackTime ? formatTime(playbackTime) : '--:--:--'}
               </div>
-              {playbackTime && availableRange && (
+              {hasPlaybackTime && availableRange && (
                 <div className="text-xs text-slate-300">
                   {formatDuration(
                     plantSpanMs(plantClockAt(playbackTime), readPlantClock()) ??
@@ -256,12 +266,12 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                   // Milliseconds: the default step of 1 made each arrow key a
                   // no-op on a clock read in seconds.
                   step={1000}
-                  value={playbackTime ?? availableRange.end}
+                  value={hasPlaybackTime ? playbackTime : availableRange.end}
                   aria-valuetext={
-                    playbackTime ? formatTime(playbackTime) : formatTime(availableRange.end)
+                    hasPlaybackTime ? formatTime(playbackTime) : formatTime(availableRange.end)
                   }
                   onChange={handleSliderChange}
-                  className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer
+                  className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
                 [&::-webkit-slider-thumb]:appearance-none
                 [&::-webkit-slider-thumb]:w-4
                 [&::-webkit-slider-thumb]:h-4
@@ -283,7 +293,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
               <button
                 type="button"
                 onClick={jumpToStart}
-                className="p-2 hover:bg-slate-700/50 rounded-lg transition-colors"
+                className="p-2 hover:bg-slate-700/50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 aria-label={t('jumpToStart')}
                 title={t('jumpToStart')}
               >
@@ -305,7 +315,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                   setIsPlaying(!isPlaying);
                 }}
                 aria-label={isPlaying ? t('pausePlayback') : t('playPlayback')}
-                className="p-2 hover:bg-slate-700/50 rounded-lg transition-colors"
+                className="p-2 hover:bg-slate-700/50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {isPlaying ? (
                   <PauseCircle className="w-8 h-8 text-cyan-400" aria-hidden="true" />
@@ -320,7 +330,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                   if (Number.isFinite(speed) && speed > 0) setPlaybackSpeed(speed);
                 }}
                 aria-label={t('playbackSpeed')}
-                className="min-h-7 bg-slate-700 text-slate-200 text-xs tabular-nums rounded px-2 py-1 border border-slate-600"
+                className="min-h-7 bg-slate-700 text-slate-200 text-xs tabular-nums rounded px-2 py-1 border border-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {/* Each 100ms step advances 1s x speed of history, so value 1 replays at 10x. */}
                 <option value={1}>10x</option>

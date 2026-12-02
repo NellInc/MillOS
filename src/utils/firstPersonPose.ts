@@ -12,6 +12,7 @@ export const firstPersonPose = {
 };
 
 export function writeFirstPersonPose(x: number, z: number, yaw: number): void {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(yaw)) return;
   firstPersonPose.active = true;
   firstPersonPose.x = x;
   firstPersonPose.z = z;

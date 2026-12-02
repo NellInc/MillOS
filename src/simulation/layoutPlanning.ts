@@ -198,6 +198,7 @@ export function planningRouteActions(dock: Dock): ForkliftWaypointAction[] {
 export function isEditableRoutePoint(dock: Dock, index: number): boolean {
   const actions = planningRouteActions(dock);
   const points = SITE_LAYOUT.routes.forklifts[dock].points;
+  if (!Number.isInteger(index) || index < 0 || index >= actions.length) return false;
   // Shipping repeats its pickup at the closing vertex. Its predecessor
   // remains the incoming pickup approach despite the repeat's empty action.
   if (index === points.length - 2 && distance(points[0], points[points.length - 1]) < 1e-6)

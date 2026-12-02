@@ -12,7 +12,7 @@
  */
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   X,
   Key,
@@ -169,7 +169,7 @@ const VisualizationToggles: React.FC = () => {
             key={toggle.label}
             onClick={() => toggle.setEnabled(!toggle.enabled)}
             aria-pressed={toggle.enabled}
-            className={`p-2 rounded-lg border text-left transition-all ${
+            className={`p-2 rounded-lg border text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               toggle.enabled
                 ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300'
                 : 'bg-slate-700/50 border-slate-600 text-slate-200 hover:border-slate-500'
@@ -368,7 +368,7 @@ const WebGPUModelPanel: React.FC = () => {
               cancelWebGPUModelLoad();
               setRefocusLoad(true);
             }}
-            className="mt-2 w-full py-1.5 px-3 bg-slate-700/50 border border-slate-600 rounded text-slate-300 text-xs font-medium hover:bg-slate-700 transition-colors"
+            className="mt-2 w-full py-1.5 px-3 bg-slate-700/50 border border-slate-600 rounded text-slate-300 text-xs font-medium hover:bg-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('cancelDownload')}
           </button>
@@ -397,7 +397,7 @@ const WebGPUModelPanel: React.FC = () => {
                 void handleLoad();
               }}
               disabled={busy}
-              className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-emerald-600/20 border border-emerald-600/50 rounded-lg text-emerald-400 text-sm font-medium hover:bg-emerald-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-emerald-600/20 border border-emerald-600/50 rounded-lg text-emerald-400 text-sm font-medium hover:bg-emerald-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
               {/* The download's size is its cost, so it sits on the button (D14). */}
@@ -422,7 +422,7 @@ const WebGPUModelPanel: React.FC = () => {
                 void handleUnload();
               }}
               disabled={busy}
-              className="w-full py-2 px-4 bg-slate-700/50 border border-slate-600 rounded-lg text-slate-300 text-sm font-medium hover:bg-slate-700 disabled:opacity-50 transition-colors"
+              className="w-full py-2 px-4 bg-slate-700/50 border border-slate-600 rounded-lg text-slate-300 text-sm font-medium hover:bg-slate-700 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {t('unloadModel')}
             </button>
@@ -433,7 +433,7 @@ const WebGPUModelPanel: React.FC = () => {
               type="checkbox"
               checked={lightsOut}
               onChange={(event) => setLightsOut(event.target.checked)}
-              className="accent-cyan-400"
+              className="rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             />
             <span>{t('lightsOutLabel')}</span>
           </label>
@@ -443,7 +443,7 @@ const WebGPUModelPanel: React.FC = () => {
               checked={fastLane}
               disabled={busy || isLoadingState}
               onChange={(event) => void setFastLane(event.target.checked)}
-              className="accent-cyan-400"
+              className="rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             />
             <span>
               {laneDownloadGb > 0
@@ -466,7 +466,7 @@ const WebGPUModelPanel: React.FC = () => {
               }}
               disabled={busy || isLoadingState}
               data-testid="delete-webgpu-model"
-              className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-red-900/30 border border-red-700/40 rounded-lg text-red-400 text-sm font-medium hover:bg-red-900/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-red-900/30 border border-red-700/40 rounded-lg text-red-400 text-sm font-medium hover:bg-red-900/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Trash2 className="w-4 h-4" aria-hidden="true" />
               {busy ? t('deleting') : t('deleteModel')}
@@ -478,7 +478,7 @@ const WebGPUModelPanel: React.FC = () => {
             </p>
           )}
 
-          <p className="text-[10px] text-slate-400 font-mono">
+          <p className="text-[10px] text-slate-300 font-mono">
             {cacheInfo.cached
               ? cacheInfo.size
                 ? t('cachedWithSize', { size: cacheInfo.size })
@@ -546,7 +546,7 @@ function ChatGPTPanel() {
   return (
     <div className="p-3 rounded-lg bg-slate-800/50 space-y-3">
       <p className="text-sm font-medium text-slate-200">{t('chatgptTitle')}</p>
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-slate-300">
         {t('chatgptIntroBefore')}
         <code>npm run play:chatgpt</code>
         {t('chatgptIntroAfter')}
@@ -562,7 +562,7 @@ function ChatGPTPanel() {
               value={status.activeId || ''}
               disabled={busy}
               onChange={(event) => void run(() => chatgptClient.selectAccount(event.target.value))}
-              className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-xs"
+              className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {status.accounts.map((account) => (
                 <option key={account.id} value={account.id}>
@@ -576,7 +576,7 @@ function ChatGPTPanel() {
             value={active.model || ''}
             disabled={busy}
             onChange={(event) => void run(() => chatgptClient.selectModel(event.target.value))}
-            className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-xs"
+            className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <option value="">{t('selectPlanModel')}</option>
             {models.map((model) => (
@@ -596,7 +596,7 @@ function ChatGPTPanel() {
                 }
               })
             }
-            className="text-xs text-slate-300 underline disabled:opacity-50"
+            className="rounded text-xs text-slate-300 underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('signOutLocally')}
           </button>
@@ -608,7 +608,7 @@ function ChatGPTPanel() {
                 window.location.assign(await chatgptClient.start());
               })
             }
-            className="text-xs text-slate-300 underline disabled:opacity-50 ml-3"
+            className="rounded text-xs text-slate-300 underline disabled:opacity-50 ml-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('addAccount')}
           </button>
@@ -622,7 +622,7 @@ function ChatGPTPanel() {
                 value={returningId || status.accounts[0].id}
                 disabled={busy}
                 onChange={(event) => setReturningId(event.target.value)}
-                className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-xs"
+                className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {status.accounts.map((account) => (
                   <option key={account.id} value={account.id}>
@@ -640,7 +640,7 @@ function ChatGPTPanel() {
                     );
                   })
                 }
-                className="w-full p-2 bg-cyan-600/20 border border-cyan-500/40 rounded text-cyan-300 text-sm disabled:opacity-50"
+                className="w-full p-2 bg-cyan-600/20 border border-cyan-500/40 rounded text-cyan-300 text-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {t('reconnectAccount')}
               </button>
@@ -654,7 +654,7 @@ function ChatGPTPanel() {
                 window.location.assign(await chatgptClient.start());
               })
             }
-            className="text-xs text-slate-300 underline disabled:opacity-50"
+            className="rounded text-xs text-slate-300 underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {status?.accounts.length ? t('addAccount') : t('continueWithChatGPT')}
           </button>
@@ -670,6 +670,7 @@ function ChatGPTPanel() {
 }
 
 export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
+  const reducedMotion = useReducedMotion();
   const t = useT(aiSettingsModalMessages);
   // Selected, not the whole store: this modal is always mounted, and a bare
   // useAIConfigStore() would re-render it on every status and cost update.
@@ -755,7 +756,10 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
   // The ACTIVE backend's readiness unlocks the operating-mode controls.
   const isLocal = llmBackend === 'webgpu';
   const isChatGPT = llmBackend === 'chatgpt';
-  const cloudBackend = !isLocal && !isChatGPT ? (llmBackend as CloudBackend) : null;
+  const cloudBackend =
+    !isLocal && !isChatGPT && Object.prototype.hasOwnProperty.call(CLOUD_MODELS, llmBackend)
+      ? (llmBackend as CloudBackend)
+      : null;
   const needsOpenRouterConsent = cloudBackend?.startsWith('openrouter-') ?? false;
   const modelLabel = cloudBackend
     ? CLOUD_MODELS[cloudBackend].label
@@ -766,7 +770,11 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
     (account) => account.id === chatgptStatus.activeId
   );
   const llmReady = cloudBackend
-    ? connectedProviders[cloudBackend]
+    ? Boolean(
+        connectedProviders &&
+        Object.prototype.hasOwnProperty.call(connectedProviders, cloudBackend) &&
+        connectedProviders[cloudBackend]
+      )
     : isChatGPT
       ? Boolean(chatgptAccount?.signedIn && chatgptAccount.model)
       : webgpuModelReady;
@@ -852,12 +860,20 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
 
   if (!isOpen) return null;
 
+  const safeSessionCost = Number.isFinite(costTracking.sessionCost)
+    ? Math.max(0, costTracking.sessionCost)
+    : 0;
+  const safePendingCost =
+    (Number.isFinite(costTracking.reservedCost) ? Math.max(0, costTracking.reservedCost) : 0) +
+    (Number.isFinite(costTracking.uncertainCost) ? Math.max(0, costTracking.uncertainCost) : 0);
+
   return (
     <AnimatePresence>
       <motion.div
-        initial={{ opacity: 0 }}
+        initial={reducedMotion ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
+        exit={reducedMotion ? undefined : { opacity: 0 }}
+        transition={reducedMotion ? { duration: 0 } : undefined}
         className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/70 backdrop-blur-sm"
         onClick={handleClose}
       >
@@ -868,10 +884,11 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
           aria-labelledby="ai-settings-title"
           // Focusable, so a click on its text keeps focus (and Escape) in the dialog.
           tabIndex={-1}
-          initial={{ scale: 0.9, opacity: 0 }}
+          initial={reducedMotion ? false : { scale: 0.9, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          exit={{ scale: 0.9, opacity: 0 }}
-          className="relative w-full max-w-md max-h-[85vh] mx-4 my-4 bg-slate-900 rounded-xl border border-slate-700 shadow-2xl overflow-hidden flex flex-col"
+          exit={reducedMotion ? undefined : { scale: 0.9, opacity: 0 }}
+          transition={reducedMotion ? { duration: 0 } : undefined}
+          className="relative w-full max-w-md max-h-[85vh] mx-4 my-4 bg-slate-900 rounded-xl border border-slate-700 shadow-2xl overflow-hidden flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
@@ -886,9 +903,9 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
               type="button"
               onClick={handleClose}
               aria-label={t('closeSettings')}
-              className="min-h-10 min-w-10 flex items-center justify-center rounded-lg hover:bg-slate-800 transition-colors"
+              className="min-h-10 min-w-10 flex items-center justify-center rounded-lg hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
-              <X className="w-5 h-5 text-slate-400" aria-hidden="true" />
+              <X className="w-5 h-5 text-slate-300" aria-hidden="true" />
             </button>
           </div>
 
@@ -922,7 +939,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                           llmBackend === backend || (!anyListedSelected && index === 0) ? 0 : -1
                         }
                         onClick={() => selectBackend(backend)}
-                        className={`p-2 rounded-lg border text-center transition-all ${
+                        className={`p-2 rounded-lg border text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           llmBackend === backend
                             ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
                             : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
@@ -945,7 +962,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                   tabIndex={llmBackend === 'chatgpt' && isLocalCompanionHost() ? 0 : -1}
                   disabled={!isLocalCompanionHost()}
                   onClick={() => selectBackend('chatgpt')}
-                  className={`p-2 rounded-lg border text-center transition-all ${
+                  className={`p-2 rounded-lg border text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     llmBackend === 'chatgpt'
                       ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
                       : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500 disabled:opacity-50'
@@ -961,7 +978,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                   aria-checked={llmBackend === 'webgpu'}
                   tabIndex={llmBackend === 'webgpu' ? 0 : -1}
                   onClick={() => selectBackend('webgpu')}
-                  className={`p-2 rounded-lg border text-center transition-all ${
+                  className={`p-2 rounded-lg border text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     llmBackend === 'webgpu'
                       ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
                       : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
@@ -1005,31 +1022,25 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                   placeholder={t('costCapPlaceholder')}
                   value={capInput}
                   onChange={(event) => setCapInput(event.target.value)}
-                  className="min-w-0 flex-1 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white text-sm"
+                  className="min-w-0 flex-1 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 />
                 <button
                   type="submit"
-                  className="px-3 py-2 rounded-lg bg-cyan-600/20 border border-cyan-500/40 text-cyan-300 text-xs"
+                  className="px-3 py-2 rounded-lg bg-cyan-600/20 border border-cyan-500/40 text-cyan-300 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {t('apply')}
                 </button>
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-300">
                 {t('costUsage', {
-                  used: formatFixed(
-                    costTracking.sessionCost,
-                    spendDigits(costTracking.sessionCost)
-                  ),
-                  pending: formatFixed(
-                    costTracking.reservedCost + costTracking.uncertainCost,
-                    spendDigits(costTracking.reservedCost + costTracking.uncertainCost)
-                  ),
+                  used: formatFixed(safeSessionCost, spendDigits(safeSessionCost)),
+                  pending: formatFixed(safePendingCost, spendDigits(safePendingCost)),
                 })}
-                {spendCapUsd === null
+                {spendCapUsd === null || !Number.isFinite(spendCapUsd)
                   ? t('noCap')
                   : t('capSet', { cap: formatFixed(spendCapUsd, 2) })}
               </p>
-              <p className="text-[10px] text-slate-400">{t('costNote')}</p>
+              <p className="text-[10px] text-slate-300">{t('costNote')}</p>
               {capError && (
                 <p role="alert" className="text-xs text-red-400">
                   {capError}
@@ -1040,7 +1051,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
             {/* Current Status */}
             <div className="p-3 rounded-lg bg-slate-800/50">
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-400">{t('currentMode')}</span>
+                <span className="text-sm text-slate-300">{t('currentMode')}</span>
                 <div className="flex items-center gap-2">
                   {shownMode === 'gemini' && (
                     <>
@@ -1091,7 +1102,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
             {cloudBackend && (
               <div className="space-y-2">
                 <label htmlFor="cloud-api-key" className="block text-sm font-medium text-slate-300">
-                  {t('apiKeyLabel', { provider: CLOUD_MODELS[cloudBackend!].provider })}
+                  {t('apiKeyLabel', { provider: CLOUD_MODELS[cloudBackend].provider })}
                 </label>
                 {/* Keep the password field unmounted until requested: autocomplete=off did not stop browser autofill. */}
                 {keyEntryOpen ? (
@@ -1113,7 +1124,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                         llmReady
                           ? t('placeholderUpdate')
                           : t('placeholderEnter', {
-                              provider: CLOUD_MODELS[cloudBackend!].provider,
+                              provider: CLOUD_MODELS[cloudBackend].provider,
                             })
                       }
                       className="w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400"
@@ -1127,7 +1138,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                       setKeyEntryOpen(true);
                       setRefocusKey('field');
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-600 bg-slate-800 text-left text-sm text-cyan-300 hover:border-cyan-500"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-600 bg-slate-800 text-left text-sm text-cyan-300 hover:border-cyan-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {llmReady
                       ? t('replaceKey', { provider: CLOUD_MODELS[cloudBackend].provider })
@@ -1140,9 +1151,9 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     href={KEY_CONSOLES[CLOUD_MODELS[cloudBackend].wire]}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-cyan-400 hover:underline"
+                    className="rounded text-cyan-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
-                    {t('providerConsole', { provider: CLOUD_MODELS[cloudBackend!].provider })}
+                    {t('providerConsole', { provider: CLOUD_MODELS[cloudBackend].provider })}
                   </a>
                 </p>
                 {cloudBackend.startsWith('openrouter-') && (
@@ -1153,14 +1164,14 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                         type="checkbox"
                         checked={openRouterConsent}
                         onChange={(event) => setOpenRouterConsent(event.target.checked)}
-                        className="mt-0.5"
+                        className="mt-0.5 rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                       />
                       <span>{t('openRouterConsent')}</span>
                     </label>
                   </>
                 )}
                 <p className="text-[10px] text-slate-300 leading-relaxed">
-                  {t('keyMemoryNote', { provider: CLOUD_MODELS[cloudBackend!].provider })}{' '}
+                  {t('keyMemoryNote', { provider: CLOUD_MODELS[cloudBackend].provider })}{' '}
                   {cloudBackend.startsWith('openrouter-')
                     ? t('keyCheckFree')
                     : t('keyTestsBillable')}
@@ -1176,8 +1187,9 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
             {cloudBackend && testResult && (
               <motion.div
                 role="alert"
-                initial={{ opacity: 0, y: -10 }}
+                initial={reducedMotion ? false : { opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
+                transition={reducedMotion ? { duration: 0 } : undefined}
                 className={`p-3 rounded-lg flex items-center gap-2 ${
                   testResult.success
                     ? 'bg-green-500/20 border border-green-500/30'
@@ -1213,7 +1225,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     role="radio"
                     aria-checked={aiMode === 'heuristic'}
                     tabIndex={aiMode === 'heuristic' ? 0 : -1}
-                    className={`p-2 rounded-lg border text-center transition-all ${
+                    className={`p-2 rounded-lg border text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       aiMode === 'heuristic'
                         ? 'bg-amber-500/20 border-amber-500/50 text-amber-400'
                         : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
@@ -1229,7 +1241,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     role="radio"
                     aria-checked={aiMode === 'hybrid'}
                     tabIndex={aiMode === 'hybrid' ? 0 : -1}
-                    className={`p-2 rounded-lg border text-center transition-all ${
+                    className={`p-2 rounded-lg border text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       aiMode === 'hybrid'
                         ? 'bg-purple-500/20 border-purple-500/50 text-purple-400'
                         : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
@@ -1249,7 +1261,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     role="radio"
                     aria-checked={aiMode === 'gemini'}
                     tabIndex={aiMode === 'gemini' ? 0 : -1}
-                    className={`p-2 rounded-lg border text-center transition-all ${
+                    className={`p-2 rounded-lg border text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       aiMode === 'gemini'
                         ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
                         : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
@@ -1268,8 +1280,9 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
             {/* LLM-only mode confirmation */}
             {showLLMConfirmation && (
               <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
+                initial={reducedMotion ? false : { opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
+                transition={reducedMotion ? { duration: 0 } : undefined}
                 className="p-4 rounded-lg bg-cyan-900/30 border border-cyan-500/40 space-y-3"
               >
                 <div className="flex items-start gap-3">
@@ -1299,7 +1312,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                       setShowLLMConfirmation(false);
                       setRefocusMode('hybrid');
                     }}
-                    className="px-3 py-1.5 text-xs font-medium text-white bg-purple-700 hover:bg-purple-600 rounded-lg transition-colors"
+                    className="px-3 py-1.5 text-xs font-medium text-white bg-purple-700 hover:bg-purple-600 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('useHybrid')}
                   </button>
@@ -1315,7 +1328,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                         setAIMode('gemini');
                       });
                     }}
-                    className="px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors"
+                    className="px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {isLocal ? t('useLocalOnly') : t('useModelOnly', { model: modelLabel })}
                   </button>
@@ -1326,7 +1339,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                       setShowLLMConfirmation(false);
                       setRefocusMode('model');
                     }}
-                    className="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors"
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('cancel')}
                   </button>
@@ -1345,7 +1358,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 <button
                   type="button"
                   onClick={handleClear}
-                  className="flex items-center gap-2 px-3 py-2 text-sm text-red-300 hover:bg-red-500/20 rounded-lg transition-colors"
+                  className="flex items-center gap-2 px-3 py-2 text-sm text-red-300 hover:bg-red-500/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <Trash2 className="w-4 h-4" aria-hidden="true" />
                   {t('disconnectKey')}
@@ -1362,7 +1375,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     !inputKey.trim() || isTesting || (needsOpenRouterConsent && !openRouterConsent)
                   }
                   aria-busy={isTesting || undefined}
-                  className="px-4 py-2 text-sm font-medium text-slate-200 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
+                  className="px-4 py-2 text-sm font-medium text-slate-200 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {isTesting ? (
                     <>
@@ -1383,7 +1396,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     !inputKey.trim() || isTesting || (needsOpenRouterConsent && !openRouterConsent)
                   }
                   aria-busy={isTesting || undefined}
-                  className="px-4 py-2 text-sm font-medium text-white bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
+                  className="px-4 py-2 text-sm font-medium text-white bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {isTesting ? (
                     <>

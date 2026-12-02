@@ -205,7 +205,7 @@ export function WorkplaceStep({
     (q) => requiredChecks('packing').includes(q.id) && campaign.checks.packing?.[q.id] !== q.correct
   );
   const callKey =
-    campaign.decision && campaign.decision in AUTHORED_CALL_KEYS
+    campaign.decision && Object.prototype.hasOwnProperty.call(AUTHORED_CALL_KEYS, campaign.decision)
       ? AUTHORED_CALL_KEYS[campaign.decision as keyof typeof AUTHORED_CALL_KEYS]
       : null;
   const pressure = campaignPressure(state);
@@ -416,7 +416,11 @@ export function WorkplaceStep({
 
   return (
     <section aria-label={t('stepLabel')} className="space-y-3">
-      <h4 tabIndex={-1} data-step-focus className="text-sm font-semibold text-white">
+      <h4
+        tabIndex={-1}
+        data-step-focus
+        className="rounded text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+      >
         {guide.beat}
       </h4>
       {statusKey && <p role="status">{t(statusKey)}</p>}
@@ -509,7 +513,12 @@ export function WorkplaceStep({
         <fieldset className="space-y-2">
           <legend className="font-semibold text-white">{t('chairHeading')}</legend>
           {state.members
-            .filter((m) => m.id !== 'packing' && state.chairBallots[m.id])
+            .filter(
+              (m) =>
+                m.id !== 'packing' &&
+                Object.prototype.hasOwnProperty.call(state.chairBallots, m.id) &&
+                Boolean(state.chairBallots[m.id])
+            )
             .map((m) => (
               <p key={m.id}>
                 {t('ballotLine', { role: m.role, choice: roleName(state.chairBallots[m.id]) })}
@@ -607,16 +616,23 @@ export function WorkplaceStep({
           <legend className="font-semibold text-white">
             {t('sobrasHeading', { amount: formatFixed(pool, 2) })}
           </legend>
-          {state.members
-            .filter((m) => m.id !== 'packing' && state.surplusBallots[m.id])
-            .map((m) => (
+          {state.members.flatMap((m) => {
+            if (
+              m.id === 'packing' ||
+              !Object.prototype.hasOwnProperty.call(state.surplusBallots, m.id)
+            )
+              return [];
+            const choice = state.surplusBallots[m.id];
+            if (!choice) return [];
+            return [
               <p key={m.id}>
                 {t('ballotLine', {
                   role: m.role,
-                  choice: t('destination', { destination: state.surplusBallots[m.id]! }),
+                  choice: t('destination', { destination: choice }),
                 })}
-              </p>
-            ))}
+              </p>,
+            ];
+          })}
           {/* Review 2: what carries, and on what basis, once every member has voted. */}
           {carries && (
             <p role="status" className="font-semibold text-white">

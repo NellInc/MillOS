@@ -579,4 +579,46 @@ describe('agent command kernel legal options', () => {
     expect(malformed.options).toEqual([]);
     expect(malformed.needsInput).toEqual([]);
   });
+
+  it('rejects non-finite numeric parameters and fails closed on malformed preview/approval expiry', async () => {
+    const fixture = createFixture();
+    const numericCapability = SYSTEM_REGISTRY_SOURCE.capabilities.find((cap) =>
+      Object.values(cap.parameters.properties).some(
+        (prop) => (prop as Record<string, unknown>).type === 'number'
+      )
+    );
+    expect(numericCapability).toBeDefined();
+    if (numericCapability) {
+      const numericParamKey = Object.entries(numericCapability.parameters.properties).find(
+        ([, prop]) => (prop as Record<string, unknown>).type === 'number'
+      )![0];
+      const badPreview = await fixture.kernel.preview(
+        fixture.kernel.draft({
+          capabilityId: numericCapability.id,
+          targetUri: 'millos://machine/rm-001',
+          parameters: { [numericParamKey]: Number.NaN },
+          reason: 'Reject non-finite number.',
+        })
+      );
+      expect(badPreview.status).toBe('denied');
+      expect(badPreview.problems.map((p) => p.code)).toContain('PARAMETER_TYPE');
+    }
+
+    const approvalPreview = await fixture.kernel.preview(
+      fixture.kernel.draft({
+        capabilityId: 'incident.mitigate',
+        targetUri: 'millos://incident/incident-001',
+        parameters: { incidentUri: 'millos://incident/incident-001' },
+        reason: 'Check malformed approval expiry fails closed.',
+      })
+    );
+    expect(approvalPreview.status).toBe('requires-approval');
+    const approval = fixture.kernel.approve(approvalPreview.previewId, 'Approve');
+    const receipt = await fixture.kernel.commit(approvalPreview, {
+      ...approval,
+      expiresAt: 'not-a-timestamp',
+    });
+    expect(receipt.status).toBe('rejected');
+    expect(receipt.problems.map((p) => p.code)).toContain('APPROVAL_EXPIRED');
+  });
 });

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X, Info, ExternalLink } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import pkg from '../../package.json';
@@ -13,6 +13,7 @@ interface AboutModalProps {
 }
 
 export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }) => {
+  const reducedMotion = useReducedMotion();
   const bgClass = theme === 'light' ? 'bg-white' : 'bg-slate-900';
   const textClass = theme === 'light' ? 'text-slate-800' : 'text-slate-200';
   const mutedClass = theme === 'light' ? 'text-slate-600' : 'text-slate-300';
@@ -29,9 +30,10 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
         <>
           {/* Backdrop */}
           <motion.div
-            initial={{ opacity: 0 }}
+            initial={reducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            exit={reducedMotion ? undefined : { opacity: 0 }}
+            transition={reducedMotion ? { duration: 0 } : undefined}
             className="fixed inset-0 bg-black/50 z-[1000] pointer-events-auto"
             onClick={onClose}
             aria-hidden="true"
@@ -46,10 +48,11 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
             // A click on the text focuses the dialog, not <body>, where the
             // global shortcuts (Space stops the forklifts) no longer saw it.
             tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            className={`fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[1000] w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain ${bgClass} rounded-lg shadow-xl border ${borderClass} pointer-events-auto`}
+            exit={reducedMotion ? undefined : { opacity: 0, scale: 0.95 }}
+            transition={reducedMotion ? { duration: 0 } : undefined}
+            className={`fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[1000] w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain ${bgClass} rounded-lg shadow-xl border ${borderClass} pointer-events-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400`}
           >
             {/* Header */}
             <div className={`flex items-center justify-between p-4 border-b ${borderClass}`}>

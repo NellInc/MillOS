@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { DollarSign, Zap, Brain, TrendingUp, GripVertical } from 'lucide-react';
 import { getActiveCloudPricing, useAIConfigStore } from '../../stores/aiConfigStore';
 import { capitalizeIn, formatFixed, useLocale, useT } from '../../i18n';
@@ -14,6 +14,7 @@ import { spendDigits } from '../../utils/spendBudget';
 import { costEstimationOverlayMessages } from './CostEstimationOverlay.messages';
 
 export const CostEstimationOverlay: React.FC = () => {
+  const reducedMotion = useReducedMotion();
   const t = useT(costEstimationOverlayMessages);
   const locale = useLocale();
   const showCostOverlay = useAIConfigStore((state) => state.showCostOverlay);
@@ -30,7 +31,11 @@ export const CostEstimationOverlay: React.FC = () => {
         )
       : llmBackend === 'webgpu'
         ? webgpuModelReady
-        : Boolean(connectedProviders?.[llmBackend]);
+        : Boolean(
+            connectedProviders &&
+            Object.prototype.hasOwnProperty.call(connectedProviders, llmBackend) &&
+            connectedProviders[llmBackend]
+          );
   const aiMode = useAIConfigStore((state) => state.aiMode);
   const costTracking = useAIConfigStore((state) => state.costTracking);
   const spendCapUsd = useAIConfigStore((state) => state.spendCapUsd);
@@ -91,13 +96,19 @@ export const CostEstimationOverlay: React.FC = () => {
     return formatFixed(safe, 0);
   };
 
+  const safeRequestCount = Number.isFinite(requestCount) ? Math.max(0, requestCount) : 0;
+  const inFlightCost =
+    (Number.isFinite(reservedCost) ? Math.max(0, reservedCost) : 0) +
+    (Number.isFinite(uncertainCost) ? Math.max(0, uncertainCost) : 0);
+
   return (
     <div ref={dragConstraintsRef} className="fixed inset-0 z-40 pointer-events-none">
       <motion.div
         role="region"
         aria-label={t('title')}
-        initial={{ opacity: 0, y: -20 }}
+        initial={reducedMotion ? false : { opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
+        transition={reducedMotion ? { duration: 0 } : undefined}
         drag
         dragMomentum={false}
         dragElastic={0.1}
@@ -156,7 +167,7 @@ export const CostEstimationOverlay: React.FC = () => {
                 <span>{t('requests')}</span>
               </div>
               <div className="text-sm font-bold tabular-nums text-white">
-                {formatFixed(requestCount, 0)}
+                {formatFixed(safeRequestCount, 0)}
               </div>
             </div>
 
@@ -189,14 +200,13 @@ export const CostEstimationOverlay: React.FC = () => {
           </div>
 
           <div className="mt-2 text-[10px] tabular-nums text-slate-300 text-center">
-            {spendCapUsd === null ? t('noCap') : t('cap', { amount: formatFixed(spendCapUsd, 2) })}
-            {reservedCost + uncertainCost > 0
+            {spendCapUsd === null || !Number.isFinite(spendCapUsd)
+              ? t('noCap')
+              : t('cap', { amount: formatFixed(spendCapUsd, 2) })}
+            {inFlightCost > 0
               ? t('inFlight', {
                   // A Jev advisory is about $0.00002: fixed digits would read it as zero.
-                  amount: formatFixed(
-                    reservedCost + uncertainCost,
-                    spendDigits(reservedCost + uncertainCost)
-                  ),
+                  amount: formatFixed(inFlightCost, spendDigits(inFlightCost)),
                 })
               : ''}
           </div>

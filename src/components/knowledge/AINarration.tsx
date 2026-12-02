@@ -6,7 +6,7 @@
  */
 
 import { useState, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Bot, X } from 'lucide-react';
 import {
   NarrationEntry,
@@ -25,6 +25,7 @@ interface AINarrationProps {
 }
 
 export function AINarration({ narration, onDismiss }: AINarrationProps) {
+  const reducedMotion = useReducedMotion();
   const t = useT(aiNarrationMessages);
   const [isExpanded, setIsExpanded] = useState(false);
   const markShown = useAINarrationStore((s) => s.markShown);
@@ -64,10 +65,10 @@ export function AINarration({ narration, onDismiss }: AINarrationProps) {
   return (
     <motion.div
       ref={cardRef}
-      initial={{ opacity: 0, y: 20, scale: 0.98 }}
+      initial={reducedMotion ? false : { opacity: 0, y: 20, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -20, scale: 0.98 }}
-      transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+      exit={reducedMotion ? undefined : { opacity: 0, y: -20, scale: 0.98 }}
+      transition={reducedMotion ? { duration: 0 } : { type: 'spring', damping: 25, stiffness: 300 }}
       className="bg-gradient-to-br from-slate-800 to-slate-900 border border-cyan-500/30 rounded-xl shadow-2xl shadow-cyan-500/10 overflow-hidden"
     >
       {/* Header */}
@@ -81,7 +82,7 @@ export function AINarration({ narration, onDismiss }: AINarrationProps) {
         <button
           type="button"
           onClick={onDismiss}
-          className="min-h-10 min-w-10 flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg transition-colors"
+          className="min-h-10 min-w-10 flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           aria-label={t('close')}
         >
           <X className="w-5 h-5" aria-hidden="true" />
@@ -96,10 +97,12 @@ export function AINarration({ narration, onDismiss }: AINarrationProps) {
               key={index}
               ref={index === 2 ? revealedRef : undefined}
               tabIndex={index === 2 ? -1 : undefined}
-              initial={index >= 2 ? { opacity: 0, y: 10 } : false}
+              initial={!reducedMotion && index >= 2 ? { opacity: 0, y: 10 } : false}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index >= 2 ? (index - 2) * 0.1 : 0 }}
-              className="text-sm text-slate-300 leading-relaxed"
+              transition={
+                reducedMotion ? { duration: 0 } : { delay: index >= 2 ? (index - 2) * 0.1 : 0 }
+              }
+              className="rounded text-sm text-slate-300 leading-relaxed focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {para}
             </motion.p>
@@ -110,7 +113,7 @@ export function AINarration({ narration, onDismiss }: AINarrationProps) {
           <button
             type="button"
             onClick={() => setIsExpanded(true)}
-            className="mt-4 px-4 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 hover:text-cyan-100 text-sm font-medium rounded-lg border border-cyan-500/30 transition-colors"
+            className="mt-4 px-4 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 hover:text-cyan-100 text-sm font-medium rounded-lg border border-cyan-500/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('continueReading')}
           </button>
@@ -129,6 +132,7 @@ interface AINarrationModalProps {
 }
 
 export function AINarrationModal({ narration, onDismiss }: AINarrationModalProps) {
+  const reducedMotion = useReducedMotion();
   const t = useT(aiNarrationMessages);
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -139,9 +143,10 @@ export function AINarrationModal({ narration, onDismiss }: AINarrationModalProps
   return (
     <AnimatePresence>
       <motion.div
-        initial={{ opacity: 0 }}
+        initial={reducedMotion ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
+        exit={reducedMotion ? undefined : { opacity: 0 }}
+        transition={reducedMotion ? { duration: 0 } : undefined}
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 pointer-events-auto"
         onClick={onDismiss}
       >
@@ -150,9 +155,10 @@ export function AINarrationModal({ narration, onDismiss }: AINarrationModalProps
           role="dialog"
           aria-modal="true"
           aria-label={t('title')}
-          initial={{ scale: 0.9, y: 20 }}
+          initial={reducedMotion ? false : { scale: 0.9, y: 20 }}
           animate={{ scale: 1, y: 0 }}
-          exit={{ scale: 0.9, y: 20 }}
+          exit={reducedMotion ? undefined : { scale: 0.9, y: 20 }}
+          transition={reducedMotion ? { duration: 0 } : undefined}
           className="w-full max-w-lg"
           onClick={(e) => e.stopPropagation()}
         >
@@ -173,6 +179,7 @@ interface AINarrationInlineProps {
 }
 
 export function AINarrationInline({ narration, onDismiss, maxLines = 3 }: AINarrationInlineProps) {
+  const reducedMotion = useReducedMotion();
   const t = useT(aiNarrationMessages);
   const markShown = useAINarrationStore((s) => s.markShown);
   const paragraphs = parseNarrationContent(narration.content);
@@ -183,9 +190,10 @@ export function AINarrationInline({ narration, onDismiss, maxLines = 3 }: AINarr
 
   return (
     <motion.div
-      initial={{ opacity: 0, height: 0 }}
+      initial={reducedMotion ? false : { opacity: 0, height: 0 }}
       animate={{ opacity: 1, height: 'auto' }}
-      exit={{ opacity: 0, height: 0 }}
+      exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
+      transition={reducedMotion ? { duration: 0 } : undefined}
       className="bg-cyan-500/5 border border-cyan-500/20 rounded-lg p-3"
     >
       <div className="flex items-start gap-2">
@@ -208,7 +216,7 @@ export function AINarrationInline({ narration, onDismiss, maxLines = 3 }: AINarr
             type="button"
             onClick={onDismiss}
             aria-label={t('dismiss')}
-            className="min-h-6 min-w-6 flex items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-700/60 transition-colors"
+            className="min-h-6 min-w-6 flex items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-700/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>

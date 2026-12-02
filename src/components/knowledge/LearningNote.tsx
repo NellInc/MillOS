@@ -11,7 +11,7 @@ export function LearningNote({ entryId }: { entryId: string }) {
   if (!entry) return null;
   return (
     <details className="mt-2 rounded-lg border border-slate-700 bg-slate-900/60 p-3 text-xs text-slate-300">
-      <summary className="min-h-10 cursor-pointer py-2 font-semibold text-cyan-200">
+      <summary className="min-h-10 cursor-pointer rounded py-2 font-semibold text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
         {t('whyItMatters', { title: entry.title })}
       </summary>
       <p className="mt-1 leading-5">{entry.brief}</p>

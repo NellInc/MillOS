@@ -46,23 +46,28 @@ export const useAudioAnalyzerStore = create<AudioAnalyzerState & AudioAnalyzerAc
   ...INITIAL_STATE,
 
   updateFromFFT: (bass, mid, treble) => {
+    const clampUnit = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+    const safeBass = clampUnit(bass);
+    const safeMid = clampUnit(mid);
+    const safeTreble = clampUnit(treble);
     // Weighted average: bass contributes more to "energy" feel
-    const overall = bass * 0.5 + mid * 0.35 + treble * 0.15;
+    const overall = safeBass * 0.5 + safeMid * 0.35 + safeTreble * 0.15;
     set({
-      bassLevel: bass,
-      midLevel: mid,
-      trebleLevel: treble,
+      bassLevel: safeBass,
+      midLevel: safeMid,
+      trebleLevel: safeTreble,
       overallLevel: overall,
       lastUpdateTime: performance.now(),
     });
   },
 
   updateFallback: (time) => {
+    const safeTime = Number.isFinite(time) ? time : 0;
     // Generate smooth sinusoidal values for fallback mode
     // Different frequencies for each band create varied animation
-    const bass = 0.3 + 0.2 * Math.sin(time * 0.001); // Slow pulse
-    const mid = 0.25 + 0.15 * Math.sin(time * 0.002 + 1); // Medium pulse
-    const treble = 0.1 + 0.1 * Math.sin(time * 0.003 + 2); // Fast subtle pulse
+    const bass = 0.3 + 0.2 * Math.sin(safeTime * 0.001); // Slow pulse
+    const mid = 0.25 + 0.15 * Math.sin(safeTime * 0.002 + 1); // Medium pulse
+    const treble = 0.1 + 0.1 * Math.sin(safeTime * 0.003 + 2); // Fast subtle pulse
     const overall = bass * 0.5 + mid * 0.35 + treble * 0.15;
 
     set({
@@ -70,7 +75,7 @@ export const useAudioAnalyzerStore = create<AudioAnalyzerState & AudioAnalyzerAc
       midLevel: mid,
       trebleLevel: treble,
       overallLevel: overall,
-      lastUpdateTime: time,
+      lastUpdateTime: safeTime,
     });
   },
 

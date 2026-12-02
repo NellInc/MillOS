@@ -91,7 +91,9 @@ const _useFPSStore = create<FPSStore>((set) => ({
   lowFpsStartTime: 0,
   highFpsStartTime: 0,
   setFPS: (fps, frameTime) => {
-    fpsHistory.push(fps);
+    const safeFps = Number.isFinite(fps) ? Math.max(0, fps) : 0;
+    const safeFrameTime = Number.isFinite(frameTime) ? Math.max(0, frameTime) : 0;
+    fpsHistory.push(safeFps);
     if (fpsHistory.length > HISTORY_SIZE) {
       fpsHistory.shift();
     }
@@ -102,11 +104,11 @@ const _useFPSStore = create<FPSStore>((set) => ({
     // Try to get memory usage if available
     let memoryUsage = 0;
     const perfWithMemory = performance as PerformanceWithMemory;
-    if (perfWithMemory.memory) {
-      memoryUsage = perfWithMemory.memory.usedJSHeapSize / (1024 * 1024);
+    if (perfWithMemory.memory && Number.isFinite(perfWithMemory.memory.usedJSHeapSize)) {
+      memoryUsage = Math.max(0, perfWithMemory.memory.usedJSHeapSize / (1024 * 1024));
     }
 
-    set({ fps, avgFps, minFps, maxFps, frameTime, memoryUsage });
+    set({ fps: safeFps, avgFps, minFps, maxFps, frameTime: safeFrameTime, memoryUsage });
   },
   setRendererStats: (stats) =>
     set({
@@ -180,6 +182,7 @@ export const FPSTracker: React.FC = () => {
   const SAMPLE_INTERVAL_PROFILING = 0.5; // seconds (was 0.1)
 
   useFrame((_, delta) => {
+    if (!Number.isFinite(delta) || delta < 0) return;
     const sampleInterval = profilingEnabled ? SAMPLE_INTERVAL_PROFILING : SAMPLE_INTERVAL_DEFAULT;
 
     frameCount.current++;
@@ -192,9 +195,9 @@ export const FPSTracker: React.FC = () => {
       }
     }
 
-    if (frameAccumulator.current >= sampleInterval) {
+    if (frameAccumulator.current >= sampleInterval && frameCount.current > 0) {
       const elapsedSeconds = frameAccumulator.current;
-      const fps = Math.round(frameCount.current / elapsedSeconds);
+      const fps = elapsedSeconds > 0 ? Math.round(frameCount.current / elapsedSeconds) : 0;
       const frameTime = (elapsedSeconds * 1000) / frameCount.current;
       setFPS(fps, frameTime);
 
@@ -314,16 +317,20 @@ const FPSGraph: React.FC<{ history: number[] }> = ({ history }) => {
     ctx.setLineDash([]);
 
     if (history.length > 1) {
+      const clampSample = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(v, 120)) : 0);
       ctx.beginPath();
-      ctx.moveTo(0, height - (Math.min(history[0], 120) / 120) * height);
+      ctx.moveTo(0, height - (clampSample(history[0]) / 120) * height);
 
+      let sum = clampSample(history[0]);
       for (let i = 1; i < history.length; i++) {
+        const sample = clampSample(history[i]);
+        sum += sample;
         const x = (i / (HISTORY_SIZE - 1)) * width;
-        const y = height - (Math.min(history[i], 120) / 120) * height;
+        const y = height - (sample / 120) * height;
         ctx.lineTo(x, y);
       }
 
-      const avgFps = history.reduce((a, b) => a + b, 0) / history.length;
+      const avgFps = sum / history.length;
       if (avgFps >= 55) {
         ctx.strokeStyle = '#4ade80';
       } else if (avgFps >= 30) {
@@ -336,7 +343,7 @@ const FPSGraph: React.FC<{ history: number[] }> = ({ history }) => {
     }
   }, [history]);
 
-  return <canvas ref={canvasRef} width={80} height={30} className="rounded" />;
+  return <canvas ref={canvasRef} width={80} height={30} className="rounded" aria-hidden="true" />;
 };
 
 // Profile bar component
@@ -346,18 +353,20 @@ const ProfileBar: React.FC<{ label: string; value: number; max: number; color: s
   max,
   color,
 }) => {
-  const percentage = Math.min((value / max) * 100, 100);
+  const safeValue = Number.isFinite(value) && value > 0 ? value : 0;
+  const percentage =
+    Number.isFinite(max) && max > 0 ? Math.min(Math.max((safeValue / max) * 100, 0), 100) : 0;
   return (
     <div className="flex items-center gap-2 text-[10px]">
-      <span className="text-slate-400 w-12">{label}</span>
+      <span className="text-slate-300 w-12">{label}</span>
       <div className="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
         <div
-          className={`h-full ${color} transition-all duration-200`}
+          className={`h-full ${color} transition-all duration-200 motion-reduce:transition-none`}
           style={{ width: `${percentage}%` }}
         />
       </div>
-      <span className="text-slate-400 font-mono tabular-nums w-12 text-right">
-        {formatFixed(value, 1)}ms
+      <span className="text-slate-300 font-mono tabular-nums w-12 text-right">
+        {formatFixed(safeValue, 1)}ms
       </span>
     </div>
   );
@@ -397,7 +406,11 @@ const QualitySuggestion: React.FC = () => {
     >
       <div className="flex items-start gap-2">
         <div className={`mt-0.5 ${isLowering ? 'text-red-400' : 'text-green-400'}`}>
-          {isLowering ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+          {isLowering ? (
+            <ChevronDown className="w-4 h-4" aria-hidden="true" />
+          ) : (
+            <ChevronUp className="w-4 h-4" aria-hidden="true" />
+          )}
         </div>
         <div className="flex-1">
           <div
@@ -414,7 +427,7 @@ const QualitySuggestion: React.FC = () => {
             <button
               type="button"
               onClick={handleAccept}
-              className={`flex-1 py-1 px-2 rounded text-[10px] font-bold transition-all ${
+              className={`flex-1 py-1 px-2 rounded text-[10px] font-bold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 isLowering
                   ? 'bg-red-700 hover:bg-red-600 text-white'
                   : 'bg-green-700 hover:bg-green-600 text-white'
@@ -426,7 +439,7 @@ const QualitySuggestion: React.FC = () => {
               type="button"
               onClick={handleDismiss}
               aria-label="Dismiss quality suggestion"
-              className="py-1 px-2 rounded text-[10px] font-bold bg-slate-700 hover:bg-slate-600 text-slate-200 transition-all"
+              className="py-1 px-2 rounded text-[10px] font-bold bg-slate-700 hover:bg-slate-600 text-slate-200 transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <X className="w-3 h-3" aria-hidden="true" />
             </button>
@@ -501,7 +514,7 @@ export const FPSDisplay: React.FC<FPSDisplayProps> = ({ showDetailed = false }) 
     return (
       <div className={`flex items-center gap-1.5 px-2 py-1 rounded ${fpsColorBg}`}>
         <span className={`text-xs font-mono tabular-nums font-bold ${fpsColor}`}>{fps}</span>
-        <span className="text-[10px] text-slate-400">FPS</span>
+        <span className="text-[10px] text-slate-300">FPS</span>
       </div>
     );
   }
@@ -512,7 +525,7 @@ export const FPSDisplay: React.FC<FPSDisplayProps> = ({ showDetailed = false }) 
       <div className="flex items-center gap-3">
         <div className={`text-2xl font-mono tabular-nums font-bold ${fpsColor}`}>{fps}</div>
         <div className="flex-1">
-          <div className="text-[10px] text-slate-400 uppercase tracking-wider">Frames/sec</div>
+          <div className="text-[10px] text-slate-300 uppercase tracking-wider">Frames/sec</div>
           <FPSGraph history={history} />
         </div>
       </div>
@@ -522,8 +535,9 @@ export const FPSDisplay: React.FC<FPSDisplayProps> = ({ showDetailed = false }) 
         <span className="text-slate-300">Quality Hints</span>
         <button
           type="button"
+          aria-pressed={qualitySuggestionsEnabled}
           onClick={() => setQualitySuggestionsEnabled(!qualitySuggestionsEnabled)}
-          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all ${
+          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
             qualitySuggestionsEnabled
               ? 'bg-cyan-700 text-white'
               : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
@@ -532,7 +546,7 @@ export const FPSDisplay: React.FC<FPSDisplayProps> = ({ showDetailed = false }) 
           {qualitySuggestionsEnabled ? 'ON' : 'OFF'}
         </button>
       </div>
-      <div className="text-[10px] text-slate-400">
+      <div className="text-[10px] text-slate-300">
         Currently: <span className="font-bold uppercase text-slate-200">{currentQuality}</span>
       </div>
 
@@ -542,27 +556,27 @@ export const FPSDisplay: React.FC<FPSDisplayProps> = ({ showDetailed = false }) 
       {/* Detailed Stats */}
       <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] tabular-nums border-t border-slate-700/50 pt-2">
         <div className="flex justify-between">
-          <span className="text-slate-400">Avg:</span>
-          <span className="text-slate-300 font-mono">{formatFixed(avgFps, 0)}</span>
+          <span className="text-slate-300">Avg:</span>
+          <span className="text-slate-200 font-mono">{formatFixed(avgFps, 0)}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-slate-400">Frame:</span>
-          <span className="text-slate-300 font-mono">{formatFixed(frameTime, 1)}ms</span>
+          <span className="text-slate-300">Frame:</span>
+          <span className="text-slate-200 font-mono">{formatFixed(frameTime, 1)}ms</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-slate-400">Min:</span>
+          <span className="text-slate-300">Min:</span>
           <span className="text-red-400 font-mono">{minFps}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-slate-400">Max:</span>
+          <span className="text-slate-300">Max:</span>
           <span className="text-green-400 font-mono">{maxFps}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-slate-400">Tris:</span>
+          <span className="text-slate-300">Tris:</span>
           <span className="text-cyan-400 font-mono">{formatFixed(triangles / 1000, 1)}k</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-slate-400">Draws:</span>
+          <span className="text-slate-300">Draws:</span>
           <span className="text-purple-400 font-mono">{drawCalls}</span>
         </div>
       </div>
@@ -572,8 +586,9 @@ export const FPSDisplay: React.FC<FPSDisplayProps> = ({ showDetailed = false }) 
         <span className="text-slate-300">Profiler</span>
         <button
           type="button"
+          aria-pressed={profilingEnabled}
           onClick={() => setProfilingEnabled(!profilingEnabled)}
-          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all ${
+          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 ${
             profilingEnabled
               ? 'bg-orange-700 text-white'
               : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
@@ -586,7 +601,7 @@ export const FPSDisplay: React.FC<FPSDisplayProps> = ({ showDetailed = false }) 
       {/* Profiling breakdown */}
       {profilingEnabled && (
         <div className="space-y-1.5 border-t border-slate-700/50 pt-2">
-          <div className="text-[10px] text-slate-400 uppercase tracking-wider mb-1">
+          <div className="text-[10px] text-slate-300 uppercase tracking-wider mb-1">
             Frame Breakdown
           </div>
           <ProfileBar
@@ -616,22 +631,22 @@ export const FPSDisplay: React.FC<FPSDisplayProps> = ({ showDetailed = false }) 
 
           <div className="grid grid-cols-3 gap-1 text-[10px] mt-2 pt-2 border-t border-slate-800">
             <div className="text-center">
-              <div className="text-slate-400">Geoms</div>
+              <div className="text-slate-300">Geoms</div>
               <div className="text-cyan-400 font-mono tabular-nums">{geometries}</div>
             </div>
             <div className="text-center">
-              <div className="text-slate-400">Textures</div>
+              <div className="text-slate-300">Textures</div>
               <div className="text-purple-400 font-mono tabular-nums">{textures}</div>
             </div>
             <div className="text-center">
-              <div className="text-slate-400">Shaders</div>
+              <div className="text-slate-300">Shaders</div>
               <div className="text-green-400 font-mono tabular-nums">{programs}</div>
             </div>
           </div>
 
           {memoryUsage > 0 && (
             <div className="flex justify-between text-[10px] pt-1">
-              <span className="text-slate-400">Memory:</span>
+              <span className="text-slate-300">Memory:</span>
               <span className="text-orange-400 font-mono tabular-nums">
                 {formatFixed(memoryUsage, 0)} MB
               </span>

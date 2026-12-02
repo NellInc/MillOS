@@ -91,15 +91,19 @@ function seasonShipped(
   const minute = Number.isFinite(input.minute) ? (input.minute as number) : 0;
   const owed = input.orders.filter(open);
   const { shipments } = projectDock(
-    owed.map((order) => ({
-      remainingKg: Math.max(0, order.requiredKg - order.shippedKg),
-      dueAtMinute: order.dueAtMinute,
-      priority: order.priority,
-      product: order.recipe.finishedMaterial as 'flour' | 'semolina',
-      reachable: true,
-      active: order.id === activeId,
-      latePerKgHour: order.latePenaltyPerKgHour,
-    })),
+    owed.map((order) => {
+      const requiredKg = Number.isFinite(order.requiredKg) ? order.requiredKg : 0;
+      const shippedKg = Number.isFinite(order.shippedKg) ? order.shippedKg : 0;
+      return {
+        remainingKg: Math.max(0, requiredKg - shippedKg),
+        dueAtMinute: order.dueAtMinute,
+        priority: order.priority,
+        product: order.recipe.finishedMaterial as 'flour' | 'semolina',
+        reachable: true,
+        active: order.id === activeId,
+        latePerKgHour: order.latePenaltyPerKgHour,
+      };
+    }),
     input.dock,
     minute
   );
@@ -118,6 +122,8 @@ function seasonShipped(
 const open = (order: CustomerOrder) =>
   order.status !== 'fulfilled' &&
   order.status !== 'cancelled' &&
+  Number.isFinite(order.requiredKg) &&
+  Number.isFinite(order.shippedKg) &&
   order.requiredKg > order.shippedKg;
 
 /** Trucks leaving within `minutes`, from the next one on the dock's turn. */

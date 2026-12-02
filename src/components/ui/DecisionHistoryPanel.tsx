@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useMemo, useEffect, useId, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { History, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useProductionStore } from '../../stores/productionStore';
 import type { AIDecision } from '../../types';
@@ -25,6 +25,7 @@ import { decisionHistoryPanelMessages } from './DecisionHistoryPanel.messages';
 const ITEMS_PER_PAGE = 5;
 
 export const DecisionHistoryPanel: React.FC = () => {
+  const reducedMotion = useReducedMotion();
   const t = useT(decisionHistoryPanelMessages);
   const tReplay = useT(decisionReplayMessages);
   const locale = useLocale();
@@ -122,14 +123,17 @@ export const DecisionHistoryPanel: React.FC = () => {
         aria-expanded={expanded}
         aria-controls={contentId}
         aria-label={t('toggle')}
-        className="w-full flex items-center justify-between p-3 hover:bg-slate-700/30 transition-colors"
+        className="w-full flex items-center justify-between p-3 hover:bg-slate-700/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
       >
         <div className="flex items-center gap-2">
           <History className="w-4 h-4 text-cyan-400" aria-hidden="true" />
           <span className="text-sm font-medium text-slate-200">{t('title')}</span>
           <span className="text-xs tabular-nums text-slate-300">({sortedDecisions.length})</span>
         </div>
-        <motion.div animate={{ rotate: expanded ? 180 : 0 }} transition={{ duration: 0.2 }}>
+        <motion.div
+          animate={{ rotate: expanded ? 180 : 0 }}
+          transition={reducedMotion ? { duration: 0 } : { duration: 0.2 }}
+        >
           <ChevronLeft className="w-4 h-4 text-slate-300 rotate-[-90deg]" aria-hidden="true" />
         </motion.div>
       </button>
@@ -138,63 +142,66 @@ export const DecisionHistoryPanel: React.FC = () => {
         {expanded && (
           <motion.div
             id={contentId}
-            initial={{ height: 0, opacity: 0 }}
+            initial={reducedMotion ? false : { height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            exit={reducedMotion ? undefined : { height: 0, opacity: 0 }}
+            transition={reducedMotion ? { duration: 0 } : { duration: 0.2 }}
           >
             {/* Decision List */}
             <div className="px-3 pb-2 space-y-2 max-h-64 overflow-y-auto overscroll-contain">
               {paginatedDecisions.length === 0 ? (
                 <div className="text-center text-slate-300 text-xs py-4">{t('empty')}</div>
               ) : (
-                paginatedDecisions.map((decision) => (
-                  <button
-                    key={decision.id}
-                    type="button"
-                    data-history-decision={decision.id}
-                    onClick={() => setReplay(decision)}
-                    aria-label={tReplay('viewDetails', {
-                      action: decisionCardText(decision, locale).action,
-                    })}
-                    className="cursor-pointer w-full text-left bg-transparent border-0 p-0 m-0"
-                  >
-                    <div className="bg-slate-900/50 rounded-lg p-2 border border-slate-700/30 hover:border-cyan-500/30 hover:bg-slate-800/50 transition-colors cursor-pointer">
-                      <div className="flex items-start gap-2">
-                        {getDecisionTypeIcon(decision.type, 'sm')}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-medium text-slate-200 truncate">
-                              {decisionCardText(decision, locale).action}
-                            </span>
-                            {getDecisionStatusIcon(decision.status, 'sm')}
-                          </div>
-                          <p className="text-[10px] text-slate-300 line-clamp-2 mt-0.5">
-                            {decisionCardText(decision, locale).reasoning}
-                          </p>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="text-[10px] tabular-nums text-slate-300">
-                              {formatPlantStamp(decision.gameClock) ??
-                                formatTime(decision.timestamp)}
-                            </span>
-                            <span
-                              className={`text-[10px] px-1.5 py-0.5 rounded border ${getDecisionPriorityBadge(decision.priority)}`}
-                            >
-                              {t('priority', { value: decision.priority })}
-                            </span>
-                            {typeof decision.confidence === 'number' &&
-                              Number.isFinite(decision.confidence) &&
-                              decision.confidence > 0 && (
-                                <span className="text-[10px] tabular-nums text-cyan-300">
-                                  {formatFixed(decision.confidence, 0)}%
-                                </span>
-                              )}
+                paginatedDecisions.map((decision) => {
+                  const text = decisionCardText(decision, locale);
+                  return (
+                    <button
+                      key={decision.id}
+                      type="button"
+                      data-history-decision={decision.id}
+                      onClick={() => setReplay(decision)}
+                      aria-label={tReplay('viewDetails', {
+                        action: text.action,
+                      })}
+                      className="cursor-pointer w-full text-left bg-transparent border-0 p-0 m-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    >
+                      <div className="bg-slate-900/50 rounded-lg p-2 border border-slate-700/30 hover:border-cyan-500/30 hover:bg-slate-800/50 transition-colors cursor-pointer">
+                        <div className="flex items-start gap-2">
+                          {getDecisionTypeIcon(decision.type, 'sm')}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-medium text-slate-200 truncate">
+                                {text.action}
+                              </span>
+                              {getDecisionStatusIcon(decision.status, 'sm')}
+                            </div>
+                            <p className="text-[10px] text-slate-300 line-clamp-2 mt-0.5">
+                              {text.reasoning}
+                            </p>
+                            <div className="flex items-center gap-2 mt-1">
+                              <span className="text-[10px] tabular-nums text-slate-300">
+                                {formatPlantStamp(decision.gameClock) ??
+                                  formatTime(decision.timestamp)}
+                              </span>
+                              <span
+                                className={`text-[10px] px-1.5 py-0.5 rounded border ${getDecisionPriorityBadge(decision.priority)}`}
+                              >
+                                {t('priority', { value: decision.priority })}
+                              </span>
+                              {typeof decision.confidence === 'number' &&
+                                Number.isFinite(decision.confidence) &&
+                                decision.confidence > 0 && (
+                                  <span className="text-[10px] tabular-nums text-cyan-300">
+                                    {formatFixed(decision.confidence, 0)}%
+                                  </span>
+                                )}
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  </button>
-                ))
+                    </button>
+                  );
+                })
               )}
             </div>
 
@@ -207,7 +214,7 @@ export const DecisionHistoryPanel: React.FC = () => {
                   onClick={goToPrevPage}
                   disabled={currentPage === 0}
                   aria-label={t('previousPage')}
-                  className="p-1.5 rounded hover:bg-slate-700/50 disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="p-1.5 rounded hover:bg-slate-700/50 disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <ChevronLeft className="w-4 h-4 text-slate-300" aria-hidden="true" />
                 </button>
@@ -220,7 +227,7 @@ export const DecisionHistoryPanel: React.FC = () => {
                   onClick={goToNextPage}
                   disabled={currentPage >= totalPages - 1}
                   aria-label={t('nextPage')}
-                  className="p-1.5 rounded hover:bg-slate-700/50 disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="p-1.5 rounded hover:bg-slate-700/50 disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <ChevronRight className="w-4 h-4 text-slate-300" aria-hidden="true" />
                 </button>

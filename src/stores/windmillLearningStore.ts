@@ -39,7 +39,12 @@ export const useWindmillLearningStore = create<WindmillLearningState>()((set, ge
     const { open, stage, feedback } = get();
     if (!open || ((stage === 'power' || stage === 'grind') && feedback !== 'correct')) return;
     if (stage === 'collect') get().close();
-    else set({ stage: stages[stages.indexOf(stage) + 1], feedback: 'none' });
+    else {
+      const index = stages.indexOf(stage);
+      if (index >= 0 && index + 1 < stages.length) {
+        set({ stage: stages[index + 1], feedback: 'none' });
+      }
+    }
   },
   back: () => {
     const { open, stage } = get();

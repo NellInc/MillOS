@@ -520,11 +520,15 @@ export const FEED_WINDOW_PLANT_SECONDS = 10;
 export function bufferWorksNothing(buffer: MachineBuffer | undefined): boolean {
   if (!buffer) return false;
   let inputKg = 0;
-  for (const material of buffer.inputBuffer) inputKg += material.amount;
+  for (const material of buffer.inputBuffer) {
+    if (Number.isFinite(material.amount) && material.amount > 0) inputKg += material.amount;
+  }
   if (inputKg <= 0.01) return true;
   let outputKg = 0;
-  for (const material of buffer.outputBuffer) outputKg += material.amount;
-  return outputKg >= buffer.outputCapacity - 0.01;
+  for (const material of buffer.outputBuffer) {
+    if (Number.isFinite(material.amount) && material.amount > 0) outputKg += material.amount;
+  }
+  return Number.isFinite(buffer.outputCapacity) && outputKg >= buffer.outputCapacity - 0.01;
 }
 /** A record's reason with `reason` in place of the old one, key and all. */
 function withDispositionReason<T extends { dispositionReasonKey?: DispositionReasonKey }>(
@@ -589,9 +593,14 @@ function subtractSourceContributions(
     ])
   );
   for (const removal of removals) {
+    if (!Number.isFinite(removal.amount) || removal.amount <= 0) continue;
     const key = contributionKey(removal);
     const existing = remaining.get(key);
     if (!existing) continue;
+    if (!Number.isFinite(existing.amount)) {
+      remaining.delete(key);
+      continue;
+    }
     existing.amount = Math.max(0, existing.amount - removal.amount);
     if (existing.amount <= GENEALOGY_EPSILON_KG) remaining.delete(key);
   }
@@ -616,7 +625,14 @@ function withdrawSourceContributions(
   material: MaterialAmount,
   amountKg: number
 ): SourceContribution[] {
-  if (amountKg <= 0 || material.amount <= 0 || !material.sourceContributions?.length) return [];
+  if (
+    !Number.isFinite(amountKg) ||
+    amountKg <= 0 ||
+    !Number.isFinite(material.amount) ||
+    material.amount <= 0 ||
+    !material.sourceContributions?.length
+  )
+    return [];
   const fraction = Math.min(1, amountKg / material.amount);
   const withdrawn = scaleSourceContributions(material.sourceContributions, fraction);
   material.sourceContributions = scaleSourceContributions(
@@ -756,6 +772,7 @@ export function getRecalledStock(
   if (recalledKgByLot.size > 0) {
     const count = (contributions: readonly SourceContribution[] | undefined) => {
       for (const contribution of contributions ?? []) {
+        if (!Number.isFinite(contribution.amount) || contribution.amount <= 0) continue;
         const kg = recalledKgByLot.get(contribution.lotId);
         if (kg !== undefined) recalledKgByLot.set(contribution.lotId, kg + contribution.amount);
       }
@@ -800,8 +817,10 @@ export function getNotifiedLotIds(
 ): string[] {
   const kgByLot = new Map<string, number>();
   const add = (sources: readonly SourceContribution[] | undefined) => {
-    for (const source of sources ?? [])
+    for (const source of sources ?? []) {
+      if (!Number.isFinite(source.amount) || source.amount <= 0) continue;
       kgByLot.set(source.lotId, (kgByLot.get(source.lotId) ?? 0) + source.amount);
+    }
   };
   state.machineBuffers.forEach((buffer) => {
     for (const material of [...buffer.inputBuffer, ...buffer.outputBuffer])
@@ -1018,10 +1037,15 @@ export function retainGenealogy(state: RetentionState): Partial<RetentionState> 
     for (const [lotId, target] of merge) {
       const lot = lots.get(lotId)!;
       const into = lots.get(target);
-      const kg = into?.receivedKg ?? 0;
-      const total = kg + lot.receivedKg;
-      const weigh = (a: number, b: number) =>
-        total > 0 ? (a * kg + b * lot.receivedKg) / total : b;
+      const kg = Number.isFinite(into?.receivedKg) ? Math.max(0, into!.receivedKg) : 0;
+      const lotKg = Number.isFinite(lot.receivedKg) ? Math.max(0, lot.receivedKg) : 0;
+      const total = kg + lotKg;
+      const weigh = (a: number, b: number) => {
+        if (!Number.isFinite(a) && !Number.isFinite(b)) return 0;
+        if (!Number.isFinite(a)) return b;
+        if (!Number.isFinite(b)) return a;
+        return total > 0 ? (a * kg + b * lotKg) / total : b;
+      };
       const crop =
         into?.crop && lot.crop
           ? {
@@ -2318,7 +2342,8 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
         // The plan's allocation, by batch: what may still be taken of each.
         const wanted = details?.loads ? new Map<string, number>() : null;
         for (const load of details?.loads ?? [])
-          if (load.kg > 0) wanted!.set(load.batchId, (wanted!.get(load.batchId) ?? 0) + load.kg);
+          if (Number.isFinite(load.kg) && load.kg > 0)
+            wanted!.set(load.batchId, (wanted!.get(load.batchId) ?? 0) + load.kg);
 
         // Prefer the requested product across every packer before mixed fallback.
         // Both product order and machine order remain deterministic.
@@ -2414,6 +2439,7 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
             left.set(shipped.batchId, (left.get(shipped.batchId) ?? 0) + shipped.amount);
           orderLoads = [];
           for (const load of details.loads) {
+            if (!Number.isFinite(load.kg) || load.kg <= 0) continue;
             const kg = Math.min(load.kg, left.get(load.batchId) ?? 0);
             if (kg <= GENEALOGY_EPSILON_KG) continue;
             left.set(load.batchId, (left.get(load.batchId) ?? 0) - kg);
@@ -2672,9 +2698,17 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
       },
 
       getMachineFeedRate: (machineId: string) => {
-        if (feedWindowSession !== get().sessionId || feedWindowSeconds <= 0) return 0;
+        if (
+          feedWindowSession !== get().sessionId ||
+          !Number.isFinite(feedWindowSeconds) ||
+          feedWindowSeconds <= 0
+        )
+          return 0;
         let kg = 0;
-        for (const entry of feedWindow) kg += entry.kgByMachine.get(machineId) ?? 0;
+        for (const entry of feedWindow) {
+          const sample = entry.kgByMachine.get(machineId) ?? 0;
+          if (Number.isFinite(sample) && sample > 0) kg += sample;
+        }
         return kg / feedWindowSeconds;
       },
 

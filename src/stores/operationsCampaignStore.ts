@@ -807,6 +807,7 @@ function retainCreditKeys(
 export function compactBatchCreditKeys(credited: Record<string, number>): Record<string, number> {
   const compacted: Record<string, number> = {};
   for (const [key, kg] of Object.entries(credited)) {
+    if (!Number.isFinite(kg) || kg < 0) continue;
     const next = compactLegacyCreditKey(key);
     compacted[next] = Math.max(compacted[next] ?? 0, kg);
   }
@@ -1147,8 +1148,13 @@ function forfeitOrderAt(
   minute: number,
   best: CampaignTickContext['bestReachableQuality']
 ): { order: CustomerOrder; fee: number; wording: LogWording } {
-  const lackingKg = Math.max(0, order.requiredKg - order.shippedKg);
-  const fee = Math.round(lackingKg * order.latePenaltyPerKgHour * FORFEIT_FEE_HOURS * 100) / 100;
+  const requiredKg = Number.isFinite(order.requiredKg) ? Math.max(0, order.requiredKg) : 0;
+  const shippedKg = Number.isFinite(order.shippedKg) ? Math.max(0, order.shippedKg) : 0;
+  const lackingKg = Math.max(0, requiredKg - shippedKg);
+  const lateRate = Number.isFinite(order.latePenaltyPerKgHour)
+    ? Math.max(0, order.latePenaltyPerKgHour)
+    : 0;
+  const fee = Math.round(lackingKg * lateRate * FORFEIT_FEE_HOURS * 100) / 100;
   const figure = best?.[order.recipe.sourceMaterial];
   const reason = orderReachable(order, best) ? 'late' : 'unreachable';
   return {
@@ -1320,7 +1326,7 @@ function deriveLineSetpoint(
   elapsedMinutes: number,
   sourceKg: number
 ): number {
-  if (sourceKg <= EPSILON_KG) return 0;
+  if (!Number.isFinite(sourceKg) || sourceKg <= EPSILON_KG) return 0;
   const remainingMinutes = order.dueAtMinute - elapsedMinutes;
   const base = order.priority === 'critical' ? 100 : order.priority === 'high' ? 92 : 84;
   const urgency =
@@ -1614,6 +1620,7 @@ function combinedIncidentEffect(incidents: ReadonlyArray<OperationalIncident>): 
   };
   for (const incident of incidents) {
     if (incident.phase === 'resolved') continue;
+    if (!Object.prototype.hasOwnProperty.call(INCIDENT_DEFINITIONS, incident.kind)) continue;
     const definition = INCIDENT_DEFINITIONS[incident.kind].effect;
     const scale = incident.phase === 'mitigated' ? 0.5 : 1;
     // Met with an answer (plan item 3.5), each part takes that answer's share.
@@ -1922,6 +1929,7 @@ function makeConstraints(
           (incident) =>
             incident.phase !== 'resolved' &&
             incident.phase !== 'mitigated' &&
+            Object.prototype.hasOwnProperty.call(INCIDENT_DEFINITIONS, incident.kind) &&
             INCIDENT_DEFINITIONS[incident.kind].effect.dispatchBlocked
         )?.id ?? null,
     });
@@ -2603,6 +2611,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           )
         )
           return null;
+        if (!Object.prototype.hasOwnProperty.call(INCIDENT_DEFINITIONS, kind)) return null;
         const definition = INCIDENT_DEFINITIONS[kind];
         const sequence = state.sequence + 1;
         const incident: OperationalIncident = {
@@ -2691,9 +2700,15 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           // A plant incident is met with an answer and ends at a stated minute
           // (plan item 3.5); the free Mitigate gives it its kind's first answer.
           const plant = target.origin === 'plant';
+          const fallbackResponse = Object.prototype.hasOwnProperty.call(
+            INCIDENT_RESPONSES,
+            target.kind
+          )
+            ? INCIDENT_RESPONSES[target.kind]?.[0]?.id
+            : undefined;
           const response =
             incidentResponse(target.kind, target.response)?.id ??
-            (plant ? INCIDENT_RESPONSES[target.kind][0].id : undefined);
+            (plant ? fallbackResponse : undefined);
           const incidents = state.incidents.map(
             (incident): OperationalIncident =>
               incident.id === incidentId
@@ -3014,7 +3029,10 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
                 // The queue holds only orders whose minimum the batch meets, so
                 // nothing here adds to qualityFailureKg or its 0.08 a kg any
                 // more: both stay on orders and reports saved before plan 3.4.
-                const revenue = allocated * order.revenuePerKg;
+                const revenueRate = Number.isFinite(order.revenuePerKg)
+                  ? Math.max(0, order.revenuePerKg)
+                  : 0;
+                const revenue = allocated * revenueRate;
                 economics.revenue += revenue;
                 shiftMetrics.revenue += revenue;
                 shiftMetrics.dispatchedKg += allocated;
@@ -3156,9 +3174,12 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
               ? { ...context, routeUnread: true }
               : context;
 
+          const safeTotalEnergyKw = Number.isFinite(context.totalEnergyKw)
+            ? Math.max(0, context.totalEnergyKw)
+            : 0;
           const effectiveEnergyKw = Math.max(
             0,
-            context.totalEnergyKw * incidentEffect.energyMultiplier
+            safeTotalEnergyKw * incidentEffect.energyMultiplier
           );
           const utilityAssets = state.utilityAssets.map((asset, index) => {
             const definition = UTILITY_ASSET_DEFINITIONS.find(
@@ -3173,9 +3194,16 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
                   : asset.id.startsWith('utility-lpg')
                     ? deltaHours * 0.8
                     : deltaHours * 0.15;
-            const currentLitres = (asset.levelPercent / 100) * asset.capacityLitres;
+            const capacityLitres =
+              Number.isFinite(asset.capacityLitres) && asset.capacityLitres > 0
+                ? asset.capacityLitres
+                : definition.capacityLitres;
+            const currentLevel = Number.isFinite(asset.levelPercent)
+              ? clamp(asset.levelPercent, 0, 100)
+              : definition.nominalLevelPercent;
+            const currentLitres = (currentLevel / 100) * capacityLitres;
             let levelPercent = clamp(
-              ((currentLitres - consumptionLitres) / asset.capacityLitres) * 100,
+              capacityLitres > 0 ? ((currentLitres - consumptionLitres) / capacityLitres) * 100 : 0,
               0,
               100
             );
@@ -3238,15 +3266,24 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           // A changed physical session starts a new waste ledger even when its
           // counter already exceeds the previous reading. Same-session reload
           // retains the baseline so old waste is never charged again.
+          const safeWasteKg = Number.isFinite(context.wasteKg)
+            ? Math.max(0, context.wasteKg)
+            : state.lastWasteKg;
+          const prevWasteKg = Number.isFinite(state.lastWasteKg)
+            ? Math.max(0, state.lastWasteKg)
+            : 0;
           const newWasteKg =
-            materialSessionChanged || context.wasteKg < state.lastWasteKg
-              ? context.wasteKg
-              : context.wasteKg - state.lastWasteKg;
+            materialSessionChanged || safeWasteKg < prevWasteKg
+              ? safeWasteKg
+              : safeWasteKg - prevWasteKg;
           const wasteCost = Math.max(0, newWasteKg) * 0.18;
           // Rates first, so the cost the card shows per game hour and the cost
           // booked here can never disagree.
+          const openWorkOrders = Number.isFinite(context.openWorkOrders)
+            ? Math.max(0, context.openWorkOrders)
+            : 0;
           const rates: CampaignCostRates = {
-            maintenance: context.openWorkOrders * MAINTENANCE_COST_PER_WORK_ORDER_HOUR,
+            maintenance: openWorkOrders * MAINTENANCE_COST_PER_WORK_ORDER_HOUR,
             demurrage:
               context.shippingDocked &&
               (!context.dispatchReleased || incidentEffect.dispatchBlocked)
@@ -3254,9 +3291,15 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
                 : 0,
             late: orders.reduce((sum, order) => {
               if (order.status !== 'late') return sum;
-              return (
-                sum + Math.max(0, order.requiredKg - order.shippedKg) * order.latePenaltyPerKgHour
+              const lacking = Math.max(
+                0,
+                (Number.isFinite(order.requiredKg) ? order.requiredKg : 0) -
+                  (Number.isFinite(order.shippedKg) ? order.shippedKg : 0)
               );
+              const lateRate = Number.isFinite(order.latePenaltyPerKgHour)
+                ? Math.max(0, order.latePenaltyPerKgHour)
+                : 0;
+              return sum + lacking * lateRate;
             }, 0),
           };
           const costRates =
@@ -3517,7 +3560,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
             execution,
             utilityAssets,
             processedManifestIds,
-            lastWasteKg: context.wasteKg,
+            lastWasteKg: safeWasteKg,
             currentShiftKey,
             currentShiftLabel,
             shiftStartedAtMinute,
@@ -3563,7 +3606,17 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
             )
             .sort(compareDispatchOrder),
         ];
-        const stock = { flour: 0, semolina: 0, ...finishedAvailableKg };
+        const stock = {
+          flour:
+            Number.isFinite(finishedAvailableKg?.flour) && (finishedAvailableKg?.flour ?? 0) > 0
+              ? (finishedAvailableKg!.flour as number)
+              : 0,
+          semolina:
+            Number.isFinite(finishedAvailableKg?.semolina) &&
+            (finishedAvailableKg?.semolina ?? 0) > 0
+              ? (finishedAvailableKg!.semolina as number)
+              : 0,
+        };
         const queuedKg = { flour: 0, semolina: 0 };
         for (const order of queue) {
           const material = order.recipe.finishedMaterial;

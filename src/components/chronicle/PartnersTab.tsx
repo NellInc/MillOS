@@ -210,7 +210,14 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
           aria-label={t('m4')}
           className="grid grid-cols-2 gap-2"
           onKeyDown={(event) => {
-            if (state.status !== 'active') return;
+            if (
+              state.status !== 'active' ||
+              event.nativeEvent.isComposing ||
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey
+            )
+              return;
             const next = rovingNext(event.key, openLevels, state.delegation);
             if (next === null) return;
             event.preventDefault();
@@ -235,7 +242,7 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
               }
               tabIndex={state.delegation === level.level ? 0 : -1}
               onClick={() => actions.setDelegation(level.level)}
-              className={`min-h-11 rounded-lg border px-2 py-2 text-left text-xs ${
+              className={`min-h-11 rounded-lg border px-2 py-2 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 state.delegation === level.level
                   ? 'border-cyan-300/70 bg-cyan-400/10 text-white'
                   : 'border-slate-700 text-slate-200 hover:border-slate-500'
@@ -263,7 +270,14 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
           aria-label={t('b0')}
           className="grid gap-2"
           onKeyDown={(event) => {
-            if (state.status !== 'active') return;
+            if (
+              state.status !== 'active' ||
+              event.nativeEvent.isComposing ||
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey
+            )
+              return;
             const next = rovingNext(
               event.key,
               getBriefs().map((entry) => entry.id),
@@ -286,7 +300,7 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
               aria-describedby={state.status !== 'active' ? `${heldId}-brief` : undefined}
               tabIndex={state.governance.brief === brief.id ? 0 : -1}
               onClick={() => actions.setBrief(brief.id)}
-              className={`min-h-11 rounded-lg border px-2 py-2 text-left text-xs ${
+              className={`min-h-11 rounded-lg border px-2 py-2 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 state.governance.brief === brief.id
                   ? 'border-cyan-300/70 bg-cyan-400/10 text-white'
                   : 'border-slate-700 text-slate-200 hover:border-slate-500'

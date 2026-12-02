@@ -347,8 +347,12 @@ class CentralTickSystemImpl {
 
   /** Rewind phase without unregistering the live assembly or replaying queued writes. */
   restoreClock(state: ReturnType<CentralTickSystemImpl['captureClock']>): void {
-    this.tickCount = state.tickCount;
-    this.tickInterval = state.tickInterval;
+    this.tickCount = Number.isFinite(state.tickCount)
+      ? Math.max(0, Math.floor(state.tickCount))
+      : 0;
+    this.tickInterval = Number.isFinite(state.tickInterval)
+      ? Math.max(0.1, state.tickInterval)
+      : DEFAULT_TICK_INTERVAL;
     this.pendingUpdates = [];
     this.lazyQueue = [];
     this.rebaseClock = true;

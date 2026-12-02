@@ -112,7 +112,7 @@ export function WorkplaceReplay({
     link.href = url;
     link.download = 'millos-workplace-replay-report.json';
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 0);
     setFeedback({ key: 'reportDownloaded' });
   };
   const learning = replayLearningReview(replay.runs);
@@ -235,7 +235,7 @@ export function WorkplaceReplay({
       {learning?.horizonsDiffer && <p className="text-amber-100">{t('unequalHorizons')}</p>}
       {learning && (
         <details className="space-y-2">
-          <summary className="min-h-11 cursor-pointer py-2 font-medium text-cyan-100">
+          <summary className="min-h-11 cursor-pointer rounded py-2 font-medium text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
             {t('discussEvidence')}
           </summary>
           <div role="group" aria-label={t('learningReview')} className="space-y-3">
@@ -342,7 +342,7 @@ export function WorkplaceReplay({
             })}
           </p>
           <details>
-            <summary className="min-h-8 cursor-pointer py-1.5 text-cyan-100">
+            <summary className="min-h-8 cursor-pointer rounded py-1.5 text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
               {t('burdensSummary')}
             </summary>
             <div className="mt-2 space-y-2">

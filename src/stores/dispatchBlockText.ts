@@ -20,7 +20,7 @@ export function dispatchBlockText(
   const code = load.blockCode;
   if (code === 'waitingForMaterial')
     return translate(msg, 'waitingForMaterial', { material: load.materialType });
-  if (code) return translate(msg, code);
+  if (code && Object.prototype.hasOwnProperty.call(msg.en, code)) return translate(msg, code);
   return load.blockReason;
 }
 

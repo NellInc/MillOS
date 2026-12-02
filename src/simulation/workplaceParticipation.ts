@@ -101,10 +101,11 @@ export function interruptAutomaticWorkplace() {
   if (!automaticStep) interruptAutomatic?.();
 }
 export function withAutomaticWorkplaceStep<T>(step: () => T): T {
+  const prev = automaticStep;
   automaticStep = true;
   try {
     return step();
   } finally {
-    automaticStep = false;
+    automaticStep = prev;
   }
 }

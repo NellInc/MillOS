@@ -160,7 +160,11 @@ export const incidentKind: ProposalKindDefinition<'incident'> = {
     );
   },
   optionsFor(facts) {
-    return (INCIDENT_RESPONSES[facts.incidentKind] ?? []).map((response) => response.id);
+    return (
+      Object.prototype.hasOwnProperty.call(INCIDENT_RESPONSES, facts.incidentKind)
+        ? INCIDENT_RESPONSES[facts.incidentKind]
+        : []
+    ).map((response) => response.id);
   },
   price: incidentPrice,
   effect(optionId, facts) {
@@ -267,7 +271,9 @@ export function delayLateCost(
 ): { lateMinutes: number; lateCost: number } {
   const order = { critical: 0, high: 1, normal: 2 } as const;
   const queue = orders
-    .filter((entry) => entry.reachable && entry.remainingKg > 1e-6)
+    .filter(
+      (entry) => entry.reachable && Number.isFinite(entry.remainingKg) && entry.remainingKg > 1e-6
+    )
     .sort(
       (a, b) =>
         Number(b.active) - Number(a.active) ||
@@ -346,6 +352,8 @@ export const INCIDENT_DELEGATION_EVIDENCE: Record<
 
 /** An incident kind's default delegation, from INCIDENT_DELEGATION_EVIDENCE. */
 export function incidentDefaultDelegation(kind: IncidentKind): 'ask' | 'decide' {
-  const evidence = INCIDENT_DELEGATION_EVIDENCE[kind];
+  const evidence = Object.prototype.hasOwnProperty.call(INCIDENT_DELEGATION_EVIDENCE, kind)
+    ? INCIDENT_DELEGATION_EVIDENCE[kind]
+    : undefined;
   return evidence?.otherBetter && evidence.otherWorse ? 'ask' : 'decide';
 }

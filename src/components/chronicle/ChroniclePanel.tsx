@@ -114,6 +114,8 @@ export function ChroniclePanel() {
         aria-label={t('m6')}
         className="flex flex-wrap gap-1"
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey)
+            return;
           const next = rovingNext(
             event.key,
             TABS.map((entry) => entry.id),
@@ -135,7 +137,7 @@ export function ChroniclePanel() {
             tabIndex={tab === entry.id ? 0 : -1}
             aria-controls={`chronicle-panel-${entry.id}`}
             onClick={() => setTab(entry.id)}
-            className={`relative min-h-11 flex-auto whitespace-nowrap rounded-lg px-3 text-xs font-semibold ${
+            className={`relative min-h-11 flex-auto whitespace-nowrap rounded-lg px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               tab === entry.id
                 ? 'bg-cyan-400/15 text-white ring-1 ring-cyan-300/60'
                 : 'bg-slate-800/80 text-slate-300 hover:text-white'

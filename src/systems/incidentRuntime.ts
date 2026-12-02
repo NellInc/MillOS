@@ -114,15 +114,22 @@ function delayFacts(inputs: PartnerTickInputs, delayMinutes: number) {
   const campaign = useOperationsCampaignStore.getState();
   const shipping = useTruckScheduleStore.getState().truckSchedule.shipping;
   return delayLateCost(
-    openOrders().map((order) => ({
-      remainingKg: Math.max(0, order.requiredKg - order.shippedKg),
-      dueAtMinute: order.dueAtMinute,
-      priority: order.priority,
-      product: order.recipe.finishedMaterial,
-      reachable: orderReachable(order, inputs.bestReachable),
-      active: order.id === campaign.activeOrderId,
-      latePerKgHour: order.latePenaltyPerKgHour,
-    })),
+    openOrders().map((order) => {
+      const requiredKg = Number.isFinite(order.requiredKg) ? order.requiredKg : 0;
+      const shippedKg = Number.isFinite(order.shippedKg) ? order.shippedKg : 0;
+      const latePerKgHour = Number.isFinite(order.latePenaltyPerKgHour)
+        ? Math.max(0, order.latePenaltyPerKgHour)
+        : 0;
+      return {
+        remainingKg: Math.max(0, requiredKg - shippedKg),
+        dueAtMinute: order.dueAtMinute,
+        priority: order.priority,
+        product: order.recipe.finishedMaterial,
+        reachable: orderReachable(order, inputs.bestReachable),
+        active: order.id === campaign.activeOrderId,
+        latePerKgHour,
+      };
+    }),
     {
       nextTruckInMinutes:
         shipping.transferReady || shipping.truckDocked
@@ -277,7 +284,12 @@ function actOn(incidentId: string, hooks: TickHooks | null): boolean {
     case 'none':
       return true;
     case 'relief': {
-      const minutes = hooks?.shippingDelayMinutes ?? 45;
+      const minutes =
+        typeof hooks?.shippingDelayMinutes === 'number' &&
+        Number.isFinite(hooks.shippingDelayMinutes) &&
+        hooks.shippingDelayMinutes > 0
+          ? hooks.shippingDelayMinutes
+          : 45;
       const taken = hooks ? hooks.cancelShippingDelay(minutes) : 0;
       if (taken > 0)
         useOperationsCampaignStore

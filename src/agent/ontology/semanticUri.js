@@ -106,7 +106,9 @@ export function resolveSemanticAlias(value, aliases) {
   const resolved =
     aliases instanceof Map
       ? aliases.get(value)
-      : /** @type {Readonly<Record<string, string>>} */ (aliases)[value];
+      : Object.prototype.hasOwnProperty.call(aliases, value)
+        ? /** @type {Readonly<Record<string, string>>} */ (aliases)[value]
+        : undefined;
   const candidate = resolved ?? value;
   return parseSemanticUri(candidate).uri;
 }

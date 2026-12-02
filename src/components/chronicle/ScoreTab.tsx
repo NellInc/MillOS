@@ -17,6 +17,15 @@ const MEDAL_CLASS: Record<Medal, string> = {
   silver: 'text-slate-200',
   bronze: 'text-orange-300',
 };
+const MEDAL_KEY: Record<Medal, 'm22' | 'm23' | 'm24'> = {
+  gold: 'm22',
+  silver: 'm23',
+  bronze: 'm24',
+};
+const medalClass = (medal: Medal) =>
+  Object.prototype.hasOwnProperty.call(MEDAL_CLASS, medal) ? MEDAL_CLASS[medal] : 'text-slate-200';
+const medalKey = (medal: Medal): 'm22' | 'm23' | 'm24' =>
+  Object.prototype.hasOwnProperty.call(MEDAL_KEY, medal) ? MEDAL_KEY[medal] : 'm24';
 
 export function ScoreTab({ state }: { state: ChronicleState }) {
   const t = useT(messages);
@@ -107,10 +116,10 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
                   <span className="text-white">{trial.title}</span>
                   {progress?.medal ? (
                     <span
-                      className={`inline-flex items-center gap-1 capitalize ${MEDAL_CLASS[progress.medal]}`}
+                      className={`inline-flex items-center gap-1 capitalize ${medalClass(progress.medal)}`}
                     >
                       <MedalIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                      {t(({ gold: 'm22', silver: 'm23', bronze: 'm24' } as const)[progress.medal])}
+                      {t(medalKey(progress.medal))}
                     </span>
                   ) : (
                     <span className="tabular-nums text-slate-300">
@@ -132,8 +141,8 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
         <Section title={t('m15')}>
           <div className="flex flex-wrap gap-2">
             {state.challengeMedals.map((entry) => (
-              <span key={entry.runId} className={`${CHIP} capitalize ${MEDAL_CLASS[entry.medal]}`}>
-                {t(({ gold: 'm22', silver: 'm23', bronze: 'm24' } as const)[entry.medal])}
+              <span key={entry.runId} className={`${CHIP} capitalize ${medalClass(entry.medal)}`}>
+                {t(medalKey(entry.medal))}
               </span>
             ))}
           </div>

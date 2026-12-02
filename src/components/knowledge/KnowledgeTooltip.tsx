@@ -7,7 +7,7 @@
 
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   Lightbulb,
   ChevronRight,
@@ -73,7 +73,9 @@ const ICON_MAP: Record<KnowledgeIcon, LucideIcon> = {
 
 // Render a Lucide icon from its identifier
 function KnowledgeIconComponent({ icon, className }: { icon: KnowledgeIcon; className?: string }) {
-  const IconComponent = ICON_MAP[icon];
+  const IconComponent = Object.prototype.hasOwnProperty.call(ICON_MAP, icon)
+    ? ICON_MAP[icon]
+    : undefined;
   if (!IconComponent) return null;
   return <IconComponent className={className} aria-hidden="true" />;
 }
@@ -91,6 +93,7 @@ export function KnowledgeTooltip({
   position = 'top',
   onOpenLibrary,
 }: KnowledgeTooltipProps) {
+  const reducedMotion = useReducedMotion();
   const t = useT(knowledgeTooltipMessages);
   const [isVisible, setIsVisible] = useState(false);
   const { getEntry, isUnlocked, showTooltips } = useKnowledgeStore(
@@ -120,7 +123,7 @@ export function KnowledgeTooltip({
 
   return (
     <div
-      className="relative inline-block"
+      className="relative inline-block rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       tabIndex={0}
       onMouseEnter={() => setIsVisible(true)}
       onMouseLeave={() => setIsVisible(false)}
@@ -139,10 +142,10 @@ export function KnowledgeTooltip({
       <AnimatePresence>
         {isVisible && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ duration: 0.15 }}
+            exit={reducedMotion ? undefined : { opacity: 0, scale: 0.95 }}
+            transition={{ duration: reducedMotion ? 0 : 0.15 }}
             className={`absolute z-50 w-72 ${positionClasses[position]}`}
           >
             <div className="bg-slate-800 rounded-lg border border-slate-600 shadow-xl p-3">
@@ -160,7 +163,7 @@ export function KnowledgeTooltip({
                     e.stopPropagation();
                     onOpenLibrary(entryId);
                   }}
-                  className="flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 transition-colors"
+                  className="flex items-center gap-1 rounded text-xs text-amber-400 hover:text-amber-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {t('learnMore')}
                   <ChevronRight className="w-3 h-3" aria-hidden="true" />
@@ -183,6 +186,7 @@ interface KnowledgeHintProps {
 }
 
 export function KnowledgeHint({ entryId, onOpenLibrary }: KnowledgeHintProps) {
+  const reducedMotion = useReducedMotion();
   const t = useT(knowledgeTooltipMessages);
   const [isVisible, setIsVisible] = useState(false);
   const { getEntry, isUnlocked, showTooltips } = useKnowledgeStore(
@@ -222,17 +226,17 @@ export function KnowledgeHint({ entryId, onOpenLibrary }: KnowledgeHintProps) {
       <button
         type="button"
         aria-label={t('learnMoreAbout', { title: entry.title })}
-        className="w-6 h-6 inline-flex items-center justify-center rounded-full bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 hover:text-white transition-colors"
+        className="w-6 h-6 inline-flex items-center justify-center rounded-full bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         ?
       </button>
       <AnimatePresence>
         {isVisible && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ duration: 0.15 }}
+            exit={reducedMotion ? undefined : { opacity: 0, scale: 0.95 }}
+            transition={{ duration: reducedMotion ? 0 : 0.15 }}
             className="absolute z-50 w-64 bottom-full left-1/2 -translate-x-1/2 mb-2"
           >
             <div className="bg-slate-800 rounded-lg border border-slate-600 shadow-xl p-3">
@@ -248,7 +252,7 @@ export function KnowledgeHint({ entryId, onOpenLibrary }: KnowledgeHintProps) {
                     e.stopPropagation();
                     onOpenLibrary(entryId);
                   }}
-                  className="flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 transition-colors"
+                  className="flex items-center gap-1 rounded text-xs text-amber-400 hover:text-amber-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {t('readMore')}
                   <ChevronRight className="w-3 h-3" aria-hidden="true" />
@@ -278,6 +282,7 @@ export function ContextualInsight({
   onOpenLibrary,
   onDismiss,
 }: ContextualInsightProps) {
+  const reducedMotion = useReducedMotion();
   const t = useT(knowledgeTooltipMessages);
   const { getEntry, isUnlocked, showTooltips } = useKnowledgeStore(
     useShallow((s) => ({
@@ -299,9 +304,10 @@ export function ContextualInsight({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={reducedMotion ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
+      exit={reducedMotion ? undefined : { opacity: 0, y: -10 }}
+      transition={reducedMotion ? { duration: 0 } : undefined}
       className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-4"
     >
       <div className="flex items-start justify-between gap-3">
@@ -319,7 +325,7 @@ export function ContextualInsight({
               <button
                 type="button"
                 onClick={() => onOpenLibrary(entryId)}
-                className="flex items-center gap-1 text-sm text-amber-400 hover:text-amber-300 transition-colors"
+                className="flex items-center gap-1 rounded text-sm text-amber-400 hover:text-amber-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {t('learnMoreAbout', { title: entry.title })}
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
@@ -332,7 +338,7 @@ export function ContextualInsight({
             type="button"
             onClick={onDismiss}
             aria-label={t('dismiss')}
-            className="min-w-7 min-h-7 flex items-center justify-center rounded p-1 text-slate-300 hover:text-white transition-colors"
+            className="min-w-7 min-h-7 flex items-center justify-center rounded p-1 text-slate-300 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>

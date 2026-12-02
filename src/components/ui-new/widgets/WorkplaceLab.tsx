@@ -90,7 +90,7 @@ const ToolsDisclosure: React.FC<{ on: boolean; label: string; children: React.Re
 }) =>
   on ? (
     <details className="border-t border-slate-700 pt-3">
-      <summary className="min-h-11 cursor-pointer py-2 font-semibold text-cyan-100">
+      <summary className="min-h-11 cursor-pointer rounded py-2 font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
         {label}
       </summary>
       <div className="mt-3 space-y-4">{children}</div>
@@ -571,7 +571,7 @@ export const WorkplaceLab: React.FC = () => {
     link.href = url;
     link.download = `millos-workplace-${state.seed}-r${state.revision}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 0);
     setFeedback({ labKey: 'exported' });
   };
 

@@ -94,7 +94,7 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
       tabIndex={-1}
       aria-label={t('proposalsHeading')}
       data-testid={show === 'delegation' ? 'partner-delegation-section' : 'partner-proposals'}
-      className="space-y-2 focus:outline-none"
+      className="space-y-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       onFocus={noteFocus}
       onBlur={forgetFocus}
     >
@@ -166,31 +166,36 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
         </article>
       ))}
       <div className="space-y-1" data-testid="partner-delegation">
-        {(show === 'cards' ? [] : PROPOSAL_KIND_IDS).map((kind) => (
-          <div
-            key={kind}
-            role="group"
-            aria-label={proposalKindLabel(kind, locale)}
-            className="flex items-center gap-1 text-[10px]"
-          >
-            <span className="flex-1 text-slate-300">{proposalKindLabel(kind, locale)}</span>
-            {(['ask', 'decide'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={delegation[kind] === value}
-                onClick={() => setDelegation(kind, value)}
-                className={`min-h-7 rounded px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
-                  delegation[kind] === value
-                    ? 'bg-cyan-500/20 text-cyan-200'
-                    : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700 hover:text-white'
-                }`}
-              >
-                {t(value === 'ask' ? 'delegationAsk' : 'delegationDecide')}
-              </button>
-            ))}
-          </div>
-        ))}
+        {(show === 'cards' ? [] : PROPOSAL_KIND_IDS).map((kind) => {
+          const currentMode = Object.prototype.hasOwnProperty.call(delegation, kind)
+            ? delegation[kind]
+            : 'ask';
+          return (
+            <div
+              key={kind}
+              role="group"
+              aria-label={proposalKindLabel(kind, locale)}
+              className="flex items-center gap-1 text-[10px]"
+            >
+              <span className="flex-1 text-slate-300">{proposalKindLabel(kind, locale)}</span>
+              {(['ask', 'decide'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={currentMode === value}
+                  onClick={() => setDelegation(kind, value)}
+                  className={`min-h-7 rounded px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                    currentMode === value
+                      ? 'bg-cyan-500/20 text-cyan-200'
+                      : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700 hover:text-white'
+                  }`}
+                >
+                  {t(value === 'ask' ? 'delegationAsk' : 'delegationDecide')}
+                </button>
+              ))}
+            </div>
+          );
+        })}
       </div>
     </section>
   );

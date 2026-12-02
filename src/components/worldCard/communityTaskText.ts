@@ -20,7 +20,9 @@ const AGREEMENT_LABEL_KEYS: Readonly<
 const agreementTask = (value: string) => translate(communityAgreementMessages, 'task', { value });
 
 function agreementLabel(label: string): string | null {
-  const key = AGREEMENT_LABEL_KEYS[label];
+  const key = Object.prototype.hasOwnProperty.call(AGREEMENT_LABEL_KEYS, label)
+    ? AGREEMENT_LABEL_KEYS[label]
+    : undefined;
   if (key) return translate(communityAgreementMessages, key);
   const agreed = /^Agreed: (.+)$/.exec(label);
   if (!agreed) return null;
@@ -34,7 +36,9 @@ function agreementLabel(label: string): string | null {
 
 /** The task in the active language, or null when it is not a known task. */
 export function describeCommunityTask(task: string): string | null {
-  const key = COMMUNITY_TASK_KEYS[task];
+  const key = Object.prototype.hasOwnProperty.call(COMMUNITY_TASK_KEYS, task)
+    ? COMMUNITY_TASK_KEYS[task]
+    : undefined;
   if (key) return translate(communityTaskMessages, key);
   const safe = /^Walking the safe route; (.+)$/.exec(task);
   if (safe) {

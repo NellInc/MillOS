@@ -15,7 +15,7 @@
  * message and no write, and the control is disabled with its reason outside
  * simulation.
  */
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { formatGrouped, useLocale, useT } from '../i18n';
 import type { SCADAMode, TagDefinition, TagValue } from '../scada/types';
 import { scadaSetpointMessages } from './SCADASetpointControl.messages';
@@ -64,6 +64,13 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
   const [error, setError] = useState<InputError>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [busy, setBusy] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const unit = tag.engUnit;
   const format = (value: number) => formatGrouped(value, { maximumFractionDigits: 1 }, locale);
@@ -116,6 +123,7 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
     setBusy(true);
     try {
       const ok = await writeSetpoint(tag.id, value);
+      if (!mountedRef.current) return;
       if (ok) {
         setDraft(null);
         setFeedback({ kind: 'applied', value });
@@ -123,9 +131,9 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
         setFeedback({ kind: 'refused' });
       }
     } catch {
-      setFeedback({ kind: 'refused' });
+      if (mountedRef.current) setFeedback({ kind: 'refused' });
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 

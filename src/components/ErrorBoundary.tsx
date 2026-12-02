@@ -38,7 +38,7 @@ const DefaultErrorFallback = ({ error }: { error: Error | null }) => {
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="flex items-center gap-2 px-4 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg mx-auto"
+          className="flex items-center gap-2 px-4 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg mx-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <RotateCcw className="w-4 h-4" aria-hidden="true" />
           {t('reload')}
@@ -176,7 +176,7 @@ export const RecoverableFeatureBoundary = ({
                   <button
                     type="button"
                     onClick={() => retryKeepingFocus(resetErrorBoundary)}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-md bg-amber-500 px-3 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-400"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-md bg-amber-500 px-3 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     {t('retryFeature')}
@@ -185,7 +185,7 @@ export const RecoverableFeatureBoundary = ({
                     <button
                       type="button"
                       onClick={onDismiss}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-md border border-amber-400/50 px-3 py-2 text-sm font-semibold hover:bg-amber-500/10"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-md border border-amber-400/50 px-3 py-2 text-sm font-semibold hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
                       {t('closePanel')}

@@ -103,7 +103,15 @@ export function deriveWorkplaceGuidance(state: WorkplaceState) {
           : campaign?.mondaySample
             ? translate(msg, 'nextInspectingSample')
             : translate(msg, 'nextInspecting', {
-                minute: formatFixed(Math.ceil(campaign?.inspectionUntilMinute ?? 0), 0),
+                minute: formatFixed(
+                  Math.ceil(
+                    typeof campaign?.inspectionUntilMinute === 'number' &&
+                      Number.isFinite(campaign.inspectionUntilMinute)
+                      ? campaign.inspectionUntilMinute
+                      : 0
+                  ),
+                  0
+                ),
               })
         : reviewing
           ? // A reload, a safety stop or a resolved objection pauses rather
@@ -218,7 +226,7 @@ export function WorkplacePressureChapter({
       </button>
       <WorkplaceNegotiation state={state} />
       <details>
-        <summary className="min-h-8 cursor-pointer py-1.5 text-slate-100">
+        <summary className="min-h-8 cursor-pointer rounded py-1.5 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('detailsSummary')}
         </summary>
         <div className="mt-2 space-y-2">

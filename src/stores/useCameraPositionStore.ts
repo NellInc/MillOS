@@ -59,8 +59,12 @@ export const useCameraPositionStore = create<CameraPositionStore>((set) => ({
   isCameraInside: true,
   isCameraInDockZone: false,
   visibleCells: ['interior'],
-  setIsCameraInside: (inside) => set({ isCameraInside: inside }),
-  setIsCameraInDockZone: (inDockZone) => set({ isCameraInDockZone: inDockZone }),
+  setIsCameraInside: (inside) =>
+    set((state) => (state.isCameraInside === inside ? state : { isCameraInside: inside })),
+  setIsCameraInDockZone: (inDockZone) =>
+    set((state) =>
+      state.isCameraInDockZone === inDockZone ? state : { isCameraInDockZone: inDockZone }
+    ),
   setVisibleCells: (visibleCells) => set({ visibleCells }),
 }));
 
@@ -74,7 +78,8 @@ export const isPositionInsideFactory = (
   z: number,
   bufferOverride?: number
 ): boolean => {
-  const buffer = bufferOverride ?? 2; // Use override if provided, otherwise default to 2
+  const buffer =
+    typeof bufferOverride === 'number' && Number.isFinite(bufferOverride) ? bufferOverride : 2;
   return (
     x >= FACTORY_BOUNDS.minX + buffer &&
     x <= FACTORY_BOUNDS.maxX - buffer &&

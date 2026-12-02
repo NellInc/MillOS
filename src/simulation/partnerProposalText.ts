@@ -45,9 +45,9 @@ const PART_KEYS: Record<PartName, keyof (typeof breakdownStoreMessages)['en']> =
 };
 
 export function proposalOptionLabel(optionId: string, locale: Locale = getLocale()): string {
-  const key = (OPTION_KEYS as Record<string, (typeof OPTION_KEYS)[keyof typeof OPTION_KEYS]>)[
-    optionId
-  ];
+  const key = Object.prototype.hasOwnProperty.call(OPTION_KEYS, optionId)
+    ? (OPTION_KEYS as Record<string, (typeof OPTION_KEYS)[keyof typeof OPTION_KEYS]>)[optionId]
+    : undefined;
   if (key) return createTranslator(msg, locale)(key);
   // Temper answers (plan item 7.7).
   if ((TEMPER_OPTION_LABEL_IDS as readonly string[]).includes(optionId))
@@ -93,8 +93,8 @@ export function formatProposalPrice(price: OptionPrice, locale: Locale = getLoca
   const part = createTranslator(breakdownStoreMessages, locale);
   const pieces: string[] = [];
   // A priced net (the early programme) carries its charges: shown once, as net.
-  const netted = price.net !== undefined;
-  if (price.currency > 0 && !netted)
+  const netted = price.net !== undefined && Number.isFinite(price.net);
+  if (Number.isFinite(price.currency) && price.currency > 0 && !netted)
     pieces.push(
       t('money', {
         amount: formatGrouped(Math.round(price.currency), { maximumFractionDigits: 0 }, locale),
@@ -104,16 +104,18 @@ export function formatProposalPrice(price: OptionPrice, locale: Locale = getLoca
   if (price.held === 'no-part') pieces.push(t('heldNoPart'));
   for (const name of Object.keys(PART_KEYS) as PartName[]) {
     const count = price.parts[name];
-    if (count && count > 0)
+    if (typeof count === 'number' && Number.isFinite(count) && count > 0)
       pieces.push(t('part', { count: formatFixed(count, 0, locale), part: part(PART_KEYS[name]) }));
   }
-  if (price.kg > 0)
+  if (Number.isFinite(price.kg) && price.kg > 0)
     pieces.push(t('kg', { kg: formatGrouped(Math.round(price.kg), undefined, locale) }));
-  if (price.lateOrders !== undefined) {
+  if (price.lateOrders !== undefined && Number.isFinite(price.lateOrders)) {
     // Orders at risk (inside the forecast's margin) with no late minutes read as at risk.
-    const time = proposalDuration(price.minutes ?? 0, locale);
+    const lateMinutes =
+      price.minutes !== null && Number.isFinite(price.minutes) ? price.minutes : 0;
+    const time = proposalDuration(lateMinutes, locale);
     const count = formatFixed(price.lateOrders, 0, locale);
-    const late = (price.minutes ?? 0) >= 0.5;
+    const late = lateMinutes >= 0.5;
     pieces.push(
       price.lateOrders <= 0
         ? t('noneLate')
@@ -125,13 +127,27 @@ export function formatProposalPrice(price: OptionPrice, locale: Locale = getLoca
             ? t('lateMany', { count, time })
             : t('riskMany', { count })
     );
-  } else if (price.minutes !== null && price.minutes > 0)
+  } else if (price.minutes !== null && Number.isFinite(price.minutes) && price.minutes > 0)
     pieces.push(proposalDuration(price.minutes, locale));
-  if (price.offlineMinutes !== undefined && price.offlineMinutes > 0)
+  if (
+    price.offlineMinutes !== undefined &&
+    Number.isFinite(price.offlineMinutes) &&
+    price.offlineMinutes > 0
+  )
     pieces.push(t('offline', { time: proposalDuration(price.offlineMinutes, locale) }));
-  if (price.waitMinutes !== undefined && price.waitMinutes > 0)
+  if (
+    price.waitMinutes !== undefined &&
+    Number.isFinite(price.waitMinutes) &&
+    price.waitMinutes > 0
+  )
     pieces.push(t('waitFor', { time: proposalDuration(price.waitMinutes, locale) }));
-  if (price.truckDelay && price.truckDelay.chance > 0 && price.truckDelay.minutes > 0)
+  if (
+    price.truckDelay &&
+    Number.isFinite(price.truckDelay.chance) &&
+    Number.isFinite(price.truckDelay.minutes) &&
+    price.truckDelay.chance > 0 &&
+    price.truckDelay.minutes > 0
+  )
     pieces.push(
       t('truckDelay', {
         chance: formatFixed(price.truckDelay.chance * 100, 0, locale),
@@ -147,7 +163,11 @@ export function formatProposalPrice(price: OptionPrice, locale: Locale = getLoca
     );
   else if (price.gradeRisk) pieces.push(t('belowSpec'));
   // A late delivery counts against the shift's grade: none for an A, one for a B, two for a C.
-  if (price.lateDeliveries !== undefined && price.lateDeliveries > 0)
+  if (
+    price.lateDeliveries !== undefined &&
+    Number.isFinite(price.lateDeliveries) &&
+    price.lateDeliveries > 0
+  )
     pieces.push(
       t('gradeAtBest', {
         grade: price.lateDeliveries === 1 ? 'B' : price.lateDeliveries === 2 ? 'C' : 'D',

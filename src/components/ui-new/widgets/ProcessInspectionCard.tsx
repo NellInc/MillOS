@@ -67,8 +67,13 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
   const [selectedId, setSelectedId] = useState('');
   const subjects = Object.values(available);
   const id =
-    subjectId ?? active?.id ?? (available[selectedId] ? selectedId : subjects[0]?.id) ?? '';
-  const subject = available[id];
+    subjectId ??
+    active?.id ??
+    (Object.prototype.hasOwnProperty.call(available, selectedId) && available[selectedId]
+      ? selectedId
+      : subjects[0]?.id) ??
+    '';
+  const subject = Object.prototype.hasOwnProperty.call(available, id) ? available[id] : undefined;
   const open = Boolean(subject && active?.id === id);
   const t = useT(processInspectionMessages);
   const lesson = useT(processInspectionLessons[subject?.kind ?? 'mill']);
@@ -101,7 +106,10 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
     wrong: formatFixed(fill >= 50 ? fill - 50 : fill + 50, 0),
   };
   const choices = inspectionChoiceOrder(seed, id, run, stage);
-  const millingEntry = subject ? MILLING_ENTRY[subject.kind] : undefined;
+  const millingEntry =
+    subject && Object.prototype.hasOwnProperty.call(MILLING_ENTRY, subject.kind)
+      ? MILLING_ENTRY[subject.kind]
+      : undefined;
 
   return (
     <section className="rounded-xl border border-white/10 bg-slate-900/40 p-3 text-slate-200">

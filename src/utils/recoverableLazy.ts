@@ -82,15 +82,21 @@ export async function importWithBoundedRetry<T>(
   importer: () => Promise<T>,
   options: RecoverableLazyOptions = {}
 ): Promise<T> {
-  const attempts = Math.max(1, Math.floor(options.attempts ?? DEFAULT_OPTIONS.attempts));
-  const attemptTimeoutMs = Math.max(
-    1,
-    Math.floor(options.attemptTimeoutMs ?? DEFAULT_OPTIONS.attemptTimeoutMs)
-  );
-  const retryDelayMs = Math.max(
-    0,
-    Math.floor(options.retryDelayMs ?? DEFAULT_OPTIONS.retryDelayMs)
-  );
+  const rawAttempts =
+    typeof options.attempts === 'number' && Number.isFinite(options.attempts)
+      ? options.attempts
+      : DEFAULT_OPTIONS.attempts;
+  const rawTimeoutMs =
+    typeof options.attemptTimeoutMs === 'number' && Number.isFinite(options.attemptTimeoutMs)
+      ? options.attemptTimeoutMs
+      : DEFAULT_OPTIONS.attemptTimeoutMs;
+  const rawRetryDelayMs =
+    typeof options.retryDelayMs === 'number' && Number.isFinite(options.retryDelayMs)
+      ? options.retryDelayMs
+      : DEFAULT_OPTIONS.retryDelayMs;
+  const attempts = Math.max(1, Math.floor(rawAttempts));
+  const attemptTimeoutMs = Math.max(1, Math.floor(rawTimeoutMs));
+  const retryDelayMs = Math.max(0, Math.floor(rawRetryDelayMs));
 
   // A timeout cannot cancel a module fetch, and a browser shares one request
   // per URL, so a retry after a stall usually waits on that same request.

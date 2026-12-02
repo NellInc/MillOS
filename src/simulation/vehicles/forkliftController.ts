@@ -172,7 +172,8 @@ export const LOADED_LIMITS: LongitudinalMotionLimits = {
   maximumJerk: 1.8,
 };
 
-const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
+const clamp01 = (value: number): number =>
+  Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 const smootherstep = (value: number): number => {
   const t = clamp01(value);
   return t * t * t * (t * (t * 6 - 15) + 10);
@@ -477,7 +478,9 @@ export const forkliftActionPermitted = ({
 /** The heading the body should hold at a route distance: the departure heading inside a pivot span. */
 export const forkliftRouteHeading = (plan: ForkliftRoutePlan, distance: number): number => {
   const total = plan.path.totalLength;
-  const wrapped = ((distance % total) + total) % total;
+  if (!Number.isFinite(total) || total <= 0) return 0;
+  const safeDistance = Number.isFinite(distance) ? distance : 0;
+  const wrapped = ((safeDistance % total) + total) % total;
   const pivot = plan.pivots?.find(({ start, end }) => wrapped >= start && wrapped <= end);
   if (pivot) return pivot.heading;
   const sample = sampleArcLengthPath(plan.path, wrapped);
@@ -544,9 +547,12 @@ const stepForkliftMotionOnce = (
     state.speed <= 0.01 &&
     Math.abs(shortestVehicleAngle(state.heading, forkliftRouteHeading(plan, state.routeDistance))) >
       FORKLIFT_PIVOT_TOLERANCE;
+  const safeTargetSpeed = Number.isFinite(request.targetSpeed)
+    ? Math.max(0, request.targetSpeed)
+    : 0;
   const requestedSpeed =
     request.stopReason === 'none' && !mustPivot
-      ? Math.min(Math.max(0, request.targetSpeed), curvatureSpeedLimit)
+      ? Math.min(safeTargetSpeed, curvatureSpeedLimit)
       : 0;
   const longitudinal = advanceLongitudinalMotion(
     state,
@@ -560,7 +566,12 @@ const stepForkliftMotionOnce = (
     : Infinity;
   const travelledDistance = Math.min(unconstrainedTravel, maximumTravel);
   const reachedTravelLimit = travelledDistance + 1e-8 < unconstrainedTravel;
-  const routeDistance = (state.routeDistance + travelledDistance) % plan.path.totalLength;
+  const routeDistance =
+    plan.path.totalLength > 0
+      ? (((state.routeDistance + travelledDistance) % plan.path.totalLength) +
+          plan.path.totalLength) %
+        plan.path.totalLength
+      : 0;
   const sample = sampleArcLengthPath(plan.path, routeDistance);
   const lookAhead = sampleArcLengthPath(
     plan.path,
@@ -671,7 +682,8 @@ export function sampleForkliftLoadPose(
   maximumHeight: number,
   surfaceHeight = 0
 ): ForkliftLoadPose {
-  const surface = Math.max(0, surfaceHeight);
+  const surface = Number.isFinite(surfaceHeight) ? Math.max(0, surfaceHeight) : 0;
+  const maxLift = Number.isFinite(maximumHeight) ? Math.max(0, maximumHeight) : 0;
   const raised = surface > 0;
   const t = clamp01(progress);
   const segments =
@@ -696,9 +708,9 @@ export function sampleForkliftLoadPose(
 
   if (action === 'pickup') {
     const carryHeight = raised
-      ? Math.max(Math.min(0.32, maximumHeight), surface + FORKLIFT_PALLET_CLEARANCE)
-      : Math.min(0.32, maximumHeight);
-    const top = Math.max(maximumHeight, carryHeight);
+      ? Math.max(Math.min(0.32, maxLift), surface + FORKLIFT_PALLET_CLEARANCE)
+      : Math.min(0.32, maxLift);
+    const top = Math.max(maxLift, carryHeight);
     const forkHeight =
       phase === 'lifting'
         ? surface + (top - surface) * segmentProgress
@@ -727,8 +739,8 @@ export function sampleForkliftLoadPose(
   }
 
   const initialHeight = raised
-    ? Math.max(Math.min(0.32, maximumHeight), surface + FORKLIFT_PALLET_CLEARANCE)
-    : Math.min(0.32, maximumHeight);
+    ? Math.max(Math.min(0.32, maxLift), surface + FORKLIFT_PALLET_CLEARANCE)
+    : Math.min(0.32, maxLift);
   const forkHeight =
     phase === 'placing'
       ? initialHeight + (surface - initialHeight) * segmentProgress

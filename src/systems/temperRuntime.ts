@@ -80,10 +80,14 @@ const withTemper = (context: LotStampContext, option: TemperOptionId): LotStampC
 
 /** Some grain scaled to a unit of mass, keeping each lot's share. */
 function unitMass(grain: readonly Contribution[]): Contribution[] {
-  const mass = grain.reduce((sum, source) => sum + Math.max(0, source.amount), 0);
+  const mass = grain.reduce(
+    (sum, source) =>
+      sum + (Number.isFinite(source.amount) && source.amount > 0 ? source.amount : 0),
+    0
+  );
   return mass > 0
     ? grain
-        .filter((source) => source.amount > 0)
+        .filter((source) => Number.isFinite(source.amount) && source.amount > 0)
         .map((source) => ({ lotId: source.lotId, amount: source.amount / mass }))
     : [];
 }
@@ -222,7 +226,10 @@ export function runTemper(effect: {
   key?: string;
 }): boolean {
   const minute = useOperationsCampaignStore.getState().elapsedMinutes;
-  const drying = effect.option === 'dry-first' && effect.cost > 0 ? effect.cost : 0;
+  const drying =
+    effect.option === 'dry-first' && Number.isFinite(effect.cost) && effect.cost > 0
+      ? effect.cost
+      : 0;
   // The Chronicle saves at once and the plant every 5 s: after a reload
   // between the two, this card is answered again on a plant from before the
   // first answer. The Chronicle's first answer stands (answerTemper books it
@@ -231,11 +238,13 @@ export function runTemper(effect: {
   const prior = effect.key ? useChronicleStore.getState().temperAnswerFor(effect.key) : undefined;
   // The Chronicle is told what drying booked, so a trial's energy goal judges the line alone.
   // Its energy too, so the Chronicle credits what a hired dryer kept off the books.
-  const kwh = effect.option === 'dry-first' ? effect.kwh : 0;
+  const kwh =
+    effect.option === 'dry-first' && Number.isFinite(effect.kwh) && effect.kwh > 0 ? effect.kwh : 0;
   if (!useChronicleStore.getState().answerTemper(effect.option, minute, drying, kwh, effect.key))
     return false;
   const booked = prior ? prior.drying : drying;
-  if (booked > 0) useOperationsCampaignStore.getState().bookEnergyCharge(booked);
+  if (Number.isFinite(booked) && booked > 0)
+    useOperationsCampaignStore.getState().bookEnergyCharge(booked);
   return true;
 }
 

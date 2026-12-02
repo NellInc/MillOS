@@ -499,12 +499,15 @@ export const StatusHUD: React.FC<{
     safetyScore > 90 ? 'text-emerald-300' : safetyScore > 70 ? 'text-yellow-400' : 'text-red-400';
   const SafetyIcon = safetyScore > 90 ? ShieldCheck : ShieldAlert;
 
-  const clockHours = Math.floor(gameTime).toString().padStart(2, '0');
-  const clockMinutes = Math.floor((gameTime % 1) * 60)
+  const safeGameTime = Number.isFinite(gameTime) ? ((gameTime % 24) + 24) % 24 : 0;
+  const clockHours = Math.floor(safeGameTime).toString().padStart(2, '0');
+  const clockMinutes = Math.floor((safeGameTime % 1) * 60)
     .toString()
     .padStart(2, '0');
   const clockTime = `${clockHours}:${clockMinutes}`;
-  const shiftKey = SHIFT_KEYS[currentShift];
+  const shiftKey = Object.prototype.hasOwnProperty.call(SHIFT_KEYS, currentShift)
+    ? SHIFT_KEYS[currentShift]
+    : undefined;
   const shiftLabel = shiftKey ? t(shiftKey) : currentShift;
 
   // A live region inserted with its text is not read, so the hold is announced
@@ -602,7 +605,7 @@ export const StatusHUD: React.FC<{
           <div
             onPointerDown={handlePointerDown}
             onKeyDown={handleKeyDown}
-            className="touch-none px-1 py-2 min-w-[28px] cursor-grab hover:bg-white/10 transition-colors flex items-center border-r border-white/10"
+            className="touch-none px-1 py-2 min-w-[28px] cursor-grab hover:bg-white/10 transition-colors flex items-center border-r border-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
             role="button"
             aria-label={t('repositionLabel')}
             tabIndex={0}
@@ -728,12 +731,7 @@ export const StatusHUD: React.FC<{
               <span className="hidden uppercase text-xs text-slate-300 min-[1600px]:inline">
                 {shiftLabel}
               </span>
-              <time className="font-mono tabular-nums">
-                {Math.floor(gameTime).toString().padStart(2, '0')}:
-                {Math.floor((gameTime % 1) * 60)
-                  .toString()
-                  .padStart(2, '0')}
-              </time>
+              <time className="font-mono tabular-nums">{clockTime}</time>
               {clockHoldStatus}
               {clockHoldChip}
             </div>

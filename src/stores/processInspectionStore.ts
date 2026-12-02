@@ -95,11 +95,14 @@ export const useProcessInspectionStore = create<ProcessInspectionState>()((set, 
     };
   },
   start: (id) => {
-    const subject = get().available[id];
+    const available = get().available;
+    if (!Object.prototype.hasOwnProperty.call(available, id)) return false;
+    const subject = available[id];
     if (!subject) return false;
     useWindmillLearningStore.getState().close();
     if (get().active?.id !== id) {
-      const run = get().runs[id] ?? 0;
+      const runs = get().runs;
+      const run = Object.prototype.hasOwnProperty.call(runs, id) ? runs[id] : 0;
       set((state) => ({
         ...closed,
         active: subject,

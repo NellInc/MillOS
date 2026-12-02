@@ -114,7 +114,11 @@ export function blockingVehicle(
 ): VehicleFootprint | null {
   for (const vehicle of vehicles) {
     if (!Number.isFinite(vehicle.x) || !Number.isFinite(vehicle.z)) continue;
-    const reach = vehicle.radius + STEP_FREE_CLEARANCE;
+    const radius =
+      Number.isFinite(vehicle.radius) && vehicle.radius >= 0
+        ? vehicle.radius
+        : FORKLIFT_FOOTPRINT_RADIUS;
+    const reach = radius + STEP_FREE_CLEARANCE;
     if (Math.hypot(vehicle.x - egress.refuge[0], vehicle.z - egress.refuge[1]) < reach)
       return vehicle;
     for (let i = 1; i < egress.route.length; i++)

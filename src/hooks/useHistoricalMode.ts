@@ -117,6 +117,7 @@ export function useHistoricalMode(): UseHistoricalModeReturn {
     async (tagId: string, timestamp: number): Promise<number | null> => {
       if (!Number.isFinite(timestamp)) return null;
       const historyStore = getHistoryStore();
+      await historyStore.init();
       const windowMs = 5000; // 5 second window
       const history = await historyStore.getHistory(
         tagId,
@@ -151,7 +152,9 @@ export function useHistoricalMode(): UseHistoricalModeReturn {
   // Load bulk history for charts
   const loadTagHistory = useCallback(
     async (tagId: string, start: number, end: number): Promise<TagHistoryPoint[]> => {
+      if (!Number.isFinite(start) || !Number.isFinite(end)) return [];
       const historyStore = getHistoryStore();
+      await historyStore.init();
       return historyStore.getHistory(tagId, start, end);
     },
     []

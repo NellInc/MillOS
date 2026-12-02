@@ -85,15 +85,22 @@ export function minutesInHand(
     latePerKgHour: order.latePenaltyPerKgHour,
   }));
   const { completesAt } = projectDock(projected, dock, minute);
-  const entries = open.map((order, i) => ({
-    orderId: order.id,
-    customer: order.customer,
-    leaves: completesAt[i],
-    minutes: Math.round(
-      order.dueAtMinute -
-        (completesAt[i] ?? order.dueAtMinute + Math.max(0, dock.forfeitAfterMinutes ?? 0))
-    ),
-  }));
+  const forfeitBound = Number.isFinite(dock.forfeitAfterMinutes)
+    ? Math.max(0, dock.forfeitAfterMinutes ?? 0)
+    : 0;
+  const entries = open.map((order, i) => {
+    const due = Number.isFinite(order.dueAtMinute) ? order.dueAtMinute : 0;
+    const leaves =
+      completesAt[i] !== null && completesAt[i] !== undefined && Number.isFinite(completesAt[i])
+        ? completesAt[i]
+        : null;
+    return {
+      orderId: order.id,
+      customer: order.customer,
+      leaves,
+      minutes: Math.round(due - (leaves ?? due + forfeitBound)),
+    };
+  });
   // In the order they leave: the one served first first.
   return entries
     .sort(

@@ -396,7 +396,8 @@ export function absenceCovered(s: WorkplaceState): boolean {
  * Working if a waiting test starts under cover and once the absence ends.
  */
 export function crewAway(s: WorkplaceState, role: CrewRole): boolean {
-  if (s.phase !== 'active' || s.minute >= ABSENCE_MINUTES) return false;
+  if (s.phase !== 'active' || !Number.isFinite(s.minute) || s.minute >= ABSENCE_MINUTES)
+    return false;
   if (shiftAbsentee(s) === role) return !absenceCovered(s);
   // Review 2: cover costs the volunteer its own task for those minutes: a
   // crew role covering another's work leaves its own waiting until the
@@ -406,7 +407,7 @@ export function crewAway(s: WorkplaceState, role: CrewRole): boolean {
 
 /** 5.4: game minutes until `role` is back at work: 0 when it is not away now. */
 export const crewAwayMinutes = (s: WorkplaceState, role: CrewRole): number =>
-  crewAway(s, role) ? ABSENCE_MINUTES - s.minute : 0;
+  crewAway(s, role) ? Math.max(0, ABSENCE_MINUTES - s.minute) : 0;
 
 /**
  * 5.3: an authored role's refusal, in its own terms. Each is a fixed sentence,
@@ -526,6 +527,7 @@ export function restoreRelationshipEvents(events: WorkplaceEvent[]): WorkplaceEv
         'recovery-delivered': translate(msg, 'eventRecoveryDelivered'),
         'work-choice': translate(msg, 'eventWorkChoice'),
       };
+      if (!Object.prototype.hasOwnProperty.call(canonical, event.kind)) return [];
       detail = canonical[event.kind];
     }
     return [{ ...event, detail }];
@@ -782,8 +784,14 @@ export const requiredChecks = (actorId: string): WorkplaceCheckId[] =>
   actorId === 'mind' ? ['refusal', 'privacy', 'authority'] : ['refusal', 'privacy', 'repayment'];
 
 export function checksPassed(c: WorkplaceCampaign, actorId: string): boolean {
+  const actorChecks = Object.prototype.hasOwnProperty.call(c.checks, actorId)
+    ? c.checks[actorId]
+    : undefined;
+  if (!actorChecks) return false;
   return requiredChecks(actorId).every(
-    (id) => c.checks[actorId]?.[id] === WORKPLACE_CHECKS.find((q) => q.id === id)?.correct
+    (id) =>
+      Object.prototype.hasOwnProperty.call(actorChecks, id) &&
+      actorChecks[id] === WORKPLACE_CHECKS.find((q) => q.id === id)?.correct
   );
 }
 
@@ -830,7 +838,9 @@ export function campaignTotals(s: WorkplaceState) {
   return {
     shiftsReviewed: past.length + (s.phase === 'review' ? 1 : 0),
     members: s.members.map((m) => {
-      const records = past.map((h) => h.members.find((p) => p.id === m.id)!);
+      const records = past
+        .map((h) => h.members.find((p) => p.id === m.id))
+        .filter((p): p is NonNullable<typeof p> => p !== undefined);
       const sum = (
         key:
           | 'extraMinutes'
@@ -839,7 +849,9 @@ export function campaignTotals(s: WorkplaceState) {
           | 'compensationPaid'
           | 'recoveryMinutes'
           | 'recoveryOwedMinutes'
-      ) => m[key] + records.reduce((n, p) => n + p[key], 0);
+      ) =>
+        (Number.isFinite(m[key]) ? m[key] : 0) +
+        records.reduce((n, p) => n + (Number.isFinite(p[key]) ? p[key] : 0), 0);
       return {
         id: m.id,
         role: m.role,
@@ -1120,16 +1132,19 @@ export function chairBreaksTie<T extends string>(
   ballots: Readonly<Record<string, T>>
 ): T | null {
   const chair = s.electedChair;
-  if (s.governance !== 'member-vote' || !chair || s.members.some((m) => !ballots[m.id]))
+  const ballotOf = (id: string) =>
+    Object.prototype.hasOwnProperty.call(ballots, id) ? ballots[id] : undefined;
+  if (s.governance !== 'member-vote' || !chair || s.members.some((m) => !ballotOf(m.id)))
     return null;
-  const count = (choice: T) => s.members.filter((m) => ballots[m.id] === choice).length;
-  const choice = ballots[chair];
-  const rival = s.members.map((m) => ballots[m.id]).find((v) => v !== choice);
+  const count = (choice: T) => s.members.filter((m) => ballotOf(m.id) === choice).length;
+  const choice = ballotOf(chair);
+  const rival = s.members.map((m) => ballotOf(m.id)).find((v) => v !== choice);
   return choice && rival && count(choice) === 2 && count(rival) === 2 ? choice : null;
 }
 
 /** How much of a purchase now the reserve brought forward still covers. */
 export function reserveFunds(s: WorkplaceState, purchase: number): number {
+  if (!Number.isFinite(purchase) || purchase <= 0) return 0;
   const { brought, fromReserve } = seasonAccounts(s);
   return Math.max(0, Math.min(purchase, brought - fromReserve));
 }
@@ -1352,7 +1367,7 @@ export function validWorkplaceMission(value: unknown): value is WorkplaceMission
   ];
   return (
     Object.keys(m).length === keys.length &&
-    keys.every((key) => key in m) &&
+    keys.every((key) => Object.prototype.hasOwnProperty.call(m, key)) &&
     [m.orderId, m.customer, m.materialSessionId].every(
       (v) => typeof v === 'string' && v.length > 0 && v.length <= 500
     ) &&

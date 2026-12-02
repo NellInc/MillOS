@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { CheckCircle, Circle, Pause, Play, RotateCcw, Timer } from 'lucide-react';
 import { useAIConfigStore } from '../../stores/aiConfigStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
@@ -74,7 +74,9 @@ const stepMinutes = (index: number) => DEFAULT_STEPS[index]?.duration || 10;
 function resumePlace(place: NonNullable<typeof savedPlace>) {
   if (!place.isRunning) return place;
   let activeStep = place.activeStep;
-  let countdown = place.countdown - Math.floor(Math.max(0, runningMs() - place.savedAt) / 1000);
+  const elapsedMs = Number.isFinite(place.savedAt) ? Math.max(0, runningMs() - place.savedAt) : 0;
+  let countdown =
+    (Number.isFinite(place.countdown) ? place.countdown : 0) - Math.floor(elapsedMs / 1000);
   while (countdown <= 0 && activeStep < place.plan.length - 1) {
     activeStep += 1;
     countdown += stepMinutes(activeStep) * 60;
@@ -85,6 +87,7 @@ function resumePlace(place: NonNullable<typeof savedPlace>) {
 }
 
 export const ActionPlanTimeline: React.FC = () => {
+  const reducedMotion = useReducedMotion();
   const t = useT(actionPlanTimelineMessages);
   const strategic = useAIConfigStore((state) => state.strategic);
   const [resumed] = useState(() =>
@@ -209,8 +212,9 @@ export const ActionPlanTimeline: React.FC = () => {
         <div className="flex items-center gap-2">
           {(isRunning || (hasPlan && countdown > 0)) && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
+              initial={reducedMotion ? false : { opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
+              transition={reducedMotion ? { duration: 0 } : undefined}
               className="flex items-center gap-1.5 bg-cyan-500/20 px-2 py-1 rounded-full"
             >
               <div
@@ -229,7 +233,7 @@ export const ActionPlanTimeline: React.FC = () => {
                 onClick={togglePause}
                 aria-label={isRunning ? t('pausePlan') : t('resumePlan')}
                 title={isRunning ? t('pause') : t('resume')}
-                className="min-h-7 min-w-7 flex items-center justify-center rounded text-slate-300 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors"
+                className="min-h-7 min-w-7 flex items-center justify-center rounded text-slate-300 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {isRunning ? (
                   <Pause className="w-3.5 h-3.5" aria-hidden="true" />
@@ -242,7 +246,7 @@ export const ActionPlanTimeline: React.FC = () => {
                 onClick={restart}
                 aria-label={t('restartPlan')}
                 title={t('restart')}
-                className="min-h-7 min-w-7 flex items-center justify-center rounded text-slate-300 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors"
+                className="min-h-7 min-w-7 flex items-center justify-center rounded text-slate-300 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -259,9 +263,9 @@ export const ActionPlanTimeline: React.FC = () => {
           return (
             <motion.div
               key={index}
-              initial={{ opacity: 0, x: -5 }}
+              initial={reducedMotion ? false : { opacity: 0, x: -5 }}
               animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: index * 0.05, duration: 0.3 }}
+              transition={reducedMotion ? { duration: 0 } : { delay: index * 0.05, duration: 0.3 }}
               className="flex items-start gap-3"
             >
               {/* Timeline indicator */}

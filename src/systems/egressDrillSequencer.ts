@@ -34,7 +34,12 @@ const EGRESS_DRILL_TICK_ID = 'egress-drill-sequencer';
 
 function gameSecondsForTick(ctx: TickContext, liveGameSpeed: number): number {
   const speed = Math.min(ctx.gameSpeed, liveGameSpeed, MAX_GAME_SPEED);
-  return Number.isFinite(speed) && speed > 0 && ctx.deltaSeconds > 0 ? ctx.deltaSeconds * speed : 0;
+  return Number.isFinite(speed) &&
+    speed > 0 &&
+    Number.isFinite(ctx.deltaSeconds) &&
+    ctx.deltaSeconds > 0
+    ? ctx.deltaSeconds * speed
+    : 0;
 }
 
 export function createEgressDrillSequencer(): (ctx: TickContext) => void {

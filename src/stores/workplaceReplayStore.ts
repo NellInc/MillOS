@@ -188,7 +188,8 @@ export const useWorkplaceReplayStore = create<WorkplaceReplayStore>((set, get) =
       useMaterialFlowStore.getState().sessionId !== saved.plant.material.sessionId
     )
       return refuse('evidenceChanged');
-    const startingOrder = saved.plant.operations.orders.find((o) => o.id === checkpoint.orderId)!;
+    const startingOrder = saved.plant.operations.orders.find((o) => o.id === checkpoint.orderId);
+    if (!startingOrder) return refuse('evidenceChanged');
     const accounts = [...(state.campaign?.history.map((h) => h.finance) ?? []), state.finance];
     const sum = (key: 'wagesPaid' | 'compensationPaid' | 'improvementSpend') =>
       accounts.reduce((n, f) => n + f[key], 0);

@@ -92,8 +92,10 @@ const BOUNDARY_EPSILON = 1e-6;
 /** Game hours into the operator's routine, 0 at the start of the driving spell. */
 export function operatorRoutineElapsed(person: CommunityPerson, hour: number): number {
   const period = routineDuration(person);
+  if (!Number.isFinite(period) || period <= 0) return 0;
   const h = Number.isFinite(hour) ? hour : 0;
-  return (((h + person.phase) % period) + period) % period;
+  const phase = Number.isFinite(person.phase) ? person.phase : 0;
+  return (((h + phase) % period) + period) % period;
 }
 
 /** The driving spell's length (stops[0]). */
@@ -347,8 +349,16 @@ export function sampleOperatorBoardingWalk(
 ): boolean {
   const walk = state.walk;
   const target = state.handover;
-  if (state.phase !== 'boarding' || !walk || !target || state.timer >= walk.hours) return false;
-  const t = walk.hours > 0 ? state.timer / walk.hours : 1;
+  if (
+    state.phase !== 'boarding' ||
+    !walk ||
+    !target ||
+    !Number.isFinite(state.timer) ||
+    !Number.isFinite(walk.hours) ||
+    state.timer >= walk.hours
+  )
+    return false;
+  const t = walk.hours > 0 ? Math.max(0, Math.min(1, state.timer / walk.hours)) : 1;
   out.x = walk.fromX + (target.x - walk.fromX) * t;
   out.z = walk.fromZ + (target.z - walk.fromZ) * t;
   out.rotation = Math.atan2(target.x - walk.fromX, target.z - walk.fromZ);
@@ -369,8 +379,15 @@ export function dockSpurTwinDistance(
   markerDistance: number,
   holdLeg: number
 ): number | null {
-  if (holdLeg <= 0) return null;
   const length = plan.path.totalLength;
+  if (
+    !Number.isFinite(holdLeg) ||
+    holdLeg <= 0 ||
+    !Number.isFinite(markerDistance) ||
+    !Number.isFinite(length) ||
+    length <= 0
+  )
+    return null;
   const hold = (((markerDistance - holdLeg) % length) + length) % length;
   const twin = (markerDistance + holdLeg) % length;
   const a = sampleArcLengthPath(plan.path, hold);

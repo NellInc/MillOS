@@ -247,14 +247,19 @@ export function isCacheWriteError(error: unknown): boolean {
   return /Cache\.(add|put)|QuotaExceeded|quota/i.test(text);
 }
 
+function profileFor(modelId: string): WebGPUModelProfile | undefined {
+  return Object.prototype.hasOwnProperty.call(WEBGPU_MODEL_PROFILES, modelId)
+    ? WEBGPU_MODEL_PROFILES[modelId as WebGPUModelId]
+    : undefined;
+}
+
 /**
  * A prebuilt record pinned as its profile says: the weights at the profile's
  * commit, the model library at MODEL_LIB_COMMIT, and the profile's hashes. A
  * record without a pin is returned unchanged.
  */
 export function pinnedModelRecord(record: ModelRecord): ModelRecord {
-  const profile: WebGPUModelProfile | undefined =
-    WEBGPU_MODEL_PROFILES[record.model_id as WebGPUModelId];
+  const profile = profileFor(record.model_id);
   if (!profile?.pin) return record;
   return {
     ...record,
@@ -274,7 +279,7 @@ export function pinnedModelRecord(record: ModelRecord): ModelRecord {
 export function modelRecordFor(prebuilt: AppConfig, modelId: string): ModelRecord | undefined {
   const listed = prebuilt.model_list.find((entry) => entry.model_id === modelId);
   if (listed) return listed;
-  const profile: WebGPUModelProfile | undefined = WEBGPU_MODEL_PROFILES[modelId as WebGPUModelId];
+  const profile = profileFor(modelId);
   const derived = profile?.derived;
   const base = derived && prebuilt.model_list.find((entry) => entry.model_id === derived.from);
   return base
@@ -343,20 +348,20 @@ export const DEFAULT_WEBGPU_MODEL_SIZE = {
  * sharing the one download.
  */
 export function fastLaneModelId(modelId: string): string {
-  const profile: WebGPUModelProfile | undefined = WEBGPU_MODEL_PROFILES[modelId as WebGPUModelId];
+  const profile = profileFor(modelId);
   return profile?.routingLane ?? `${modelId}-fast-lane`;
 }
 
 /** What the fast lane adds to the download for `modelId`: nothing for a second copy. */
 export function fastLaneDownloadGb(modelId: string): number {
   const lane = fastLaneModelId(modelId);
-  return WEBGPU_MODEL_PROFILES[lane as WebGPUModelId]?.downloadGb ?? 0;
+  return profileFor(lane)?.downloadGb ?? 0;
 }
 
 /** What the fast lane adds to GPU memory for `modelId`: its own build's, or a second copy's. */
 export function fastLaneVramGb(modelId: string): number {
-  const lane = WEBGPU_MODEL_PROFILES[fastLaneModelId(modelId) as WebGPUModelId];
-  return (lane ?? WEBGPU_MODEL_PROFILES[modelId as WebGPUModelId])?.vramGb ?? 0;
+  const lane = profileFor(fastLaneModelId(modelId));
+  return (lane ?? profileFor(modelId))?.vramGb ?? 0;
 }
 
 /**
@@ -387,7 +392,7 @@ const GENERATION_CONFIG = {
 const TEMPLATE_TOKENS = 256;
 const CHARS_PER_TOKEN = 3;
 function promptCharBudget(modelId: string): number {
-  const profile = WEBGPU_MODEL_PROFILES[modelId as WebGPUModelId];
+  const profile = profileFor(modelId);
   const window = profile?.contextWindow ?? 4096;
   return (window - GENERATION_CONFIG.max_tokens - TEMPLATE_TOKENS) * CHARS_PER_TOKEN;
 }
@@ -733,7 +738,7 @@ class WebGPUClient {
       }
 
       // web-llm merges these over the build's config and the record's overrides.
-      const chatOptions = WEBGPU_MODEL_PROFILES[modelId as WebGPUModelId]?.chatOptions;
+      const chatOptions = profileFor(modelId)?.chatOptions;
       const record = modelRecordFor(prebuiltAppConfig, modelId);
       const laneId = fastLane && record ? fastLaneModelId(modelId) : null;
       // The pinned record and the fast lane: the profile's routing build, or
@@ -751,7 +756,7 @@ class WebGPUClient {
         ? CreateWebWorkerMLCEngine(worker, [modelId, laneId], engineConfig, [
             chatOptions ?? {},
             // A routing-lane build carries its own options; a copy shares the main ones.
-            WEBGPU_MODEL_PROFILES[laneId as WebGPUModelId]?.chatOptions ?? chatOptions ?? {},
+            profileFor(laneId)?.chatOptions ?? chatOptions ?? {},
           ])
         : CreateWebWorkerMLCEngine(worker, modelId, engineConfig, chatOptions);
       // Swallow a late rejection if we cancel mid-handshake (the worker dies, so

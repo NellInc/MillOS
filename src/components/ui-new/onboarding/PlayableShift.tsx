@@ -186,7 +186,7 @@ export function PaceHoldNote({ refusal = 0 }: { refusal?: number }) {
         <button
           type="button"
           onClick={() => releaseNoticeHold(holder)}
-          className="mt-1 min-h-11 rounded bg-slate-700 px-3 text-xs font-bold text-white hover:bg-slate-600"
+          className="mt-1 min-h-11 rounded bg-slate-700 px-3 text-xs font-bold text-white hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {pace(NOTICE_EXIT_LABEL[holder])}
         </button>
@@ -230,7 +230,7 @@ export function TeachingPace({ releases }: { releases?: 'workplace' } = {}) {
             if (value > 0 && value !== before)
               recordOperatorAction({ kind: 'pace', gameSpeed: value });
           }}
-          className="min-h-11 rounded bg-slate-800 px-2 text-white"
+          className="min-h-11 rounded bg-slate-800 px-2 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {PACE_GAME_SPEEDS.map((value) => (
             <option key={value} value={value}>
@@ -331,7 +331,9 @@ export function FirstDeliveryJourney({
     useShallow((s) => ({
       active: s.truckSchedule.shipping.truckActive,
       docked: s.truckSchedule.shipping.truckDocked,
-      nextArrivalMinutes: Math.ceil(s.truckSchedule.shipping.nextArrivalMinutes),
+      nextArrivalMinutes: Number.isFinite(s.truckSchedule.shipping.nextArrivalMinutes)
+        ? Math.ceil(s.truckSchedule.shipping.nextArrivalMinutes)
+        : 0,
     }))
   );
   // The oldest open work order, so the guide can turn to the repair.
@@ -601,7 +603,7 @@ export function FirstDeliveryJourney({
         </div>
         {order && (
           <details className="mt-2 text-xs text-slate-300">
-            <summary className="min-h-11 cursor-pointer py-3 text-cyan-200">
+            <summary className="min-h-11 cursor-pointer rounded py-3 text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
               {t('receiptAndLearning')}
             </summary>
             <p className="leading-5">{guide.detail}</p>
@@ -820,7 +822,9 @@ export function FirstDeliveryJourney({
             <button
               type="button"
               className={BUTTON}
-              onClick={() => openWorkspace(guide.workspace!)}
+              onClick={() => {
+                if (guide.workspace) openWorkspace(guide.workspace);
+              }}
             >
               {guide.workspace === 'scada'
                 ? t('openScada')
@@ -948,7 +952,7 @@ function WorkingAgreementSummary({
         </p>
       )}
       <details>
-        <summary className="min-h-11 cursor-pointer py-3 text-cyan-200">
+        <summary className="min-h-11 cursor-pointer rounded py-3 text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('individualObligations')}
         </summary>
         {state.members.map((member) => (
@@ -1087,8 +1091,11 @@ export function OperationsPlayCard() {
     const active = document.activeElement;
     if (!active || active === document.body) challengeSummaryRef.current?.focus();
   }, [runActive]);
+  const rawRemaining = play.challengeProgress?.remainingMinutes;
   const challengeMinutesLeft = Math.ceil(
-    Math.max(0, play.challengeProgress?.remainingMinutes ?? 0)
+    typeof rawRemaining === 'number' && Number.isFinite(rawRemaining)
+      ? Math.max(0, rawRemaining)
+      : 0
   );
   const awaitingResponse = play.nextAction.kind === 'resume' && gameSpeed > 0;
   const rush = openRush(snapshot.orders);
@@ -1182,7 +1189,7 @@ export function OperationsPlayCard() {
               )
                 current.activateOrder(event.target.value, 'operator');
             }}
-            className="mt-1 min-h-11 w-full rounded border border-slate-600 bg-slate-800 px-2 text-white disabled:opacity-50"
+            className="mt-1 min-h-11 w-full rounded border border-slate-600 bg-slate-800 px-2 text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <option value="" disabled>
               {t('chooseCustomer')}
@@ -1347,13 +1354,16 @@ export function OperationsPlayCard() {
       >
         {t('replayGuide')}
       </button>
-      {snapshot.challengeHistory.at(-1) && (
-        <p className="mt-2 text-xs tabular-nums text-slate-300">
-          {t('lastChallenge', {
-            status: t('challengeStatus', { status: snapshot.challengeHistory.at(-1)!.status }),
-          })}
-        </p>
-      )}
+      {(() => {
+        const lastChallenge = snapshot.challengeHistory.at(-1);
+        return lastChallenge ? (
+          <p className="mt-2 text-xs tabular-nums text-slate-300">
+            {t('lastChallenge', {
+              status: t('challengeStatus', { status: lastChallenge.status }),
+            })}
+          </p>
+        ) : null;
+      })()}
       <WorkingAgreementSummary
         state={workplace}
         onLeft={(message, result) => setMissionFeedback({ message, result })}
@@ -1366,7 +1376,7 @@ export function OperationsPlayCard() {
               aria-label={t('agreementProfile')}
               value={profile}
               onChange={(event) => setProfile(event.target.value as WorkplaceProfile)}
-              className="mt-1 min-h-11 w-full rounded border border-slate-600 bg-slate-800 px-2 text-white"
+              className="mt-1 min-h-11 w-full rounded border border-slate-600 bg-slate-800 px-2 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <option value="toe-dip">{t('profileToeDip')}</option>
               <option value="team">{t('profileTeam')}</option>
@@ -1411,7 +1421,7 @@ export function OperationsPlayCard() {
       <details className="mt-3">
         <summary
           ref={challengeSummaryRef}
-          className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-cyan-200"
+          className="min-h-11 cursor-pointer rounded py-3 text-xs font-semibold text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {t('adjustChallenge')}
         </summary>
@@ -1569,7 +1579,7 @@ function ShiftReportArticle({
           )}
           {narration && narration.length > 0 && (
             <details className="mt-2">
-              <summary className="min-h-11 cursor-pointer py-3 text-xs text-cyan-200">
+              <summary className="min-h-11 cursor-pointer rounded py-3 text-xs text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                 {t('narrationHeading')}
               </summary>
               <ul className="list-inside list-disc text-xs leading-5">
@@ -1583,7 +1593,7 @@ function ShiftReportArticle({
       ) : (
         // Saved before choices were told apart from narration: a log, not decisions.
         <details className="mt-2">
-          <summary className="min-h-11 cursor-pointer py-3 text-xs text-cyan-200">
+          <summary className="min-h-11 cursor-pointer rounded py-3 text-xs text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
             {t('shiftLogHeading')}
           </summary>
           {report.decisions?.length ? (
@@ -1665,14 +1675,19 @@ export function ShiftDebrief() {
           Working if a shift that just closed is readable without expanding. */}
       {reports.length === 0 ? (
         <p className="mt-2 text-xs tabular-nums text-slate-300">
-          {t('noReports', { shift: currentShift, time: SHIFT_CLOSING_TIME[currentShift] })}
+          {t('noReports', {
+            shift: currentShift,
+            time: Object.prototype.hasOwnProperty.call(SHIFT_CLOSING_TIME, currentShift)
+              ? SHIFT_CLOSING_TIME[currentShift]
+              : SHIFT_CLOSING_TIME.morning,
+          })}
         </p>
       ) : (
         <>
           <ShiftReportArticle report={reports[reports.length - 1]} />
           {reports.length > 1 && (
             <details className="mt-2">
-              <summary className="min-h-11 cursor-pointer py-3 text-cyan-200">
+              <summary className="min-h-11 cursor-pointer rounded py-3 text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                 {t('readEarlierReports', {
                   count: reports.length - 1,
                   countText: formatFixed(reports.length - 1, 0),

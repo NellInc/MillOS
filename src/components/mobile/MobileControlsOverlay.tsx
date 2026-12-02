@@ -69,6 +69,7 @@ const ForkButton: React.FC<{ direction: 1 | -1; label: string }> = ({ direction,
       onPointerUp={release}
       onPointerCancel={release}
       onPointerLeave={release}
+      onBlur={release}
       aria-label={label}
     >
       {direction === 1 ? (
@@ -128,7 +129,7 @@ const ForkliftWorkButton: React.FC = () => {
 const WorldTouchInteract: React.FC = () => {
   const t = useT(interactPromptMessages);
   const prompt = useAimedInteractableStore((s) => s.prompt);
-  if (!prompt) return null;
+  if (!prompt || !Object.prototype.hasOwnProperty.call(PROMPT_ICONS, prompt)) return null;
   const Icon = PROMPT_ICONS[prompt];
   return (
     <button
@@ -152,6 +153,13 @@ const ForkliftTouchControls: React.FC = () => {
   const t = useT(forkliftPromptMessages);
   const drivenId = useForkliftDriveStore((s) => s.drivenId);
   const inReachId = useForkliftDriveStore((s) => s.inReachId);
+  const panelOpen = useMobileControlStore((s) => s.mobilePanelVisible);
+
+  // Opening a sheet makes these controls inert, so a thumb mid-press may never
+  // deliver pointerup/pointercancel: stop the forks when the sheet opens.
+  useEffect(() => {
+    if (panelOpen) manualForkliftInput.lift = 0;
+  }, [panelOpen]);
 
   // Unmounting mid-press never delivers the release: stop the forks.
   useEffect(
@@ -188,7 +196,11 @@ const ForkliftTouchControls: React.FC = () => {
       data-testid="forklift-touch-drive"
     >
       <Forklift className="w-5 h-5 text-cyan-300" aria-hidden="true" />
-      {t('drive', { tag: FORKLIFT_FLEET_TAGS[inReachId] ?? inReachId })}
+      {t('drive', {
+        tag: Object.prototype.hasOwnProperty.call(FORKLIFT_FLEET_TAGS, inReachId)
+          ? FORKLIFT_FLEET_TAGS[inReachId]
+          : inReachId,
+      })}
     </button>
   );
 };
@@ -201,6 +213,12 @@ const SprintButton: React.FC = () => {
   const t = useT(mobileControlsOverlayMessages);
   const setIsSprinting = useMobileControlStore((s) => s.setIsSprinting);
   const isSprinting = useMobileControlStore((s) => s.isSprinting);
+  const panelOpen = useMobileControlStore((s) => s.mobilePanelVisible);
+
+  // Opening a sheet makes the sprint button inert; release sprint immediately.
+  useEffect(() => {
+    if (panelOpen && isSprinting) setIsSprinting(false);
+  }, [panelOpen, isSprinting, setIsSprinting]);
 
   // The button unmounts when first-person ends, possibly mid-press, and a
   // touchend never reaches an unmounted node. Without this the next walk

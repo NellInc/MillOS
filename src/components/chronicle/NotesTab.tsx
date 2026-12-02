@@ -25,6 +25,8 @@ import { useChronicleStore } from '../../stores/chronicleStore';
 import { useKnowledgeStore } from '../../stores/knowledgeStore';
 import { BUTTON, BUTTON_PRIMARY, Section } from './shared';
 
+const ACTOR_LABELS = { player: 'm0', 'ai-partner': 'm1', chronicle: 'm2' } as const;
+
 const NOTICE_ICON: Record<NoticeKind, LucideIcon> = {
   history: BookOpen,
   event: ScrollText,
@@ -81,9 +83,9 @@ export function NotesTab({ state }: { state: ChronicleState }) {
                       {' '}
                       ·{' '}
                       {t(
-                        ({ player: 'm0', 'ai-partner': 'm1', chronicle: 'm2' } as const)[
-                          entry.actor
-                        ]
+                        Object.prototype.hasOwnProperty.call(ACTOR_LABELS, entry.actor)
+                          ? ACTOR_LABELS[entry.actor]
+                          : 'm2'
                       )}
                     </span>
                   )}
@@ -138,7 +140,7 @@ export function NotesTab({ state }: { state: ChronicleState }) {
             }}
             className="rounded-lg border border-slate-700 px-2"
           >
-            <summary className="min-h-11 cursor-pointer py-3 text-sm text-white">
+            <summary className="min-h-11 cursor-pointer rounded py-3 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
               {note.title}
               {!state.readNotes.includes(note.id) && (
                 <span className="ml-2 text-[11px] text-cyan-300">{t('m6')}</span>
@@ -239,7 +241,7 @@ function QuizSection({ state }: { state: ChronicleState }) {
                   setFocusPending(true);
                   actions.pick(optionIndex, correct);
                 }}
-                className={`min-h-11 rounded-lg border px-3 py-2 text-left text-xs ${
+                className={`min-h-11 rounded-lg border px-3 py-2 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   picked === null
                     ? 'border-slate-700 hover:border-slate-500'
                     : correct

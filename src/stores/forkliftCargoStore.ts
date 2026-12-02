@@ -42,8 +42,16 @@ export function forkliftCargoStation(
   const key = `${forkliftId}:${action}`;
   let entry = live.get(key);
   if (!entry) {
-    const kind = FORKLIFT_STATION_KIND[forkliftId]?.[action];
-    const load = FORKLIFT_LOAD_KIND[forkliftId];
+    const stationMap = Object.prototype.hasOwnProperty.call(FORKLIFT_STATION_KIND, forkliftId)
+      ? FORKLIFT_STATION_KIND[forkliftId]
+      : undefined;
+    const kind =
+      stationMap && Object.prototype.hasOwnProperty.call(stationMap, action)
+        ? stationMap[action]
+        : undefined;
+    const load = Object.prototype.hasOwnProperty.call(FORKLIFT_LOAD_KIND, forkliftId)
+      ? FORKLIFT_LOAD_KIND[forkliftId]
+      : undefined;
     if (!kind || !load) return null;
     entry = { key, forkliftId, action, station: createCargoStation(kind, load), pose: null };
     live.set(key, entry);

@@ -30,9 +30,20 @@ export const playCritterSound = (type: CritterType) => {
   const t = ctx.currentTime;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
+  const detachOnEnd = (node: OscillatorNode, gainNode: GainNode) => {
+    node.onended = () => {
+      try {
+        node.disconnect();
+        gainNode.disconnect();
+      } catch {
+        // Already disconnected
+      }
+    };
+  };
 
   osc.connect(gain);
   gain.connect(out);
+  detachOnEnd(osc, gain);
 
   // Default volume (can be clamped)
   const vol = 0.1;
@@ -76,6 +87,7 @@ export const playCritterSound = (type: CritterType) => {
       osc2.type = 'square';
       osc2.connect(gain2);
       gain2.connect(out);
+      detachOnEnd(osc2, gain2);
       osc2.frequency.setValueAtTime(150, t + 0.15);
       osc2.frequency.linearRampToValueAtTime(100, t + 0.25);
       gain2.gain.setValueAtTime(0, t + 0.15);
@@ -186,6 +198,7 @@ export const playCritterSound = (type: CritterType) => {
       const gainBell2 = ctx.createGain();
       oscBell2.connect(gainBell2);
       gainBell2.connect(out);
+      detachOnEnd(oscBell2, gainBell2);
       oscBell2.type = 'sine';
       oscBell2.frequency.setValueAtTime(220.0 * 1.2, t); // Minor 3rdish dissonance
       gainBell2.gain.setValueAtTime(0, t);
@@ -199,6 +212,7 @@ export const playCritterSound = (type: CritterType) => {
       const gainBell3 = ctx.createGain();
       oscBell3.connect(gainBell3);
       gainBell3.connect(out);
+      detachOnEnd(oscBell3, gainBell3);
       oscBell3.type = 'sine';
       oscBell3.frequency.setValueAtTime(220.0 * 2.6, t);
       gainBell3.gain.setValueAtTime(0, t);

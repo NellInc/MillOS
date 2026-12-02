@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Shield, ChevronDown, ChevronUp } from 'lucide-react';
 import { useSafetyStore } from '../../stores/safetyStore';
 import { useUIStore } from '../../stores/uiStore';
@@ -7,12 +7,26 @@ import { formatFixed, useT } from '../../i18n';
 import { safetyConfigPanelMessages } from './SafetyConfigPanel.messages';
 
 export const SafetyConfigPanel: React.FC = () => {
+  const reducedMotion = useReducedMotion();
   const t = useT(safetyConfigPanelMessages);
   const contentId = useId();
   const [expanded, setExpanded] = useState(false);
   const safetyConfig = useSafetyStore((state) => state.safetyConfig);
   const setSafetyConfig = useSafetyStore((state) => state.setSafetyConfig);
   const theme = useUIStore((state) => state.theme);
+
+  const safeVehicleDetection = Number.isFinite(safetyConfig.vehicleDetectionRadius)
+    ? safetyConfig.vehicleDetectionRadius
+    : 2.5;
+  const safeForkliftSpacing = Number.isFinite(safetyConfig.forkliftSafetyRadius)
+    ? safetyConfig.forkliftSafetyRadius
+    : 4;
+  const safePathCheck = Number.isFinite(safetyConfig.pathCheckDistance)
+    ? safetyConfig.pathCheckDistance
+    : 5;
+  const safeSpeedZoneSlowdown = Number.isFinite(safetyConfig.speedZoneSlowdown)
+    ? safetyConfig.speedZoneSlowdown
+    : 0.5;
 
   const updateNumeric = (key: keyof typeof safetyConfig, raw: string) => {
     const parsed = Number.parseFloat(raw);
@@ -28,7 +42,7 @@ export const SafetyConfigPanel: React.FC = () => {
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         aria-controls={contentId}
-        className={`w-full min-h-8 flex items-center justify-between text-xs font-medium transition-colors py-1.5 ${
+        className={`w-full min-h-8 flex items-center justify-between rounded text-xs font-medium transition-colors py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
           theme === 'light'
             ? 'text-slate-600 hover:text-slate-800'
             : 'text-slate-300 hover:text-white'
@@ -49,9 +63,10 @@ export const SafetyConfigPanel: React.FC = () => {
         {expanded && (
           <motion.div
             id={contentId}
-            initial={{ opacity: 0, height: 0 }}
+            initial={reducedMotion ? false : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
+            exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
+            transition={reducedMotion ? { duration: 0 } : undefined}
             className="space-y-3 pt-2 overflow-hidden"
           >
             {/* Mobile-equipment detection radius */}
@@ -65,7 +80,7 @@ export const SafetyConfigPanel: React.FC = () => {
                     theme === 'light' ? 'text-green-700' : 'text-green-400'
                   }`}
                 >
-                  {formatFixed(safetyConfig.vehicleDetectionRadius, 1)}m
+                  {formatFixed(safeVehicleDetection, 1)}m
                 </span>
               </div>
               <input
@@ -74,12 +89,12 @@ export const SafetyConfigPanel: React.FC = () => {
                 min="1"
                 max="5"
                 step="0.1"
-                value={safetyConfig.vehicleDetectionRadius}
+                value={safeVehicleDetection}
                 aria-valuetext={t('valueMetres', {
-                  value: formatFixed(safetyConfig.vehicleDetectionRadius, 1),
+                  value: formatFixed(safeVehicleDetection, 1),
                 })}
                 onChange={(e) => updateNumeric('vehicleDetectionRadius', e.target.value)}
-                className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-green-500 ${
+                className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-green-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   theme === 'light' ? 'bg-slate-200' : 'bg-slate-800'
                 }`}
               />
@@ -96,7 +111,7 @@ export const SafetyConfigPanel: React.FC = () => {
                     theme === 'light' ? 'text-blue-700' : 'text-blue-400'
                   }`}
                 >
-                  {formatFixed(safetyConfig.forkliftSafetyRadius, 1)}m
+                  {formatFixed(safeForkliftSpacing, 1)}m
                 </span>
               </div>
               <input
@@ -105,12 +120,12 @@ export const SafetyConfigPanel: React.FC = () => {
                 min="2"
                 max="8"
                 step="0.5"
-                value={safetyConfig.forkliftSafetyRadius}
+                value={safeForkliftSpacing}
                 aria-valuetext={t('valueMetres', {
-                  value: formatFixed(safetyConfig.forkliftSafetyRadius, 1),
+                  value: formatFixed(safeForkliftSpacing, 1),
                 })}
                 onChange={(e) => updateNumeric('forkliftSafetyRadius', e.target.value)}
-                className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-blue-500 ${
+                className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   theme === 'light' ? 'bg-slate-200' : 'bg-slate-800'
                 }`}
               />
@@ -127,7 +142,7 @@ export const SafetyConfigPanel: React.FC = () => {
                     theme === 'light' ? 'text-purple-700' : 'text-purple-400'
                   }`}
                 >
-                  {formatFixed(safetyConfig.pathCheckDistance, 1)}m
+                  {formatFixed(safePathCheck, 1)}m
                 </span>
               </div>
               <input
@@ -136,12 +151,12 @@ export const SafetyConfigPanel: React.FC = () => {
                 min="2"
                 max="10"
                 step="0.5"
-                value={safetyConfig.pathCheckDistance}
+                value={safePathCheck}
                 aria-valuetext={t('valueMetres', {
-                  value: formatFixed(safetyConfig.pathCheckDistance, 1),
+                  value: formatFixed(safePathCheck, 1),
                 })}
                 onChange={(e) => updateNumeric('pathCheckDistance', e.target.value)}
-                className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-purple-500 ${
+                className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-purple-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   theme === 'light' ? 'bg-slate-200' : 'bg-slate-800'
                 }`}
               />
@@ -158,7 +173,7 @@ export const SafetyConfigPanel: React.FC = () => {
                     theme === 'light' ? 'text-amber-700' : 'text-amber-400'
                   }`}
                 >
-                  {formatFixed(safetyConfig.speedZoneSlowdown * 100, 0)}%
+                  {formatFixed(safeSpeedZoneSlowdown * 100, 0)}%
                 </span>
               </div>
               <input
@@ -167,12 +182,12 @@ export const SafetyConfigPanel: React.FC = () => {
                 min="0.2"
                 max="0.8"
                 step="0.1"
-                value={safetyConfig.speedZoneSlowdown}
+                value={safeSpeedZoneSlowdown}
                 aria-valuetext={t('valuePercent', {
-                  value: formatFixed(Math.round(safetyConfig.speedZoneSlowdown * 100), 0),
+                  value: formatFixed(Math.round(safeSpeedZoneSlowdown * 100), 0),
                 })}
                 onChange={(e) => updateNumeric('speedZoneSlowdown', e.target.value)}
-                className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-amber-500 ${
+                className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-amber-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   theme === 'light' ? 'bg-slate-200' : 'bg-slate-800'
                 }`}
               />

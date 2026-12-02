@@ -867,6 +867,16 @@ function normalizeLimit(limit, maximumPageSize) {
   return Math.max(1, Math.min(Number(limit), maximumPageSize));
 }
 
+const FORBIDDEN_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** @param {string} path @returns {string[] | null} */
+function safePathSegments(path) {
+  const segments = path.split('.');
+  if (segments.some((segment) => segment.length === 0 || FORBIDDEN_PATH_SEGMENTS.has(segment)))
+    return null;
+  return segments;
+}
+
 /** @param {AgentJsonValue} value @param {string[] | undefined} fields */
 function selectFields(value, fields) {
   if (!fields || fields.length === 0) return value;
@@ -874,6 +884,7 @@ function selectFields(value, fields) {
   const selected = {};
   for (const field of [...new Set(fields)].sort()) {
     if (!/^[a-zA-Z0-9_.]+$/.test(field)) continue;
+    if (!safePathSegments(field)) continue;
     const found = getPath(value, field);
     if (found !== undefined) setPath(selected, field, /** @type {AgentJsonValue} */ (found));
   }
@@ -882,22 +893,30 @@ function selectFields(value, fields) {
 
 /** @param {unknown} value @param {string} path @returns {unknown} */
 function getPath(value, path) {
+  const segments = safePathSegments(path);
+  if (!segments) return undefined;
   let current = value;
-  for (const segment of path.split('.')) {
+  for (const segment of segments) {
     if (!current || typeof current !== 'object' || Array.isArray(current)) return undefined;
-    current = asRecord(current)[segment];
+    const record = asRecord(current);
+    if (!Object.prototype.hasOwnProperty.call(record, segment)) return undefined;
+    current = record[segment];
   }
   return current;
 }
 
 /** @param {Record<string, AgentJsonValue>} target @param {string} path @param {AgentJsonValue} value */
 function setPath(target, path, value) {
-  const segments = path.split('.');
+  const segments = safePathSegments(path);
+  if (!segments) return;
   let current = target;
   segments.forEach((/** @type {string} */ segment, /** @type {number} */ index) => {
     if (index === segments.length - 1) current[segment] = value;
     else {
-      const next = /** @type {Record<string, AgentJsonValue>} */ (asRecord(current[segment]));
+      const existing = Object.prototype.hasOwnProperty.call(current, segment)
+        ? current[segment]
+        : undefined;
+      const next = /** @type {Record<string, AgentJsonValue>} */ (asRecord(existing));
       current[segment] = /** @type {AgentJsonValue} */ (next);
       current = next;
     }
@@ -921,7 +940,7 @@ function diffJson(before, after) {
     /** @type {Record<string, AgentJsonValue>} */
     const changes = {};
     for (const key of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()) {
-      if (!(key in after)) changes[key] = { removed: true };
+      if (!Object.prototype.hasOwnProperty.call(after, key)) changes[key] = { removed: true };
       else {
         const change = diffJson(before[key], after[key]);
         if (change !== undefined) changes[key] = change;

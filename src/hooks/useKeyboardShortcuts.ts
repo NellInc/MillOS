@@ -102,20 +102,23 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
   const selectedForkliftRef = useRef(selectedForklift);
   // One pending clear at a time: overlapping timers cleared a fresh
   // notification early, and none was cancelled on unmount.
+  const isMountedRef = useRef(true);
   const notificationTimerRef = useRef<number | null>(null);
   const scheduleNotificationClear = (delayMs: number) => {
+    if (!isMountedRef.current) return;
     if (notificationTimerRef.current !== null) window.clearTimeout(notificationTimerRef.current);
     notificationTimerRef.current = window.setTimeout(() => {
       notificationTimerRef.current = null;
-      setQualityNotification(null);
+      if (isMountedRef.current) setQualityNotification(null);
     }, delayMs);
   };
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
       if (notificationTimerRef.current !== null) window.clearTimeout(notificationTimerRef.current);
-    },
-    []
-  );
+    };
+  }, []);
 
   // Update ALL refs when values change - this prevents event listener recreation
   useEffect(() => {
@@ -568,6 +571,7 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
         };
         const entering = !(document.fullscreenElement || doc.webkitFullscreenElement);
         const announce = (notice: PlainMessageKey) => {
+          if (!isMountedRef.current) return;
           setQualityNotification(msg(notice));
           scheduleNotificationClear(1500);
         };

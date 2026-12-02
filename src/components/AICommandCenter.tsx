@@ -127,7 +127,9 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
       ? null
       : llmBackend === 'chatgpt'
         ? t('chatgptPlan')
-        : (CLOUD_MODELS[llmBackend]?.label ?? null);
+        : Object.prototype.hasOwnProperty.call(CLOUD_MODELS, llmBackend)
+          ? CLOUD_MODELS[llmBackend].label
+          : null;
   const llmReady =
     llmBackend === 'webgpu'
       ? webgpuModelReady
@@ -138,7 +140,11 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 account.id === chatgptStatus.activeId && account.signedIn && account.model
             )
           )
-        : (connectedProviders?.[llmBackend] ?? false);
+        : Boolean(
+            connectedProviders &&
+            Object.prototype.hasOwnProperty.call(connectedProviders, llmBackend) &&
+            connectedProviders[llmBackend]
+          );
   // Mirrors the badge text below so the settings button's name contains it.
   const modeLabel =
     aiMode === 'gemini' && llmReady
@@ -237,7 +243,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                       className="w-2 h-2 rounded-full bg-green-400 animate-pulse motion-reduce:animate-none"
                       aria-hidden="true"
                     />
-                    <span className="text-[10px] text-green-400 font-medium">
+                    <span className="text-xs text-green-400 font-medium">
                       {isLocalBackend ? t('modeLocal') : cloudLabel}
                     </span>
                   </>
@@ -247,25 +253,21 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                       className="w-2 h-2 rounded-full bg-purple-400 animate-pulse motion-reduce:animate-none"
                       aria-hidden="true"
                     />
-                    <span className="text-[10px] text-purple-400 font-medium">
-                      {t('modeHybrid')}
-                    </span>
+                    <span className="text-xs text-purple-400 font-medium">{t('modeHybrid')}</span>
                   </>
                 ) : (
                   <>
                     <span className="w-2 h-2 rounded-full bg-amber-400" aria-hidden="true" />
-                    <span className="text-[10px] text-amber-400 font-medium">
-                      {t('modeHeuristic')}
-                    </span>
+                    <span className="text-xs text-amber-400 font-medium">{t('modeHeuristic')}</span>
                   </>
                 )}
-                <Settings className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                <Settings className="w-3.5 h-3.5 text-slate-300" aria-hidden="true" />
               </button>
             </div>
             {/* System Status - compact. No CPU or MEM tile: the rules layer has
                 no such reading, and the old figures were made from the card
                 count (review 10, F3). */}
-            <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+            <div className="grid grid-cols-2 gap-1.5 text-xs">
               <div className="bg-slate-800/50 rounded px-2 py-1">
                 <span className="text-slate-300">DEC</span>
                 <span
@@ -296,14 +298,14 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
             {/* Emergency Drill Banner */}
             {emergencyDrillMode && (
               <div className="mt-2 px-2 py-1.5 bg-red-500/20 rounded-lg border border-red-500/30 motion-safe:animate-pulse">
-                <div className="flex items-center gap-2 text-red-400 text-[10px] font-bold">
-                  <Shield className="w-3 h-3" aria-hidden="true" />
+                <div className="flex items-center gap-2 text-red-300 text-xs font-bold">
+                  <Shield className="w-3.5 h-3.5" aria-hidden="true" />
                   {t('egressDrill')}
                 </div>
               </div>
             )}
             {/* Context: Weather & Shift */}
-            <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400">
+            <div className="mt-2 flex items-center justify-between text-xs text-slate-300">
               <span className={capitalizeIn(locale)}>
                 {t('weather', { value: weather })} | {t('runWindow', { value: currentShift })}
               </span>

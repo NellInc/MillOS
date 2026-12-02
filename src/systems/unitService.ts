@@ -110,10 +110,8 @@ export function beginUnitService(machineId: string): ServiceStart {
   // A fault goes through its work order. A unit tripped with no work order (a
   // metric-only trip) is serviceable at any wear, as performMaintenance holds.
   if (maintenance.getBreakdownForMachine(machineId)) return { started: false, reason: 'fault' };
-  if (
-    machine.status !== 'critical' &&
-    (machine.metrics.wear ?? 0) < minimumServiceWear(machine.type)
-  )
+  const wear = Number.isFinite(machine.metrics.wear) ? machine.metrics.wear : 0;
+  if (machine.status !== 'critical' && wear < minimumServiceWear(machine.type))
     return { started: false, reason: 'below-minimum' };
   if (unitInService(machineId) || restarts.has(machineId))
     return { started: false, reason: 'busy' };
@@ -229,7 +227,7 @@ interface RestartJob {
 // as it always did.
 const restarts = new Map<string, RestartJob>();
 const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((listener) => listener());
+const notify = () => [...listeners].forEach((listener) => listener());
 
 /** For useSyncExternalStore: a restart started or ended, or a service started. */
 export const subscribeUnitWork = (listener: () => void) => {
@@ -297,7 +295,7 @@ function finishRestart(machineId: string, job: RestartJob) {
       type: 'warning',
       ...notice('machineRestartedWornTitle', 'machineRestartedWornMessage', {
         name: live.name,
-        wear: live.metrics.wear,
+        wear: Number.isFinite(live.metrics.wear) ? live.metrics.wear : 0,
         threshold: getWearConfig(live.type).warningThreshold,
       }),
       ...base,

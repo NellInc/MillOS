@@ -74,7 +74,10 @@ export function resolveMaterialTransport(
           : mills.findIndex(({ id }) => id === fromMachineId);
     const route =
       visibleRoute ?? (from && to ? createMachineSpoutRoute(from, to, Math.max(0, lane)) : null);
-    const speed = route ? speeds[route.family] : Number.NaN;
+    const speed =
+      route && Object.prototype.hasOwnProperty.call(speeds, route.family)
+        ? speeds[route.family]
+        : Number.NaN;
     const valid =
       !!route &&
       Number.isFinite(route.length) &&

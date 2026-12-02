@@ -24,7 +24,7 @@ useGameSimulationStore.subscribe((state) => {
   held = now;
   if (!released) return;
   finished = true;
-  listeners.forEach((listener) => listener());
+  [...listeners].forEach((listener) => listener());
 });
 
 /** A saved shift was restored on this page and has finished restoring. */

@@ -190,9 +190,9 @@ async function planPng(svg: string): Promise<Blob> {
 }
 
 const buttonClass =
-  'min-h-11 rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-200 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed';
+  'min-h-11 rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-200 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-50 disabled:cursor-not-allowed';
 const fieldClass =
-  'min-h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 font-mono text-sm text-slate-100';
+  'min-h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 font-mono text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400';
 
 function NumberField({
   label,
@@ -538,13 +538,13 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 (D-012: no note under the controls). */}
             <dl className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
               <div className="flex gap-2">
-                <dt className="text-slate-400">{t('millLabel')}</dt>
+                <dt className="text-slate-300">{t('millLabel')}</dt>
                 <dd className="font-medium text-slate-100">
                   {paused ? t('millPaused') : t('millRunning')}
                 </dd>
               </div>
               <div className="flex gap-2">
-                <dt className="text-slate-400">{t('revisionLabel')}</dt>
+                <dt className="text-slate-300">{t('revisionLabel')}</dt>
                 <dd className="font-mono text-slate-100">{formatFixed(applied.revision, 0)}</dd>
               </div>
             </dl>
@@ -668,7 +668,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                   </button>
                 </div>
                 <div
-                  className="max-h-[32rem] overflow-auto overscroll-contain"
+                  className="max-h-[32rem] overflow-auto overscroll-contain rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   tabIndex={0}
                   role="region"
                   aria-label={t('drawingRegion', { plan: name })}
@@ -790,7 +790,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 />
               </div>
               <details className="mt-4">
-                <summary className="min-h-11 cursor-pointer py-2 text-sm text-cyan-200">
+                <summary className="min-h-11 cursor-pointer rounded py-2 text-sm text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                   {t('travelWaypoints')}
                 </summary>
                 {proposal.routes[dock].map((point, index) =>

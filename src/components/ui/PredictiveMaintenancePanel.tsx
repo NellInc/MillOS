@@ -278,7 +278,7 @@ const PredictionsSection: React.FC = () => {
                         ? t('alreadyScheduledFor', { machine: alert.machineName })
                         : t('scheduleFor', { machine: alert.machineName })
                     }
-                    className="min-h-11 px-3 text-xs bg-emerald-800 hover:bg-emerald-700 disabled:bg-slate-600 disabled:text-white/90 text-white rounded transition-colors"
+                    className="min-h-11 px-3 text-xs bg-emerald-800 hover:bg-emerald-700 disabled:bg-slate-600 disabled:text-white/90 text-white rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {alreadyScheduled ? t('scheduled') : t('schedule')}
                   </button>
@@ -289,7 +289,7 @@ const PredictionsSection: React.FC = () => {
                       focusHeading();
                     }}
                     aria-label={t('acknowledgeFor', { machine: alert.machineName })}
-                    className="min-h-11 px-3 text-xs bg-blue-800 hover:bg-blue-700 text-white rounded transition-colors"
+                    className="min-h-11 px-3 text-xs bg-blue-800 hover:bg-blue-700 text-white rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('acknowledge')}
                   </button>
@@ -344,7 +344,7 @@ const ActiveBreakdownsSection: React.FC<{
         <h4
           ref={headingRef}
           tabIndex={-1}
-          className="text-sm font-semibold text-red-300 focus:outline-none"
+          className="text-sm font-semibold text-red-300 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {t('activeFaults')}
         </h4>
@@ -363,6 +363,12 @@ const ActiveBreakdownsSection: React.FC<{
               ? missingPartsForOrder(workOrders, partsInventory, workOrder)
               : [];
           const phaseLabel = t('phase', { phase: workOrder.phase });
+          const safeProgress = Number.isFinite(breakdown.repairProgress)
+            ? Math.max(0, Math.min(100, breakdown.repairProgress))
+            : 0;
+          const safeEstRepairTime = Number.isFinite(breakdown.estimatedRepairTime)
+            ? Math.max(0, breakdown.estimatedRepairTime)
+            : 0;
           return (
             <div
               key={breakdown.id}
@@ -370,7 +376,7 @@ const ActiveBreakdownsSection: React.FC<{
               tabIndex={-1}
               role="group"
               aria-label={breakdown.machineName}
-              className="bg-slate-800/50 rounded p-3 focus:outline-none"
+              className="bg-slate-800/50 rounded p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -405,19 +411,17 @@ const ActiveBreakdownsSection: React.FC<{
                   {t('awaitingStock', { parts: listParts(unavailableParts) })}
                 </div>
               )}
-              {breakdown.repairProgress > 0 && (
+              {safeProgress > 0 && (
                 <div className="mt-2 flex items-center justify-between text-xs">
                   <span className="text-slate-300">{t('repairProgress')}</span>
-                  <span className="text-emerald-300 tabular-nums">
-                    {Math.round(breakdown.repairProgress)}%
-                  </span>
+                  <span className="text-emerald-300 tabular-nums">{Math.round(safeProgress)}%</span>
                 </div>
               )}
-              {breakdown.repairProgress > 0 && (
+              {safeProgress > 0 && (
                 <div className="bg-slate-700 rounded-full h-1.5 mt-2 overflow-hidden">
                   <div
                     className="bg-emerald-500 h-full transition-all duration-300"
-                    style={{ width: `${breakdown.repairProgress}%` }}
+                    style={{ width: `${safeProgress}%` }}
                   />
                 </div>
               )}
@@ -429,7 +433,7 @@ const ActiveBreakdownsSection: React.FC<{
                     onClick={() => {
                       if (startRepair(breakdown.id).started) focusWorkOrder(breakdown.id);
                     }}
-                    className="inline-flex min-h-11 items-center gap-2 rounded bg-amber-800 px-3 text-xs font-semibold text-white hover:bg-amber-700 disabled:bg-slate-600 disabled:text-white/90"
+                    className="inline-flex min-h-11 items-center gap-2 rounded bg-amber-800 px-3 text-xs font-semibold text-white hover:bg-amber-700 disabled:bg-slate-600 disabled:text-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     <Play className="h-4 w-4" aria-hidden="true" />
                     {t('dispatchServiceUnit')}
@@ -447,11 +451,7 @@ const ActiveBreakdownsSection: React.FC<{
                       minutes: formatFixed(
                         Math.max(
                           0,
-                          Math.ceil(
-                            ((100 - breakdown.repairProgress) / 100) *
-                              breakdown.estimatedRepairTime -
-                              1e-6
-                          )
+                          Math.ceil(((100 - safeProgress) / 100) * safeEstRepairTime - 1e-6)
                         ),
                         0
                       ),
@@ -464,7 +464,7 @@ const ActiveBreakdownsSection: React.FC<{
                     onClick={() => {
                       if (verifyRepair(breakdown.id)) focusWorkOrder(breakdown.id);
                     }}
-                    className="inline-flex min-h-11 items-center gap-2 rounded bg-cyan-800 px-3 text-xs font-semibold text-white hover:bg-cyan-700"
+                    className="inline-flex min-h-11 items-center gap-2 rounded bg-cyan-800 px-3 text-xs font-semibold text-white hover:bg-cyan-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
                     {t('verifyRepair')}
@@ -479,7 +479,7 @@ const ActiveBreakdownsSection: React.FC<{
                         focusWorkOrder(breakdown.id);
                       }
                     }}
-                    className="inline-flex min-h-11 items-center gap-2 rounded bg-purple-800 px-3 text-xs font-semibold text-white hover:bg-purple-700"
+                    className="inline-flex min-h-11 items-center gap-2 rounded bg-purple-800 px-3 text-xs font-semibold text-white hover:bg-purple-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     {t('restartMachine')}
@@ -594,12 +594,12 @@ const ScheduleSection: React.FC = () => {
           <h4
             ref={headingRef}
             tabIndex={-1}
-            className="text-sm font-semibold text-slate-200 focus:outline-none"
+            className="text-sm font-semibold text-slate-200 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('scheduledMaintenance')}
           </h4>
         </div>
-        <div className="text-sm text-slate-400 py-2">{t('noScheduledMaintenance')}</div>
+        <div className="text-sm text-slate-300 py-2">{t('noScheduledMaintenance')}</div>
       </div>
     );
   }
@@ -611,7 +611,7 @@ const ScheduleSection: React.FC = () => {
         <h4
           ref={headingRef}
           tabIndex={-1}
-          className="text-sm font-semibold text-slate-200 focus:outline-none"
+          className="text-sm font-semibold text-slate-200 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {t('scheduledMaintenance')}
         </h4>
@@ -622,7 +622,12 @@ const ScheduleSection: React.FC = () => {
           const underRepair = activeBreakdowns.some(
             (breakdown) => breakdown.machineId === task.machineId
           );
-          if (serviceUnderWay(task))
+          if (serviceUnderWay(task)) {
+            const safeServiceLeft =
+              typeof task.serviceMinutesLeft === 'number' &&
+              Number.isFinite(task.serviceMinutesLeft)
+                ? Math.max(0, task.serviceMinutesLeft)
+                : 0;
             return (
               <div
                 key={task.id}
@@ -632,12 +637,13 @@ const ScheduleSection: React.FC = () => {
                   <div className="text-sm text-slate-200">{task.machineName}</div>
                   <div role="status" className="text-xs text-slate-300">
                     {t('offlineMinutesLeft', {
-                      minutes: formatFixed(Math.ceil(task.serviceMinutesLeft ?? 0), 0),
+                      minutes: formatFixed(Math.ceil(safeServiceLeft), 0),
                     })}
                   </div>
                 </div>
               </div>
             );
+          }
           const minimumWear = minimumWearFor.get(task.machineId);
           const notNeededYet =
             minimumWear !== undefined
@@ -651,7 +657,7 @@ const ScheduleSection: React.FC = () => {
               <div className="min-w-0">
                 <div className="text-sm text-slate-200">{task.machineName}</div>
                 {/* No booked hour: nothing acts on it, so it is not shown. */}
-                <div className="text-xs text-slate-400">
+                <div className="text-xs text-slate-300">
                   {task.startWhen === 'quiet'
                     ? t('atQuietSpell')
                     : t('taskType', { type: task.type })}
@@ -704,7 +710,7 @@ const ScheduleSection: React.FC = () => {
                     underRepair || facilityStopped || !partsAvailable || notNeededYet !== null
                   }
                   aria-label={t('completeMaintenanceOn', { machine: task.machineName })}
-                  className="min-h-11 px-3 rounded bg-purple-800 text-xs font-semibold text-white hover:bg-purple-700 disabled:bg-slate-600 disabled:text-white/90"
+                  className="min-h-11 px-3 rounded bg-purple-800 text-xs font-semibold text-white hover:bg-purple-700 disabled:bg-slate-600 disabled:text-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {t('startService', {
                     minutes: formatFixed(
@@ -734,7 +740,7 @@ export const PredictiveMaintenancePanel: React.FC = () => {
         <h3
           ref={titleRef}
           tabIndex={-1}
-          className="text-base font-semibold text-slate-100 focus:outline-none"
+          className="text-base font-semibold text-slate-100 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {t('title')}
         </h3>

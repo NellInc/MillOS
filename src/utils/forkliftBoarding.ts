@@ -26,12 +26,14 @@ export const forkliftInReach = (
   z: number,
   segments: number
 ): string | null => {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
   const feet = y - FIRST_PERSON_EYE_HEIGHT - sampleWalkingGroundHeight(x, z, segments);
-  if (feet > 0.6) return null;
+  if (!Number.isFinite(feet) || feet > 0.6) return null;
   let best: string | null = null;
   let bestDistance = FORKLIFT_BOARDING_REACH_METRES;
   for (const vehicle of positionRegistry.getAllEntities()) {
     if (vehicle.kind === 'truck' || forkliftBoardable.get(vehicle.id) !== true) continue;
+    if (!Number.isFinite(vehicle.x) || !Number.isFinite(vehicle.z)) continue;
     const distance = Math.hypot(vehicle.x - x, vehicle.z - z);
     if (distance < bestDistance) {
       best = vehicle.id;
@@ -48,10 +50,13 @@ export const forkliftInReach = (
  */
 export const forkliftStepDownPoint = (id: string): [number, number] | null => {
   const vehicle = positionRegistry.get(id);
-  if (!vehicle) return null;
+  if (!vehicle || !Number.isFinite(vehicle.x) || !Number.isFinite(vehicle.z)) return null;
   // Heading is atan2(dirX, dirZ), so the driver's left is (dirZ, -dirX).
-  const dirX = vehicle.dirX ?? 0;
-  const dirZ = vehicle.dirZ ?? 1;
+  const rawX = Number.isFinite(vehicle.dirX) ? (vehicle.dirX as number) : 0;
+  const rawZ = Number.isFinite(vehicle.dirZ) ? (vehicle.dirZ as number) : 1;
+  const len = Math.hypot(rawX, rawZ);
+  const dirX = len > 1e-6 ? rawX / len : 0;
+  const dirZ = len > 1e-6 ? rawZ / len : 1;
   return [
     vehicle.x + dirZ * FORKLIFT_STEP_DOWN_METRES - dirX * FORKLIFT_STEP_DOWN_REAR_METRES,
     vehicle.z - dirX * FORKLIFT_STEP_DOWN_METRES - dirZ * FORKLIFT_STEP_DOWN_REAR_METRES,

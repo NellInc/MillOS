@@ -119,7 +119,10 @@ export function isLocalCompanionHost(): boolean {
 }
 
 function isOpenRouterBackend(backend: CloudBackend): boolean {
-  return CLOUD_MODELS[backend].wire === 'openrouter';
+  return (
+    Object.prototype.hasOwnProperty.call(CLOUD_MODELS, backend) &&
+    CLOUD_MODELS[backend].wire === 'openrouter'
+  );
 }
 
 function assertPublicProviderBoundary(backend: CloudBackend): void {
@@ -334,6 +337,9 @@ export class CloudAIClient {
     if (!prompt.trim()) throw keyedError('emptyRequest');
     if (prompt.length > MAX_PROMPT_CHARS) throw keyedError('contextTooLarge');
 
+    if (!Object.prototype.hasOwnProperty.call(CLOUD_MODELS, backend)) {
+      throw keyedError('invalidResponse');
+    }
     const model = CLOUD_MODELS[backend];
     const reservation = this.budget.reserve(prompt, maxTokens, model);
     const epoch = this.epoch;
@@ -427,7 +433,12 @@ export class CloudAIClient {
         }
         throw errorForStatus(response.status);
       }
-      const data: unknown = await response.json();
+      let data: unknown;
+      try {
+        data = await response.json();
+      } catch {
+        throw keyedError('invalidResponse');
+      }
       if (!data || typeof data !== 'object') throw keyedError('invalidResponse');
       const record = data as Record<string, unknown>;
       const usage =

@@ -129,8 +129,13 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
       mitigateIncident: s.mitigateIncident,
     }))
   );
-  const era = getEras().find((entry) => entry.id === state.era)!;
-  const crop = state.crop ? getCropYears()[state.crop.kind] : null;
+  const eras = getEras();
+  const era = eras.find((entry) => entry.id === state.era) ?? eras[0];
+  const crops = getCropYears();
+  const crop =
+    state.crop && Object.prototype.hasOwnProperty.call(crops, state.crop.kind)
+      ? crops[state.crop.kind]
+      : null;
   const penalty = cropWheatPenalty(state.crop, relievedCropKinds(state.improvements));
   const treatCost = treatmentPrice(state);
   const awaiting = answerablePending(state, EVENT_DECK);
@@ -139,7 +144,9 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
     .filter((i): i is NonNullable<typeof i> => !!i && i.phase !== 'resolved');
   // A finished chronicle reaches no further era, so it shows nothing to work toward.
   const rawFollowing = state.status === 'active' ? nextEra(state) : null;
-  const following = rawFollowing ? getEras().find((entry) => entry.id === rawFollowing.id)! : null;
+  const following = rawFollowing
+    ? (eras.find((entry) => entry.id === rawFollowing.id) ?? null)
+    : null;
   const knowHowTarget = following
     ? eraKnowHowTarget(following, state.charter?.mode ?? 'historical')
     : 0;
@@ -436,7 +443,7 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
               </span>
             )}
           </div>
-          <ProgressBar value={state.shift / totalShifts} label={t('m10')} />
+          <ProgressBar value={totalShifts > 0 ? state.shift / totalShifts : 0} label={t('m10')} />
         </div>
       </section>
 
@@ -488,7 +495,9 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
           {state.forecasts
             .filter((f) => f.status === 'pending')
             .map((forecast) => {
-              const definition = getForecasts()[forecast.kind];
+              const forecasts = getForecasts();
+              if (!Object.prototype.hasOwnProperty.call(forecasts, forecast.kind)) return null;
+              const definition = forecasts[forecast.kind];
               const due = Math.max(0, forecast.dueShift - state.shift);
               // What paying still buys: the floor can leave less than the full relief, or none.
               const relief = Math.round(mitigationRelief(state, forecast) * 100);
@@ -614,7 +623,8 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
 
 function TrialCard({ state, trialId }: { state: ChronicleState; trialId: string }) {
   const t = useT(messages);
-  const progress = state.trials.find((t) => t.id === trialId)!;
+  const progress = state.trials.find((item) => item.id === trialId);
+  if (!progress) return null;
   const definition = localizedTrialById(progress.id, trialsFor(state.charter));
   const startsIn = Math.max(0, definition.startShift - state.shift);
   const remaining = definition.durationShifts - progress.shiftsUsed;
@@ -697,9 +707,10 @@ function QualityMarginsLine({ state }: { state: ChronicleState }) {
   // Out of reach only if a serviced line on the silos' grain, the incident
   // recovered, still cannot make it: good grain in store is a way back.
   const reach = qualityMargins(state, QUALITY_CEILING, 0, grain.best);
-  const unreachable = short.filter(
-    (margin) => reach.find((m) => m.recipe === margin.recipe)!.best < margin.minimum
-  );
+  const unreachable = short.filter((margin) => {
+    const reached = reach.find((m) => m.recipe === margin.recipe);
+    return reached ? reached.best < margin.minimum : false;
+  });
   const reachable = short.filter((margin) => !unreachable.includes(margin));
   const label = (way: ReturnType<typeof restorers>[number]) =>
     way.kind === 'incident'

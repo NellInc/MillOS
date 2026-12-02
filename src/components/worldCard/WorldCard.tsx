@@ -48,7 +48,10 @@ const ROLE_KEYS: Readonly<Record<string, CardKey>> = {
 export function residentRole(personId: string): string {
   const site = FORKLIFT_CREW_SITES.find((s) => s.operatorId === personId);
   if (site) return translate(worldCardMessages, 'roleForkliftOperator', { tag: site.tag });
-  return translate(worldCardMessages, ROLE_KEYS[personId] ?? 'roleResident');
+  const roleKey = Object.prototype.hasOwnProperty.call(ROLE_KEYS, personId)
+    ? ROLE_KEYS[personId]
+    : 'roleResident';
+  return translate(worldCardMessages, roleKey);
 }
 
 const cardClass =
@@ -75,7 +78,7 @@ const ResidentCard: React.FC<{ personId: string; task: string; interactableId: s
       <h2 className="text-base font-semibold text-white">{residentRole(personId)}</h2>
       {doing && (
         <p className="mt-1">
-          <span className="text-slate-400">{t('nowDoing')}: </span>
+          <span className="text-slate-300">{t('nowDoing')}: </span>
           {doing}
         </p>
       )}
@@ -88,7 +91,7 @@ const ResidentCard: React.FC<{ personId: string; task: string; interactableId: s
             ))}
           </ul>
           <p className="mt-1">
-            <span className="text-slate-400">{t('agreedWith')}: </span>
+            <span className="text-slate-300">{t('agreedWith')}: </span>
             {name(agreement.agreedWith)}
           </p>
         </div>
@@ -105,24 +108,30 @@ const SiloCard: React.FC<{ siloId: string }> = ({ siloId }) => {
   );
   const buffer = useMaterialFlowStore((s) => s.machineBuffers.get(siloId));
   const byType = new Map<string, number>();
-  for (const material of [...(buffer?.inputBuffer ?? []), ...(buffer?.outputBuffer ?? [])])
-    byType.set(material.type, (byType.get(material.type) ?? 0) + material.amount);
+  for (const material of [...(buffer?.inputBuffer ?? []), ...(buffer?.outputBuffer ?? [])]) {
+    const amount = Number.isFinite(material.amount) && material.amount > 0 ? material.amount : 0;
+    if (amount > 0) {
+      byType.set(material.type, (byType.get(material.type) ?? 0) + amount);
+    }
+  }
   const total = [...byType.values()].reduce((a, b) => a + b, 0);
   const grain = [...byType.keys()]
     .map((type) => (type === 'wheat_grain' || type === 'corn_grain' ? t(type) : type))
     .join(', ');
+  const outputCapacity =
+    buffer && Number.isFinite(buffer.outputCapacity) ? Math.max(0, buffer.outputCapacity) : 0;
   return (
     <section data-testid="silo-card" aria-live="polite" className={cardClass}>
       <h2 className="text-base font-semibold text-white">{name}</h2>
       <p className="mt-1">
-        <span className="text-slate-400">{t('siloContents')}: </span>
+        <span className="text-slate-300">{t('siloContents')}: </span>
         {total > 0 ? grain : t('siloEmpty')}
       </p>
       {buffer && (
-        <p className="mt-1 font-mono">
+        <p className="mt-1 font-mono tabular-nums">
           {t('siloAmount', {
             kg: formatGrouped(Math.round(total)),
-            capacity: formatGrouped(buffer.outputCapacity),
+            capacity: formatGrouped(outputCapacity),
           })}
         </p>
       )}

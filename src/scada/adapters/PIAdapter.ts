@@ -152,7 +152,9 @@ export class PIAdapter implements IHistorian {
     switch (config.authMethod) {
       case 'basic':
         if (config.username && config.password) {
-          const credentials = btoa(`${config.username}:${config.password}`);
+          const bytes = new TextEncoder().encode(`${config.username}:${config.password}`);
+          const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
+          const credentials = btoa(binary);
           this.authHeader = `Basic ${credentials}`;
         }
         break;
@@ -244,7 +246,7 @@ export class PIAdapter implements IHistorian {
         MAX_QUERY_POINTS
       );
       const url =
-        `${this.baseUrl}/streams/${webId}/recorded?` +
+        `${this.baseUrl}/streams/${encodeURIComponent(webId)}/recorded?` +
         `startTime=${startTime.toISOString()}&` +
         `endTime=${endTime.toISOString()}&` +
         `maxCount=${maxCount}`;
@@ -285,7 +287,7 @@ export class PIAdapter implements IHistorian {
         Math.max(positiveIntegerOr(intervalMs, 1000), minimumIntervalMs)
       );
       const url =
-        `${this.baseUrl}/streams/${webId}/interpolated?` +
+        `${this.baseUrl}/streams/${encodeURIComponent(webId)}/interpolated?` +
         `startTime=${startTime.toISOString()}&` +
         `endTime=${endTime.toISOString()}&` +
         `interval=${intervalStr}`;
@@ -325,7 +327,7 @@ export class PIAdapter implements IHistorian {
         MAX_QUERY_POINTS
       );
       const url =
-        `${this.baseUrl}/streams/${webId}/plot?` +
+        `${this.baseUrl}/streams/${encodeURIComponent(webId)}/plot?` +
         `startTime=${startTime.toISOString()}&` +
         `endTime=${endTime.toISOString()}&` +
         `intervals=${safeIntervals}`;
@@ -351,7 +353,7 @@ export class PIAdapter implements IHistorian {
       const webId = await this.getWebId(tagId);
       if (!webId) return null;
 
-      const url = `${this.baseUrl}/streams/${webId}/value`;
+      const url = `${this.baseUrl}/streams/${encodeURIComponent(webId)}/value`;
       const { response, data } = await this.requestJson<PIValue>(url);
       if (!response.ok) {
         return null;
@@ -442,12 +444,13 @@ export class PIAdapter implements IHistorian {
 
     // Get first and last recorded values
     try {
+      const encodedWebId = encodeURIComponent(webId);
       const [first, last] = await Promise.all([
         this.requestJson<PIStreamValuesResponse>(
-          `${this.baseUrl}/streams/${webId}/recorded?maxCount=1&startTime=*-100y`
+          `${this.baseUrl}/streams/${encodedWebId}/recorded?maxCount=1&startTime=*-100y`
         ),
         this.requestJson<PIStreamValuesResponse>(
-          `${this.baseUrl}/streams/${webId}/recorded?maxCount=1&startTime=*&endTime=*&reversed=true`
+          `${this.baseUrl}/streams/${encodedWebId}/recorded?maxCount=1&startTime=*&endTime=*&reversed=true`
         ),
       ]);
 
@@ -607,7 +610,8 @@ export class PIAdapter implements IHistorian {
     for (const candidate of items) {
       if (candidate === null || typeof candidate !== 'object') continue;
       const item = candidate as Record<string, unknown>;
-      const timestamp = new Date(item.Timestamp as string).getTime();
+      if (typeof item.Timestamp !== 'string' || item.Timestamp.trim().length === 0) continue;
+      const timestamp = new Date(item.Timestamp).getTime();
       const value = toFiniteNumber(item.Value);
       if (!Number.isFinite(timestamp) || value === null) continue;
 

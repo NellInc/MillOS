@@ -178,11 +178,13 @@ export const AlertSystem: React.FC = () => {
       // Announce critical and warning alerts to screen readers
       if (newAlert.type === 'critical' || newAlert.type === 'warning') {
         setLiveRegionMessage(
-          translate(alertSystemMessages, 'typedLiveRegion', {
-            type: newAlert.type,
-            title: newAlert.title,
-            message: newAlert.message,
-          })
+          reread(
+            translate(alertSystemMessages, 'typedLiveRegion', {
+              type: newAlert.type,
+              title: newAlert.title,
+              message: newAlert.message,
+            })
+          )
         );
       }
 

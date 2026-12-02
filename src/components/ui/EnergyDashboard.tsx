@@ -50,10 +50,12 @@ import {
 } from '../../utils/energyCalculations';
 import { MachineType } from '../../types';
 import { formatFixed, formatGrouped, useT } from '../../i18n';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { energyDashboardMessages } from './EnergyDashboard.messages';
 
 const EnergyDashboardBody: React.FC = () => {
   const t = useT(energyDashboardMessages);
+  const reducedMotion = useReducedMotion();
   const machines = useProductionStore((state) => state.machines);
   // The bill's above-100% penalty is keyed on the line rate (machineLoad lineOverdrive).
   const lineRate = useProductionStore((state) => state.productionSpeed);
@@ -172,9 +174,10 @@ const EnergyDashboardBody: React.FC = () => {
   return (
     <motion.div
       ref={regionRef}
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 20 }}
+      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
+      animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+      exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
+      transition={reducedMotion ? { duration: 0 } : undefined}
       drag
       dragListener={false}
       dragControls={dragControls}
@@ -227,7 +230,7 @@ const EnergyDashboardBody: React.FC = () => {
             onPointerDownCapture={(e) => e.stopPropagation()}
             onClick={() => useAIConfigStore.getState().setShowEnergyDashboard(false)}
             aria-label={t('close')}
-            className="flex min-h-7 min-w-7 items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-700/50"
+            className="flex min-h-9 min-w-9 items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -307,7 +310,12 @@ const EnergyDashboardBody: React.FC = () => {
               </thead>
               <tbody>
                 {Object.values(MachineType).map((type) => {
-                  const consumption = MACHINE_ENERGY_CONSUMPTION[type];
+                  const consumption = Object.prototype.hasOwnProperty.call(
+                    MACHINE_ENERGY_CONSUMPTION,
+                    type
+                  )
+                    ? MACHINE_ENERGY_CONSUMPTION[type]
+                    : undefined;
                   if (!consumption) return null;
                   const stat = metrics.machineStats.find((s) => s.type === type);
                   const count = stat ? stat.runningCount + stat.idleCount + stat.warningCount : 0;
@@ -315,15 +323,17 @@ const EnergyDashboardBody: React.FC = () => {
                   return (
                     <tr key={type} className="border-b border-slate-700/30 last:border-0">
                       <td className="py-1.5 px-2 text-slate-200">
-                        {MACHINE_TYPE_LABELS[type]}
+                        {Object.prototype.hasOwnProperty.call(MACHINE_TYPE_LABELS, type)
+                          ? MACHINE_TYPE_LABELS[type]
+                          : type}
                         {count > 0 && (
                           <span className="text-slate-300 tabular-nums ml-1">({count})</span>
                         )}
                       </td>
-                      <td className="py-1.5 px-1 text-center font-mono text-green-400/70">
+                      <td className="py-1.5 px-1 text-center font-mono text-green-300">
                         {formatGrouped(consumption.running)}
                       </td>
-                      <td className="py-1.5 px-1 text-center font-mono text-slate-400">
+                      <td className="py-1.5 px-1 text-center font-mono text-slate-300">
                         {formatGrouped(consumption.idle)}
                       </td>
                       <td className="py-1.5 px-2 text-right font-mono text-cyan-400">
@@ -362,7 +372,7 @@ const EnergyDashboardBody: React.FC = () => {
                   className="h-full bg-gradient-to-r from-blue-500 to-cyan-400 rounded-full transition-all motion-reduce:transition-none"
                   // The figure printed above, not the motor load: 94% beside an 80% bar.
                   style={{
-                    width: `${Math.min(100, Math.max(0, Math.round(metrics.avgDemandFactor * 100)))}%`,
+                    width: `${Math.min(100, Math.max(0, Number.isFinite(metrics.avgDemandFactor) ? Math.round(metrics.avgDemandFactor * 100) : 0))}%`,
                   }}
                 />
               </div>

@@ -382,7 +382,7 @@ export const AgentCockpit: React.FC = () => {
                       setReceipt(null);
                       setError(null);
                     }}
-                    className="min-h-9 flex-1 rounded-lg border border-cyan-400/30 bg-cyan-950/60 px-2 text-[11px] font-medium text-cyan-100 hover:bg-cyan-900/70 disabled:opacity-60"
+                    className="min-h-9 flex-1 rounded-lg border border-cyan-400/30 bg-cyan-950/60 px-2 text-[11px] font-medium text-cyan-100 hover:bg-cyan-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-60"
                   >
                     {t('inspectPendingPreview')}
                   </button>
@@ -462,7 +462,7 @@ export const AgentCockpit: React.FC = () => {
               disabled={busy}
               aria-busy={busy || undefined}
               onClick={() => void handlePreview()}
-              className="min-h-10 w-full rounded-lg bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 disabled:cursor-wait disabled:opacity-60"
+              className="min-h-10 w-full rounded-lg bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-wait disabled:opacity-60"
             >
               {t('previewEffects')}
             </button>
@@ -515,7 +515,7 @@ export const AgentCockpit: React.FC = () => {
                 disabled={busy}
                 aria-busy={busy || undefined}
                 onClick={() => void handleCommit()}
-                className="mt-3 min-h-10 w-full rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 disabled:cursor-wait disabled:opacity-60"
+                className="mt-3 min-h-10 w-full rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-wait disabled:opacity-60"
               >
                 {preview.status === 'requires-approval'
                   ? t('approveAndCommit')
@@ -657,7 +657,8 @@ const SchemaField: React.FC<{
           className="mt-1 min-h-10 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {values.map((item) => {
-            const targetLabel = names?.[item];
+            const targetLabel =
+              names && Object.prototype.hasOwnProperty.call(names, item) ? names[item] : null;
             return (
               <option key={item} value={item}>
                 {targetLabel ? t('targetOption', { name: targetLabel, id: item }) : item}
@@ -698,7 +699,7 @@ const PreviewList: React.FC<{ title: string; items: string[] }> = ({ title, item
   return (
     <div className="mt-2">
       <h4 className="text-[10px] font-semibold text-slate-300">{title}</h4>
-      <ul className="mt-1 list-inside list-disc text-[10px] leading-4 text-slate-400">
+      <ul className="mt-1 list-inside list-disc text-[10px] leading-4 text-slate-300">
         {items.map((item) => (
           <li key={item}>{t('agentText', { text: item })}</li>
         ))}

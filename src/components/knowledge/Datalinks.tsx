@@ -100,7 +100,9 @@ const searchable = (text: string, locale: string): string =>
 
 // Render a Lucide icon from its identifier
 function KnowledgeIconComponent({ icon, className }: { icon: KnowledgeIcon; className?: string }) {
-  const IconComponent = ICON_MAP[icon];
+  const IconComponent = Object.prototype.hasOwnProperty.call(ICON_MAP, icon)
+    ? ICON_MAP[icon]
+    : undefined;
   if (!IconComponent) return null;
   return <IconComponent className={className} aria-hidden="true" />;
 }
@@ -205,7 +207,9 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
     };
 
     filteredEntries.forEach((entry) => {
-      groups[entry.category].push(entry);
+      if (Object.prototype.hasOwnProperty.call(groups, entry.category)) {
+        groups[entry.category].push(entry);
+      }
     });
 
     return groups;

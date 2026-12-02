@@ -163,6 +163,9 @@ export function dispatchHoldsTruck(
       proposal.status === 'resolved' &&
       proposal.resolution?.optionId === 'hold' &&
       proposal.resolution.ran &&
+      Number.isFinite(minute) &&
+      Number.isFinite(proposal.resolution.atMinute) &&
+      Number.isFinite(facts.holdMinutes) &&
       minute < proposal.resolution.atMinute + facts.holdMinutes
     );
   });

@@ -48,8 +48,11 @@ export function fairnessReceipt(state: WorkplaceState) {
         | 'compensationPaid'
         | 'recoveryMinutes'
         | 'recoveryOwedMinutes'
-    ) => records.reduce((n, p) => n + p[key], 0);
-    const wagesReserved = state.finance.wageReserve / state.members.length;
+    ) => records.reduce((n, p) => n + (Number.isFinite(p[key]) ? p[key] : 0), 0);
+    const wagesReserved = Number.isFinite(state.finance.wageReserve)
+      ? state.finance.wageReserve / state.members.length
+      : 0;
+    const currentExtraMinutes = Number.isFinite(m.extraMinutes) ? m.extraMinutes : 0;
     return {
       id: m.id,
       role: m.role,
@@ -57,7 +60,7 @@ export function fairnessReceipt(state: WorkplaceState) {
       currentTask: m.chosenTask,
       currentCoverConsent: m.coverConsent,
       extraMinutes: sum('extraMinutes'),
-      earlierExtraMinutes: sum('extraMinutes') - m.extraMinutes,
+      earlierExtraMinutes: sum('extraMinutes') - currentExtraMinutes,
       shiftsWithExtraDuty: records.filter((p) => p.extraMinutes > 0).length,
       earnedPayAndMemberDistributions: sum('earnedPay'),
       compensationPaid: sum('compensationPaid'),

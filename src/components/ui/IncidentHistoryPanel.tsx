@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { History, ChevronDown, ChevronUp, Clock } from 'lucide-react';
 import { incidentDescription, useSafetyStore } from '../../stores/safetyStore';
 import { useUIStore } from '../../stores/uiStore';
@@ -8,6 +8,7 @@ import { formatPlantStamp } from '../../utils/timeFormatting';
 import { incidentHistoryPanelMessages } from './IncidentHistoryPanel.messages';
 
 export const IncidentHistoryPanel: React.FC = () => {
+  const reducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const safetyIncidents = useSafetyStore((state) => state.safetyIncidents);
@@ -93,7 +94,7 @@ export const IncidentHistoryPanel: React.FC = () => {
         }}
         aria-expanded={expanded}
         aria-controls="incident-log-content"
-        className={`w-full min-h-8 flex items-center justify-between text-xs font-medium transition-colors py-1.5 ${
+        className={`w-full min-h-8 flex items-center justify-between text-xs font-medium transition-colors py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
           theme === 'light'
             ? 'text-slate-600 hover:text-slate-800'
             : 'text-slate-300 hover:text-white'
@@ -114,9 +115,10 @@ export const IncidentHistoryPanel: React.FC = () => {
         {expanded && (
           <motion.div
             id="incident-log-content"
-            initial={{ opacity: 0, height: 0 }}
+            initial={reducedMotion ? false : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
+            exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
+            transition={reducedMotion ? { duration: 0 } : undefined}
             className="space-y-1 pt-2 overflow-hidden"
           >
             {safetyIncidents.length === 0 ? (
@@ -167,7 +169,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                         type="button"
                         ref={confirmRef}
                         onClick={handleClearClick}
-                        className={`flex-1 min-h-7 text-[10px] font-medium transition-colors py-1.5 rounded ${
+                        className={`flex-1 min-h-7 text-[10px] font-medium transition-colors py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           theme === 'light'
                             ? 'text-red-700 bg-red-100 hover:bg-red-200'
                             : 'text-red-300 bg-red-500/20 hover:bg-red-500/30'
@@ -181,7 +183,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                           setConfirmingClear(false);
                           focusNext.current = clearRef;
                         }}
-                        className={`flex-1 min-h-7 text-[10px] transition-colors py-1.5 rounded ${
+                        className={`flex-1 min-h-7 text-[10px] transition-colors py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           theme === 'light'
                             ? 'text-slate-700 bg-slate-100 hover:bg-slate-200'
                             : 'text-slate-200 bg-slate-500/20 hover:bg-slate-500/30'
@@ -195,7 +197,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                       type="button"
                       ref={clearRef}
                       onClick={handleClearClick}
-                      className={`w-full min-h-7 text-[10px] transition-colors py-1.5 ${
+                      className={`w-full min-h-7 text-[10px] transition-colors py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         theme === 'light'
                           ? 'text-slate-600 hover:text-red-600'
                           : 'text-slate-300 hover:text-red-400'

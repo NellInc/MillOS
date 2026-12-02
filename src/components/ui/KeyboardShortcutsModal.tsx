@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Keyboard, X } from 'lucide-react';
 import { useUIStore } from '../../stores/uiStore';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useT } from '../../i18n';
 import { keyboardShortcutsModalMessages } from './KeyboardShortcutsModal.messages';
 
@@ -16,6 +17,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
   onClose,
 }) => {
   const theme = useUIStore((state) => state.theme);
+  const reducedMotion = useReducedMotion();
 
   const modalRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(modalRef as React.RefObject<HTMLElement>, isOpen, onClose);
@@ -101,6 +103,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
+      transition={reducedMotion ? { duration: 0 } : undefined}
       className="fixed inset-0 z-[1000] flex items-center justify-center pointer-events-auto"
       onClick={onClose}
     >
@@ -115,9 +118,10 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         // A click on the list focuses the dialog, not <body>, where the global
         // shortcuts (X stops the forklifts) no longer saw it.
         tabIndex={-1}
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.9, opacity: 0 }}
+        initial={reducedMotion ? { opacity: 0 } : { scale: 0.9, opacity: 0 }}
+        animate={reducedMotion ? { opacity: 1 } : { scale: 1, opacity: 1 }}
+        exit={reducedMotion ? { opacity: 0 } : { scale: 0.9, opacity: 0 }}
+        transition={reducedMotion ? { duration: 0 } : undefined}
         className={`relative millos-glass millos-glass-thick rounded-2xl max-w-md w-full mx-4 overflow-hidden ${
           theme === 'light' ? 'bg-white/95 border border-slate-200' : ''
         }`}
@@ -148,7 +152,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t('close')}
-            className={`min-h-10 min-w-10 rounded-lg flex items-center justify-center transition-colors ${
+            className={`min-h-10 min-w-10 rounded-lg flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               theme === 'light'
                 ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-800'
                 : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white'

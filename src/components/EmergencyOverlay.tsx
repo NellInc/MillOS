@@ -188,7 +188,7 @@ export const EmergencyOverlay: React.FC = () => {
                   <button
                     type="button"
                     onClick={releaseAndRefocus}
-                    className="pointer-events-auto mx-auto mt-2 flex min-h-11 items-center justify-center gap-2 rounded-lg border border-amber-300/60 bg-amber-900/90 px-4 text-xs font-bold uppercase text-amber-50 hover:bg-amber-800"
+                    className="pointer-events-auto mx-auto mt-2 flex min-h-11 items-center justify-center gap-2 rounded-lg border border-amber-300/60 bg-amber-900/90 px-4 text-xs font-bold uppercase text-amber-50 hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('releaseForkliftStop')}
                   </button>

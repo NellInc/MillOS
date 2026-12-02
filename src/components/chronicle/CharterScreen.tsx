@@ -39,10 +39,9 @@ export function CharterScreen() {
   );
   const hours = Math.round(realHoursForShifts(shifts, pace) * 10) / 10;
   // Only a historical chronicle runs trials (engine.ts, signCharter).
-  const firstTrial =
-    choice.mode === 'historical'
-      ? Math.min(...trialsFor(choice).map((trial) => trial.startShift))
-      : null;
+  const trialStarts =
+    choice.mode === 'historical' ? trialsFor(choice).map((t) => t.startShift) : [];
+  const firstTrial = trialStarts.length > 0 ? Math.min(...trialStarts) : null;
   return (
     <section aria-label={t('m3')} className="space-y-3">
       {getCharterColumns().map((column) => (
@@ -57,7 +56,7 @@ export function CharterScreen() {
               return (
                 <label
                   key={option.id}
-                  className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2 ${
+                  className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2 focus-within:ring-2 focus-within:ring-cyan-400 ${
                     selected
                       ? 'border-cyan-300/70 bg-cyan-400/10'
                       : 'border-slate-700 hover:border-slate-500'

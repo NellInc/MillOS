@@ -196,7 +196,7 @@ export const SafetyPanel: React.FC = () => {
             aria-controls={`safety-tabpanel-${tabItem.id}`}
             tabIndex={tab === tabItem.id ? 0 : -1}
             onClick={() => setTab(tabItem.id)}
-            className={`flex-1 py-1.5 rounded-md text-xs font-bold transition-colors ${
+            className={`flex-1 py-1.5 rounded-md text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               tab === tabItem.id
                 ? 'bg-slate-700 text-white'
                 : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
@@ -298,7 +298,7 @@ export const SafetyPanel: React.FC = () => {
                           );
                           responseHeadingRef.current?.focus();
                         }}
-                        className="mt-3 min-h-9 rounded-lg bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600"
+                        className="mt-3 min-h-9 rounded-lg bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                       >
                         {t('acknowledgeEvent')}
                       </button>
@@ -389,7 +389,7 @@ export const SafetyPanel: React.FC = () => {
                           setFocusRestart(true);
                         }
                       }}
-                      className="mt-3 min-h-9 rounded-lg bg-amber-700 px-3 text-xs font-semibold text-white hover:bg-amber-600"
+                      className="mt-3 min-h-9 rounded-lg bg-amber-700 px-3 text-xs font-semibold text-white hover:bg-amber-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                     >
                       {t('endDrill')}
                     </button>
@@ -404,7 +404,7 @@ export const SafetyPanel: React.FC = () => {
                           if (useGameSimulationStore.getState().emergencyDrillMode)
                             recordOperatorAction({ kind: 'drillStarted' });
                         }}
-                        className="mt-3 min-h-9 rounded-lg bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="mt-3 min-h-9 rounded-lg bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {t('startDrill')}
                       </button>
@@ -428,7 +428,7 @@ export const SafetyPanel: React.FC = () => {
                       releaseForkliftStop();
                       responseHeadingRef.current?.focus();
                     }}
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-amber-500/50 bg-amber-900/30 text-sm font-bold text-amber-100 transition-colors hover:bg-amber-900/50"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-amber-500/50 bg-amber-900/30 text-sm font-bold text-amber-100 transition-colors hover:bg-amber-900/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     <AlertTriangle size={16} aria-hidden="true" />
                     {t('releaseForkliftStop')}
@@ -441,7 +441,7 @@ export const SafetyPanel: React.FC = () => {
                       engageForkliftStop('panel');
                       responseHeadingRef.current?.focus();
                     }}
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-amber-500/50 bg-slate-800/50 text-sm font-bold text-amber-200 transition-colors hover:bg-amber-900/30"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-amber-500/50 bg-slate-800/50 text-sm font-bold text-amber-200 transition-colors hover:bg-amber-900/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     <Forklift size={16} aria-hidden="true" />
                     {t('stopForklifts')}
@@ -458,7 +458,7 @@ export const SafetyPanel: React.FC = () => {
                       useGameSimulationStore.getState().restartLine();
                       responseHeadingRef.current?.focus();
                     }}
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-green-700 text-sm font-bold text-white transition-colors hover:bg-green-600"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-green-700 text-sm font-bold text-white transition-colors hover:bg-green-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     <Play size={16} aria-hidden="true" />
                     {t('restartLine')}
@@ -485,7 +485,7 @@ export const SafetyPanel: React.FC = () => {
                       setConfirmEmergencyStop(true);
                     }
                   }}
-                  className={`w-full py-3 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 ${
+                  className={`w-full py-3 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     crisisActive || emergencyDrillMode
                       ? 'cursor-not-allowed border border-amber-500/50 bg-amber-900/30 text-amber-200'
                       : emergencyActive && !emergencyDrillMode

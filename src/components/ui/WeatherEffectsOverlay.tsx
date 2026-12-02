@@ -132,17 +132,18 @@ export const WeatherEffectsOverlay: React.FC = () => {
   return (
     <AnimatePresence>
       <motion.div
-        initial={{ opacity: 0 }}
+        initial={reduceMotion ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 1 }}
+        exit={reduceMotion ? undefined : { opacity: 0 }}
+        transition={reduceMotion ? { duration: 0 } : { duration: 1 }}
         className="fixed inset-0 pointer-events-none z-30"
         style={getOverlayStyles()}
       >
         {/* Weather indicator badge */}
         <motion.div
-          initial={{ opacity: 0, y: -20 }}
+          initial={reduceMotion ? false : { opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
+          transition={reduceMotion ? { duration: 0 } : undefined}
           className="absolute top-20 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2 millos-glass rounded-full"
         >
           {getWeatherIcon()}

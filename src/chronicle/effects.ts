@@ -129,8 +129,8 @@ export function relievedCropKinds(improvements: readonly ImprovementProgress[]):
   return [...kinds];
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, Number.isFinite(value) ? value : 1));
+function clamp(value: number, min: number, max: number, fallback = 1): number {
+  return Math.min(max, Math.max(min, Number.isFinite(value) ? value : fallback));
 }
 
 /**
@@ -147,7 +147,7 @@ export function chronicleEffect(input: EffectInput, wheatRecipe: boolean): Chron
     productionMultiplier: clamp(Math.min(totals.production, totals.productionCeiling), 0.7, 1.15),
     energyMultiplier: clamp(totals.energy, 0.8, 1.2),
     wearMultiplier: clamp(totals.wear, 0.6, 1.6),
-    qualityPenalty: clamp(totals.qualityPenalty + crop, 0, 12),
+    qualityPenalty: clamp(totals.qualityPenalty + crop, 0, 12, 0),
     // Nothing the Chronicle does makes drying dearer, and it cannot be paid for.
     dryingEnergyMultiplier: clamp(totals.dryingEnergy, 0, 1),
   };

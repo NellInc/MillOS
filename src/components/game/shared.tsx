@@ -126,8 +126,9 @@ const mapAnnouncementType = (type: NoticeType): AnnouncementInput['type'] => {
   return 'info';
 };
 
+const PRIORITY_RANK: Record<NoticePriority, number> = { low: 1, medium: 2, high: 3, critical: 4 };
 const mapPriority = (priority: NoticePriority): number =>
-  ({ low: 1, medium: 2, high: 3, critical: 4 })[priority];
+  Object.prototype.hasOwnProperty.call(PRIORITY_RANK, priority) ? PRIORITY_RANK[priority] : 2;
 
 /*
  * The goal is the running programme the customers committed to, not a daily

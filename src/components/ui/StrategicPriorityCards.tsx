@@ -7,7 +7,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Target, X, Lightbulb, AlertTriangle, Gauge } from 'lucide-react';
 import { useAIConfigStore } from '../../stores/aiConfigStore';
 import { useProductionStore } from '../../stores/productionStore';
@@ -27,6 +27,7 @@ let savedDismissals: { priorities: readonly string[]; keys: ReadonlySet<string> 
 export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
   className = '',
 }) => {
+  const reducedMotion = useReducedMotion();
   const t = useT(strategicPriorityCardsMessages);
   const strategic = useAIConfigStore((state) => state.strategic);
   const llmBackend = useAIConfigStore((state) => state.llmBackend);
@@ -124,9 +125,10 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
         {strategic.isThinking && (
           <motion.div
             key="thinking"
-            initial={{ opacity: 0, y: -10 }}
+            initial={reducedMotion ? false : { opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
+            exit={reducedMotion ? undefined : { opacity: 0, y: -10 }}
+            transition={reducedMotion ? { duration: 0 } : undefined}
             role="status"
             aria-live="polite"
             className="bg-slate-800/90 backdrop-blur-sm rounded-lg p-3 border border-cyan-500/30"
@@ -142,7 +144,9 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                   : llmBackend === 'chatgpt'
                     ? t('modelAnalyzing', { model: 'ChatGPT' })
                     : t('modelAnalyzing', {
-                        model: CLOUD_MODELS[llmBackend]?.label ?? String(llmBackend),
+                        model: Object.prototype.hasOwnProperty.call(CLOUD_MODELS, llmBackend)
+                          ? CLOUD_MODELS[llmBackend].label
+                          : String(llmBackend),
                       })}
               </span>
             </div>
@@ -159,10 +163,10 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
           return (
             <motion.div
               key={`priority-${index}-${priority.slice(0, 20)}`}
-              initial={{ opacity: 0, x: 20 }}
+              initial={reducedMotion ? false : { opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ delay: index * 0.1 }}
+              exit={reducedMotion ? undefined : { opacity: 0, x: -20 }}
+              transition={reducedMotion ? { duration: 0 } : { delay: index * 0.1 }}
               className={`relative bg-slate-800/90 backdrop-blur-sm rounded-lg border overflow-hidden ${
                 isHighPriority
                   ? 'border-cyan-500/50 shadow-lg shadow-cyan-500/10'
@@ -200,7 +204,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                   onClick={() => dismissPriority(index)}
                   data-dismiss-slot={index}
                   aria-label={t('dismissPriority')}
-                  className="flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-slate-700/50 hover:text-white transition-colors"
+                  className="flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-slate-700/50 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <X aria-hidden="true" className="w-3.5 h-3.5" />
                 </button>
@@ -226,9 +230,10 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
         {strategic.insight && !dismissedPriorities.has(-1) && (
           <motion.div
             key="insight"
-            initial={{ opacity: 0, y: 10 }}
+            initial={reducedMotion ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
+            exit={reducedMotion ? undefined : { opacity: 0, y: 10 }}
+            transition={reducedMotion ? { duration: 0 } : undefined}
             className="bg-purple-900/30 rounded-lg p-3 border border-purple-500/30"
           >
             <div className="flex items-start gap-2">
@@ -247,7 +252,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                 onClick={() => dismissPriority(-1)}
                 data-dismiss-slot={-1}
                 aria-label={t('dismissInsight')}
-                className="ml-auto flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded text-purple-300 hover:bg-purple-800/30 hover:text-purple-100 transition-colors"
+                className="ml-auto flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded text-purple-300 hover:bg-purple-800/30 hover:text-purple-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
@@ -259,9 +264,10 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
         {strategic.tradeoff && !dismissedPriorities.has(-2) && (
           <motion.div
             key="tradeoff"
-            initial={{ opacity: 0, y: 10 }}
+            initial={reducedMotion ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
+            exit={reducedMotion ? undefined : { opacity: 0, y: 10 }}
+            transition={reducedMotion ? { duration: 0 } : undefined}
             className="bg-amber-900/30 rounded-lg p-3 border border-amber-500/30"
           >
             <div className="flex items-start gap-2">
@@ -280,7 +286,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                 onClick={() => dismissPriority(-2)}
                 data-dismiss-slot={-2}
                 aria-label={t('dismissTradeoff')}
-                className="ml-auto flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded text-amber-300 hover:bg-amber-800/30 hover:text-amber-100 transition-colors"
+                className="ml-auto flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded text-amber-300 hover:bg-amber-800/30 hover:text-amber-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
@@ -289,26 +295,28 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
         )}
 
         {/* Confidence Score (if available) */}
-        {strategic.confidenceScores?.overall !== undefined && (
-          <motion.div
-            key="confidence"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-slate-800/80 rounded-lg p-3 border border-slate-700/50"
-          >
-            <ConfidenceBar
-              confidence={strategic.confidenceScores.overall}
-              label={t('aiConfidence')}
-              showPercentage={true}
-              size="md"
-            />
-            {strategic.confidenceScores.reasoning && (
-              <p className="text-[10px] text-slate-300 mt-1.5">
-                {strategic.confidenceScores.reasoning}
-              </p>
-            )}
-          </motion.div>
-        )}
+        {typeof strategic.confidenceScores?.overall === 'number' &&
+          Number.isFinite(strategic.confidenceScores.overall) && (
+            <motion.div
+              key="confidence"
+              initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={reducedMotion ? { duration: 0 } : undefined}
+              className="bg-slate-800/80 rounded-lg p-3 border border-slate-700/50"
+            >
+              <ConfidenceBar
+                confidence={strategic.confidenceScores.overall}
+                label={t('aiConfidence')}
+                showPercentage={true}
+                size="md"
+              />
+              {strategic.confidenceScores.reasoning && (
+                <p className="text-[10px] text-slate-300 mt-1.5">
+                  {strategic.confidenceScores.reasoning}
+                </p>
+              )}
+            </motion.div>
+          )}
       </AnimatePresence>
     </div>
   );

@@ -345,7 +345,7 @@ export const Dock: React.FC<DockProps> = ({
             >
               <Brain size={18} aria-hidden="true" />
               {t('menuAiPartner')}
-              <kbd className="ml-auto text-[10px] text-slate-400">I</kbd>
+              <kbd className="ml-auto text-xs text-slate-300">I</kbd>
             </button>
             {isCompactLayout && (
               <>
@@ -430,7 +430,7 @@ export const Dock: React.FC<DockProps> = ({
             >
               <Eye size={18} aria-hidden="true" />
               {t('menuFirstPerson')}
-              <kbd className="ml-auto text-[10px] text-slate-400">V</kbd>
+              <kbd className="ml-auto text-xs text-slate-300">V</kbd>
             </button>
           </div>
         )}
@@ -446,7 +446,7 @@ export const Dock: React.FC<DockProps> = ({
           className={`relative rounded-xl transition-all p-2 min-w-[44px] min-h-[44px] ${
             isFullscreen
               ? 'bg-cyan-500/20 text-cyan-400'
-              : 'text-slate-400 hover:text-white hover:bg-white/5'
+              : 'text-slate-300 hover:text-white hover:bg-white/5'
           }`}
         >
           {isFullscreen ? (

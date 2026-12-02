@@ -217,7 +217,11 @@ const RECORD_ID_SLOTS = new Set([
 
 /** The label of a record id, by the placeholder it filled; null for an unknown id. */
 function recordIdLabel(slot: string, id: string): string | null {
-  const key = RECORD_ID_KEYS[slot]?.[id];
+  const slotMap = Object.prototype.hasOwnProperty.call(RECORD_ID_KEYS, slot)
+    ? RECORD_ID_KEYS[slot]
+    : undefined;
+  const key =
+    slotMap && Object.prototype.hasOwnProperty.call(slotMap, id) ? slotMap[id] : undefined;
   if (key) return translate(wm, key);
   if (slot === 'id') return HANDOFF_ARRANGEMENTS.find((a) => a.id === id)?.title ?? null;
   if (slot === 'episode')
@@ -289,7 +293,9 @@ function recordedIdReceipt(detail: string): string | null {
     const match = pattern.exec(detail);
     if (!match) continue;
     const params = new Map(names.map((name, i) => [name, match[i + 1]]));
-    const [, slot, template] = /^\{(\w+)\}: (.*)$/s.exec(wm[current][key] as string)!;
+    const headerMatch = /^\{(\w+)\}: (.*)$/s.exec(wm[current][key] as string);
+    if (!headerMatch) continue;
+    const [, slot, template] = headerMatch;
     const rest = template.replace(/\{(\w+)\}/g, (whole, name: string) => {
       const value = params.get(name);
       if (value === undefined) return whole;

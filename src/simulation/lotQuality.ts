@@ -49,7 +49,9 @@ export interface LotStampContext {
 
 /** The year in force's mean readings: what an unstamped lot reads as. */
 export function yearMeanReadings(kind: CropKind): LotReadings {
-  const year = CROP_YEARS[kind];
+  const year = Object.prototype.hasOwnProperty.call(CROP_YEARS, kind)
+    ? CROP_YEARS[kind]
+    : CROP_YEARS.typical;
   return {
     moisturePct: year.moisture.mean,
     proteinPct: year.protein.mean,
@@ -114,7 +116,9 @@ export function cropPointsForReadings(
 }
 
 function cropPointsForKind(kind: CropKind, context: Pick<LotStampContext, 'crop' | 'relieved'>) {
-  const year = CROP_YEARS[kind];
+  const year = Object.prototype.hasOwnProperty.call(CROP_YEARS, kind)
+    ? CROP_YEARS[kind]
+    : CROP_YEARS.typical;
   const treated = context.crop.kind === kind && context.crop.treated;
   const dried = kind === 'wet' && context.crop.temper?.inForce === 'dry-first';
   return treated || dried || context.relieved.includes(kind)

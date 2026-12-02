@@ -283,7 +283,7 @@ export const SettingsPanel: React.FC<{
                 onClick={() => audio.setMuted(!audio.muted)}
                 aria-label={t('muteAudio')}
                 aria-pressed={audio.muted}
-                className="text-[10px] text-cyan-400 hover:text-cyan-300"
+                className="rounded px-1 text-xs text-cyan-400 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {audio.muted ? t('unmute') : t('mute')}
               </button>
@@ -324,7 +324,7 @@ export const SettingsPanel: React.FC<{
                 onClick={() => audio.setMusicEnabled(!audio.musicEnabled)}
                 aria-label={t('musicPlayback')}
                 aria-pressed={audio.musicEnabled}
-                className={`text-[10px] px-2 py-0.5 rounded ${audio.musicEnabled ? 'bg-emerald-700 text-white' : 'bg-slate-700 text-white/70'}`}
+                className={`rounded px-2 py-0.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${audio.musicEnabled ? 'bg-emerald-700 text-white' : 'bg-slate-700 text-slate-200'}`}
               >
                 {audio.musicEnabled ? t('on') : t('off')}
               </button>
@@ -408,7 +408,7 @@ export const SettingsPanel: React.FC<{
                   aria-checked={paMode === mode}
                   tabIndex={paMode === mode ? 0 : -1}
                   onClick={() => setPAMode(mode)}
-                  className={`min-h-10 rounded-lg px-2 text-[10px] font-semibold transition-colors ${
+                  className={`min-h-10 rounded-lg px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     paMode === mode
                       ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/50'
                       : 'bg-slate-900/60 text-slate-300 hover:bg-slate-700'
@@ -431,8 +431,8 @@ export const SettingsPanel: React.FC<{
               onClick={() => setVoiceEnabled(!voiceEnabled)}
               aria-label={t('paVoice')}
               aria-pressed={voiceEnabled}
-              className={`rounded px-2 py-0.5 text-[10px] ${
-                voiceEnabled ? 'bg-teal-700 text-white' : 'bg-slate-700 text-white/70'
+              className={`rounded px-2 py-0.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                voiceEnabled ? 'bg-teal-700 text-white' : 'bg-slate-700 text-slate-200'
               }`}
             >
               {voiceEnabled ? t('on') : t('off')}
@@ -483,8 +483,8 @@ export const SettingsPanel: React.FC<{
               onClick={() => setCaptionsEnabled(!captionsEnabled)}
               aria-label={t('paCaptions')}
               aria-pressed={captionsEnabled}
-              className={`rounded px-2 py-0.5 text-[10px] ${
-                captionsEnabled ? 'bg-teal-700 text-white' : 'bg-slate-700 text-white/70'
+              className={`rounded px-2 py-0.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                captionsEnabled ? 'bg-teal-700 text-white' : 'bg-slate-700 text-slate-200'
               }`}
             >
               {captionsEnabled ? t('on') : t('off')}
@@ -492,7 +492,7 @@ export const SettingsPanel: React.FC<{
           </div>
 
           <details className="border-t border-white/5 pt-3">
-            <summary className="min-h-8 cursor-pointer py-1.5 text-xs font-medium tabular-nums text-slate-200">
+            <summary className="min-h-8 cursor-pointer rounded py-1.5 text-xs font-medium tabular-nums text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
               {t('paTranscriptSummary', { count: formatFixed(transcript.length, 0) })}
             </summary>
             <div className="mt-3 space-y-2">
@@ -559,7 +559,7 @@ export const SettingsPanel: React.FC<{
                 // focused button that turns disabled loses focus for good (the
                 // fallback rescue parks it on the Audio section).
                 aria-disabled={!clearableTranscript || undefined}
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-[10px] font-medium text-slate-300 transition-colors hover:bg-slate-700 aria-disabled:opacity-40"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 aria-disabled:opacity-40"
               >
                 <Trash2 size={12} aria-hidden="true" />
                 {t('clearTranscript')}
@@ -586,7 +586,7 @@ export const SettingsPanel: React.FC<{
                 replayGettingStarted(false);
                 if (!seen) window.dispatchEvent(new Event(REPLAY_GETTING_STARTED_EVENT));
               }}
-              className="mb-2 flex min-h-11 w-full items-center justify-between rounded-lg border border-cyan-500/20 bg-cyan-500/10 px-3 text-left text-xs text-cyan-200 transition-colors hover:bg-cyan-500/20"
+              className="mb-2 flex min-h-11 w-full items-center justify-between rounded-lg border border-cyan-500/20 bg-cyan-500/10 px-3 text-left text-xs text-cyan-200 transition-colors hover:bg-cyan-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <span>{t('replayGettingStarted')}</span>
               <BookOpen size={14} aria-hidden="true" />
@@ -642,7 +642,7 @@ export const SettingsPanel: React.FC<{
                 aria-checked={graphics.graphics.quality === quality}
                 tabIndex={graphics.graphics.quality === quality ? 0 : -1}
                 aria-label={t('qualityLabel', { quality })}
-                className={`py-1.5 rounded text-[10px] font-bold uppercase tracking-wider transition-all ${
+                className={`py-1.5 rounded text-xs font-bold uppercase tracking-wider transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   graphics.graphics.quality === quality
                     ? quality === 'low'
                       ? 'bg-slate-600 text-white'
@@ -661,7 +661,7 @@ export const SettingsPanel: React.FC<{
 
           {/* Post-Processing */}
           <div className="space-y-1">
-            <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+            <div className="text-xs uppercase tracking-wider text-slate-300 mb-1">
               {t('postProcessing')}
             </div>
             {/* REMOVED: Light Shafts, Contact Shadows, Machine Vibration and
@@ -710,7 +710,7 @@ export const SettingsPanel: React.FC<{
 
           {/* Particles & Effects */}
           <div className="space-y-1">
-            <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+            <div className="text-xs uppercase tracking-wider text-slate-300 mb-1">
               {t('particlesEffects')}
             </div>
             <Toggle
@@ -729,7 +729,7 @@ export const SettingsPanel: React.FC<{
 
           {/* Scene & Machines */}
           <div className="space-y-1">
-            <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+            <div className="text-xs uppercase tracking-wider text-slate-300 mb-1">
               {t('sceneMachines')}
             </div>
             <Toggle
@@ -902,7 +902,7 @@ export const SettingsPanel: React.FC<{
                     aria-checked={motionMode === mode}
                     tabIndex={motionMode === mode ? 0 : -1}
                     onClick={() => setMotionMode(mode)}
-                    className={`min-h-10 rounded-lg px-2 text-[10px] font-semibold transition-colors ${
+                    className={`min-h-10 rounded-lg px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       motionMode === mode
                         ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/50'
                         : 'bg-slate-900/60 text-slate-300 hover:bg-slate-700'
@@ -942,7 +942,7 @@ export const SettingsPanel: React.FC<{
               type="button"
               disabled={replayFrames.length === 0}
               onClick={() => setReplayMode(true)}
-              className="min-h-10 rounded-lg bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-10 rounded-lg bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {t('enterReplay')}
             </button>
@@ -968,14 +968,14 @@ export const SettingsPanel: React.FC<{
                   URL.revokeObjectURL(url);
                 }, 0);
               }}
-              className="min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600"
+              className="min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {t('exportJson')}
             </button>
             <button
               type="button"
               onClick={clearDiagnostics}
-              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-slate-700 px-3 text-xs font-semibold text-slate-100 hover:bg-slate-600"
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-slate-700 px-3 text-xs font-semibold text-slate-100 hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Trash2 size={12} aria-hidden="true" />
               {t('clearBuffer')}
@@ -996,14 +996,14 @@ export const SettingsPanel: React.FC<{
           <button
             type="button"
             onClick={() => setResetConfirm('day')}
-            className="w-full py-2 rounded-lg text-xs font-medium bg-amber-900/30 text-amber-400 hover:bg-amber-900/50 flex items-center justify-center gap-2 transition-colors"
+            className="w-full py-2 rounded-lg text-xs font-medium bg-amber-900/30 text-amber-300 hover:bg-amber-900/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 flex items-center justify-center gap-2 transition-colors"
           >
             {t('resetToTen')}
           </button>
           <button
             type="button"
             onClick={() => setResetConfirm('full')}
-            className="w-full py-2 rounded-lg text-xs font-medium text-red-400 hover:bg-red-900/20 flex items-center justify-center gap-2 transition-colors"
+            className="w-full py-2 rounded-lg text-xs font-medium text-red-300 hover:bg-red-900/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 flex items-center justify-center gap-2 transition-colors"
           >
             <RotateCcw size={12} aria-hidden="true" />
             {t('resetSimulation')}
@@ -1142,14 +1142,14 @@ const Toggle: React.FC<{
       onClick={() => onChange(!value)}
       aria-label={label}
       aria-pressed={value}
-      className={`w-full flex items-center justify-between p-2 rounded-lg transition-colors ${value ? 'bg-slate-700/50 text-white' : 'hover:bg-slate-800 text-slate-300'}`}
+      className={`w-full flex items-center justify-between p-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${value ? 'bg-slate-700/50 text-white' : 'hover:bg-slate-800 text-slate-300'}`}
     >
       <div className="flex items-center gap-2 text-xs">
         <span aria-hidden="true">{icon}</span>
         <span>{label}</span>
       </div>
       <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider">
-        <span className={value ? 'text-green-300' : 'text-slate-400'}>
+        <span className={value ? 'text-green-300' : 'text-slate-300'}>
           {value ? t('toggleOn') : t('toggleOff')}
         </span>
         <span

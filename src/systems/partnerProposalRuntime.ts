@@ -232,7 +232,9 @@ function programmeFacts(): PlantWorld['programme'] {
       committedKg,
       revenue: orders.reduce((sum, order) => sum + order.requiredKg * order.revenuePerKg, 0),
       firstDueMinutes:
-        Math.min(...orders.map((order) => order.dueAtMinute)) - campaign.elapsedMinutes,
+        orders.length > 0
+          ? Math.min(...orders.map((order) => order.dueAtMinute)) - campaign.elapsedMinutes
+          : 0,
       stockReadyKg:
         Math.min(owed.flour, released.flour) + Math.min(owed.semolina, released.semolina),
     },
@@ -359,13 +361,13 @@ function unitWearPerMinute(
   inputs: Pick<PartnerTickInputs, 'wearPace' | 'wearMultiplier'>
 ): number {
   if (machine.status !== 'running' && machine.status !== 'warning') return 0;
-  const load = Number.isFinite(machine.metrics.load) ? machine.metrics.load : 0;
+  const load = Number.isFinite(machine.metrics.load) ? Math.max(0, machine.metrics.load) : 0;
+  const pace = inputs.wearPace(machine.id);
+  if (!Number.isFinite(pace) || pace <= 0) return 0;
+  const multiplier =
+    Number.isFinite(inputs.wearMultiplier) && inputs.wearMultiplier > 0 ? inputs.wearMultiplier : 1;
   return (
-    getWearConfig(machine.type).wearRatePerSecond *
-    inputs.wearPace(machine.id) *
-    (0.5 + load / 100) *
-    (inputs.wearMultiplier > 0 ? inputs.wearMultiplier : 1) *
-    60
+    getWearConfig(machine.type).wearRatePerSecond * pace * (0.5 + load / 100) * multiplier * 60
   );
 }
 
@@ -422,7 +424,10 @@ function unitFacts(
       candidate.machineId === machine.id && !candidate.acknowledged && candidate.windowFromWear
   );
   const freePart = servicePart(maintenance.workOrders, maintenance.partsInventory);
-  const failureParts = FAILURE_PARTS[alert?.predictedFailureType ?? 'mechanical'];
+  const predictedFailure = alert?.predictedFailureType ?? 'mechanical';
+  const failureParts = Object.prototype.hasOwnProperty.call(FAILURE_PARTS, predictedFailure)
+    ? FAILURE_PARTS[predictedFailure]
+    : FAILURE_PARTS.mechanical;
   const stamp = (replacement: MachineData) =>
     Math.max(
       0,

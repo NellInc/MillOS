@@ -284,7 +284,8 @@ export function ChronicleEventHost({
     );
   } else {
     const instanceId = prompt.instanceId;
-    const pending = state.pendingEvents.find((p) => p.instanceId === instanceId)!;
+    const pending = state.pendingEvents.find((p) => p.instanceId === instanceId);
+    if (!pending) return null;
     const event = getEventDeck().find((e) => e.id === pending.eventId);
     if (!event) return null;
     title = event.title;
@@ -327,16 +328,21 @@ export function ChronicleEventHost({
         );
         // A front that falls raises its incident (engine.ts, holdTheNight): say which, and its cost.
         if (prepared < FRONT_HOLD_THRESHOLD) {
-          const stake = INCIDENT_DEFINITIONS[FRONTS[other].hazard];
-          parts.push(
-            t('nightRaises', {
-              incident: incidentTitle(
-                { kind: FRONTS[other].hazard, title: stake.title },
-                getLocale()
-              ).toLowerCase(),
-              value: formatGrouped(stake.effect.productionMultiplier),
-            })
-          );
+          const hazard = FRONTS[other].hazard;
+          const stake = Object.prototype.hasOwnProperty.call(INCIDENT_DEFINITIONS, hazard)
+            ? INCIDENT_DEFINITIONS[hazard]
+            : undefined;
+          if (stake) {
+            parts.push(
+              t('nightRaises', {
+                incident: incidentTitle(
+                  { kind: hazard, title: stake.title },
+                  getLocale()
+                ).toLowerCase(),
+                value: formatGrouped(stake.effect.productionMultiplier),
+              })
+            );
+          }
         }
       }
       if (!available && choice.requires)
