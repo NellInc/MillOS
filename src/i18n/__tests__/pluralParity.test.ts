@@ -9,6 +9,9 @@ import { workplaceLabMessages } from '../../components/ui-new/widgets/WorkplaceL
 import { workplaceImprovementMessages } from '../../simulation/workplaceImprovement.messages';
 import { workplaceCampaignArchiveMessages } from '../../components/ui-new/widgets/WorkplaceCampaignArchive.messages';
 import { aiEngineMessages } from '../../utils/aiEngine.messages';
+import { holographicDisplaysMessages } from '../../components/HolographicDisplays.messages';
+import { statusHudMessages } from '../../components/ui-new/hud/StatusHUD.messages';
+import { mobilePanelMessages } from '../../components/mobile/MobilePanel.messages';
 
 describe('singular and plural copy parity (en / pt-BR)', () => {
   it('formats singular and plural counts in SCADAPanel messages', () => {
@@ -194,5 +197,43 @@ describe('singular and plural copy parity (en / pt-BR)', () => {
     expect(
       archPt('leaveKept', { kg: '100', customer: 'Co-op', pay: '50,00', recovery: '10' })
     ).toContain('e 10 minutos de recuperação concedida.');
+  });
+
+  it('formats singular and plural counts in HolographicDisplays, StatusHUD, and MobilePanel copy', () => {
+    const holoEn = createTranslator(holographicDisplaysMessages, 'en');
+    const holoPt = createTranslator(holographicDisplaysMessages, 'pt-BR');
+    expect(holoEn('silosMonitored', { count: '1' })).toBe('1 Silo Monitored');
+    expect(holoEn('silosMonitored', { count: '5' })).toBe('5 Silos Monitored');
+    expect(holoPt('silosMonitored', { count: '1' })).toBe('1 silo monitorado');
+    expect(holoPt('silosMonitored', { count: '5' })).toBe('5 silos monitorados');
+
+    expect(holoEn('millsRunning', { count: '1' })).toBe('1 Mill Running');
+    expect(holoEn('millsRunning', { count: '4' })).toBe('4 Mills Running');
+    expect(holoPt('millsRunning', { count: '1' })).toBe('1 moinho em operação');
+    expect(holoPt('millsRunning', { count: '4' })).toBe('4 moinhos em operação');
+
+    expect(holoEn('plansifters', { count: '1' })).toBe('1 Plansifter');
+    expect(holoEn('plansifters', { count: '3' })).toBe('3 Plansifters');
+    expect(holoPt('plansifters', { count: '1' })).toBe('1 plansifter');
+    expect(holoPt('plansifters', { count: '3' })).toBe('3 plansifters');
+
+    expect(holoEn('totalBags', { total: '1' })).toBe('Total: 1 bag');
+    expect(holoEn('totalBags', { total: '1,200' })).toBe('Total: 1,200 bags');
+    expect(holoPt('totalBags', { total: '1' })).toBe('Total: 1 saco');
+    expect(holoPt('totalBags', { total: '1.200' })).toBe('Total: 1.200 sacos');
+
+    const hudEn = createTranslator(statusHudMessages, 'en');
+    const hudPt = createTranslator(statusHudMessages, 'pt-BR');
+    expect(hudEn('fpsLabel', { fps: '1' })).toBe('1 frame per second');
+    expect(hudEn('fpsLabel', { fps: '60' })).toBe('60 frames per second');
+    expect(hudPt('fpsLabel', { fps: '1' })).toBe('1 quadro por segundo');
+    expect(hudPt('fpsLabel', { fps: '60' })).toBe('60 quadros por segundo');
+
+    const mobEn = createTranslator(mobilePanelMessages, 'en');
+    const mobPt = createTranslator(mobilePanelMessages, 'pt-BR');
+    expect(mobEn('ordersProgress', { done: '0', total: '1' })).toBe('0/1 order');
+    expect(mobEn('ordersProgress', { done: '1', total: '3' })).toBe('1/3 orders');
+    expect(mobPt('ordersProgress', { done: '0', total: '1' })).toBe('0/1 pedido');
+    expect(mobPt('ordersProgress', { done: '1', total: '3' })).toBe('1/3 pedidos');
   });
 });

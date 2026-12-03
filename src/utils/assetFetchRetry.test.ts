@@ -180,4 +180,52 @@ describe('assetFetchRetry', () => {
     expect(onEnd).toHaveBeenCalledTimes(1);
     expect(onError).not.toHaveBeenCalled();
   });
+
+  it('settles with AbortError and clears in-flight state when aborted during retry backoff', async () => {
+    installAssetFetchRetry({ maxAttempts: 3, baseDelayMs: 500, maxConcurrent: 4 });
+
+    let calls = 0;
+    globalThis.fetch = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response('busy', { status: 503, statusText: 'Service Unavailable' });
+      }
+      return new Response('recovered-glb-bytes', { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const manager = new THREE.LoadingManager();
+    const onStart = vi.fn();
+    const onEnd = vi.fn();
+    const onError = vi.fn();
+    manager.itemStart = onStart;
+    manager.itemEnd = onEnd;
+    manager.itemError = onError;
+
+    const loader = new THREE.FileLoader(manager);
+    const url = 'http://localhost:3000/models/abort-backoff.glb';
+    const abortedLoad = new Promise<string | ArrayBuffer>((resolve, reject) => {
+      loader.load(url, resolve, undefined, reject);
+    });
+
+    // Wait for attempt 1's 503 response to schedule the 500 ms retry backoff timer.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toBe(1);
+
+    loader.abort();
+
+    await expect(abortedLoad).rejects.toMatchObject({ name: 'AbortError' });
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+
+    // Subsequent load of the same URL must not be wedged in the in-flight dedupe map.
+    const nextLoader = new THREE.FileLoader(manager);
+    const data = await new Promise<string | ArrayBuffer>((resolve, reject) => {
+      nextLoader.load(url, resolve, undefined, reject);
+    });
+    expect(data).toBe('recovered-glb-bytes');
+    expect(calls).toBe(2);
+    expect(onStart).toHaveBeenCalledTimes(2);
+    expect(onEnd).toHaveBeenCalledTimes(2);
+  });
 });

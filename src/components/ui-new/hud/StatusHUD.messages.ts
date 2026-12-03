@@ -15,7 +15,8 @@ export const statusHudMessages = defineMessages({
     repositionLabel:
       'Reposition status bar. Drag with the mouse, or use the arrow keys to move it; hold Shift for larger steps. Press Home to dock it.',
     metricsLabel: 'Live operational metrics',
-    fpsLabel: '{fps} frames per second',
+    fpsLabel: (p: { fps: string | number }) =>
+      String(p.fps) === '1' ? `${p.fps} frame per second` : `${p.fps} frames per second`,
     fpsValue: '{fps} FPS',
     lineIdleLabel: 'Line idle: the active order is packed and awaiting dispatch',
     lineIdleText: 'Line idle: all packed',
@@ -70,7 +71,8 @@ export const statusHudMessages = defineMessages({
     repositionLabel:
       'Reposicionar a barra de status. Arraste com o mouse ou use as setas do teclado para movê-la; segure Shift para passos maiores. Pressione Home para devolvê-la à posição original.',
     metricsLabel: 'Métricas operacionais ao vivo',
-    fpsLabel: '{fps} quadros por segundo',
+    fpsLabel: (p: { fps: string | number }) =>
+      String(p.fps) === '1' ? `${p.fps} quadro por segundo` : `${p.fps} quadros por segundo`,
     fpsValue: '{fps} FPS',
     lineIdleLabel: 'Linha ociosa: o pedido ativo está ensacado e aguardando expedição',
     lineIdleText: 'Linha ociosa: tudo ensacado',

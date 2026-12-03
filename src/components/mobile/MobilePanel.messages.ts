@@ -51,7 +51,8 @@ export const mobilePanelMessages = defineMessages({
     safetyStops: 'Stops:',
     daysSinceIncident: 'Days:',
     operationsCampaign: 'Operations campaign',
-    ordersProgress: '{done}/{total} orders',
+    ordersProgress: (p: { done: string | number; total: string | number }) =>
+      String(p.total) === '1' ? `${p.done}/${p.total} order` : `${p.done}/${p.total} orders`,
     activeIncidents: 'Active incidents:',
     revenue: 'Revenue:',
     productionSpeedPercent: '{value}% production speed',
@@ -131,7 +132,8 @@ export const mobilePanelMessages = defineMessages({
     safetyStops: 'Paradas:',
     daysSinceIncident: 'Dias:',
     operationsCampaign: 'Campanha de operações',
-    ordersProgress: '{done}/{total} pedidos',
+    ordersProgress: (p: { done: string | number; total: string | number }) =>
+      String(p.total) === '1' ? `${p.done}/${p.total} pedido` : `${p.done}/${p.total} pedidos`,
     activeIncidents: 'Ocorrências ativas:',
     revenue: 'Receita:',
     productionSpeedPercent: '{value}% de velocidade de produção',

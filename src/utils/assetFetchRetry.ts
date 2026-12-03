@@ -252,18 +252,8 @@ export function installAssetFetchRetry(options: AssetFetchRetryOptions = {}): vo
       abortSignals.push(outerManager.abortController.signal);
     const isAborted = (): boolean => entry.cancelled || abortSignals.some((s) => s.aborted);
 
+    let settled = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    const handleAbort = (): void => {
-      entry.cancelled = true;
-      if (retryTimer !== undefined) {
-        clearTimeout(retryTimer);
-        retryTimer = undefined;
-      }
-      entry.abortCurrent();
-    };
-    for (const signal of abortSignals) {
-      signal.addEventListener('abort', handleAbort, { once: true });
-    }
 
     const cleanupAbortListeners = (): void => {
       for (const signal of abortSignals) {
@@ -272,6 +262,12 @@ export function installAssetFetchRetry(options: AssetFetchRetryOptions = {}): vo
     };
 
     const settleSuccess = (data: string | ArrayBuffer): void => {
+      if (settled) return;
+      settled = true;
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer);
+        retryTimer = undefined;
+      }
       cleanupAbortListeners();
       inFlightMap.delete(dedupeKey);
       const callbacks = entry.callbacks;
@@ -293,6 +289,12 @@ export function installAssetFetchRetry(options: AssetFetchRetryOptions = {}): vo
     };
 
     const settleError = (error: unknown): void => {
+      if (settled) return;
+      settled = true;
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer);
+        retryTimer = undefined;
+      }
       cleanupAbortListeners();
       inFlightMap.delete(dedupeKey);
       if (!isAbortError(error) && !isInvalidUrlError(error)) {
@@ -316,6 +318,20 @@ export function installAssetFetchRetry(options: AssetFetchRetryOptions = {}): vo
         outerManager.itemEnd(resolvedUrl);
       }
     };
+
+    const handleAbort = (): void => {
+      entry.cancelled = true;
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer);
+        retryTimer = undefined;
+        settleError(new DOMException('The operation was aborted.', 'AbortError'));
+        return;
+      }
+      entry.abortCurrent();
+    };
+    for (const signal of abortSignals) {
+      signal.addEventListener('abort', handleAbort, { once: true });
+    }
 
     outerManager.itemStart(resolvedUrl);
 
