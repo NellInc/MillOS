@@ -671,4 +671,23 @@ describe('advisory errors carry their key', () => {
     const error = await requestJevAdvice(input()).catch((e) => e);
     expect(error.copy).toEqual({ catalog: 'jevClient', key: 'rateLimited' });
   });
+
+  it('reports cancelledOrTimedOut when aborted while reading the response body', async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: () => {
+          controller.abort();
+          return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'));
+        },
+      })
+    );
+    vi.spyOn(spendBudget, 'reserve').mockReturnValue(0);
+    vi.spyOn(spendBudget, 'uncertain').mockImplementation(() => undefined);
+    const error = await requestJevAdvice({ ...input(), signal: controller.signal }).catch((e) => e);
+    expect(error.copy).toEqual({ catalog: 'jevClient', key: 'cancelledOrTimedOut' });
+  });
 });

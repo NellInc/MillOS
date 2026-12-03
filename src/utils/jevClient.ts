@@ -509,7 +509,7 @@ export async function requestJevAdvice({
       if (raw.length > 65_536) throw new Error();
       body = JSON.parse(raw);
     } catch {
-      throw keyedError(key('invalidAdvisory'));
+      throw keyedError(controller.signal.aborted ? 'cancelledOrTimedOut' : key('invalidAdvisory'));
     }
     // An answer is charged as reported even if it turns out unusable.
     const usage = billedUsage(provider, body);

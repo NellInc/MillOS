@@ -350,12 +350,14 @@ async function handle(incident: OperationalIncident, queuedUnder: number): Promi
     return;
   }
   const acknowledged = await command('incident.acknowledge', incident, queue);
+  if (queuedUnder !== lease || signal.aborted) return;
   if (acknowledged) return record('refused', acknowledged);
   const expectedQueue = Object.prototype.hasOwnProperty.call(INCIDENT_QUEUE, incident.kind)
     ? INCIDENT_QUEUE[incident.kind]
     : undefined;
   if (queue !== expectedQueue) return record('misrouted');
   const mitigated = await command('incident.mitigate', incident, queue);
+  if (queuedUnder !== lease || signal.aborted) return;
   return record(mitigated ? 'refused' : 'handled', mitigated ?? undefined);
 }
 

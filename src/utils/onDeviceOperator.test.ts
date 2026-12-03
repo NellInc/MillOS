@@ -305,6 +305,29 @@ describe('the on-device operator in lights-out play', () => {
       useGameSimulationStore.setState(resume);
     }
   });
+
+  it('stops without mitigating or notifying if torn down while acknowledge is in flight', async () => {
+    mocks.requestJevAdvice.mockResolvedValue({ queue: 'Equipment maintenance', receivedAt: 0 });
+    let resolveAck!: (value: typeof committed) => void;
+    mocks.executeAgentCommand.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveAck = resolve;
+        })
+    );
+    const recordsBefore = onDeviceOperatorRecords().length;
+    useOperationsCampaignStore.getState().triggerIncident('bearing_overheat');
+    for (let i = 0; i < 3; i++) await settle();
+    expect(calls()).toEqual(['incident.acknowledge']);
+
+    release();
+    resolveAck(committed);
+    for (let i = 0; i < 5; i++) await settle();
+
+    expect(calls()).toEqual(['incident.acknowledge']);
+    expect(useUIStore.getState().alerts).toHaveLength(0);
+    expect(onDeviceOperatorRecords()).toHaveLength(recordsBefore);
+  });
 });
 
 describe('the on-device operator grant', () => {
