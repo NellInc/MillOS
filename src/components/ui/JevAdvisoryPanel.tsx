@@ -269,7 +269,7 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
           <input
             type="checkbox"
             checked={consent}
-            className="mt-1 h-4 w-4 shrink-0 rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="mt-0.5 h-6 w-6 shrink-0 rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             onChange={(event) => {
               cancel();
               setConsent(event.target.checked);

@@ -70,7 +70,7 @@ export function CharterScreen() {
                     onChange={() =>
                       setChoice((current) => ({ ...current, [column.key]: option.id }))
                     }
-                    className="mt-1 accent-cyan-400"
+                    className="mt-0.5 h-6 w-6 shrink-0 accent-cyan-400"
                   />
                   <span className="flex-1 text-sm">
                     <span className="font-medium text-white">{option.label}</span>

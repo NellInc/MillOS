@@ -254,7 +254,7 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
                 resetAchievements(useProductionStore.getState().totalBagsProduced);
                 showConfirm(false);
               }}
-              className="flex min-h-11 items-center gap-1.5 px-2.5 py-1 text-xs text-white bg-red-700 hover:bg-red-600 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="flex min-h-11 items-center gap-1.5 px-2.5 py-1 text-xs text-white bg-red-700 hover:bg-red-600 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               title={t('confirmTitle')}
             >
               <RotateCcw className="w-3 h-3" aria-hidden="true" />
@@ -264,7 +264,7 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
               type="button"
               ref={cancelButtonRef}
               onClick={() => showConfirm(false)}
-              className="min-h-11 px-2.5 py-1 text-xs text-slate-200 hover:text-white hover:bg-slate-700 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 px-2.5 py-1 text-xs text-slate-200 hover:text-white hover:bg-slate-700 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               title={t('cancelTitle')}
             >
               {t('cancel')}
@@ -275,7 +275,7 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
             type="button"
             ref={resetButtonRef}
             onClick={() => showConfirm(true)}
-            className="flex min-h-11 items-center gap-1.5 px-2.5 py-1 text-xs text-slate-200 hover:text-red-300 hover:bg-red-500/10 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="flex min-h-11 items-center gap-1.5 px-2.5 py-1 text-xs text-slate-200 hover:text-red-300 hover:bg-red-500/10 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             title={t('resetTitle')}
           >
             <RotateCcw className="w-3 h-3" aria-hidden="true" />

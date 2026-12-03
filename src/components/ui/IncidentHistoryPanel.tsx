@@ -95,7 +95,7 @@ export const IncidentHistoryPanel: React.FC = () => {
         }}
         aria-expanded={expanded}
         aria-controls="incident-log-content"
-        className={`w-full min-h-11 flex items-center justify-between text-xs font-medium transition-colors py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+        className={`w-full min-h-11 flex items-center justify-between text-xs font-medium transition-colors motion-reduce:transition-none py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
           theme === 'light'
             ? 'text-slate-600 hover:text-slate-800'
             : 'text-slate-300 hover:text-white'
@@ -170,7 +170,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                         type="button"
                         ref={confirmRef}
                         onClick={handleClearClick}
-                        className={`flex-1 min-h-11 text-[10px] font-medium transition-colors py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                        className={`flex-1 min-h-11 text-[10px] font-medium transition-colors motion-reduce:transition-none py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           theme === 'light'
                             ? 'text-red-700 bg-red-100 hover:bg-red-200'
                             : 'text-red-300 bg-red-500/20 hover:bg-red-500/30'
@@ -184,7 +184,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                           setConfirmingClear(false);
                           focusNext.current = clearRef;
                         }}
-                        className={`flex-1 min-h-11 text-[10px] transition-colors py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                        className={`flex-1 min-h-11 text-[10px] transition-colors motion-reduce:transition-none py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           theme === 'light'
                             ? 'text-slate-700 bg-slate-100 hover:bg-slate-200'
                             : 'text-slate-200 bg-slate-500/20 hover:bg-slate-500/30'
@@ -198,7 +198,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                       type="button"
                       ref={clearRef}
                       onClick={handleClearClick}
-                      className={`w-full min-h-11 text-[10px] transition-colors py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      className={`w-full min-h-11 text-[10px] transition-colors motion-reduce:transition-none py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         theme === 'light'
                           ? 'text-slate-600 hover:text-red-600'
                           : 'text-slate-300 hover:text-red-400'

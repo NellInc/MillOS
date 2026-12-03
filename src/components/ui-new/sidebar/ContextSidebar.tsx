@@ -311,7 +311,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                       Mill<span className="text-cyan-300">OS</span>
                     </span>
                     <select
-                      className="text-[12px] ml-1 bg-transparent border-none cursor-pointer text-slate-300 hover:text-cyan-300 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors"
+                      className="min-h-6 text-[12px] ml-1 bg-transparent border-none cursor-pointer text-slate-300 hover:text-cyan-300 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors motion-reduce:transition-none"
                       value={pendingVersion ?? CURRENT_RELEASE_VERSION}
                       onChange={(e) => {
                         const value = e.target.value;
@@ -335,7 +335,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                             window.location.href = `/${pendingVersion}/`;
                           }
                         }}
-                        className="ml-1 inline-flex min-h-6 items-center gap-0.5 text-[12px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors"
+                        className="ml-1 inline-flex min-h-6 items-center gap-0.5 text-[12px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors motion-reduce:transition-none"
                         aria-label={t('goToVersion', { version: pendingVersion.slice(1) })}
                       >
                         {t('go')}
@@ -349,7 +349,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowAbout(true)}
-                    className="flex items-center gap-1 rounded text-slate-300 hover:text-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors"
+                    className="flex min-h-6 items-center gap-1 rounded text-slate-300 hover:text-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors motion-reduce:transition-none"
                     aria-label={t('aboutLabel')}
                   >
                     <Info size={12} aria-hidden="true" />
@@ -359,7 +359,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                     href="https://github.com/NellWatson/MillOS"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1 rounded text-slate-300 hover:text-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors"
+                    className="flex min-h-6 items-center gap-1 rounded text-slate-300 hover:text-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors motion-reduce:transition-none"
                     aria-label={t('sourceLabel')}
                   >
                     <svg

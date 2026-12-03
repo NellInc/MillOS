@@ -968,7 +968,7 @@ export const WorkplaceLab: React.FC = () => {
                       <input
                         type="radio"
                         name="workplace-plan"
-                        className="mt-1 accent-cyan-400"
+                        className="mt-0.5 h-6 w-6 shrink-0 accent-cyan-400"
                         checked={state.planId === choice.id}
                         disabled={!canConfigure}
                         onChange={() => report(store.selectPlan(choice.id))}
@@ -1180,9 +1180,9 @@ export const WorkplaceLab: React.FC = () => {
             <fieldset disabled={!canConfigure} className="space-y-3">
               <legend className="mb-2 font-semibold text-white">{t('modularPractices')}</legend>
               {PRACTICES.map((practice) => (
-                <label key={practice.id} className="flex items-start gap-2">
+                <label key={practice.id} className="flex min-h-11 items-start gap-2">
                   <input
-                    className="mt-1 accent-cyan-400"
+                    className="mt-0.5 h-6 w-6 shrink-0 accent-cyan-400"
                     type="checkbox"
                     checked={state.practices.includes(practice.id)}
                     onChange={(e) =>

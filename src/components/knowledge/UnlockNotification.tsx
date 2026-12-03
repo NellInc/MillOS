@@ -162,7 +162,7 @@ export function UnlockNotification({
                 type="button"
                 onClick={handleDismiss}
                 aria-label={t('dismiss')}
-                className="min-w-11 min-h-11 shrink-0 flex items-center justify-center rounded p-1 text-slate-300 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-w-11 min-h-11 shrink-0 flex items-center justify-center rounded p-1 text-slate-300 hover:text-white transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -179,7 +179,7 @@ export function UnlockNotification({
               <button
                 type="button"
                 onClick={handleReadNow}
-                className="min-h-11 flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-amber-500 hover:bg-amber-400 text-black text-sm font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-amber-500 hover:bg-amber-400 text-black text-sm font-medium rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {t('readNow')}
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
@@ -187,7 +187,7 @@ export function UnlockNotification({
               <button
                 type="button"
                 onClick={handleDismiss}
-                className="min-h-11 px-3 py-2 rounded-lg text-slate-300 hover:text-white text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 px-3 py-2 rounded-lg text-slate-300 hover:text-white text-sm transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {t('later')}
               </button>

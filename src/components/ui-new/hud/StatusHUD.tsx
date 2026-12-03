@@ -776,7 +776,7 @@ export const StatusHUD: React.FC<{
                     new CustomEvent('millos:open-operations-workspace', { detail: 'overview' })
                   )
                 }
-                className={`flex items-center gap-1.5 rounded text-[12px] tabular-nums hover:text-white ${squeeze >= 4 ? 'min-w-[12rem] shrink text-left' : 'shrink-0'} focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+                className={`flex min-h-6 items-center gap-1.5 rounded text-[12px] tabular-nums hover:text-white ${squeeze >= 4 ? 'min-w-[12rem] shrink text-left' : 'shrink-0'} focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
                   commitmentDeadline.overdue ? 'text-amber-200' : 'text-cyan-200'
                 }`}
                 aria-label={t('commitmentLabel', {

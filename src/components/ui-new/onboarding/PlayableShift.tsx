@@ -83,15 +83,15 @@ import { focusDockItem } from '../dock/focusDockItem';
 import { customerDisplayName } from '../../../stores/customerNames';
 
 const BUTTON =
-  'min-h-11 rounded-lg border border-cyan-400/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/10 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300';
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-cyan-400/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/10 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300';
 const CARD = 'rounded-xl border border-cyan-400/20 bg-slate-900/90 p-3 text-sm text-slate-200';
 // Short, wide screens put the lesson beside the soundtrack and above the dock.
-// Working if compact pace remains visible at844x390 without covering either.
+// Working if compact pace remains visible at 844x390 without covering either.
 // While the compact layout shows the Inspector (the context sidebar), the card
 // is hidden but stays mounted, so the inspection still records: on a phone it
 // sat over the Inspector's title and Close, and its own X was what got tapped.
 const JOURNEY_FRAME =
-  'pointer-events-auto fixed bottom-[11.5rem] left-3 right-3 z-40 max-h-[calc(100dvh-20rem)] overflow-y-auto overscroll-contain rounded-xl border border-cyan-400/40 bg-slate-950/95 shadow-xl sm:left-5 sm:right-auto sm:w-[360px] [@media(min-width:640px)_and_(max-height:500px)]:left-auto [@media(min-width:640px)_and_(max-height:500px)]:right-5 [@media(min-width:640px)_and_(max-height:500px)]:bottom-28 [@media(min-width:640px)_and_(max-height:500px)]:max-h-[calc(100dvh-11rem)] [[data-compact-layout][data-sidebar-visible=true]_&]:hidden';
+  'pointer-events-auto fixed bottom-[11.5rem] left-3 right-3 z-40 max-h-[calc(100dvh-23.5rem)] overflow-y-auto overscroll-contain rounded-xl border border-cyan-400/40 bg-slate-950/95 shadow-xl sm:left-5 sm:right-auto sm:w-[360px] [@media(min-width:640px)_and_(max-height:500px)]:left-auto [@media(min-width:640px)_and_(max-height:500px)]:right-4 [@media(min-width:640px)_and_(max-height:500px)]:bottom-24 [@media(min-width:640px)_and_(max-height:500px)]:w-[320px] [@media(min-width:640px)_and_(max-height:500px)]:max-h-[calc(100dvh-10rem)] [[data-compact-layout][data-sidebar-visible=true]_&]:hidden';
 
 /**
  * The player's "Compact delivery guide" choice, outside the card: the host
@@ -583,7 +583,7 @@ export function FirstDeliveryJourney({
             the detail. Pinned with that button, like the first delivery's
             actions: above the bar, the line went wholly under it in Portuguese
             at 1280x720 (pace label and select on two rows). */}
-        <div className="sticky bottom-[-1rem] -mx-4 mt-3 flex flex-wrap gap-2 border-t border-slate-800 bg-slate-950 px-4 pt-3 pb-7">
+        <div className="sticky bottom-[-1rem] -mx-4 mt-3 flex flex-wrap gap-2 border-t border-slate-800 bg-slate-950 px-4 pt-3 pb-7 [@media(max-height:500px)]:static [@media(max-height:500px)]:mt-2 [@media(max-height:500px)]:pb-2">
           <p className="w-full text-sm font-semibold text-cyan-100" aria-live="polite">
             {play.nextAction.kind === 'programme' ? t('programmeComplete') : play.nextAction.label}
           </p>
@@ -798,7 +798,7 @@ export function FirstDeliveryJourney({
           scrolls half-visible beneath the buttons. Working if Show/Open stay
           visible at 1280x657 without scrolling the card, with no text under them. */}
       {(guide.view || guide.workspace) && (
-        <div className="sticky bottom-[-1rem] -mx-4 mt-3 flex flex-wrap gap-2 border-t border-slate-800 bg-slate-950 px-4 pt-3 pb-7">
+        <div className="sticky bottom-[-1rem] -mx-4 mt-3 flex flex-wrap gap-2 border-t border-slate-800 bg-slate-950 px-4 pt-3 pb-7 [@media(max-height:500px)]:static [@media(max-height:500px)]:mt-2 [@media(max-height:500px)]:pb-2">
           {guide.inspect && inspectButton(BUTTON)}
           {guide.view && (
             <button

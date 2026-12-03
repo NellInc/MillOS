@@ -131,7 +131,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                 type="button"
                 onClick={cancel}
                 aria-disabled={busy || undefined}
-                className="min-h-11 px-4 py-2 rounded-lg text-sm font-medium bg-slate-700 text-slate-200 hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 transition-colors"
+                className="min-h-11 px-4 py-2 rounded-lg text-sm font-medium bg-slate-700 text-slate-200 hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 transition-colors motion-reduce:transition-none"
               >
                 {cancelLabel ?? t('cancel')}
               </button>
@@ -139,7 +139,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                 type="button"
                 onClick={confirm}
                 aria-disabled={busy || undefined}
-                className={`min-h-11 px-4 py-2 rounded-lg text-sm font-medium focus-visible:outline-none focus-visible:ring-2 transition-colors ${toneStyles.confirm}`}
+                className={`min-h-11 px-4 py-2 rounded-lg text-sm font-medium focus-visible:outline-none focus-visible:ring-2 transition-colors motion-reduce:transition-none ${toneStyles.confirm}`}
               >
                 {confirmLabel ?? t('confirm')}
               </button>

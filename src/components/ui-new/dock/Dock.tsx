@@ -324,7 +324,7 @@ export const Dock: React.FC<DockProps> = ({
           aria-label={t('moreLabel')}
           aria-haspopup="menu"
           aria-expanded={moreOpen}
-          className={`relative min-h-[44px] min-w-[44px] rounded-xl p-2 text-slate-300 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-inset ${
+          className={`relative min-h-[44px] min-w-[44px] rounded-xl p-2 text-slate-300 transition-colors motion-reduce:transition-none hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-inset ${
             moreActive ? 'bg-white/10 text-cyan-300' : ''
           }`}
         >
@@ -344,7 +344,7 @@ export const Dock: React.FC<DockProps> = ({
               data-dock-mode="ai"
               aria-current={shownMode === 'ai' ? 'page' : undefined}
               onClick={() => handleMoreModeChange('ai')}
-              className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Brain size={18} aria-hidden="true" />
               {t('menuAiPartner')}
@@ -357,7 +357,7 @@ export const Dock: React.FC<DockProps> = ({
                   type="button"
                   aria-current={shownMode === 'management' ? 'page' : undefined}
                   onClick={() => handleMoreModeChange('management')}
-                  className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <Heart size={18} aria-hidden="true" />
                   {t('menuManagement')}
@@ -368,7 +368,7 @@ export const Dock: React.FC<DockProps> = ({
                   data-dock-mode="chronicle"
                   aria-current={shownMode === 'chronicle' ? 'page' : undefined}
                   onClick={() => handleMoreModeChange('chronicle')}
-                  className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <ScrollText size={18} aria-hidden="true" />
                   {t('itemChronicle')}
@@ -383,7 +383,7 @@ export const Dock: React.FC<DockProps> = ({
                     setShowAchievements(true);
                     setMoreOpen(false);
                   }}
-                  className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <Trophy size={18} aria-hidden="true" />
                   {t('menuAchievements')}
@@ -399,7 +399,7 @@ export const Dock: React.FC<DockProps> = ({
                   onDatalinksOpen();
                   setMoreOpen(false);
                 }}
-                className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <Database size={18} aria-hidden="true" />
                 {t('menuDatalinks')}
@@ -415,7 +415,7 @@ export const Dock: React.FC<DockProps> = ({
                 window.dispatchEvent(new Event('millos:open-layout-planner'));
                 setMoreOpen(false);
               }}
-              className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Route size={18} aria-hidden="true" />
               {t('menuLogistics')}
@@ -429,7 +429,7 @@ export const Dock: React.FC<DockProps> = ({
                 toggleFpsMode();
                 setMoreOpen(false);
               }}
-              className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Eye size={18} aria-hidden="true" />
               {t('menuFirstPerson')}
@@ -446,7 +446,7 @@ export const Dock: React.FC<DockProps> = ({
           onClick={toggleFullscreen}
           aria-label={isFullscreen ? t('exitFullscreen') : t('enterFullscreen')}
           title={isFullscreen ? t('exitFullscreen') : t('enterFullscreen')}
-          className={`relative rounded-xl transition-all p-2 min-w-[44px] min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-inset ${
+          className={`relative rounded-xl transition-all motion-reduce:transition-none p-2 min-w-[44px] min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-inset ${
             isFullscreen
               ? 'bg-cyan-500/20 text-cyan-400'
               : 'text-slate-300 hover:text-white hover:bg-white/5'
@@ -522,7 +522,7 @@ const DockItem: React.FC<{
       aria-pressed={isActive}
       aria-current={isActive ? 'page' : undefined}
       title={label}
-      className={`relative border-r border-white/10 last:border-r-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-inset ${
+      className={`relative border-r border-white/10 last:border-r-0 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-inset ${
         isMobile
           ? 'p-2 min-w-[44px] min-h-[44px]'
           : 'flex min-w-0 flex-1 h-[82px] flex-col items-center justify-center gap-2 px-1'

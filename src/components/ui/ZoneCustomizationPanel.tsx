@@ -94,7 +94,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         aria-controls="zone-customization-content"
-        className={`w-full min-h-11 flex items-center justify-between rounded text-xs font-medium transition-colors py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+        className={`w-full min-h-11 flex items-center justify-between rounded text-xs font-medium transition-colors motion-reduce:transition-none py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
           theme === 'light'
             ? 'text-slate-600 hover:text-slate-800'
             : 'text-slate-300 hover:text-white'
@@ -153,7 +153,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleRemoveClick(zone.id)}
-                        className="opacity-100 min-h-11 min-w-11 px-2 py-1 rounded text-[10px] font-semibold bg-red-700 hover:bg-red-600 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 transition-all whitespace-nowrap"
+                        className="opacity-100 min-h-11 min-w-11 px-2 py-1 rounded text-[10px] font-semibold bg-red-700 hover:bg-red-600 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 transition-all motion-reduce:transition-none whitespace-nowrap"
                         title={t('confirmRemove', { name: zoneName })}
                         aria-label={t('confirmRemove', { name: zoneName })}
                       >
@@ -163,7 +163,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleRemoveClick(zone.id)}
-                        className={`opacity-100 md:opacity-0 md:group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 min-h-11 min-w-11 flex items-center justify-center rounded p-1 transition-all ${
+                        className={`opacity-100 md:opacity-0 md:group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 min-h-11 min-w-11 flex items-center justify-center rounded p-1 transition-all motion-reduce:transition-none ${
                           theme === 'light'
                             ? 'text-red-600 hover:text-red-700'
                             : 'text-red-400 hover:text-red-300'
@@ -274,7 +274,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                   <button
                     type="submit"
                     disabled={!newZone.name.trim()}
-                    className="flex-1 min-h-11 bg-amber-700 hover:bg-amber-600 disabled:bg-amber-700/40 disabled:cursor-not-allowed disabled:hover:bg-amber-700/40 text-white py-1.5 rounded text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="flex-1 min-h-11 bg-amber-700 hover:bg-amber-600 disabled:bg-amber-700/40 disabled:cursor-not-allowed disabled:hover:bg-amber-700/40 text-white py-1.5 rounded text-xs font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('addZone')}
                   </button>
@@ -284,7 +284,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                       setShowAddForm(false);
                       focusNext.current = addButtonRef;
                     }}
-                    className={`min-h-11 px-2 py-1.5 rounded text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                    className={`min-h-11 px-2 py-1.5 rounded text-xs transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       theme === 'light'
                         ? 'bg-slate-200 hover:bg-slate-300 text-slate-700'
                         : 'bg-slate-700 hover:bg-slate-600 text-white'
@@ -302,7 +302,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                   setShowAddForm(true);
                   focusNext.current = nameInputRef;
                 }}
-                className={`w-full min-h-11 flex items-center justify-center gap-1 py-1.5 rounded text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                className={`w-full min-h-11 flex items-center justify-center gap-1 py-1.5 rounded text-xs transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   theme === 'light'
                     ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                     : 'bg-slate-800 hover:bg-slate-700 text-slate-200'

@@ -206,7 +206,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
               type="button"
               onClick={onClose}
               aria-label={t('close')}
-              className="min-h-11 min-w-11 flex items-center justify-center hover:bg-slate-700/50 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 min-w-11 flex items-center justify-center hover:bg-slate-700/50 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <X className="w-5 h-5 text-slate-300" aria-hidden="true" />
             </button>
@@ -481,7 +481,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
             <button
               type="button"
               onClick={onClose}
-              className="w-full min-h-11 py-2 px-4 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="w-full min-h-11 py-2 px-4 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 rounded-lg text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {t('closeReplay')}
             </button>

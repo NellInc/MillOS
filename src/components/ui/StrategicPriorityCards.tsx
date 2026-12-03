@@ -205,7 +205,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                   onClick={() => dismissPriority(index)}
                   data-dismiss-slot={index}
                   aria-label={t('dismissPriority')}
-                  className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-slate-700/50 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-slate-700/50 hover:text-white transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <X aria-hidden="true" className="w-3.5 h-3.5" />
                 </button>
@@ -253,7 +253,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                 onClick={() => dismissPriority(-1)}
                 data-dismiss-slot={-1}
                 aria-label={t('dismissInsight')}
-                className="ml-auto flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-purple-300 hover:bg-purple-800/30 hover:text-purple-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="ml-auto flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-purple-300 hover:bg-purple-800/30 hover:text-purple-100 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
@@ -287,7 +287,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                 onClick={() => dismissPriority(-2)}
                 data-dismiss-slot={-2}
                 aria-label={t('dismissTradeoff')}
-                className="ml-auto flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-amber-300 hover:bg-amber-800/30 hover:text-amber-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="ml-auto flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-amber-300 hover:bg-amber-800/30 hover:text-amber-100 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X aria-hidden="true" className="w-3.5 h-3.5" />
               </button>

@@ -89,6 +89,21 @@ function HudResultHost({ compact }: { compact: boolean }) {
   // stop or drill holds; the line goes below it rather than under it.
   const forkliftStop = useSafetyStore((state) => state.forkliftEmergencyStop);
   const emergencyActive = useGameSimulationStore((state) => state.emergencyActive);
+  const safetyStateActive = useGameSimulationStore(
+    (state) => state.emergencyActive || state.emergencyDrillMode || state.crisisState.active
+  );
+  const journeyVisible = useUIStore((state) => state.journeyVisible);
+  const hasSeenIntro = useUIStore((state) => state.hasSeenIntro);
+  const fpsMode = useUIStore((state) => state.fpsMode);
+  const showShortcuts = useUIStore((state) => state.showShortcuts);
+  const journeyShowing =
+    compact &&
+    journeyVisible &&
+    hasSeenIntro &&
+    !fpsMode &&
+    !showShortcuts &&
+    !forkliftStop &&
+    !safetyStateActive;
   const noticeAlert = useUIStore((state) =>
     shown?.kind === 'notice' ? state.alerts.find((alert) => alert.id === shown.alertId) : undefined
   );
@@ -216,7 +231,11 @@ function HudResultHost({ compact }: { compact: boolean }) {
         <div
           className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4 ${
             compact
-              ? 'top-[calc(max(0.75rem,env(safe-area-inset-top))+7.25rem)]'
+              ? `top-[calc(max(0.75rem,env(safe-area-inset-top))+7.25rem)]${
+                  journeyShowing
+                    ? ' [@media(min-width:640px)_and_(max-height:500px)]:pl-[10rem] [@media(min-width:640px)_and_(max-height:500px)]:pr-[22rem]'
+                    : ''
+                }`
               : forkliftStop || emergencyActive
                 ? 'top-[6.75rem]'
                 : 'top-14'
