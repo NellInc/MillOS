@@ -330,13 +330,13 @@ const EnergyDashboardBody: React.FC = () => {
                           <span className="text-slate-300 tabular-nums ml-1">({count})</span>
                         )}
                       </td>
-                      <td className="py-1.5 px-1 text-center font-mono text-green-300">
+                      <td className="py-1.5 px-1 text-center font-mono tabular-nums text-green-300">
                         {formatGrouped(consumption.running)}
                       </td>
-                      <td className="py-1.5 px-1 text-center font-mono text-slate-300">
+                      <td className="py-1.5 px-1 text-center font-mono tabular-nums text-slate-300">
                         {formatGrouped(consumption.idle)}
                       </td>
-                      <td className="py-1.5 px-2 text-right font-mono text-cyan-400">
+                      <td className="py-1.5 px-2 text-right font-mono tabular-nums text-cyan-400">
                         {/* An emergency bills facility load only (getSiteDemandKw). */}
                         {stat && !emergencyActive
                           ? formatNumber(stat.totalEnergy)
@@ -363,7 +363,7 @@ const EnergyDashboardBody: React.FC = () => {
                 <span className="text-[10px] text-slate-300">{t('loadFactor')}</span>
                 <span className="text-[10px] font-mono tabular-nums text-blue-400">
                   {metrics.onLoadCurveCount > 0
-                    ? `${Math.round(metrics.avgDemandFactor * 100)}%`
+                    ? `${Math.min(100, Math.max(0, Number.isFinite(metrics.avgDemandFactor) ? Math.round(metrics.avgDemandFactor * 100) : 0))}%`
                     : t('none')}
                 </span>
               </div>

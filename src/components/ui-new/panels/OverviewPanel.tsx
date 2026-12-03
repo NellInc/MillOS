@@ -1437,9 +1437,12 @@ export const QuickActionsSection: React.FC = () => {
     link.href = url;
     link.style.display = 'none';
     document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      link.click();
+    } finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   }, []);
 
   const handleToggleReplay = useCallback(() => {
@@ -1464,7 +1467,7 @@ export const QuickActionsSection: React.FC = () => {
             type="button"
             onClick={() => setShowAchievements(!showAchievements)}
             aria-expanded={showAchievements}
-            className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors relative ${
+            className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               showAchievements
                 ? 'bg-yellow-700 text-white'
                 : 'bg-slate-700/80 text-slate-300 hover:bg-slate-600'
@@ -1489,7 +1492,7 @@ export const QuickActionsSection: React.FC = () => {
             type="button"
             onClick={handleToggleReplay}
             aria-pressed={isReplaying}
-            className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors ${
+            className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               isReplaying
                 ? 'bg-red-700 text-white'
                 : 'bg-slate-700/80 text-slate-300 hover:bg-slate-600'
@@ -1509,7 +1512,7 @@ export const QuickActionsSection: React.FC = () => {
             type="button"
             onClick={() => setShowMiniMap(!showMiniMap)}
             aria-pressed={showMiniMap}
-            className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors ${
+            className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               showMiniMap
                 ? 'bg-green-700 text-white'
                 : 'bg-slate-700/80 text-slate-300 hover:bg-slate-600'
@@ -1530,7 +1533,7 @@ export const QuickActionsSection: React.FC = () => {
           <button
             type="button"
             onClick={handleScreenshot}
-            className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-200 hover:bg-slate-600 hover:text-white transition-colors"
+            className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-200 hover:bg-slate-600 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             title={t('screenshot')}
           >
             <Image size={12} aria-hidden="true" />
@@ -1539,7 +1542,7 @@ export const QuickActionsSection: React.FC = () => {
           <button
             type="button"
             onClick={handleExport}
-            className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-200 hover:bg-slate-600 hover:text-white transition-colors"
+            className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-200 hover:bg-slate-600 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             title={t('exportReport')}
           >
             <Download size={12} aria-hidden="true" />

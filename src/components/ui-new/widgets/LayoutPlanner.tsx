@@ -84,12 +84,16 @@ function downloadBlob(blob: Blob, extension: string) {
   const link = document.createElement('a');
   link.href = url;
   link.download = `millos-logistics-proposal.${extension}`;
+  link.style.display = 'none';
   document.body.appendChild(link);
-  link.click();
-  window.setTimeout(() => {
-    link.remove();
-    URL.revokeObjectURL(url);
-  }, 1000);
+  try {
+    link.click();
+  } finally {
+    window.setTimeout(() => {
+      link.remove();
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
 }
 
 /** Planner copy the status line shows; each takes no parameters. */
@@ -510,7 +514,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
         aria-modal="true"
         aria-labelledby="layout-planner-title"
         tabIndex={-1}
-        className="flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-slate-600 bg-[#071722] text-slate-100"
+        className="flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-slate-600 bg-[#071722] text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         <header className="flex items-start justify-between gap-3 border-b border-slate-700 p-4 sm:px-6">
           <h2 id="layout-planner-title" className="flex items-center gap-2 text-xl font-semibold">
@@ -885,11 +889,11 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                   type="checkbox"
                   checked={liveQueues}
                   onChange={(event) => setLiveQueues(event.target.checked)}
-                  className="accent-cyan-400"
+                  className="rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 />
                 {t('liveQueues')}
               </label>
-              <p className="mt-1 text-sm text-slate-300">
+              <p className="mt-1 text-sm tabular-nums text-slate-300">
                 {t('materialClock', {
                   clock: formatFixed(snapshot.simulationTime, 1),
                   output: formatFixed(snapshot.packerKgPerSecond, 1),
@@ -899,7 +903,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 {queues.slice(0, 4).map((queue) => (
                   <li key={queue.id} className="flex justify-between gap-3 py-2">
                     <span>{queue.id}</span>
-                    <span className="text-right font-mono">
+                    <span className="text-right font-mono tabular-nums">
                       {t('queueFlow', {
                         input: formatFixed(queue.inputKg, 0),
                         output: formatFixed(queue.outputKg, 0),

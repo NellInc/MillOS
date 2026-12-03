@@ -603,7 +603,9 @@ const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsSettings> = {
 
 export function sanitizeGraphicsSettings(value: unknown): GraphicsSettings {
   const source =
-    value !== null && typeof value === 'object' ? (value as Partial<GraphicsSettings>) : {};
+    value !== null && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Partial<GraphicsSettings>)
+      : {};
   const quality: GraphicsQuality =
     source.quality === 'low' ||
     source.quality === 'medium' ||
@@ -633,7 +635,9 @@ export function sanitizeGraphicsSettings(value: unknown): GraphicsSettings {
   });
 
   const perfDebug: Partial<PerfDebugSettings> =
-    source.perfDebug && typeof source.perfDebug === 'object' ? source.perfDebug : {};
+    source.perfDebug && typeof source.perfDebug === 'object' && !Array.isArray(source.perfDebug)
+      ? source.perfDebug
+      : {};
   (Object.keys(DEFAULT_PERF_DEBUG) as Array<keyof PerfDebugSettings>).forEach((key) => {
     output.perfDebug[key] =
       typeof perfDebug[key] === 'boolean' ? perfDebug[key] : DEFAULT_PERF_DEBUG[key];
@@ -711,7 +715,7 @@ const isGraphicsQuality = (value: unknown): value is GraphicsQuality =>
   value === 'low' || value === 'medium' || value === 'high' || value === 'ultra';
 
 export function sanitizeSessionTier(value: unknown): SessionTierRecord | null {
-  if (!value || typeof value !== 'object') return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const record = value as Partial<SessionTierRecord>;
   return isGraphicsQuality(record.applied) && isGraphicsQuality(record.restoreTo)
     ? { applied: record.applied, restoreTo: record.restoreTo }
@@ -762,9 +766,12 @@ export const useGraphicsStore = create<GraphicsStore>()(
 
       setGraphicsSetting: (key, value) =>
         set((state) => {
+          if (!Object.prototype.hasOwnProperty.call(GRAPHICS_PRESETS.medium, key)) return state;
           if (typeof value === 'number' && !Number.isFinite(value)) return state;
           let sanitizedValue = value;
-          if (key === 'resolutionScale' && typeof value === 'number') {
+          if (key === 'quality' && !isGraphicsQuality(value)) {
+            return state;
+          } else if (key === 'resolutionScale' && typeof value === 'number') {
             sanitizedValue = Math.min(1, Math.max(0.25, value)) as GraphicsSettings[typeof key];
           } else if (key === 'dustParticleCount' && typeof value === 'number') {
             sanitizedValue = Math.round(
@@ -776,6 +783,21 @@ export const useGraphicsStore = create<GraphicsStore>()(
             ) as GraphicsSettings[typeof key];
           } else if (key === 'machineLodDistance' && typeof value === 'number') {
             sanitizedValue = Math.min(1000, Math.max(0, value)) as GraphicsSettings[typeof key];
+          } else if (
+            key === 'shadowMapSize' &&
+            (typeof value !== 'number' || ![1024, 2048, 4096].includes(value))
+          ) {
+            return state;
+          } else if (
+            key === 'anisotropyLevel' &&
+            (typeof value !== 'number' || ![1, 4, 8, 16].includes(value))
+          ) {
+            return state;
+          } else if (
+            key === 'toneMappingMode' &&
+            (typeof value !== 'number' || !ALLOWED_TONE_MAPPING_MODES.includes(value))
+          ) {
+            return state;
           }
           if (state.graphics[key] === sanitizedValue) return state;
           return {
@@ -804,15 +826,23 @@ export const useGraphicsStore = create<GraphicsStore>()(
 
       // Performance debug actions
       setPerfDebug: (key, value) =>
-        set((state) => ({
-          graphics: {
-            ...state.graphics,
-            perfDebug: {
-              ...state.graphics.perfDebug,
-              [key]: value,
+        set((state) => {
+          if (
+            !Object.prototype.hasOwnProperty.call(DEFAULT_PERF_DEBUG, key) ||
+            typeof value !== 'boolean'
+          ) {
+            return state;
+          }
+          return {
+            graphics: {
+              ...state.graphics,
+              perfDebug: {
+                ...state.graphics.perfDebug,
+                [key]: value,
+              },
             },
-          },
-        })),
+          };
+        }),
 
       resetPerfDebug: () =>
         set((state) => ({
@@ -941,18 +971,14 @@ export const useGraphicsStore = create<GraphicsStore>()(
         return persisted as GraphicsStore;
       },
       merge: (persisted, current) => {
-        const source =
-          persisted && typeof persisted === 'object'
-            ? (persisted as { graphics?: unknown }).graphics
+        const persistedObj =
+          persisted && typeof persisted === 'object' && !Array.isArray(persisted)
+            ? (persisted as { graphics?: unknown; sessionTier?: unknown })
             : undefined;
         return {
           ...current,
-          graphics: sanitizeGraphicsSettings(source),
-          sessionTier: sanitizeSessionTier(
-            persisted && typeof persisted === 'object'
-              ? (persisted as { sessionTier?: unknown }).sessionTier
-              : undefined
-          ),
+          graphics: sanitizeGraphicsSettings(persistedObj?.graphics),
+          sessionTier: sanitizeSessionTier(persistedObj?.sessionTier),
         };
       },
       partialize: (state) => ({

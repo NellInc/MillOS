@@ -148,7 +148,7 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
       drag
       dragMomentum={false}
       dragElastic={0}
-      className="fixed top-20 right-4 w-80 millos-glass millos-glass-thick rounded-2xl z-50 flex flex-col max-h-[70vh] pointer-events-auto overflow-hidden"
+      className="fixed top-20 right-4 w-80 millos-glass millos-glass-thick rounded-2xl z-50 flex flex-col max-h-[70vh] pointer-events-auto overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
     >
       {/* Header - draggable area */}
       <div className="flex items-center justify-between p-3 border-b border-slate-800 cursor-move">
@@ -162,7 +162,7 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
           type="button"
           onClick={onClose}
           aria-label={t('close')}
-          className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors flex-shrink-0"
+          className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -222,7 +222,7 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
                       className="h-1.5 bg-slate-700 rounded-full overflow-hidden"
                     >
                       <div
-                        className={`h-full rounded-full transition-all ${isUnlocked ? 'bg-yellow-500' : 'bg-cyan-500'}`}
+                        className={`h-full rounded-full transition-all motion-reduce:transition-none ${isUnlocked ? 'bg-yellow-500' : 'bg-cyan-500'}`}
                         style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
                       />
                     </div>
@@ -246,7 +246,7 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
                 resetAchievements(useProductionStore.getState().totalBagsProduced);
                 showConfirm(false);
               }}
-              className="flex min-h-7 items-center gap-1.5 px-2.5 py-1 text-xs text-white bg-red-700 hover:bg-red-600 rounded transition-colors"
+              className="flex min-h-7 items-center gap-1.5 px-2.5 py-1 text-xs text-white bg-red-700 hover:bg-red-600 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               title={t('confirmTitle')}
             >
               <RotateCcw className="w-3 h-3" aria-hidden="true" />
@@ -256,7 +256,7 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
               type="button"
               ref={cancelButtonRef}
               onClick={() => showConfirm(false)}
-              className="min-h-7 px-2.5 py-1 text-xs text-slate-200 hover:text-white hover:bg-slate-700 rounded transition-colors"
+              className="min-h-7 px-2.5 py-1 text-xs text-slate-200 hover:text-white hover:bg-slate-700 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               title={t('cancelTitle')}
             >
               {t('cancel')}
@@ -267,7 +267,7 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
             type="button"
             ref={resetButtonRef}
             onClick={() => showConfirm(true)}
-            className="flex min-h-7 items-center gap-1.5 px-2.5 py-1 text-xs text-slate-200 hover:text-red-300 hover:bg-red-500/10 rounded transition-colors"
+            className="flex min-h-7 items-center gap-1.5 px-2.5 py-1 text-xs text-slate-200 hover:text-red-300 hover:bg-red-500/10 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             title={t('resetTitle')}
           >
             <RotateCcw className="w-3 h-3" aria-hidden="true" />

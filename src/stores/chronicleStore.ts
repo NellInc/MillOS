@@ -431,7 +431,12 @@ export const useChronicleStore = create<ChronicleStore>()(
       quizRound: 0,
       dialogOpen: false,
       deferredPrompts: [],
-      setDeferredPrompts: (ids) => set({ deferredPrompts: ids }),
+      setDeferredPrompts: (ids) =>
+        set({
+          deferredPrompts: Array.isArray(ids)
+            ? ids.filter((id): id is string => typeof id === 'string')
+            : [],
+        }),
       temperAnswers: [],
       temperAnswerFor: (cardKey) => {
         const key = `${get().chronicle.charter?.seed ?? 0}:${cardKey}`;
@@ -659,7 +664,10 @@ export const useChronicleStore = create<ChronicleStore>()(
       },
       answerQuiz: (questionId, correct) =>
         set({ chronicle: answerQuizQuestion(get().chronicle, questionId, correct) }),
-      finishQuiz: (score) => set({ chronicle: recordQuizRound(get().chronicle, score) }),
+      finishQuiz: (score) => {
+        if (!Number.isFinite(score)) return;
+        set({ chronicle: recordQuizRound(get().chronicle, Math.max(0, Math.floor(score))) });
+      },
       propose: (ladder, rung) => apply(proposePolicy(get().chronicle, ladder, rung)),
       withdraw: () => set({ chronicle: withdrawProposal(get().chronicle) }),
       meetNeed: (memberId) => apply(meetNeed(get().chronicle, memberId)),
@@ -678,14 +686,14 @@ export const useChronicleStore = create<ChronicleStore>()(
         temperAnswers: state.temperAnswers,
       }),
       merge: (persisted, current) => {
-        const restored = (persisted as { chronicle?: Partial<ChronicleState> } | null)?.chronicle;
-        const savedDeferrals = (persisted as { deferredPrompts?: unknown } | null)?.deferredPrompts;
+        const persistedObj = isRecord(persisted) ? persisted : null;
+        const restored = persistedObj?.chronicle as Partial<ChronicleState> | undefined;
+        const savedDeferrals = persistedObj?.deferredPrompts;
         const deferredPrompts = Array.isArray(savedDeferrals)
           ? savedDeferrals.filter((id): id is string => typeof id === 'string')
           : [];
         if (
-          !restored ||
-          typeof restored !== 'object' ||
+          !isRecord(restored) ||
           !['unsigned', 'active', 'ended'].includes(String(restored.status))
         )
           return current;

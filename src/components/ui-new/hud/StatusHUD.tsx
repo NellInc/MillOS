@@ -484,7 +484,9 @@ export const StatusHUD: React.FC<{
     return alertText({ ...alert, copy: { ...alert.copy, params: { ...params, window } } });
   };
   // 44 px on a phone (min-h-11), as every touch control in the repo is.
-  const rowButton = compact ? 'flex min-h-11 min-w-11 items-center justify-center' : 'p-2';
+  const rowButton = compact
+    ? 'flex min-h-11 min-w-11 items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400'
+    : 'p-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400';
   // A short, wide phone list (placeNotifications): tighter rows, actions
   // beside the text, "Mark all as read" in the header.
   const shortList = compact && notificationPosition.short;
@@ -808,7 +810,7 @@ export const StatusHUD: React.FC<{
           ref={bellRef}
           data-notification-bell=""
           onClick={() => setShowNotifications(!showNotifications)}
-          className={`w-12 h-12 ${compact ? 'millos-glass rounded-full border-2 border-slate-600/50' : 'border-l border-white/10'} flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-800 transition-colors pointer-events-auto relative`}
+          className={`w-12 h-12 ${compact ? 'millos-glass rounded-full border-2 border-slate-600/50 focus-visible:ring-2' : 'border-l border-white/10 focus-visible:ring-2 focus-visible:ring-inset'} flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-800 transition-colors pointer-events-auto relative focus-visible:outline-none focus-visible:ring-cyan-400`}
           aria-label={t('bellLabel', {
             count: formatFixed(unacknowledgedCount, 0),
             n: unacknowledgedCount,
@@ -851,7 +853,7 @@ export const StatusHUD: React.FC<{
                   <button
                     type="button"
                     onClick={markAllRead}
-                    className="min-h-11 min-w-11 px-2 text-[12px] text-cyan-400 hover:text-cyan-300"
+                    className="min-h-11 min-w-11 rounded px-2 text-[12px] text-cyan-400 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('markAllRead')}
                   </button>
@@ -1006,7 +1008,7 @@ export const StatusHUD: React.FC<{
                 <button
                   type="button"
                   onClick={markAllRead}
-                  className={`w-full text-[12px] text-cyan-400 hover:text-cyan-300 ${compact ? 'min-h-11 min-w-11' : 'py-1'}`}
+                  className={`w-full rounded text-[12px] text-cyan-400 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${compact ? 'min-h-11 min-w-11' : 'py-1'}`}
                 >
                   {t('markAllRead')}
                 </button>

@@ -258,7 +258,13 @@ const PredictionsSection: React.FC = () => {
                 </div>
                 <div className="text-right">
                   <div className="text-sm font-bold tabular-nums text-amber-400">
-                    {alert.confidence}%
+                    {formatFixed(
+                      Number.isFinite(alert.confidence)
+                        ? Math.min(100, Math.max(0, alert.confidence))
+                        : 0,
+                      0
+                    )}
+                    %
                   </div>
                   <div className="text-xs text-slate-300">{t('modelConfidence')}</div>
                 </div>
@@ -348,7 +354,7 @@ const ActiveBreakdownsSection: React.FC<{
         >
           {t('activeFaults')}
         </h4>
-        <span className="text-xs bg-red-500/30 text-red-300 px-1.5 py-0.5 rounded">
+        <span className="text-xs bg-red-500/30 text-red-300 tabular-nums px-1.5 py-0.5 rounded">
           {activeBreakdowns.length}
         </span>
       </div>
@@ -420,7 +426,7 @@ const ActiveBreakdownsSection: React.FC<{
               {safeProgress > 0 && (
                 <div className="bg-slate-700 rounded-full h-1.5 mt-2 overflow-hidden">
                   <div
-                    className="bg-emerald-500 h-full transition-all duration-300"
+                    className="bg-emerald-500 h-full transition-all motion-reduce:transition-none duration-300"
                     style={{ width: `${safeProgress}%` }}
                   />
                 </div>

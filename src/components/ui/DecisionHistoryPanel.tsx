@@ -193,7 +193,19 @@ export const DecisionHistoryPanel: React.FC = () => {
                                 Number.isFinite(decision.confidence) &&
                                 decision.confidence > 0 && (
                                   <span className="text-[10px] tabular-nums text-cyan-300">
-                                    {formatFixed(decision.confidence, 0)}%
+                                    {formatFixed(
+                                      Math.min(
+                                        100,
+                                        Math.max(
+                                          0,
+                                          decision.confidence <= 1
+                                            ? decision.confidence * 100
+                                            : decision.confidence
+                                        )
+                                      ),
+                                      0
+                                    )}
+                                    %
                                   </span>
                                 )}
                             </div>

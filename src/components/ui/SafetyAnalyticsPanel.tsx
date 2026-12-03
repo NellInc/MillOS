@@ -147,10 +147,13 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
     a.download = `safety-report-${new Date().toISOString().split('T')[0]}.json`;
     a.style.display = 'none';
     document.body.appendChild(a);
-    a.click();
-    a.remove();
-    // Deferred: some browsers cancel a download whose blob URL is revoked immediately.
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      a.click();
+    } finally {
+      a.remove();
+      // Deferred: some browsers cancel a download whose blob URL is revoked immediately.
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   };
 
   return (

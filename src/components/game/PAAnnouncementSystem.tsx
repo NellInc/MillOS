@@ -361,20 +361,22 @@ export const PAAnnouncementSystem: React.FC = () => {
       const speakLocale = localeRef.current;
       const voice = paVoiceFor(speakLocale, useAnnouncementsStore.getState().voiceNames ?? {});
       const speed = paDeliverySpeed(currentAnnouncement.priority, currentAnnouncement.type);
-      void speakPAVoice(currentTextRef.current, speakLocale, voice, speed).then((spoken) => {
-        if (!spoken || lastAnnouncementIdRef.current !== announcementId) return;
-        // Muted while the line was being prepared: no sound, no hold.
-        if (isMutedRef.current || audioManager.muted) {
-          stopPAVoice();
-          return;
-        }
-        if (Number.isFinite(spoken.seconds) && spoken.seconds > 0) {
-          voiceHoldRef.current = {
-            id: announcementId,
-            until: Date.now() + spoken.seconds * 1000 + VOICE_TAIL_MS,
-          };
-        }
-      });
+      void speakPAVoice(currentTextRef.current, speakLocale, voice, speed)
+        .then((spoken) => {
+          if (!spoken || lastAnnouncementIdRef.current !== announcementId) return;
+          // Muted while the line was being prepared: no sound, no hold.
+          if (isMutedRef.current || audioManager.muted) {
+            stopPAVoice();
+            return;
+          }
+          if (Number.isFinite(spoken.seconds) && spoken.seconds > 0) {
+            voiceHoldRef.current = {
+              id: announcementId,
+              until: Date.now() + spoken.seconds * 1000 + VOICE_TAIL_MS,
+            };
+          }
+        })
+        .catch(() => undefined);
     }
 
     return () => {
@@ -486,7 +488,7 @@ export const PAAnnouncementSystem: React.FC = () => {
                   dismissAnnouncement(currentAnnouncement.id);
                 }}
                 aria-label={t('dismiss')}
-                className="flex-shrink-0 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
+                className="flex-shrink-0 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X className="w-3 h-3 text-slate-300" aria-hidden="true" />
               </button>
@@ -586,7 +588,7 @@ export const PAAnnouncementSystem: React.FC = () => {
               type="button"
               onClick={() => dismissAnnouncement(currentAnnouncement.id)}
               aria-label={t('dismiss')}
-              className="flex-shrink-0 w-11 h-11 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors"
+              className="flex-shrink-0 w-11 h-11 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>

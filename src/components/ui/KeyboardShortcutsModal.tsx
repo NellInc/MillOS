@@ -122,12 +122,12 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         animate={reducedMotion ? { opacity: 1 } : { scale: 1, opacity: 1 }}
         exit={reducedMotion ? { opacity: 0 } : { scale: 0.9, opacity: 0 }}
         transition={reducedMotion ? { duration: 0 } : undefined}
-        className={`relative millos-glass millos-glass-thick rounded-2xl max-w-md w-full mx-4 overflow-hidden ${
+        className={`relative millos-glass millos-glass-thick rounded-2xl max-w-md w-full mx-4 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
           theme === 'light' ? 'bg-white/95 border border-slate-200' : ''
         }`}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(event) => {
-          if (event.key === '?' && !event.nativeEvent.isComposing) {
+          if (event.key === '?' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
             event.preventDefault();
             onClose();
           }

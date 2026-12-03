@@ -143,7 +143,7 @@ export const MiniMap: React.FC = () => {
             type="button"
             onClick={handleClose}
             aria-label={t('close')}
-            className="w-6 h-6 rounded flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 transition-colors"
+            className="w-6 h-6 rounded flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <X className="w-3 h-3" aria-hidden="true" />
           </button>

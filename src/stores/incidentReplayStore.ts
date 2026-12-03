@@ -171,6 +171,9 @@ export const useIncidentReplayStore = create<IncidentReplayStore>()(
       set((state) => {
         // Don't record while in replay mode
         if (state.replayMode) return state;
+        if (!frame || !Number.isFinite(frame.timestamp) || !Array.isArray(frame.machineStates)) {
+          return state;
+        }
         // The recorder samples once a wall second. Paused, the plant does not
         // move, and copies of it pushed the incident being looked into out of
         // the 600-frame window within ten minutes. A change still records.
@@ -189,9 +192,12 @@ export const useIncidentReplayStore = create<IncidentReplayStore>()(
       }),
 
     recordCommand: (command: DiagnosticCommand) =>
-      set((state) => ({
-        commands: [...state.commands.slice(-(MAX_DIAGNOSTIC_COMMANDS - 1)), command],
-      })),
+      set((state) => {
+        if (!command || !Number.isFinite(command.timestamp)) return state;
+        return {
+          commands: [...state.commands.slice(-(MAX_DIAGNOSTIC_COMMANDS - 1)), command],
+        };
+      }),
 
     setReplayIndex: (index: number) =>
       set((state) => {

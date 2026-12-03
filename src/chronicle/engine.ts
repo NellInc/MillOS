@@ -1336,7 +1336,7 @@ function reviewQcRecord(step: Step): Step {
 export function cropYearSummary(crop: CropYearState): string {
   const definition = Object.prototype.hasOwnProperty.call(CROP_YEARS, crop.kind)
     ? CROP_YEARS[crop.kind]
-    : CROP_YEARS.even;
+    : CROP_YEARS.typical;
   const parts = [
     `Moisture about ${definition.moisture.mean}%, protein about ${definition.protein.mean}%.`,
   ];

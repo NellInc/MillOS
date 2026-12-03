@@ -360,7 +360,7 @@ export const MachineInspector: React.FC<{
         ref={serviceSectionRef}
         tabIndex={-1}
         aria-label={t('wearAndService')}
-        className="space-y-2 focus:outline-none"
+        className="space-y-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         <dl>
           <MetricCard label={t('wear')} value={formatReading(metrics?.wear, 1)} unit="%" />

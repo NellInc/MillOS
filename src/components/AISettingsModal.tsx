@@ -228,8 +228,17 @@ const WebGPUModelPanel: React.FC = () => {
   // goes there instead of falling to <body>, outside the dialog's focus trap.
   const loadButtonRef = useRef<HTMLButtonElement | null>(null);
   const [refocusLoad, setRefocusLoad] = useState(false);
+  const mountedRef = useRef(true);
+  const cacheReqSeqRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const refreshCache = useCallback(async () => {
+    const seq = ++cacheReqSeqRef.current;
     try {
       const lane = fastLaneDownloadGb(webgpuModelId) > 0 ? fastLaneModelId(webgpuModelId) : null;
       const [mainCached, laneCached, storage] = await Promise.all([
@@ -237,6 +246,7 @@ const WebGPUModelPanel: React.FC = () => {
         lane ? WebGPUClient.isModelCached(lane) : Promise.resolve(false),
         WebGPUClient.getCacheStorageSize(),
       ]);
+      if (!mountedRef.current || seq !== cacheReqSeqRef.current) return;
       // Downloaded means everything the next load needs is here.
       const cached = mainCached && (!lane || !fastLane || laneCached);
       setCacheInfo({
@@ -245,6 +255,7 @@ const WebGPUModelPanel: React.FC = () => {
         size: storage?.formatted ?? null,
       });
     } catch {
+      if (!mountedRef.current || seq !== cacheReqSeqRef.current) return;
       setCacheInfo({ cached: false, anyCached: false, size: null });
     }
   }, [webgpuModelId, fastLane]);
@@ -286,7 +297,9 @@ const WebGPUModelPanel: React.FC = () => {
 
   const handleLoad = useCallback(async () => {
     await loadWebGPUModel();
-    refreshCache();
+    if (mountedRef.current) {
+      await refreshCache();
+    }
   }, [loadWebGPUModel, refreshCache]);
 
   const handleUnload = useCallback(async () => {
@@ -294,7 +307,7 @@ const WebGPUModelPanel: React.FC = () => {
     try {
       await unloadWebGPUModel();
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   }, [unloadWebGPUModel]);
 
@@ -303,10 +316,11 @@ const WebGPUModelPanel: React.FC = () => {
     setDeleteFailed(false);
     try {
       const deleted = await deleteWebGPUCache();
+      if (!mountedRef.current) return;
       setDeleteFailed(!deleted);
       await refreshCache();
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   }, [deleteWebGPUCache, refreshCache]);
 
@@ -512,19 +526,37 @@ function ChatGPTPanel() {
   const [returningId, setReturningId] = useState('');
   const local = ['127.0.0.1', 'localhost'].includes(window.location.hostname);
   const active = status?.accounts.find((account) => account.id === status.activeId);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
-    if (!active?.signedIn) return;
+    if (!active?.signedIn) {
+      setModels([]);
+      return;
+    }
+    let cancelled = false;
     void chatgptClient
       .models()
-      .then(setModels)
+      .then((nextModels) => {
+        if (!cancelled && mountedRef.current) setModels(nextModels);
+      })
       .catch((cause) => {
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : translate(aiSettingsModalMessages, 'modelCatalogUnavailable')
-        );
+        if (!cancelled && mountedRef.current) {
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : translate(aiSettingsModalMessages, 'modelCatalogUnavailable')
+          );
+        }
       });
+    return () => {
+      cancelled = true;
+    };
   }, [active?.id, active?.signedIn]);
 
   const run = async (action: () => Promise<void>) => {
@@ -534,13 +566,15 @@ function ChatGPTPanel() {
       await action();
       await refresh();
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : translate(aiSettingsModalMessages, 'chatgptOperationFailed')
-      );
+      if (mountedRef.current) {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : translate(aiSettingsModalMessages, 'chatgptOperationFailed')
+        );
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -744,7 +778,27 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
   useEffect(() => setCapInput(spendCapUsd?.toString() ?? ''), [spendCapUsd]);
 
   const modalRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
+  const llmConfirmRafRef = useRef<number | null>(null);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestSeqRef.current += 1;
+      if (llmConfirmRafRef.current !== null) {
+        cancelAnimationFrame(llmConfirmRafRef.current);
+        llmConfirmRafRef.current = null;
+      }
+    };
+  }, []);
   const handleClose = useCallback(() => {
+    requestSeqRef.current += 1;
+    if (llmConfirmRafRef.current !== null) {
+      cancelAnimationFrame(llmConfirmRafRef.current);
+      llmConfirmRafRef.current = null;
+    }
+    setIsTesting(false);
     setInputKey('');
     setKeyEntryOpen(false);
     setOpenRouterConsent(false);
@@ -787,6 +841,8 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
   }, [isOpen, isChatGPT, refreshChatGPT]);
 
   const selectBackend = (backend: CloudBackend | 'webgpu' | 'chatgpt') => {
+    requestSeqRef.current += 1;
+    setIsTesting(false);
     setInputKey('');
     setKeyEntryOpen(false);
     setOpenRouterConsent(false);
@@ -796,11 +852,16 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
 
   const handleTestConnection = useCallback(async () => {
     if (!cloudBackend || !inputKey.trim() || (needsOpenRouterConsent && !openRouterConsent)) return;
+    const seq = ++requestSeqRef.current;
     setIsTesting(true);
     setTestResult(null);
     try {
       await cloudAIClient.testKey(cloudBackend, inputKey.trim());
-      if (useAIConfigStore.getState().llmBackend === cloudBackend) {
+      if (
+        mountedRef.current &&
+        seq === requestSeqRef.current &&
+        useAIConfigStore.getState().llmBackend === cloudBackend
+      ) {
         setTestResult({
           success: true,
           message: cloudBackend.startsWith('openrouter-')
@@ -809,7 +870,11 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
         });
       }
     } catch (error) {
-      if (useAIConfigStore.getState().llmBackend === cloudBackend) {
+      if (
+        mountedRef.current &&
+        seq === requestSeqRef.current &&
+        useAIConfigStore.getState().llmBackend === cloudBackend
+      ) {
         setTestResult({
           success: false,
           message:
@@ -819,34 +884,46 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
         });
       }
     } finally {
-      setIsTesting(false);
+      if (mountedRef.current && seq === requestSeqRef.current) {
+        setIsTesting(false);
+      }
     }
   }, [cloudBackend, inputKey, needsOpenRouterConsent, openRouterConsent]);
 
   const handleSave = useCallback(async () => {
     if (!cloudBackend || !inputKey.trim() || (needsOpenRouterConsent && !openRouterConsent)) return;
+    const seq = ++requestSeqRef.current;
     setIsTesting(true);
     setTestResult(null);
-    const success = await setCloudApiKey(cloudBackend, inputKey.trim());
-    if (useAIConfigStore.getState().llmBackend === cloudBackend) {
-      if (success) {
-        setTestResult({
-          success: true,
-          message: translate(aiSettingsModalMessages, 'connectedForSession'),
-        });
-        setInputKey('');
-        setKeyEntryOpen(false);
-        setOpenRouterConsent(false);
-      } else if (!useAIConfigStore.getState().connectionError) {
-        // The store's connectionError is already shown under the model status;
-        // a second copy here read the same reason twice.
-        setTestResult({
-          success: false,
-          message: translate(aiSettingsModalMessages, 'connectionFailed'),
-        });
+    try {
+      const success = await setCloudApiKey(cloudBackend, inputKey.trim());
+      if (
+        mountedRef.current &&
+        seq === requestSeqRef.current &&
+        useAIConfigStore.getState().llmBackend === cloudBackend
+      ) {
+        if (success) {
+          setTestResult({
+            success: true,
+            message: translate(aiSettingsModalMessages, 'connectedForSession'),
+          });
+          setInputKey('');
+          setKeyEntryOpen(false);
+          setOpenRouterConsent(false);
+        } else if (!useAIConfigStore.getState().connectionError) {
+          // The store's connectionError is already shown under the model status;
+          // a second copy here read the same reason twice.
+          setTestResult({
+            success: false,
+            message: translate(aiSettingsModalMessages, 'connectionFailed'),
+          });
+        }
+      }
+    } finally {
+      if (mountedRef.current && seq === requestSeqRef.current) {
+        setIsTesting(false);
       }
     }
-    setIsTesting(false);
   }, [cloudBackend, inputKey, needsOpenRouterConsent, openRouterConsent, setCloudApiKey]);
 
   const handleClear = useCallback(() => {
@@ -1325,8 +1402,12 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                       setShowLLMConfirmation(false);
                       setRefocusMode('model');
                       // Use requestAnimationFrame to ensure state update happens after render
-                      requestAnimationFrame(() => {
-                        setAIMode('gemini');
+                      if (llmConfirmRafRef.current !== null) {
+                        cancelAnimationFrame(llmConfirmRafRef.current);
+                      }
+                      llmConfirmRafRef.current = requestAnimationFrame(() => {
+                        llmConfirmRafRef.current = null;
+                        if (mountedRef.current) setAIMode('gemini');
                       });
                     }}
                     className="px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"

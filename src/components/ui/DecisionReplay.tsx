@@ -240,7 +240,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                   <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                   <span className="text-[10px] uppercase">{t('timestamp')}</span>
                 </div>
-                <p className="text-sm text-white font-mono">
+                <p className="text-sm text-white font-mono tabular-nums">
                   {formatPlantStamp(decision.gameClock) ?? formatTime(decision.timestamp)}
                 </p>
               </div>
@@ -249,13 +249,20 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                   <Gauge className="w-3.5 h-3.5" aria-hidden="true" />
                   <span className="text-[10px] uppercase">{t('confidence')}</span>
                 </div>
-                <p className="text-sm text-white font-mono">
-                  {Math.round(
-                    Number.isFinite(decision.confidence)
-                      ? decision.confidence <= 1
-                        ? decision.confidence * 100
-                        : decision.confidence
-                      : 0
+                <p className="text-sm text-white font-mono tabular-nums">
+                  {formatFixed(
+                    Math.min(
+                      100,
+                      Math.max(
+                        0,
+                        Number.isFinite(decision.confidence)
+                          ? decision.confidence <= 1
+                            ? decision.confidence * 100
+                            : decision.confidence
+                          : 0
+                      )
+                    ),
+                    0
                   )}
                   %
                 </p>

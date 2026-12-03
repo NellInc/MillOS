@@ -50,6 +50,17 @@ const ARRIVAL_CADENCE_MINUTES = {
   shipping: [20, 14, 26, 17],
 } as const satisfies Record<TruckDock, readonly number[]>;
 
+const isTruckDock = (dock: unknown): dock is TruckDock =>
+  dock === 'receiving' || dock === 'shipping';
+
+const VALID_TRUCK_LIFECYCLE_PHASES = new Set<TruckLifecyclePhase>([
+  'scheduled',
+  'approaching',
+  'docked',
+  'servicing',
+  'departing',
+]);
+
 /**
  * Deterministic arrival cadence used by replays and runtime scheduling.
  * departureCount is one-based: the first completed departure selects item 0.
@@ -58,7 +69,9 @@ export function getDeterministicNextArrivalMinutes(
   dock: TruckDock,
   departureCount: number
 ): number {
-  const cadence = ARRIVAL_CADENCE_MINUTES[dock];
+  const cadence = isTruckDock(dock)
+    ? ARRIVAL_CADENCE_MINUTES[dock]
+    : ARRIVAL_CADENCE_MINUTES.receiving;
   const safeCount = Number.isFinite(departureCount) ? Math.max(1, Math.trunc(departureCount)) : 1;
   return cadence[(safeCount - 1) % cadence.length];
 }
@@ -90,7 +103,8 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
   subscribeWithSelector((set, get) => ({
     truckSchedule: createInitialTruckSchedule(),
 
-    setTruckDocked: (dock, docked) =>
+    setTruckDocked: (dock, docked) => {
+      if (!isTruckDock(dock)) return;
       set((state) => ({
         truckSchedule: {
           ...state.truckSchedule,
@@ -101,9 +115,11 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
             lifecyclePhase: docked ? 'docked' : state.truckSchedule[dock].lifecyclePhase,
           },
         },
-      })),
+      }));
+    },
 
-    setTruckTransferReady: (dock, transferReady) =>
+    setTruckTransferReady: (dock, transferReady) => {
+      if (!isTruckDock(dock)) return;
       set((state) => ({
         truckSchedule: {
           ...state.truckSchedule,
@@ -112,9 +128,11 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
             transferReady: state.truckSchedule[dock].truckDocked && transferReady,
           },
         },
-      })),
+      }));
+    },
 
-    setTruckActive: (dock, active) =>
+    setTruckActive: (dock, active) => {
+      if (!isTruckDock(dock)) return;
       set((state) => ({
         truckSchedule: {
           ...state.truckSchedule,
@@ -126,9 +144,11 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
             lifecyclePhase: active ? 'approaching' : 'scheduled',
           },
         },
-      })),
+      }));
+    },
 
-    consumeTruckArrival: (dock) =>
+    consumeTruckArrival: (dock) => {
+      if (!isTruckDock(dock)) return;
       set((state) => ({
         truckSchedule: {
           ...state.truckSchedule,
@@ -141,9 +161,11 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
             lifecyclePhase: 'approaching',
           },
         },
-      })),
+      }));
+    },
 
-    setTruckLifecycle: (dock, lifecyclePhase) =>
+    setTruckLifecycle: (dock, lifecyclePhase) => {
+      if (!isTruckDock(dock) || !VALID_TRUCK_LIFECYCLE_PHASES.has(lifecyclePhase)) return;
       set((state) => ({
         truckSchedule: {
           ...state.truckSchedule,
@@ -152,10 +174,11 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
             lifecyclePhase,
           },
         },
-      })),
+      }));
+    },
 
     updateNextArrival: (dock, minutes) => {
-      if (!Number.isFinite(minutes)) return;
+      if (!isTruckDock(dock) || !Number.isFinite(minutes)) return;
       set((state) => ({
         truckSchedule: {
           ...state.truckSchedule,
@@ -168,7 +191,8 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
     },
 
     recordTruckDeparture: (dock, simulationMinutes) => {
-      if (!Number.isFinite(simulationMinutes) || simulationMinutes < 0) return;
+      if (!isTruckDock(dock) || !Number.isFinite(simulationMinutes) || simulationMinutes < 0)
+        return;
       set((state) => {
         const prevCount = Number.isFinite(state.truckSchedule[dock].departureCount)
           ? Math.max(0, Math.trunc(state.truckSchedule[dock].departureCount))
@@ -198,7 +222,8 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
       return truckSchedule.receiving.truckDocked || truckSchedule.shipping.truckDocked;
     },
 
-    getTimeUntilNextArrival: (dock) => get().truckSchedule[dock].nextArrivalMinutes,
+    getTimeUntilNextArrival: (dock) =>
+      isTruckDock(dock) ? get().truckSchedule[dock].nextArrivalMinutes : 0,
 
     tickArrivals: (deltaMinutes: number) => {
       if (!Number.isFinite(deltaMinutes) || deltaMinutes <= 0) return;

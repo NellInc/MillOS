@@ -16,7 +16,8 @@ const LISTED_ITEMS = 3;
 
 /** HH:MM on the plant clock from fractional game hours. */
 const plantClockTime = (hour: number): string => {
-  const minuteOfDay = Math.floor((((hour % 24) + 24) % 24) * 60 + 1e-6) % (24 * 60);
+  const safeHour = Number.isFinite(hour) ? hour : 0;
+  const minuteOfDay = Math.floor((((safeHour % 24) + 24) % 24) * 60 + 1e-6) % (24 * 60);
   return `${String(Math.floor(minuteOfDay / 60)).padStart(2, '0')}:${String(minuteOfDay % 60).padStart(2, '0')}`;
 };
 
@@ -191,7 +192,7 @@ export const IncidentReplayControls: React.FC = () => {
               type="button"
               onClick={handleSkipBack}
               aria-label={t('skipBack')}
-              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center"
+              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <SkipBack className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -200,7 +201,7 @@ export const IncidentReplayControls: React.FC = () => {
               onClick={handleTogglePlay}
               aria-label={isPlaying ? t('pauseReplay') : t('playReplay')}
               aria-pressed={isPlaying}
-              className="w-10 h-10 rounded-lg bg-red-700 hover:bg-red-600 text-white flex items-center justify-center"
+              className="w-10 h-10 rounded-lg bg-red-700 hover:bg-red-600 text-white flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {isPlaying ? (
                 <Pause className="w-5 h-5" aria-hidden="true" />
@@ -212,7 +213,7 @@ export const IncidentReplayControls: React.FC = () => {
               type="button"
               onClick={handleSkipForward}
               aria-label={t('skipForward')}
-              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center"
+              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <SkipForward className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -227,22 +228,22 @@ export const IncidentReplayControls: React.FC = () => {
               id="replay-timeline"
               type="range"
               min={0}
-              max={Math.max(0, replayFrames.length - 1)}
-              value={currentReplayIndex}
+              max={maxIndex}
+              value={safeIndex}
               onChange={handleSliderChange}
               aria-label={t('timelineAria')}
               aria-valuemin={0}
-              aria-valuemax={Math.max(0, replayFrames.length - 1)}
-              aria-valuenow={currentReplayIndex}
+              aria-valuemax={maxIndex}
+              aria-valuenow={safeIndex}
               aria-valuetext={`${t('frameOfCount', {
-                frame: formatFixed(currentReplayIndex + 1, 0),
+                frame: formatFixed(safeIndex + 1, 0),
                 count: formatFixed(replayFrames.length, 0),
               })}${frameLabel ? t('capturedAt', { time: frameLabel }) : ''}`}
               className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             />
             <div className="flex justify-between text-[11px] tabular-nums text-slate-300 mt-0.5">
               <span>
-                {t('frameNumber', { frame: formatFixed(currentReplayIndex + 1, 0) })}
+                {t('frameNumber', { frame: formatFixed(safeIndex + 1, 0) })}
                 {frameLabel ? ` · ${frameLabel}` : ''}
               </span>
               <span>{t('totalFrames', { count: formatFixed(replayFrames.length, 0) })}</span>
@@ -253,7 +254,7 @@ export const IncidentReplayControls: React.FC = () => {
           <button
             type="button"
             onClick={handleExitReplay}
-            className="min-h-8 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-medium"
+            className="min-h-8 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('exitReplay')}
           </button>

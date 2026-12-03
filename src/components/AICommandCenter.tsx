@@ -150,7 +150,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
     aiMode === 'gemini' && llmReady
       ? isLocalBackend
         ? t('modeLocal')
-        : cloudLabel
+        : (cloudLabel ?? t('modeHeuristic'))
       : aiMode === 'hybrid' && llmReady
         ? t('modeHybrid')
         : t('modeHeuristic');
@@ -234,8 +234,8 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAISettings(true)}
-                aria-label={t('settingsLabel', { mode: String(modeLabel) })}
-                className="ml-auto flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 transition-colors"
+                aria-label={t('settingsLabel', { mode: modeLabel })}
+                className="ml-auto flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {aiMode === 'gemini' && llmReady ? (
                   <>
@@ -283,7 +283,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 {billedThisSession ||
                 ((aiMode === 'gemini' || aiMode === 'hybrid') && !isLocalBackend && llmReady) ? (
                   <>
-                    <span className="text-emerald-400">
+                    <span className="text-emerald-400 tabular-nums">
                       {t('sessionCost', { cost: formattedSessionCost })}
                     </span>
                   </>
@@ -332,7 +332,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               aria-controls="ai-command-tabpanel"
               tabIndex={activeTab === 'decisions' ? 0 : -1}
               onClick={() => setActiveTab('decisions')}
-              className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all ${
+              className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 activeTab === 'decisions'
                   ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
                   : 'bg-slate-800/50 text-slate-400 hover:bg-slate-800'
@@ -350,7 +350,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               aria-controls="ai-command-tabpanel"
               tabIndex={activeTab === 'strategic' ? 0 : -1}
               onClick={() => setActiveTab('strategic')}
-              className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all ${
+              className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 activeTab === 'strategic'
                   ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                   : 'bg-slate-800/50 text-slate-400 hover:bg-slate-800'
@@ -367,7 +367,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               aria-controls="ai-command-tabpanel"
               tabIndex={activeTab === 'advisory' ? 0 : -1}
               onClick={() => setActiveTab('advisory')}
-              className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all ${
+              className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 activeTab === 'advisory'
                   ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
                   : 'bg-slate-800/50 text-slate-400 hover:bg-slate-800'
@@ -392,7 +392,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
             // Focus lands here when the control a player pressed leaves the panel.
             tabIndex={-1}
             aria-labelledby={`ai-${activeTab}-tab`}
-            className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2"
+            className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {/* Kept mounted while another tab shows, so a tab switch keeps the typed
                 incident, the consent, the key (page memory only) and a request in flight. */}

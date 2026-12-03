@@ -258,7 +258,7 @@ export const SafetyPanel: React.FC = () => {
               <h3
                 ref={responseHeadingRef}
                 tabIndex={-1}
-                className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2 focus:outline-none"
+                className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <Shield size={14} className="text-orange-500" aria-hidden="true" />
                 {t('emergencyResponse')}

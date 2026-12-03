@@ -341,7 +341,7 @@ export const MillOSMusicPlayer: React.FC<{
                     position: formatMusicTime(player.positionSeconds),
                     duration: formatMusicTime(player.durationSeconds),
                   })}
-                  className="h-11 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-transparent accent-cyan-400"
+                  className="h-11 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-transparent accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 />
                 <span className="shrink-0 text-[10px] tabular-nums text-slate-400">
                   {formatMusicTime(player.positionSeconds)} /{' '}
@@ -642,7 +642,13 @@ const LyricsDialog: React.FC<{
         onClose();
         return;
       }
-      if (event.key !== 'Tab' || event.defaultPrevented || event.isComposing) return;
+      if (
+        event.key !== 'Tab' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229
+      )
+        return;
       const items = focusable();
       if (items.length === 0) {
         event.preventDefault();
@@ -684,7 +690,7 @@ const LyricsDialog: React.FC<{
         aria-modal="true"
         aria-labelledby="millos-lyrics-title"
         tabIndex={-1}
-        className="flex h-[min(52rem,calc(100dvh-1.5rem))] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-slate-950 shadow-2xl"
+        className="flex h-[min(52rem,calc(100dvh-1.5rem))] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-slate-950 shadow-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         <HeldFocusHandoff held={held} />
         <header className="flex shrink-0 items-center gap-3 border-b border-white/10 p-3 sm:p-4">
@@ -833,7 +839,7 @@ const LyricsDialog: React.FC<{
               position: formatMusicTime(player.positionSeconds),
               duration: formatMusicTime(player.durationSeconds),
             })}
-            className="h-11 min-w-0 flex-1 basis-full cursor-pointer appearance-none rounded-full bg-transparent accent-cyan-400 sm:basis-auto"
+            className="h-11 min-w-0 flex-1 basis-full cursor-pointer appearance-none rounded-full bg-transparent accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:basis-auto"
           />
         </footer>
       </div>

@@ -747,7 +747,7 @@ export const useQCLabStore = create<QCLabStore>()(
     },
 
     updateCertificationStatus: (status) => {
-      if (status !== 'active' && status !== 'warning' && status !== 'expired') return;
+      if (status !== 'valid' && status !== 'expiring' && status !== 'expired') return;
       set((state) => ({ qcLab: { ...state.qcLab, certificationStatus: status } }));
     },
 

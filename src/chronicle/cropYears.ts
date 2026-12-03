@@ -117,7 +117,7 @@ export function stampDelivery(
 ): CropAttributes {
   const definition = Object.prototype.hasOwnProperty.call(CROP_YEARS, crop.kind)
     ? CROP_YEARS[crop.kind]
-    : CROP_YEARS.even;
+    : CROP_YEARS.typical;
   const next = chronicleStream(charter.seed, 'delivery', deliveryIndex);
   return {
     cropYear: crop.index,

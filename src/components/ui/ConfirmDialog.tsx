@@ -97,7 +97,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             animate={reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
             transition={reducedMotion ? { duration: 0 } : undefined}
-            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[1000] w-[calc(100%-2rem)] max-w-sm bg-slate-900 rounded-lg shadow-xl border border-slate-700 pointer-events-auto"
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[1000] w-[calc(100%-2rem)] max-w-sm bg-slate-900 rounded-lg shadow-xl border border-slate-700 pointer-events-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {/* Header */}
             <div className="flex items-center justify-between p-4 border-b border-slate-700">

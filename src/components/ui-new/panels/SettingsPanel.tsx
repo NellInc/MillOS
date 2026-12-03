@@ -240,7 +240,7 @@ export const SettingsPanel: React.FC<{
             </label>
             <output
               htmlFor="production-speed-slider"
-              className="text-orange-400 font-mono font-bold"
+              className="text-orange-400 font-mono tabular-nums font-bold"
             >
               {formatFixed(productionSpeed * 100, 0)}%
             </output>
@@ -256,7 +256,7 @@ export const SettingsPanel: React.FC<{
               const next = parseFloat(e.target.value);
               if (Number.isFinite(next)) setProductionSpeed(next);
             }}
-            className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500"
+            className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             aria-valuemin={0}
             aria-valuemax={200}
             aria-valuenow={productionSpeed * 100}
@@ -300,7 +300,7 @@ export const SettingsPanel: React.FC<{
                 if (Number.isFinite(next)) audio.setVolume(next);
               }}
               disabled={audio.muted}
-              className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500 disabled:opacity-50"
+              className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(audio.volume * 100)}
@@ -341,7 +341,7 @@ export const SettingsPanel: React.FC<{
                 if (Number.isFinite(next)) audio.setMusicVolume(next);
               }}
               disabled={!audio.musicEnabled}
-              className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500 disabled:opacity-50"
+              className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(audio.musicVolume * 100)}
@@ -360,7 +360,7 @@ export const SettingsPanel: React.FC<{
                   {t('machineSounds')}
                 </label>
               </div>
-              <span className="text-[10px] text-orange-400 font-mono">
+              <span className="text-[10px] text-orange-400 font-mono tabular-nums">
                 {Math.round(audio.machineVolume * 100)}%
               </span>
             </div>
@@ -375,7 +375,7 @@ export const SettingsPanel: React.FC<{
                 const next = parseFloat(e.target.value);
                 if (Number.isFinite(next)) audio.setMachineVolume(next);
               }}
-              className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500"
+              className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(audio.machineVolume * 100)}
@@ -795,7 +795,7 @@ export const SettingsPanel: React.FC<{
               </div>
               <output
                 htmlFor="resolution-scale-slider"
-                className="text-[10px] font-mono font-bold text-cyan-400"
+                className="text-[10px] font-mono tabular-nums font-bold text-cyan-400"
               >
                 {shownResolutionPercent}%
               </output>
@@ -818,7 +818,7 @@ export const SettingsPanel: React.FC<{
               aria-valuetext={t('percentValue', {
                 value: formatFixed(shownResolutionPercent, 0),
               })}
-              className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500"
+              className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             />
             <div
               className="flex justify-between text-[10px] tabular-nums text-slate-400 mt-1"
@@ -862,7 +862,10 @@ export const SettingsPanel: React.FC<{
             <label htmlFor="ui-scale-slider" className="text-xs text-slate-200">
               {t('interfaceScale')}
             </label>
-            <output htmlFor="ui-scale-slider" className="font-mono text-xs font-bold text-cyan-300">
+            <output
+              htmlFor="ui-scale-slider"
+              className="font-mono tabular-nums text-xs font-bold text-cyan-300"
+            >
               {Math.round(uiScale * 100)}%
             </output>
           </div>
@@ -881,7 +884,7 @@ export const SettingsPanel: React.FC<{
             aria-valuemax={150}
             aria-valuenow={Math.round(uiScale * 100)}
             aria-valuetext={t('percentValue', { value: formatFixed(Math.round(uiScale * 100), 0) })}
-            className="w-full cursor-pointer accent-cyan-500"
+            className="w-full cursor-pointer rounded accent-cyan-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           />
           {FEATURE_FLAGS.IN_APP_REDUCED_MOTION_ENABLED && (
             <fieldset className="mt-3 space-y-2 border-t border-white/5 pt-3">
@@ -964,14 +967,18 @@ export const SettingsPanel: React.FC<{
                   ? exportedDate.toISOString().replaceAll(':', '-')
                   : 'unknown';
                 anchor.download = `millos-diagnostic-${stamp}.json`;
+                anchor.style.display = 'none';
                 // Attach, click, then revoke on the next tick: a synchronous
                 // revoke cancels the download in Firefox and some Safari versions.
                 document.body.appendChild(anchor);
-                anchor.click();
-                setTimeout(() => {
-                  anchor.remove();
-                  URL.revokeObjectURL(url);
-                }, 0);
+                try {
+                  anchor.click();
+                } finally {
+                  setTimeout(() => {
+                    anchor.remove();
+                    URL.revokeObjectURL(url);
+                  }, 0);
+                }
               }}
               className="min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
