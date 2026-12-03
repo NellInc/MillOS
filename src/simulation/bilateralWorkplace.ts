@@ -2926,7 +2926,7 @@ export function transitionWorkplace(
         settle(s, pausesCampaign(s) ? SAFETY_PAUSE_DETAIL : translate(wm, 'settleEmergency'));
         break;
       }
-      const elapsed = Math.min(delta, s.durationMinutes - s.minute);
+      const elapsed = Math.max(0, Math.min(delta, s.durationMinutes - s.minute));
       const delivered =
         s.mode === 'game'
           ? (workplaceMission(s)
@@ -3373,7 +3373,9 @@ function restoreWorkplaceSnapshot(
       const t = sample as Record<string, unknown>;
       return (
         Object.keys(o).length === Object.keys(t).length &&
-        Object.keys(t).every((key) => key in o && validShape(o[key], t[key]))
+        Object.keys(t).every(
+          (key) => Object.prototype.hasOwnProperty.call(o, key) && validShape(o[key], t[key])
+        )
       );
     }
     return false;

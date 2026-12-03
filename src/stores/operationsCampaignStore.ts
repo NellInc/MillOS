@@ -3730,6 +3730,83 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           value !== null && typeof value === 'object' && !Array.isArray(value);
         const finiteNonNegative = (value: unknown, fallback: number): number =>
           typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
+        const finiteNumber = (value: unknown, fallback: number): number =>
+          typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+        const sanitizeEconomics = (
+          raw: Record<string, unknown>,
+          fallback: CampaignEconomics & CampaignPurchaseLedger
+        ): CampaignEconomics & CampaignPurchaseLedger => ({
+          revenue: finiteNonNegative(raw.revenue, fallback.revenue),
+          energyCost: finiteNonNegative(raw.energyCost, fallback.energyCost),
+          automationCost: finiteNonNegative(raw.automationCost, fallback.automationCost),
+          wasteCost: finiteNonNegative(raw.wasteCost, fallback.wasteCost),
+          maintenanceCost: finiteNonNegative(raw.maintenanceCost, fallback.maintenanceCost),
+          demurrageCost: finiteNonNegative(raw.demurrageCost, fallback.demurrageCost),
+          latePenalties: finiteNonNegative(raw.latePenalties, fallback.latePenalties),
+          grainCost: finiteNonNegative(raw.grainCost, fallback.grainCost ?? 0),
+          partsCost: finiteNonNegative(raw.partsCost, fallback.partsCost ?? 0),
+          // Pre-3.4 saves could leave stockHeld negative; preserve signed finite values.
+          stockHeld: finiteNumber(raw.stockHeld, fallback.stockHeld ?? 0),
+        });
+        const sanitizeOee = (raw: unknown): ShiftOeeRecord | undefined => {
+          if (!isPlainObject(raw)) return undefined;
+          return {
+            unitMinutes: finiteNonNegative(raw.unitMinutes, 0),
+            downUnitMinutes: finiteNonNegative(raw.downUnitMinutes, 0),
+            packedKg: finiteNonNegative(raw.packedKg, 0),
+            ratedKg: finiteNonNegative(raw.ratedKg, 0),
+            conformingKg: finiteNonNegative(raw.conformingKg, 0),
+          };
+        };
+        const sanitizeDispatchLoad = (
+          raw: unknown,
+          fallback: DispatchLoadSnapshot
+        ): DispatchLoadSnapshot => {
+          if (!isPlainObject(raw)) return fallback;
+          const status =
+            raw.status === 'away' ||
+            raw.status === 'loading' ||
+            raw.status === 'held' ||
+            raw.status === 'ready' ||
+            raw.status === 'departed'
+              ? raw.status
+              : fallback.status;
+          const materialType =
+            raw.materialType === 'flour' || raw.materialType === 'semolina'
+              ? raw.materialType
+              : fallback.materialType;
+          return {
+            ...fallback,
+            cycleId:
+              typeof raw.cycleId === 'string' && raw.cycleId ? raw.cycleId : fallback.cycleId,
+            status,
+            loadedKg: finiteNonNegative(raw.loadedKg, fallback.loadedKg),
+            capacityKg: finiteNonNegative(raw.capacityKg, fallback.capacityKg),
+            materialType,
+            blockReason:
+              raw.blockReason === null || typeof raw.blockReason === 'string'
+                ? raw.blockReason
+                : fallback.blockReason,
+            blockCode:
+              raw.blockCode === undefined ||
+              raw.blockCode === null ||
+              typeof raw.blockCode === 'string'
+                ? (raw.blockCode as DispatchBlockCode | null | undefined)
+                : fallback.blockCode,
+            lastDispatchKg: finiteNonNegative(raw.lastDispatchKg, fallback.lastDispatchKg),
+          };
+        };
+        const isValidOrder = (value: unknown): value is CustomerOrder =>
+          isPlainObject(value) &&
+          typeof value.id === 'string' &&
+          typeof value.customer === 'string' &&
+          typeof value.status === 'string' &&
+          isPlainObject(value.recipe) &&
+          typeof value.recipe.id === 'string' &&
+          typeof value.requiredKg === 'number' &&
+          Number.isFinite(value.requiredKg) &&
+          typeof value.shippedKg === 'number' &&
+          Number.isFinite(value.shippedKg);
         const materialSessionId =
           typeof restored.lastMaterialSessionId === 'string' && restored.lastMaterialSessionId
             ? restored.lastMaterialSessionId
@@ -3746,7 +3823,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           // JSON froze each recipe label in the save's language; re-link restored
           // orders to the live MILL_RECIPES entries so a language switch reaches them.
           orders: Array.isArray(restored.orders)
-            ? relinkOrderRecipes(restored.orders)
+            ? relinkOrderRecipes(restored.orders.filter(isValidOrder))
             : current.orders,
           activeOrderId:
             restored.activeOrderId === null || typeof restored.activeOrderId === 'string'
@@ -3754,21 +3831,56 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
               : current.activeOrderId,
           incidents: Array.isArray(restored.incidents) ? restored.incidents : current.incidents,
           economics: isPlainObject(restored.economics)
-            ? { ...ZERO_ECONOMICS, ...restored.economics }
+            ? sanitizeEconomics(restored.economics, ZERO_ECONOMICS)
             : current.economics,
-          shiftMetrics: {
-            ...ZERO_SHIFT_METRICS,
-            ...(isPlainObject(restored.shiftMetrics)
-              ? restored.shiftMetrics
-              : current.shiftMetrics),
-          },
+          shiftMetrics: isPlainObject(restored.shiftMetrics)
+            ? (() => {
+                const oee = sanitizeOee(restored.shiftMetrics.oee);
+                return {
+                  ...sanitizeEconomics(restored.shiftMetrics, ZERO_SHIFT_METRICS),
+                  dispatchedKg: finiteNonNegative(restored.shiftMetrics.dispatchedKg, 0),
+                  qualityFailureKg: finiteNonNegative(restored.shiftMetrics.qualityFailureKg, 0),
+                  incidentsResolved: finiteNonNegative(restored.shiftMetrics.incidentsResolved, 0),
+                  automaticActions: finiteNonNegative(restored.shiftMetrics.automaticActions, 0),
+                  commitmentMinutes: finiteNonNegative(restored.shiftMetrics.commitmentMinutes, 0),
+                  ...(oee ? { oee } : {}),
+                };
+              })()
+            : { ...ZERO_SHIFT_METRICS, ...current.shiftMetrics },
           reports: Array.isArray(restored.reports) ? restored.reports : current.reports,
           logbook: Array.isArray(restored.logbook) ? restored.logbook : current.logbook,
           constraints: Array.isArray(restored.constraints)
             ? restored.constraints
             : current.constraints,
           execution: isPlainObject(restored.execution)
-            ? { ...current.execution, ...restored.execution }
+            ? {
+                ...current.execution,
+                ...(restored.execution as Partial<OrderExecutionState>),
+                lineSetpointPercent: finiteNonNegative(
+                  restored.execution.lineSetpointPercent,
+                  current.execution.lineSetpointPercent
+                ),
+                remainingKg: finiteNonNegative(
+                  restored.execution.remainingKg,
+                  current.execution.remainingKg
+                ),
+                sourceInventoryKg: finiteNonNegative(
+                  restored.execution.sourceInventoryKg,
+                  current.execution.sourceInventoryKg
+                ),
+                finishedAvailableKg: finiteNonNegative(
+                  restored.execution.finishedAvailableKg,
+                  current.execution.finishedAvailableKg
+                ),
+                releasedFinishedKg: finiteNonNegative(
+                  restored.execution.releasedFinishedKg,
+                  current.execution.releasedFinishedKg
+                ),
+                dispatchLoad: sanitizeDispatchLoad(
+                  restored.execution.dispatchLoad,
+                  current.execution.dispatchLoad
+                ),
+              }
             : current.execution,
           utilityAssets: Array.isArray(restored.utilityAssets)
             ? restored.utilityAssets

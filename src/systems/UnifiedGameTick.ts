@@ -1113,11 +1113,16 @@ function unifiedGameTick(
     // Replay preparation and review navigation grant no plant time. Recovery
     // after an early stop needs an explicit resume and remains real elapsed
     // time, bounded by concurrent member debts rather than their sum.
+    const finiteMinutes = (value: unknown): number =>
+      typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
     const remainingMinutes =
       agreement.phase === 'active'
-        ? Math.max(0, agreement.durationMinutes - agreement.minute)
+        ? Math.max(0, finiteMinutes(agreement.durationMinutes) - finiteMinutes(agreement.minute))
         : agreement.phase === 'review' && !game.emergencyActive
-          ? Math.max(0, ...agreement.members.map((member) => member.recoveryOwedMinutes))
+          ? Math.max(
+              0,
+              ...agreement.members.map((member) => finiteMinutes(member.recoveryOwedMinutes))
+            )
           : 0;
     if (game.gameSpeed === 0 || remainingMinutes === 0) {
       // A handoff decision holds through its derived hold (workplaceStore), which
@@ -1375,7 +1380,7 @@ function unifiedGameTick(
     prodStore._metricTracking.totalElapsedSeconds + plantSeconds;
 
   // Uptime: percentage of time machines have been running
-  _metricsUpdate.uptime =
+  const rawUptime =
     _metricTrackingUpdate.totalElapsedSeconds > 0
       ? Math.round(
           (_metricTrackingUpdate.totalRunningSeconds /
@@ -1384,6 +1389,7 @@ function unifiedGameTick(
             10
         ) / 10
       : 100;
+  _metricsUpdate.uptime = Number.isFinite(rawUptime) ? Math.min(100, Math.max(0, rawUptime)) : 100;
 
   // The operator KPI follows the same final-stage mass flow used by SCADA.
   // This value is from the preceding material tick, so it is one 500 ms sample
@@ -1472,9 +1478,12 @@ function unifiedGameTick(
   // results (each order delivered, each graded shift) are queued where the
   // campaign ticks, below (celebrateCampaignResults).
 
-  // 4. Update game time only if changed
+  // 4. Update game time only if changed (or self-heal a poisoned non-finite clock)
   const timeChanged =
-    Math.abs(newGameTime - gameStore.gameTime) > 0.0001 || newGameDay !== gameStore.gameDay;
+    !Number.isFinite(gameStore.gameTime) ||
+    !Number.isFinite(gameStore.gameDay) ||
+    Math.abs(newGameTime - baseGameTime) > 0.0001 ||
+    newGameDay !== gameStore.gameDay;
   if (timeChanged) {
     useGameSimulationStore.setState({
       gameTime: newGameTime,
@@ -1571,7 +1580,7 @@ function unifiedGameTick(
   const strandedTopUp =
     linePlan &&
     plannedMinimum !== undefined &&
-    productQuality[linePlan.finishedMaterial] >= plannedMinimum
+    meetsMinimum(productQuality[linePlan.finishedMaterial], plannedMinimum)
       ? stockByProduct[linePlan.finishedMaterial].strandedKg
       : 0;
   const labBench = measure.labBench ?? !isBenchmarkRuntime();
@@ -2198,7 +2207,39 @@ export function restoreUnifiedTickState(state: ReturnType<typeof captureUnifiedT
   _lastReceivingTransferReady = Boolean(saved.receivingReady);
   _lastShippingDepartureCount =
     Number.isFinite(saved.departureCount) && saved.departureCount >= 0 ? saved.departureCount : 0;
-  _shippingLoad = saved.shippingLoad;
+  const rawLoad = saved.shippingLoad as unknown;
+  const loadObj =
+    rawLoad !== null && typeof rawLoad === 'object' && !Array.isArray(rawLoad)
+      ? (rawLoad as Record<string, unknown>)
+      : null;
+  const validStatus =
+    loadObj?.status === 'away' ||
+    loadObj?.status === 'loading' ||
+    loadObj?.status === 'held' ||
+    loadObj?.status === 'ready' ||
+    loadObj?.status === 'departed'
+      ? loadObj.status
+      : 'away';
+  const validMaterial =
+    loadObj?.materialType === 'flour' || loadObj?.materialType === 'semolina'
+      ? loadObj.materialType
+      : 'flour';
+  const finiteNonNeg = (v: unknown, fallback: number): number =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback;
+  _shippingLoad = {
+    cycleId:
+      typeof loadObj?.cycleId === 'string' && loadObj.cycleId ? loadObj.cycleId : 'shipping-0',
+    status: validStatus,
+    loadedKg: finiteNonNeg(loadObj?.loadedKg, 0),
+    capacityKg: finiteNonNeg(loadObj?.capacityKg, FINISHED_GOODS_SHIPMENT_KG),
+    materialType: validMaterial,
+    blockReason: typeof loadObj?.blockReason === 'string' ? loadObj.blockReason : null,
+    blockCode:
+      typeof loadObj?.blockCode === 'string'
+        ? (loadObj.blockCode as DispatchQualityBlockCode)
+        : null,
+    lastDispatchKg: finiteNonNeg(loadObj?.lastDispatchKg, 0),
+  };
   _bagProductionCarry = Number.isFinite(saved.bagCarry) && saved.bagCarry >= 0 ? saved.bagCarry : 0;
   _milestonesReachedMask = Number.isFinite(saved.milestones) ? saved.milestones : 0;
   _wearCarry.clear();

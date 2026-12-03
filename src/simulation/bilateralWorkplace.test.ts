@@ -564,4 +564,35 @@ describe('defensive settled persistence', () => {
     expect(restored.distributionComplete).toBe(true);
     conserved(restored);
   });
+
+  it('clamps elapsed to >= 0 when minute already exceeds durationMinutes and rejects inherited keys in restoreWorkplace', () => {
+    const c = scenario();
+    c.respond();
+    c.activate();
+    const overTimeState: WorkplaceState = {
+      ...c.state,
+      minute: c.state.durationMinutes + 5,
+    };
+    const prevWages = overTimeState.finance.wagesPaid;
+    const prevCash = overTimeState.finance.cash;
+    const ticked = transitionWorkplace(overTimeState, {
+      type: 'tick',
+      args: [1, 0, false],
+    });
+    expect(ticked.changed).toBe(true);
+    expect(ticked.state.minute).toBe(overTimeState.minute);
+    expect(ticked.state.finance.wagesPaid).toBe(prevWages);
+    expect(ticked.state.finance.cash).toBe(prevCash);
+
+    c.run({ type: 'tick', args: [90, 600, false] });
+    const saved = saveWorkplace(c.state) as WorkplaceState;
+    expect(restoreWorkplace(saved).phase).toBe('review');
+    const tamperedFinance = Object.assign(
+      Object.create({ cash: saved.finance.cash }),
+      saved.finance
+    );
+    delete (tamperedFinance as Partial<typeof saved.finance>).cash;
+    (tamperedFinance as Record<string, unknown>).extra = 1;
+    expect(restoreWorkplace({ ...saved, finance: tamperedFinance })).toEqual(createWorkplace());
+  });
 });

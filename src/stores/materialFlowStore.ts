@@ -2061,7 +2061,7 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
             (m) => m.type === segment.fromOutputType
           );
           if (outputMaterial && outputMaterial.amount > 0) {
-            const spaceOnConveyor = segment.capacity - segment.currentLoad;
+            const spaceOnConveyor = Math.max(0, segment.capacity - segment.currentLoad);
             const flowThisTick = segment.flowRate * effectiveDelta;
             const sourceYield =
               fromBuffer.machineType === 'silo' && Number.isFinite(feedBudgetKg)
@@ -2073,11 +2073,9 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
                   ? feedBudgetKg / sourceYield
                   : 0
                 : Infinity;
-            let toMove = Math.min(
-              outputMaterial.amount,
-              flowThisTick,
-              spaceOnConveyor,
-              orderFeedLimit
+            let toMove = Math.max(
+              0,
+              Math.min(outputMaterial.amount, flowThisTick, spaceOnConveyor, orderFeedLimit)
             );
             if (sourceYield > 0) {
               for (const [packerId, budget] of packerBudgets) {
@@ -2087,7 +2085,7 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
                   true,
                   packerId
                 );
-                if (yieldKg > 0) toMove = Math.min(toMove, budget / yieldKg);
+                if (yieldKg > 0) toMove = Math.max(0, Math.min(toMove, budget / yieldKg));
               }
               feedBudgetKg = Math.max(0, feedBudgetKg - toMove * sourceYield);
               for (const [packerId, budget] of packerBudgets) {

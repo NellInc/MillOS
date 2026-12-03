@@ -992,4 +992,43 @@ describe('MaterialFlowStore', () => {
       expect(Math.abs(state.getMaterialBalance().errorKg)).toBeLessThan(0.001);
     });
   });
+
+  describe('Wave 202 conveyor over-capacity budget guard', () => {
+    it('does not allow negative conveyor headroom to inflate feedBudgetKg on downstream silo segments', () => {
+      const store = useMaterialFlowStore.getState();
+      const segments = store.network.segments.map((segment, index) =>
+        index === 0 ? { ...segment, currentLoad: segment.capacity + 500 } : segment
+      );
+      useMaterialFlowStore.setState((state) => ({
+        network: { ...state.network, segments },
+      }));
+
+      const wheatBefore = ['silo-0', 'silo-2', 'silo-4'].reduce(
+        (sum, id) => sum + (useMaterialFlowStore.getState().getTotalOutputBuffer(id) ?? 0),
+        0
+      );
+
+      useMaterialFlowStore.getState().tickMaterialFlow(
+        10,
+        1,
+        {
+          sourceMaterial: 'wheat_grain',
+          finishedMaterial: 'flour',
+          remainingFinishedKg: 10,
+        },
+        undefined,
+        true
+      );
+
+      const wheatAfter = ['silo-0', 'silo-2', 'silo-4'].reduce(
+        (sum, id) => sum + (useMaterialFlowStore.getState().getTotalOutputBuffer(id) ?? 0),
+        0
+      );
+      const fedKg = wheatBefore - wheatAfter;
+      // 10 kg finished flour at ~0.73+ yield requires ~13.7 kg wheat; previously
+      // negative spaceOnConveyor (-500) inflated feedBudgetKg by ~+365 kg.
+      expect(fedKg).toBeGreaterThanOrEqual(0);
+      expect(fedKg).toBeLessThan(20);
+    });
+  });
 });
