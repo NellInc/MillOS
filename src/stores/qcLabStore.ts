@@ -746,8 +746,10 @@ export const useQCLabStore = create<QCLabStore>()(
       return true;
     },
 
-    updateCertificationStatus: (status) =>
-      set((state) => ({ qcLab: { ...state.qcLab, certificationStatus: status } })),
+    updateCertificationStatus: (status) => {
+      if (status !== 'active' && status !== 'warning' && status !== 'expired') return;
+      set((state) => ({ qcLab: { ...state.qcLab, certificationStatus: status } }));
+    },
 
     getLatestTestResult: () => {
       const { testHistory } = get().qcLab;
@@ -857,12 +859,14 @@ export function benchQueue(
       (batch.sealed || batch.id === first || !packerHas(batch.packerId, batch.materialType))
   );
   const index = new Map(batches.map((batch, at) => [batch.id, at]));
-  return ready.sort(
-    (a, b) =>
-      Number(b.id === first) - Number(a.id === first) ||
-      dueFor(a.materialType) - dueFor(b.materialType) ||
-      (index.get(a.id) ?? 0) - (index.get(b.id) ?? 0)
-  );
+  return ready.sort((a, b) => {
+    const firstDiff = Number(b.id === first) - Number(a.id === first);
+    if (firstDiff !== 0) return firstDiff;
+    const dueA = dueFor(a.materialType);
+    const dueB = dueFor(b.materialType);
+    if (dueA !== dueB) return dueA < dueB ? -1 : 1;
+    return (index.get(a.id) ?? 0) - (index.get(b.id) ?? 0);
+  });
 }
 
 /**

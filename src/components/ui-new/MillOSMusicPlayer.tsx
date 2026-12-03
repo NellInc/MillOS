@@ -212,6 +212,7 @@ export const MillOSMusicPlayer: React.FC<{
           if (
             event.key === 'Escape' &&
             !event.nativeEvent.isComposing &&
+            event.keyCode !== 229 &&
             playlistVisible &&
             !lyricsOpen
           ) {
@@ -512,7 +513,7 @@ const LyricLine = React.memo<{
           onSeek(firstTimedWord.startSeconds);
         }
       }}
-      className={`block w-full rounded-xl px-3 py-2 text-left text-xl font-semibold leading-relaxed transition-colors sm:text-2xl ${
+      className={`block w-full rounded-xl px-3 py-2 text-left text-xl font-semibold leading-relaxed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:text-2xl ${
         isActiveLine
           ? 'bg-cyan-400/10 text-white'
           : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'

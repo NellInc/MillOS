@@ -917,7 +917,11 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
             ![...s.members.map((m) => m.id), 'mind'].includes(actorId)
           )
             return refuse('chooseFictionalRole');
-          set({ turn: { token: crypto.randomUUID(), actorId, anchor: s, answers: {} } });
+          const token =
+            typeof globalThis.crypto?.randomUUID === 'function'
+              ? globalThis.crypto.randomUUID()
+              : `turn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+          set({ turn: { token, actorId, anchor: s, answers: {} } });
           return { changed: true, reason: null };
         },
         endTurn: () => {

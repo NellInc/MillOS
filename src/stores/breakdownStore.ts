@@ -1236,6 +1236,7 @@ export const useBreakdownStore = create<BreakdownStore>()(
       }),
 
     consumePart: (partType) => {
+      if (!Object.prototype.hasOwnProperty.call(DEFAULT_PARTS_INVENTORY, partType)) return false;
       const current = get().partsInventory[partType];
       if (!Number.isFinite(current) || current <= 0) return false;
       set((state) => {
@@ -1253,6 +1254,7 @@ export const useBreakdownStore = create<BreakdownStore>()(
     },
 
     restockPart: (partType, quantity) => {
+      if (!Object.prototype.hasOwnProperty.call(DEFAULT_PARTS_INVENTORY, partType)) return;
       if (!Number.isFinite(quantity) || quantity <= 0) return;
       set((state) => {
         const stock = Number.isFinite(state.partsInventory[partType])

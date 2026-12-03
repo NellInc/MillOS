@@ -24,6 +24,7 @@ import { deterministicVariance, idToSeed } from '../../systems/CentralTickSystem
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { plantSecondsForRealSeconds } from '../../simulation/pace';
 import { safeJSONStorage } from '../../stores/storage';
+import { logger } from '../../utils/logger';
 
 /**
  * Setpoints written to the simulated plant, kept across a reload. Every shipped
@@ -327,10 +328,12 @@ export class SimulationAdapter implements IProtocolAdapter {
 
   subscribe(tagIds: string[], callback: (values: TagValue[]) => void): () => void {
     tagIds.forEach((id) => {
-      if (!this.subscribers.has(id)) {
-        this.subscribers.set(id, new Set());
+      let set = this.subscribers.get(id);
+      if (!set) {
+        set = new Set();
+        this.subscribers.set(id, set);
       }
-      this.subscribers.get(id)!.add(callback);
+      set.add(callback);
     });
 
     const currentValues = tagIds
@@ -339,13 +342,20 @@ export class SimulationAdapter implements IProtocolAdapter {
       .map((value) => ({ ...value }));
 
     if (currentValues.length > 0) {
-      callback(currentValues);
+      try {
+        callback(currentValues);
+      } catch (err) {
+        logger.error('[SimulationAdapter] Initial subscriber callback error:', err);
+      }
     }
 
     // Return unsubscribe function
     return () => {
       tagIds.forEach((id) => {
-        this.subscribers.get(id)?.delete(callback);
+        const set = this.subscribers.get(id);
+        if (!set) return;
+        set.delete(callback);
+        if (set.size === 0) this.subscribers.delete(id);
       });
     };
   }
@@ -529,7 +539,9 @@ export class SimulationAdapter implements IProtocolAdapter {
    * for an immediate refresh (connect, a fault change) and under a held clock,
    * when noise, setpoint lag and cool-down all hold.
    */
-  private tick(plantSeconds = 0): void {
+  private tick(rawPlantSeconds = 0): void {
+    const plantSeconds =
+      Number.isFinite(rawPlantSeconds) && rawPlantSeconds > 0 ? rawPlantSeconds : 0;
     const now = Date.now();
     if (plantSeconds > 0) this.sampleIndex += 1;
     const setpointLag = 1 - Math.exp(-plantSeconds / SETPOINT_TIME_CONSTANT_S);
@@ -585,7 +597,10 @@ export class SimulationAdapter implements IProtocolAdapter {
       // Exact conserved telemetry takes precedence over synthetic drift and
       // noise. Injected faults above still exercise the complete alarm path.
       else if (this.operationalValues.has(id)) {
-        newValue = Math.max(tag.engLow, Math.min(tag.engHigh, this.operationalValues.get(id)!));
+        const opValue = this.operationalValues.get(id);
+        if (opValue !== undefined) {
+          newValue = Math.max(tag.engLow, Math.min(tag.engHigh, opValue));
+        }
       }
       // Status-dependent tags
       else if (sim.statusDependent && !isRunning) {

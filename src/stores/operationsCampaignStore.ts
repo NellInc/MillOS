@@ -1585,23 +1585,29 @@ function rewordReports(reports: ShiftCampaignReport[]): ShiftCampaignReport[] {
   let changed = false;
   const next = reports.map((report) => {
     if (!report) return report;
-    const choices = Array.isArray(report.choices) ? report.choices.map(rewordLine) : undefined;
-    const choicesChanged = !!choices && choices.some((choice, i) => choice !== report.choices![i]);
+    const prevChoices = Array.isArray(report.choices) ? report.choices : undefined;
+    const choices = prevChoices ? prevChoices.map(rewordLine) : undefined;
+    const choicesChanged =
+      !!choices && !!prevChoices && choices.some((choice, i) => choice !== prevChoices[i]);
+    const prevNarration = Array.isArray(report.narration) ? report.narration : undefined;
+    const prevNarrationWording = Array.isArray(report.narrationWording)
+      ? report.narrationWording
+      : undefined;
     const narration =
-      Array.isArray(report.narration) && Array.isArray(report.narrationWording)
-        ? report.narration.map((line, i) => logWordingText(report.narrationWording![i]) ?? line)
+      prevNarration && prevNarrationWording
+        ? prevNarration.map((line, i) => logWordingText(prevNarrationWording[i]) ?? line)
         : undefined;
     const narrationChanged =
-      !!narration && narration.some((line, i) => line !== report.narration![i]);
+      !!narration && !!prevNarration && narration.some((line, i) => line !== prevNarration[i]);
     if (!choicesChanged && !narrationChanged) return report;
     changed = true;
     return {
       ...report,
-      ...(choicesChanged
+      ...(choicesChanged && choices
         ? {
             choices,
             // From v3, decisions are the choices' messages.
-            ...(report.decisions ? { decisions: choices!.map((choice) => choice.message) } : {}),
+            ...(report.decisions ? { decisions: choices.map((choice) => choice.message) } : {}),
           }
         : {}),
       ...(narrationChanged ? { narration } : {}),
@@ -2150,8 +2156,10 @@ export function buildShiftReport(input: ShiftReportInput): ShiftCampaignReport {
     input.metrics,
     input.risks,
     unsafe.map((incident) => incidentTitle(incident)),
-    completed.filter((order) => order.completedAtMinute! > order.dueAtMinute + 1e-6).length +
-      orders.filter(forfeitedHere).length,
+    completed.filter(
+      (order) =>
+        order.completedAtMinute !== null && order.completedAtMinute > order.dueAtMinute + 1e-6
+    ).length + orders.filter(forfeitedHere).length,
     unsafe.map((incident) => ({
       title: incidentTitle(incident),
       detail: incidentDescription(incident),
@@ -2215,10 +2223,10 @@ export function buildShiftReport(input: ShiftReportInput): ShiftCampaignReport {
         dueAtMinute: order.dueAtMinute,
         completedAtMinute: completedHere(order) ? order.completedAtMinute : null,
         qualityFailureKg: order.qualityFailureKg,
-        ...(forfeitedHere(order)
+        ...(forfeitedHere(order) && typeof order.forfeitedAtMinute === 'number'
           ? {
               forfeit: {
-                atMinute: order.forfeitedAtMinute!,
+                atMinute: order.forfeitedAtMinute,
                 reason: order.forfeitReason ?? ('late' as const),
                 minimum: order.recipe.minimumQuality,
                 best: order.forfeitBestQuality ?? null,
@@ -2289,7 +2297,8 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
         const state = get();
         const definition = OPERATIONS_CHALLENGES.find((challenge) => challenge.id === id);
         if (!definition || challengeBlockReason(state)) return false;
-        const order = state.orders.find((candidate) => candidate.id === state.activeOrderId)!;
+        const order = state.orders.find((candidate) => candidate.id === state.activeOrderId);
+        if (!order) return false;
         // The challenge is the incident it stands for, raised by the plant: the
         // partner's two answers then meet it as in play (plan item 3.5).
         const incident = state.triggerIncident(definition.kind, { origin: 'plant' });
@@ -3606,15 +3615,16 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
             )
             .sort(compareDispatchOrder),
         ];
+        const flourAvail = finishedAvailableKg?.flour;
+        const semolinaAvail = finishedAvailableKg?.semolina;
         const stock = {
           flour:
-            Number.isFinite(finishedAvailableKg?.flour) && (finishedAvailableKg?.flour ?? 0) > 0
-              ? (finishedAvailableKg!.flour as number)
+            typeof flourAvail === 'number' && Number.isFinite(flourAvail) && flourAvail > 0
+              ? flourAvail
               : 0,
           semolina:
-            Number.isFinite(finishedAvailableKg?.semolina) &&
-            (finishedAvailableKg?.semolina ?? 0) > 0
-              ? (finishedAvailableKg!.semolina as number)
+            typeof semolinaAvail === 'number' && Number.isFinite(semolinaAvail) && semolinaAvail > 0
+              ? semolinaAvail
               : 0,
         };
         const queuedKg = { flour: 0, semolina: 0 };
@@ -3856,11 +3866,14 @@ export function recordOperatorAction(
   action: OperatorAction,
   actor: Exclude<CampaignActor, 'controller'> = 'operator'
 ): void {
+  const category = Object.prototype.hasOwnProperty.call(OPERATOR_ACTION_CATEGORY, action.kind)
+    ? OPERATOR_ACTION_CATEGORY[action.kind]
+    : 'operation';
   useOperationsCampaignStore
     .getState()
     .addLogEntry(
       translate(messages, 'sourceOperator'),
-      OPERATOR_ACTION_CATEGORY[action.kind],
+      category,
       operatorActionText(action) ?? '',
       'machine' in action ? action.machine : 'batch' in action ? action.batch : null,
       actor,

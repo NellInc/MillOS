@@ -968,7 +968,10 @@ export function retainGenealogy(state: RetentionState): Partial<RetentionState> 
     list && merge.size > 0 && list.some((c) => merge.has(c.lotId))
       ? (mergeSourceContributions(
           [],
-          list.map((c) => (merge.has(c.lotId) ? { ...c, lotId: merge.get(c.lotId)! } : c))
+          list.map((c) => {
+            const targetId = merge.get(c.lotId);
+            return targetId !== undefined ? { ...c, lotId: targetId } : c;
+          })
         ) as unknown as T)
       : list;
   const update: Partial<RetentionState> = {};
@@ -1035,9 +1038,10 @@ export function retainGenealogy(state: RetentionState): Partial<RetentionState> 
     // Each grain's earlier stock takes the merged lots' mass and, under a
     // charter, their crop readings weighted by it.
     for (const [lotId, target] of merge) {
-      const lot = lots.get(lotId)!;
+      const lot = lots.get(lotId);
+      if (!lot) continue;
       const into = lots.get(target);
-      const kg = Number.isFinite(into?.receivedKg) ? Math.max(0, into!.receivedKg) : 0;
+      const kg = into && Number.isFinite(into.receivedKg) ? Math.max(0, into.receivedKg) : 0;
       const lotKg = Number.isFinite(lot.receivedKg) ? Math.max(0, lot.receivedKg) : 0;
       const total = kg + lotKg;
       const weigh = (a: number, b: number) => {
@@ -2340,10 +2344,14 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
         let shippedSourceContributions: SourceContribution[] = [];
         let remaining = amountKg;
         // The plan's allocation, by batch: what may still be taken of each.
-        const wanted = details?.loads ? new Map<string, number>() : null;
-        for (const load of details?.loads ?? [])
-          if (Number.isFinite(load.kg) && load.kg > 0)
-            wanted!.set(load.batchId, (wanted!.get(load.batchId) ?? 0) + load.kg);
+        let wanted: Map<string, number> | null = null;
+        if (details?.loads) {
+          wanted = new Map<string, number>();
+          for (const load of details.loads) {
+            if (Number.isFinite(load.kg) && load.kg > 0)
+              wanted.set(load.batchId, (wanted.get(load.batchId) ?? 0) + load.kg);
+          }
+        }
 
         // Prefer the requested product across every packer before mixed fallback.
         // Both product order and machine order remain deterministic.

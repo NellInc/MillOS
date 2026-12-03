@@ -1368,7 +1368,10 @@ export const useProductionStore = create<ProductionStore>()(
       set((state) => ({
         dockStatus: {
           ...state.dockStatus,
-          [dock]: status,
+          [dock]: {
+            ...status,
+            etaMinutes: Number.isFinite(status.etaMinutes) ? Math.max(0, status.etaMinutes) : 0,
+          },
         },
       })),
 

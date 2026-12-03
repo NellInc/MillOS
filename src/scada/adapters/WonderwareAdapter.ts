@@ -535,6 +535,9 @@ export class WonderwareAdapter implements IHistorian {
         if (controller.signal.aborted) throw abortError();
         return result;
       })();
+      // Prevent unhandled rejection from whichever raced promise settles second.
+      operation.catch(() => undefined);
+      aborted.catch(() => undefined);
       return await Promise.race([operation, aborted]);
     } finally {
       clearTimeout(timeoutId);

@@ -383,10 +383,15 @@ export function advanceTrial(
         Math.round((next.energyCost / next.dispatchedKg) * ENERGY_SCALE) / ENERGY_SCALE <=
           goal.maxEnergyPerKg);
     const graded = gradedShiftsOf(next);
+    const minGradePts =
+      goal.minAverageGrade !== undefined &&
+      Object.prototype.hasOwnProperty.call(GRADE_POINTS, goal.minAverageGrade)
+        ? GRADE_POINTS[goal.minAverageGrade]
+        : 0;
     const gradeOk =
       goal.minAverageGrade === undefined ||
       graded === 0 ||
-      next.gradePoints / graded >= GRADE_POINTS[goal.minAverageGrade];
+      next.gradePoints / graded >= minGradePts;
     // Judged on the whole kilos the trial card and the failure notice print, so a
     // window 0.4 kg short never fails as "6,000 of 6,000 kg dispatched".
     complete = Math.round(next.dispatchedKg) >= goal.kg && energyOk && gradeOk;
@@ -448,13 +453,14 @@ export function trialFailure(definition: TrialDefinition, progress: TrialProgres
       `Energy broke it: ${formatFixed(safeEnergy / safeDispatched, ENERGY_DIGITS, 'en')} per kg against ${formatGrouped(goal.maxEnergyPerKg, undefined, 'en')}.`
     );
   const graded = gradedShiftsOf(progress);
-  if (
+  const minGradePts =
     goal.minAverageGrade !== undefined &&
-    graded > 0 &&
-    safeGradePoints / graded < GRADE_POINTS[goal.minAverageGrade]
-  )
+    Object.prototype.hasOwnProperty.call(GRADE_POINTS, goal.minAverageGrade)
+      ? GRADE_POINTS[goal.minAverageGrade]
+      : undefined;
+  if (minGradePts !== undefined && graded > 0 && safeGradePoints / graded < minGradePts)
     parts.push(
-      `The grade broke it: average grade points ${formatFixed(safeGradePoints / graded, 1, 'en')} against ${GRADE_POINTS[goal.minAverageGrade]}.`
+      `The grade broke it: average grade points ${formatFixed(safeGradePoints / graded, 1, 'en')} against ${minGradePts}.`
     );
   // Every condition held to the figure printed yet the window closed: say what it reached.
   return parts.length ? parts.join(' ') : trialShortfall(definition, progress);
@@ -477,9 +483,14 @@ export function trialShortfall(definition: TrialDefinition, progress: TrialProgr
       `Energy ${formatFixed(safeEnergy / safeDispatched, ENERGY_DIGITS, 'en')} per kg against ${formatGrouped(goal.maxEnergyPerKg, undefined, 'en')}.`
     );
   const graded = gradedShiftsOf(progress);
-  if (goal.minAverageGrade !== undefined && graded > 0)
+  const minGradePts =
+    goal.minAverageGrade !== undefined &&
+    Object.prototype.hasOwnProperty.call(GRADE_POINTS, goal.minAverageGrade)
+      ? GRADE_POINTS[goal.minAverageGrade]
+      : undefined;
+  if (minGradePts !== undefined && graded > 0)
     parts.push(
-      `Average grade points ${formatFixed(safeGradePoints / graded, 1, 'en')} against ${GRADE_POINTS[goal.minAverageGrade]}.`
+      `Average grade points ${formatFixed(safeGradePoints / graded, 1, 'en')} against ${minGradePts}.`
     );
   return parts.join(' ');
 }
@@ -585,11 +596,16 @@ export function localizedTrialShortfall(
       })
     );
   const graded = gradedShiftsOf(progress);
-  if (goal.minAverageGrade !== undefined && graded > 0)
+  const minGradePts =
+    goal.minAverageGrade !== undefined &&
+    Object.prototype.hasOwnProperty.call(GRADE_POINTS, goal.minAverageGrade)
+      ? GRADE_POINTS[goal.minAverageGrade]
+      : undefined;
+  if (minGradePts !== undefined && graded > 0)
     parts.push(
       copy('Average grade points {actual} against {target}.', {
         actual: formatFixed(safeGradePoints / graded, 1),
-        target: formatFixed(GRADE_POINTS[goal.minAverageGrade]),
+        target: formatFixed(minGradePts),
       })
     );
   return parts.join(' ');

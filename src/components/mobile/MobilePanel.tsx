@@ -272,8 +272,9 @@ const OverviewContent: React.FC = () => {
 
   // Format game time
   const formatGameTime = (time: number) => {
-    const hours = Math.floor(time);
-    const minutes = Math.floor((time % 1) * 60);
+    const safeTime = Number.isFinite(time) ? ((time % 24) + 24) % 24 : 0;
+    const hours = Math.floor(safeTime);
+    const minutes = Math.floor((safeTime % 1) * 60);
     return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
   };
 
@@ -436,7 +437,9 @@ const OverviewContent: React.FC = () => {
             <div className="w-full h-1.5 bg-slate-700 rounded-full">
               <div
                 className="h-full rounded-full bg-cyan-500"
-                style={{ width: `${programme.percent}%` }}
+                style={{
+                  width: `${Math.min(100, Math.max(0, Number.isFinite(programme.percent) ? programme.percent : 0))}%`,
+                }}
               />
             </div>
             <div className="text-[10px] tabular-nums text-slate-300 mt-1">
@@ -566,14 +569,16 @@ const MiniMetric: React.FC<{
     purple: 'text-purple-400',
   };
 
+  const colorClass = Object.prototype.hasOwnProperty.call(colorClasses, color)
+    ? colorClasses[color]
+    : 'text-slate-300';
+
   return (
     <div className="bg-slate-800/50 rounded p-1.5 text-center">
-      <div className={`${colorClasses[color]} flex justify-center mb-0.5`} aria-hidden="true">
+      <div className={`${colorClass} flex justify-center mb-0.5`} aria-hidden="true">
         {icon}
       </div>
-      <div className={`text-sm font-bold font-mono tabular-nums ${colorClasses[color]}`}>
-        {value}
-      </div>
+      <div className={`text-sm font-bold font-mono tabular-nums ${colorClass}`}>{value}</div>
       <div className="break-words text-[10px] leading-tight text-slate-300 uppercase">{label}</div>
     </div>
   );
@@ -591,10 +596,13 @@ const MachineStatusBadge: React.FC<{ label: string; count: number; color: string
     red: 'text-red-400 bg-red-500/10',
     slate: 'text-slate-400 bg-slate-500/10',
   };
+  const badgeColor = Object.prototype.hasOwnProperty.call(colorClasses, color)
+    ? colorClasses[color]
+    : colorClasses.slate;
 
   return (
-    <div className={`${colorClasses[color]} rounded py-1 text-center`}>
-      <div className="text-sm font-bold">{formatFixed(count, 0)}</div>
+    <div className={`${badgeColor} rounded py-1 text-center`}>
+      <div className="text-sm font-bold tabular-nums">{formatFixed(count, 0)}</div>
       <div className="break-words text-[10px] leading-tight uppercase">{label}</div>
     </div>
   );
@@ -1134,7 +1142,12 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
     const handleKeyDown = (e: KeyboardEvent) => {
       // A portalled safety confirmation owns its own keyboard/focus trap.
       const eventDialog = e.target instanceof Element ? e.target.closest('[role="dialog"]') : null;
-      if (e.defaultPrevented || e.isComposing || (eventDialog && eventDialog !== panelRef.current))
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.keyCode === 229 ||
+        (eventDialog && eventDialog !== panelRef.current)
+      )
         return;
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -1151,6 +1164,7 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
         (element) =>
           element.tabIndex >= 0 &&
           !element.hidden &&
+          !element.closest('[hidden], [inert]') &&
           element.getClientRects().length > 0 &&
           // Chromium can retain layout boxes in collapsed details. Only the
           // summary is a Tab stop until that disclosure is opened.
@@ -1238,7 +1252,7 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
                   type="button"
                   ref={closeButtonRef}
                   onClick={onClose}
-                  className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-slate-700/50 transition-colors"
+                  className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-slate-700/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   aria-label={t('closePanel')}
                 >
                   <X className="w-5 h-5 text-slate-400" aria-hidden="true" />

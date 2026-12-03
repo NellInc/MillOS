@@ -689,9 +689,20 @@ export const useSafetyStore = create<SafetyStore>()(
       // every clearance: drop exactly those values so the v2 defaults apply.
       // A config the user actually moved keeps its values.
       migrate: (persisted, version) => {
-        if (version >= 2 || persisted === null || typeof persisted !== 'object') return persisted;
+        if (
+          version >= 2 ||
+          persisted === null ||
+          typeof persisted !== 'object' ||
+          Array.isArray(persisted)
+        )
+          return persisted;
         const record = persisted as { safetyConfig?: Record<string, unknown> };
-        const config = record.safetyConfig;
+        const config =
+          record.safetyConfig &&
+          typeof record.safetyConfig === 'object' &&
+          !Array.isArray(record.safetyConfig)
+            ? record.safetyConfig
+            : null;
         if (
           config &&
           config.vehicleDetectionRadius === 1.8 &&
@@ -720,7 +731,11 @@ export const useSafetyStore = create<SafetyStore>()(
             ? (persisted as Partial<SafetyStore>)
             : {};
         const persistedConfig =
-          record.safetyConfig && typeof record.safetyConfig === 'object' ? record.safetyConfig : {};
+          record.safetyConfig &&
+          typeof record.safetyConfig === 'object' &&
+          !Array.isArray(record.safetyConfig)
+            ? record.safetyConfig
+            : {};
         const safetyConfig = { ...current.safetyConfig };
         for (const key of Object.keys(safetyConfig) as Array<keyof typeof safetyConfig>) {
           const value = (persistedConfig as Record<string, unknown>)[key];

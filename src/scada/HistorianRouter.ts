@@ -50,7 +50,12 @@ export class HistorianRouter implements IHistorian {
 
   constructor(config: HistorianRouterConfig = {}) {
     this.localStore = new HistoryStore();
-    this.localRetentionMs = config.localRetentionMs ?? 24 * 60 * 60 * 1000; // 24 hours
+    this.localRetentionMs =
+      typeof config.localRetentionMs === 'number' &&
+      Number.isFinite(config.localRetentionMs) &&
+      config.localRetentionMs >= 0
+        ? config.localRetentionMs
+        : 24 * 60 * 60 * 1000; // 24 hours
 
     // Create remote historian if configured
     if (config.primary) {
@@ -327,6 +332,9 @@ export class HistorianRouter implements IHistorian {
     const result: TagHistoryPoint[] = [];
     const startMs = startTime.getTime();
     const endMs = endTime.getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+      return [];
+    }
 
     for (let t = startMs; t <= endMs; t += intervalMs) {
       // Find surrounding points for interpolation
@@ -376,11 +384,13 @@ export class HistorianRouter implements IHistorian {
     if (this.remoteHistorian?.isConnected()) {
       const remoteRange = await this.remoteHistorian.getAvailableRange(tagId);
       if (remoteRange) {
-        if (start === null || remoteRange.start.getTime() < start) {
-          start = remoteRange.start.getTime();
+        const remoteStart = remoteRange.start.getTime();
+        const remoteEnd = remoteRange.end.getTime();
+        if (Number.isFinite(remoteStart) && (start === null || remoteStart < start)) {
+          start = remoteStart;
         }
-        if (end === null || remoteRange.end.getTime() > end) {
-          end = remoteRange.end.getTime();
+        if (Number.isFinite(remoteEnd) && (end === null || remoteEnd > end)) {
+          end = remoteEnd;
         }
       }
     }
@@ -485,7 +495,7 @@ class LocalHistorianAdapter implements IHistorian {
 
   async getAvailableRange(_tagId: string): Promise<{ start: Date; end: Date } | null> {
     const stats = await this.store.getStats();
-    if (stats.oldestTimestamp && stats.newestTimestamp) {
+    if (stats.oldestTimestamp !== null && stats.newestTimestamp !== null) {
       return {
         start: new Date(stats.oldestTimestamp),
         end: new Date(stats.newestTimestamp),

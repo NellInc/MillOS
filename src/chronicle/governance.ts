@@ -563,7 +563,9 @@ export function tieCarryReason(
   if (RED_LINES.some((line) => line.ladder === proposal.ladder && line.rung === proposal.from))
     return 'red-line';
   const clearing = gov.conditions.some((condition) => {
-    const step = CONDITION_POLICY_STEPS[condition.id];
+    const step = Object.prototype.hasOwnProperty.call(CONDITION_POLICY_STEPS, condition.id)
+      ? CONDITION_POLICY_STEPS[condition.id]
+      : undefined;
     return step?.ladder === proposal.ladder && step.rung === proposal.from;
   });
   return clearing ? 'condition' : null;
@@ -651,7 +653,11 @@ export const THIN_STOCKS_CLEARS = 2;
 export const RENEWAL_INSTALLS = 3;
 
 export function conditionValues(conditions: readonly StandingCondition[]): ModifierValues[] {
-  return conditions.map((condition) => STANDING_CONDITIONS[condition.id]?.effect ?? {});
+  return conditions.map((condition) =>
+    Object.prototype.hasOwnProperty.call(STANDING_CONDITIONS, condition.id)
+      ? (STANDING_CONDITIONS[condition.id]?.effect ?? {})
+      : {}
+  );
 }
 
 export interface ConditionContext {
@@ -988,7 +994,10 @@ export function getTemperaments(): typeof TEMPERAMENTS {
  * that one is shown as stored.
  */
 export function crewProfileOf(member: CrewMember): 0 | 1 | null {
-  const index = (CREW_PROFILES[member.id] ?? []).findIndex(
+  const profiles = Object.prototype.hasOwnProperty.call(CREW_PROFILES, member.id)
+    ? CREW_PROFILES[member.id]
+    : [];
+  const index = profiles.findIndex(
     (profile) =>
       profile.role === member.role &&
       profile.value === member.value &&

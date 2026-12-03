@@ -1157,11 +1157,15 @@ export class HistoryStore {
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
+    a.style.display = 'none';
     document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    // Revoking in the same tick as click() has cancelled downloads in Firefox.
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    try {
+      a.click();
+    } finally {
+      a.remove();
+      // Revoking in the same tick as click() has cancelled downloads in Firefox.
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   }
 
   // =========================================================================

@@ -652,7 +652,11 @@ class AudioManager {
 
   private notifyListeners(): void {
     for (const listener of [...this.listeners]) {
-      listener();
+      try {
+        listener();
+      } catch (err) {
+        audioLog.warn('Audio listener error', err);
+      }
     }
   }
 
@@ -1640,6 +1644,7 @@ class AudioManager {
    * This allows smooth transitions when machine speed changes without restarting the sound
    */
   updateMachinePitch(machineId: string, rpm: number) {
+    if (!Number.isFinite(rpm)) return;
     const node = this.machineNodes.get(machineId);
     if (!node || !this.audioContext) return;
 
@@ -2280,6 +2285,7 @@ class AudioManager {
 
   // Update ambient sounds based on game time (0-24)
   updateTimeOfDay(gameTime: number) {
+    if (!Number.isFinite(gameTime)) return;
     const isNight = gameTime < 6 || gameTime > 20;
     const newTimeOfDay = isNight ? 'night' : 'day';
 
@@ -3065,7 +3071,7 @@ class AudioManager {
    * @param chimeCount - Number of bongs (1-12, automatically wraps for 24h clock)
    */
   playClockChime(hour: number, chimeCount?: number): void {
-    if (this.getEffectiveVolume() === 0) return;
+    if (this.getEffectiveVolume() === 0 || !Number.isFinite(hour)) return;
 
     // Prevent duplicate chimes for same hour
     const roundedHour = Math.floor(hour);
@@ -3529,6 +3535,11 @@ class AudioManager {
     if (this.compressorOnTimeout !== null) {
       clearTimeout(this.compressorOnTimeout);
       this.compressorOnTimeout = null;
+    }
+    if (this.compressorStopTimeout !== null) {
+      clearTimeout(this.compressorStopTimeout);
+      this.compressorStopTimeout = null;
+      if (this.compressorNodes) this.disposeCompressorNodes(this.compressorNodes);
     }
     this.stopCompressorSound();
   }

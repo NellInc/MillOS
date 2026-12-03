@@ -874,7 +874,10 @@ function creditShift(step: Step, evidence: ShiftCloseEvidence): Step {
   let state = step.state;
   const metrics = evidence.report.metrics;
   const totals = chronicleTotals(effectInput(state));
-  const cropReinvestment = state.crop ? (CROP_YEARS[state.crop.kind].reinvestment ?? 0) : 0;
+  const cropReinvestment =
+    state.crop && Object.prototype.hasOwnProperty.call(CROP_YEARS, state.crop.kind)
+      ? (CROP_YEARS[state.crop.kind].reinvestment ?? 0)
+      : 0;
   const share = reinvestmentShare(
     totals.reinvestment + cropReinvestment + stakeholderReinvestment(state.stakeholders)
   );
@@ -912,7 +915,11 @@ function creditShift(step: Step, evidence: ShiftCloseEvidence): Step {
     );
   // An idle window (no commitment, nothing shipped) carries no grade.
   const grade = evidence.report.grade;
-  ledger = recordKnowHow(ledger, 'grades', grade ? KNOW_HOW_PER_GRADE[grade] : 0);
+  const gradeKnowHow =
+    grade && Object.prototype.hasOwnProperty.call(KNOW_HOW_PER_GRADE, grade)
+      ? KNOW_HOW_PER_GRADE[grade]
+      : 0;
+  ledger = recordKnowHow(ledger, 'grades', gradeKnowHow);
   const seen = new Set(state.seenQcTestIds);
   const fresh = evidence.qcTests.filter((test) => !seen.has(test.id));
   // A batch can be retested without limit and in any shift, so its pass is
@@ -925,18 +932,22 @@ function creditShift(step: Step, evidence: ShiftCloseEvidence): Step {
   // seen pass was credited under the per-shift rule, so it stays credited.
   const creditedBefore =
     state.creditedQcBatchIds ??
-    evidence.qcTests.flatMap((test) =>
-      test.passed && !test.bench && seen.has(test.id) && batchOf(test) !== null
-        ? [batchOf(test)!]
-        : []
-    );
+    evidence.qcTests.flatMap((test) => {
+      const batchId = batchOf(test);
+      return test.passed && !test.bench && seen.has(test.id) && batchId !== null ? [batchId] : [];
+    });
   const credited = new Set(creditedBefore);
   // The bench's own passes are the plant's routine (fix-up d), and so is a test
   // an agent or the partner ran for the player: only the player's own test
   // earns (chronicleStore qcTestKeys marks every other `bench`).
   const freshPasses = fresh.filter((test) => test.passed && !test.bench);
   const passedBatches = [
-    ...new Set(freshPasses.flatMap((test) => (batchOf(test) === null ? [] : [batchOf(test)!]))),
+    ...new Set(
+      freshPasses.flatMap((test) => {
+        const batchId = batchOf(test);
+        return batchId === null ? [] : [batchId];
+      })
+    ),
   ];
   const unbatched = new Set(
     freshPasses.filter((test) => batchOf(test) === null).map((test) => test.id)
@@ -980,7 +991,10 @@ function creditShift(step: Step, evidence: ShiftCloseEvidence): Step {
     certifier,
     ledger,
     ...(Object.keys(planSavings).length ? { planSavings } : {}),
-    gradeHistory: grade ? [...state.gradeHistory, GRADE_POINTS[grade]] : state.gradeHistory,
+    gradeHistory:
+      grade && Object.prototype.hasOwnProperty.call(GRADE_POINTS, grade)
+        ? [...state.gradeHistory, GRADE_POINTS[grade]]
+        : state.gradeHistory,
     seenQcTestIds: bounded([...state.seenQcTestIds, ...fresh.map((test) => test.id)], MAX_SEEN_IDS),
     creditedQcBatchIds,
   };
@@ -996,7 +1010,7 @@ const SEASON_DESTINATIONS = new Set(['members', 'reserve', 'community']);
 
 /** A season fact as the evidence or a save holds it, or null if it has not that shape. */
 export function cooperativeSeasonFact(value: unknown): CooperativeSeasonFact | null {
-  if (value === null || typeof value !== 'object') return null;
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
   const fact = value as Record<string, unknown>;
   const destination = fact.sobrasDestination ?? null;
   if (
@@ -1320,7 +1334,9 @@ function reviewQcRecord(step: Step): Step {
 }
 
 export function cropYearSummary(crop: CropYearState): string {
-  const definition = CROP_YEARS[crop.kind];
+  const definition = Object.prototype.hasOwnProperty.call(CROP_YEARS, crop.kind)
+    ? CROP_YEARS[crop.kind]
+    : CROP_YEARS.even;
   const parts = [
     `Moisture about ${definition.moisture.mean}%, protein about ${definition.protein.mean}%.`,
   ];
@@ -2943,7 +2959,8 @@ export function installBlockReason(state: ChronicleState, id: string): string | 
 
 export function startInstall(state: ChronicleState, id: string, actor: Actor): Step {
   if (installBlockReason(state, id) !== null) return { state, commands: [] };
-  const plan = improvementById(id)!;
+  const plan = improvementById(id);
+  if (!plan) return { state, commands: [] };
   const cost = installPrice(state, id);
   let next: ChronicleState = {
     ...state,
@@ -3495,7 +3512,10 @@ function tallyShift(step: Step, evidence: ShiftCloseEvidence): Step {
         dispatchedKg: tally.dispatchedKg + Math.max(0, metrics.dispatchedKg ?? 0),
         qualityFailureKg: tally.qualityFailureKg + Math.max(0, metrics.qualityFailureKg ?? 0),
         energyCost: tally.energyCost + Math.max(0, metrics.energyCost ?? 0),
-        gradePoints: grade ? [...tally.gradePoints, GRADE_POINTS[grade]] : tally.gradePoints,
+        gradePoints:
+          grade && Object.prototype.hasOwnProperty.call(GRADE_POINTS, grade)
+            ? [...tally.gradePoints, GRADE_POINTS[grade]]
+            : tally.gradePoints,
         fundReinvested: tally.fundReinvested + (state.ledger.sinceCloseFund.reinvestment ?? 0),
       },
     }),
@@ -3571,7 +3591,7 @@ function fileReturn(step: Step, final: boolean): Step {
         : [...next.governance.conditions, { id: 'behind-plan', sinceShift: next.shift }],
     });
     next = leaveMarks(next, ['quota-missed'], 'return', `year-${filed.year}`, 'chronicle');
-    parts.push(`Quota missed by ${whole(quota! - filed.dispatchedKg)} kg.`);
+    if (quota !== null) parts.push(`Quota missed by ${whole(quota - filed.dispatchedKg)} kg.`);
   }
   const raised = quota !== null && following !== null && following > quota;
   if (raised) {
@@ -4090,14 +4110,16 @@ export function meetNeed(state: ChronicleState, memberId: CrewRoleId): Step {
   if (concessionBlockReason(state, memberId) !== null) return { state, commands: [] };
   const cost = { fund: concession.fund };
   if (!canAfford(state, cost)) return { state, commands: [] };
-  const member = state.governance.crew.find((m) => m.id === memberId)!;
+  const member = state.governance.crew.find((m) => m.id === memberId);
+  if (!member) return { state, commands: [] };
   let next = {
     ...state,
     ledger: recordFund(state.ledger, 'concessions', -price(state, concession.fund)),
   };
   next = leaveMarks(next, ['crew-concession'], 'assembly', memberId, 'player');
   if (concession.kind === 'proposal') {
-    const proposal = next.governance.proposal!;
+    const proposal = next.governance.proposal;
+    if (!proposal) return { state, commands: [] };
     next = withGovernance(next, {
       proposal: { ...proposal, concessions: [...proposal.concessions, memberId] },
     });
@@ -4249,9 +4271,12 @@ function weighChoice(state: ChronicleState, choice: ChronicleEventChoice) {
         (d) => d.customer === 'growers' || d.customer === 'village' || d.customer === 'haulier'
       )
       .reduce((sum, d) => sum + d.delta, 0),
-    leanings: (effect.marks ?? []).flatMap((id) =>
-      MARKS[id]?.leaning ? [MARKS[id].leaning!] : []
-    ),
+    leanings: (effect.marks ?? []).flatMap((id) => {
+      const leaning = Object.prototype.hasOwnProperty.call(MARKS, id)
+        ? MARKS[id]?.leaning
+        : undefined;
+      return leaning ? [leaning] : [];
+    }),
   };
 }
 

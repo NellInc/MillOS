@@ -410,7 +410,12 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
     closeButtonRef.current?.focus();
 
     const handleWorkspaceKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !event.isComposing &&
+        event.keyCode !== 229
+      ) {
         event.preventDefault();
         onCloseRef.current();
         return;
@@ -466,10 +471,12 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
   const tagsByMachine = useMemo(() => {
     const grouped = new Map<string, TagDefinition[]>();
     tags.forEach((tag) => {
-      if (!grouped.has(tag.machineId)) {
-        grouped.set(tag.machineId, []);
+      let list = grouped.get(tag.machineId);
+      if (!list) {
+        list = [];
+        grouped.set(tag.machineId, list);
       }
-      grouped.get(tag.machineId)!.push(tag);
+      list.push(tag);
     });
     return grouped;
   }, [tags]);

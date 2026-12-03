@@ -878,6 +878,13 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
       // is open the weather is a storm and no other value is taken; the lock
       // below lifts the storm when the last one closes.
       setWeather: (weather) => {
+        if (
+          weather !== 'clear' &&
+          weather !== 'cloudy' &&
+          weather !== 'rain' &&
+          weather !== 'storm'
+        )
+          return;
         if (weather !== 'storm' && severeRainOpen(openCampaignIncidents())) return;
         set({ weather });
       },
@@ -885,12 +892,15 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
       currentShift: 'morning',
       shiftStartTime: Date.now(),
       shiftChangeActive: false,
-      setShift: (currentShift) =>
+      setShift: (currentShift) => {
+        if (currentShift !== 'morning' && currentShift !== 'afternoon' && currentShift !== 'night')
+          return;
         set((state) => ({
           currentShift,
           shiftStartTime: currentShift === state.currentShift ? state.shiftStartTime : Date.now(),
           shiftChangeActive: false,
-        })),
+        }));
+      },
 
       emergencyActive: false,
       stopHeldForklifts: false,
@@ -1228,22 +1238,23 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
         }),
       clearCelebration: () =>
         set((state) => {
-          if (
-            state.celebrations.milestoneQueue.length === 0 &&
-            !state.celebrations.celebrationActive
-          )
-            return {};
+          const queue = Array.isArray(state.celebrations.milestoneQueue)
+            ? state.celebrations.milestoneQueue
+            : [];
+          if (queue.length === 0 && !state.celebrations.celebrationActive) return {};
           return {
             celebrations: {
               ...state.celebrations,
-              milestoneQueue: state.celebrations.milestoneQueue.slice(1),
-              celebrationActive: state.celebrations.milestoneQueue.length > 1,
+              milestoneQueue: queue.slice(1),
+              celebrationActive: queue.length > 1,
             },
           };
         }),
       discardCelebrations: () =>
         set((state) =>
-          state.celebrations.milestoneQueue?.length
+          (Array.isArray(state.celebrations.milestoneQueue) &&
+            state.celebrations.milestoneQueue.length > 0) ||
+          state.celebrations.celebrationActive
             ? {
                 celebrations: {
                   ...state.celebrations,
