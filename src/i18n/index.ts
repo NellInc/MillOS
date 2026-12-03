@@ -237,7 +237,12 @@ const fixedFormatters = new Map<string, Intl.NumberFormat>();
 export function formatFixed(value: number, digits = 0, locale: Locale = getLocale()): string {
   if (typeof value !== 'number') return String(value ?? '');
   const safeDigits = Number.isFinite(digits) ? Math.min(20, Math.max(0, Math.trunc(digits))) : 0;
-  if (locale === 'en' || !Number.isFinite(value)) return value.toFixed(safeDigits);
+  if (!Number.isFinite(value)) return value.toFixed(safeDigits);
+  // Normalize -0 and tiny negative values that round to zero (e.g. -0.004 at 1 digit)
+  // so neither locale renders "-0" or "-0,0".
+  const fixedEn = value.toFixed(safeDigits);
+  const normalized = Number(fixedEn) === 0 ? 0 : value;
+  if (locale === 'en') return normalized === 0 ? (0).toFixed(safeDigits) : fixedEn;
   const id = `${locale}:${safeDigits}`;
   let formatter = fixedFormatters.get(id);
   if (!formatter) {
@@ -247,7 +252,7 @@ export function formatFixed(value: number, digits = 0, locale: Locale = getLocal
     });
     fixedFormatters.set(id, formatter);
   }
-  return formatter.format(value);
+  return formatter.format(normalized);
 }
 
 /** Drop-in for value.toLocaleString(undefined | 'en-US', options) in copy. */
@@ -257,5 +262,7 @@ export function formatGrouped(
   locale: Locale = getLocale()
 ): string {
   if (typeof value !== 'number') return String(value ?? '');
-  return value.toLocaleString(locale === 'en' ? 'en-US' : locale, options);
+  const normalized = Object.is(value, -0) ? 0 : value;
+  const formatted = normalized.toLocaleString(locale === 'en' ? 'en-US' : locale, options);
+  return /^[-−]0(?:[.,]0+)?$/.test(formatted) ? formatted.slice(1) : formatted;
 }

@@ -124,6 +124,20 @@ describe('numbers', () => {
     expect(formatGrouped(8640, undefined, 'en')).toBe('8,640');
     expect(formatGrouped(8640, undefined, 'pt-BR')).toBe('8.640');
   });
+
+  it('normalizes negative zero and values rounding to zero in both locales', () => {
+    expect(formatFixed(-0, 1, 'en')).toBe('0.0');
+    expect(formatFixed(-0, 1, 'pt-BR')).toBe('0,0');
+    expect(formatFixed(-0.004, 1, 'en')).toBe('0.0');
+    expect(formatFixed(-0.004, 1, 'pt-BR')).toBe('0,0');
+    expect(formatFixed(-0.06, 1, 'en')).toBe('-0.1');
+    expect(formatFixed(-0.06, 1, 'pt-BR')).toBe('-0,1');
+    expect(formatGrouped(-0, undefined, 'en')).toBe('0');
+    expect(formatGrouped(-0, undefined, 'pt-BR')).toBe('0');
+    expect(
+      formatGrouped(-0.004, { minimumFractionDigits: 1, maximumFractionDigits: 1 }, 'pt-BR')
+    ).toBe('0,0');
+  });
 });
 
 describe('casing', () => {

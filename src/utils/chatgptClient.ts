@@ -45,6 +45,12 @@ class ChatGPTClientError extends Error {
 
 const COMPANION_CONTROL_TIMEOUT_MS = 15_000;
 
+function isTimeoutOrAbortError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const name = (error as { name?: unknown }).name;
+  return name === 'TimeoutError' || name === 'AbortError';
+}
+
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -57,10 +63,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   } catch (error) {
     // The browser's own words ("signal timed out", "Failed to fetch") are
     // English and carry no key; say what happened in the client's own line.
-    if (
-      error instanceof DOMException &&
-      (error.name === 'TimeoutError' || error.name === 'AbortError')
-    ) {
+    if (isTimeoutOrAbortError(error)) {
       throw new ChatGPTClientError('timedOut', false);
     }
     throw new ChatGPTClientError('companionNotRunning', true);
@@ -77,6 +80,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     data = parsed as Record<string, unknown>;
   } catch (error) {
     if (error instanceof ChatGPTClientError) throw error;
+    if (isTimeoutOrAbortError(error)) throw new ChatGPTClientError('timedOut', false);
     throw new ChatGPTClientError('requestFailed', false);
   }
   if (!response.ok) {

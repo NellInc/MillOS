@@ -112,4 +112,24 @@ describe('ChatGPT companion refusals the player reads', () => {
     const init = fetchSpy.mock.calls[0]?.[1] as RequestInit | undefined;
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
+
+  it('words a timeout while reading the JSON body as timedOut instead of requestFailed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => Promise.reject(new DOMException('signal timed out', 'TimeoutError')),
+      }))
+    );
+    let caught: (Error & { copy?: Parameters<typeof keyedText>[0] }) | undefined;
+    try {
+      await chatgptClient.generateContent('Plan the shift.');
+    } catch (error) {
+      caught = error as Error & { copy?: Parameters<typeof keyedText>[0] };
+    }
+    expect(caught).toBeDefined();
+    expect(caught?.copy).toMatchObject({ key: 'timedOut' });
+  });
 });

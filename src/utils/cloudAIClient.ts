@@ -507,7 +507,9 @@ export class CloudAIClient {
         this.budget.uncertain(reservation);
         if (isOpenRouter) this.openRouterBillingUnknown = true;
       }
-      if (controller.signal.aborted && epoch === this.epoch) throw keyedError('timedOut');
+      if (controller.signal.aborted) {
+        throw keyedError(epoch === this.epoch ? 'timedOut' : 'cancelledAfterChange');
+      }
       if (error instanceof TypeError) throw keyedError('unreachable');
       throw error;
     } finally {

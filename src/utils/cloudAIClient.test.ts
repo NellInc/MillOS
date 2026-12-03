@@ -535,4 +535,27 @@ describe('CloudAIClient browser BYOK contract', () => {
     expect(capturedSignal?.aborted).toBe(true);
     await expect(pending).rejects.toThrow();
   });
+
+  it('throws a keyed cancelledAfterChange error when cancelRequests aborts an in-flight completion', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError'))
+            );
+          })
+      )
+    );
+    const budget = new SpendBudget();
+    budget.setCap(5);
+    const client = new CloudAIClient(budget);
+    client.setKey('haiku', 'sk-ant-test');
+    const pending = client.generateContent('haiku', 'Plan the shift.');
+    client.cancelRequests();
+    await expect(pending).rejects.toMatchObject({
+      copy: { catalog: 'cloudAIClient', key: 'cancelledAfterChange' },
+    });
+  });
 });
