@@ -413,7 +413,7 @@ export const AgentCockpit: React.FC = () => {
           id="agent-capability"
           value={capabilityId}
           onChange={(event) => resetAction(event.target.value)}
-          className="mt-1 min-h-10 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {capabilities.map((item) => (
             <option key={item.id} value={item.id}>
@@ -462,7 +462,7 @@ export const AgentCockpit: React.FC = () => {
               disabled={busy}
               aria-busy={busy || undefined}
               onClick={() => void handlePreview()}
-              className="min-h-10 w-full rounded-lg bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-wait disabled:opacity-60"
+              className="min-h-11 w-full rounded-lg bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-wait disabled:opacity-60"
             >
               {t('previewEffects')}
             </button>
@@ -515,7 +515,7 @@ export const AgentCockpit: React.FC = () => {
                 disabled={busy}
                 aria-busy={busy || undefined}
                 onClick={() => void handleCommit()}
-                className="mt-3 min-h-10 w-full rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-wait disabled:opacity-60"
+                className="mt-3 min-h-11 w-full rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-wait disabled:opacity-60"
               >
                 {preview.status === 'requires-approval'
                   ? t('approveAndCommit')
@@ -634,7 +634,7 @@ const SchemaField: React.FC<{
           id={id}
           value={String(value)}
           onChange={(event) => onChange(event.target.value)}
-          className="mt-1 min-h-10 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <option value="">{t('selectOption')}</option>
           {rules.enum.map((item) => (
@@ -654,7 +654,7 @@ const SchemaField: React.FC<{
           id={id}
           value={String(value)}
           onChange={(event) => onChange(event.target.value)}
-          className="mt-1 min-h-10 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {values.map((item) => {
             const targetLabel =
@@ -688,7 +688,7 @@ const SchemaField: React.FC<{
           }
           onChange(event.target.value);
         }}
-        className="mt-1 min-h-10 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs tabular-nums text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        className="mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-slate-900 px-2 text-xs tabular-nums text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       />
     </label>
   );

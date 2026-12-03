@@ -844,7 +844,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
             <button
               type="button"
               onClick={handleToggleSCADA}
-              className="min-h-11 px-4 py-2 bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 px-4 py-2 bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {t('enableScada')}
             </button>
@@ -880,7 +880,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setWorkspaceOpen(true)}
-                className="inline-flex min-h-11 items-center gap-1 rounded bg-cyan-500/15 px-3 text-[11px] font-semibold text-cyan-300 transition-colors hover:bg-cyan-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="inline-flex min-h-11 items-center gap-1 rounded bg-cyan-500/15 px-3 text-[11px] font-semibold text-cyan-300 transition-colors motion-reduce:transition-none hover:bg-cyan-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 title={t('openWorkspace')}
                 aria-label={t('openWorkspace')}
               >
@@ -890,7 +890,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
               <button
                 type="button"
                 onClick={handleToggleSCADA}
-                className="min-h-11 rounded px-2 text-[11px] text-slate-300 transition-colors hover:bg-slate-800/60 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 rounded px-2 text-[11px] text-slate-300 transition-colors motion-reduce:transition-none hover:bg-slate-800/60 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 title={t('disableTelemetry')}
                 aria-label={t('disableTelemetry')}
               >
@@ -924,7 +924,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                 tabIndex={activeTab === tab ? 0 : -1}
                 id={`scada-embedded-tab-button-${tab}`}
                 aria-controls={`scada-embedded-tab-${tab}`}
-                className={`min-h-11 flex-1 px-2 rounded text-[11px] tabular-nums font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                className={`min-h-11 flex-1 px-2 rounded text-[11px] tabular-nums font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   activeTab === tab
                     ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
                     : 'bg-slate-800/50 text-slate-300 hover:bg-slate-700/50'
@@ -1165,7 +1165,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
             aria-controls="scada-tab-overview"
             id="scada-tab-button-overview"
             tabIndex={activeTab === 'overview' ? 0 : -1}
-            className={`min-h-11 min-w-28 flex-1 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
+            className={`min-h-11 min-w-28 flex-1 px-3 py-2 text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
               activeTab === 'overview'
                 ? 'border-b-2 border-cyan-400 text-cyan-300'
                 : 'text-slate-300 hover:text-white'
@@ -1183,7 +1183,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
             aria-controls="scada-tab-tags"
             id="scada-tab-button-tags"
             tabIndex={activeTab === 'tags' ? 0 : -1}
-            className={`min-h-11 min-w-24 flex-1 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
+            className={`min-h-11 min-w-24 flex-1 px-3 py-2 text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
               activeTab === 'tags'
                 ? 'text-cyan-400 border-b-2 border-cyan-400'
                 : 'text-slate-300 hover:text-white'
@@ -1201,7 +1201,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
             aria-controls="scada-tab-alarms"
             id="scada-tab-button-alarms"
             tabIndex={activeTab === 'alarms' ? 0 : -1}
-            className={`relative min-h-11 min-w-24 flex-1 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
+            className={`relative min-h-11 min-w-24 flex-1 px-3 py-2 text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
               activeTab === 'alarms'
                 ? 'text-cyan-400 border-b-2 border-cyan-400'
                 : 'text-slate-300 hover:text-white'
@@ -1235,7 +1235,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
             aria-controls="scada-tab-trends"
             id="scada-tab-button-trends"
             tabIndex={activeTab === 'trends' ? 0 : -1}
-            className={`min-h-11 min-w-24 flex-1 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
+            className={`min-h-11 min-w-24 flex-1 px-3 py-2 text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
               activeTab === 'trends'
                 ? 'text-cyan-400 border-b-2 border-cyan-400'
                 : 'text-slate-300 hover:text-white'
@@ -1253,7 +1253,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
             aria-controls="scada-tab-events"
             id="scada-tab-button-events"
             tabIndex={activeTab === 'events' ? 0 : -1}
-            className={`min-h-11 min-w-24 flex-1 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
+            className={`min-h-11 min-w-24 flex-1 px-3 py-2 text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
               activeTab === 'events'
                 ? 'border-b-2 border-cyan-400 text-cyan-300'
                 : 'text-slate-300 hover:text-white'
@@ -1271,7 +1271,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
             aria-controls="scada-tab-faults"
             id="scada-tab-button-faults"
             tabIndex={activeTab === 'faults' ? 0 : -1}
-            className={`min-h-11 min-w-32 flex-1 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
+            className={`min-h-11 min-w-32 flex-1 px-3 py-2 text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
               activeTab === 'faults'
                 ? 'text-cyan-400 border-b-2 border-cyan-400'
                 : 'text-slate-300 hover:text-white'
@@ -1289,7 +1289,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
             aria-controls="scada-tab-settings"
             id="scada-tab-button-settings"
             tabIndex={activeTab === 'settings' ? 0 : -1}
-            className={`min-h-11 min-w-28 flex-1 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
+            className={`min-h-11 min-w-28 flex-1 px-3 py-2 text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
               activeTab === 'settings'
                 ? 'text-cyan-400 border-b-2 border-cyan-400'
                 : 'text-slate-300 hover:text-white'
@@ -1751,7 +1751,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                               onClick={() => onFocusMachine?.(machineId)}
                               disabled={!onFocusMachine}
                               aria-pressed={isSelected}
-                              className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                              className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                                 isSelected
                                   ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/60'
                                   : 'bg-slate-950/35 text-slate-200 hover:bg-slate-800/80'
@@ -2318,7 +2318,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                           key={incident.id}
                           type="button"
                           onClick={() => setActiveTab('events')}
-                          className="min-h-8 rounded border border-amber-500/30 px-2 text-[10px] text-amber-100 hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                          className="min-h-11 rounded border border-amber-500/30 px-2 text-[10px] text-amber-100 hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                         >
                           {t('incidentChip', {
                             minute: formatFixed(Math.round(incident.startedAtMinute), 0),
@@ -2344,7 +2344,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                         key={opt.value}
                         onClick={() => setTrendDuration(opt.value)}
                         aria-pressed={trendDuration === opt.value}
-                        className={`px-2 py-1 rounded text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                        className={`min-h-11 px-2 py-1 rounded text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           trendDuration === opt.value
                             ? 'bg-cyan-500/20 text-cyan-400'
                             : 'bg-slate-800/50 text-slate-300 hover:text-white'
@@ -2373,7 +2373,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                           type="button"
                           onClick={() => setTrendView(view)}
                           aria-pressed={trendView === view}
-                          className={`min-h-8 rounded px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${capitalizeIn(locale)} ${
+                          className={`min-h-11 rounded px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${capitalizeIn(locale)} ${
                             trendView === view
                               ? 'bg-cyan-500/20 text-cyan-300'
                               : 'text-slate-300 hover:text-white'
@@ -2387,7 +2387,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       type="button"
                       onClick={() => void loadTrendData()}
                       disabled={selectedTrendTags.length === 0}
-                      className="inline-flex min-h-8 items-center gap-1 rounded bg-slate-800/60 px-2 text-xs text-slate-200 hover:bg-slate-700/70 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      className="inline-flex min-h-11 items-center gap-1 rounded bg-slate-800/60 px-2 text-xs text-slate-200 hover:bg-slate-700/70 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                     >
                       <RotateCcw className="h-3 w-3" aria-hidden="true" />
                       {t('refresh')}
@@ -2396,7 +2396,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       type="button"
                       onClick={() => void exportToCSV(selectedTrendTags, trendDuration)}
                       disabled={selectedTrendTags.length === 0}
-                      className="inline-flex min-h-8 items-center gap-1 rounded bg-slate-800/60 px-2 text-xs text-slate-200 hover:bg-slate-700/70 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      className="inline-flex min-h-11 items-center gap-1 rounded bg-slate-800/60 px-2 text-xs text-slate-200 hover:bg-slate-700/70 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                     >
                       <Download className="h-3 w-3" aria-hidden="true" />
                       CSV
@@ -2405,7 +2405,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       type="button"
                       onClick={() => setTrendPaused(!trendPaused)}
                       aria-pressed={trendPaused}
-                      className={`inline-flex min-h-8 items-center gap-1 rounded px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      className={`inline-flex min-h-11 items-center gap-1 rounded px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         trendPaused
                           ? 'bg-green-500/20 text-green-300'
                           : 'bg-amber-500/20 text-amber-300'
@@ -2919,7 +2919,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       type="button"
                       onClick={handleToggleSCADA}
                       aria-pressed={scadaEnabled}
-                      className={`px-3 py-1 rounded text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      className={`px-3 py-1 rounded text-xs font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         scadaEnabled
                           ? 'bg-green-500/20 text-green-300 border border-green-500/40'
                           : 'bg-slate-700/50 text-slate-200 border border-slate-600/60'
@@ -2969,7 +2969,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                           setConnectionType(type);
                         }}
                         aria-pressed={connectionType === type}
-                        className={`p-3 rounded-lg text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                        className={`p-3 rounded-lg text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           connectionType === type
                             ? 'bg-cyan-500/20 border border-cyan-500/50'
                             : 'bg-slate-800/50 border border-slate-700/50 hover:border-slate-600/50'

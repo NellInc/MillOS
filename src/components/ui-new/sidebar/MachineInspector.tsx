@@ -307,7 +307,7 @@ export const MachineInspector: React.FC<{
           <button
             type="button"
             onClick={() => openRepairWorkspace()}
-            className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-amber-300/50 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-100 transition-colors hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-amber-300/50 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-100 transition-colors motion-reduce:transition-none hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <ClipboardList size={14} className="shrink-0" aria-hidden="true" />
             {t('openWorkOrder')}
@@ -388,7 +388,7 @@ export const MachineInspector: React.FC<{
           aria-describedby={activeFault ? restartHeldId : undefined}
           // px-3: the priced label wraps on a 304 px inspector, and without
           // side padding its wrench and last word sat on the border.
-          className="w-full min-h-11 border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed text-white px-3 py-2 rounded-lg font-medium text-xs transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="w-full min-h-11 border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed text-white px-3 py-2 rounded-lg font-medium text-xs transition-colors motion-reduce:transition-none flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {isMaintaining && maintenanceBack ? (
             <>
@@ -526,7 +526,7 @@ export const MachineInspector: React.FC<{
               onClick={() => setShowLogs(!showLogs)}
               aria-expanded={showLogs}
               aria-controls="machine-maintenance-logs"
-              className="w-full min-h-11 border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 py-2 rounded-md font-medium text-xs transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="w-full min-h-11 border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 py-2 rounded-md font-medium text-xs transition-colors motion-reduce:transition-none flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <FileText size={14} aria-hidden="true" />
               {showLogs ? t('hideLogs') : t('viewLogs')}
@@ -546,7 +546,7 @@ export const MachineInspector: React.FC<{
                   ? restartHeldId
                   : undefined
               }
-              className="w-full min-h-11 border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed text-white py-2 rounded-lg font-medium text-xs transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="w-full min-h-11 border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed text-white py-2 rounded-lg font-medium text-xs transition-colors motion-reduce:transition-none flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {isRestarting ? (
                 <>

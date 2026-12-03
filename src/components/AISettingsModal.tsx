@@ -170,7 +170,7 @@ const VisualizationToggles: React.FC = () => {
             key={toggle.label}
             onClick={() => toggle.setEnabled(!toggle.enabled)}
             aria-pressed={toggle.enabled}
-            className={`p-2 rounded-lg border text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            className={`min-h-11 p-2 rounded-lg border text-left transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               toggle.enabled
                 ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300'
                 : 'bg-slate-700/50 border-slate-600 text-slate-200 hover:border-slate-500'
@@ -383,7 +383,7 @@ const WebGPUModelPanel: React.FC = () => {
               cancelWebGPUModelLoad();
               setRefocusLoad(true);
             }}
-            className="mt-2 min-h-11 w-full py-1.5 px-3 bg-slate-700/50 border border-slate-600 rounded text-slate-300 text-xs font-medium hover:bg-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="mt-2 min-h-11 w-full py-1.5 px-3 bg-slate-700/50 border border-slate-600 rounded text-slate-300 text-xs font-medium hover:bg-slate-700 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('cancelDownload')}
           </button>
@@ -412,7 +412,7 @@ const WebGPUModelPanel: React.FC = () => {
                 void handleLoad();
               }}
               disabled={busy}
-              className="min-h-11 w-full flex items-center justify-center gap-2 py-2 px-4 bg-emerald-600/20 border border-emerald-600/50 rounded-lg text-emerald-400 text-sm font-medium hover:bg-emerald-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 w-full flex items-center justify-center gap-2 py-2 px-4 bg-emerald-600/20 border border-emerald-600/50 rounded-lg text-emerald-400 text-sm font-medium hover:bg-emerald-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
               {/* The download's size is its cost, so it sits on the button (D14). */}
@@ -437,7 +437,7 @@ const WebGPUModelPanel: React.FC = () => {
                 void handleUnload();
               }}
               disabled={busy}
-              className="min-h-11 w-full py-2 px-4 bg-slate-700/50 border border-slate-600 rounded-lg text-slate-300 text-sm font-medium hover:bg-slate-700 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 w-full py-2 px-4 bg-slate-700/50 border border-slate-600 rounded-lg text-slate-300 text-sm font-medium hover:bg-slate-700 disabled:opacity-50 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {t('unloadModel')}
             </button>
@@ -481,7 +481,7 @@ const WebGPUModelPanel: React.FC = () => {
               }}
               disabled={busy || isLoadingState}
               data-testid="delete-webgpu-model"
-              className="min-h-11 w-full flex items-center justify-center gap-2 py-2 px-4 bg-red-900/30 border border-red-700/40 rounded-lg text-red-400 text-sm font-medium hover:bg-red-900/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 w-full flex items-center justify-center gap-2 py-2 px-4 bg-red-900/30 border border-red-700/40 rounded-lg text-red-400 text-sm font-medium hover:bg-red-900/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Trash2 className="w-4 h-4" aria-hidden="true" />
               {busy ? t('deleting') : t('deleteModel')}
@@ -597,7 +597,7 @@ function ChatGPTPanel() {
               value={status.activeId || ''}
               disabled={busy}
               onChange={(event) => void run(() => chatgptClient.selectAccount(event.target.value))}
-              className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {status.accounts.map((account) => (
                 <option key={account.id} value={account.id}>
@@ -611,7 +611,7 @@ function ChatGPTPanel() {
             value={active.model || ''}
             disabled={busy}
             onChange={(event) => void run(() => chatgptClient.selectModel(event.target.value))}
-            className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-11 w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <option value="">{t('selectPlanModel')}</option>
             {models.map((model) => (
@@ -631,7 +631,7 @@ function ChatGPTPanel() {
                 }
               })
             }
-            className="rounded text-xs text-slate-300 underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-11 rounded px-1 text-xs text-slate-300 underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('signOutLocally')}
           </button>
@@ -643,7 +643,7 @@ function ChatGPTPanel() {
                 window.location.assign(await chatgptClient.start());
               })
             }
-            className="rounded text-xs text-slate-300 underline disabled:opacity-50 ml-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-11 rounded px-1 text-xs text-slate-300 underline disabled:opacity-50 ml-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('addAccount')}
           </button>
@@ -657,7 +657,7 @@ function ChatGPTPanel() {
                 value={returningId || status.accounts[0].id}
                 disabled={busy}
                 onChange={(event) => setReturningId(event.target.value)}
-                className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {status.accounts.map((account) => (
                   <option key={account.id} value={account.id}>
@@ -675,7 +675,7 @@ function ChatGPTPanel() {
                     );
                   })
                 }
-                className="w-full p-2 bg-cyan-600/20 border border-cyan-500/40 rounded text-cyan-300 text-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 w-full p-2 bg-cyan-600/20 border border-cyan-500/40 rounded text-cyan-300 text-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {t('reconnectAccount')}
               </button>
@@ -689,7 +689,7 @@ function ChatGPTPanel() {
                 window.location.assign(await chatgptClient.start());
               })
             }
-            className="rounded text-xs text-slate-300 underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-11 rounded px-1 text-xs text-slate-300 underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {status?.accounts.length ? t('addAccount') : t('continueWithChatGPT')}
           </button>
@@ -981,7 +981,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
               type="button"
               onClick={handleClose}
               aria-label={t('closeSettings')}
-              className="min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-slate-800 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <X className="w-5 h-5 text-slate-300" aria-hidden="true" />
             </button>
@@ -1017,7 +1017,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                           llmBackend === backend || (!anyListedSelected && index === 0) ? 0 : -1
                         }
                         onClick={() => selectBackend(backend)}
-                        className={`p-2 rounded-lg border text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                        className={`min-h-11 p-2 rounded-lg border text-center transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           llmBackend === backend
                             ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
                             : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
@@ -1040,7 +1040,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                   tabIndex={llmBackend === 'chatgpt' && isLocalCompanionHost() ? 0 : -1}
                   disabled={!isLocalCompanionHost()}
                   onClick={() => selectBackend('chatgpt')}
-                  className={`p-2 rounded-lg border text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`min-h-11 p-2 rounded-lg border text-center transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     llmBackend === 'chatgpt'
                       ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
                       : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500 disabled:opacity-50'
@@ -1056,7 +1056,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                   aria-checked={llmBackend === 'webgpu'}
                   tabIndex={llmBackend === 'webgpu' ? 0 : -1}
                   onClick={() => selectBackend('webgpu')}
-                  className={`p-2 rounded-lg border text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`min-h-11 p-2 rounded-lg border text-center transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     llmBackend === 'webgpu'
                       ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
                       : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
@@ -1100,7 +1100,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                   placeholder={t('costCapPlaceholder')}
                   value={capInput}
                   onChange={(event) => setCapInput(event.target.value)}
-                  className="min-w-0 flex-1 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 min-w-0 flex-1 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 />
                 <button
                   type="submit"
@@ -1205,7 +1205,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                               provider: CLOUD_MODELS[cloudBackend].provider,
                             })
                       }
-                      className="w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400"
+                      className="min-h-11 w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400"
                     />
                   </div>
                 ) : (
@@ -1216,7 +1216,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                       setKeyEntryOpen(true);
                       setRefocusKey('field');
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-600 bg-slate-800 text-left text-sm text-cyan-300 hover:border-cyan-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="min-h-11 w-full px-3 py-2 rounded-lg border border-slate-600 bg-slate-800 text-left text-sm text-cyan-300 hover:border-cyan-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {llmReady
                       ? t('replaceKey', { provider: CLOUD_MODELS[cloudBackend].provider })
@@ -1303,7 +1303,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     role="radio"
                     aria-checked={aiMode === 'heuristic'}
                     tabIndex={aiMode === 'heuristic' ? 0 : -1}
-                    className={`p-2 rounded-lg border text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                    className={`min-h-11 p-2 rounded-lg border text-center transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       aiMode === 'heuristic'
                         ? 'bg-amber-500/20 border-amber-500/50 text-amber-400'
                         : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
@@ -1319,7 +1319,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     role="radio"
                     aria-checked={aiMode === 'hybrid'}
                     tabIndex={aiMode === 'hybrid' ? 0 : -1}
-                    className={`p-2 rounded-lg border text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                    className={`min-h-11 p-2 rounded-lg border text-center transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       aiMode === 'hybrid'
                         ? 'bg-purple-500/20 border-purple-500/50 text-purple-400'
                         : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
@@ -1339,7 +1339,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     role="radio"
                     aria-checked={aiMode === 'gemini'}
                     tabIndex={aiMode === 'gemini' ? 0 : -1}
-                    className={`p-2 rounded-lg border text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                    className={`min-h-11 p-2 rounded-lg border text-center transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       aiMode === 'gemini'
                         ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
                         : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
@@ -1390,7 +1390,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                       setShowLLMConfirmation(false);
                       setRefocusMode('hybrid');
                     }}
-                    className="px-3 py-1.5 text-xs font-medium text-white bg-purple-700 hover:bg-purple-600 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-purple-700 hover:bg-purple-600 rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('useHybrid')}
                   </button>
@@ -1410,7 +1410,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                         if (mountedRef.current) setAIMode('gemini');
                       });
                     }}
-                    className="px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="min-h-11 px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {isLocal ? t('useLocalOnly') : t('useModelOnly', { model: modelLabel })}
                   </button>
@@ -1421,7 +1421,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                       setShowLLMConfirmation(false);
                       setRefocusMode('model');
                     }}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="min-h-11 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('cancel')}
                   </button>
@@ -1440,7 +1440,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 <button
                   type="button"
                   onClick={handleClear}
-                  className="min-h-11 flex items-center gap-2 px-3 py-2 text-sm text-red-300 hover:bg-red-500/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 flex items-center gap-2 px-3 py-2 text-sm text-red-300 hover:bg-red-500/20 rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <Trash2 className="w-4 h-4" aria-hidden="true" />
                   {t('disconnectKey')}
@@ -1457,7 +1457,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     !inputKey.trim() || isTesting || (needsOpenRouterConsent && !openRouterConsent)
                   }
                   aria-busy={isTesting || undefined}
-                  className="min-h-11 px-4 py-2 text-sm font-medium text-slate-200 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 px-4 py-2 text-sm font-medium text-slate-200 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {isTesting ? (
                     <>
@@ -1478,7 +1478,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     !inputKey.trim() || isTesting || (needsOpenRouterConsent && !openRouterConsent)
                   }
                   aria-busy={isTesting || undefined}
-                  className="min-h-11 px-4 py-2 text-sm font-medium text-white bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 px-4 py-2 text-sm font-medium text-white bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {isTesting ? (
                     <>

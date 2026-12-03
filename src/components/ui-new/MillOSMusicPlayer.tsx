@@ -257,7 +257,7 @@ export const MillOSMusicPlayer: React.FC<{
             aria-label={t('showLyrics')}
             aria-pressed={liveLyrics}
             title={liveLyrics ? t('hideLyrics') : t('showLyrics')}
-            className={`flex min-w-11 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+            className={`flex min-w-11 shrink-0 items-center justify-center rounded-md transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
               liveLyrics
                 ? 'bg-cyan-400/15 text-cyan-300'
                 : 'text-slate-300 hover:bg-white/10 hover:text-white'
@@ -305,7 +305,7 @@ export const MillOSMusicPlayer: React.FC<{
             <HeldFocusHandoff held={heldRef} />
             <div className="shrink-0 [@media(max-height:500px)]:order-2">
               <p
-                className="truncate px-1 text-[11px] text-slate-400"
+                className="truncate px-1 text-[11px] text-slate-300"
                 title={player.currentTrack.artist}
               >
                 {player.currentTrack.artist}
@@ -343,7 +343,7 @@ export const MillOSMusicPlayer: React.FC<{
                   })}
                   className="h-11 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-transparent accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 />
-                <span className="shrink-0 text-[10px] tabular-nums text-slate-400">
+                <span className="shrink-0 text-[10px] tabular-nums text-slate-300">
                   {formatMusicTime(player.positionSeconds)} /{' '}
                   {formatMusicTime(player.durationSeconds)}
                 </span>
@@ -389,12 +389,12 @@ export const MillOSMusicPlayer: React.FC<{
                         : 'text-slate-300 hover:bg-white/5'
                     }`}
                   >
-                    <span className="w-5 shrink-0 text-[10px] tabular-nums text-slate-400">
+                    <span className="w-5 shrink-0 text-[10px] tabular-nums text-slate-300">
                       {String(track.trackNumber ?? index + 1).padStart(2, '0')}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{track.name}</span>
                     {track.durationSeconds !== undefined && (
-                      <span className="shrink-0 text-[10px] tabular-nums text-slate-400">
+                      <span className="shrink-0 text-[10px] tabular-nums text-slate-300">
                         {formatMusicTime(track.durationSeconds)}
                       </span>
                     )}
@@ -461,7 +461,7 @@ const PlayerButton: React.FC<{
     aria-label={label}
     aria-expanded={expanded}
     title={label}
-    className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+    className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
       prominent
         ? 'bg-cyan-400 text-cyan-950 hover:bg-cyan-300'
         : 'text-slate-300 hover:bg-white/10 hover:text-white'
@@ -486,7 +486,7 @@ const TrackVisibilityButton: React.FC<{
     disabled={disabled}
     aria-label={label}
     title={label}
-    className="flex min-w-11 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-35"
+    className="flex min-w-11 shrink-0 items-center justify-center rounded-md text-slate-300 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-35"
   >
     {children}
   </button>
@@ -513,7 +513,7 @@ const LyricLine = React.memo<{
           onSeek(firstTimedWord.startSeconds);
         }
       }}
-      className={`block w-full rounded-xl px-3 py-2 text-left text-xl font-semibold leading-relaxed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:text-2xl ${
+      className={`block min-h-11 w-full rounded-xl px-3 py-2 text-left text-xl font-semibold leading-relaxed transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:text-2xl ${
         isActiveLine
           ? 'bg-cyan-400/10 text-white'
           : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
@@ -564,7 +564,7 @@ const MiniLyricLine: React.FC<{
   const text = (
     <span
       aria-hidden="true"
-      className={`line-clamp-2 ${sung ? 'text-slate-200' : 'text-slate-400'}`}
+      className={`line-clamp-2 ${sung ? 'text-slate-200' : 'text-slate-300'}`}
     >
       {line?.words.map((word, wordIndex) => (
         <React.Fragment key={`${shown?.lineIndex}-${wordIndex}`}>

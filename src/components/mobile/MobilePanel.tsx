@@ -326,11 +326,11 @@ const OverviewContent: React.FC = () => {
       <div className="bg-slate-800/50 rounded-lg p-2">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-slate-400" aria-hidden="true" />
+            <Clock className="w-4 h-4 text-slate-300" aria-hidden="true" />
             <span className="text-lg font-mono tabular-nums font-bold text-white">
               {formatGameTime(gameTime)}
             </span>
-            <span className={`text-[10px] text-slate-400 ${capitalizeIn(locale)}`}>
+            <span className={`text-[10px] text-slate-300 ${capitalizeIn(locale)}`}>
               {formatShift(currentShift, t)}
             </span>
           </div>
@@ -411,7 +411,7 @@ const OverviewContent: React.FC = () => {
 
       {/* Machine Status */}
       <div className="bg-slate-800/50 rounded-lg p-2">
-        <div className="text-[10px] text-slate-400 uppercase tracking-wider mb-1.5">
+        <div className="text-[10px] text-slate-300 uppercase tracking-wider mb-1.5">
           {t('machines')}
         </div>
         <div className="grid grid-cols-4 gap-1">
@@ -468,13 +468,13 @@ const OverviewContent: React.FC = () => {
             </span>
           </div>
           <div className="grid grid-cols-2 gap-1 text-[10px]">
-            <div className="text-slate-400">
+            <div className="text-slate-300">
               {t('safetyStops')}{' '}
               <span className="text-slate-300">
                 {formatFixed(safetyMetrics?.safetyStops ?? 0, 0)}
               </span>
             </div>
-            <div className="text-slate-400">
+            <div className="text-slate-300">
               {t('daysSinceIncident')}{' '}
               <span className="text-slate-300">
                 {formatFixed(safetyMetrics?.daysSinceIncident ?? 0, 0)}
@@ -501,7 +501,7 @@ const OverviewContent: React.FC = () => {
           </span>
         </div>
         <div className="mt-1 grid grid-cols-2 gap-2 text-[10px]">
-          <div className="text-slate-400">
+          <div className="text-slate-300">
             {t('activeIncidents')}{' '}
             <span className="font-semibold text-amber-300">
               {formatFixed(
@@ -510,7 +510,7 @@ const OverviewContent: React.FC = () => {
               )}
             </span>
           </div>
-          <div className="text-slate-400">
+          <div className="text-slate-300">
             {t('revenue')}{' '}
             <span className="font-semibold text-emerald-300">
               £{formatGrouped(Math.round(campaignEconomics.revenue))}
@@ -528,7 +528,7 @@ const OverviewContent: React.FC = () => {
               })}
             </span>
           </div>
-          <div className="mt-1 flex items-center justify-between gap-2 text-slate-400">
+          <div className="mt-1 flex items-center justify-between gap-2 text-slate-300">
             <span className="flex items-center gap-1">
               <Truck className="h-3 w-3" aria-hidden="true" /> {t('outbound')}
             </span>
@@ -594,7 +594,7 @@ const MachineStatusBadge: React.FC<{ label: string; count: number; color: string
     green: 'text-green-400 bg-green-500/10',
     yellow: 'text-yellow-400 bg-yellow-500/10',
     red: 'text-red-400 bg-red-500/10',
-    slate: 'text-slate-400 bg-slate-500/10',
+    slate: 'text-slate-300 bg-slate-500/10',
   };
   const badgeColor = Object.prototype.hasOwnProperty.call(colorClasses, color)
     ? colorClasses[color]
@@ -720,7 +720,7 @@ const AIContent: React.FC = () => {
           />
         );
       case 'pending':
-        return <Clock className="w-4 h-4 text-slate-400" aria-hidden="true" />;
+        return <Clock className="w-4 h-4 text-slate-300" aria-hidden="true" />;
       default:
         return <AlertTriangle className="w-4 h-4 text-red-400" aria-hidden="true" />;
     }
@@ -817,12 +817,12 @@ const AIContent: React.FC = () => {
             {/* The partner's priced proposals lead, as on desktop (plan 3.0),
                 unless an open one already leads the sheet. */}
             {proposalCards(askedOpen ? 'delegation' : 'all')}
-            <div className="flex items-center gap-2 text-xs text-slate-400">
+            <div className="flex items-center gap-2 text-xs text-slate-300">
               <Brain className="w-4 h-4" aria-hidden="true" />
               <span>{t('recentDecisions')}</span>
             </div>
             {recentDecisions.length === 0 ? (
-              <div className="text-center py-4 text-slate-400 text-sm">{t('noDecisions')}</div>
+              <div className="text-center py-4 text-slate-300 text-sm">{t('noDecisions')}</div>
             ) : (
               <ul className="space-y-2">
                 {recentDecisions.map((decision) => {
@@ -841,7 +841,7 @@ const AIContent: React.FC = () => {
                             not be judged before answering it. The impact line
                             says what accepting does, as the desktop card does. */}
                         <div className="text-xs text-white break-words">{text.action}</div>
-                        <div className="mt-0.5 text-[11px] text-slate-400 break-words">
+                        <div className="mt-0.5 text-[11px] text-slate-300 break-words">
                           {text.reasoning}
                         </div>
                         <div className="mt-1 flex items-start gap-1 text-[11px] text-green-400">
@@ -849,7 +849,7 @@ const AIContent: React.FC = () => {
                           <span className="break-words">{text.impact}</span>
                         </div>
                         {decision.status === 'pending' && text.note && (
-                          <div className="mt-0.5 text-[10px] text-slate-400">{text.note}</div>
+                          <div className="mt-0.5 text-[10px] text-slate-300">{text.note}</div>
                         )}
                         {decision.status === 'pending' && (
                           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -943,12 +943,12 @@ const SCADAContent: React.FC = () => {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs text-slate-400">
+        <div className="flex items-center gap-2 text-xs text-slate-300">
           <Activity className="w-4 h-4" aria-hidden="true" />
           <span>{t('systemMetrics')}</span>
         </div>
         <div
-          className={`flex items-center gap-1 text-xs ${scadaLive ? 'text-green-400' : 'text-slate-400'}`}
+          className={`flex items-center gap-1 text-xs ${scadaLive ? 'text-green-400' : 'text-slate-300'}`}
         >
           {scadaLive ? (
             <Wifi className="w-3 h-3" aria-hidden="true" />
@@ -986,7 +986,7 @@ const SCADAContent: React.FC = () => {
       </div>
       <div className="rounded-lg border border-cyan-500/20 bg-cyan-950/15 p-2">
         <div className="flex items-center justify-between text-[10px]">
-          <span className="uppercase text-slate-400">{t('executionRoute')}</span>
+          <span className="uppercase text-slate-300">{t('executionRoute')}</span>
           <span className={`${capitalizeIn(locale)} text-cyan-200`}>
             {formatStage(campaignExecution.stage, t)}
           </span>
@@ -1001,7 +1001,7 @@ const SCADAContent: React.FC = () => {
               : t('noProduct'),
           })}
         </div>
-        <div className="mt-1 text-[10px] text-slate-400">
+        <div className="mt-1 text-[10px] text-slate-300">
           {t('qcStatus', {
             released: Boolean(campaignExecution.qualityReleased),
             kg: formatGrouped(Math.round(campaignExecution.releasedFinishedKg)),
@@ -1042,13 +1042,13 @@ const ManagementContent: React.FC = () => {
           <div className="text-sm font-bold tabular-nums text-emerald-400">
             {formatFixed(activeAssets, 0)}
           </div>
-          <div className="text-[10px] text-slate-400">{t('activeAssets')}</div>
+          <div className="text-[10px] text-slate-300">{t('activeAssets')}</div>
         </div>
         <div className="rounded bg-slate-800/50 p-2 text-center">
           <div className="text-sm font-bold tabular-nums text-cyan-400">
             {formatGrouped(Math.round(shownThroughput))}
           </div>
-          <div className="text-[10px] text-slate-400">{t('bagsPerHour')}</div>
+          <div className="text-[10px] text-slate-300">{t('bagsPerHour')}</div>
         </div>
         <div className="rounded bg-slate-800/50 p-2 text-center">
           <div
@@ -1060,7 +1060,7 @@ const ManagementContent: React.FC = () => {
           >
             {formatFixed(openIncidents, 0)}
           </div>
-          <div className="text-[10px] text-slate-400">{t('openIncidents')}</div>
+          <div className="text-[10px] text-slate-300">{t('openIncidents')}</div>
         </div>
       </div>
     </div>
