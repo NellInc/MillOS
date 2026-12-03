@@ -26,6 +26,10 @@ import {
   campaignRelationship,
   mondayMinute,
   seasonDraw,
+  seasonHadOperatingLoss,
+  seasonReserveCarried,
+  seasonSobrasPool,
+  sobrasSettlement,
 } from './workplaceCampaign';
 import type { WorkplaceProfile } from '../types/workplace';
 
@@ -872,5 +876,59 @@ describe('cooperative learning from public review evidence', () => {
     expect(campaignLearningReview(inspected)?.evidence.join(' ')).not.toContain(
       'Actual batch certification'
     );
+  });
+
+  it('guards sobras, reserve, loss, and outcome aggregates against non-finite inputs', () => {
+    const c = campaign();
+    c.run({ type: 'stop', args: [] });
+    const corrupted = {
+      ...c.state,
+      minute: 60,
+      finance: {
+        ...c.state.finance,
+        cash: 1000,
+        operatingRevenue: 500,
+        operatingCost: 100,
+        wagesPaid: 100,
+        compensationPaid: Number.NaN,
+        improvementSpend: Number.NaN,
+      },
+      campaign: {
+        ...c.state.campaign!,
+        reserveBrought: Number.NaN,
+      },
+      members: c.state.members.map((m, idx) => ({
+        ...m,
+        extraMinutes: idx === 0 ? Number.NaN : 30,
+      })),
+    };
+
+    const settlement = sobrasSettlement(corrupted, 'members');
+    expect(Number.isFinite(settlement.pool)).toBe(true);
+    expect(settlement.pool).toBe(300);
+    expect(seasonSobrasPool(corrupted)).toBe(300);
+    expect(Number.isFinite(seasonReserveCarried(corrupted))).toBe(true);
+    expect(Object.values(settlement.shares).every((share) => Number.isFinite(share))).toBe(true);
+    // One member's NaN extraMinutes must not poison total minutes and zero out everyone's share.
+    expect(Object.values(settlement.shares).reduce((sum, v) => sum + v, 0)).toBeCloseTo(
+      settlement.remainder,
+      6
+    );
+
+    const outcomes = campaignOutcomes(corrupted);
+    expect(Number.isFinite(outcomes.accounts.compensation)).toBe(true);
+    expect(Number.isFinite(outcomes.accounts.improvements)).toBe(true);
+
+    const lossWithNaN = {
+      ...corrupted,
+      finance: {
+        ...corrupted.finance,
+        operatingRevenue: 50,
+        operatingCost: 200,
+        wagesPaid: 0,
+        compensationPaid: Number.NaN,
+      },
+    };
+    expect(seasonHadOperatingLoss(lossWithNaN)).toBe(true);
   });
 });

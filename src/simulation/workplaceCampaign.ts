@@ -943,13 +943,20 @@ export function campaignOutcomes(s: WorkplaceState) {
   // ended: it can resume with fresh consent (an objection's once resolved), so
   // neither its delivery nor its agreement is final yet.
   const ended = s.phase === 'review' && s.campaign?.shift === 2 && !campaignShiftPause(s);
-  const deliveredKg = mission?.creditedKg ?? history.reduce((n, h) => n + h.shippedKg, s.shippedKg);
-  const targetKg = mission?.targetKg ?? history.reduce((n, h) => n + h.targetKg, s.targetKg);
+  const deliveredKg =
+    mission !== undefined
+      ? finiteMoney(mission.creditedKg)
+      : history.reduce((n, h) => n + finiteMoney(h.shippedKg), finiteMoney(s.shippedKg));
+  const targetKg =
+    mission !== undefined
+      ? finiteMoney(mission.targetKg)
+      : history.reduce((n, h) => n + finiteMoney(h.targetKg), finiteMoney(s.targetKg));
   const evidenceCurrent = !mission || mission.evidence === 'current';
   const deliveryMet = evidenceCurrent && deliveredKg + 1e-6 >= targetKg;
   const agreementMet = campaignAgreementHonoured(s);
   const accounts = [...history.map((h) => h.finance), s.finance];
-  const originalTargetKg = mission?.originalTargetKg ?? 600 * (history.length + 1);
+  const originalTargetKg =
+    mission !== undefined ? finiteMoney(mission.originalTargetKg) : 600 * (history.length + 1);
   const remainingKg = Math.max(0, originalTargetKg - deliveredKg);
   const shown = mission
     ? missionDelivery(mission)
@@ -968,11 +975,14 @@ export function campaignOutcomes(s: WorkplaceState) {
     },
     complete: !!s.campaign && deliveryMet && agreementMet,
     accounts: {
-      closingCash: s.finance.cash,
-      wages: accounts.reduce((n, f) => n + f.wagesPaid, 0),
-      compensation: accounts.reduce((n, f) => n + f.compensationPaid, 0),
-      improvements: accounts.reduce((n, f) => n + f.improvementSpend, 0),
-      allocations: accounts.reduce((n, f) => n + f.distributed + f.communityAllocation, 0),
+      closingCash: finiteMoney(s.finance.cash),
+      wages: accounts.reduce((n, f) => n + finiteMoney(f.wagesPaid), 0),
+      compensation: accounts.reduce((n, f) => n + finiteMoney(f.compensationPaid), 0),
+      improvements: accounts.reduce((n, f) => n + finiteMoney(f.improvementSpend), 0),
+      allocations: accounts.reduce(
+        (n, f) => n + finiteMoney(f.distributed) + finiteMoney(f.communityAllocation),
+        0
+      ),
     },
   };
 }
@@ -1038,28 +1048,30 @@ const shiftNet = (f: WorkplaceFinance) =>
 function unsettledFinance(s: WorkplaceState): WorkplaceFinance {
   const o = s.sobras;
   if (!o) return s.finance;
+  const remainder = finiteMoney(o.remainder);
   return {
     ...s.finance,
-    cash: s.finance.cash + (o.destination === 'reserve' ? 0 : o.remainder),
-    distributed: s.finance.distributed - (o.destination === 'members' ? o.remainder : 0),
+    cash: finiteMoney(s.finance.cash) + (o.destination === 'reserve' ? 0 : remainder),
+    distributed: finiteMoney(s.finance.distributed) - (o.destination === 'members' ? remainder : 0),
     communityAllocation:
-      s.finance.communityAllocation - (o.destination === 'community' ? o.remainder : 0),
+      finiteMoney(s.finance.communityAllocation) - (o.destination === 'community' ? remainder : 0),
   };
 }
 
 function seasonAccounts(s: WorkplaceState) {
-  const finances = [...(s.campaign?.history ?? []).map((h) => h.finance), unsettledFinance(s)];
-  const brought = s.campaign?.reserveBrought ?? 0;
-  const spent = finances.reduce((n, f) => n + f.improvementSpend, 0);
+  const current = unsettledFinance(s);
+  const finances = [...(s.campaign?.history ?? []).map((h) => h.finance), current];
+  const brought = Math.max(0, finiteMoney(s.campaign?.reserveBrought ?? 0));
+  const spent = finances.reduce((n, f) => n + Math.max(0, finiteMoney(f.improvementSpend)), 0);
   const fromReserve = Math.min(brought, spent);
   // What the reserve paid for is not the season's expense.
   const net = finances.reduce((n, f) => n + shiftNet(f), 0) + fromReserve;
-  return { brought, fromReserve, net, cash: unsettledFinance(s).cash };
+  return { brought, fromReserve, net, cash: finiteMoney(current.cash) };
 }
 
 /** The season's sobras before they are settled: its net result, never below zero. */
 export function seasonSobrasPool(s: WorkplaceState): number {
-  if (s.sobras) return s.sobras.pool;
+  if (s.sobras) return Math.max(0, finiteMoney(s.sobras.pool));
   const { net, cash } = seasonAccounts(s);
   return Math.max(0, Math.min(cash, net));
 }
@@ -1071,8 +1083,11 @@ export function seasonMinutesWorked(s: WorkplaceState): Record<string, number> {
     s.members.map((m) => [
       m.id,
       past.reduce(
-        (n, h) => n + h.minute + (h.members.find((p) => p.id === m.id)?.extraMinutes ?? 0),
-        s.minute + m.extraMinutes
+        (n, h) =>
+          n +
+          Math.max(0, finiteMoney(h.minute)) +
+          Math.max(0, finiteMoney(h.members.find((p) => p.id === m.id)?.extraMinutes ?? 0)),
+        Math.max(0, finiteMoney(s.minute)) + Math.max(0, finiteMoney(m.extraMinutes))
       ),
     ])
   );
@@ -1083,7 +1098,8 @@ export function sobrasSettlement(
   s: WorkplaceState,
   destination: SurplusDestination
 ): WorkplaceSobras {
-  const pool = Math.max(0, Math.min(seasonAccounts(s).cash, seasonAccounts(s).net));
+  const { cash, net } = seasonAccounts(s);
+  const pool = Math.max(0, Math.min(cash, net));
   const reserve = pool * RESERVE_FUND_SHARE;
   const fates = pool * FATES_SHARE;
   const remainder = pool - reserve - fates;
@@ -1123,7 +1139,13 @@ export function seasonEnded(s: WorkplaceState): boolean {
  */
 export function seasonReserveCarried(s: WorkplaceState): number {
   const o = s.sobras;
-  return reserveLeft(s) + (o ? o.reserve + (o.destination === 'reserve' ? o.remainder : 0) : 0);
+  return (
+    reserveLeft(s) +
+    (o
+      ? Math.max(0, finiteMoney(o.reserve)) +
+        (o.destination === 'reserve' ? Math.max(0, finiteMoney(o.remainder)) : 0)
+      : 0)
+  );
 }
 
 /** What is left of the reserve brought forward, after what it bought and any loss it covered. */
@@ -1139,7 +1161,12 @@ export function reserveLeft(s: WorkplaceState): number {
 export function seasonHadOperatingLoss(s: WorkplaceState): boolean {
   const finances = [...(s.campaign?.history ?? []).map((h) => h.finance), s.finance];
   return finances.some(
-    (f) => f.operatingRevenue - f.operatingCost - f.wagesPaid - f.compensationPaid < -1e-8
+    (f) =>
+      finiteMoney(f.operatingRevenue) -
+        finiteMoney(f.operatingCost) -
+        finiteMoney(f.wagesPaid) -
+        finiteMoney(f.compensationPaid) <
+      -1e-8
   );
 }
 
