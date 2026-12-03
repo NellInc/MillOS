@@ -247,7 +247,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                 {hasPlaybackTime ? formatTime(playbackTime) : '--:--:--'}
               </div>
               {hasPlaybackTime && availableRange && (
-                <div className="text-xs text-slate-300">
+                <div className="text-xs tabular-nums text-slate-300">
                   {formatDuration(
                     plantSpanMs(plantClockAt(playbackTime), readPlantClock()) ??
                       Date.now() - playbackTime
@@ -350,7 +350,10 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                     {t('aiDecisions', { count: formatFixed(nearbyDecisions.length, 0) })}
                   </span>
                 </div>
-                <div className="space-y-1.5 max-h-24 overflow-y-auto overscroll-contain">
+                <div
+                  tabIndex={0}
+                  className="space-y-1.5 max-h-24 overflow-y-auto overscroll-contain rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+                >
                   {nearbyDecisions.slice(0, 3).map((d) => (
                     <div
                       key={d.id}

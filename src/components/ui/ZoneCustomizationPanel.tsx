@@ -196,7 +196,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                   placeholder={t('zoneName')}
                   value={newZone.name}
                   onChange={(e) => setNewZone({ ...newZone, name: e.target.value })}
-                  className={`w-full rounded px-2 py-1 text-xs border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`w-full min-h-8 rounded px-2 py-1 text-xs border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     theme === 'light'
                       ? 'bg-white text-slate-800 placeholder-slate-500 border-slate-300 focus:border-amber-500'
                       : 'bg-slate-900 text-white placeholder-slate-400 border-slate-700 focus:border-amber-500'
@@ -215,7 +215,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                       type="number"
                       value={newZone.x}
                       onChange={(e) => setNewZone({ ...newZone, x: e.target.value })}
-                      className={`w-full rounded px-1.5 py-0.5 text-xs tabular-nums border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      className={`w-full min-h-8 rounded px-1.5 py-1 text-xs tabular-nums border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         theme === 'light'
                           ? 'bg-white text-slate-800 border-slate-300 focus:border-amber-500'
                           : 'bg-slate-900 text-white border-slate-700 focus:border-amber-500'
@@ -234,7 +234,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                       type="number"
                       value={newZone.z}
                       onChange={(e) => setNewZone({ ...newZone, z: e.target.value })}
-                      className={`w-full rounded px-1.5 py-0.5 text-xs tabular-nums border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      className={`w-full min-h-8 rounded px-1.5 py-1 text-xs tabular-nums border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         theme === 'light'
                           ? 'bg-white text-slate-800 border-slate-300 focus:border-amber-500'
                           : 'bg-slate-900 text-white border-slate-700 focus:border-amber-500'
@@ -255,7 +255,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                       step="0.5"
                       value={newZone.radius}
                       onChange={(e) => setNewZone({ ...newZone, radius: e.target.value })}
-                      className={`w-full rounded px-1.5 py-0.5 text-xs tabular-nums border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      className={`w-full min-h-8 rounded px-1.5 py-1 text-xs tabular-nums border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         theme === 'light'
                           ? 'bg-white text-slate-800 border-slate-300 focus:border-amber-500'
                           : 'bg-slate-900 text-white border-slate-700 focus:border-amber-500'

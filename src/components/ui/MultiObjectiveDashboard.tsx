@@ -238,6 +238,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
     <motion.div
       role="region"
       aria-label={t('regionLabel')}
+      tabIndex={0}
       // Escape closes this before the tour or delivery guide behind it.
       data-escape-layer=""
       initial={reducedMotion ? false : { opacity: 0, x: -20 }}
@@ -248,7 +249,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
       // bar. Right of that column, below the HUD and any banner under it, and
       // above the dock, scrolling in itself; right of the energy dashboard
       // when that is open too. Working if it overlaps neither at 1280 x 720.
-      className={`fixed left-4 top-20 z-40 max-h-[calc(100dvh-12.5rem)] w-64 overflow-y-auto overscroll-contain rounded-xl border-purple-500/30 millos-glass millos-glass-thick millos-glass-scroll lg:top-28 lg:max-h-[calc(100dvh-14.5rem)] ${
+      className={`fixed left-4 top-20 z-40 max-h-[calc(100dvh-12.5rem)] w-64 overflow-y-auto overscroll-contain rounded-xl border-purple-500/30 millos-glass millos-glass-thick millos-glass-scroll focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 lg:top-28 lg:max-h-[calc(100dvh-14.5rem)] ${
         energyOpen ? 'lg:left-[43.5rem]' : 'lg:left-[22rem]'
       }`}
     >
