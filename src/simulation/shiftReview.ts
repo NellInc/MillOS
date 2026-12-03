@@ -815,7 +815,10 @@ export function proposalRecordOf(proposal: PartnerProposal): ProposalRecord | nu
   if (!proposal.resolution || !proposal.comparison) return null;
   const facts: Record<string, string | number> = {};
   const source = proposal.facts as unknown as Record<string, unknown>;
-  for (const key of SUBJECT_FACTS[proposal.kind] ?? []) {
+  const factKeys = Object.prototype.hasOwnProperty.call(SUBJECT_FACTS, proposal.kind)
+    ? SUBJECT_FACTS[proposal.kind]
+    : [];
+  for (const key of factKeys) {
     const value = source[key];
     if (typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)))
       facts[key] = value;
@@ -827,7 +830,10 @@ export function proposalRecordOf(proposal: PartnerProposal): ProposalRecord | nu
     resolution: { ...proposal.resolution },
     comparison: {
       ...proposal.comparison,
-      prices: proposal.comparison.prices.map((priced) => ({ ...priced })),
+      prices: proposal.comparison.prices.map((priced) => ({
+        ...priced,
+        price: { ...priced.price },
+      })),
     },
   };
 }
@@ -847,9 +853,10 @@ function readRecord(value: unknown): ProposalRecord | null {
   if (
     typeof record.id !== 'string' ||
     typeof record.kind !== 'string' ||
-    !(record.kind in SUBJECT_FACTS) ||
+    !Object.prototype.hasOwnProperty.call(SUBJECT_FACTS, record.kind) ||
     !record.facts ||
     typeof record.facts !== 'object' ||
+    Array.isArray(record.facts) ||
     !record.resolution ||
     typeof record.resolution.optionId !== 'string' ||
     !record.comparison ||

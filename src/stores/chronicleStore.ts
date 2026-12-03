@@ -382,6 +382,10 @@ function restoreGovernance(chronicle: ChronicleState): GovernanceState {
   }
   const policies = isRecord(saved.policies) ? saved.policies : {};
   const rungOk = (value: unknown): value is 0 | 1 | 2 => value === 0 || value === 1 || value === 2;
+  const nonNegFinite = (value: unknown, fallback: number): number =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
+  const savedStreaks = isRecord(saved.streaks) ? saved.streaks : {};
+  const savedReserve = isRecord(saved.reserve) ? saved.reserve : {};
   const merged: GovernanceState = {
     ...fresh,
     ...(saved as Partial<GovernanceState>),
@@ -392,8 +396,18 @@ function restoreGovernance(chronicle: ChronicleState): GovernanceState {
       ...fresh.changedShift,
       ...(isRecord(saved.changedShift) ? saved.changedShift : {}),
     },
-    streaks: { ...fresh.streaks, ...(isRecord(saved.streaks) ? saved.streaks : {}) },
-    reserve: { ...fresh.reserve, ...(isRecord(saved.reserve) ? saved.reserve : {}) },
+    streaks: {
+      outOfAusterity: nonNegFinite(savedStreaks.outOfAusterity, fresh.streaks.outOfAusterity),
+      runToFailure: nonNegFinite(savedStreaks.runToFailure, fresh.streaks.runToFailure),
+      offRunToFailure: nonNegFinite(savedStreaks.offRunToFailure, fresh.streaks.offRunToFailure),
+      stockedUp: nonNegFinite(savedStreaks.stockedUp, fresh.streaks.stockedUp),
+    },
+    reserve: {
+      balance: nonNegFinite(savedReserve.balance, fresh.reserve.balance),
+      autofill:
+        typeof savedReserve.autofill === 'boolean' ? savedReserve.autofill : fresh.reserve.autofill,
+      drawn: nonNegFinite(savedReserve.drawn, fresh.reserve.drawn),
+    },
     tally: { ...fresh.tally, ...(isRecord(saved.tally) ? saved.tally : {}) },
   };
   for (const key of [
@@ -837,20 +851,24 @@ export const useChronicleStore = create<ChronicleStore>()(
         }
         // Where an Inspection run broke (item 4.5): absent before it, and dropped
         // if it has not the shape the failure notice reads.
-        chronicle.trials = chronicle.trials.map((progress) => {
-          const broken = (progress as { brokenAt?: unknown }).brokenAt;
-          if (broken === undefined) return progress;
-          const causes = isRecord(broken) && Array.isArray(broken.causes) ? broken.causes : null;
-          if (
-            isRecord(broken) &&
-            Number.isFinite(broken.shift) &&
-            causes?.every((cause) => cause === 'qc' || cause === 'quality' || cause === 'incident')
-          )
-            return progress;
-          const rest = { ...progress };
-          delete rest.brokenAt;
-          return rest;
-        });
+        chronicle.trials = chronicle.trials
+          .filter((progress) => isRecord(progress) && typeof progress.id === 'string')
+          .map((progress) => {
+            const broken = (progress as { brokenAt?: unknown }).brokenAt;
+            if (broken === undefined) return progress;
+            const causes = isRecord(broken) && Array.isArray(broken.causes) ? broken.causes : null;
+            if (
+              isRecord(broken) &&
+              Number.isFinite(broken.shift) &&
+              causes?.every(
+                (cause) => cause === 'qc' || cause === 'quality' || cause === 'incident'
+              )
+            )
+              return progress;
+            const rest = { ...progress };
+            delete rest.brokenAt;
+            return rest;
+          });
         // Part two (docs/CHRONICLE.md, systems 16-24). A chronicle saved before
         // it has none of these: give it the organisations and a certifier, and
         // pass over scheduled events whose shift has gone, so they do not all
@@ -893,19 +911,30 @@ export const useChronicleStore = create<ChronicleStore>()(
           chronicle.firedScheduled = EVENT_DECK.filter(
             (event) => event.scheduled && event.scheduled.shift <= chronicle.shift
           ).map((event) => event.id);
-        chronicle.forecasts = chronicle.forecasts.map((forecast) => ({
-          ...forecast,
-          paidFund:
-            typeof forecast.paidFund === 'number' && Number.isFinite(forecast.paidFund)
-              ? forecast.paidFund
-              : 0,
-          // A chronicle saved after it ended, before the end settled its forecasts.
-          ...(chronicle.status === 'ended' && forecast.status === 'pending'
-            ? { status: 'passed' as const }
-            : {}),
-        }));
+        chronicle.forecasts = chronicle.forecasts
+          .filter((forecast) => isRecord(forecast) && typeof forecast.id === 'string')
+          .map((forecast) => ({
+            ...forecast,
+            paidFund:
+              typeof forecast.paidFund === 'number' && Number.isFinite(forecast.paidFund)
+                ? forecast.paidFund
+                : 0,
+            // A chronicle saved after it ended, before the end settled its forecasts.
+            ...(chronicle.status === 'ended' && forecast.status === 'pending'
+              ? { status: 'passed' as const }
+              : {}),
+          }));
         // Nor does an ended chronicle still ask for upkeep.
         if (chronicle.status === 'ended') chronicle.upkeepShortfall = null;
+        chronicle.unlockedNotes = chronicle.unlockedNotes.filter(
+          (noteId): noteId is string => typeof noteId === 'string'
+        );
+        chronicle.readNotes = chronicle.readNotes.filter(
+          (noteId): noteId is string => typeof noteId === 'string'
+        );
+        chronicle.seenNotes = chronicle.seenNotes.filter(
+          (noteId): noteId is string => typeof noteId === 'string'
+        );
         // Datalinks rebuilds its own unlocked set from this list on load.
         for (const noteId of chronicle.unlockedNotes)
           useKnowledgeStore.getState().unlockEntry(noteId);

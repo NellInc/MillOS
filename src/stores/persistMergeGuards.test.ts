@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { useOperationsCampaignStore } from './operationsCampaignStore';
+import { adoptSavedSpeedZones } from './safetyStore';
+import { useChronicleStore } from './chronicleStore';
 
 describe('persisted store merge corruption guards', () => {
   it('operationsCampaignStore merge preserves actions and required collections on corrupt saves', () => {
@@ -117,5 +119,80 @@ describe('persisted store merge corruption guards', () => {
     expect(merged.execution.lineSetpointPercent).toBe(current.execution.lineSetpointPercent);
     expect(merged.execution.remainingKg).toBe(current.execution.remainingKg);
     expect(merged.execution.dispatchLoad).toEqual(current.execution.dispatchLoad);
+  });
+
+  it('adoptSavedSpeedZones drops malformed entries, clamps negative radii, and preserves empty or custom arrays', () => {
+    expect(adoptSavedSpeedZones([])).toEqual([]);
+    const result = adoptSavedSpeedZones([
+      null,
+      'corrupt',
+      { id: 'bad-nan', name: 'Bad', x: Number.NaN, z: 0, radius: 5 },
+      { id: 'bad-name', name: 123, x: 1, z: 2, radius: 3 },
+      { id: 'neg-radius', name: 'Dock', x: 4, z: -6, radius: -3, nameKey: 999 },
+      { id: 'ok', name: 'Yard', x: 10, z: 20, radius: 5, nameKey: 'zoneWestWalkway' },
+    ]);
+    expect(result).toEqual([
+      { id: 'neg-radius', name: 'Dock', x: 4, z: -6, radius: 0 },
+      { id: 'ok', name: 'Yard', x: 10, z: 20, radius: 5, nameKey: 'zoneWestWalkway' },
+    ]);
+  });
+
+  it('chronicleStore merge survives null trials/forecasts, non-string notes, and non-finite governance reserve/streaks', () => {
+    const merge = useChronicleStore.persist.getOptions().merge!;
+    const current = useChronicleStore.getInitialState();
+    const merged = merge(
+      {
+        chronicle: {
+          ...current.chronicle,
+          status: 'active',
+          charter: {
+            seed: 42,
+            grain: 'cooperative',
+            plant: 'working',
+            customers: 'loyal',
+            fortune: 'even',
+            mode: 'historical',
+          },
+          trials: [null, 'bad', { id: 'wet_harvest', phase: 'active' }],
+          forecasts: [
+            null,
+            42,
+            { id: 'fc-1', kind: 'severe_rain', status: 'pending', paidFund: Number.NaN },
+          ],
+          unlockedNotes: [null, 123, 'history-rochdale'],
+          readNotes: ['history-rochdale', null],
+          seenNotes: [undefined, 'history-rochdale'],
+          governance: {
+            reserve: { balance: Number.NaN, autofill: 'yes', drawn: -5 },
+            streaks: {
+              outOfAusterity: Number.POSITIVE_INFINITY,
+              runToFailure: -2,
+              offRunToFailure: 3,
+              stockedUp: 'bad',
+            },
+          },
+        },
+      },
+      current
+    );
+
+    expect(merged.chronicle.trials).toHaveLength(1);
+    expect(merged.chronicle.trials[0].id).toBe('wet_harvest');
+    expect(merged.chronicle.forecasts).toHaveLength(1);
+    expect(merged.chronicle.forecasts[0].paidFund).toBe(0);
+    expect(merged.chronicle.unlockedNotes).toEqual(['history-rochdale']);
+    expect(merged.chronicle.readNotes).toEqual(['history-rochdale']);
+    expect(merged.chronicle.seenNotes).toEqual(['history-rochdale']);
+    expect(merged.chronicle.governance?.reserve).toEqual({
+      balance: 0,
+      autofill: false,
+      drawn: 0,
+    });
+    expect(merged.chronicle.governance?.streaks).toEqual({
+      outOfAusterity: 0,
+      runToFailure: 0,
+      offRunToFailure: 3,
+      stockedUp: 0,
+    });
   });
 });

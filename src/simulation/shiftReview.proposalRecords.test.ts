@@ -156,4 +156,18 @@ describe('partner records in the shift review', () => {
       )
     ).toEqual([]);
   });
+
+  it('rejects prototype-key proposal kinds without throwing or matching inherited properties', () => {
+    const base = proposal('proposal-proto', 'run-on');
+    const protoRecord = {
+      id: 'proposal-proto',
+      kind: 'toString',
+      facts: {},
+      resolution: base.resolution,
+      comparison: base.comparison,
+    };
+    expect(review.proposalRecordText(protoRecord, 'en')).toBeNull();
+    expect(review.proposalRecordOf({ ...base, kind: 'constructor' as never })).not.toBeNull();
+    expect(review.proposalRecordOf({ ...base, kind: 'constructor' as never })?.facts).toEqual({});
+  });
 });

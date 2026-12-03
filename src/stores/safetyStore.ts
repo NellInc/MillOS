@@ -129,7 +129,33 @@ export function adoptSavedSpeedZones(saved: unknown): SafetyStore['speedZones'] 
         : undefined;
       return !!legacy && x === legacy[0] && z === legacy[1] && radius === legacy[2];
     });
-  return untouchedLegacy ? defaultSpeedZones() : (saved as SafetyStore['speedZones']);
+  if (untouchedLegacy) return defaultSpeedZones();
+  const sanitized: SafetyStore['speedZones'] = [];
+  for (const entry of saved) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const raw = entry as Record<string, unknown>;
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.name !== 'string' ||
+      typeof raw.x !== 'number' ||
+      !Number.isFinite(raw.x) ||
+      typeof raw.z !== 'number' ||
+      !Number.isFinite(raw.z) ||
+      typeof raw.radius !== 'number' ||
+      !Number.isFinite(raw.radius)
+    ) {
+      continue;
+    }
+    sanitized.push({
+      id: raw.id,
+      name: raw.name,
+      ...(typeof raw.nameKey === 'string' ? { nameKey: raw.nameKey } : {}),
+      x: raw.x,
+      z: raw.z,
+      radius: Math.max(0, raw.radius),
+    });
+  }
+  return sanitized;
 }
 
 const DEFAULT_ZONE_NAME_KEYS: Readonly<Record<string, SpeedZoneNameKey>> = {
