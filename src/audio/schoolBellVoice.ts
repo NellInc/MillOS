@@ -69,7 +69,7 @@ export function playSchoolBell({ distance, pan = 0 }: { distance: number; pan?: 
   void audioManager.resume().catch(() => undefined);
   const ctx = audioManager.getAudioContext();
   const out = audioManager.getAnalyzerMasterGain();
-  if (!ctx || !out || ctx.state === 'closed') return false;
+  if (!ctx || !out || ctx.state === 'closed' || !Number.isFinite(ctx.currentTime)) return false;
 
   const safeDisconnect = (node: AudioNode | null | undefined): void => {
     try {
@@ -79,11 +79,18 @@ export function playSchoolBell({ distance, pan = 0 }: { distance: number; pan?: 
     }
   };
 
+  const createdNodes: AudioNode[] = [];
+  const track = <T extends AudioNode>(node: T): T => {
+    createdNodes.push(node);
+    return node;
+  };
+
   try {
     const t = ctx.currentTime + 0.005;
-    const bus = ctx.createGain();
+    const bus = track(ctx.createGain());
     bus.gain.setValueAtTime(schoolBellLevel(distance), t);
-    const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+    const panner =
+      typeof ctx.createStereoPanner === 'function' ? track(ctx.createStereoPanner()) : null;
     if (panner) {
       panner.pan.setValueAtTime(Math.max(-1, Math.min(1, Number.isFinite(pan) ? pan : 0)), t);
       bus.connect(panner);
@@ -98,8 +105,8 @@ export function playSchoolBell({ distance, pan = 0 }: { distance: number; pan?: 
       const frequency = SCHOOL_BELL_PRIME_HZ * partial.ratio;
       const detunes = partial.beat > 0 ? [-partial.beat / 2, partial.beat / 2] : [0];
       for (const detune of detunes) {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+        const osc = track(ctx.createOscillator());
+        const gain = track(ctx.createGain());
         osc.type = 'sine';
         osc.frequency.setValueAtTime(frequency * (1 + detune), t);
         gain.gain.setValueAtTime(0, t);
@@ -128,9 +135,9 @@ export function playSchoolBell({ distance, pan = 0 }: { distance: number; pan?: 
     const buffer = ctx.createBuffer(1, samples, sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < samples; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / samples);
-    const strike = ctx.createBufferSource();
-    const band = ctx.createBiquadFilter();
-    const strikeGain = ctx.createGain();
+    const strike = track(ctx.createBufferSource());
+    const band = track(ctx.createBiquadFilter());
+    const strikeGain = track(ctx.createGain());
     strike.buffer = buffer;
     band.type = 'bandpass';
     band.frequency.setValueAtTime(SCHOOL_BELL_PRIME_HZ * 4, t);
@@ -156,6 +163,7 @@ export function playSchoolBell({ distance, pan = 0 }: { distance: number; pan?: 
     }
     return true;
   } catch {
+    for (const node of createdNodes) safeDisconnect(node);
     return false;
   }
 }

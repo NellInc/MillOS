@@ -128,4 +128,25 @@ describe('school bell voice', () => {
       previous = schoolBellLevel(d);
     }
   });
+
+  it('aborts cleanly on non-finite currentTime and disconnects partial nodes on mid-synthesis throw', () => {
+    const { ctx } = fakeContext();
+    ctx.currentTime = Number.NaN;
+    manager.context = ctx;
+    manager.out = node();
+    expect(playSchoolBell({ distance: 5 })).toBe(false);
+    expect(ctx.createGain).not.toHaveBeenCalled();
+
+    const failing = fakeContext();
+    failing.ctx.createBuffer.mockImplementation(() => {
+      throw new DOMException('Context closed', 'InvalidStateError');
+    });
+    manager.context = failing.ctx;
+    manager.out = node();
+    expect(playSchoolBell({ distance: 5 })).toBe(false);
+    const bus = failing.ctx.createGain.mock.results[0].value;
+    const panner = failing.ctx.createStereoPanner.mock.results[0].value;
+    expect(bus.disconnect).toHaveBeenCalledTimes(1);
+    expect(panner.disconnect).toHaveBeenCalledTimes(1);
+  });
 });
