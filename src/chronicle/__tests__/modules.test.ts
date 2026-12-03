@@ -473,4 +473,22 @@ describe('scoring', () => {
     expect(era('regional')).toEqual([9, 12]);
     expect(era('federated')).toEqual([12, 12]);
   });
+
+  it('ignores unknown or prototype-key medals and avoids negative zero in ledger balances', () => {
+    const scored = scoreChronicle({
+      charter: DEFAULT_CHARTER,
+      trialMedals: ['gold', 'toString' as unknown as 'gold', 'platinum' as unknown as 'gold'],
+      challengeMedals: ['silver', 'constructor' as unknown as 'silver'],
+      era: 'village',
+      gradePoints: [],
+      trainingMode: false,
+    });
+    expect(scored.trials).toBe(3);
+    expect(scored.challenges).toBe(2);
+    expect(scored.total).toBe(5);
+
+    const ledger = recordFund(emptyLedger(), 'events', -0.001);
+    expect(Object.is(ledger.fund.events, 0)).toBe(true);
+    expect(Object.is(fundBalance(ledger), 0)).toBe(true);
+  });
 });

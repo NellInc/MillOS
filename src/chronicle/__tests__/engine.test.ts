@@ -6,7 +6,9 @@ import {
   closeShift,
   createInitialState,
   CURRENCY_TO_FUND,
+  depositReserve,
   fundOf,
+  incidentFundCost,
   knowHowOf,
   mitigateForecast,
   planImprovement,
@@ -416,5 +418,58 @@ describe('the long arc', () => {
     expect(state.status).toBe('ended');
     expect(state.finalScore?.rank).toBeTruthy();
     expect(state.unlockedNotes).toContain('history-long-view');
+  });
+
+  it('guards closeShift, forecasts, reserves, and incident pricing against corrupt keys and NaN', () => {
+    const base = signed({ mode: 'no_trials', customers: 'loyal' }, 23);
+    const corrupted: ChronicleState = {
+      ...base,
+      forecasts: [
+        {
+          id: 'forecast-corrupt',
+          kind: 'toString' as unknown as 'severe_rain',
+          issuedShift: 0,
+          dueShift: 1,
+          chance: 0.5,
+          mitigated: false,
+          mitigatedBy: null,
+          paidFund: 0,
+          status: 'pending',
+        },
+      ],
+      governance: {
+        ...base.governance,
+        reserve: { balance: Number.NaN, autofill: true, drawn: Number.NaN },
+      },
+    };
+    const ev = evidence({
+      orders: [
+        {
+          id: 'constructor',
+          customer: 'Riverside Bakery',
+          shippedKg: 1000,
+          requiredKg: 1000,
+          qualityFailureKg: 0,
+          status: 'fulfilled',
+          dueAtMinute: 500,
+          completedAtMinute: 400,
+          revenuePerKg: 2,
+          forfeitedAtMinute: null,
+        },
+      ],
+    });
+    ev.report.metrics.dispatchedKg = Number.NaN;
+    ev.report.metrics.energyCost = Number.NaN;
+
+    const closed = closeShift(corrupted, ev, NO_DECK).state;
+    expect(Number.isFinite(fundOf(closed))).toBe(true);
+    expect(Number.isFinite(closed.governance.tally.dispatchedKg)).toBe(true);
+    expect(Number.isFinite(closed.governance.tally.energyCost)).toBe(true);
+    expect(Number.isFinite(closed.governance.reserve.balance)).toBe(true);
+    expect(mitigateForecast(corrupted, 'forecast-corrupt', 'player').state).toBe(corrupted);
+
+    const deposited = depositReserve(corrupted);
+    expect(deposited.governance.reserve.balance).toBe(25);
+    expect(incidentFundCost('constructor' as unknown as 'severe_rain')).toBe(0);
   });
 });

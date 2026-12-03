@@ -896,13 +896,19 @@ function creditShift(step: Step, evidence: ShiftCloseEvidence): Step {
     energyCost: trialEnergyCost(metrics.energyCost, state.dryingSinceClose),
   });
   const planSavings: Record<string, PlanSavings> = {};
-  for (const [id, saved] of Object.entries(state.planSavings ?? {}))
-    planSavings[id] = { last: 0, total: saved.total };
+  for (const [id, saved] of Object.entries(state.planSavings ?? {})) {
+    const safeTotal = Number.isFinite(saved?.total) ? saved.total : 0;
+    planSavings[id] = { last: 0, total: safeTotal };
+  }
   let avoidedFund = 0;
   for (const [id, currency] of Object.entries(avoided)) {
-    const fund = Math.round(currency * CURRENCY_TO_FUND * AVOIDED_COST_RATE * 100) / 100;
+    const safeCurrency = Number.isFinite(currency) ? currency : 0;
+    const fund = Math.round(safeCurrency * CURRENCY_TO_FUND * AVOIDED_COST_RATE * 100) / 100;
     avoidedFund += fund;
-    planSavings[id] = { last: fund, total: (planSavings[id]?.total ?? 0) + fund };
+    const prevTotal = Object.prototype.hasOwnProperty.call(planSavings, id)
+      ? planSavings[id].total
+      : 0;
+    planSavings[id] = { last: fund, total: prevTotal + fund };
   }
   ledger = recordFund(ledger, 'avoided', Math.round(avoidedFund * 100) / 100);
   // The drying a hired dryer or blending kept off the books, by the same rule.
@@ -1091,23 +1097,36 @@ function updateRelationships(step: Step, evidence: ShiftCloseEvidence): Step {
     const customer = customerIdForName(order.customer);
     if (!customer) continue;
     const relationship = state.customers.find((c) => c.id === customer);
-    const shippedDelta = Math.max(0, order.shippedKg - (shipped[order.id] ?? 0));
-    const failureDelta = Math.max(0, order.qualityFailureKg - (failures[order.id] ?? 0));
-    shipped[order.id] = order.shippedKg;
-    failures[order.id] = order.qualityFailureKg;
+    const safeShipped = Number.isFinite(order.shippedKg) ? Math.max(0, order.shippedKg) : 0;
+    const safeFailure = Number.isFinite(order.qualityFailureKg)
+      ? Math.max(0, order.qualityFailureKg)
+      : 0;
+    const safeRevenue = Number.isFinite(order.revenuePerKg) ? Math.max(0, order.revenuePerKg) : 0;
+    const prevShippedRaw = Object.prototype.hasOwnProperty.call(shipped, order.id)
+      ? shipped[order.id]
+      : 0;
+    const prevShipped = Number.isFinite(prevShippedRaw) ? prevShippedRaw : 0;
+    const prevFailureRaw = Object.prototype.hasOwnProperty.call(failures, order.id)
+      ? failures[order.id]
+      : 0;
+    const prevFailure = Number.isFinite(prevFailureRaw) ? prevFailureRaw : 0;
+    const shippedDelta = Math.max(0, safeShipped - prevShipped);
+    const failureDelta = Math.max(0, safeFailure - prevFailure);
+    shipped[order.id] = safeShipped;
+    failures[order.id] = safeFailure;
     if (relationship && relationshipTier(relationship.value) === 'warm')
-      loyalty += shippedDelta * order.revenuePerKg * LOYALTY_PREMIUM_SHARE * CURRENCY_TO_FUND;
+      loyalty += shippedDelta * safeRevenue * LOYALTY_PREMIUM_SHARE * CURRENCY_TO_FUND;
     let delta = 0;
     if (failureDelta > 0) delta += RELATIONSHIP_DELTAS.qualityFailure;
+    const currentDelta = Object.prototype.hasOwnProperty.call(deltas, customer)
+      ? deltas[customer]
+      : 0;
     if (order.status === 'fulfilled' && !fulfilled.has(order.id)) {
       fulfilled.add(order.id);
       served.add(customer);
       const onTime =
         order.completedAtMinute !== null && order.completedAtMinute <= order.dueAtMinute;
-      delta += fulfilmentGain(
-        (relationship?.value ?? 50) + (deltas[customer] ?? 0) + delta,
-        onTime
-      );
+      delta += fulfilmentGain((relationship?.value ?? 50) + currentDelta + delta, onTime);
     }
     if (order.status === 'late') delta += RELATIONSHIP_DELTAS.lateAtClose;
     // A forfeited order (closed unfulfilled at its lateness bound, or by the
@@ -1118,7 +1137,7 @@ function updateRelationships(step: Step, evidence: ShiftCloseEvidence): Step {
       forfeited.add(order.id);
       delta += RELATIONSHIP_DELTAS.lateAtClose;
     }
-    deltas[customer] = (deltas[customer] ?? 0) + delta;
+    deltas[customer] = currentDelta + delta;
   }
   const knownOrders = new Set(evidence.orders.map((o) => o.id));
   const prune = <T>(record: Record<string, T>) =>
@@ -1127,7 +1146,9 @@ function updateRelationships(step: Step, evidence: ShiftCloseEvidence): Step {
     ...state,
     customers: state.customers.map((c) => ({
       ...c,
-      value: clampRelationship(c.value + (deltas[c.id] ?? 0)),
+      value: clampRelationship(
+        c.value + (Object.prototype.hasOwnProperty.call(deltas, c.id) ? deltas[c.id] : 0)
+      ),
     })),
     orderShippedKg: prune(shipped),
     orderFailureKg: prune(failures),
@@ -1186,13 +1207,15 @@ function chargeUpkeep(step: Step): Step {
   // taken from here"). What it cannot cover is still a shortfall.
   const gap = due - Math.max(0, fund);
   const reserve = state.governance.reserve;
-  const draw = Math.min(reserve.balance, gap);
+  const reserveBalance = Number.isFinite(reserve.balance) ? Math.max(0, reserve.balance) : 0;
+  const reserveDrawn = Number.isFinite(reserve.drawn) ? Math.max(0, reserve.drawn) : 0;
+  const draw = Math.min(reserveBalance, gap);
   if (draw > 0) {
     state = notice(
       leaveMarks(
         withGovernance(
           { ...state, ledger: recordFund(state.ledger, 'reserve', draw) },
-          { reserve: { ...reserve, balance: reserve.balance - draw, drawn: reserve.drawn + draw } }
+          { reserve: { ...reserve, balance: reserveBalance - draw, drawn: reserveDrawn + draw } }
         ),
         ['reserve-drawn'],
         'reserve',
@@ -1593,7 +1616,10 @@ function resolveForecasts(step: Step, evidence: ShiftCloseEvidence): Step {
     // and the notice must not say the forecast did not come to pass.
     const overtaken =
       roll < chance && alreadyActive && state.shift < chronicleShifts(state.charter);
-    const definition = FORECASTS[forecast.kind];
+    const definition = Object.prototype.hasOwnProperty.call(FORECASTS, forecast.kind)
+      ? FORECASTS[forecast.kind]
+      : null;
+    if (!definition) continue;
     next = {
       state: notice(
         {
@@ -2692,6 +2718,7 @@ function delegatedInitiatives(
   if (canFundMitigations(level)) {
     for (const forecast of next.state.forecasts) {
       if (forecast.status !== 'pending' || forecast.mitigated) continue;
+      if (!Object.prototype.hasOwnProperty.call(FORECASTS, forecast.kind)) continue;
       const chance = currentForecastChance(next.state, forecast);
       const cost = price(next.state, FORECASTS[forecast.kind].mitigationCost);
       // The partner's brief decides how early it guards each hazard (system 29).
@@ -2749,7 +2776,12 @@ export function mitigateForecast(
   judgedChance?: number
 ): Step {
   const forecast = state.forecasts.find((f) => f.id === forecastId);
-  if (!forecast || forecast.status !== 'pending' || forecast.mitigated)
+  if (
+    !forecast ||
+    forecast.status !== 'pending' ||
+    forecast.mitigated ||
+    !Object.prototype.hasOwnProperty.call(FORECASTS, forecast.kind)
+  )
     return { state, commands: [] };
   const definition = FORECASTS[forecast.kind];
   const cost = { fund: definition.mitigationCost };
@@ -3082,7 +3114,10 @@ export function reverseInitiative(state: ChronicleState, initiativeId: string): 
     const forecast = state.forecasts.find((f) => f.id === entry.targetId);
     if (!forecast || forecast.status !== 'pending' || !forecast.mitigated)
       return { state, commands: [] };
-    const refund = forecast.paidFund ?? price(state, FORECASTS[forecast.kind].mitigationCost);
+    const fallbackCost = Object.prototype.hasOwnProperty.call(FORECASTS, forecast.kind)
+      ? price(state, FORECASTS[forecast.kind].mitigationCost)
+      : 0;
+    const refund = forecast.paidFund ?? fallbackCost;
     next = {
       ...next,
       ledger: recordFund(next.ledger, 'refunds', refund),
@@ -3185,12 +3220,15 @@ export function treatCropDirectly(
   if (base <= 0) return { state, commands: [] };
   const cost = { fund: base };
   if (!canAfford(state, cost)) return { state, commands: [] };
+  const treatedPenalty = Object.prototype.hasOwnProperty.call(CROP_YEARS, state.crop.kind)
+    ? CROP_YEARS[state.crop.kind].treatedPenalty
+    : 0;
   const next = notice(
     { ...pay(state, cost, 'treatment'), crop: { ...state.crop, treated: true } },
     'event',
     state.crop.kind === 'sprouted' ? 'Grain blended' : 'Grain dried',
-    CROP_YEARS[state.crop.kind].treatedPenalty > 0
-      ? `This crop year’s grain is treated; its quality penalty is eased to ${CROP_YEARS[state.crop.kind].treatedPenalty}.`
+    treatedPenalty > 0
+      ? `This crop year’s grain is treated; its quality penalty is eased to ${treatedPenalty}.`
       : 'This crop year’s grain is treated; its quality penalty is lifted.'
   );
   return retireMootEvents({ state: next, commands: [] }, deck);
@@ -3487,12 +3525,15 @@ function autofillReserve(step: Step): Step {
   const reserve = state.governance.reserve;
   if (!reserve.autofill) return step;
   const reinvested = state.ledger.sinceCloseFund.reinvestment ?? 0;
-  const amount = Math.floor(Math.max(0, reinvested) * RESERVE_AUTOFILL_SHARE);
+  const amount = Number.isFinite(reinvested)
+    ? Math.floor(Math.max(0, reinvested) * RESERVE_AUTOFILL_SHARE)
+    : 0;
   if (amount <= 0) return step;
+  const reserveBalance = Number.isFinite(reserve.balance) ? Math.max(0, reserve.balance) : 0;
   return {
     state: withGovernance(
       { ...state, ledger: recordFund(state.ledger, 'reserve', -amount) },
-      { reserve: { ...reserve, balance: reserve.balance + amount } }
+      { reserve: { ...reserve, balance: reserveBalance + amount } }
     ),
     commands: step.commands,
   };
@@ -3504,19 +3545,25 @@ function tallyShift(step: Step, evidence: ShiftCloseEvidence): Step {
   const metrics = evidence.report.metrics;
   const tally = state.governance.tally;
   const grade = evidence.report.grade;
+  const finiteNonNeg = (value: number | undefined) =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : 0;
+  const reinvested = state.ledger.sinceCloseFund.reinvestment;
   return {
     state: withGovernance(state, {
       tally: {
         ...tally,
         shifts: tally.shifts + 1,
-        dispatchedKg: tally.dispatchedKg + Math.max(0, metrics.dispatchedKg ?? 0),
-        qualityFailureKg: tally.qualityFailureKg + Math.max(0, metrics.qualityFailureKg ?? 0),
-        energyCost: tally.energyCost + Math.max(0, metrics.energyCost ?? 0),
+        dispatchedKg: finiteNonNeg(tally.dispatchedKg) + finiteNonNeg(metrics.dispatchedKg),
+        qualityFailureKg:
+          finiteNonNeg(tally.qualityFailureKg) + finiteNonNeg(metrics.qualityFailureKg),
+        energyCost: finiteNonNeg(tally.energyCost) + finiteNonNeg(metrics.energyCost),
         gradePoints:
           grade && Object.prototype.hasOwnProperty.call(GRADE_POINTS, grade)
             ? [...tally.gradePoints, GRADE_POINTS[grade]]
             : tally.gradePoints,
-        fundReinvested: tally.fundReinvested + (state.ledger.sinceCloseFund.reinvestment ?? 0),
+        fundReinvested:
+          (Number.isFinite(tally.fundReinvested) ? tally.fundReinvested : 0) +
+          (typeof reinvested === 'number' && Number.isFinite(reinvested) ? reinvested : 0),
       },
     }),
     commands: step.commands,
@@ -3539,22 +3586,30 @@ function fileReturn(step: Step, final: boolean): Step {
   // "16,200 kg dispatched against a quota of 16,200 kg. Quota missed by 0 kg."
   const met = quota === null ? null : Math.round(tally.dispatchedKg) >= quota;
   const following = planned && !final ? nextQuota(quota, tally.dispatchedKg) : null;
+  const finiteGradePoints = tally.gradePoints.filter(Number.isFinite);
   const filed: CropYearReturn = {
     year: tally.year,
     shifts: tally.shifts,
-    dispatchedKg: Math.round(tally.dispatchedKg),
+    dispatchedKg: Math.round(Number.isFinite(tally.dispatchedKg) ? tally.dispatchedKg : 0),
     quotaKg: quota,
     met,
     nextQuotaKg: following,
-    qualityFailureKg: Math.round(tally.qualityFailureKg),
-    energyCost: Math.round(tally.energyCost),
-    averageGrade: tally.gradePoints.length
+    qualityFailureKg: Math.round(
+      Number.isFinite(tally.qualityFailureKg) ? tally.qualityFailureKg : 0
+    ),
+    energyCost: Math.round(Number.isFinite(tally.energyCost) ? tally.energyCost : 0),
+    averageGrade: finiteGradePoints.length
       ? Math.round(
-          (tally.gradePoints.reduce((sum, value) => sum + value, 0) / tally.gradePoints.length) * 10
+          (finiteGradePoints.reduce((sum, value) => sum + value, 0) / finiteGradePoints.length) * 10
         ) / 10
       : null,
-    fundReinvested: Math.round(tally.fundReinvested),
-    knowHowEarned: Math.round((knowHowEarned(state.ledger) - tally.knowHowStart) * 10) / 10,
+    fundReinvested: Math.round(Number.isFinite(tally.fundReinvested) ? tally.fundReinvested : 0),
+    knowHowEarned:
+      Math.round(
+        (knowHowEarned(state.ledger) -
+          (Number.isFinite(tally.knowHowStart) ? tally.knowHowStart : 0)) *
+          10
+      ) / 10,
     policies: { ...gov.policies },
     conditions: gov.conditions.map((c) => c.id),
   };
@@ -4195,6 +4250,7 @@ export const INCIDENT_PRICED_SHIFTS = 1;
  * Its quality points have no fund rate and are not priced.
  */
 export function incidentFundCost(kind: IncidentKind): number {
+  if (!Object.prototype.hasOwnProperty.call(INCIDENT_DEFINITIONS, kind)) return 0;
   const effect = INCIDENT_DEFINITIONS[kind].effect;
   const output = effect.dispatchBlocked
     ? 0
@@ -4332,12 +4388,15 @@ export function setReserveAutofill(state: ChronicleState, autofill: boolean): Ch
 /** 31. Put fund into the indivisible reserve. It comes back only to cover upkeep. */
 export function depositReserve(state: ChronicleState): ChronicleState {
   if (state.status !== 'active' || fundOf(state) < RESERVE_DEPOSIT) return state;
+  const reserveBalance = Number.isFinite(state.governance.reserve.balance)
+    ? Math.max(0, state.governance.reserve.balance)
+    : 0;
   return withGovernance(
     { ...state, ledger: recordFund(state.ledger, 'reserve', -RESERVE_DEPOSIT) },
     {
       reserve: {
         ...state.governance.reserve,
-        balance: state.governance.reserve.balance + RESERVE_DEPOSIT,
+        balance: reserveBalance + RESERVE_DEPOSIT,
       },
     }
   );

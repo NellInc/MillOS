@@ -112,7 +112,9 @@ export function finishShiftClose(ledger: ChronicleLedger): ChronicleLedger {
 }
 
 function round(value: number): number {
-  return Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
+  if (!Number.isFinite(value)) return 0;
+  const rounded = Math.round(value * 100) / 100;
+  return rounded === 0 ? 0 : rounded;
 }
 
 export function recordFund(

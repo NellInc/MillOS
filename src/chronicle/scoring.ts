@@ -76,14 +76,17 @@ export function eraPoints(era: EraId, length: ChronicleLength | undefined): numb
   return Math.min(TOP_ERA_POINTS, Math.round((eraById(era).order / top) * TOP_ERA_POINTS));
 }
 
+function medalPoints(medal: Medal | null | undefined): number {
+  return medal && Object.prototype.hasOwnProperty.call(MEDAL_POINTS, medal)
+    ? MEDAL_POINTS[medal]
+    : 0;
+}
+
 export function scoreChronicle(input: ScoreInput): ScoreBreakdown {
-  const trials = input.trialMedals.reduce(
-    (sum, medal) => sum + (medal ? MEDAL_POINTS[medal] : 0),
-    0
-  );
+  const trials = input.trialMedals.reduce((sum, medal) => sum + medalPoints(medal), 0);
   // Challenges are repeatable; the best three count.
   const challenges = [...input.challengeMedals]
-    .map((medal) => MEDAL_POINTS[medal])
+    .map((medal) => medalPoints(medal))
     .sort((a, b) => b - a)
     .slice(0, 3)
     .reduce((sum, value) => sum + value, 0);
