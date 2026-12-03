@@ -575,7 +575,16 @@ export const useAIConfigStore = create<AIConfigState>()(
       },
       updateSystemStatus: (status) =>
         set((state) => ({
-          systemStatus: { ...state.systemStatus, ...status },
+          systemStatus: {
+            decisions:
+              typeof status.decisions === 'number' && Number.isFinite(status.decisions)
+                ? Math.max(0, status.decisions)
+                : state.systemStatus.decisions,
+            successRate:
+              typeof status.successRate === 'number' && Number.isFinite(status.successRate)
+                ? Math.min(100, Math.max(0, status.successRate))
+                : state.systemStatus.successRate,
+          },
         })),
 
       // Add a new structured strategic priority
@@ -624,7 +633,7 @@ export const useAIConfigStore = create<AIConfigState>()(
 
         for (const p of state.strategic.priorities) {
           if (p.expiresAt <= now) continue; // Skip expired
-          const weight = Number.isFinite(p.weight) ? p.weight : 0;
+          const weight = Number.isFinite(p.weight) && p.weight > 0 ? p.weight : 0;
 
           // Direct machine affinity match
           if (p.machineAffinities.includes(machineId)) {
@@ -638,7 +647,7 @@ export const useAIConfigStore = create<AIConfigState>()(
           }
         }
 
-        return Math.min(totalWeight, 100); // Cap at 100
+        return Math.min(Math.max(0, totalWeight), 100); // Cap at 0..100
       },
 
       // AI Visualization toggles. The production target now defaults CLOSED —

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { useOperationsCampaignStore } from './operationsCampaignStore';
 import { adoptSavedSpeedZones } from './safetyStore';
 import { useChronicleStore } from './chronicleStore';
+import { useAIConfigStore } from './aiConfigStore';
 
 describe('persisted store merge corruption guards', () => {
   it('operationsCampaignStore merge preserves actions and required collections on corrupt saves', () => {
@@ -194,5 +195,35 @@ describe('persisted store merge corruption guards', () => {
       offRunToFailure: 3,
       stockedUp: 0,
     });
+  });
+
+  it('aiConfigStore guards updateSystemStatus against non-finite values and clamps negative priority weights', () => {
+    const store = useAIConfigStore.getState();
+    store.updateSystemStatus({ decisions: 12, successRate: 85 });
+    store.updateSystemStatus({ decisions: Number.NaN, successRate: Number.POSITIVE_INFINITY });
+    expect(useAIConfigStore.getState().systemStatus).toEqual({ decisions: 12, successRate: 85 });
+    store.updateSystemStatus({ decisions: -4, successRate: 140 });
+    expect(useAIConfigStore.getState().systemStatus).toEqual({ decisions: 0, successRate: 100 });
+
+    const prevPriorities = useAIConfigStore.getState().strategic.priorities;
+    useAIConfigStore.setState((state) => ({
+      strategic: {
+        ...state.strategic,
+        priorities: [
+          {
+            id: 'sp-neg',
+            priority: 'Bad weight',
+            weight: -10,
+            machineAffinities: ['rm-101'],
+            createdAt: Date.now(),
+            expiresAt: Date.now() + 60_000,
+          },
+        ],
+      },
+    }));
+    expect(useAIConfigStore.getState().getActiveWeight('rm-101')).toBe(0);
+    useAIConfigStore.setState((state) => ({
+      strategic: { ...state.strategic, priorities: prevPriorities },
+    }));
   });
 });
