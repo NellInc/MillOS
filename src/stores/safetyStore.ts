@@ -149,7 +149,10 @@ export function adoptSavedSpeedZones(saved: unknown): SafetyStore['speedZones'] 
     sanitized.push({
       id: raw.id,
       name: raw.name,
-      ...(typeof raw.nameKey === 'string' ? { nameKey: raw.nameKey } : {}),
+      ...(typeof raw.nameKey === 'string' &&
+      Object.prototype.hasOwnProperty.call(msg.en, raw.nameKey)
+        ? { nameKey: raw.nameKey as SpeedZoneNameKey }
+        : {}),
       x: raw.x,
       z: raw.z,
       radius: Math.max(0, raw.radius),
