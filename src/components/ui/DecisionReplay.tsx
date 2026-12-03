@@ -213,7 +213,10 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
           </div>
 
           {/* Content */}
-          <div className="p-4 space-y-4 overflow-y-auto overscroll-contain max-h-[60vh]">
+          <div
+            tabIndex={0}
+            className="p-4 space-y-4 overflow-y-auto overscroll-contain max-h-[60vh] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+          >
             {/* Decision Summary */}
             <div className="bg-slate-800/50 rounded-lg p-3">
               <div className="flex items-start justify-between mb-2">

@@ -229,7 +229,7 @@ function HudResultHost({ compact }: { compact: boolean }) {
       </LiveRegionPortal>
       {chip && (
         <div
-          className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4 ${
+          className={`pointer-events-none fixed inset-x-0 ${journeyShowing ? 'z-[45]' : 'z-30'} flex justify-center px-4 ${
             compact
               ? `top-[calc(max(0.75rem,env(safe-area-inset-top))+7.25rem)]${
                   journeyShowing

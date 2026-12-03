@@ -88,7 +88,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
                         href="https://incompetech.com"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`${linkClass} hover:underline inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
+                        className={`${linkClass} underline underline-offset-2 inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
                       >
                         Kevin MacLeod <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>{' '}
@@ -112,7 +112,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
                         href="https://huggingface.co/gradium"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`${linkClass} hover:underline inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
+                        className={`${linkClass} underline underline-offset-2 inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
                       >
                         Gradium <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>{' '}
@@ -121,7 +121,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
                         href="https://creativecommons.org/licenses/by-nc/4.0/"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`${linkClass} hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
+                        className={`${linkClass} underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
                       >
                         CC BY-NC 4.0
                       </a>
@@ -130,7 +130,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
                         href="https://github.com/blixt/phonon"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`${linkClass} hover:underline inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
+                        className={`${linkClass} underline underline-offset-2 inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
                       >
                         blixt/phonon <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>
@@ -151,7 +151,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme }
                         href="https://sketchfab.com/3d-models/forklift-d40cae50e04145dd997cdca415cd72ad"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`${linkClass} hover:underline inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
+                        className={`${linkClass} underline underline-offset-2 inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded`}
                       >
                         Sketchfab <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>{' '}

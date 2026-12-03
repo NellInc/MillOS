@@ -130,7 +130,10 @@ export const IncidentHistoryPanel: React.FC = () => {
               </div>
             ) : (
               <>
-                <div className="max-h-40 overflow-y-auto overscroll-contain space-y-1">
+                <div
+                  tabIndex={0}
+                  className="max-h-40 overflow-y-auto overscroll-contain space-y-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+                >
                   {safetyIncidents.slice(0, 20).map((incident) => {
                     // Read now, so a language switch after the incident applies;
                     // an entry without a plant clock keeps its wall time.

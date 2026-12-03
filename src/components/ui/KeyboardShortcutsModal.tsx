@@ -163,7 +163,10 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-4 max-h-[60vh] overflow-y-auto overscroll-contain space-y-4">
+        <div
+          tabIndex={0}
+          className="p-4 max-h-[60vh] overflow-y-auto overscroll-contain space-y-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+        >
           {shortcuts.map((section) => (
             <div key={section.category}>
               <h3

@@ -1229,7 +1229,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     href={KEY_CONSOLES[CLOUD_MODELS[cloudBackend].wire]}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-6 items-center rounded text-cyan-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="inline-flex min-h-6 items-center rounded text-cyan-400 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('providerConsole', { provider: CLOUD_MODELS[cloudBackend].provider })}
                   </a>

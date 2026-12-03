@@ -177,7 +177,10 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
       </div>
 
       {/* Achievement list */}
-      <div className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2">
+      <div
+        tabIndex={0}
+        className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+      >
         {visibleAchievements.map((achievement: Achievement) => {
           const IconComponent = getIconComponent(achievement.icon);
           const isUnlocked = achievement.unlocked || !!achievement.unlockedAt;

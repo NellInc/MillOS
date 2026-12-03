@@ -516,9 +516,10 @@ export const SettingsPanel: React.FC<{
               </label>
               <div
                 role="log"
+                tabIndex={0}
                 aria-label={t('paTranscript')}
                 aria-live="off"
-                className="max-h-48 space-y-1 overflow-y-auto overscroll-contain rounded-lg bg-slate-950/50 p-2"
+                className="max-h-48 space-y-1 overflow-y-auto overscroll-contain rounded-lg bg-slate-950/50 p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
               >
                 {filteredTranscript.length === 0 ? (
                   <p className="p-2 text-[10px] text-slate-300">

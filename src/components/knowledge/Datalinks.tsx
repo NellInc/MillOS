@@ -368,7 +368,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                       aria-label={t('searchLabel')}
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      className="min-h-11 w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus-visible:ring-2 focus-visible:ring-cyan-400"
                     />
                   </div>
                 </div>
@@ -380,7 +380,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                     type="button"
                     onClick={() => setSelectedCategory('all')}
                     aria-pressed={selectedCategory === 'all'}
-                    className={`px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                    className={`min-h-11 px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       selectedCategory === 'all'
                         ? 'bg-white/20 text-white font-medium'
                         : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
@@ -394,7 +394,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                       type="button"
                       onClick={() => setSelectedCategory(cat)}
                       aria-pressed={selectedCategory === cat}
-                      className={`flex items-center gap-1.5 px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      className={`min-h-11 flex items-center gap-1.5 px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         selectedCategory === cat
                           ? 'bg-white/20 text-white font-medium'
                           : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
