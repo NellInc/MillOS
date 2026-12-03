@@ -77,7 +77,8 @@ export const machineInspectorMessages = defineMessages({
       p.part
         ? `Perform Maintenance · 1 × ${p.part} · ${p.minutes} min offline`
         : `Perform Maintenance · ${p.minutes} min offline`,
-    servicingMinutesLeft: 'Offline for service · {minutes} min left',
+    servicingMinutesLeft: (p: { minutes: string | number }) =>
+      `Offline for service · ${p.minutes} min left`,
     servicePausedCrew: 'Service paused · Maintenance away, back at {time}',
     serviceAwaitingCrew: 'Service waits for Maintenance · back at {time}',
     restarting: 'Restarting...',
@@ -162,7 +163,7 @@ export const machineInspectorMessages = defineMessages({
     maintenanceCost: (p: { part: string; count: string }) =>
       `Usa 1 peça de reposição: ${PT_PARTS[p.part] ?? p.part} (${p.count} em estoque), devolvida se uma falha interromper a manutenção.`,
     maintenanceCostHeld: (p: { part: string; count: string; held: string }) =>
-      `Usa 1 peça de reposição: ${PT_PARTS[p.part] ?? p.part} (${p.count} em estoque, ${p.held} reservadas para reparos), devolvida se uma falha interromper a manutenção.`,
+      `Usa 1 peça de reposição: ${PT_PARTS[p.part] ?? p.part} (${p.count} em estoque, ${p.held} ${p.held === '1' ? 'reservada' : 'reservadas'} para reparos), devolvida se uma falha interromper a manutenção.`,
     maintenanceBelowMinimum:
       'Ainda não é necessária: o desgaste de {wear}% está abaixo do mínimo de {minimum}% para manutenção.',
     performingMaintenance: 'Fazendo manutenção...',
@@ -171,7 +172,8 @@ export const machineInspectorMessages = defineMessages({
       p.part
         ? `Fazer manutenção · 1 × ${PT_PARTS[p.part] ?? p.part} · ${p.minutes} min fora de operação`
         : `Fazer manutenção · ${p.minutes} min fora de operação`,
-    servicingMinutesLeft: 'Fora de operação para manutenção · faltam {minutes} min',
+    servicingMinutesLeft: (p: { minutes: string | number }) =>
+      `Fora de operação para manutenção · ${String(p.minutes) === '1' ? 'falta' : 'faltam'} ${p.minutes} min`,
     servicePausedCrew: 'Manutenção pausada · a equipe de Manutenção volta em {time}',
     serviceAwaitingCrew: 'Manutenção à espera da equipe · volta em {time}',
     restarting: 'Reiniciando...',
