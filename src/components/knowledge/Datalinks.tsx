@@ -380,7 +380,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                     type="button"
                     onClick={() => setSelectedCategory('all')}
                     aria-pressed={selectedCategory === 'all'}
-                    className={`min-h-11 px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                    className={`min-h-11 min-w-11 px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       selectedCategory === 'all'
                         ? 'bg-white/20 text-white font-medium'
                         : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
@@ -394,7 +394,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                       type="button"
                       onClick={() => setSelectedCategory(cat)}
                       aria-pressed={selectedCategory === cat}
-                      className={`min-h-11 flex items-center gap-1.5 px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      className={`min-h-11 min-w-11 flex items-center justify-center gap-1.5 px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         selectedCategory === cat
                           ? 'bg-white/20 text-white font-medium'
                           : 'bg-slate-700 text-slate-300 hover:bg-slate-600'

@@ -229,17 +229,20 @@ function HudResultHost({ compact }: { compact: boolean }) {
       </LiveRegionPortal>
       {chip && (
         <div
-          className={`pointer-events-none fixed inset-x-0 ${journeyShowing ? 'z-[45]' : 'z-30'} flex justify-center px-4 ${
+          className={[
+            'pointer-events-none fixed inset-x-0 flex justify-center px-4',
+            journeyShowing ? 'z-[45]' : 'z-30',
             compact
-              ? `top-[calc(max(0.75rem,env(safe-area-inset-top))+7.25rem)]${
-                  journeyShowing
-                    ? ' [@media(min-width:640px)_and_(max-height:500px)]:pl-[10rem] [@media(min-width:640px)_and_(max-height:500px)]:pr-[22rem]'
-                    : ''
-                }`
+              ? 'top-[calc(max(0.75rem,env(safe-area-inset-top))+7.25rem)]'
               : forkliftStop || emergencyActive
                 ? 'top-[6.75rem]'
-                : 'top-14'
-          }`}
+                : 'top-14',
+            compact && journeyShowing
+              ? '[@media(min-width:640px)_and_(max-height:500px)]:pl-[10rem] [@media(min-width:640px)_and_(max-height:500px)]:pr-[22rem]'
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
         >
           {chip}
         </div>
