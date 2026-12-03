@@ -280,3 +280,44 @@ test('an abandoned sign-in attempt expires so the user can retry', async () => {
     await app.close();
   }
 });
+
+test('rejects non-object JSON bodies, non-object SSE events, and multi-byte state mismatches cleanly', async () => {
+  await assert.rejects(
+    readCompletedResponse(new Response('data: null\n\n').body),
+    /Invalid inference event/
+  );
+  const port = 41000 + Math.floor(Math.random() * 10000);
+  const app = createChatGPTLocalServer({
+    port,
+    credentialStore: { load: async () => null, save: async () => {} },
+  });
+  try {
+    const origin = await app.start();
+    // Non-object JSON body must return 400 instead of 500 TypeError.
+    const nullBody = await fetch(`${origin}/api/chatgpt/start`, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'Application/JSON; charset=utf-8' },
+      body: 'null',
+    });
+    assert.equal(nullBody.status, 400);
+
+    // Start a real sign-in, then send a multi-byte UTF-8 state of equal JS .length
+    // (different UTF-8 byte length) to ensure timingSafeEqual never throws RangeError.
+    const started = await (
+      await fetch(`${origin}/api/chatgpt/start`, {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'Application/JSON' },
+        body: '{}',
+      })
+    ).json();
+    const state = new URL(started.url).searchParams.get('state');
+    const multibyteSameLength = 'é'.repeat(state.length);
+    const mismatch = await fetch(
+      `${origin}/auth/callback?code=c&state=${encodeURIComponent(multibyteSameLength)}&client_id=x`
+    );
+    assert.equal(mismatch.status, 200);
+    assert.match(await mismatch.text(), /Invalid or expired sign-in state/);
+  } finally {
+    await app.close();
+  }
+});

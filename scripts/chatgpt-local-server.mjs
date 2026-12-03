@@ -27,26 +27,36 @@ const MIME = {
 
 const base64url = (bytes) => Buffer.from(bytes).toString('base64url');
 const random = () => base64url(randomBytes(32));
-const equal = (a, b) =>
-  typeof a === 'string' &&
-  typeof b === 'string' &&
-  a.length === b.length &&
-  timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const equal = (a, b) => {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+};
 
 async function readJSON(request) {
-  if (!request.headers['content-type']?.startsWith('application/json')) {
+  if (!request.headers['content-type']?.trim().toLowerCase().startsWith('application/json')) {
     throw new HttpError(415, 'JSON required');
   }
-  let text = '';
+  const chunks = [];
+  let totalBytes = 0;
   for await (const chunk of request) {
-    text += chunk;
-    if (text.length > MAX_BODY) throw new HttpError(413, 'Request too large');
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.length;
+    if (totalBytes > MAX_BODY) throw new HttpError(413, 'Request too large');
+    chunks.push(buf);
   }
+  const text = Buffer.concat(chunks).toString('utf8');
+  let parsed;
   try {
-    return JSON.parse(text || '{}');
+    parsed = JSON.parse(text || '{}');
   } catch {
     throw new HttpError(400, 'Invalid JSON');
   }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new HttpError(400, 'Invalid JSON');
+  }
+  return parsed;
 }
 
 class HttpError extends Error {
@@ -132,6 +142,9 @@ export async function readCompletedResponse(body) {
       try {
         event = JSON.parse(data);
       } catch {
+        throw new HttpError(502, 'Invalid inference event');
+      }
+      if (!event || typeof event !== 'object') {
         throw new HttpError(502, 'Invalid inference event');
       }
       if (event.type === 'response.output_text.delta') text += event.delta || '';
@@ -521,8 +534,11 @@ export function createChatGPTLocalServer({
     try {
       const info = await stat(file);
       if (!info.isFile()) throw new Error('Not a file');
+      const ext = extname(file).toLowerCase();
       const headers = {
-        'Content-Type': MIME[extname(file)] || 'application/octet-stream',
+        'Content-Type': Object.prototype.hasOwnProperty.call(MIME, ext)
+          ? MIME[ext]
+          : 'application/octet-stream',
         'X-Content-Type-Options': 'nosniff',
         'Accept-Ranges': 'bytes',
       };
@@ -538,10 +554,14 @@ export function createChatGPTLocalServer({
       if (range) headers['Content-Range'] = `bytes ${start}-${end}/${info.size}`;
       response.writeHead(range ? 206 : 200, headers);
       if (request.method === 'HEAD' || info.size === 0) response.end();
-      else
-        createReadStream(file, { start, end })
-          .on('error', () => response.destroy())
-          .pipe(response);
+      else {
+        const stream = createReadStream(file, { start, end });
+        stream.on('error', () => response.destroy());
+        response.on('close', () => {
+          if (!response.writableEnded) stream.destroy();
+        });
+        stream.pipe(response);
+      }
     } catch {
       throw new HttpError(404, 'Not found');
     }
@@ -565,7 +585,19 @@ export function createChatGPTLocalServer({
       }
       if (!db.hostId || !Array.isArray(db.accounts))
         throw new Error('Invalid protected ChatGPT credential record');
-      await new Promise((ok, fail) => server.once('error', fail).listen(port, '127.0.0.1', ok));
+      await new Promise((ok, fail) => {
+        const onListening = () => {
+          server.off('error', onError);
+          ok();
+        };
+        const onError = (error) => {
+          server.off('listening', onListening);
+          fail(error);
+        };
+        server.once('error', onError);
+        server.once('listening', onListening);
+        server.listen(port, '127.0.0.1');
+      });
       return origin;
     },
     close: () => new Promise((ok, fail) => server.close((error) => (error ? fail(error) : ok()))),
