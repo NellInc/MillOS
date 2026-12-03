@@ -13,6 +13,9 @@ const releaseMatrix = JSON.parse(fs.readFileSync(releaseMatrixPath, 'utf8'));
 const failures = [];
 
 const stagingArgumentIndex = process.argv.indexOf('--staging');
+if (stagingArgumentIndex >= 0 && !process.argv[stagingArgumentIndex + 1]) {
+  throw new Error('--staging requires a directory.');
+}
 const stagingDirectory =
   stagingArgumentIndex >= 0 && process.argv[stagingArgumentIndex + 1]
     ? path.resolve(projectRoot, process.argv[stagingArgumentIndex + 1])
@@ -25,13 +28,14 @@ if (releaseMatrix.currentVersion !== packageVersion) {
     `Current release ${releaseMatrix.currentVersion} does not match package ${packageVersion}.`
   );
 }
-if (!Array.isArray(releaseMatrix.releases) || releaseMatrix.releases.length === 0) {
+const releases = Array.isArray(releaseMatrix.releases) ? releaseMatrix.releases : [];
+if (releases.length === 0) {
   failures.push('Release matrix has no releases.');
 }
 
-const versions = releaseMatrix.releases.map((release) => release.version);
+const versions = releases.map((release) => release.version);
 if (new Set(versions).size !== versions.length) failures.push('Release versions are not unique.');
-if (versions[0] !== releaseMatrix.currentVersion) {
+if (versions.length > 0 && versions[0] !== releaseMatrix.currentVersion) {
   failures.push('Current release must be the first selectable release.');
 }
 for (let index = 1; index < versions.length; index += 1) {
@@ -41,7 +45,7 @@ for (let index = 1; index < versions.length; index += 1) {
   }
 }
 
-for (const release of releaseMatrix.releases) {
+for (const release of releases) {
   if (!/^v\d+\.\d+$/.test(release.version)) {
     failures.push(`Invalid release version: ${release.version}`);
   }
@@ -116,7 +120,7 @@ if (stagingDirectory) {
   const expectedRobots = [
     'User-agent: *',
     'Allow: /',
-    ...releaseMatrix.releases
+    ...releases
       .filter((release) => release.version !== releaseMatrix.currentVersion)
       .map((release) => `Disallow: /${release.version}/`),
     '',
@@ -165,30 +169,38 @@ if (stagingDirectory) {
   }
 
   if (fs.existsSync(stagedMatrixPath)) {
-    const stagedMatrix = JSON.parse(fs.readFileSync(stagedMatrixPath, 'utf8'));
-    if (JSON.stringify(stagedMatrix) !== JSON.stringify(releaseMatrix)) {
-      failures.push('Staged release matrix differs from source.');
+    try {
+      const stagedMatrix = JSON.parse(fs.readFileSync(stagedMatrixPath, 'utf8'));
+      if (JSON.stringify(stagedMatrix) !== JSON.stringify(releaseMatrix)) {
+        failures.push('Staged release matrix differs from source.');
+      }
+    } catch (error) {
+      failures.push(`Staged release matrix is unreadable: ${error.message}`);
     }
   }
 
   if (fs.existsSync(deploymentManifestPath)) {
-    const deploymentManifest = JSON.parse(fs.readFileSync(deploymentManifestPath, 'utf8'));
-    if (deploymentManifest.schemaVersion !== 2) {
-      failures.push('Deployment manifest schemaVersion must be 2.');
-    }
-    if (deploymentManifest.currentVersion !== releaseMatrix.currentVersion) {
-      failures.push('Deployment manifest current version differs from release matrix.');
-    }
-    if (
-      JSON.stringify(deploymentManifest.releases?.map((release) => release.version)) !==
-      JSON.stringify(versions)
-    ) {
-      failures.push('Deployment manifest release order differs from release matrix.');
+    try {
+      const deploymentManifest = JSON.parse(fs.readFileSync(deploymentManifestPath, 'utf8'));
+      if (deploymentManifest.schemaVersion !== 2) {
+        failures.push('Deployment manifest schemaVersion must be 2.');
+      }
+      if (deploymentManifest.currentVersion !== releaseMatrix.currentVersion) {
+        failures.push('Deployment manifest current version differs from release matrix.');
+      }
+      if (
+        JSON.stringify(deploymentManifest.releases?.map((release) => release.version)) !==
+        JSON.stringify(versions)
+      ) {
+        failures.push('Deployment manifest release order differs from release matrix.');
+      }
+    } catch (error) {
+      failures.push(`Deployment manifest is unreadable: ${error.message}`);
     }
   }
 
   const indexHashes = new Map();
-  for (const release of releaseMatrix.releases) {
+  for (const release of releases) {
     const indexPath = path.join(stagingDirectory, release.version, 'index.html');
     if (!fs.existsSync(indexPath)) {
       failures.push(`Staging is missing ${release.version}/index.html.`);
@@ -218,12 +230,15 @@ if (stagingDirectory) {
       if (historicalIndexHash !== release.reproducibleBuild.indexSha256) {
         failures.push(`${release.version} staged index differs from the proven historical build.`);
       }
-      const mainAssetPath = path.join(
-        stagingDirectory,
-        release.version,
-        release.reproducibleBuild.mainAsset
-      );
-      if (!fs.existsSync(mainAssetPath)) {
+      const releaseDirectory = path.resolve(stagingDirectory, release.version);
+      const mainAsset = release.reproducibleBuild.mainAsset;
+      const mainAssetPath =
+        typeof mainAsset === 'string' ? path.resolve(releaseDirectory, mainAsset) : null;
+      if (
+        !mainAssetPath ||
+        !mainAssetPath.startsWith(`${releaseDirectory}${path.sep}`) ||
+        !fs.existsSync(mainAssetPath)
+      ) {
         failures.push(`${release.version} is missing its proven main asset.`);
       } else {
         const mainHash = createHash('sha256').update(fs.readFileSync(mainAssetPath)).digest('hex');

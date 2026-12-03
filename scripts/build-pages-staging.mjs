@@ -51,15 +51,17 @@ const outputDirectory = path.resolve(
     : 'staging'
 );
 
-const unsafeOutputs = new Set([
-  '/',
-  projectRoot,
-  path.dirname(projectRoot),
-  process.env.HOME,
-  publicDirectory,
-  distDirectory,
-]);
-if (unsafeOutputs.has(outputDirectory)) {
+const unsafeOutputs = new Set(
+  [
+    '/',
+    projectRoot,
+    path.dirname(projectRoot),
+    process.env.HOME ? path.resolve(process.env.HOME) : null,
+    publicDirectory,
+    distDirectory,
+  ].filter(Boolean)
+);
+if (unsafeOutputs.has(outputDirectory) || projectRoot.startsWith(`${outputDirectory}${path.sep}`)) {
   throw new Error(`Refusing unsafe Pages staging output: ${outputDirectory}`);
 }
 if (!fs.existsSync(path.join(distDirectory, 'index.html'))) {
@@ -105,7 +107,11 @@ for (const version of publicVersionDirectories) {
   }
 }
 for (const release of staticReleases) {
-  if (!fs.existsSync(path.resolve(projectRoot, release.sourcePath, 'index.html'))) {
+  const source = path.resolve(projectRoot, release.sourcePath ?? '');
+  if (!source.startsWith(`${publicDirectory}${path.sep}`)) {
+    throw new Error(`Static release source escapes public: ${release.version}`);
+  }
+  if (!fs.existsSync(path.join(source, 'index.html'))) {
     throw new Error(`Static release source is incomplete: ${release.version}`);
   }
 }

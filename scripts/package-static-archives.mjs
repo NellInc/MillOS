@@ -6,16 +6,34 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const publicDirectory = path.join(projectRoot, 'public');
+const distDirectory = path.join(projectRoot, 'dist');
 const releaseMatrix = JSON.parse(
   fs.readFileSync(path.join(projectRoot, 'release-matrix.json'), 'utf8')
 );
 const outputArgumentIndex = process.argv.indexOf('--output');
+if (outputArgumentIndex >= 0 && !process.argv[outputArgumentIndex + 1]) {
+  throw new Error('--output requires a directory.');
+}
 const outputDirectory = path.resolve(
   projectRoot,
   outputArgumentIndex >= 0 && process.argv[outputArgumentIndex + 1]
     ? process.argv[outputArgumentIndex + 1]
     : 'dist-archives'
 );
+const unsafeOutputs = new Set(
+  [
+    '/',
+    projectRoot,
+    path.dirname(projectRoot),
+    process.env.HOME ? path.resolve(process.env.HOME) : null,
+    publicDirectory,
+    distDirectory,
+  ].filter(Boolean)
+);
+if (unsafeOutputs.has(outputDirectory) || projectRoot.startsWith(`${outputDirectory}${path.sep}`)) {
+  throw new Error(`Refusing unsafe static archive output: ${outputDirectory}`);
+}
 
 const staticReleases = releaseMatrix.releases
   .filter((release) => release.type === 'static')
@@ -35,7 +53,10 @@ const manifest = {
 
 for (const release of staticReleases) {
   const version = release.version;
-  const source = path.resolve(projectRoot, release.sourcePath);
+  const source = path.resolve(projectRoot, release.sourcePath ?? '');
+  if (!source.startsWith(`${publicDirectory}${path.sep}`)) {
+    throw new Error(`Static release source escapes public: ${version}`);
+  }
   if (!fs.existsSync(path.join(source, 'index.html'))) {
     throw new Error(`Static release has no index.html: ${version}`);
   }

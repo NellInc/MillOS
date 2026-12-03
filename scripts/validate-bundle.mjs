@@ -7,6 +7,9 @@ import { gzipSync } from 'node:zlib';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outputArgumentIndex = process.argv.indexOf('--dist');
+if (outputArgumentIndex >= 0 && !process.argv[outputArgumentIndex + 1]) {
+  throw new Error('--dist requires a directory.');
+}
 const distDirectory = path.resolve(
   projectRoot,
   outputArgumentIndex >= 0 && process.argv[outputArgumentIndex + 1]
@@ -70,7 +73,7 @@ const visitedRecords = new Set();
 function visitRecord(key) {
   if (!key || visitedRecords.has(key)) return;
   visitedRecords.add(key);
-  const record = manifest[key];
+  const record = Object.prototype.hasOwnProperty.call(manifest, key) ? manifest[key] : undefined;
   if (!record) {
     failures.push(`Manifest import is missing: ${key}`);
     return;
@@ -88,7 +91,11 @@ const initialJavaScript = [...initialFiles]
   .filter((file) => file.endsWith('.js'))
   .sort()
   .map((file) => {
-    const absolutePath = path.join(distDirectory, file);
+    const absolutePath = path.resolve(distDirectory, file);
+    if (!absolutePath.startsWith(`${distDirectory}${path.sep}`)) {
+      failures.push(`Initial asset escapes dist directory: ${file}`);
+      return { file, bytes: 0, gzipBytes: 0 };
+    }
     if (!fs.existsSync(absolutePath)) {
       failures.push(`Initial asset is missing: ${file}`);
       return { file, bytes: 0, gzipBytes: 0 };
@@ -177,9 +184,10 @@ if (!fs.existsSync(soundtrackManifestPath)) {
     ) {
       failures.push('MillOS soundtrack manifest lost its human timing or commercial-rights gate.');
     }
+    const tracks = Array.isArray(soundtrackManifest.tracks) ? soundtrackManifest.tracks : [];
     const referencedFiles = new Set([
       soundtrackManifest.lyricAlignment?.file,
-      ...soundtrackManifest.tracks.flatMap((track) => [
+      ...tracks.flatMap((track) => [
         track.file,
         track.artwork?.file,
         track.lyrics?.vtt?.file,
@@ -187,9 +195,14 @@ if (!fs.existsSync(soundtrackManifestPath)) {
       ]),
     ]);
     for (const referencedFile of referencedFiles) {
+      if (typeof referencedFile !== 'string') {
+        failures.push(`MillOS soundtrack manifest references a missing asset: ${referencedFile}`);
+        continue;
+      }
+      const resolvedAssetPath = path.resolve(soundtrackDirectory, referencedFile);
       if (
-        typeof referencedFile !== 'string' ||
-        !fs.existsSync(path.join(soundtrackDirectory, referencedFile))
+        !resolvedAssetPath.startsWith(`${soundtrackDirectory}${path.sep}`) ||
+        !fs.existsSync(resolvedAssetPath)
       ) {
         failures.push(`MillOS soundtrack manifest references a missing asset: ${referencedFile}`);
       }
