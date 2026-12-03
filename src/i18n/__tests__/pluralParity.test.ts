@@ -7,6 +7,8 @@ import { workplacePackingEvidenceMessages } from '../../components/ui-new/widget
 import { workplaceParticipationMessages } from '../../components/ui-new/widgets/WorkplaceParticipation.messages';
 import { workplaceLabMessages } from '../../components/ui-new/widgets/WorkplaceLab.messages';
 import { workplaceImprovementMessages } from '../../simulation/workplaceImprovement.messages';
+import { workplaceCampaignArchiveMessages } from '../../components/ui-new/widgets/WorkplaceCampaignArchive.messages';
+import { aiEngineMessages } from '../../utils/aiEngine.messages';
 
 describe('singular and plural copy parity (en / pt-BR)', () => {
   it('formats singular and plural counts in SCADAPanel messages', () => {
@@ -156,5 +158,41 @@ describe('singular and plural copy parity (en / pt-BR)', () => {
     expect(impPt('questionRemedy', { count: '2', n: 2 })).toContain(
       'cada uma das 2 pessoas com objeções não resolvidas'
     );
+  });
+
+  it('formats singular and plural hours in aiEngine deferral messages and recovery minutes in campaign archive', () => {
+    const aiEn = createTranslator(aiEngineMessages, 'en');
+    const aiPt = createTranslator(aiEngineMessages, 'pt-BR');
+    expect(aiEn('deferralReturned', { hours: '1', lapse: '2' })).toBe(
+      'Deferred 1 plant hour and back for a decision. It lapses if left another 2 plant hours.'
+    );
+    expect(aiEn('deferralReturned', { hours: '2', lapse: '1' })).toBe(
+      'Deferred 2 plant hours and back for a decision. It lapses if left another 1 plant hour.'
+    );
+    expect(aiPt('deferralReturned', { hours: '1', lapse: '2' })).toBe(
+      'Adiada por 1 hora de planta e de volta para decisão. Expira se ficar mais 2 horas de planta.'
+    );
+    expect(aiPt('deferralReturned', { hours: '2', lapse: '1' })).toBe(
+      'Adiada por 2 horas de planta e de volta para decisão. Expira se ficar mais 1 hora de planta.'
+    );
+    expect(aiEn('deferralLapsed', { hours: '1' })).toContain('within 1 plant hour;');
+    expect(aiEn('deferralLapsed', { hours: '3' })).toContain('within 3 plant hours;');
+    expect(aiPt('deferralLapsed', { hours: '1' })).toContain('em 1 hora de planta;');
+    expect(aiPt('deferralLapsed', { hours: '3' })).toContain('em 3 horas de planta;');
+
+    const archEn = createTranslator(workplaceCampaignArchiveMessages, 'en');
+    const archPt = createTranslator(workplaceCampaignArchiveMessages, 'pt-BR');
+    expect(
+      archEn('leaveKept', { kg: '100', customer: 'Co-op', pay: '50.00', recovery: '1' })
+    ).toContain('and 1 minute of recovery delivered.');
+    expect(
+      archEn('leaveKept', { kg: '100', customer: 'Co-op', pay: '50.00', recovery: '0' })
+    ).toContain('and 0 minutes of recovery delivered.');
+    expect(
+      archPt('leaveKept', { kg: '100', customer: 'Co-op', pay: '50,00', recovery: '1' })
+    ).toContain('e 1 minuto de recuperação concedida.');
+    expect(
+      archPt('leaveKept', { kg: '100', customer: 'Co-op', pay: '50,00', recovery: '10' })
+    ).toContain('e 10 minutos de recuperação concedida.');
   });
 });

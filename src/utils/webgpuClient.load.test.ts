@@ -181,3 +181,47 @@ describe('failed deletion verification', () => {
     await expect(WebGPUClient.deleteModelCache(MODEL)).rejects.toThrow('Cache deletion refused');
   });
 });
+
+describe('worker startup and disconnect cancellation', () => {
+  beforeEach(() => {
+    create.mockReset();
+    cache.has.mockReset().mockResolvedValue(false);
+    vi.stubGlobal('navigator', { ...globalThis.navigator, gpu: {} });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('resolves false instead of rejecting when Worker construction throws', async () => {
+    vi.stubGlobal('Worker', function FailingWorker() {
+      throw new Error('Workers blocked by CSP');
+    });
+    const client = new WebGPUClient();
+    await expect(client.load(undefined, MODEL)).resolves.toBe(false);
+    expect(client.isConnected()).toBe(false);
+    expect(client.getCircuitBreakerStatus().failures).toBe(1);
+  });
+
+  it('cancels an in-flight load when disconnect() is called', async () => {
+    const terminate = vi.fn();
+    vi.stubGlobal(
+      'Worker',
+      class {
+        terminate = terminate;
+      }
+    );
+    let resolveEngine!: (value: typeof engine) => void;
+    create.mockReturnValueOnce(
+      new Promise<typeof engine>((resolve) => {
+        resolveEngine = resolve;
+      })
+    );
+    const client = new WebGPUClient();
+    const loading = client.load(undefined, MODEL);
+    await Promise.resolve();
+    await client.disconnect();
+    expect(await loading).toBe(false);
+    resolveEngine(engine);
+    await Promise.resolve();
+    expect(client.isConnected()).toBe(false);
+    expect(terminate).toHaveBeenCalled();
+  });
+});

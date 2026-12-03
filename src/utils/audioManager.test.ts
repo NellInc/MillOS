@@ -245,6 +245,7 @@ class MockBiquadFilterNode extends MockAudioNode {
   type: BiquadFilterType = 'lowpass';
   frequency = audioParam();
   Q = audioParam();
+  gain = audioParam();
 }
 
 class MockAudioContext {
@@ -821,5 +822,138 @@ describe('belt, spout and engine loops fade in from silence', () => {
     } finally {
       (manager as unknown as { musicAudio: unknown }).musicAudio = previous;
     }
+  });
+});
+
+describe('Web Audio lifecycle, finite params, PA voice, and stopAll cleanup', () => {
+  let manager: typeof import('./audioManager').audioManager;
+
+  class ExtendedMockAudioContext extends MockAudioContext {
+    override state: AudioContextState = 'running';
+    close = vi.fn(() => {
+      this.state = 'closed';
+      return Promise.resolve();
+    });
+    createDelay = vi.fn(() => {
+      const node = new MockAudioNode() as MockAudioNode & {
+        delayTime: ReturnType<typeof audioParam>;
+      };
+      node.delayTime = audioParam();
+      return node;
+    });
+    override createBuffer = vi.fn((_channels: number, length: number) => ({
+      duration: length / this.sampleRate,
+      copyToChannel: vi.fn(),
+      getChannelData: () => new Float32Array(length),
+    }));
+  }
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('AudioContext', ExtendedMockAudioContext);
+    vi.stubGlobal('requestIdleCallback', vi.fn());
+    MockAudioContext.instances = [];
+    vi.resetModules();
+    manager = (await import('./audioManager')).audioManager;
+    manager.muted = false;
+    manager.volume = 0.5;
+    await manager.resume();
+  });
+
+  afterEach(() => {
+    manager.stopAll();
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('recreates a closed AudioContext and ignores updates while closed', () => {
+    const firstCtx = MockAudioContext.instances[0] as ExtendedMockAudioContext;
+    firstCtx.state = 'closed';
+
+    // Updating volume/mute/visibility/pitch against a closed context must not schedule on it.
+    manager.volume = 0.7;
+    manager.muted = true;
+    manager.setBackgroundVisibility(true);
+    manager.setBackgroundVisibility(false);
+    expect(firstCtx.gains[0].gain.setTargetAtTime).not.toHaveBeenCalledWith(
+      0.7,
+      expect.anything(),
+      expect.anything()
+    );
+
+    manager.muted = false;
+    const recreated = manager.getAudioContext();
+    expect(recreated).not.toBe(firstCtx);
+    expect(MockAudioContext.instances).toHaveLength(2);
+  });
+
+  it('guards non-finite AudioParam inputs across machine, hydraulic, jake brake, clock, and PA voice', () => {
+    const ctx = MockAudioContext.instances[0] as ExtendedMockAudioContext;
+    manager.updateCameraPosition(0, 2, 0);
+
+    expect(() => manager.playMillSound('mill-nan', Number.NaN)).not.toThrow();
+    expect(() => manager.playSifterSound('sifter-inf', Number.POSITIVE_INFINITY)).not.toThrow();
+    expect(() => manager.updateMachinePitch('mill-nan', -5000)).not.toThrow();
+    expect(() => manager.playJakeBrake('truck-1', Number.NaN)).not.toThrow();
+    expect(() => manager.playHydraulicLift('fork-1', Number.NaN)).not.toThrow();
+    expect(() => manager.playHydraulicLower('fork-2', Number.POSITIVE_INFINITY)).not.toThrow();
+    expect(() => manager.playClockChime(12, Number.POSITIVE_INFINITY)).not.toThrow();
+
+    // Every scheduled AudioParam call must receive finite values.
+    for (const osc of ctx.oscillators) {
+      for (const call of osc.frequency.setValueAtTime.mock.calls) {
+        expect(Number.isFinite(call[0])).toBe(true);
+        expect(Number.isFinite(call[1])).toBe(true);
+      }
+    }
+
+    expect(manager.playPAVoice(new Float32Array(8), Number.NaN)).toBeNull();
+    expect(manager.playPAVoice(new Float32Array(8), 0)).toBeNull();
+  });
+
+  it('resolves ended and safely disconnects PA voice when stopped without onended firing', async () => {
+    const handle = manager.playPAVoice(new Float32Array(16), 16000);
+    expect(handle).not.toBeNull();
+    const ctx = MockAudioContext.instances[0] as ExtendedMockAudioContext;
+    const source = ctx.bufferSources.at(-1)!;
+    source.disconnect.mockImplementation(() => {
+      throw new Error('already disconnected');
+    });
+
+    handle!.stop();
+    await expect(handle!.ended).resolves.toBeUndefined();
+    expect(source.stop).toHaveBeenCalledOnce();
+    expect(source.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('still stops and disconnects the LFO if vehicle source.stop throws', () => {
+    manager.startTruckEngine('truck-err', true);
+    manager.startForkliftEngine('fork-err');
+    const ctx = MockAudioContext.instances[0] as ExtendedMockAudioContext;
+    for (const src of ctx.bufferSources) {
+      src.stop.mockImplementation(() => {
+        throw new Error('already stopped');
+      });
+    }
+
+    expect(() => manager.stopTruckEngine('truck-err')).not.toThrow();
+    expect(() => manager.stopForkliftEngine('fork-err')).not.toThrow();
+    for (const lfo of ctx.oscillators) {
+      expect(lfo.stop).toHaveBeenCalledOnce();
+      expect(lfo.disconnect).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('stopAll cancels pending delayed sounds and does not create a new AudioContext after teardown', () => {
+    manager.playDoorOpen();
+    manager.startRain();
+    manager.stopAll();
+    expect(manager.initialized).toBe(false);
+
+    vi.advanceTimersByTime(5_000);
+    expect(MockAudioContext.instances).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

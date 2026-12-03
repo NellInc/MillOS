@@ -430,18 +430,17 @@ class AudioManager {
   // Note: Each machine type has a different base volume (0.06/0.05/0.045)
   // We use an average base of 0.05 for volume updates
   private updateMachineVolumes(): void {
+    const ctx = this.audioContext;
+    if (!ctx || ctx.state === 'closed') return;
+    const currentTime = ctx.currentTime;
     const effectiveVolume = this._muted ? 0 : this._machineVolume * 0.05;
     this.machineNodes.forEach((node) => {
       if (node.gain) {
-        node.gain.gain.setTargetAtTime(effectiveVolume, this.audioContext?.currentTime ?? 0, 0.15);
+        node.gain.gain.setTargetAtTime(effectiveVolume, currentTime, 0.15);
       }
     });
     // Mute is already applied on masterGain, which the bus feeds.
-    this.machineBus?.gain.setTargetAtTime(
-      this._machineVolume * 2,
-      this.audioContext?.currentTime ?? 0,
-      0.15
-    );
+    this.machineBus?.gain.setTargetAtTime(this._machineVolume * 2, currentTime, 0.15);
   }
 
   get currentTrack(): MusicTrack {
@@ -660,9 +659,57 @@ class AudioManager {
     }
   }
 
+  private pendingTimeouts: Set<ReturnType<typeof setTimeout>> = new Set();
+
+  private scheduleTimeout(callback: () => void, delayMs: number): ReturnType<typeof setTimeout> {
+    const timer = setTimeout(() => {
+      this.pendingTimeouts.delete(timer);
+      callback();
+    }, delayMs);
+    this.pendingTimeouts.add(timer);
+    return timer;
+  }
+
+  private safeStop(
+    node: { stop: (when?: number) => void } | null | undefined,
+    when?: number
+  ): void {
+    if (!node) return;
+    try {
+      if (when !== undefined) node.stop(when);
+      else node.stop();
+    } catch {
+      // Node may already be stopped or belong to a closed context.
+    }
+  }
+
+  private safeDisconnect(node: { disconnect: () => void } | null | undefined): void {
+    if (!node) return;
+    try {
+      node.disconnect();
+    } catch {
+      // Node may already be disconnected.
+    }
+  }
+
+  private resetClosedContext(): void {
+    this.audioContext = null;
+    this.masterGain = null;
+    this.machineBus = null;
+    this.paVoiceBus = null;
+    this.paReverbChain = null;
+    this.compressorNodes = null;
+    this.noiseBuffersGenerated = false;
+    this.cachedNoiseBuffers = {};
+    this.loopNoiseBuffers.clear();
+  }
+
   private getContext(): AudioContext | null {
     if (!this._initialized) {
       return null;
+    }
+    if (this.audioContext?.state === 'closed') {
+      this.resetClosedContext();
     }
     if (!this.audioContext) {
       this.audioContext = new AudioContext();
@@ -681,13 +728,16 @@ class AudioManager {
   // Pre-generate commonly used noise buffers to prevent main thread blocking
   // during sound playback (which causes music interruption)
   private preGenerateNoiseBuffers(): void {
-    if (this.noiseBuffersGenerated || !this.audioContext) return;
+    if (this.noiseBuffersGenerated || !this.audioContext || this.audioContext.state === 'closed') {
+      return;
+    }
     this.noiseBuffersGenerated = true;
 
     // Use requestIdleCallback or setTimeout to generate buffers without blocking
     const generateBuffers = () => {
-      if (!this.audioContext) return;
+      if (!this.audioContext || this.audioContext.state === 'closed') return;
       const sampleRate = this.audioContext.sampleRate;
+      if (!Number.isFinite(sampleRate) || sampleRate <= 0) return;
 
       // Generate 4-second brown noise (for compressor)
       this.cachedNoiseBuffers.brown4s =
@@ -708,7 +758,7 @@ class AudioManager {
     if (typeof requestIdleCallback !== 'undefined') {
       requestIdleCallback(generateBuffers, { timeout: 2000 });
     } else {
-      setTimeout(generateBuffers, 100);
+      this.scheduleTimeout(generateBuffers, 100);
     }
   }
 
@@ -718,8 +768,16 @@ class AudioManager {
     type: 'white' | 'pink' | 'brown',
     sampleRate: number
   ): AudioBuffer | null {
-    if (!this.audioContext) return null;
-    const bufferSize = sampleRate * duration;
+    if (!this.audioContext || this.audioContext.state === 'closed') return null;
+    if (
+      !Number.isFinite(duration) ||
+      duration <= 0 ||
+      !Number.isFinite(sampleRate) ||
+      sampleRate <= 0
+    ) {
+      return null;
+    }
+    const bufferSize = Math.max(1, Math.floor(sampleRate * duration));
     const buffer = this.audioContext.createBuffer(1, bufferSize, sampleRate);
     const data = buffer.getChannelData(0);
 
@@ -791,7 +849,7 @@ class AudioManager {
     const trem = ctx.createGain();
     trem.gain.value = 1;
     const lfoDepth = ctx.createGain();
-    lfoDepth.gain.value = Math.min(1, depth);
+    lfoDepth.gain.value = Math.max(0, Math.min(1, Number.isFinite(depth) ? depth : 0));
     lfo.connect(lfoDepth);
     lfoDepth.connect(trem.gain);
     return { trem, lfoDepth };
@@ -820,10 +878,10 @@ class AudioManager {
   }
 
   private updateMasterVolume(): void {
-    if (this.masterGain) {
+    if (this.masterGain && this.audioContext && this.audioContext.state !== 'closed') {
       // Keep hidden-tab silence intact: backgroundMuted overrides volume/mute changes
       const targetVolume = this.backgroundMuted || this._muted ? 0 : this._volume;
-      this.masterGain.gain.setTargetAtTime(targetVolume, this.audioContext?.currentTime || 0, 0.1);
+      this.masterGain.gain.setTargetAtTime(targetVolume, this.audioContext.currentTime || 0, 0.1);
     }
   }
 
@@ -926,7 +984,7 @@ class AudioManager {
 
     const ctx = this.audioContext;
     const gain = this.masterGain;
-    if (!ctx || !gain) return;
+    if (!ctx || !gain || ctx.state === 'closed') return;
 
     if (!hidden) this.ensureRunning();
 
@@ -1111,7 +1169,7 @@ class AudioManager {
         return;
       }
       audioLog.warn('Music track failed to load, advancing to next track', event);
-      this.nextTrack(true);
+      this.nextTrack(this._musicEnabled && !this._userPausedMusic);
     };
     const stateHandler = () => this.syncMusicProgressTicker();
     audio.addEventListener('ended', this.musicEndedHandler, { signal });
@@ -1131,7 +1189,15 @@ class AudioManager {
       },
       { signal }
     );
-    for (const event of ['play', 'pause', 'seeked', 'loadedmetadata', 'durationchange']) {
+    audio.addEventListener(
+      'seeked',
+      () => {
+        this.markMusicActivity();
+        this.syncMusicProgressTicker();
+      },
+      { signal }
+    );
+    for (const event of ['play', 'pause', 'loadedmetadata', 'durationchange']) {
       audio.addEventListener(event, stateHandler, { signal });
     }
     audio.addEventListener('timeupdate', () => this.notifyListeners(), { signal });
@@ -1176,10 +1242,16 @@ class AudioManager {
       this.musicAudio = new Audio(this.currentTrack.file);
       this.configureMusicAudio(this.musicAudio);
       this.updateMusicVolume();
-    } else if (this.musicAudio.src !== new URL(this.currentTrack.file, window.location.href).href) {
-      this.musicStallResumeAbort?.abort();
-      this.musicStallResumeAbort = null;
-      this.musicAudio.src = this.currentTrack.file;
+    } else {
+      const targetSrc =
+        typeof window !== 'undefined'
+          ? new URL(this.currentTrack.file, window.location.href).href
+          : this.currentTrack.file;
+      if (this.musicAudio.src !== targetSrc) {
+        this.musicStallResumeAbort?.abort();
+        this.musicStallResumeAbort = null;
+        this.musicAudio.src = this.currentTrack.file;
+      }
     }
 
     // Always ensure volume respects mute state before playing
@@ -1470,6 +1542,8 @@ class AudioManager {
         } catch (e) {
           audioLog.warn('Failed to stop ambient sound node', e);
         }
+        this.safeDisconnect(node.source);
+        this.safeDisconnect(node.gain);
       }
     });
     this.ambientNodes = {};
@@ -1482,6 +1556,11 @@ class AudioManager {
     if (this.machineNodes.has(machineId)) return;
     if (this.getEffectiveVolume() === 0) return;
 
+    let source: AudioBufferSourceNode | null = null;
+    let gain: GainNode | null = null;
+    let filter: BiquadFilterNode | null = null;
+    let lfo: OscillatorNode | null = null;
+    let lfoGain: GainNode | null = null;
     try {
       const ctx = this.getContext();
       const masterGain = this.getMasterGain();
@@ -1490,24 +1569,25 @@ class AudioManager {
       // Brown noise for deep rumble base
       const buffer = this.createNoiseBuffer(2, 'brown');
       if (!buffer) return;
-      const source = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
+      source = ctx.createBufferSource();
+      gain = ctx.createGain();
+      filter = ctx.createBiquadFilter();
 
       source.buffer = buffer;
       source.loop = true;
 
       // Low-pass filter with slight resonance for mechanical character
-      const filterFreq = 100 + rpm / 20; // 100-170Hz range
+      const safeRpm = Number.isFinite(rpm) ? Math.max(0, rpm) : 1400;
+      const filterFreq = 100 + safeRpm / 20; // 100-170Hz range
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(filterFreq, ctx.currentTime);
       filter.Q.setValueAtTime(1.5, ctx.currentTime); // Resonance adds body
 
       // Subtle LFO for rhythmic swishing/churning (slow, gentle modulation)
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
+      lfo = ctx.createOscillator();
+      lfoGain = ctx.createGain();
       lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(rpm / 100, ctx.currentTime); // Slow rhythm
+      lfo.frequency.setValueAtTime(safeRpm / 100, ctx.currentTime); // Slow rhythm
       lfoGain.gain.setValueAtTime(0.012, ctx.currentTime); // Subtle modulation
 
       // Volume scales with machine volume setting
@@ -1525,6 +1605,13 @@ class AudioManager {
 
       this.machineNodes.set(machineId, { source, gain, filter, lfo });
     } catch (e) {
+      this.safeStop(source);
+      this.safeStop(lfo);
+      this.safeDisconnect(source);
+      this.safeDisconnect(filter);
+      this.safeDisconnect(lfo);
+      this.safeDisconnect(lfoGain);
+      this.safeDisconnect(gain);
       audioLog.warn('Mill sound initialization failed', { machineId }, e);
     }
   }
@@ -1534,6 +1621,11 @@ class AudioManager {
     if (this.machineNodes.has(machineId)) return;
     if (this.getEffectiveVolume() === 0) return;
 
+    let source: AudioBufferSourceNode | null = null;
+    let gain: GainNode | null = null;
+    let filter: BiquadFilterNode | null = null;
+    let lfo: OscillatorNode | null = null;
+    let lfoGain: GainNode | null = null;
     try {
       const ctx = this.getContext();
       const masterGain = this.getMasterGain();
@@ -1542,9 +1634,9 @@ class AudioManager {
       // Brown noise for consistent low rumble
       const buffer = this.createNoiseBuffer(2, 'brown');
       if (!buffer) return;
-      const source = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
+      source = ctx.createBufferSource();
+      gain = ctx.createGain();
+      filter = ctx.createBiquadFilter();
 
       source.buffer = buffer;
       source.loop = true;
@@ -1555,10 +1647,11 @@ class AudioManager {
       filter.Q.setValueAtTime(1.8, ctx.currentTime); // Adds swooshy character
 
       // LFO for rhythmic swooshing motion (sifters oscillate)
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
+      const safeRpm = Number.isFinite(rpm) ? Math.max(0, rpm) : 200;
+      lfo = ctx.createOscillator();
+      lfoGain = ctx.createGain();
       lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(rpm / 40, ctx.currentTime); // Oscillation rate
+      lfo.frequency.setValueAtTime(safeRpm / 40, ctx.currentTime); // Oscillation rate
       lfoGain.gain.setValueAtTime(0.015, ctx.currentTime);
 
       // Volume scales with machine volume setting
@@ -1576,6 +1669,13 @@ class AudioManager {
 
       this.machineNodes.set(machineId, { source, gain, filter, lfo });
     } catch (e) {
+      this.safeStop(source);
+      this.safeStop(lfo);
+      this.safeDisconnect(source);
+      this.safeDisconnect(filter);
+      this.safeDisconnect(lfo);
+      this.safeDisconnect(lfoGain);
+      this.safeDisconnect(gain);
       audioLog.warn('Sifter sound initialization failed', { machineId }, e);
     }
   }
@@ -1585,6 +1685,11 @@ class AudioManager {
     if (this.machineNodes.has(machineId)) return;
     if (this.getEffectiveVolume() === 0) return;
 
+    let source: AudioBufferSourceNode | null = null;
+    let gain: GainNode | null = null;
+    let filter: BiquadFilterNode | null = null;
+    let lfo: OscillatorNode | null = null;
+    let lfoGain: GainNode | null = null;
     try {
       const ctx = this.getContext();
       const masterGain = this.getMasterGain();
@@ -1593,9 +1698,9 @@ class AudioManager {
       // Brown noise for deep mechanical base
       const buffer = this.createNoiseBuffer(3, 'brown');
       if (!buffer) return;
-      const source = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
+      source = ctx.createBufferSource();
+      gain = ctx.createGain();
+      filter = ctx.createBiquadFilter();
 
       source.buffer = buffer;
       source.loop = true;
@@ -1606,8 +1711,8 @@ class AudioManager {
       filter.Q.setValueAtTime(2.5, ctx.currentTime); // Strong resonance for thump
 
       // Slow triangle wave LFO for spaced-out clunking
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
+      lfo = ctx.createOscillator();
+      lfoGain = ctx.createGain();
       lfo.type = 'triangle';
       lfo.frequency.setValueAtTime(0.4, ctx.currentTime); // ~24 clunks/min - slow and deliberate
       lfoGain.gain.setValueAtTime(0.022, ctx.currentTime); // Slightly stronger modulation
@@ -1627,6 +1732,13 @@ class AudioManager {
 
       this.machineNodes.set(machineId, { source, gain, filter, lfo });
     } catch (e) {
+      this.safeStop(source);
+      this.safeStop(lfo);
+      this.safeDisconnect(source);
+      this.safeDisconnect(filter);
+      this.safeDisconnect(lfo);
+      this.safeDisconnect(lfoGain);
+      this.safeDisconnect(gain);
       audioLog.warn('Packer sound initialization failed', { machineId }, e);
     }
   }
@@ -1636,17 +1748,16 @@ class AudioManager {
     if (node) {
       try {
         node.source.stop();
-        // Also stop the LFO if present
-        if (node.lfo) {
-          try {
-            node.lfo.stop();
-          } catch {
-            // LFO may already be stopped
-          }
-        }
       } catch (e) {
         audioLog.warn('Failed to stop machine sound', { machineId }, e);
       }
+      if (node.lfo) {
+        this.safeStop(node.lfo);
+      }
+      this.safeDisconnect(node.source);
+      this.safeDisconnect(node.filter);
+      this.safeDisconnect(node.lfo);
+      this.safeDisconnect(node.gain);
       this.machineNodes.delete(machineId);
     }
   }
@@ -1658,7 +1769,7 @@ class AudioManager {
   updateMachinePitch(machineId: string, rpm: number) {
     if (!Number.isFinite(rpm)) return;
     const node = this.machineNodes.get(machineId);
-    if (!node || !this.audioContext) return;
+    if (!node || !this.audioContext || this.audioContext.state === 'closed') return;
 
     const ctx = this.audioContext;
     const currentTime = ctx.currentTime;
@@ -1666,7 +1777,7 @@ class AudioManager {
     // Update low-pass filter frequency based on RPM (subtle tonal shift)
     // Higher RPM = slightly higher cutoff = marginally brighter rumble
     if (node.filter) {
-      const filterFreq = 80 + rpm / 25; // 80-136Hz range
+      const filterFreq = Math.max(10, 80 + Math.max(0, rpm) / 25); // 80-136Hz range
       node.filter.frequency.setTargetAtTime(filterFreq, currentTime, 0.3);
     }
   }
@@ -1731,6 +1842,12 @@ class AudioManager {
   startTruckEngine(truckId: string, isMoving: boolean = false) {
     if (this.truckEngines.has(truckId)) return;
 
+    let source: AudioBufferSourceNode | null = null;
+    let gain: GainNode | null = null;
+    let filter: BiquadFilterNode | null = null;
+    let lfo: OscillatorNode | null = null;
+    let trem: GainNode | null = null;
+    let lfoDepth: GainNode | null = null;
     try {
       const ctx = this.getContext();
       const masterGain = this.getMasterGain();
@@ -1739,10 +1856,10 @@ class AudioManager {
       // Deep rumbling engine sound
       const buffer = this.createNoiseBuffer(3, 'brown');
       if (!buffer) return;
-      const source = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
-      const lfo = ctx.createOscillator();
+      source = ctx.createBufferSource();
+      gain = ctx.createGain();
+      filter = ctx.createBiquadFilter();
+      lfo = ctx.createOscillator();
 
       source.buffer = buffer;
       source.loop = true;
@@ -1757,7 +1874,7 @@ class AudioManager {
       const baseGain = isMoving ? 0.04 : 0.025;
       lfo.type = 'sine';
       lfo.frequency.setValueAtTime(isMoving ? 25 : 15, ctx.currentTime);
-      const { trem, lfoDepth } = this.createTremolo(ctx, lfo, 0.01 / baseGain);
+      ({ trem, lfoDepth } = this.createTremolo(ctx, lfo, 0.01 / baseGain));
 
       gain.gain.setValueAtTime(
         this.calculateVehicleEngineVolume(truckId, baseGain, this.TRUCK_ENGINE_REF_DISTANCE),
@@ -1774,13 +1891,21 @@ class AudioManager {
 
       this.truckEngines.set(truckId, { source, gain, filter, lfo, lfoDepth, baseGain });
     } catch (e) {
+      this.safeStop(source);
+      this.safeStop(lfo);
+      this.safeDisconnect(source);
+      this.safeDisconnect(filter);
+      this.safeDisconnect(lfo);
+      this.safeDisconnect(lfoDepth);
+      this.safeDisconnect(trem);
+      this.safeDisconnect(gain);
       audioLog.warn('Truck engine start failed', { truckId }, e);
     }
   }
 
   updateTruckEngine(truckId: string, isMoving: boolean) {
     const engine = this.truckEngines.get(truckId);
-    if (engine && this.audioContext) {
+    if (engine && this.audioContext && this.audioContext.state !== 'closed') {
       const now = this.audioContext.currentTime;
       engine.baseGain = isMoving ? 0.04 : 0.025;
       engine.lfoDepth.gain.setTargetAtTime(Math.min(1, 0.01 / engine.baseGain), now, 0.3);
@@ -1793,7 +1918,7 @@ class AudioManager {
   // Re-apply distance and wall attenuation after registerSoundPosition(truckId).
   updateTruckSpatialVolume(truckId: string) {
     const engine = this.truckEngines.get(truckId);
-    if (engine && this.audioContext) {
+    if (engine && this.audioContext && this.audioContext.state !== 'closed') {
       const spatialGain = this.calculateVehicleEngineVolume(
         truckId,
         engine.baseGain,
@@ -1808,10 +1933,15 @@ class AudioManager {
     if (engine) {
       try {
         engine.source.stop();
-        engine.lfo.stop();
       } catch (e) {
         audioLog.warn('Truck engine stop failed', { truckId }, e);
       }
+      this.safeStop(engine.lfo);
+      this.safeDisconnect(engine.source);
+      this.safeDisconnect(engine.filter);
+      this.safeDisconnect(engine.lfo);
+      this.safeDisconnect(engine.lfoDepth);
+      this.safeDisconnect(engine.gain);
       this.truckEngines.delete(truckId);
     }
   }
@@ -1887,7 +2017,13 @@ class AudioManager {
       // Self-rescheduling so each phase picks its own length; a setInterval
       // evaluates the delay once and ran a flat 500/500 cadence.
       const step = () => {
-        if (!this.audioContext || this.backupBeepers.get(truckId) !== record) return;
+        if (
+          !this.audioContext ||
+          this.audioContext.state === 'closed' ||
+          this.backupBeepers.get(truckId) !== record
+        ) {
+          return;
+        }
         isOn = !isOn;
         gain.gain.setTargetAtTime(isOn ? 0.03 : 0, this.audioContext.currentTime, 0.01);
 
@@ -1912,12 +2048,14 @@ class AudioManager {
   stopBackupBeeper(truckId: string) {
     const beeper = this.backupBeepers.get(truckId);
     if (beeper) {
+      clearTimeout(beeper.interval);
       try {
-        clearTimeout(beeper.interval);
         beeper.oscillator.stop();
       } catch (e) {
         audioLog.warn('Backup beeper stop failed', e);
       }
+      this.safeDisconnect(beeper.oscillator);
+      this.safeDisconnect(beeper.gain);
       this.backupBeepers.delete(truckId);
     }
   }
@@ -2151,7 +2289,7 @@ class AudioManager {
 
   // Update ambient factory sound volumes based on position and acoustics
   private updateAmbientSpatialVolumes() {
-    if (!this.audioContext) return;
+    if (!this.audioContext || this.audioContext.state === 'closed') return;
 
     const { x, y, z } = this.cameraPosition;
 
@@ -2283,7 +2421,7 @@ class AudioManager {
   // Update machine sound volume based on camera distance
   updateMachineSpatialVolume(machineId: string) {
     const node = this.machineNodes.get(machineId);
-    if (node && this.audioContext) {
+    if (node && this.audioContext && this.audioContext.state !== 'closed') {
       const spatialGain = this.calculateSpatialVolume(machineId, 0.04, 35);
       node.gain.gain.setTargetAtTime(spatialGain, this.audioContext.currentTime, 0.2);
     }
@@ -2333,7 +2471,7 @@ class AudioManager {
   }
 
   private adjustAmbientForTimeOfDay() {
-    if (!this.audioContext) return;
+    if (!this.audioContext || this.audioContext.state === 'closed') return;
     const currentTime = this.audioContext.currentTime;
     const mix = calculateOutdoorAmbientMix(
       this.cameraPosition,
@@ -2470,7 +2608,7 @@ class AudioManager {
 
   updateConveyorSpatialVolume(conveyorId: string) {
     const node = this.conveyorNodes.get(conveyorId);
-    if (node && this.audioContext) {
+    if (node && this.audioContext && this.audioContext.state !== 'closed') {
       const spatialGain = this.calculateSpatialVolume(conveyorId, 0.015, 30);
       node.gain.gain.setTargetAtTime(spatialGain, this.audioContext.currentTime, 0.2);
     }
@@ -2484,6 +2622,8 @@ class AudioManager {
       } catch (e) {
         audioLog.warn('Failed to stop conveyor sound', { conveyorId }, e);
       }
+      this.safeDisconnect(node.source);
+      this.safeDisconnect(node.gain);
       this.conveyorNodes.delete(conveyorId);
     }
   }
@@ -2528,7 +2668,7 @@ class AudioManager {
       });
 
       // Air brake release after horn
-      setTimeout(() => this.playAirBrake(), 700);
+      this.scheduleTimeout(() => this.playAirBrake(), 700);
     } catch (e) {
       audioLog.warn('Truck arrival sound failed', e);
     }
@@ -2635,6 +2775,12 @@ class AudioManager {
   playJakeBrake(truckId: string, duration: number = 2) {
     if (this.getEffectiveVolume() === 0) return;
 
+    const safeDuration = Number.isFinite(duration) ? Math.max(0.5, duration) : 2;
+    let source: AudioBufferSourceNode | null = null;
+    let gain: GainNode | null = null;
+    let filter: BiquadFilterNode | null = null;
+    let lfo: OscillatorNode | null = null;
+    let lfoGain: GainNode | null = null;
     try {
       const ctx = this.getContext();
       const masterGain = this.getMasterGain();
@@ -2642,13 +2788,13 @@ class AudioManager {
       const currentTime = ctx.currentTime;
 
       // Create the distinctive jake brake rumble
-      const buffer = this.createNoiseBuffer(duration + 0.5, 'brown');
+      const buffer = this.createNoiseBuffer(safeDuration + 0.5, 'brown');
       if (!buffer) return;
-      const source = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
+      source = ctx.createBufferSource();
+      gain = ctx.createGain();
+      filter = ctx.createBiquadFilter();
+      lfo = ctx.createOscillator();
+      lfoGain = ctx.createGain();
 
       source.buffer = buffer;
 
@@ -2666,8 +2812,8 @@ class AudioManager {
       // Volume envelope
       gain.gain.setValueAtTime(0, currentTime);
       gain.gain.linearRampToValueAtTime(0.1, currentTime + 0.1);
-      gain.gain.setValueAtTime(0.1, currentTime + duration - 0.3);
-      gain.gain.exponentialRampToValueAtTime(0.001, currentTime + duration);
+      gain.gain.setValueAtTime(0.1, currentTime + safeDuration - 0.3);
+      gain.gain.exponentialRampToValueAtTime(0.001, currentTime + safeDuration);
 
       source.connect(filter);
       filter.connect(gain);
@@ -2676,12 +2822,19 @@ class AudioManager {
       gain.connect(masterGain);
 
       source.start(currentTime);
-      source.stop(currentTime + duration + 0.1);
+      source.stop(currentTime + safeDuration + 0.1);
       lfo.start(currentTime);
-      lfo.stop(currentTime + duration + 0.1);
+      lfo.stop(currentTime + safeDuration + 0.1);
 
-      audioLog.info('Jake brake played', { truckId, duration });
+      audioLog.info('Jake brake played', { truckId, duration: safeDuration });
     } catch (e) {
+      this.safeStop(source);
+      this.safeStop(lfo);
+      this.safeDisconnect(source);
+      this.safeDisconnect(filter);
+      this.safeDisconnect(lfo);
+      this.safeDisconnect(lfoGain);
+      this.safeDisconnect(gain);
       audioLog.warn('Jake brake sound failed', { truckId }, e);
     }
   }
@@ -2696,6 +2849,12 @@ class AudioManager {
   startForkliftEngine(forkliftId: string) {
     if (this.forkliftEngines.has(forkliftId)) return;
 
+    let source: AudioBufferSourceNode | null = null;
+    let gain: GainNode | null = null;
+    let filter: BiquadFilterNode | null = null;
+    let lfo: OscillatorNode | null = null;
+    let trem: GainNode | null = null;
+    let lfoDepth: GainNode | null = null;
     try {
       const ctx = this.getContext();
       const masterGain = this.getMasterGain();
@@ -2704,10 +2863,10 @@ class AudioManager {
       // Deep rumbling diesel engine sound
       const buffer = this.createNoiseBuffer(4, 'brown');
       if (!buffer) return;
-      const source = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
-      const lfo = ctx.createOscillator();
+      source = ctx.createBufferSource();
+      gain = ctx.createGain();
+      filter = ctx.createBiquadFilter();
+      lfo = ctx.createOscillator();
 
       source.buffer = buffer;
       source.loop = true;
@@ -2722,7 +2881,7 @@ class AudioManager {
       const baseGain = 0.02;
       lfo.type = 'sine';
       lfo.frequency.setValueAtTime(8 + Math.random() * 2, ctx.currentTime);
-      const { trem, lfoDepth } = this.createTremolo(ctx, lfo, 0.008 / baseGain);
+      ({ trem, lfoDepth } = this.createTremolo(ctx, lfo, 0.008 / baseGain));
 
       gain.gain.setValueAtTime(
         this.calculateVehicleEngineVolume(forkliftId, baseGain, this.FORKLIFT_ENGINE_REF_DISTANCE),
@@ -2739,13 +2898,21 @@ class AudioManager {
 
       this.forkliftEngines.set(forkliftId, { source, gain, lfo, lfoDepth, baseGain });
     } catch (e) {
+      this.safeStop(source);
+      this.safeStop(lfo);
+      this.safeDisconnect(source);
+      this.safeDisconnect(filter);
+      this.safeDisconnect(lfo);
+      this.safeDisconnect(lfoDepth);
+      this.safeDisconnect(trem);
+      this.safeDisconnect(gain);
       audioLog.warn('Forklift engine start failed', { forkliftId }, e);
     }
   }
 
   updateForkliftEngine(forkliftId: string, isMoving: boolean, isStopped: boolean) {
     const engine = this.forkliftEngines.get(forkliftId);
-    if (engine && this.audioContext) {
+    if (engine && this.audioContext && this.audioContext.state !== 'closed') {
       const now = this.audioContext.currentTime;
       // Adjust volume based on movement state and spatial position
       let targetGain = isMoving ? 0.035 : 0.02;
@@ -2765,7 +2932,7 @@ class AudioManager {
   // Re-apply distance and wall attenuation after registerSoundPosition(forkliftId).
   updateForkliftSpatialVolume(forkliftId: string) {
     const engine = this.forkliftEngines.get(forkliftId);
-    if (engine && this.audioContext) {
+    if (engine && this.audioContext && this.audioContext.state !== 'closed') {
       const spatialGain = this.calculateVehicleEngineVolume(
         forkliftId,
         engine.baseGain,
@@ -2780,10 +2947,14 @@ class AudioManager {
     if (engine) {
       try {
         engine.source.stop();
-        engine.lfo.stop();
       } catch (e) {
         audioLog.warn('Failed to stop forklift engine', { forkliftId }, e);
       }
+      this.safeStop(engine.lfo);
+      this.safeDisconnect(engine.source);
+      this.safeDisconnect(engine.lfo);
+      this.safeDisconnect(engine.lfoDepth);
+      this.safeDisconnect(engine.gain);
       this.forkliftEngines.delete(forkliftId);
     }
   }
@@ -3056,10 +3227,13 @@ class AudioManager {
       if (node) {
         try {
           node.source.stop();
-          node.lfo?.stop();
         } catch (e) {
           audioLog.warn('Failed to stop outdoor ambient', e);
         }
+        this.safeStop(node.lfo);
+        this.safeDisconnect(node.source);
+        this.safeDisconnect(node.lfo);
+        this.safeDisconnect(node.gain);
       }
     });
     this.outdoorNodes = {};
@@ -3113,7 +3287,12 @@ class AudioManager {
       const currentTime = ctx.currentTime;
 
       // Single dignified bong per hour (not the full hour count)
-      const bongs = chimeCount ?? 1;
+      const bongs =
+        chimeCount !== undefined
+          ? Number.isFinite(chimeCount)
+            ? Math.max(0, Math.min(12, Math.floor(chimeCount)))
+            : 0
+          : 1;
 
       // Play each bong with slight delay between them (if multiple)
       for (let i = 0; i < bongs; i++) {
@@ -3235,15 +3414,19 @@ class AudioManager {
   startEmergencyStopAlarm() {
     if (this.emergencyStopAlarmNode) return;
 
+    let osc: OscillatorNode | null = null;
+    let gain: GainNode | null = null;
+    let lfo: OscillatorNode | null = null;
+    let lfoGain: GainNode | null = null;
     try {
       const ctx = this.getContext();
       const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
 
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
+      osc = ctx.createOscillator();
+      gain = ctx.createGain();
+      lfo = ctx.createOscillator();
+      lfoGain = ctx.createGain();
 
       // Harsh klaxon - square wave at lower pitch
       osc.type = 'square';
@@ -3267,6 +3450,12 @@ class AudioManager {
 
       this.emergencyStopAlarmNode = { source: osc, gain, lfo };
     } catch (e) {
+      this.safeStop(osc);
+      this.safeStop(lfo);
+      this.safeDisconnect(osc);
+      this.safeDisconnect(lfo);
+      this.safeDisconnect(lfoGain);
+      this.safeDisconnect(gain);
       audioLog.warn('Emergency stop alarm start failed', e);
     }
   }
@@ -3275,10 +3464,13 @@ class AudioManager {
     if (this.emergencyStopAlarmNode) {
       try {
         this.emergencyStopAlarmNode.source.stop();
-        this.emergencyStopAlarmNode.lfo.stop();
       } catch (e) {
         audioLog.warn('Failed to stop emergency stop alarm', e);
       }
+      this.safeStop(this.emergencyStopAlarmNode.lfo);
+      this.safeDisconnect(this.emergencyStopAlarmNode.source);
+      this.safeDisconnect(this.emergencyStopAlarmNode.lfo);
+      this.safeDisconnect(this.emergencyStopAlarmNode.gain);
       this.emergencyStopAlarmNode = null;
     }
   }
@@ -3410,6 +3602,7 @@ class AudioManager {
   }
 
   private paVoiceSource: AudioBufferSourceNode | null = null;
+  private paVoiceStopCleanup: (() => void) | null = null;
   private paVoiceBus: GainNode | null = null;
 
   /**
@@ -3422,14 +3615,22 @@ class AudioManager {
     samples: Float32Array,
     sampleRate: number
   ): { seconds: number; ended: Promise<void>; stop: () => void } | null {
-    if (this.getEffectiveVolume() === 0 || samples.length === 0) return null;
+    if (
+      this.getEffectiveVolume() === 0 ||
+      samples.length === 0 ||
+      !Number.isFinite(sampleRate) ||
+      sampleRate <= 0
+    ) {
+      return null;
+    }
     const ctx = this.getContext();
     const masterGain = this.getMasterGain();
     const paReverb = this.getPAReverbChain();
-    if (!ctx || !masterGain || !paReverb) return null;
+    if (!ctx || ctx.state === 'closed' || !masterGain || !paReverb) return null;
     this.ensureRunning();
     this.stopPAVoice();
 
+    let source: AudioBufferSourceNode | null = null;
     try {
       if (!this.paVoiceBus) {
         const highpass = ctx.createBiquadFilter();
@@ -3457,26 +3658,39 @@ class AudioManager {
 
       const buffer = ctx.createBuffer(1, samples.length, sampleRate);
       buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
-      const source = ctx.createBufferSource();
+      source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(this.paVoiceBus);
+      let resolveEnded!: () => void;
       const ended = new Promise<void>((resolve) => {
-        source.onended = () => {
-          if (this.paVoiceSource === source) this.paVoiceSource = null;
-          source.disconnect();
-          resolve();
-        };
+        resolveEnded = resolve;
       });
+      const activeSource = source;
+      const finish = () => {
+        if (this.paVoiceSource === activeSource) {
+          this.paVoiceSource = null;
+          this.paVoiceStopCleanup = null;
+        }
+        this.safeDisconnect(activeSource);
+        resolveEnded();
+      };
+      source.onended = finish;
+      this.paVoiceStopCleanup = finish;
       source.start();
       this.paVoiceSource = source;
       return {
         seconds: buffer.duration,
         ended,
         stop: () => {
-          if (this.paVoiceSource === source) this.stopPAVoice();
+          if (this.paVoiceSource === activeSource) this.stopPAVoice();
         },
       };
     } catch (e) {
+      this.safeDisconnect(source);
+      if (this.paVoiceSource === source) {
+        this.paVoiceSource = null;
+        this.paVoiceStopCleanup = null;
+      }
       audioLog.warn('PA voice playback failed', e);
       return null;
     }
@@ -3484,13 +3698,16 @@ class AudioManager {
 
   stopPAVoice(): void {
     const source = this.paVoiceSource;
+    const cleanup = this.paVoiceStopCleanup;
     this.paVoiceSource = null;
+    this.paVoiceStopCleanup = null;
     if (!source) return;
     try {
       source.stop();
     } catch {
-      // Already stopped: onended has run or is about to.
+      // Already stopped: clean up below.
     }
+    cleanup?.();
   }
 
   // === INDUSTRIAL AMBIENT SOUNDS ===
@@ -3939,14 +4156,22 @@ class AudioManager {
     const nodes = this.hydraulicNodes.get(forkliftId);
     if (!nodes) return;
     this.hydraulicNodes.delete(forkliftId);
-    const now = this.audioContext?.currentTime ?? 0;
+    const ctx = this.audioContext;
+    const canSchedule = ctx && ctx.state !== 'closed';
+    const now = canSchedule ? ctx.currentTime : 0;
     for (const { source, gain } of nodes) {
-      try {
-        gain.gain.cancelScheduledValues?.(now);
-        gain.gain.setTargetAtTime(0, now, 0.015);
-        source.stop(now + 0.08);
-      } catch (e) {
-        audioLog.warn('Failed to stop hydraulic sound', { forkliftId }, e);
+      if (canSchedule) {
+        try {
+          gain.gain.cancelScheduledValues?.(now);
+          gain.gain.setTargetAtTime(0, now, 0.015);
+          source.stop(now + 0.08);
+        } catch (e) {
+          audioLog.warn('Failed to stop hydraulic sound', { forkliftId }, e);
+        }
+      } else {
+        this.safeStop(source);
+        this.safeDisconnect(source);
+        this.safeDisconnect(gain);
       }
     }
   }
@@ -3956,6 +4181,7 @@ class AudioManager {
     this.stopHydraulic(forkliftId);
     if (this.getEffectiveVolume() === 0) return;
 
+    const safeDuration = Number.isFinite(duration) ? Math.max(0.4, duration) : 1.5;
     try {
       const ctx = this.getContext();
       const masterGain = this.getMasterGain();
@@ -3963,7 +4189,7 @@ class AudioManager {
       const currentTime = ctx.currentTime;
 
       // Hydraulic pump motor whine
-      const buffer = this.createNoiseBuffer(duration + 0.5, 'pink');
+      const buffer = this.createNoiseBuffer(safeDuration + 0.5, 'pink');
       if (!buffer) return;
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();
@@ -3975,8 +4201,8 @@ class AudioManager {
       // Filter to create hydraulic character
       lowpass.type = 'lowpass';
       lowpass.frequency.setValueAtTime(400, currentTime);
-      lowpass.frequency.linearRampToValueAtTime(600, currentTime + duration * 0.3);
-      lowpass.frequency.linearRampToValueAtTime(350, currentTime + duration);
+      lowpass.frequency.linearRampToValueAtTime(600, currentTime + safeDuration * 0.3);
+      lowpass.frequency.linearRampToValueAtTime(350, currentTime + safeDuration);
 
       highpass.type = 'highpass';
       highpass.frequency.setValueAtTime(80, currentTime);
@@ -3984,8 +4210,8 @@ class AudioManager {
       // Envelope
       gain.gain.setValueAtTime(0, currentTime);
       gain.gain.linearRampToValueAtTime(0.025, currentTime + 0.1);
-      gain.gain.setValueAtTime(0.025, currentTime + duration - 0.2);
-      gain.gain.exponentialRampToValueAtTime(0.001, currentTime + duration);
+      gain.gain.setValueAtTime(0.025, currentTime + safeDuration - 0.2);
+      gain.gain.exponentialRampToValueAtTime(0.001, currentTime + safeDuration);
 
       source.connect(highpass);
       highpass.connect(lowpass);
@@ -3993,11 +4219,11 @@ class AudioManager {
       gain.connect(masterGain);
 
       source.start(currentTime);
-      source.stop(currentTime + duration + 0.2);
+      source.stop(currentTime + safeDuration + 0.2);
       this.trackHydraulic(forkliftId, source, gain);
 
       // Add hydraulic fluid whoosh
-      this.playHydraulicFluid(forkliftId, duration);
+      this.playHydraulicFluid(forkliftId, safeDuration);
     } catch (e) {
       audioLog.warn('Hydraulic lift sound failed', e);
     }
@@ -4008,6 +4234,7 @@ class AudioManager {
     this.stopHydraulic(forkliftId);
     if (this.getEffectiveVolume() === 0) return;
 
+    const safeDuration = Number.isFinite(duration) ? Math.max(0.25, duration) : 2;
     try {
       const ctx = this.getContext();
       const masterGain = this.getMasterGain();
@@ -4015,7 +4242,7 @@ class AudioManager {
       const currentTime = ctx.currentTime;
 
       // Slower release sound with hiss
-      const buffer = this.createNoiseBuffer(duration + 0.5, 'white');
+      const buffer = this.createNoiseBuffer(safeDuration + 0.5, 'white');
       if (!buffer) return;
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();
@@ -4026,20 +4253,20 @@ class AudioManager {
       // Higher frequency hiss for release
       filter.type = 'bandpass';
       filter.frequency.setValueAtTime(800, currentTime);
-      filter.frequency.exponentialRampToValueAtTime(300, currentTime + duration);
+      filter.frequency.exponentialRampToValueAtTime(300, currentTime + safeDuration);
       filter.Q.setValueAtTime(2, currentTime);
 
       gain.gain.setValueAtTime(0, currentTime);
       gain.gain.linearRampToValueAtTime(0.02, currentTime + 0.1);
-      gain.gain.setValueAtTime(0.02, currentTime + duration * 0.8);
-      gain.gain.exponentialRampToValueAtTime(0.001, currentTime + duration);
+      gain.gain.setValueAtTime(0.02, currentTime + safeDuration * 0.8);
+      gain.gain.exponentialRampToValueAtTime(0.001, currentTime + safeDuration);
 
       source.connect(filter);
       filter.connect(gain);
       gain.connect(masterGain);
 
       source.start(currentTime);
-      source.stop(currentTime + duration + 0.2);
+      source.stop(currentTime + safeDuration + 0.2);
       this.trackHydraulic(forkliftId, source, gain);
     } catch (e) {
       audioLog.warn('Hydraulic lower sound failed', { forkliftId }, e);
@@ -4050,13 +4277,14 @@ class AudioManager {
   private playHydraulicFluid(forkliftId: string, duration: number) {
     if (this.getEffectiveVolume() === 0) return;
 
+    const safeDuration = Number.isFinite(duration) ? Math.max(0.25, duration) : 1.5;
     try {
       const ctx = this.getContext();
       const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
 
-      const buffer = this.createNoiseBuffer(duration, 'brown');
+      const buffer = this.createNoiseBuffer(safeDuration, 'brown');
       if (!buffer) return;
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();
@@ -4069,15 +4297,15 @@ class AudioManager {
       filter.Q.setValueAtTime(3, currentTime);
 
       gain.gain.setValueAtTime(0.015, currentTime);
-      gain.gain.setValueAtTime(0.015, currentTime + duration * 0.7);
-      gain.gain.exponentialRampToValueAtTime(0.001, currentTime + duration);
+      gain.gain.setValueAtTime(0.015, currentTime + safeDuration * 0.7);
+      gain.gain.exponentialRampToValueAtTime(0.001, currentTime + safeDuration);
 
       source.connect(filter);
       filter.connect(gain);
       gain.connect(masterGain);
 
       source.start(currentTime);
-      source.stop(currentTime + duration + 0.1);
+      source.stop(currentTime + safeDuration + 0.1);
       this.trackHydraulic(forkliftId, source, gain);
     } catch (e) {
       audioLog.warn('Hydraulic fluid sound failed', e);
@@ -4141,7 +4369,7 @@ class AudioManager {
     }
   }
 
-  stopRain() {
+  stopRain(immediate = false) {
     this.isRaining = false;
     if (this.thunderTimeout !== null) {
       clearTimeout(this.thunderTimeout);
@@ -4155,21 +4383,28 @@ class AudioManager {
     this.lastRainTarget = -1;
     if (rain) {
       try {
-        const ctx = this.getContext();
-        if (ctx) {
+        const ctx = this.audioContext;
+        if (!immediate && ctx && ctx.state !== 'closed') {
           rain.gain.gain.setTargetAtTime(0, ctx.currentTime, 1);
-          setTimeout(() => {
+          this.scheduleTimeout(() => {
             try {
               rain.source.stop();
             } catch (e) {
               audioLog.warn('Failed to stop rain sound', e);
             }
+            this.safeDisconnect(rain.source);
+            this.safeDisconnect(rain.gain);
           }, 3000);
         } else {
-          rain.source.stop();
+          this.safeStop(rain.source);
+          this.safeDisconnect(rain.source);
+          this.safeDisconnect(rain.gain);
         }
       } catch (e) {
         audioLog.warn('Rain fade-out failed', e);
+        this.safeStop(rain.source);
+        this.safeDisconnect(rain.source);
+        this.safeDisconnect(rain.gain);
       }
     }
   }
@@ -4269,7 +4504,7 @@ class AudioManager {
 
   updateSpoutingSpatialVolume(spoutId: string) {
     const node = this.spoutingNodes.get(spoutId);
-    if (node && this.audioContext) {
+    if (node && this.audioContext && this.audioContext.state !== 'closed') {
       const spatialGain = this.calculateSpatialVolume(spoutId, 0.02, 25);
       node.gain.gain.setTargetAtTime(spatialGain, this.audioContext.currentTime, 0.2);
     }
@@ -4283,6 +4518,8 @@ class AudioManager {
       } catch (e) {
         audioLog.warn('Failed to stop spouting sound', { spoutId }, e);
       }
+      this.safeDisconnect(node.source);
+      this.safeDisconnect(node.gain);
       this.spoutingNodes.delete(spoutId);
     }
   }
@@ -4327,7 +4564,7 @@ class AudioManager {
       source.start(currentTime);
       source.stop(currentTime + duration + 0.2);
 
-      setTimeout(() => this.playDoorClunk(), (duration - 0.2) * 1000);
+      this.scheduleTimeout(() => this.playDoorClunk(), (duration - 0.2) * 1000);
     } catch (e) {
       audioLog.warn('Door open sound failed', e);
     }
@@ -4367,7 +4604,7 @@ class AudioManager {
       source.start(currentTime);
       source.stop(currentTime + duration + 0.2);
 
-      setTimeout(() => this.playDoorClunk(), (duration - 0.1) * 1000);
+      this.scheduleTimeout(() => this.playDoorClunk(), (duration - 0.1) * 1000);
     } catch (e) {
       audioLog.warn('Door close sound failed', e);
     }
@@ -4466,13 +4703,18 @@ class AudioManager {
 
   // Stop all sounds
   stopAll() {
+    this._initialized = false;
+    for (const timer of this.pendingTimeouts) {
+      clearTimeout(timer);
+    }
+    this.pendingTimeouts.clear();
     this.stopMusic();
     this.stopAmbientSounds();
     this.stopOutdoorAmbient();
     this.stopNightAmbient();
     this.stopPASystem();
     this.stopPAVoice();
-    this.stopRain();
+    this.stopRain(true);
     this.stopEmergencyStopAlarm();
     this.stopCompressorCycling();
     this.stopMetalClanks();
@@ -4507,20 +4749,10 @@ class AudioManager {
       this.musicStallTimer = null;
     }
     this.musicAudio = null;
-    if (this.audioContext && this.audioContext.state !== 'closed') {
+    if (this.audioContext) {
       const ctx = this.audioContext;
-      this.audioContext = null;
-      // Nodes belong to the context being closed; getContext and the lazy
-      // builders make new ones on the next context.
-      this.masterGain = null;
-      this.machineBus = null;
-      this.paVoiceBus = null;
-      this.paReverbChain = null;
-      this.compressorNodes = null;
-      this.noiseBuffersGenerated = false;
-      this.cachedNoiseBuffers = {};
-      this.loopNoiseBuffers.clear();
-      if (typeof ctx.close === 'function') {
+      this.resetClosedContext();
+      if (ctx.state !== 'closed' && typeof ctx.close === 'function') {
         void Promise.resolve(ctx.close()).catch(() => undefined);
       }
     }

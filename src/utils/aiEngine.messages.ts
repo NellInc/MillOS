@@ -1,5 +1,7 @@
 import { defineMessages } from '../i18n';
 
+const isOne = (value: string): boolean => Number(String(value).replace(',', '.')) === 1;
+
 /**
  * Decision cards written by the autonomous plant decision engine.
  *
@@ -37,10 +39,10 @@ export const aiEngineMessages = defineMessages({
     optimizationImpact: 'Lowers the whole line rate by 2%, never below 55%.',
     completedAutomatic: 'Completed by autonomous control layer',
     completedConfirmed: 'Completed after control confirmation',
-    deferralReturned:
-      'Deferred {hours} plant hour and back for a decision. It lapses if left another {lapse} plant hours.',
-    deferralLapsed:
-      'Deferred and not taken up within {hours} plant hours; superseded. A fresh card follows if the condition holds.',
+    deferralReturned: (p: { hours: string; lapse: string }) =>
+      `Deferred ${p.hours} plant ${isOne(p.hours) ? 'hour' : 'hours'} and back for a decision. It lapses if left another ${p.lapse} plant ${isOne(p.lapse) ? 'hour' : 'hours'}.`,
+    deferralLapsed: (p: { hours: string }) =>
+      `Deferred and not taken up within ${p.hours} plant ${isOne(p.hours) ? 'hour' : 'hours'}; superseded. A fresh card follows if the condition holds.`,
     completedModified: 'Completed after operator modification',
     cardRetired: 'Withdrawn: cards of this kind changed nothing when accepted.',
     strategicReasoningFallback: 'Strategic analysis complete.',
@@ -113,10 +115,10 @@ export const aiEngineMessages = defineMessages({
     optimizationImpact: 'Reduz o ritmo de toda a linha em 2%, nunca abaixo de 55%.',
     completedAutomatic: 'Concluída pela camada de controle autônoma',
     completedConfirmed: 'Concluída após confirmação do controle',
-    deferralReturned:
-      'Adiada por {hours} hora de planta e de volta para decisão. Expira se ficar mais {lapse} horas de planta.',
-    deferralLapsed:
-      'Adiada e não retomada em {hours} horas de planta; substituída. Um novo cartão vem se a condição continuar.',
+    deferralReturned: (p: { hours: string; lapse: string }) =>
+      `Adiada por ${p.hours} ${isOne(p.hours) ? 'hora' : 'horas'} de planta e de volta para decisão. Expira se ficar mais ${p.lapse} ${isOne(p.lapse) ? 'hora' : 'horas'} de planta.`,
+    deferralLapsed: (p: { hours: string }) =>
+      `Adiada e não retomada em ${p.hours} ${isOne(p.hours) ? 'hora' : 'horas'} de planta; substituída. Um novo cartão vem se a condição continuar.`,
     completedModified: 'Concluída após modificação do operador',
     cardRetired: 'Retirado: cartões deste tipo não mudavam nada quando aceitos.',
     strategicReasoningFallback: 'Análise estratégica concluída.',

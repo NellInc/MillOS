@@ -32,6 +32,15 @@ interface ReviewSummaryParams {
   agreement: string;
 }
 
+interface LeaveKeptParams {
+  kg: string;
+  customer: string;
+  pay: string;
+  recovery: string;
+}
+
+const isOne = (value: string): boolean => Number(String(value).replace(',', '.')) === 1;
+
 /** Status ids stay verbatim in English, which is what the review always printed. */
 export const workplaceCampaignArchiveMessages = defineMessages({
   en: {
@@ -55,8 +64,8 @@ export const workplaceCampaignArchiveMessages = defineMessages({
     blockedObligations: 'Deliver owed recovery and settle open objections and reserved pay first.',
     retainedReviews: 'Retained campaign reviews ({count})',
     leaveButton: 'Leave this season',
-    leaveKept:
-      'Leaving keeps what was earned: {kg} kg delivered to {customer}, {pay} credits in pay and cover, and {recovery} minutes of recovery delivered.',
+    leaveKept: (p: LeaveKeptParams) =>
+      `Leaving keeps what was earned: ${p.kg} kg delivered to ${p.customer}, ${p.pay} credits in pay and cover, and ${p.recovery} ${isOne(p.recovery) ? 'minute' : 'minutes'} of recovery delivered.`,
     leaveWaitActive: 'Leaving waits until this shift is stopped or ends, so its pay settles first.',
     leaveWaitObligations: 'Leaving waits until nothing is owed. {reasons}',
     leftSeasons: 'Seasons left early ({count})',
@@ -93,8 +102,8 @@ export const workplaceCampaignArchiveMessages = defineMessages({
       'Primeiro conceda a recuperação devida e resolva as objeções abertas e a remuneração reservada.',
     retainedReviews: 'Revisões de campanha guardadas ({count})',
     leaveButton: 'Sair desta temporada',
-    leaveKept:
-      'Sair mantém o que foi conquistado: {kg} kg entregues a {customer}, {pay} créditos de remuneração e cobertura e {recovery} minutos de recuperação concedida.',
+    leaveKept: (p: LeaveKeptParams) =>
+      `Sair mantém o que foi conquistado: ${p.kg} kg entregues a ${p.customer}, ${p.pay} créditos de remuneração e cobertura e ${p.recovery} ${isOne(p.recovery) ? 'minuto' : 'minutos'} de recuperação concedida.`,
     leaveWaitActive:
       'Para sair, espere este turno ser parado ou terminar, para que a remuneração seja acertada antes.',
     leaveWaitObligations: 'Para sair, nada pode estar devido. {reasons}',

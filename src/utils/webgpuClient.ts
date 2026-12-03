@@ -709,12 +709,7 @@ class WebGPUClient {
     }
     const isStale = (): boolean => this.cancelled || this.loadEpoch !== epoch;
 
-    // Spin up the engine's worker. The static new URL() literal lets Vite bundle
-    // the worker (and web-llm's runtime) as its own lazy chunk.
-    const worker = new Worker(new URL('./webgpuWorker.ts', import.meta.url), {
-      type: 'module',
-    });
-    this.worker = worker;
+    let worker: Worker | null = null;
 
     // Cancellation race: cancelLoad() terminates the worker AND resolves this,
     // so the load settles even though the dead worker never posts a result.
@@ -723,6 +718,16 @@ class WebGPUClient {
     });
 
     try {
+      if (typeof Worker === 'undefined') {
+        throw new Error('Web Workers unavailable');
+      }
+      // Spin up the engine's worker. The static new URL() literal lets Vite bundle
+      // the worker (and web-llm's runtime) as its own lazy chunk.
+      worker = new Worker(new URL('./webgpuWorker.ts', import.meta.url), {
+        type: 'module',
+      });
+      this.worker = worker;
+
       // Dynamic import keeps the main-thread web-llm proxy off the eager bundle.
       const { CreateWebWorkerMLCEngine, prebuiltAppConfig } = await import('@mlc-ai/web-llm');
       if (isStale()) {
@@ -788,8 +793,8 @@ class WebGPUClient {
       void WebGPUClient.dropUnpinnedCopy(modelId);
       return true;
     } catch (error) {
-      worker.terminate();
-      if (this.worker === worker) this.teardownWorker();
+      worker?.terminate();
+      if (worker && this.worker === worker) this.teardownWorker();
       if (cacheBackend === 'cache' && !isStale() && isCacheWriteError(error)) {
         // Chrome refuses streamed Cache API writes on a nearly full disk while
         // whole-file stores still succeed: try once more through IndexedDB.
@@ -813,6 +818,10 @@ class WebGPUClient {
 
   /** Unload the engine and free GPU memory (terminates the worker). */
   async disconnect(): Promise<void> {
+    if (this.loadingPromise) {
+      this.cancelled = true;
+      this.cancelResolve?.();
+    }
     // Take the worker with the engine: a load that starts while the unload is
     // awaited sets its own worker, which this disconnect must not terminate.
     const engine = this.engine;

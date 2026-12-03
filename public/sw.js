@@ -115,11 +115,17 @@ function entryAssetUrls(html) {
 }
 
 async function shellIsComplete(shellResponse) {
-  const urls = entryAssetUrls(await shellResponse.clone().text());
+  let html;
+  try {
+    html = await shellResponse.clone().text();
+  } catch {
+    return false;
+  }
+  const urls = entryAssetUrls(html);
   if (urls.length === 0) return false;
   for (const url of urls) {
-    const cache = await caches.open(cacheNameFor(new URL(url)));
-    if (!(await cache.match(url))) return false;
+    const cache = await safeOpenCache(cacheNameFor(new URL(url)));
+    if (!(await safeCacheMatch(cache, url))) return false;
   }
   return true;
 }
@@ -404,13 +410,18 @@ async function getCacheStats() {
   const stats = {};
   const names = await caches.keys();
   for (const name of names.filter((candidate) => candidate.startsWith(CACHE_PREFIX)).sort()) {
-    const cache = await caches.open(name);
-    const requests = await cache.keys();
-    stats[name] = {
-      entries: requests.length,
-      urls: requests.slice(0, 100).map((request) => new URL(request.url).pathname),
-      truncated: requests.length > 100,
-    };
+    const cache = await safeOpenCache(name);
+    if (!cache) continue;
+    try {
+      const requests = await cache.keys();
+      stats[name] = {
+        entries: requests.length,
+        urls: requests.slice(0, 100).map((request) => new URL(request.url).pathname),
+        truncated: requests.length > 100,
+      };
+    } catch {
+      // Ignore caches removed or locked mid-inspection.
+    }
   }
   return stats;
 }
