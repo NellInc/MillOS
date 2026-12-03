@@ -298,7 +298,7 @@ export const SafetyPanel: React.FC = () => {
                           );
                           responseHeadingRef.current?.focus();
                         }}
-                        className="mt-3 min-h-9 rounded-lg bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                        className="mt-3 min-h-11 rounded-lg bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                       >
                         {t('acknowledgeEvent')}
                       </button>
@@ -390,7 +390,7 @@ export const SafetyPanel: React.FC = () => {
                           setFocusRestart(true);
                         }
                       }}
-                      className="mt-3 min-h-9 rounded-lg bg-amber-700 px-3 text-xs font-semibold text-white hover:bg-amber-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      className="mt-3 min-h-11 rounded-lg bg-amber-700 px-3 text-xs font-semibold text-white hover:bg-amber-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                     >
                       {t('endDrill')}
                     </button>
@@ -405,7 +405,7 @@ export const SafetyPanel: React.FC = () => {
                           if (useGameSimulationStore.getState().emergencyDrillMode)
                             recordOperatorAction({ kind: 'drillStarted' });
                         }}
-                        className="mt-3 min-h-9 rounded-lg bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="mt-3 min-h-11 rounded-lg bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {t('startDrill')}
                       </button>

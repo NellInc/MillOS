@@ -505,7 +505,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                             // keep focus in the dialog, where typing resumes.
                             searchInputRef.current?.focus();
                           }}
-                          className="mt-3 min-h-8 px-3 py-1.5 text-xs rounded-full bg-slate-700 text-slate-200 hover:bg-slate-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                          className="mt-3 min-h-11 px-3 py-1.5 text-xs rounded-full bg-slate-700 text-slate-200 hover:bg-slate-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                         >
                           {t('clearSearch')}
                         </button>

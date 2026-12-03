@@ -140,7 +140,7 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
   const fieldClass =
     'w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400';
   const buttonClass =
-    'min-h-9 rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-200 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-40';
+    'min-h-11 rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-200 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-40';
 
   return (
     <section aria-label={t('regionLabel')} className="space-y-4 text-xs text-slate-300">
@@ -162,7 +162,7 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
               role="radio"
               aria-checked={provider === option}
               tabIndex={provider === option ? 0 : -1}
-              className={`min-h-9 rounded-lg border px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`min-h-11 rounded-lg border px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 provider === option
                   ? 'border-cyan-500/50 bg-cyan-500/20 text-cyan-300'
                   : 'border-slate-600 text-slate-300 hover:bg-slate-700'

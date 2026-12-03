@@ -383,7 +383,7 @@ const WebGPUModelPanel: React.FC = () => {
               cancelWebGPUModelLoad();
               setRefocusLoad(true);
             }}
-            className="mt-2 w-full py-1.5 px-3 bg-slate-700/50 border border-slate-600 rounded text-slate-300 text-xs font-medium hover:bg-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="mt-2 min-h-11 w-full py-1.5 px-3 bg-slate-700/50 border border-slate-600 rounded text-slate-300 text-xs font-medium hover:bg-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('cancelDownload')}
           </button>
@@ -412,7 +412,7 @@ const WebGPUModelPanel: React.FC = () => {
                 void handleLoad();
               }}
               disabled={busy}
-              className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-emerald-600/20 border border-emerald-600/50 rounded-lg text-emerald-400 text-sm font-medium hover:bg-emerald-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 w-full flex items-center justify-center gap-2 py-2 px-4 bg-emerald-600/20 border border-emerald-600/50 rounded-lg text-emerald-400 text-sm font-medium hover:bg-emerald-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
               {/* The download's size is its cost, so it sits on the button (D14). */}
@@ -437,7 +437,7 @@ const WebGPUModelPanel: React.FC = () => {
                 void handleUnload();
               }}
               disabled={busy}
-              className="w-full py-2 px-4 bg-slate-700/50 border border-slate-600 rounded-lg text-slate-300 text-sm font-medium hover:bg-slate-700 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 w-full py-2 px-4 bg-slate-700/50 border border-slate-600 rounded-lg text-slate-300 text-sm font-medium hover:bg-slate-700 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {t('unloadModel')}
             </button>
@@ -481,7 +481,7 @@ const WebGPUModelPanel: React.FC = () => {
               }}
               disabled={busy || isLoadingState}
               data-testid="delete-webgpu-model"
-              className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-red-900/30 border border-red-700/40 rounded-lg text-red-400 text-sm font-medium hover:bg-red-900/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 w-full flex items-center justify-center gap-2 py-2 px-4 bg-red-900/30 border border-red-700/40 rounded-lg text-red-400 text-sm font-medium hover:bg-red-900/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Trash2 className="w-4 h-4" aria-hidden="true" />
               {busy ? t('deleting') : t('deleteModel')}
@@ -981,7 +981,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
               type="button"
               onClick={handleClose}
               aria-label={t('closeSettings')}
-              className="min-h-10 min-w-10 flex items-center justify-center rounded-lg hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <X className="w-5 h-5 text-slate-300" aria-hidden="true" />
             </button>
@@ -1104,12 +1104,12 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 />
                 <button
                   type="submit"
-                  className="px-3 py-2 rounded-lg bg-cyan-600/20 border border-cyan-500/40 text-cyan-300 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 px-3 py-2 rounded-lg bg-cyan-600/20 border border-cyan-500/40 text-cyan-300 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {t('apply')}
                 </button>
               </div>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs tabular-nums text-slate-300">
                 {t('costUsage', {
                   used: formatFixed(safeSessionCost, spendDigits(safeSessionCost)),
                   pending: formatFixed(safePendingCost, spendDigits(safePendingCost)),
@@ -1440,7 +1440,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 <button
                   type="button"
                   onClick={handleClear}
-                  className="flex items-center gap-2 px-3 py-2 text-sm text-red-300 hover:bg-red-500/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 flex items-center gap-2 px-3 py-2 text-sm text-red-300 hover:bg-red-500/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <Trash2 className="w-4 h-4" aria-hidden="true" />
                   {t('disconnectKey')}
@@ -1457,7 +1457,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     !inputKey.trim() || isTesting || (needsOpenRouterConsent && !openRouterConsent)
                   }
                   aria-busy={isTesting || undefined}
-                  className="px-4 py-2 text-sm font-medium text-slate-200 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 px-4 py-2 text-sm font-medium text-slate-200 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {isTesting ? (
                     <>
@@ -1478,7 +1478,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     !inputKey.trim() || isTesting || (needsOpenRouterConsent && !openRouterConsent)
                   }
                   aria-busy={isTesting || undefined}
-                  className="px-4 py-2 text-sm font-medium text-white bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 px-4 py-2 text-sm font-medium text-white bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {isTesting ? (
                     <>

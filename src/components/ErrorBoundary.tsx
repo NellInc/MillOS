@@ -38,7 +38,7 @@ const DefaultErrorFallback = ({ error }: { error: Error | null }) => {
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="flex items-center gap-2 px-4 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg mx-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="min-h-11 flex items-center gap-2 px-4 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg mx-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <RotateCcw className="w-4 h-4" aria-hidden="true" />
           {t('reload')}

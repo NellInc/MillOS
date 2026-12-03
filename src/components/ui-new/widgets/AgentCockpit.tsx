@@ -382,7 +382,7 @@ export const AgentCockpit: React.FC = () => {
                       setReceipt(null);
                       setError(null);
                     }}
-                    className="min-h-9 flex-1 rounded-lg border border-cyan-400/30 bg-cyan-950/60 px-2 text-[11px] font-medium text-cyan-100 hover:bg-cyan-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-60"
+                    className="min-h-11 flex-1 rounded-lg border border-cyan-400/30 bg-cyan-950/60 px-2 text-[11px] font-medium text-cyan-100 hover:bg-cyan-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-60"
                   >
                     {t('inspectPendingPreview')}
                   </button>

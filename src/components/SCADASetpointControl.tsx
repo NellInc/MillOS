@@ -221,7 +221,7 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
             setError(null);
             setFeedback(null);
           }}
-          className="w-28 rounded border border-slate-600/70 bg-slate-800/70 px-2 py-1 text-sm text-white tabular-nums focus:border-cyan-500/60 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-red-400/80"
+          className="min-h-11 w-28 rounded border border-slate-600/70 bg-slate-800/70 px-2 py-1 text-sm text-white tabular-nums focus:border-cyan-500/60 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-red-400/80"
         />
         <span className="text-slate-300" aria-hidden="true">
           {unit}
@@ -236,7 +236,7 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
           aria-disabled={busy || undefined}
           aria-busy={busy || undefined}
           aria-describedby={disabledReason ? reasonId : undefined}
-          className="ml-auto min-h-8 rounded bg-cyan-700 px-3 py-1 text-sm font-medium text-white hover:bg-cyan-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:cursor-not-allowed disabled:bg-slate-700/60 disabled:text-slate-400"
+          className="ml-auto min-h-11 rounded bg-cyan-700 px-3 py-1 text-sm font-medium text-white hover:bg-cyan-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:cursor-not-allowed disabled:bg-slate-700/60 disabled:text-slate-400"
         >
           {busy ? t('applying') : t('apply')}
         </button>
