@@ -621,4 +621,24 @@ describe('agent command kernel legal options', () => {
     expect(receipt.status).toBe('rejected');
     expect(receipt.problems.map((p) => p.code)).toContain('APPROVAL_EXPIRED');
   });
+
+  it('denies malformed null parameters and non-string reasons structurally instead of throwing', async () => {
+    const fixture = createFixture();
+    const drafted = fixture.kernel.draft({
+      capabilityId: 'incident.acknowledge',
+      targetUri: 'millos://incident/incident-001',
+      parameters: { incidentUri: 'millos://incident/incident-001' },
+      reason: 'Valid draft before malformed override.',
+    });
+    const malformed = {
+      ...drafted,
+      parameters: null as unknown as Record<string, never>,
+      reason: undefined as unknown as string,
+    };
+    const preview = await fixture.kernel.preview(malformed);
+    expect(preview.status).toBe('denied');
+    expect(preview.problems.map((p) => p.code)).toEqual(
+      expect.arrayContaining(['COMMAND_REASON_REQUIRED', 'PARAMETER_TYPE'])
+    );
+  });
 });

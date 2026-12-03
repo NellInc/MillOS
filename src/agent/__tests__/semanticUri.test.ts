@@ -58,5 +58,11 @@ describe('MillOS semantic URI', () => {
     expect(semanticUriEquals('RM-103', 'millos://machine/rm-103', aliases)).toBe(true);
     expect(semanticUriEquals('millos://machine/rm-102', 'millos://machine/rm-103')).toBe(false);
     expect(() => resolveSemanticAlias('toString', aliases)).toThrow(TypeError);
+    expect(
+      resolveSemanticAlias(
+        'millos://machine/rm-103',
+        undefined as unknown as Record<string, string>
+      )
+    ).toBe('millos://machine/rm-103');
   });
 });

@@ -791,7 +791,7 @@ function validateCommand(
         `Observed revision ${command.observedRevision} is stale. Current revision is ${currentRevision}.`
       )
     );
-  if (!command.reason.trim())
+  if (typeof command.reason !== 'string' || !command.reason.trim())
     problems.push(blocking('COMMAND_REASON_REQUIRED', 'A non-empty reason is required.'));
   // Handlers resolve the target through parseSemanticUri, which throws on a
   // non-canonical id or an unknown kind; reject those here as a structured problem.
@@ -816,7 +816,16 @@ function validateCommand(
   // command target, because targetUri is what grant scoping is checked against.
   if (
     targetParameters.length > 0 &&
-    !targetParameters.some((key) => command.parameters[key] === command.targetUri)
+    !(
+      command.parameters &&
+      typeof command.parameters === 'object' &&
+      !Array.isArray(command.parameters) &&
+      targetParameters.some(
+        (key) =>
+          Object.prototype.hasOwnProperty.call(command.parameters, key) &&
+          command.parameters[key] === command.targetUri
+      )
+    )
   ) {
     problems.push(
       blocking(
@@ -973,6 +982,9 @@ function validateSchema(
   parameters: Record<string, AgentJsonValue>,
   schema: AgentCapabilityDescriptor['parameters']
 ): AgentStructuredProblem[] {
+  if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) {
+    return [blocking('PARAMETER_TYPE', 'Command parameters must be an object.')];
+  }
   const problems: AgentStructuredProblem[] = [];
   for (const required of schema.required) {
     if (
@@ -1052,7 +1064,9 @@ function domainScope(
       unexpected.push(domainId);
       continue;
     }
-    const observerKeys = observerWrittenPaths[domainId] ?? [];
+    const observerKeys = Object.prototype.hasOwnProperty.call(observerWrittenPaths, domainId)
+      ? (observerWrittenPaths[domainId] ?? [])
+      : [];
     const own = keys.filter((key) => !observerKeys.includes(key));
     if (own.length > 0) unexpected.push(`${domainId} (${own.join(', ')})`);
     else observerWritten.push(...keys.map((key) => `${domainId}.${key}`));
@@ -1192,7 +1206,7 @@ function defaultId(): string {
 function isPreview(
   value: AgentCommandPreview | AgentCommandEnvelope
 ): value is AgentCommandPreview {
-  return 'previewId' in value;
+  return Boolean(value) && Object.prototype.hasOwnProperty.call(value, 'previewId');
 }
 
 function jsonValue(value: unknown): AgentJsonValue {
