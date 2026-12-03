@@ -2508,7 +2508,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                     </ResponsiveContainer>
                   </div>
                 ) : (
-                  <div className="h-full overflow-auto rounded border border-slate-700/60">
+                  <div className="h-full overflow-auto overscroll-contain rounded border border-slate-700/60">
                     <table className="w-full border-collapse text-left text-xs text-slate-200">
                       <caption className="sr-only">{t('trendTableCaption')}</caption>
                       <thead className="sticky top-0 z-10 bg-slate-900">

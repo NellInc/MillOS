@@ -613,7 +613,7 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
             checked={state.austerity.active}
             disabled={state.status !== 'active'}
             onChange={(event) => actions.setAusterity(event.target.checked)}
-            className="h-5 w-5"
+            className="h-6 w-6 shrink-0 rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           />
         </label>
       </Section>

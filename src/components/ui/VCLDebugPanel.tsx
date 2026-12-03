@@ -112,7 +112,7 @@ export const VCLDebugPanel: React.FC = () => {
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         aria-controls={contentId}
-        className="w-full flex items-center justify-between p-4 hover:bg-cyan-500/5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+        className="w-full flex items-center justify-between p-4 hover:bg-cyan-500/5 transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
       >
         <div className="flex items-center gap-3">
           <div className="p-1 rounded-lg bg-gradient-to-br from-cyan-500/20 to-purple-500/20 border border-cyan-500/30 overflow-hidden">
@@ -268,7 +268,7 @@ export const VCLDebugPanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleCopy}
-                    className="flex min-h-11 items-center gap-1.5 px-2.5 py-1 bg-slate-700/50 hover:bg-slate-600/50 rounded text-[10px] text-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="flex min-h-11 items-center gap-1.5 px-2.5 py-1 bg-slate-700/50 hover:bg-slate-600/50 rounded text-[10px] text-slate-200 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {copied ? (
                       <Check className="w-3 h-3 text-green-400" aria-hidden="true" />

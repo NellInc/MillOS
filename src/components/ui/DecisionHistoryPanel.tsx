@@ -166,7 +166,7 @@ export const DecisionHistoryPanel: React.FC = () => {
                       })}
                       className="cursor-pointer w-full text-left bg-transparent border-0 p-0 m-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                     >
-                      <div className="bg-slate-900/50 rounded-lg p-2 border border-slate-700/30 hover:border-cyan-500/30 hover:bg-slate-800/50 transition-colors cursor-pointer">
+                      <div className="bg-slate-900/50 rounded-lg p-2 border border-slate-700/30 hover:border-cyan-500/30 hover:bg-slate-800/50 transition-colors motion-reduce:transition-none cursor-pointer">
                         <div className="flex items-start gap-2">
                           {getDecisionTypeIcon(decision.type, 'sm')}
                           <div className="flex-1 min-w-0">
