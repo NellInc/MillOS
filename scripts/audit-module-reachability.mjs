@@ -538,7 +538,7 @@ const markersOf = (file) => {
 const MARKERS_PER_FILE = 8;
 
 const fileText = new Map(productionSources.map((file) => [file, readFileSync(file, 'utf8')]));
-const corpus = productionSources.map((file) => fileText.get(file)).join('\n \n');
+const corpus = productionSources.map((file) => fileText.get(file)).join('\n\u0000\n');
 
 const occurrences = (haystack, needle) => {
   let count = 0;
