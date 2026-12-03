@@ -443,22 +443,22 @@ const WebGPUModelPanel: React.FC = () => {
             </button>
           )}
 
-          <label className="flex items-center gap-2 text-xs text-slate-300">
+          <label className="flex min-h-11 items-center gap-2 text-xs text-slate-300">
             <input
               type="checkbox"
               checked={lightsOut}
               onChange={(event) => setLightsOut(event.target.checked)}
-              className="rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="h-6 w-6 shrink-0 rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             />
             <span>{t('lightsOutLabel')}</span>
           </label>
-          <label className="flex items-center gap-2 text-xs text-slate-300">
+          <label className="flex min-h-11 items-center gap-2 text-xs text-slate-300">
             <input
               type="checkbox"
               checked={fastLane}
               disabled={busy || isLoadingState}
               onChange={(event) => void setFastLane(event.target.checked)}
-              className="rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="h-6 w-6 shrink-0 rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             />
             <span>
               {laneDownloadGb > 0
@@ -1229,7 +1229,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     href={KEY_CONSOLES[CLOUD_MODELS[cloudBackend].wire]}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="rounded text-cyan-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="inline-flex min-h-6 items-center rounded text-cyan-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('providerConsole', { provider: CLOUD_MODELS[cloudBackend].provider })}
                   </a>
@@ -1237,12 +1237,12 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 {cloudBackend.startsWith('openrouter-') && (
                   <>
                     <p className="text-xs text-slate-300">{t('openRouterKeyAdvice')}</p>
-                    <label className="flex items-start gap-2 text-xs text-slate-300">
+                    <label className="flex min-h-11 items-start gap-2 text-xs text-slate-300">
                       <input
                         type="checkbox"
                         checked={openRouterConsent}
                         onChange={(event) => setOpenRouterConsent(event.target.checked)}
-                        className="mt-0.5 rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                        className="mt-0.5 h-6 w-6 shrink-0 rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                       />
                       <span>{t('openRouterConsent')}</span>
                     </label>

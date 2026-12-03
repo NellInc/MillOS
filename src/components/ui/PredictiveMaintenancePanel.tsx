@@ -284,7 +284,7 @@ const PredictionsSection: React.FC = () => {
                         ? t('alreadyScheduledFor', { machine: alert.machineName })
                         : t('scheduleFor', { machine: alert.machineName })
                     }
-                    className="min-h-11 px-3 text-xs bg-emerald-800 hover:bg-emerald-700 disabled:bg-slate-600 disabled:text-white/90 text-white rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="min-h-11 px-3 text-xs bg-emerald-800 hover:bg-emerald-700 disabled:bg-slate-600 disabled:text-white/90 text-white rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {alreadyScheduled ? t('scheduled') : t('schedule')}
                   </button>
@@ -295,7 +295,7 @@ const PredictionsSection: React.FC = () => {
                       focusHeading();
                     }}
                     aria-label={t('acknowledgeFor', { machine: alert.machineName })}
-                    className="min-h-11 px-3 text-xs bg-blue-800 hover:bg-blue-700 text-white rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="min-h-11 px-3 text-xs bg-blue-800 hover:bg-blue-700 text-white rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('acknowledge')}
                   </button>

@@ -488,7 +488,7 @@ export const PAAnnouncementSystem: React.FC = () => {
                   dismissAnnouncement(currentAnnouncement.id);
                 }}
                 aria-label={t('dismiss')}
-                className="flex-shrink-0 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="flex-shrink-0 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X className="w-3 h-3 text-slate-300" aria-hidden="true" />
               </button>
@@ -588,7 +588,7 @@ export const PAAnnouncementSystem: React.FC = () => {
               type="button"
               onClick={() => dismissAnnouncement(currentAnnouncement.id)}
               aria-label={t('dismiss')}
-              className="flex-shrink-0 w-11 h-11 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="flex-shrink-0 w-11 h-11 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>

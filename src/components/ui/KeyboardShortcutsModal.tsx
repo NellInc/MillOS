@@ -152,7 +152,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t('close')}
-            className={`min-h-11 min-w-11 rounded-lg flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            className={`min-h-11 min-w-11 rounded-lg flex items-center justify-center transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               theme === 'light'
                 ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-800'
                 : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white'

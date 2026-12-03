@@ -889,7 +889,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                   type="checkbox"
                   checked={liveQueues}
                   onChange={(event) => setLiveQueues(event.target.checked)}
-                  className="rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="h-6 w-6 shrink-0 rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 />
                 {t('liveQueues')}
               </label>

@@ -43,7 +43,7 @@ export const SafetyConfigPanel: React.FC = () => {
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         aria-controls={contentId}
-        className={`w-full min-h-11 flex items-center justify-between rounded text-xs font-medium transition-colors py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+        className={`w-full min-h-11 flex items-center justify-between rounded text-xs font-medium transition-colors motion-reduce:transition-none py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
           theme === 'light'
             ? 'text-slate-600 hover:text-slate-800'
             : 'text-slate-300 hover:text-white'
