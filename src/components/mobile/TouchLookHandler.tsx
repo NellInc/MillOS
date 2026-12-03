@@ -138,11 +138,17 @@ export const TouchLookHandler: React.FC<TouchLookHandlerProps> = ({
       setIsTouchLooking(false);
     };
 
+    const handleVisibilityChange = () => {
+      if (document.hidden) handleTouchCancel();
+    };
+
     // Add event listeners with passive: false to allow preventDefault
     canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
     canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
     canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
     canvas.addEventListener('touchcancel', handleTouchCancel, { passive: false });
+    window.addEventListener('blur', handleTouchCancel);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       touchStartRef.current = null;
@@ -151,6 +157,8 @@ export const TouchLookHandler: React.FC<TouchLookHandlerProps> = ({
       canvas.removeEventListener('touchmove', handleTouchMove);
       canvas.removeEventListener('touchend', handleTouchEnd);
       canvas.removeEventListener('touchcancel', handleTouchCancel);
+      window.removeEventListener('blur', handleTouchCancel);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [gl, camera, orbitControlsRef, sensitivity, setIsTouchLooking]);
 

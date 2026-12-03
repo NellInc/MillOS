@@ -79,14 +79,31 @@ export const DPad: React.FC<DPadProps> = ({
   // A sheet opening makes the pad inert, and a thumb still on a direction may
   // never deliver its touchend there: release the hold, or the camera drifts.
   const panelOpen = useMobileControlStore((state) => state.mobilePanelVisible);
-  useEffect(() => {
-    if (!panelOpen && !disabled) return;
+  const releaseAllDirections = useCallback(() => {
     for (const timer of nudgeTimersRef.current.values()) clearTimeout(timer);
     nudgeTimersRef.current.clear();
     if (activeDirectionsRef.current.size === 0) return;
     activeDirectionsRef.current.clear();
     updateDirection();
-  }, [panelOpen, disabled, updateDirection]);
+  }, [updateDirection]);
+
+  useEffect(() => {
+    if (!panelOpen && !disabled) return;
+    releaseAllDirections();
+  }, [panelOpen, disabled, releaseAllDirections]);
+
+  // Backgrounding the tab or losing window focus mid-hold can skip touchend/touchcancel.
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.hidden) releaseAllDirections();
+    };
+    window.addEventListener('blur', releaseAllDirections);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('blur', releaseAllDirections);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [releaseAllDirections]);
 
   // Accessible names follow what the buttons actually do in each mode. In a
   // forklift seat they are throttle and steering (MobileFirstPersonController).

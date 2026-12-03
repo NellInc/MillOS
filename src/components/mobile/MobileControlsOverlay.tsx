@@ -163,13 +163,22 @@ const ForkliftTouchControls: React.FC = () => {
     if (panelOpen) manualForkliftInput.lift = 0;
   }, [panelOpen]);
 
-  // Unmounting mid-press never delivers the release: stop the forks.
-  useEffect(
-    () => () => {
+  // Unmounting or backgrounding mid-press never delivers the release: stop the forks.
+  useEffect(() => {
+    const release = () => {
       manualForkliftInput.lift = 0;
-    },
-    []
-  );
+    };
+    const handleVisibility = () => {
+      if (document.hidden) release();
+    };
+    window.addEventListener('blur', release);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('blur', release);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      release();
+    };
+  }, []);
 
   if (drivenId) {
     return (
@@ -222,10 +231,21 @@ const SprintButton: React.FC = () => {
     if (panelOpen && isSprinting) setIsSprinting(false);
   }, [panelOpen, isSprinting, setIsSprinting]);
 
-  // The button unmounts when first-person ends, possibly mid-press, and a
-  // touchend never reaches an unmounted node. Without this the next walk
-  // session would sprint permanently.
-  useEffect(() => () => setIsSprinting(false), [setIsSprinting]);
+  // The button unmounts when first-person ends, or the tab backgrounds mid-press,
+  // and touchend never arrives. Without this the next walk session stays sprinting.
+  useEffect(() => {
+    const release = () => setIsSprinting(false);
+    const handleVisibility = () => {
+      if (document.hidden) release();
+    };
+    window.addEventListener('blur', release);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('blur', release);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      release();
+    };
+  }, [setIsSprinting]);
 
   const handleTouchStart = useCallback(
     (e: React.TouchEvent) => {
