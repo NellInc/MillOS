@@ -132,7 +132,7 @@ export function sanitizeTemper(value: unknown): TemperState | undefined {
   if (!isOption(record.inForce)) return undefined;
   const schedule = Array.isArray(record.schedule)
     ? record.schedule.flatMap((entry): TemperEntry[] => {
-        if (!entry || typeof entry !== 'object') return [];
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
         const e = entry as Record<string, unknown>;
         return isOption(e.option) &&
           isNumber(e.fromMinute) &&

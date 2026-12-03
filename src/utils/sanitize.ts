@@ -239,7 +239,8 @@ export function safeJsonParse<T = unknown>(
   }
 
   // Prevent oversized JSON payloads (DoS protection)
-  if (input.length > maxLength) {
+  const limit = Number.isFinite(maxLength) ? Math.max(0, Math.floor(maxLength)) : 100000;
+  if (input.length > limit) {
     return fallback as T | null;
   }
 
@@ -295,12 +296,17 @@ export function sanitizeNumber(input: unknown, options: SanitizeNumberOptions = 
   }
 
   // Check for NaN and Infinity
+  const safeFallback = Number.isFinite(fallback) ? fallback : 0;
   if (!Number.isFinite(num)) {
-    return fallback;
+    return safeFallback;
   }
 
   // Apply bounds
-  num = Math.max(min, Math.min(max, num));
+  const safeMin = Number.isFinite(min) ? min : Number.MIN_SAFE_INTEGER;
+  const safeMax = Number.isFinite(max) ? max : Number.MAX_SAFE_INTEGER;
+  const lower = Math.min(safeMin, safeMax);
+  const upper = Math.max(safeMin, safeMax);
+  num = Math.max(lower, Math.min(upper, num));
 
   // Force integer if requested
   if (integer) {

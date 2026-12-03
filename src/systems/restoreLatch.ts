@@ -1,4 +1,5 @@
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
+import { logger } from '../utils/logger';
 
 /**
  * Whether this page restored a saved shift. The physical session holds the
@@ -24,7 +25,13 @@ useGameSimulationStore.subscribe((state) => {
   held = now;
   if (!released) return;
   finished = true;
-  [...listeners].forEach((listener) => listener());
+  for (const listener of [...listeners]) {
+    try {
+      listener();
+    } catch (error) {
+      logger.warn('[restoreLatch] Restore listener threw:', error);
+    }
+  }
 });
 
 /** A saved shift was restored on this page and has finished restoring. */

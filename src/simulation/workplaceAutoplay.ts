@@ -411,7 +411,10 @@ export const useWorkplaceAutoplay = create<{
       // the player's.
       partialize: (state) => ({ manual: state.manual, resumeProfile: state.resumeProfile }),
       merge: (saved, current) => {
-        const record = saved && typeof saved === 'object' ? (saved as Record<string, unknown>) : {};
+        const record =
+          saved && typeof saved === 'object' && !Array.isArray(saved)
+            ? (saved as Record<string, unknown>)
+            : {};
         const profile = record.resumeProfile;
         return {
           ...current,

@@ -95,8 +95,11 @@ function triggerDownload(dataUrl: string, filename: string): void {
   link.href = dataUrl;
   link.style.display = 'none';
   document.body.appendChild(link);
-  link.click();
-  link.remove();
+  try {
+    link.click();
+  } finally {
+    link.remove();
+  }
 }
 
 /** Saves the frame as displayed. Resolves false when no frame could be captured. */

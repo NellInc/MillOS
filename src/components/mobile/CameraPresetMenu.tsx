@@ -103,6 +103,7 @@ export const CameraPresetMenu: React.FC = () => {
           transition-all duration-200
           touch-none select-none
           millos-glass
+          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
           ${
             isOpen
               ? 'bg-cyan-500/80 border-cyan-400 rotate-0'
@@ -162,6 +163,7 @@ export const CameraPresetMenu: React.FC = () => {
                     className={`
                       w-full min-h-11 flex items-center gap-2 px-2.5 py-2 rounded-lg
                       transition-colors touch-pan-y
+                      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
                       ${
                         isActive
                           ? 'bg-cyan-600/30 text-cyan-300'

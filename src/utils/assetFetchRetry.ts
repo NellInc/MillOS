@@ -371,7 +371,15 @@ export function installAssetFetchRetry(options: AssetFetchRetryOptions = {}): vo
             (event) => {
               const callbacks = entry.callbacks;
               for (let i = 0; i < callbacks.length; i += 1) {
-                callbacks[i].onProgress?.(event);
+                try {
+                  callbacks[i].onProgress?.(event);
+                } catch (callbackError) {
+                  console.error(
+                    '[MillOS Startup] Asset onProgress callback error:',
+                    resolvedUrl,
+                    callbackError
+                  );
+                }
               }
             },
             onAttemptError
@@ -433,12 +441,15 @@ export function installAssetFetchRetry(options: AssetFetchRetryOptions = {}): vo
 
     const runAttempt = (attempt: number): void => {
       void acquireSlot(priority).then((releaseSlot) => {
+        let attemptSettled = false;
         const removeListeners = (): void => {
           image.removeEventListener('load', handleLoad, false);
           image.removeEventListener('error', handleError, false);
         };
 
         const handleLoad = (): void => {
+          if (attemptSettled) return;
+          attemptSettled = true;
           removeListeners();
           releaseSlot();
           inFlightMap.delete(resolvedUrl);
@@ -461,6 +472,8 @@ export function installAssetFetchRetry(options: AssetFetchRetryOptions = {}): vo
         };
 
         const handleError = (event: unknown): void => {
+          if (attemptSettled) return;
+          attemptSettled = true;
           removeListeners();
           releaseSlot();
           if (attempt < maxAttempts) {

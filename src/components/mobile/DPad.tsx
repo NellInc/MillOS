@@ -197,6 +197,7 @@ export const DPad: React.FC<DPadProps> = ({
     transition-colors duration-100
     touch-none select-none
     backdrop-blur-sm
+    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
   `;
 
   // Prevent long-press context menus and selection on mobile
@@ -300,6 +301,7 @@ export const DPad: React.FC<DPadProps> = ({
           flex items-center justify-center
           transition-all duration-200
           touch-none select-none
+          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
           ${
             fpsMode
               ? 'bg-cyan-600/80 border-cyan-400' // Always cyan in FPS mode

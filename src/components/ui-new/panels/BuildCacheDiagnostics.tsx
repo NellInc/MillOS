@@ -199,7 +199,7 @@ export function BuildCacheDiagnostics(): ReactElement {
 
         {cacheGroups.length > 0 && (
           <details className="rounded-lg border border-slate-700/70 bg-slate-950/40 p-2">
-            <summary className="min-h-7 cursor-pointer rounded py-1 text-xs font-medium tabular-nums text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
+            <summary className="min-h-11 cursor-pointer rounded py-2 text-xs font-medium tabular-nums text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
               {t('cacheGroups', { count: formatFixed(cacheGroups.length, 0) })}
             </summary>
             <dl className="mt-2 space-y-1">

@@ -48,14 +48,7 @@ export const preloadAllPanels = (): void => {
     // Load panels while we have idle time (at least 10ms)
     while (currentIndex < panels.length && deadline.timeRemaining() > 10) {
       const panel = panels[currentIndex];
-      if (!preloadedPanels.has(panel)) {
-        // Start the import but don't await - let it load in background
-        panelImports[panel]()
-          .then(() => preloadedPanels.add(panel))
-          .catch(() => {
-            /* ignore */
-          });
-      }
+      void preloadPanel(panel);
       currentIndex++;
     }
 
@@ -76,13 +69,7 @@ export const preloadAllPanels = (): void => {
     setTimeout(() => {
       panels.forEach((panel) => {
         setTimeout(() => {
-          if (!preloadedPanels.has(panel)) {
-            panelImports[panel]()
-              .then(() => preloadedPanels.add(panel))
-              .catch(() => {
-                /* ignore */
-              });
-          }
+          void preloadPanel(panel);
         }, 100);
       });
     }, 2000);

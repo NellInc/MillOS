@@ -319,7 +319,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                 type="button"
                 onClick={onClose}
                 aria-label={t('close')}
-                className="shrink-0 p-3 rounded-lg hover:bg-slate-700 transition-colors"
+                className="shrink-0 p-3 rounded-lg hover:bg-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X className="w-5 h-5 text-slate-400" aria-hidden="true" />
               </button>
@@ -335,7 +335,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                   key={section}
                   type="button"
                   aria-pressed={audience === section}
-                  className={`min-h-10 rounded-lg px-3 py-2 text-xs font-medium ${audience === section ? 'bg-slate-700 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
+                  className={`min-h-10 rounded-lg px-3 py-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${audience === section ? 'bg-slate-700 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
                   onClick={() => {
                     setAudience(section);
                     setSelectedEntry(null);
@@ -380,7 +380,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                     type="button"
                     onClick={() => setSelectedCategory('all')}
                     aria-pressed={selectedCategory === 'all'}
-                    className={`px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors ${
+                    className={`px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       selectedCategory === 'all'
                         ? 'bg-white/20 text-white font-medium'
                         : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
@@ -394,7 +394,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                       type="button"
                       onClick={() => setSelectedCategory(cat)}
                       aria-pressed={selectedCategory === cat}
-                      className={`flex items-center gap-1.5 px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors ${
+                      className={`flex items-center gap-1.5 px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         selectedCategory === cat
                           ? 'bg-white/20 text-white font-medium'
                           : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
@@ -420,7 +420,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                           type="button"
                           onClick={() => toggleCategory(category)}
                           aria-expanded={isExpanded}
-                          className="w-full flex items-center gap-2 px-4 py-3 hover:bg-slate-800/50 transition-colors"
+                          className="w-full flex items-center gap-2 px-4 py-3 hover:bg-slate-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
                         >
                           {isExpanded ? (
                             <ChevronDown className="w-4 h-4 text-slate-400" aria-hidden="true" />
@@ -452,7 +452,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                                   data-entry-id={entry.id}
                                   onClick={() => handleEntryClick(entry)}
                                   aria-current={isSelected ? 'true' : undefined}
-                                  className={`w-full flex items-center gap-3 px-6 py-2.5 text-left transition-colors ${
+                                  className={`w-full flex items-center gap-3 px-6 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
                                     isSelected
                                       ? 'bg-white/10 border-l-2 border-white'
                                       : 'hover:bg-slate-800/50 border-l-2 border-transparent'
@@ -505,7 +505,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                             // keep focus in the dialog, where typing resumes.
                             searchInputRef.current?.focus();
                           }}
-                          className="mt-3 min-h-8 px-3 py-1.5 text-xs rounded-full bg-slate-700 text-slate-200 hover:bg-slate-600 transition-colors"
+                          className="mt-3 min-h-8 px-3 py-1.5 text-xs rounded-full bg-slate-700 text-slate-200 hover:bg-slate-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                         >
                           {t('clearSearch')}
                         </button>

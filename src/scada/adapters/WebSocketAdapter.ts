@@ -716,8 +716,11 @@ export class WebSocketAdapter implements IProtocolAdapter {
         } catch {
           // Remove faulty callback from all tag subscriptions
           try {
-            this.subscribers.forEach((callbackSet) => {
+            this.subscribers.forEach((callbackSet, tagId) => {
               callbackSet.delete(callback);
+              if (callbackSet.size === 0) {
+                this.subscribers.delete(tagId);
+              }
             });
           } catch {
             // Ignore cleanup errors

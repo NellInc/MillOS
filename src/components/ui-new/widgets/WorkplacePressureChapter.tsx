@@ -219,14 +219,14 @@ export function WorkplacePressureChapter({
       </p>
       <button
         type="button"
-        className="min-h-9 rounded-md border border-cyan-300/25 px-3 py-1.5 text-sm font-medium text-cyan-100 hover:bg-cyan-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+        className="min-h-11 rounded-md border border-cyan-300/25 px-3 py-1.5 text-sm font-medium text-cyan-100 hover:bg-cyan-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
         onClick={() => navigate(destination)}
       >
         {t('goToControls', { destination: t('sectionLabel', { section: destination }) })}
       </button>
       <WorkplaceNegotiation state={state} />
       <details>
-        <summary className="min-h-8 cursor-pointer rounded py-1.5 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
+        <summary className="min-h-11 cursor-pointer rounded py-2 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('detailsSummary')}
         </summary>
         <div className="mt-2 space-y-2">

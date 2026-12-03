@@ -174,6 +174,7 @@ export function ChroniclePanel() {
         tabIndex={-1}
         id={`chronicle-panel-${tab}`}
         aria-labelledby={`chronicle-tab-${tab}`}
+        className="rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         {tab === 'overview' && <ChronicleOverview state={state} />}
         {tab === 'plans' && <PlansTab state={state} />}

@@ -424,9 +424,12 @@ export function WorkplaceDemonstration({
               a.download = `millos-cooperative-receipt-${store.workplace.seed}-r${store.workplace.revision}.json`;
               a.style.display = 'none';
               document.body.appendChild(a);
-              a.click();
-              a.remove();
-              setTimeout(() => URL.revokeObjectURL(url), 1000);
+              try {
+                a.click();
+              } finally {
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              }
             }}
           >
             {t('downloadReceipt')}

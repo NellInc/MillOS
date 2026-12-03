@@ -449,7 +449,7 @@ export const useAnnouncementsStore = create<AnnouncementsStore>()(
         }),
         merge: (persisted, current) => {
           const restored =
-            persisted && typeof persisted === 'object'
+            persisted && typeof persisted === 'object' && !Array.isArray(persisted)
               ? (persisted as Partial<AnnouncementsStore>)
               : {};
           return {
@@ -475,7 +475,9 @@ export const useAnnouncementsStore = create<AnnouncementsStore>()(
             voiceNames: Object.fromEntries(
               LOCALES.flatMap((locale) => {
                 const rawNames =
-                  restored.voiceNames && typeof restored.voiceNames === 'object'
+                  restored.voiceNames &&
+                  typeof restored.voiceNames === 'object' &&
+                  !Array.isArray(restored.voiceNames)
                     ? (restored.voiceNames as Record<string, unknown>)
                     : undefined;
                 const name =

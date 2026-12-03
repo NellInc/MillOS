@@ -315,7 +315,7 @@ const OverviewContent: React.FC = () => {
         onToggle={(event) => setBatchOpen(event.currentTarget.open)}
         className="rounded-xl border border-slate-700 p-3"
       >
-        <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-cyan-200">
+        <summary className="min-h-11 cursor-pointer rounded py-3 text-sm font-semibold text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('batchTraceability')}
         </summary>
         <BatchGenealogySection />
@@ -359,7 +359,7 @@ const OverviewContent: React.FC = () => {
               }}
               aria-label={pace(`pace${value}`)}
               aria-pressed={chosenPace === value}
-              className={`flex-1 min-w-0 min-h-11 py-1.5 rounded text-[10px] font-bold flex items-center justify-center gap-1 ${
+              className={`flex-1 min-w-0 min-h-11 py-1.5 rounded text-[10px] font-bold flex items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 chosenPace === value ? 'bg-orange-700 text-white' : 'bg-slate-700 text-white/70'
               }`}
             >
@@ -794,7 +794,7 @@ const AIContent: React.FC = () => {
         role="tabpanel"
         tabIndex={-1}
         aria-labelledby={`mobile-ai-${activeTab}-tab`}
-        className="space-y-3 focus:outline-none"
+        className="space-y-3 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         {/* Kept mounted while Decisions shows, as on desktop (AICommandCenter), so a
             tab switch keeps the typed incident, the consent, the key (page memory
@@ -924,7 +924,7 @@ const MetricCard: React.FC<{
       {icon}
       <span className="text-[10px]">{label}</span>
     </div>
-    <div className="text-lg font-bold text-white">
+    <div className="text-lg font-bold tabular-nums text-white">
       {value}
       <span className="text-xs text-slate-400 ml-1">{unit}</span>
     </div>
@@ -1033,17 +1033,19 @@ const ManagementContent: React.FC = () => {
           <Heart className="h-5 w-5 text-cyan-400" aria-hidden="true" />
           <span className="text-sm font-medium text-white">{t('autonomousReadiness')}</span>
         </div>
-        <span className="font-mono text-lg font-bold text-cyan-400">
+        <span className="font-mono text-lg font-bold tabular-nums text-cyan-400">
           {formatFixed(readiness, 0)}%
         </span>
       </div>
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded bg-slate-800/50 p-2 text-center">
-          <div className="text-sm font-bold text-emerald-400">{formatFixed(activeAssets, 0)}</div>
+          <div className="text-sm font-bold tabular-nums text-emerald-400">
+            {formatFixed(activeAssets, 0)}
+          </div>
           <div className="text-[10px] text-slate-400">{t('activeAssets')}</div>
         </div>
         <div className="rounded bg-slate-800/50 p-2 text-center">
-          <div className="text-sm font-bold text-cyan-400">
+          <div className="text-sm font-bold tabular-nums text-cyan-400">
             {formatGrouped(Math.round(shownThroughput))}
           </div>
           <div className="text-[10px] text-slate-400">{t('bagsPerHour')}</div>
@@ -1052,8 +1054,8 @@ const ManagementContent: React.FC = () => {
           <div
             className={
               openIncidents
-                ? 'text-sm font-bold text-amber-400'
-                : 'text-sm font-bold text-emerald-400'
+                ? 'text-sm font-bold tabular-nums text-amber-400'
+                : 'text-sm font-bold tabular-nums text-emerald-400'
             }
           >
             {formatFixed(openIncidents, 0)}
@@ -1219,6 +1221,7 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: reducedMotion ? 0 : 0.15 }}
             className="fixed inset-0 bg-black/40 z-40 pointer-events-auto"
             onClick={onClose}
           />

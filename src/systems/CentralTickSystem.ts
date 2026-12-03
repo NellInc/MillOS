@@ -314,14 +314,15 @@ class CentralTickSystemImpl {
   private flushPendingUpdates(): void {
     if (this.pendingUpdates.length === 0) return;
 
-    for (const update of this.pendingUpdates) {
+    const updates = this.pendingUpdates;
+    this.pendingUpdates = [];
+    for (const update of updates) {
       try {
         update();
       } catch (error) {
         console.error('[CentralTick] Error in batched update:', error);
       }
     }
-    this.pendingUpdates = [];
   }
 
   /**

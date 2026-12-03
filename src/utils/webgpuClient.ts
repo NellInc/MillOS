@@ -596,13 +596,13 @@ class WebGPUClient {
     if (this.engine !== engine || !isEngineGoneError(error)) return;
     logger.warn('[WebGPU] The engine lost its model (WebGPU device lost); dropping it');
     this.teardownWorker();
-    this.engineLostListeners.forEach((listener) => {
+    for (const listener of [...this.engineLostListeners]) {
       try {
         listener();
       } catch (listenerError) {
         logger.warn('[WebGPU] Engine-lost listener failed:', listenerError);
       }
-    });
+    }
   }
 
   /** Whether short scoring calls have their own copy of the model. */

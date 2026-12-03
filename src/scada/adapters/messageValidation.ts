@@ -109,7 +109,7 @@ function isFiniteNumber(value: unknown): value is number {
  * @returns True if data conforms to WSMessage interface
  */
 export function isValidWSMessage(data: unknown): data is WSMessage {
-  if (typeof data !== 'object' || data === null) {
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
     return false;
   }
 
@@ -232,6 +232,10 @@ export function isValidWSMessage(data: unknown): data is WSMessage {
     return false;
   }
 
+  if (msg.sourceTimestamp !== undefined && !isFiniteNumber(msg.sourceTimestamp)) {
+    return false;
+  }
+
   return true;
 }
 
@@ -242,7 +246,7 @@ export function isValidWSMessage(data: unknown): data is WSMessage {
  * @returns True if tag has valid structure
  */
 function isValidBatchTag(tag: unknown): boolean {
-  if (typeof tag !== 'object' || tag === null) {
+  if (typeof tag !== 'object' || tag === null || Array.isArray(tag)) {
     return false;
   }
 
@@ -265,6 +269,10 @@ function isValidBatchTag(tag: unknown): boolean {
     return false;
   }
 
+  if (t.sourceTimestamp !== undefined && !isFiniteNumber(t.sourceTimestamp)) {
+    return false;
+  }
+
   return true;
 }
 
@@ -275,7 +283,7 @@ function isValidBatchTag(tag: unknown): boolean {
  * @returns True if data conforms to MQTTTagPayload interface
  */
 export function isValidMQTTPayload(data: unknown): data is MQTTTagPayload {
-  if (typeof data !== 'object' || data === null) {
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
     return false;
   }
 

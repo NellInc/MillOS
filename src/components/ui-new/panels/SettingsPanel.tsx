@@ -495,7 +495,7 @@ export const SettingsPanel: React.FC<{
           </div>
 
           <details className="border-t border-white/5 pt-3">
-            <summary className="min-h-8 cursor-pointer rounded py-1.5 text-xs font-medium tabular-nums text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
+            <summary className="min-h-11 cursor-pointer rounded py-2 text-xs font-medium tabular-nums text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
               {t('paTranscriptSummary', { count: formatFixed(transcript.length, 0) })}
             </summary>
             <div className="mt-3 space-y-2">

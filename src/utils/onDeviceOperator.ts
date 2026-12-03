@@ -82,7 +82,13 @@ function addRecord(incident: OperationalIncident, queue: Queue | null, outcome: 
     ...records,
     { incidentId: incident.id, kind: incident.kind, title: incident.title, minute, queue, outcome },
   ].slice(-MAX_RECORDS);
-  [...listeners].forEach((listener) => listener());
+  [...listeners].forEach((listener) => {
+    try {
+      listener();
+    } catch (error) {
+      logger.warn('[OnDeviceOperator] Listener failed:', error);
+    }
+  });
 }
 
 /** For useSyncExternalStore: the record changes whenever the operator settles an incident. */

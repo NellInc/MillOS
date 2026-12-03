@@ -237,8 +237,9 @@ export function getSmoothedGameTime(
   deltaSeconds: number,
   gameSpeed: number
 ): number {
-  if (storeGameTime !== _lastRealGameTime) {
-    _lastRealGameTime = storeGameTime;
+  const safeGameTime = Number.isFinite(storeGameTime) ? storeGameTime : _lastRealGameTime;
+  if (safeGameTime !== _lastRealGameTime) {
+    _lastRealGameTime = safeGameTime;
     _sinceStoreChange = 0;
   } else {
     _sinceStoreChange += Number.isFinite(deltaSeconds) ? Math.max(0, deltaSeconds) : 0;
@@ -246,7 +247,7 @@ export function getSmoothedGameTime(
 
   const safeSpeed = Number.isFinite(gameSpeed) ? Math.max(0, gameSpeed) : 0;
   const leadHours = (Math.min(_sinceStoreChange, SMOOTHING_HORIZON_SECONDS) * safeSpeed) / 3600;
-  _smoothedGameTime = (((storeGameTime + leadHours) % 24) + 24) % 24;
+  _smoothedGameTime = (((safeGameTime + leadHours) % 24) + 24) % 24;
   return _smoothedGameTime;
 }
 

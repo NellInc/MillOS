@@ -1160,7 +1160,7 @@ export class MQTTAdapter implements IProtocolAdapter {
 
   private notifySubscribers(tagValues: TagValue[]): void {
     // Notify global subscribers
-    this.globalSubscribers.forEach((callback) => {
+    [...this.globalSubscribers].forEach((callback) => {
       try {
         callback(tagValues.map((value) => ({ ...value })));
       } catch {

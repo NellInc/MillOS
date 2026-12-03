@@ -819,9 +819,10 @@ export function installPhysicalSession(
     try {
       // Reset Simulation clears local storage before reload. Never resurrect it.
       // Another tab owns a non-null record: stop writing here, keep this shift running.
-      if (storage.getItem(PHYSICAL_SESSION_KEY) !== lastWritten) {
+      const current = storage.getItem(PHYSICAL_SESSION_KEY);
+      if (current !== lastWritten) {
         disabled = true;
-        if (storage.getItem(PHYSICAL_SESSION_KEY) !== null)
+        if (current !== null)
           notify('physical-save-other-tab', 'info', 'otherTabTitle', 'otherTabMessage');
         return;
       }
@@ -868,9 +869,17 @@ export function installPhysicalSession(
   // registers later cannot rewind the shift the player has since continued.
   let stallTimer: number | undefined;
   const watchStall = () => {
+    if (!pending) {
+      if (stallTimer !== undefined) {
+        window.clearTimeout(stallTimer);
+        stallTimer = undefined;
+      }
+      return;
+    }
     const now = getStartupSnapshot();
-    if (stallTimer !== undefined || !pending || disabled || !(now.opened || now.ready)) return;
+    if (stallTimer !== undefined || disabled || !(now.opened || now.ready)) return;
     stallTimer = window.setTimeout(() => {
+      stallTimer = undefined;
       if (!pending || disabled) return;
       pending = null;
       halt(translate(messages, 'continuationFailed'), new Error('Restore did not finish'));

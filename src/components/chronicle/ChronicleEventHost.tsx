@@ -402,7 +402,7 @@ export function ChronicleEventHost({
           id="chronicle-dialog-title"
           ref={headingRef}
           tabIndex={-1}
-          className="flex items-center gap-2 font-semibold text-white outline-none focus-visible:shadow-none"
+          className="flex items-center gap-2 rounded font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {icon}
           {title}

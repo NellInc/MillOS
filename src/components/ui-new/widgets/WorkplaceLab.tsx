@@ -577,9 +577,12 @@ export const WorkplaceLab: React.FC = () => {
     link.download = `millos-workplace-${state.seed}-r${state.revision}.json`;
     link.style.display = 'none';
     document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      link.click();
+    } finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
     setFeedback({ labKey: 'exported' });
   };
 
@@ -872,7 +875,7 @@ export const WorkplaceLab: React.FC = () => {
                   setPressureOpenState({ id: pressure.id, open: event.currentTarget.open })
                 }
               >
-                <summary className="min-h-8 cursor-pointer py-1.5 font-semibold text-white">
+                <summary className="min-h-11 cursor-pointer rounded py-2 font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                   {t('pressureCard', { title: pressure.title })}
                 </summary>
                 <div className="mt-2 space-y-2">
@@ -1049,7 +1052,7 @@ export const WorkplaceLab: React.FC = () => {
               </div>
             </div>
             <details>
-              <summary className="min-h-8 cursor-pointer py-1.5 font-semibold text-cyan-100">
+              <summary className="min-h-11 cursor-pointer rounded py-2 font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                 {t('aiWhy')}
               </summary>
               <p className="mt-2 tabular-nums">
@@ -1240,7 +1243,7 @@ export const WorkplaceLab: React.FC = () => {
             )}
             {state.members.map((member) => (
               <details key={member.id} className="border-t border-slate-700 pt-3">
-                <summary className="min-h-8 cursor-pointer py-1.5 font-semibold text-white">
+                <summary className="min-h-11 cursor-pointer rounded py-2 font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                   {member.role}:{' '}
                   {member.ballot === null
                     ? t('votePending')
@@ -1687,7 +1690,7 @@ export const WorkplaceLab: React.FC = () => {
             )}
             {campaign && (
               <details>
-                <summary className="min-h-8 cursor-pointer py-1.5 font-semibold text-white">
+                <summary className="min-h-11 cursor-pointer rounded py-2 font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                   {t('relationshipRecord')}
                 </summary>
                 <div className="mt-2 space-y-3">
@@ -2047,7 +2050,7 @@ export const WorkplaceLab: React.FC = () => {
               )}
             </div>
             <details>
-              <summary className="min-h-8 cursor-pointer py-1.5 font-semibold text-cyan-100">
+              <summary className="min-h-11 cursor-pointer rounded py-2 font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                 {t('recordedEvidence')}
               </summary>
               <ol className="mt-2 space-y-2 tabular-nums">

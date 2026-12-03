@@ -236,7 +236,13 @@ export class RESTAdapter implements IProtocolAdapter {
         throw new Error(`Failed to read tags: ${response.status}`);
       }
 
-      if (!data || typeof data !== 'object' || !('tags' in data) || !Array.isArray(data.tags)) {
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        Array.isArray(data) ||
+        !('tags' in data) ||
+        !Array.isArray(data.tags)
+      ) {
         throw new Error('Malformed batch response: missing tags array');
       }
       const batch = data as RESTBatchResponse;
@@ -563,7 +569,7 @@ export class RESTAdapter implements IProtocolAdapter {
    * that would otherwise throw inside poll() and be misclassified as a lost connection.
    */
   private isValidTagResponse(data: unknown): data is RESTTagResponse {
-    if (!data || typeof data !== 'object') {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
       return false;
     }
     const d = data as Record<string, unknown>;

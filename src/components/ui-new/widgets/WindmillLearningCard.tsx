@@ -63,7 +63,7 @@ export function WindmillLearningCard() {
       >
         <summary
           ref={summaryRef}
-          className="flex min-h-8 cursor-pointer items-center rounded text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="flex min-h-11 cursor-pointer items-center rounded text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           onClick={(event) => {
             event.preventDefault();
             if (open) close();

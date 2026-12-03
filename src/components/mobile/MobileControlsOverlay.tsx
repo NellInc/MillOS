@@ -43,6 +43,7 @@ const FORKLIFT_BUTTON = `
   pointer-events-auto
   millos-glass
   border-2 border-cyan-400/70 active:bg-cyan-600/80
+  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
 `;
 
 /** Hold to move the forks of the forklift being driven. */
@@ -60,6 +61,7 @@ const ForkButton: React.FC<{ direction: 1 | -1; label: string }> = ({ direction,
         pointer-events-auto
         millos-glass
         border-2 border-slate-600/50 active:bg-amber-500/80
+        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
       `}
       onPointerDown={(e) => {
         e.preventDefault();
@@ -257,6 +259,7 @@ const SprintButton: React.FC = () => {
         touch-none select-none
         pointer-events-auto
         millos-glass
+        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
         ${
           isSprinting
             ? 'bg-amber-500/80 border-amber-400 scale-95'
@@ -295,6 +298,7 @@ const ViewModeToggle: React.FC<{ fpsMode: boolean }> = ({ fpsMode }) => {
       select-none
       pointer-events-auto
       millos-glass
+      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
       ${fpsMode ? 'bg-cyan-500/80 border-cyan-400' : 'border-slate-600/50 hover:bg-slate-700/70'}
       border-2
     `}

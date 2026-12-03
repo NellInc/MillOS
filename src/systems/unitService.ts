@@ -36,6 +36,7 @@ import { crewAtWork } from '../simulation/workplaceCrew';
 import { translate } from '../i18n';
 import { registerAlertCatalog } from '../i18n/alertCopy';
 import { machineInspectorMessages } from '../components/ui-new/sidebar/MachineInspector.messages';
+import { logger } from '../utils/logger';
 
 // The Inspector files its notices under this catalogue; the Restart notices
 // are now filed here, by the tick, in the same words.
@@ -227,7 +228,15 @@ interface RestartJob {
 // as it always did.
 const restarts = new Map<string, RestartJob>();
 const listeners = new Set<() => void>();
-const notify = () => [...listeners].forEach((listener) => listener());
+const notify = () => {
+  for (const listener of [...listeners]) {
+    try {
+      listener();
+    } catch (error) {
+      logger.warn('[unitService] Subscriber threw during notify:', error);
+    }
+  }
+};
 
 /** For useSyncExternalStore: a restart started or ended, or a service started. */
 export const subscribeUnitWork = (listener: () => void) => {

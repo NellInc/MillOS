@@ -42,7 +42,7 @@ function readStoredSetpoints(): Record<string, number> {
     const stored = safeJSONStorage.getItem(SCADA_SETPOINT_STORAGE_KEY);
     if (!stored || typeof (stored as { then?: unknown }).then === 'function') return {};
     const setpoints = (stored as { state?: { setpoints?: unknown } }).state?.setpoints;
-    if (!setpoints || typeof setpoints !== 'object') return {};
+    if (!setpoints || typeof setpoints !== 'object' || Array.isArray(setpoints)) return {};
     const result: Record<string, number> = {};
     for (const [tagId, value] of Object.entries(setpoints as Record<string, unknown>)) {
       if (typeof value === 'number' && Number.isFinite(value)) result[tagId] = value;
@@ -810,10 +810,11 @@ export class SimulationAdapter implements IProtocolAdapter {
       }
     });
 
-    // Fire callbacks
+    // Fire callbacks with shallow-cloned values so a subscriber cannot mutate
+    // this.values or affect subsequent subscribers.
     subscriberUpdates.forEach((values, callback) => {
       try {
-        callback(values);
+        callback(values.map((value) => ({ ...value })));
       } catch {
         // Subscriber callback error - silently ignored in production
       }

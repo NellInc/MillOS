@@ -37,11 +37,14 @@ function ReviewRecord({ state, left = false }: { state: WorkplaceState; left?: b
     link.href = url;
     link.download = `millos-${left ? 'left' : 'completed'}-campaign-${state.seed}-r${state.revision}.json`;
     document.body.appendChild(link);
-    link.click();
-    window.setTimeout(() => {
-      link.remove();
-      URL.revokeObjectURL(url);
-    }, 1000);
+    try {
+      link.click();
+    } finally {
+      window.setTimeout(() => {
+        link.remove();
+        URL.revokeObjectURL(url);
+      }, 1000);
+    }
   };
   return (
     <details className="border-t border-slate-700 py-2">

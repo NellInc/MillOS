@@ -307,7 +307,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
           type="button"
           onClick={onClose}
           data-entry-card-back
-          className="flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors mb-3"
+          className="mb-3 flex items-center gap-2 rounded text-sm text-slate-400 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           {t('backToList')}
@@ -378,7 +378,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
                     href={source.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-slate-300 underline decoration-slate-600 hover:text-white"
+                    className="rounded text-slate-300 underline decoration-slate-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {source.title}
                   </a>
@@ -402,7 +402,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
                   type="button"
                   key={related.id}
                   onClick={() => onNavigate?.(related.id)}
-                  className="flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg border transition-colors bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700 hover:border-amber-500/50"
+                  className="flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg border transition-colors bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700 hover:border-amber-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <KnowledgeIconComponent icon={related.icon} className="w-4 h-4" />
                   <span>{related.title}</span>

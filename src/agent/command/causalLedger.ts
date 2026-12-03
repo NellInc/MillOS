@@ -130,7 +130,7 @@ export class AgentCausalLedger {
 
   import(value: unknown): { imported: number; problems: AgentStructuredProblem[] } {
     const problems: AgentStructuredProblem[] = [];
-    if (!value || typeof value !== 'object') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
       return {
         imported: 0,
         problems: [
@@ -317,7 +317,7 @@ function normalizeImportedEvent(
   schemaVersion: unknown,
   now: Date
 ): AgentCausalEvent | null {
-  if (!candidate || typeof candidate !== 'object') return null;
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return null;
   const source = candidate as Record<string, unknown>;
   if (typeof source.commandId !== 'string' || typeof source.kind !== 'string') return null;
   const simulationTime = source.simulationTime as { day?: unknown; hour?: unknown } | undefined;

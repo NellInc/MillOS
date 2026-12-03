@@ -868,8 +868,18 @@ export class AlarmManager {
       if (state.locale !== previous.locale) this.relabelActiveAlarms();
     });
 
-    // Immediately notify with current alarms
-    callback(this.getActiveAlarms());
+    // Immediately notify with current alarms (guarded so a throwing callback
+    // never leaks into listeners without returning its unsubscribe).
+    try {
+      callback(this.getActiveAlarms());
+    } catch (e) {
+      logger.scada.error('Listener callback error, removing listener:', e);
+      this.listeners.delete(callback);
+      if (this.listeners.size === 0) {
+        this.unsubscribeLocale?.();
+        this.unsubscribeLocale = null;
+      }
+    }
 
     return () => {
       this.listeners.delete(callback);
@@ -913,6 +923,10 @@ export class AlarmManager {
         // Listener callback error - remove faulty listener to prevent memory leak
         logger.scada.error('Listener callback error, removing listener:', e);
         this.listeners.delete(cb);
+        if (this.listeners.size === 0) {
+          this.unsubscribeLocale?.();
+          this.unsubscribeLocale = null;
+        }
       }
     });
   }
