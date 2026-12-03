@@ -47,29 +47,35 @@ export function useAudioReactive() {
 
   // Calculate band levels from FFT data
   const calculateBandLevels = useCallback((dataArray: Uint8Array<ArrayBuffer>) => {
+    const len = dataArray.length;
+    if (len === 0) return { bass: 0, mid: 0, treble: 0 };
+    const bassEnd = Math.min(BASS_END, len);
+    const midEnd = Math.min(MID_END, len);
     let bassSum = 0;
     let midSum = 0;
     let trebleSum = 0;
 
     // Bass: bins 0-3
-    for (let i = 0; i < BASS_END; i++) {
+    for (let i = 0; i < bassEnd; i++) {
       bassSum += dataArray[i];
     }
 
     // Mid: bins 4-15
-    for (let i = BASS_END; i < MID_END; i++) {
+    for (let i = bassEnd; i < midEnd; i++) {
       midSum += dataArray[i];
     }
 
     // Treble: bins 16-63
-    for (let i = MID_END; i < dataArray.length; i++) {
+    for (let i = midEnd; i < len; i++) {
       trebleSum += dataArray[i];
     }
 
     // Normalize to 0-1 range (max value is 255 per bin)
-    const bass = bassSum / (BASS_END * 255);
-    const mid = midSum / ((MID_END - BASS_END) * 255);
-    const treble = trebleSum / ((dataArray.length - MID_END) * 255);
+    const bass = bassEnd > 0 ? bassSum / (bassEnd * 255) : 0;
+    const midCount = midEnd - bassEnd;
+    const mid = midCount > 0 ? midSum / (midCount * 255) : 0;
+    const trebleCount = len - midEnd;
+    const treble = trebleCount > 0 ? trebleSum / (trebleCount * 255) : 0;
 
     return { bass, mid, treble };
   }, []);
@@ -131,7 +137,7 @@ export function useAudioReactive() {
     };
 
     const context = audioManager.getAudioContext();
-    if (!context) {
+    if (!context || context.state === 'closed') {
       // No audio context yet - try fallback mode
       setFallbackMode(true);
       rafIdRef.current = requestAnimationFrame(animate);

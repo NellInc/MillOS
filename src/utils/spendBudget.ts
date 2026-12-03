@@ -150,7 +150,10 @@ export class SpendBudget {
   settle(id: number, usage: BilledUsage): void {
     const reservation = this.reservations.get(id);
     if (reservation === undefined) return;
-    if (!finiteNonnegative(usage.inputTokens) || !finiteNonnegative(usage.outputTokens)) return;
+    if (!finiteNonnegative(usage.inputTokens) || !finiteNonnegative(usage.outputTokens)) {
+      this.uncertain(id);
+      return;
+    }
     const cost = finiteNonnegative(usage.costUsd)
       ? usage.costUsd
       : costOf(usage.inputTokens, usage.outputTokens, reservation.rates);

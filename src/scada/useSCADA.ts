@@ -135,26 +135,30 @@ const alarmListeners = new Set<() => void>();
 
 // Notify all global listeners when state changes
 function notifyListeners() {
-  globalListeners.forEach((listener) => listener());
+  for (const listener of [...globalListeners]) listener();
 }
 
 // Notify per-tag listeners (only affected tags)
 function notifyTagListeners(tagIds: string[]) {
   tagIds.forEach((tagId) => {
-    tagListeners.get(tagId)?.forEach((listener) => listener());
+    const set = tagListeners.get(tagId);
+    if (!set) return;
+    for (const listener of [...set]) listener();
   });
 }
 
 // Notify per-machine listeners
 function notifyMachineListeners(machineIds: Set<string>) {
   machineIds.forEach((machineId) => {
-    machineListeners.get(machineId)?.forEach((listener) => listener());
+    const set = machineListeners.get(machineId);
+    if (!set) return;
+    for (const listener of [...set]) listener();
   });
 }
 
 // Notify alarm listeners only
 function notifyAlarmListeners() {
-  alarmListeners.forEach((listener) => listener());
+  for (const listener of [...alarmListeners]) listener();
 }
 
 // Subscribe function for useSyncExternalStore (global)
@@ -302,6 +306,7 @@ function shutdownSharedSCADA(): void {
   }
 
   const oldTagIds = [...sharedState.values.keys()];
+  const oldMachineIds = new Set(machineListeners.keys());
   sharedState = {
     isConnected: false,
     linkUp: false,
@@ -311,6 +316,8 @@ function shutdownSharedSCADA(): void {
   };
   initializationPromise = null;
   notifyTagListeners(oldTagIds);
+  notifyMachineListeners(oldMachineIds);
+  notifyAlarmListeners();
   notifyListeners();
 }
 
@@ -697,9 +704,13 @@ export function useSCADATag(tagId: string): {
       const requestId = ++historyRequestRef.current;
       const endTime = Date.now();
       const startTime = endTime - duration;
-      const h = await getSCADAService().getHistory(tagId, startTime, endTime);
-      if (requestId === historyRequestRef.current) {
-        setHistory(h);
+      try {
+        const h = await getSCADAService().getHistory(tagId, startTime, endTime);
+        if (requestId === historyRequestRef.current) {
+          setHistory(h);
+        }
+      } catch (err) {
+        logger.scada.warn(`[useSCADATag] Failed to load history for ${tagId}:`, err);
       }
     },
     [tagId]

@@ -239,8 +239,30 @@ export function getGPUSettings(): GPUSettings {
 export function saveGPUSettings(settings: Partial<GPUSettings>): void {
   if (writesSuspended) return;
   try {
-    const current = getGPUSettings();
-    const updated = { ...current, ...settings };
+    const updated: GPUSettings = { ...getGPUSettings() };
+    if (
+      typeof settings.memoryBudget === 'number' &&
+      Number.isFinite(settings.memoryBudget) &&
+      settings.memoryBudget > 0
+    ) {
+      updated.memoryBudget = settings.memoryBudget;
+    }
+    if (typeof settings.autoDisposeEnabled === 'boolean') {
+      updated.autoDisposeEnabled = settings.autoDisposeEnabled;
+    }
+    if (typeof settings.compressionEnabled === 'boolean') {
+      updated.compressionEnabled = settings.compressionEnabled;
+    }
+    if (
+      typeof settings.lodDistanceMultiplier === 'number' &&
+      Number.isFinite(settings.lodDistanceMultiplier) &&
+      settings.lodDistanceMultiplier > 0
+    ) {
+      updated.lodDistanceMultiplier = settings.lodDistanceMultiplier;
+    }
+    if (typeof settings.lastQuality === 'string' && settings.lastQuality.length > 0) {
+      updated.lastQuality = settings.lastQuality;
+    }
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(updated));
   } catch {
     // Silently fail - localStorage may be unavailable

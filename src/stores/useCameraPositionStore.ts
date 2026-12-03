@@ -65,7 +65,13 @@ export const useCameraPositionStore = create<CameraPositionStore>((set) => ({
     set((state) =>
       state.isCameraInDockZone === inDockZone ? state : { isCameraInDockZone: inDockZone }
     ),
-  setVisibleCells: (visibleCells) => set({ visibleCells }),
+  setVisibleCells: (visibleCells) =>
+    set((state) =>
+      state.visibleCells.length === visibleCells.length &&
+      state.visibleCells.every((cell, index) => cell === visibleCells[index])
+        ? state
+        : { visibleCells }
+    ),
 }));
 
 /**

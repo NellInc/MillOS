@@ -223,6 +223,43 @@ describe('SCADABridge', () => {
       expect(visuals.fillLevel).toBe(75);
       expect(visuals.fillColor).toBe('#22c55e');
     });
+
+    it('clamps temperatureGlow to 1 at extreme temperatures and ignores RTN_UNACK or shelved alarms', () => {
+      const values = new Map<string, TagValue>();
+      values.set('RM101.TT001.PV', createTagValue('RM101.TT001.PV', 200));
+      const nonStandingAlarms: Alarm[] = [
+        {
+          id: 'alarm-rtn',
+          tagId: 'RM101.TT001.PV',
+          tagName: 'RM101 Temperature',
+          type: 'HIHI',
+          state: 'RTN_UNACK',
+          priority: 'CRITICAL',
+          value: 85,
+          threshold: 80,
+          timestamp: Date.now(),
+          machineId: 'rm-101',
+        },
+        {
+          id: 'alarm-shelved',
+          tagId: 'RM101.VT001.PV',
+          tagName: 'RM101 Vibration',
+          type: 'HI',
+          state: 'UNACK',
+          priority: 'HIGH',
+          value: 5,
+          threshold: 4,
+          timestamp: Date.now(),
+          disposition: 'SHELVED',
+          machineId: 'rm-101',
+        },
+      ];
+
+      const visuals = calculateMachineVisuals('rm-101', values, nonStandingAlarms);
+      expect(visuals.temperatureGlow).toBe(1);
+      expect(visuals.hasActiveAlarm).toBe(false);
+      expect(visuals.derivedStatus).toBe('running');
+    });
   });
 
   describe('vibrationTagToStoreVelocity', () => {

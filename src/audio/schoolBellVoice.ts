@@ -69,79 +69,93 @@ export function playSchoolBell({ distance, pan = 0 }: { distance: number; pan?: 
   void audioManager.resume().catch(() => undefined);
   const ctx = audioManager.getAudioContext();
   const out = audioManager.getAnalyzerMasterGain();
-  if (!ctx || !out) return false;
+  if (!ctx || !out || ctx.state === 'closed') return false;
 
-  const t = ctx.currentTime + 0.005;
-  const bus = ctx.createGain();
-  bus.gain.setValueAtTime(schoolBellLevel(distance), t);
-  const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
-  if (panner) {
-    panner.pan.setValueAtTime(Math.max(-1, Math.min(1, Number.isFinite(pan) ? pan : 0)), t);
-    bus.connect(panner);
-    panner.connect(out);
-  } else {
-    bus.connect(out);
-  }
-
-  let last: AudioScheduledSourceNode | null = null;
-  let lastEnd = 0;
-  for (const partial of SCHOOL_BELL_PARTIALS) {
-    const frequency = SCHOOL_BELL_PRIME_HZ * partial.ratio;
-    const detunes = partial.beat > 0 ? [-partial.beat / 2, partial.beat / 2] : [0];
-    for (const detune of detunes) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(frequency * (1 + detune), t);
-      gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(partial.gain / detunes.length, t + 0.004);
-      gain.gain.exponentialRampToValueAtTime(SILENT, t + partial.decay);
-      osc.connect(gain);
-      gain.connect(bus);
-      const end = t + partial.decay + 0.05;
-      osc.start(t);
-      osc.stop(end);
-      osc.onended = () => {
-        osc.disconnect();
-        gain.disconnect();
-      };
-      if (end > lastEnd) {
-        lastEnd = end;
-        last = osc;
-      }
+  const safeDisconnect = (node: AudioNode | null | undefined): void => {
+    try {
+      node?.disconnect();
+    } catch {
+      /* already disconnected */
     }
-  }
-
-  // The clapper's strike: 25 ms of noise through a band around the nominal.
-  const samples = Math.max(1, Math.floor(ctx.sampleRate * 0.025));
-  const buffer = ctx.createBuffer(1, samples, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < samples; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / samples);
-  const strike = ctx.createBufferSource();
-  const band = ctx.createBiquadFilter();
-  const strikeGain = ctx.createGain();
-  strike.buffer = buffer;
-  band.type = 'bandpass';
-  band.frequency.setValueAtTime(SCHOOL_BELL_PRIME_HZ * 4, t);
-  band.Q.setValueAtTime(1.2, t);
-  strikeGain.gain.setValueAtTime(0.35, t);
-  strike.connect(band);
-  band.connect(strikeGain);
-  strikeGain.connect(bus);
-  strike.start(t);
-  strike.onended = () => {
-    strike.disconnect();
-    band.disconnect();
-    strikeGain.disconnect();
   };
 
-  if (last) {
-    const previous = last.onended;
-    last.onended = (event) => {
-      if (typeof previous === 'function') previous.call(last!, event);
-      bus.disconnect();
-      panner?.disconnect();
+  try {
+    const t = ctx.currentTime + 0.005;
+    const bus = ctx.createGain();
+    bus.gain.setValueAtTime(schoolBellLevel(distance), t);
+    const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+    if (panner) {
+      panner.pan.setValueAtTime(Math.max(-1, Math.min(1, Number.isFinite(pan) ? pan : 0)), t);
+      bus.connect(panner);
+      panner.connect(out);
+    } else {
+      bus.connect(out);
+    }
+
+    let last: AudioScheduledSourceNode | null = null;
+    let lastEnd = 0;
+    for (const partial of SCHOOL_BELL_PARTIALS) {
+      const frequency = SCHOOL_BELL_PRIME_HZ * partial.ratio;
+      const detunes = partial.beat > 0 ? [-partial.beat / 2, partial.beat / 2] : [0];
+      for (const detune of detunes) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(frequency * (1 + detune), t);
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(partial.gain / detunes.length, t + 0.004);
+        gain.gain.exponentialRampToValueAtTime(SILENT, t + partial.decay);
+        osc.connect(gain);
+        gain.connect(bus);
+        const end = t + partial.decay + 0.05;
+        osc.start(t);
+        osc.stop(end);
+        osc.onended = () => {
+          safeDisconnect(osc);
+          safeDisconnect(gain);
+        };
+        if (end > lastEnd) {
+          lastEnd = end;
+          last = osc;
+        }
+      }
+    }
+
+    // The clapper's strike: 25 ms of noise through a band around the nominal.
+    const sampleRate =
+      Number.isFinite(ctx.sampleRate) && ctx.sampleRate > 0 ? ctx.sampleRate : 44100;
+    const samples = Math.max(1, Math.floor(sampleRate * 0.025));
+    const buffer = ctx.createBuffer(1, samples, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < samples; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / samples);
+    const strike = ctx.createBufferSource();
+    const band = ctx.createBiquadFilter();
+    const strikeGain = ctx.createGain();
+    strike.buffer = buffer;
+    band.type = 'bandpass';
+    band.frequency.setValueAtTime(SCHOOL_BELL_PRIME_HZ * 4, t);
+    band.Q.setValueAtTime(1.2, t);
+    strikeGain.gain.setValueAtTime(0.35, t);
+    strike.connect(band);
+    band.connect(strikeGain);
+    strikeGain.connect(bus);
+    strike.start(t);
+    strike.onended = () => {
+      safeDisconnect(strike);
+      safeDisconnect(band);
+      safeDisconnect(strikeGain);
     };
+
+    if (last) {
+      const previous = last.onended;
+      last.onended = (event) => {
+        if (typeof previous === 'function') previous.call(last!, event);
+        safeDisconnect(bus);
+        safeDisconnect(panner);
+      };
+    }
+    return true;
+  } catch {
+    return false;
   }
-  return true;
 }

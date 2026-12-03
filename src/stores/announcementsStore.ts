@@ -326,33 +326,45 @@ export const useAnnouncementsStore = create<AnnouncementsStore>()(
           if (now - lastTime < cooldownMs && !stateChanged) return;
 
           const gameClock = readPlantClock();
-          set((current) => ({
-            announcements: [
-              ...current.announcements
-                .slice(-(MAX_ANNOUNCEMENTS - 1))
-                .map((entry) =>
-                  topic && entry.topic === topic && !entry.dismissed
-                    ? { ...entry, dismissed: true }
-                    : entry
-                ),
-              {
-                ...announcement,
-                priority,
-                channel,
-                tone,
-                audience: announcement.audience ?? 'all',
-                cooldownMs,
-                id: `ann-${now}-${Math.random().toString(36).slice(2, 7)}`,
-                timestamp: new Date(now),
-                ...(gameClock ? { gameClock } : {}),
-                dismissed: false,
-              },
-            ],
-            lastAnnouncementTime: {
+          set((current) => {
+            const nextLastTimes: Record<string, number> = {
               ...current.lastAnnouncementTime,
               [messageKey]: now,
-            },
-          }));
+            };
+            // Keep the cooldown map bounded over long sessions without expiring active cooldowns.
+            if (Object.keys(nextLastTimes).length > 200) {
+              const staleCutoff = now - 60 * 60 * 1000;
+              for (const [key, recordedAt] of Object.entries(nextLastTimes)) {
+                if (key !== messageKey && recordedAt < staleCutoff) {
+                  delete nextLastTimes[key];
+                }
+              }
+            }
+            return {
+              announcements: [
+                ...current.announcements
+                  .slice(-(MAX_ANNOUNCEMENTS - 1))
+                  .map((entry) =>
+                    topic && entry.topic === topic && !entry.dismissed
+                      ? { ...entry, dismissed: true }
+                      : entry
+                  ),
+                {
+                  ...announcement,
+                  priority,
+                  channel,
+                  tone,
+                  audience: announcement.audience ?? 'all',
+                  cooldownMs,
+                  id: `ann-${now}-${Math.random().toString(36).slice(2, 7)}`,
+                  timestamp: new Date(now),
+                  ...(gameClock ? { gameClock } : {}),
+                  dismissed: false,
+                },
+              ],
+              lastAnnouncementTime: nextLastTimes,
+            };
+          });
         },
 
         dismissAnnouncement: (announcementId) =>

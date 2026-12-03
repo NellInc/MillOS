@@ -251,7 +251,13 @@ export function calculateMachineVisuals(
   // store metrics sync for machines whose id misses the prefix patterns).
   const prefix = getMachineTagPrefix(machineId, machineName);
   const machineTags = getTagsByMachine(machineId);
-  const machineAlarms = alarms.filter((a) => a.machineId === machineId);
+  // Only standing, in-service alarms drive live machine alarm visuals (matching scadaToStoreMetrics).
+  const machineAlarms = alarms.filter(
+    (a) =>
+      a.machineId === machineId &&
+      a.state !== 'RTN_UNACK' &&
+      (a.disposition ?? 'IN_SERVICE') === 'IN_SERVICE'
+  );
 
   // Default properties
   const props: MachineVisualProperties = {
@@ -292,7 +298,7 @@ export function calculateMachineVisuals(
     props.temperatureColor = temperatureToColor(temp, 20, normalMax, criticalMax);
     props.temperatureGlow =
       criticalMax > normalMax
-        ? Math.max(0, (temp - normalMax) / (criticalMax - normalMax)) * 0.5
+        ? Math.min(1, Math.max(0, (temp - normalMax) / (criticalMax - normalMax)) * 0.5)
         : 0;
   }
 

@@ -91,7 +91,7 @@ export function useHistoricalMode(): UseHistoricalModeReturn {
           stats.oldestTimestamp > 0 &&
           typeof stats.newestTimestamp === 'number' &&
           Number.isFinite(stats.newestTimestamp) &&
-          stats.newestTimestamp > 0
+          stats.newestTimestamp >= stats.oldestTimestamp
         ) {
           found = true;
           setStoreAvailableRange(stats.oldestTimestamp, stats.newestTimestamp);
@@ -123,31 +123,36 @@ export function useHistoricalMode(): UseHistoricalModeReturn {
   const getTagValueAt = useCallback(
     async (tagId: string, timestamp: number): Promise<number | null> => {
       if (!Number.isFinite(timestamp)) return null;
-      const historyStore = getHistoryStore();
-      await historyStore.init();
-      const windowMs = 5000; // 5 second window
-      const history = await historyStore.getHistory(
-        tagId,
-        timestamp - windowMs,
-        timestamp + windowMs
-      );
+      try {
+        const historyStore = getHistoryStore();
+        await historyStore.init();
+        const windowMs = 5000; // 5 second window
+        const history = await historyStore.getHistory(
+          tagId,
+          timestamp - windowMs,
+          timestamp + windowMs
+        );
 
-      if (history.length === 0) return null;
+        if (history.length === 0) return null;
 
-      // Find closest finite point
-      let closest: TagHistoryPoint | null = null;
-      let minDist = Infinity;
+        // Find closest finite point
+        let closest: TagHistoryPoint | null = null;
+        let minDist = Infinity;
 
-      for (const point of history) {
-        if (!Number.isFinite(point.timestamp) || !Number.isFinite(point.value)) continue;
-        const dist = Math.abs(point.timestamp - timestamp);
-        if (dist < minDist) {
-          minDist = dist;
-          closest = point;
+        for (const point of history) {
+          if (!Number.isFinite(point.timestamp) || !Number.isFinite(point.value)) continue;
+          const dist = Math.abs(point.timestamp - timestamp);
+          if (dist < minDist) {
+            minDist = dist;
+            closest = point;
+          }
         }
-      }
 
-      return closest ? closest.value : null;
+        return closest ? closest.value : null;
+      } catch (error) {
+        logger.warn('[useHistoricalMode] getTagValueAt failed', error);
+        return null;
+      }
     },
     []
   );
@@ -161,9 +166,14 @@ export function useHistoricalMode(): UseHistoricalModeReturn {
   const loadTagHistory = useCallback(
     async (tagId: string, start: number, end: number): Promise<TagHistoryPoint[]> => {
       if (!Number.isFinite(start) || !Number.isFinite(end)) return [];
-      const historyStore = getHistoryStore();
-      await historyStore.init();
-      return historyStore.getHistory(tagId, start, end);
+      try {
+        const historyStore = getHistoryStore();
+        await historyStore.init();
+        return await historyStore.getHistory(tagId, start, end);
+      } catch (error) {
+        logger.warn('[useHistoricalMode] loadTagHistory failed', error);
+        return [];
+      }
     },
     []
   );

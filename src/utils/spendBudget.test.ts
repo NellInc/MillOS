@@ -52,4 +52,20 @@ describe('spend amounts on screen', () => {
     budget.reject(id);
     expect(budget.getSnapshot().reservedUsd).toBe(0);
   });
+
+  it('moves invalid settle() usage to uncertain instead of leaking the reservation', () => {
+    sessionStorage.clear();
+    const budget = new SpendBudget();
+    budget.setCap(0.01);
+    const id = budget.reserve('Plant status', 4096);
+    const reserved = budget.getSnapshot().reservedUsd;
+    expect(reserved).toBeGreaterThan(0);
+
+    budget.settle(id, { inputTokens: Number.NaN, outputTokens: 50 });
+
+    const snap = budget.getSnapshot();
+    expect(snap.reservedUsd).toBe(0);
+    expect(snap.uncertainUsd).toBeCloseTo(reserved);
+    expect(snap.requestCount).toBe(0);
+  });
 });
