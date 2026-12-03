@@ -59,4 +59,25 @@ describe('safeJSONStorage persistence suspension', () => {
     expect(useStore.getState().n).toBe(2);
     expect(await safeJSONStorage.getItem('millos-test-store')).toBeNull();
   });
+
+  it('recovers from corrupt JSON, quota errors, and circular values without throwing', async () => {
+    const { createSafeJSONPersistStorage } = await loadStorage();
+    const corruptBacking = {
+      getItem: () => '{truncated-json',
+      setItem: () => {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      },
+      removeItem: () => {
+        throw new DOMException('Blocked', 'SecurityError');
+      },
+    };
+    const guarded = createSafeJSONPersistStorage(corruptBacking);
+    expect(guarded.getItem('millos-corrupt')).toBeNull();
+    expect(() => guarded.setItem('millos-corrupt', { state: { n: 1 }, version: 0 })).not.toThrow();
+    expect(() => guarded.removeItem('millos-corrupt')).not.toThrow();
+
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    expect(() => guarded.setItem('millos-circular', { state: circular, version: 0 })).not.toThrow();
+  });
 });

@@ -1321,17 +1321,21 @@ export const useProductionStore = create<ProductionStore>()(
         const safeCount = sanitizeBagIncrement(count);
         if (safeCount === 0) return state;
 
+        const currentTotal = Number.isFinite(state.totalBagsProduced)
+          ? Math.max(0, state.totalBagsProduced)
+          : 0;
+        const currentDaily = Number.isFinite(state.dailyBagsProduced)
+          ? Math.max(0, state.dailyBagsProduced)
+          : 0;
+
         // Safety cap: prevent counter from exceeding MAX_SAFE_INTEGER
-        const newTotal = Math.min(Number.MAX_SAFE_INTEGER, state.totalBagsProduced + safeCount);
-        const actualIncrement = newTotal - state.totalBagsProduced;
-        if (actualIncrement === 0) return state;
+        const newTotal = Math.min(Number.MAX_SAFE_INTEGER, currentTotal + safeCount);
+        const actualIncrement = newTotal - currentTotal;
+        if (actualIncrement === 0 && Number.isFinite(state.totalBagsProduced)) return state;
 
         return {
           totalBagsProduced: newTotal,
-          dailyBagsProduced: Math.min(
-            Number.MAX_SAFE_INTEGER,
-            state.dailyBagsProduced + actualIncrement
-          ),
+          dailyBagsProduced: Math.min(Number.MAX_SAFE_INTEGER, currentDaily + actualIncrement),
         };
       }),
 
@@ -1342,17 +1346,21 @@ export const useProductionStore = create<ProductionStore>()(
         const safeCount = sanitizeBagIncrement(count);
         if (safeCount === 0) return state;
 
+        const currentTotal = Number.isFinite(state.totalBagsProduced)
+          ? Math.max(0, state.totalBagsProduced)
+          : 0;
+        const currentDaily = Number.isFinite(state.dailyBagsProduced)
+          ? Math.max(0, state.dailyBagsProduced)
+          : 0;
+
         // Safety cap: prevent counter from exceeding MAX_SAFE_INTEGER
-        const newTotal = Math.min(Number.MAX_SAFE_INTEGER, state.totalBagsProduced + safeCount);
-        const actualIncrement = newTotal - state.totalBagsProduced;
-        if (actualIncrement === 0) return state;
+        const newTotal = Math.min(Number.MAX_SAFE_INTEGER, currentTotal + safeCount);
+        const actualIncrement = newTotal - currentTotal;
+        if (actualIncrement === 0 && Number.isFinite(state.totalBagsProduced)) return state;
 
         return {
           totalBagsProduced: newTotal,
-          dailyBagsProduced: Math.min(
-            Number.MAX_SAFE_INTEGER,
-            state.dailyBagsProduced + actualIncrement
-          ),
+          dailyBagsProduced: Math.min(Number.MAX_SAFE_INTEGER, currentDaily + actualIncrement),
         };
       }),
 
@@ -1364,7 +1372,8 @@ export const useProductionStore = create<ProductionStore>()(
     updateDockStatus: (
       dock: 'receiving' | 'shipping',
       status: { status: 'arriving' | 'loading' | 'departing' | 'clear'; etaMinutes: number }
-    ) =>
+    ) => {
+      if (dock !== 'receiving' && dock !== 'shipping') return;
       set((state) => ({
         dockStatus: {
           ...state.dockStatus,
@@ -1373,7 +1382,8 @@ export const useProductionStore = create<ProductionStore>()(
             etaMinutes: Number.isFinite(status.etaMinutes) ? Math.max(0, status.etaMinutes) : 0,
           },
         },
-      })),
+      }));
+    },
 
     // SCADA integration
     scadaLive: false,

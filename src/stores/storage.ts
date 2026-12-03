@@ -65,6 +65,13 @@ function resolveLocalStorage(): StateStorage | undefined {
 
 let warnedWriteFailure = false;
 
+function warnWriteFailure(error: unknown): void {
+  if (!warnedWriteFailure) {
+    warnedWriteFailure = true;
+    logger.warn('[storage] Persisting state failed; continuing without saving.', error);
+  }
+}
+
 // Persisted stores write synchronously inside set(), including on the 2 Hz
 // simulation tick, so a QuotaExceededError must never escape: it would abort
 // the rest of the tick. Failures are logged once per session.
@@ -80,10 +87,7 @@ const createGuardedStorage = (base: StateStorage): StateStorage => ({
     try {
       return base.setItem(name, value);
     } catch (error) {
-      if (!warnedWriteFailure) {
-        warnedWriteFailure = true;
-        logger.warn('[storage] Persisting state failed; continuing without saving.', error);
-      }
+      warnWriteFailure(error);
     }
   },
   removeItem: (name) => {
@@ -95,11 +99,40 @@ const createGuardedStorage = (base: StateStorage): StateStorage => ({
   },
 });
 
+// Guards JSON.parse / JSON.stringify in Zustand's createJSONStorage as well as
+// the underlying StateStorage, so corrupt localStorage entries or unserializable
+// values never throw during hydration or on the 2 Hz simulation tick.
+export function createSafeJSONPersistStorage(base: StateStorage): PersistStorage<unknown> {
+  const jsonStorage = createJSONStorage(() => createGuardedStorage(base));
+  if (!jsonStorage) return createMemoryPersistStorage();
+  return {
+    getItem: (name) => {
+      try {
+        return jsonStorage.getItem(name);
+      } catch {
+        return null;
+      }
+    },
+    setItem: (name, value) => {
+      try {
+        return jsonStorage.setItem(name, value);
+      } catch (error) {
+        warnWriteFailure(error);
+      }
+    },
+    removeItem: (name) => {
+      try {
+        return jsonStorage.removeItem(name);
+      } catch {
+        // Ignore: nothing to clean up if storage is unavailable.
+      }
+    },
+  };
+}
+
 const baseJSONStorage: PersistStorage<unknown> = isTestEnvironment()
   ? createMemoryPersistStorage()
-  : (createJSONStorage(() =>
-      createGuardedStorage(resolveLocalStorage() ?? createMemoryStorage())
-    ) ?? createMemoryPersistStorage());
+  : createSafeJSONPersistStorage(resolveLocalStorage() ?? createMemoryStorage());
 
 let persistenceSuspended = false;
 

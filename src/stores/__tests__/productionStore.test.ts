@@ -739,4 +739,34 @@ describe('setProductionSpeed numeric clamp', () => {
       useProductionStore.getState().setProductionSpeed(previous);
     }
   });
+
+  it('recovers non-finite bag counters and ignores invalid dock keys', () => {
+    const previousTotal = useProductionStore.getState().totalBagsProduced;
+    const previousDaily = useProductionStore.getState().dailyBagsProduced;
+    const previousDock = useProductionStore.getState().dockStatus;
+    try {
+      useProductionStore.setState({
+        totalBagsProduced: Number.NaN,
+        dailyBagsProduced: Number.NaN,
+      });
+      useProductionStore.getState().incrementBagsProduced(5);
+      expect(useProductionStore.getState().totalBagsProduced).toBe(5);
+      expect(useProductionStore.getState().dailyBagsProduced).toBe(5);
+
+      useProductionStore.getState().updateDockStatus('__proto__' as 'receiving', {
+        status: 'loading',
+        etaMinutes: 10,
+      });
+      expect(Object.keys(useProductionStore.getState().dockStatus).sort()).toEqual([
+        'receiving',
+        'shipping',
+      ]);
+    } finally {
+      useProductionStore.setState({
+        totalBagsProduced: previousTotal,
+        dailyBagsProduced: previousDaily,
+        dockStatus: previousDock,
+      });
+    }
+  });
 });
