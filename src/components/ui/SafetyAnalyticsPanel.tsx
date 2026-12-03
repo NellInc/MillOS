@@ -216,7 +216,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
               onClick={() => setShowIncidentHeatMap(!showIncidentHeatMap)}
               aria-pressed={showIncidentHeatMap}
               aria-label={t('showHeatMap')}
-              className={`min-h-7 py-1 px-3 rounded text-[10px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`min-h-11 py-1 px-3 rounded text-[10px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 showIncidentHeatMap
                   ? 'bg-red-700 text-white hover:bg-red-600'
                   : theme === 'light'
@@ -230,7 +230,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
               type="button"
               onClick={handleClearHeatMap}
               aria-label={confirmClearHeatMap ? t('confirmClearLabel') : t('clearLabel')}
-              className={`min-h-7 py-1 px-2 rounded text-[10px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`min-h-11 py-1 px-2 rounded text-[10px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 confirmClearHeatMap
                   ? 'bg-red-700 text-white hover:bg-red-600'
                   : theme === 'light'
@@ -248,7 +248,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
       <button
         type="button"
         onClick={generateReport}
-        className="w-full py-2 rounded-lg font-medium text-xs bg-gradient-to-r from-cyan-700 to-blue-700 text-white hover:from-cyan-600 hover:to-blue-600 transition-all flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        className="w-full min-h-11 py-2 rounded-lg font-medium text-xs bg-gradient-to-r from-cyan-700 to-blue-700 text-white hover:from-cyan-600 hover:to-blue-600 transition-all flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         <FileText className="w-4 h-4" aria-hidden="true" />
         {t('downloadReport')}
@@ -273,7 +273,7 @@ export const SafetyAnalyticsPanel: React.FC = () => {
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         aria-controls="safety-analytics-content"
-        className={`w-full min-h-7 flex items-center justify-between text-xs font-medium transition-colors py-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+        className={`w-full min-h-11 flex items-center justify-between text-xs font-medium transition-colors py-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
           theme === 'light'
             ? 'text-slate-600 hover:text-slate-800'
             : 'text-slate-300 hover:text-white'

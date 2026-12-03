@@ -192,7 +192,7 @@ export const IncidentReplayControls: React.FC = () => {
               type="button"
               onClick={handleSkipBack}
               aria-label={t('skipBack')}
-              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 min-w-11 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <SkipBack className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -201,7 +201,7 @@ export const IncidentReplayControls: React.FC = () => {
               onClick={handleTogglePlay}
               aria-label={isPlaying ? t('pauseReplay') : t('playReplay')}
               aria-pressed={isPlaying}
-              className="w-10 h-10 rounded-lg bg-red-700 hover:bg-red-600 text-white flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 min-w-11 rounded-lg bg-red-700 hover:bg-red-600 text-white flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {isPlaying ? (
                 <Pause className="w-5 h-5" aria-hidden="true" />
@@ -213,7 +213,7 @@ export const IncidentReplayControls: React.FC = () => {
               type="button"
               onClick={handleSkipForward}
               aria-label={t('skipForward')}
-              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 min-w-11 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <SkipForward className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -254,7 +254,7 @@ export const IncidentReplayControls: React.FC = () => {
           <button
             type="button"
             onClick={handleExitReplay}
-            className="min-h-8 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-11 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('exitReplay')}
           </button>

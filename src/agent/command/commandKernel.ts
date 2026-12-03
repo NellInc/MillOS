@@ -731,7 +731,11 @@ export function createAgentCommandKernel(dependencies: KernelDependencies) {
       if (stored.status !== 'requires-approval') continue;
       const expiresAtMs = Date.parse(stored.expiresAt);
       if (!Number.isFinite(expiresAtMs) || expiresAtMs <= currentTime) continue;
-      if (receipts.has(stored.command.idempotencyKey)) continue;
+      if (
+        receipts.has(stored.command.idempotencyKey) ||
+        consumedKeys.has(stored.command.idempotencyKey)
+      )
+        continue;
       pending.push(stored);
     }
     return immutable(pending.reverse());
@@ -1070,9 +1074,11 @@ function changedTopLevelKeys(
 }
 
 function changedDomainIds(before: AgentDomainCapture, after: AgentDomainCapture): AgentDomainId[] {
-  return (Object.keys(before.domains) as AgentDomainId[]).filter(
-    (domainId) => revisionFor(before.domains[domainId]) !== revisionFor(after.domains[domainId])
-  );
+  return [...new Set([...Object.keys(before.domains), ...Object.keys(after.domains)])].filter(
+    (domainId) =>
+      revisionFor(before.domains[domainId as AgentDomainId]) !==
+      revisionFor(after.domains[domainId as AgentDomainId])
+  ) as AgentDomainId[];
 }
 
 function materialCommand(command: AgentCommandEnvelope) {

@@ -961,8 +961,8 @@ function ComparisonRow({
       <th scope="row" className="py-2 pr-3 font-normal text-slate-300">
         {label}
       </th>
-      <td className="py-2 pr-3 font-mono">{format(current)}</td>
-      <td className="py-2 font-mono">{format(proposed)}</td>
+      <td className="py-2 pr-3 font-mono tabular-nums">{format(current)}</td>
+      <td className="py-2 font-mono tabular-nums">{format(proposed)}</td>
     </tr>
   );
 }

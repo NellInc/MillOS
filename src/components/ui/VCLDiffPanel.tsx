@@ -144,7 +144,7 @@ export const VCLDiffPanel: React.FC = () => {
             type="button"
             onClick={handleCopy}
             aria-label={copied ? t('copied') : copyFailed ? t('copyFailed') : t('copy')}
-            className="min-h-7 min-w-7 flex items-center justify-center p-1.5 hover:bg-indigo-500/20 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-11 min-w-11 flex items-center justify-center p-1.5 hover:bg-indigo-500/20 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {copied ? (
               <Check className="w-3.5 h-3.5 text-green-400" aria-hidden="true" />

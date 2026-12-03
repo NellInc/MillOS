@@ -234,7 +234,7 @@ export const ActionPlanTimeline: React.FC = () => {
                 onClick={togglePause}
                 aria-label={isRunning ? t('pausePlan') : t('resumePlan')}
                 title={isRunning ? t('pause') : t('resume')}
-                className="min-h-7 min-w-7 flex items-center justify-center rounded text-slate-300 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 min-w-11 flex items-center justify-center rounded text-slate-300 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {isRunning ? (
                   <Pause className="w-3.5 h-3.5" aria-hidden="true" />
@@ -247,7 +247,7 @@ export const ActionPlanTimeline: React.FC = () => {
                 onClick={restart}
                 aria-label={t('restartPlan')}
                 title={t('restart')}
-                className="min-h-7 min-w-7 flex items-center justify-center rounded text-slate-300 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 min-w-11 flex items-center justify-center rounded text-slate-300 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               </button>

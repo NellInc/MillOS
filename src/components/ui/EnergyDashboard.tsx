@@ -230,7 +230,7 @@ const EnergyDashboardBody: React.FC = () => {
             onPointerDownCapture={(e) => e.stopPropagation()}
             onClick={() => useAIConfigStore.getState().setShowEnergyDashboard(false)}
             aria-label={t('close')}
-            className="flex min-h-9 min-w-9 items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>

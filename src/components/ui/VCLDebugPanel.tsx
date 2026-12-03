@@ -268,7 +268,7 @@ export const VCLDebugPanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleCopy}
-                    className="flex min-h-7 items-center gap-1.5 px-2.5 py-1 bg-slate-700/50 hover:bg-slate-600/50 rounded text-[10px] text-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="flex min-h-11 items-center gap-1.5 px-2.5 py-1 bg-slate-700/50 hover:bg-slate-600/50 rounded text-[10px] text-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {copied ? (
                       <Check className="w-3 h-3 text-green-400" aria-hidden="true" />

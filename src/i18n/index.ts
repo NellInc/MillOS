@@ -235,6 +235,7 @@ const fixedFormatters = new Map<string, Intl.NumberFormat>();
  * pt-BR groups thousands with '.' and uses ',' for decimals.
  */
 export function formatFixed(value: number, digits = 0, locale: Locale = getLocale()): string {
+  if (typeof value !== 'number') return String(value ?? '');
   const safeDigits = Number.isFinite(digits) ? Math.min(20, Math.max(0, Math.trunc(digits))) : 0;
   if (locale === 'en' || !Number.isFinite(value)) return value.toFixed(safeDigits);
   const id = `${locale}:${safeDigits}`;
@@ -255,5 +256,6 @@ export function formatGrouped(
   options?: Intl.NumberFormatOptions,
   locale: Locale = getLocale()
 ): string {
+  if (typeof value !== 'number') return String(value ?? '');
   return value.toLocaleString(locale === 'en' ? 'en-US' : locale, options);
 }

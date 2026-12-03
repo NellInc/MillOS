@@ -235,7 +235,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 type="button"
                 onClick={() => setShowAISettings(true)}
                 aria-label={t('settingsLabel', { mode: modeLabel })}
-                className="ml-auto flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="ml-auto min-h-11 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {aiMode === 'gemini' && llmReady ? (
                   <>
@@ -332,7 +332,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               aria-controls="ai-command-tabpanel"
               tabIndex={activeTab === 'decisions' ? 0 : -1}
               onClick={() => setActiveTab('decisions')}
-              className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 activeTab === 'decisions'
                   ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
                   : 'bg-slate-800/50 text-slate-400 hover:bg-slate-800'
@@ -350,7 +350,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               aria-controls="ai-command-tabpanel"
               tabIndex={activeTab === 'strategic' ? 0 : -1}
               onClick={() => setActiveTab('strategic')}
-              className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 activeTab === 'strategic'
                   ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                   : 'bg-slate-800/50 text-slate-400 hover:bg-slate-800'
@@ -367,7 +367,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               aria-controls="ai-command-tabpanel"
               tabIndex={activeTab === 'advisory' ? 0 : -1}
               onClick={() => setActiveTab('advisory')}
-              className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 activeTab === 'advisory'
                   ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
                   : 'bg-slate-800/50 text-slate-400 hover:bg-slate-800'
@@ -473,7 +473,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                               type="button"
                               id={`ai-inspect-${decision.id}`}
                               onClick={() => setSelectedDecision(decision)}
-                              className="inline-flex min-h-8 items-center gap-1 rounded-md bg-slate-900/70 px-2 text-[11px] text-cyan-300 transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                              className="inline-flex min-h-11 items-center gap-1 rounded-md bg-slate-900/70 px-2.5 text-[11px] text-cyan-300 transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                             >
                               <Eye className="h-3 w-3" aria-hidden="true" />
                               {t('inspectEvidence')}
@@ -486,7 +486,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                                     setRefocusDecisionId(decision.id);
                                     applyDecisionEffects(decision, 'accepted');
                                   }}
-                                  className="inline-flex min-h-8 items-center gap-1 rounded-md bg-emerald-500/15 px-2 text-[11px] text-emerald-300 transition-colors hover:bg-emerald-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                                  className="inline-flex min-h-11 items-center gap-1 rounded-md bg-emerald-500/15 px-2.5 text-[11px] text-emerald-300 transition-colors hover:bg-emerald-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                                 >
                                   <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                                   {t('accept')}
@@ -499,7 +499,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                                       setRefocusDecisionId(decision.id);
                                       recordDecisionResponse(decision.id, 'deferred');
                                     }}
-                                    className="inline-flex min-h-8 items-center gap-1 rounded-md bg-amber-500/15 px-2 text-[11px] text-amber-300 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                                    className="inline-flex min-h-11 items-center gap-1 rounded-md bg-amber-500/15 px-2.5 text-[11px] text-amber-300 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                                   >
                                     <Clock3 className="h-3 w-3" aria-hidden="true" />
                                     {t('defer')}
@@ -511,7 +511,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                                     setRefocusDecisionId(decision.id);
                                     recordDecisionResponse(decision.id, 'rejected');
                                   }}
-                                  className="inline-flex min-h-8 items-center gap-1 rounded-md bg-red-500/15 px-2 text-[11px] text-red-300 transition-colors hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                                  className="inline-flex min-h-11 items-center gap-1 rounded-md bg-red-500/15 px-2.5 text-[11px] text-red-300 transition-colors hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                                 >
                                   <XCircle className="h-3 w-3" aria-hidden="true" />
                                   {t('reject')}

@@ -445,7 +445,7 @@ export const PAAnnouncementSystem: React.FC = () => {
               key={currentAnnouncement.id}
               initial={prefersReducedMotion ? false : { opacity: 0, y: -20 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -10 }}
               transition={prefersReducedMotion ? { duration: 0 } : undefined}
               className="mx-2 bg-slate-900/90 backdrop-blur-md rounded-lg border border-slate-700/50 px-3 py-1.5 flex items-center gap-2"
               onClick={() => dismissAnnouncement(currentAnnouncement.id)}
@@ -564,7 +564,7 @@ export const PAAnnouncementSystem: React.FC = () => {
             key={currentAnnouncement.id}
             initial={prefersReducedMotion ? false : { opacity: 0, y: -50, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.9 }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -20, scale: 0.9 }}
             transition={prefersReducedMotion ? { duration: 0 } : undefined}
             className={`flex items-start gap-3.5 px-5 py-4 rounded-xl border-2 backdrop-blur-xl shadow-2xl w-full ${getAnnouncementStyles(currentAnnouncement.priority)}`}
           >

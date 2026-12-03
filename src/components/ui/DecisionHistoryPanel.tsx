@@ -227,7 +227,7 @@ export const DecisionHistoryPanel: React.FC = () => {
                   onClick={goToPrevPage}
                   disabled={currentPage === 0}
                   aria-label={t('previousPage')}
-                  className="p-1.5 rounded hover:bg-slate-700/50 disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 min-w-11 flex items-center justify-center p-1.5 rounded hover:bg-slate-700/50 disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <ChevronLeft className="w-4 h-4 text-slate-300" aria-hidden="true" />
                 </button>
@@ -240,7 +240,7 @@ export const DecisionHistoryPanel: React.FC = () => {
                   onClick={goToNextPage}
                   disabled={currentPage >= totalPages - 1}
                   aria-label={t('nextPage')}
-                  className="p-1.5 rounded hover:bg-slate-700/50 disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 min-w-11 flex items-center justify-center p-1.5 rounded hover:bg-slate-700/50 disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <ChevronRight className="w-4 h-4 text-slate-300" aria-hidden="true" />
                 </button>

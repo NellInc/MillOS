@@ -1139,13 +1139,19 @@ class AudioManager {
   }
 
   private loadCurrentMusicTrack(autoplay: boolean): void {
+    this.musicStallResumeAbort?.abort();
+    this.musicStallResumeAbort = null;
     if (!this.musicAudio) {
       if (autoplay) this.startMusic();
       this.updateMediaSession();
       return;
     }
     this.musicAudio.src = this.currentTrack.file;
-    this.musicAudio.currentTime = 0;
+    try {
+      this.musicAudio.currentTime = 0;
+    } catch {
+      // Seeking before metadata loads can throw InvalidStateError in WebKit.
+    }
     this.musicStallRecoveries = 0;
     this.markMusicActivity();
     this.updateMusicVolume();
@@ -1171,6 +1177,8 @@ class AudioManager {
       this.configureMusicAudio(this.musicAudio);
       this.updateMusicVolume();
     } else if (this.musicAudio.src !== new URL(this.currentTrack.file, window.location.href).href) {
+      this.musicStallResumeAbort?.abort();
+      this.musicStallResumeAbort = null;
       this.musicAudio.src = this.currentTrack.file;
     }
 
@@ -1187,7 +1195,11 @@ class AudioManager {
     this.musicStallResumeAbort = null;
     if (this.musicAudio) {
       this.musicAudio.pause();
-      this.musicAudio.currentTime = 0;
+      try {
+        this.musicAudio.currentTime = 0;
+      } catch {
+        // Seeking before metadata loads can throw InvalidStateError in WebKit.
+      }
     }
     this.syncMusicProgressTicker();
   }
@@ -4486,6 +4498,14 @@ class AudioManager {
     });
     this.musicListenersAbort?.abort();
     this.musicListenersAbort = null;
+    if (this.musicProgressTimer) {
+      clearInterval(this.musicProgressTimer);
+      this.musicProgressTimer = null;
+    }
+    if (this.musicStallTimer) {
+      clearInterval(this.musicStallTimer);
+      this.musicStallTimer = null;
+    }
     this.musicAudio = null;
     if (this.audioContext && this.audioContext.state !== 'closed') {
       const ctx = this.audioContext;
@@ -4497,6 +4517,9 @@ class AudioManager {
       this.paVoiceBus = null;
       this.paReverbChain = null;
       this.compressorNodes = null;
+      this.noiseBuffersGenerated = false;
+      this.cachedNoiseBuffers = {};
+      this.loopNoiseBuffers.clear();
       if (typeof ctx.close === 'function') {
         void Promise.resolve(ctx.close()).catch(() => undefined);
       }

@@ -844,7 +844,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
             <button
               type="button"
               onClick={handleToggleSCADA}
-              className="px-4 py-2 bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 px-4 py-2 bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {t('enableScada')}
             </button>
@@ -1099,6 +1099,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
         initial={{ opacity: 0, x: reduceMotion ? 0 : 400 }}
         animate={{ opacity: 1, x: 0 }}
         exit={{ opacity: 0, x: reduceMotion ? 0 : 400 }}
+        transition={reduceMotion ? { duration: 0 } : undefined}
         role="dialog"
         aria-modal="true"
         aria-label={t('workspaceDialogLabel')}
@@ -1669,7 +1670,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                   </div>
                   <div className="rounded border border-slate-700/60 bg-slate-950/35 p-2.5">
                     <div className="text-[10px] uppercase text-slate-400">{t('truckLoad')}</div>
-                    <div className="mt-1 font-mono text-xs font-semibold text-cyan-200">
+                    <div className="mt-1 font-mono tabular-nums text-xs font-semibold text-cyan-200">
                       {formatFixed(campaign.execution.dispatchLoad.loadedKg, 0)} /{' '}
                       {formatFixed(campaign.execution.dispatchLoad.capacityKg, 0)} kg
                     </div>
@@ -1920,10 +1921,10 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                                     <>
                                       <span
                                         data-quality={value.quality}
-                                        className={readoutClass(
+                                        className={`tabular-nums ${readoutClass(
                                           value.quality,
                                           alarmState ? 'text-white font-bold' : 'text-cyan-400'
-                                        )}
+                                        )}`}
                                       >
                                         {formatValue(value, tag)}
                                       </span>
@@ -1971,7 +1972,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       60 * 60 * 1000
                     )
                   }
-                  className="flex-1 px-3 py-2 bg-slate-700/50 hover:bg-slate-600/50 text-white text-sm rounded flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 flex-1 px-3 py-2 bg-slate-700/50 hover:bg-slate-600/50 text-white text-sm rounded flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <Download className="w-4 h-4" aria-hidden="true" />
                   {t('exportCsv')}
@@ -1984,7 +1985,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       60 * 60 * 1000
                     )
                   }
-                  className="flex-1 px-3 py-2 bg-slate-700/50 hover:bg-slate-600/50 text-white text-sm rounded flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 flex-1 px-3 py-2 bg-slate-700/50 hover:bg-slate-600/50 text-white text-sm rounded flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <Download className="w-4 h-4" aria-hidden="true" />
                   {t('exportJson')}
@@ -2031,7 +2032,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                   </div>
                 </div>
                 <div
-                  className={`mt-2 rounded border px-3 py-2 text-xs ${
+                  className={`mt-2 rounded border px-3 py-2 text-xs tabular-nums ${
                     alarmFloodCount >= 10
                       ? 'border-red-500/60 bg-red-500/15 text-red-200'
                       : 'border-slate-700 bg-slate-800/40 text-slate-300'
@@ -2670,7 +2671,8 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                   type="button"
                   onClick={() => void loadEventHistory()}
                   disabled={eventHistoryLoading}
-                  className="inline-flex items-center gap-2 rounded bg-slate-700/60 px-3 py-2 text-xs text-slate-100 hover:bg-slate-600/70 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  aria-busy={eventHistoryLoading || undefined}
+                  className="min-h-11 inline-flex items-center gap-2 rounded bg-slate-700/60 px-3 py-2 text-xs text-slate-100 hover:bg-slate-600/70 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {eventHistoryLoading ? (
                     <Loader2
@@ -2873,7 +2875,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                   <button
                     type="button"
                     onClick={clearAllFaults}
-                    className="mt-3 w-full px-4 py-2 bg-slate-700/50 text-slate-200 rounded hover:bg-slate-600/50 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="mt-3 min-h-11 w-full px-4 py-2 bg-slate-700/50 text-slate-200 rounded hover:bg-slate-600/50 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('clearAllFaults')}
                   </button>
@@ -3295,7 +3297,8 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                     }
                   }}
                   disabled={isApplyingSettings}
-                  className="w-full px-4 py-2 bg-cyan-500/20 text-cyan-400 rounded hover:bg-cyan-500/30 text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  aria-busy={isApplyingSettings || undefined}
+                  className="min-h-11 w-full px-4 py-2 bg-cyan-500/20 text-cyan-400 rounded hover:bg-cyan-500/30 text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {isApplyingSettings ? (
                     <>
@@ -3329,7 +3332,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                     setWebsocketUrl('ws://localhost:3001/ws');
                     setSettingsMessage(null);
                   }}
-                  className="w-full px-4 py-2 bg-slate-700/50 text-slate-200 rounded hover:bg-slate-600/50 text-sm flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 w-full px-4 py-2 bg-slate-700/50 text-slate-200 rounded hover:bg-slate-600/50 text-sm flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <RotateCcw className="w-4 h-4" aria-hidden="true" />
                   {t('resetToDefaults')}

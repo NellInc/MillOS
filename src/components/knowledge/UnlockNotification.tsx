@@ -146,7 +146,7 @@ export function UnlockNotification({
           transition={
             reducedMotion ? { duration: 0 } : { type: 'spring', damping: 25, stiffness: 300 }
           }
-          className="fixed bottom-6 right-6 z-50 w-80 max-w-[calc(100vw-3rem)]"
+          className="pointer-events-auto fixed bottom-6 right-6 z-50 w-80 max-w-[calc(100vw-3rem)]"
         >
           <div className="bg-slate-800 border border-amber-500/50 rounded-xl shadow-2xl overflow-hidden">
             {/* Header with gradient */}
@@ -162,7 +162,7 @@ export function UnlockNotification({
                 type="button"
                 onClick={handleDismiss}
                 aria-label={t('dismiss')}
-                className="min-w-10 min-h-10 shrink-0 flex items-center justify-center rounded p-1 text-slate-300 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-w-11 min-h-11 shrink-0 flex items-center justify-center rounded p-1 text-slate-300 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -179,7 +179,7 @@ export function UnlockNotification({
               <button
                 type="button"
                 onClick={handleReadNow}
-                className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-amber-500 hover:bg-amber-400 text-black text-sm font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-amber-500 hover:bg-amber-400 text-black text-sm font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {t('readNow')}
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
@@ -187,7 +187,7 @@ export function UnlockNotification({
               <button
                 type="button"
                 onClick={handleDismiss}
-                className="px-3 py-2 rounded-lg text-slate-300 hover:text-white text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 px-3 py-2 rounded-lg text-slate-300 hover:text-white text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {t('later')}
               </button>
@@ -208,40 +208,37 @@ interface QueuedNotification {
 }
 
 export function useUnlockNotifications() {
-  const [queue, setQueue] = useState<QueuedNotification[]>([]);
-  const [current, setCurrent] = useState<QueuedNotification | null>(null);
+  const [state, setState] = useState<{
+    current: QueuedNotification | null;
+    queue: QueuedNotification[];
+  }>({ current: null, queue: [] });
 
-  const addNotification = (entry: KnowledgeEntry, reason?: string) => {
-    setQueue((prev) => [...prev, { entry, reason }]);
-  };
-
-  const showNext = useCallback(() => {
-    setQueue((prev) => {
-      if (prev.length > 0) {
-        const [next, ...rest] = prev;
-        setCurrent(next);
-        return rest;
+  const addNotification = useCallback((entry: KnowledgeEntry, reason?: string) => {
+    setState((prev) => {
+      if (!prev.current) {
+        return { current: { entry, reason }, queue: prev.queue };
       }
-      setCurrent(null);
-      return prev;
+      return { current: prev.current, queue: [...prev.queue, { entry, reason }] };
     });
   }, []);
 
-  useEffect(() => {
-    if (!current && queue.length > 0) {
-      showNext();
-    }
-  }, [queue, current, showNext]);
+  const showNext = useCallback(() => {
+    setState((prev) => {
+      if (prev.queue.length > 0) {
+        const [next, ...rest] = prev.queue;
+        return { current: next, queue: rest };
+      }
+      return { current: null, queue: [] };
+    });
+  }, []);
 
-  const dismiss = () => {
-    showNext();
-  };
+  const dismiss = showNext;
 
   return {
-    current,
+    current: state.current,
     addNotification,
     dismiss,
-    queueLength: queue.length,
+    queueLength: state.queue.length,
   };
 }
 
