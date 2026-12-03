@@ -88,9 +88,10 @@ describe('the Achievements panel is a floating panel, not a modal', () => {
     render(<AchievementsPanel onClose={vi.fn()} />);
     renderHook(() => useKeyboardShortcuts(config));
     const panel = screen.getByRole('dialog', { name: 'Achievements' });
-    // A click on its text focuses the panel itself (tabindex -1).
+    // A click on its text focuses the panel or its keyboard-scrollable list.
     await user.click(screen.getAllByText('Progress')[0]);
-    expect(document.activeElement).toBe(panel);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(panel.contains(document.activeElement)).toBe(true);
     await user.keyboard('x');
     await user.keyboard('p');
     expect(useSafetyStore.getState().forkliftEmergencyStop).toBe(false);
