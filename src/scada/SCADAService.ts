@@ -91,6 +91,7 @@ export class SCADAService {
   // Intended lifecycle, independent of the adapter's momentary link state: a
   // live adapter that failed to connect or is reconnecting is still "running".
   private running = false;
+  private lifecycleGeneration = 0;
 
   // Replayed into a freshly built SimulationAdapter, which would otherwise
   // report every machine as running until the store next changes.
@@ -139,15 +140,30 @@ export class SCADAService {
     // Set first: a start that fails still counts as intended-running, so the
     // next connection Apply retries instead of only storing the config.
     this.running = true;
+    const generation = ++this.lifecycleGeneration;
 
     // Initialize history store
     await this.historyStore.init();
+    if (!this.running || generation !== this.lifecycleGeneration) return;
 
     // Create and connect adapter based on mode
     await this.createAdapter();
+    if (!this.running || generation !== this.lifecycleGeneration) {
+      if (this.adapter) {
+        await this.adapter.disconnect().catch(() => undefined);
+        this.adapter = null;
+      }
+      return;
+    }
 
-    if (this.adapter) {
-      await this.adapter.connect();
+    const adapter = this.adapter;
+    if (adapter) {
+      await adapter.connect();
+      if (!this.running || generation !== this.lifecycleGeneration || this.adapter !== adapter) {
+        await adapter.disconnect().catch(() => undefined);
+        if (this.adapter === adapter) this.adapter = null;
+        return;
+      }
 
       // Guard against double subscription - clean up existing subscriptions first
       if (this.adapterUnsubscribe) {
@@ -161,11 +177,20 @@ export class SCADAService {
 
       // Subscribe to all tags
       const allTagIds = Array.from(this.tagRegistry.keys());
-      this.adapterUnsubscribe = this.adapter.subscribe(allTagIds, this.handleTagUpdates.bind(this));
+      this.adapterUnsubscribe = adapter.subscribe(allTagIds, this.handleTagUpdates.bind(this));
 
       // Backfill the cache for adapters that do not replay current values on subscribe.
       if (this.currentValues.size === 0) {
-        const initialValues = await this.adapter.readAllTags();
+        const initialValues = await adapter.readAllTags();
+        if (!this.running || generation !== this.lifecycleGeneration || this.adapter !== adapter) {
+          if (this.adapterUnsubscribe) {
+            this.adapterUnsubscribe();
+            this.adapterUnsubscribe = null;
+          }
+          await adapter.disconnect().catch(() => undefined);
+          if (this.adapter === adapter) this.adapter = null;
+          return;
+        }
         if (initialValues.length > 0) {
           this.handleTagUpdates(initialValues);
         }
@@ -183,6 +208,7 @@ export class SCADAService {
    */
   async stop(): Promise<void> {
     this.running = false;
+    this.lifecycleGeneration++;
 
     if (this.adapterUnsubscribe) {
       this.adapterUnsubscribe();

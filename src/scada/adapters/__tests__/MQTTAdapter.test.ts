@@ -434,6 +434,23 @@ describe('MQTTAdapter adversarial transport lifecycle', () => {
     expect(adapter.getStatistics().errorCount).toBe(0);
     expect(vi.getTimerCount()).toBe(1);
   });
+
+  it('clears a pending reconnect timer when manual recovery runs', async () => {
+    const first = await connect();
+    first.brokerClose();
+    expect(vi.getTimerCount()).toBe(1);
+
+    const manual = adapter.connect();
+    const second = FakeWebSocket.instances[1];
+    second.open();
+    second.fail();
+    await expect(manual).rejects.toThrow('WebSocket error');
+
+    // No orphaned backoff timer from the earlier drop should survive a manual connect attempt.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
 
 describe('MQTTAdapter adversarial message and resource boundaries', () => {
@@ -726,5 +743,65 @@ describe('MQTTAdapter adversarial message and resource boundaries', () => {
     await expect(secondWrite).resolves.toBe(true);
     socket.puback(1);
     await expect(firstWrite).resolves.toBe(true);
+  });
+
+  it('parses QoS 1 incoming PUBLISH past the packet identifier and sends PUBACK', async () => {
+    const topic = 'mill/tags/RM101.TT001.PV/value';
+    const topicBytes = new TextEncoder().encode(topic);
+    const payloadBytes = new TextEncoder().encode(tagPayload('RM101.TT001.PV', 61, 5_000));
+    const remainingLength = 2 + topicBytes.length + 2 + payloadBytes.length;
+    const packet = new Uint8Array(1 + 1 + remainingLength);
+    // Single-byte length holds here because payload < 128 bytes.
+    packet[0] = 0x32; // PUBLISH QoS 1
+    packet[1] = remainingLength;
+    let offset = 2;
+    packet[offset++] = (topicBytes.length >> 8) & 0xff;
+    packet[offset++] = topicBytes.length & 0xff;
+    packet.set(topicBytes, offset);
+    offset += topicBytes.length;
+    packet[offset++] = 0x12;
+    packet[offset++] = 0x34;
+    packet.set(payloadBytes, offset);
+
+    socket.receive(packet);
+
+    await expect(adapter.readTag('RM101.TT001.PV')).resolves.toMatchObject({
+      value: 61,
+      timestamp: 5_000,
+    });
+    expect(socket.sent.at(-1)).toEqual(new Uint8Array([0x40, 0x02, 0x12, 0x34]));
+  });
+
+  it('does not let a stale SUBACK failure delete a newer subscription on the same topic', async () => {
+    const internal = adapter as unknown as {
+      client: {
+        subscribe(topic: string, callback: (topic: string, payload: string) => void): Promise<void>;
+        unsubscribe(topic: string, callback: (topic: string, payload: string) => void): void;
+      };
+    };
+    socket.autoAcknowledgeSubscriptions = false;
+    const cb1 = vi.fn();
+    const cb2 = vi.fn();
+
+    const sub1 = internal.client.subscribe('mill/tags/RM101.TT001.PV/value', cb1);
+    const sub1Packet = socket.sent.at(-1)!;
+    const msgId1 = packetIdentifier(sub1Packet);
+
+    internal.client.unsubscribe('mill/tags/RM101.TT001.PV/value', cb1);
+    const sub2 = internal.client.subscribe('mill/tags/RM101.TT001.PV/value', cb2);
+    const sub2Packet = socket.sent.at(-1)!;
+    const msgId2 = packetIdentifier(sub2Packet);
+
+    socket.suback(msgId1, 0x80);
+    await expect(sub1).rejects.toThrow(/subscription rejected/i);
+
+    socket.suback(msgId2, 0x00);
+    await expect(sub2).resolves.toBeUndefined();
+
+    socket.receive(
+      publishPacket('mill/tags/RM101.TT001.PV/value', tagPayload('RM101.TT001.PV', 52, 6_000))
+    );
+    expect(cb2).toHaveBeenCalledTimes(1);
+    expect(cb1).not.toHaveBeenCalled();
   });
 });

@@ -487,17 +487,46 @@ export class RESTAdapter implements IProtocolAdapter {
       controller.abort();
     }, timeoutMs);
 
+    let onAbort = (): void => undefined;
+    const aborted = new Promise<never>((_resolve, reject) => {
+      onAbort = () => {
+        if (timedOut) {
+          reject(new Error(`Request timeout after ${timeoutMs}ms`));
+        } else {
+          reject(new RESTRequestAbortedError());
+        }
+      };
+      controller.signal.addEventListener('abort', onAbort, { once: true });
+    });
+
     try {
       const requestHeaders = new Headers(options.headers);
-      const response = await fetch(url, {
-        ...options,
-        signal: controller.signal,
-        redirect:
-          requestHeaders.has('Authorization') || requestHeaders.has('x-api-key')
-            ? 'error'
-            : options.redirect,
-      });
-      return await consume(response);
+      const operation = (async () => {
+        const response = await fetch(url, {
+          ...options,
+          signal: controller.signal,
+          redirect:
+            requestHeaders.has('Authorization') || requestHeaders.has('x-api-key')
+              ? 'error'
+              : options.redirect,
+        });
+        if (controller.signal.aborted) {
+          throw timedOut
+            ? new Error(`Request timeout after ${timeoutMs}ms`)
+            : new RESTRequestAbortedError();
+        }
+        const result = await consume(response);
+        if (controller.signal.aborted) {
+          throw timedOut
+            ? new Error(`Request timeout after ${timeoutMs}ms`)
+            : new RESTRequestAbortedError();
+        }
+        return result;
+      })();
+      // Prevent unhandled rejection from whichever raced promise settles second.
+      operation.catch(() => undefined);
+      aborted.catch(() => undefined);
+      return await Promise.race([operation, aborted]);
     } catch (err) {
       if (isAbortError(err)) {
         if (timedOut) {
@@ -508,6 +537,7 @@ export class RESTAdapter implements IProtocolAdapter {
       throw err;
     } finally {
       clearTimeout(timeout);
+      controller.signal.removeEventListener('abort', onAbort);
       this.activeControllers.delete(controller);
     }
   }

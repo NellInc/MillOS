@@ -299,13 +299,18 @@ class MQTTWebSocketClient {
 
     const trackedAcknowledgement = acknowledgement.then(
       () => {
-        this.subscriptionAcknowledgements.delete(topic);
+        if (this.subscriptionAcknowledgements.get(topic) === trackedAcknowledgement) {
+          this.subscriptionAcknowledgements.delete(topic);
+        }
       },
       (error: unknown) => {
-        this.subscriptionAcknowledgements.delete(topic);
-        // Every callback on this topic depends on the same broker subscription.
-        // A rejected or timed-out SUBACK means none of them is active.
-        this.subscriptions.delete(topic);
+        // Only clean up if no newer subscription for this topic replaced us.
+        if (this.subscriptionAcknowledgements.get(topic) === trackedAcknowledgement) {
+          this.subscriptionAcknowledgements.delete(topic);
+          // Every callback on this topic depends on the same broker subscription.
+          // A rejected or timed-out SUBACK means none of them is active.
+          this.subscriptions.delete(topic);
+        }
         throw error;
       }
     );
@@ -621,6 +626,8 @@ class MQTTWebSocketClient {
 
   private handlePublish(bytes: Uint8Array): void {
     if (bytes.length < 2) return;
+    const qos = (bytes[0] >> 1) & 0x03;
+    if (qos === 3) return;
     let offset = 1;
 
     // Remaining length: MQTT variable-length integer (1-4 bytes, continuation-bit scheme)
@@ -650,18 +657,34 @@ class MQTTWebSocketClient {
     }
     offset += 2;
 
-    const payloadLength = packetEnd - (offset + topicLength);
+    // Topic
+    const topic = new TextDecoder().decode(bytes.slice(offset, offset + topicLength));
+    offset += topicLength;
+
+    // QoS 1/2 PUBLISH packets carry a 2-byte Packet Identifier after the topic.
+    let packetId: number | null = null;
+    if (qos > 0) {
+      if (offset + 2 > packetEnd) return;
+      packetId = (bytes[offset] << 8) | bytes[offset + 1];
+      offset += 2;
+    }
+
+    const payloadLength = packetEnd - offset;
     if (payloadLength > MAX_MQTT_APPLICATION_PAYLOAD_BYTES) {
       this.onError?.(new Error('MQTT application payload exceeds the 1 MiB limit'));
       return;
     }
 
-    // Topic
-    const topic = new TextDecoder().decode(bytes.slice(offset, offset + topicLength));
-    offset += topicLength;
-
     // Payload
     const payload = new TextDecoder().decode(bytes.slice(offset, packetEnd));
+
+    if (qos === 1 && packetId !== null && this.ws?.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send(new Uint8Array([0x40, 0x02, (packetId >> 8) & 0xff, packetId & 0xff]));
+      } catch {
+        // Ignore PUBACK send failure if socket closed mid-frame; delivery is still processed.
+      }
+    }
 
     // Notify subscribers
     [...this.subscriptions.entries()].forEach(([pattern, callbacks]) => {
@@ -800,6 +823,9 @@ export class MQTTAdapter implements IProtocolAdapter {
     if (!brokerUrl) {
       return Promise.reject(new Error('MQTT adapter requires brokerUrl in config'));
     }
+
+    // A manual recovery supersedes any queued automatic retry timer.
+    this.clearReconnectTimeout();
 
     const clientId =
       this.config.clientId ?? `millos-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

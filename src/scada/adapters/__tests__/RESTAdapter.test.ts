@@ -536,4 +536,17 @@ describe('RESTAdapter adversarial lifecycle and transport contracts', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(vi.getTimerCount()).toBe(1);
   });
+
+  it('rejects a stalled request at timeout even when transport ignores AbortSignal', async () => {
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(() => undefined));
+
+    const connecting = adapter.connect();
+    const rejection = expect(connecting).rejects.toThrow('Request timeout after 10000ms');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await rejection;
+
+    expect(adapter.getStatistics().errorCount).toBe(1);
+    expect(adapter.isConnected()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
