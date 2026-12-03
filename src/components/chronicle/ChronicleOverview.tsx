@@ -808,7 +808,7 @@ function LongNightCard({ state }: { state: ChronicleState }) {
               </span>
               <span
                 data-testid={`night-count-${front}`}
-                className={`shrink-0 whitespace-nowrap text-xs ${prepared >= FRONT_HOLD_THRESHOLD ? 'text-emerald-300' : 'text-slate-300'}`}
+                className={`shrink-0 whitespace-nowrap text-xs tabular-nums ${prepared >= FRONT_HOLD_THRESHOLD ? 'text-emerald-300' : 'text-slate-300'}`}
               >
                 {/* Spread cover prepares by halves: 1,5 in pt-BR. */}
                 {formatGrouped(prepared)} / {formatGrouped(FRONT_HOLD_THRESHOLD)}
@@ -851,7 +851,8 @@ function LongNightCard({ state }: { state: ChronicleState }) {
 
 function localizedEraBonusText(id: Parameters<typeof eraBonusText>[0]): string {
   const t = createTranslator(messages, getLocale());
-  const bonus = getEras().find((era) => era.id === id)!.bonus;
+  const bonus = getEras().find((era) => era.id === id)?.bonus;
+  if (!bonus) return t('x68');
   const parts: string[] = [];
   if (bonus.reinvestment)
     parts.push(t('x62', { value: formatGrouped(Math.round(bonus.reinvestment * 100)) }));

@@ -611,12 +611,12 @@ export const StatusHUD: React.FC<{
           <div
             onPointerDown={handlePointerDown}
             onKeyDown={handleKeyDown}
-            className="touch-none px-1 py-2 min-w-[28px] cursor-grab hover:bg-white/10 transition-colors flex items-center border-r border-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+            className="touch-none px-1 py-2 min-w-[28px] cursor-grab hover:bg-white/10 transition-colors motion-reduce:transition-none flex items-center border-r border-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
             role="button"
             aria-label={t('repositionLabel')}
             tabIndex={0}
           >
-            <GripVertical className="w-3 h-3 text-slate-400" aria-hidden="true" />
+            <GripVertical className="w-3 h-3 text-slate-300" aria-hidden="true" />
           </div>
 
           <div
@@ -810,7 +810,7 @@ export const StatusHUD: React.FC<{
           ref={bellRef}
           data-notification-bell=""
           onClick={() => setShowNotifications(!showNotifications)}
-          className={`w-12 h-12 ${compact ? 'millos-glass rounded-full border-2 border-slate-600/50 focus-visible:ring-2' : 'border-l border-white/10 focus-visible:ring-2 focus-visible:ring-inset'} flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-800 transition-colors pointer-events-auto relative focus-visible:outline-none focus-visible:ring-cyan-400`}
+          className={`w-12 h-12 ${compact ? 'millos-glass rounded-full border-2 border-slate-600/50 focus-visible:ring-2' : 'border-l border-white/10 focus-visible:ring-2 focus-visible:ring-inset'} flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-800 transition-colors motion-reduce:transition-none pointer-events-auto relative focus-visible:outline-none focus-visible:ring-cyan-400`}
           aria-label={t('bellLabel', {
             count: formatFixed(unacknowledgedCount, 0),
             n: unacknowledgedCount,
@@ -932,7 +932,7 @@ export const StatusHUD: React.FC<{
                               setShowNotifications(false);
                               if (proposalId) openProposalCard(proposalId);
                             }}
-                            className={`${rowButton} text-slate-300 hover:text-cyan-300 transition-colors`}
+                            className={`${rowButton} text-slate-300 hover:text-cyan-300 transition-colors motion-reduce:transition-none`}
                             aria-label={t('openProposalLabel', { title: alertText(alert).title })}
                           >
                             <Bot size={12} aria-hidden="true" />
@@ -944,7 +944,7 @@ export const StatusHUD: React.FC<{
                             onClick={() => {
                               if (alert.machineId) openRepairFor(alert.machineId);
                             }}
-                            className={`${rowButton} text-slate-300 hover:text-amber-300 transition-colors`}
+                            className={`${rowButton} text-slate-300 hover:text-amber-300 transition-colors motion-reduce:transition-none`}
                             title={t('openRepair')}
                             aria-label={t('openRepairLabel', { title: alertText(alert).title })}
                           >
@@ -965,7 +965,7 @@ export const StatusHUD: React.FC<{
                                 })
                               );
                             }}
-                            className={`${rowButton} text-slate-300 hover:text-amber-300 transition-colors`}
+                            className={`${rowButton} text-slate-300 hover:text-amber-300 transition-colors motion-reduce:transition-none`}
                             aria-label={t('openSafetyLabel', { title: alertText(alert).title })}
                           >
                             <ShieldCheck size={12} aria-hidden="true" />
@@ -978,7 +978,7 @@ export const StatusHUD: React.FC<{
                               acknowledgeAlert(alert.id);
                               handOffRowFocus(rowIndex);
                             }}
-                            className={`${rowButton} text-slate-300 hover:text-green-400 transition-colors`}
+                            className={`${rowButton} text-slate-300 hover:text-green-400 transition-colors motion-reduce:transition-none`}
                             title={t('acknowledge')}
                             aria-label={t('acknowledgeLabel', { title: alertText(alert).title })}
                           >
@@ -991,7 +991,7 @@ export const StatusHUD: React.FC<{
                             removeAlert(alert.id);
                             handOffRowFocus(rowIndex);
                           }}
-                          className={`${rowButton} text-slate-300 hover:text-red-400 transition-colors`}
+                          className={`${rowButton} text-slate-300 hover:text-red-400 transition-colors motion-reduce:transition-none`}
                           title={t('dismiss')}
                           aria-label={t('dismissLabel', { title: alertText(alert).title })}
                         >
@@ -1008,7 +1008,7 @@ export const StatusHUD: React.FC<{
                 <button
                   type="button"
                   onClick={markAllRead}
-                  className={`w-full rounded text-[12px] text-cyan-400 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${compact ? 'min-h-11 min-w-11' : 'py-1'}`}
+                  className="w-full min-h-11 min-w-11 rounded text-[12px] text-cyan-400 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {t('markAllRead')}
                 </button>

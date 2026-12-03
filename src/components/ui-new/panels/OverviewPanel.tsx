@@ -158,7 +158,7 @@ export const GameSpeedControls: React.FC = React.memo(() => {
             }}
             aria-label={pace(`pace${value}`)}
             aria-pressed={gameSpeed === value}
-            className={`flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg py-2 text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            className={`flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg py-2 text-xs font-bold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               gameSpeed === value
                 ? 'bg-orange-800 text-white'
                 : 'bg-slate-700 text-slate-200 hover:bg-slate-600'
@@ -978,7 +978,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
                   <span className="font-mono text-cyan-200">{lot.id}</span>
                   <span>{formatKgTenths(amount)} kg</span>
                 </div>
-                <div className="mt-0.5 text-slate-400">
+                <div className="mt-0.5 text-slate-300">
                   {lotSupplierText(lot)}, {t('disposition', { value: lot.disposition })}.{' '}
                   {paths.map((path) => path.join(t('pathJoiner'))).join('; ')}
                 </div>
@@ -1077,7 +1077,7 @@ export const OverviewPanel: React.FC = React.memo(() => {
   const shownThroughput = useRunningThroughput();
 
   return (
-    <div className="p-4 space-y-4 h-full overflow-y-auto custom-scrollbar">
+    <div className="p-4 space-y-4 h-full overflow-y-auto overscroll-contain custom-scrollbar">
       <OperationsPlayCard />
       <WindmillLearningCard />
       <ProcessInspectionCard />
@@ -1172,7 +1172,7 @@ export const OverviewPanel: React.FC = React.memo(() => {
       {/* Weather & Site Mode */}
       <section className="grid grid-cols-2 gap-2">
         <div className="bg-slate-800/50 border border-white/5 rounded-xl p-3">
-          <div className="text-[10px] text-slate-400 uppercase tracking-wider mb-1">
+          <div className="text-[10px] text-slate-300 uppercase tracking-wider mb-1">
             {t('weather')}
           </div>
           <div className={`text-sm font-bold text-white ${capitalizeIn(locale)}`}>
@@ -1180,7 +1180,7 @@ export const OverviewPanel: React.FC = React.memo(() => {
           </div>
         </div>
         <div className="bg-slate-800/50 border border-white/5 rounded-xl p-3">
-          <div className="text-[10px] text-slate-400 uppercase tracking-wider mb-1">
+          <div className="text-[10px] text-slate-300 uppercase tracking-wider mb-1">
             {t('siteMode')}
           </div>
           <div className="text-sm font-bold text-white">{t('siteModeValue')}</div>
@@ -1202,7 +1202,7 @@ export const OverviewPanel: React.FC = React.memo(() => {
                     : 'text-red-400'
               }
             />
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+            <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
               {t('safetyScore')}
             </span>
           </div>
@@ -1467,7 +1467,7 @@ export const QuickActionsSection: React.FC = () => {
             type="button"
             onClick={() => setShowAchievements(!showAchievements)}
             aria-expanded={showAchievements}
-            className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors motion-reduce:transition-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               showAchievements
                 ? 'bg-yellow-700 text-white'
                 : 'bg-slate-700/80 text-slate-300 hover:bg-slate-600'
@@ -1492,7 +1492,7 @@ export const QuickActionsSection: React.FC = () => {
             type="button"
             onClick={handleToggleReplay}
             aria-pressed={isReplaying}
-            className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               isReplaying
                 ? 'bg-red-700 text-white'
                 : 'bg-slate-700/80 text-slate-300 hover:bg-slate-600'
@@ -1512,7 +1512,7 @@ export const QuickActionsSection: React.FC = () => {
             type="button"
             onClick={() => setShowMiniMap(!showMiniMap)}
             aria-pressed={showMiniMap}
-            className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            className={`min-h-11 py-2.5 px-3 rounded-lg flex items-center gap-2 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               showMiniMap
                 ? 'bg-green-700 text-white'
                 : 'bg-slate-700/80 text-slate-300 hover:bg-slate-600'
@@ -1533,7 +1533,7 @@ export const QuickActionsSection: React.FC = () => {
           <button
             type="button"
             onClick={handleScreenshot}
-            className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-200 hover:bg-slate-600 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-200 hover:bg-slate-600 hover:text-white transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             title={t('screenshot')}
           >
             <Image size={12} aria-hidden="true" />
@@ -1542,7 +1542,7 @@ export const QuickActionsSection: React.FC = () => {
           <button
             type="button"
             onClick={handleExport}
-            className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-200 hover:bg-slate-600 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="flex-1 min-h-11 rounded-lg flex items-center justify-center gap-1.5 text-xs bg-slate-700/60 text-slate-200 hover:bg-slate-600 hover:text-white transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             title={t('exportReport')}
           >
             <Download size={12} aria-hidden="true" />

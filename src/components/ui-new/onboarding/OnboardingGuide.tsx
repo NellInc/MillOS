@@ -174,7 +174,7 @@ export function OnboardingGuide({
               type="button"
               onClick={() => onClose()}
               aria-label={t('close')}
-              className="-m-2.5 rounded p-3.5 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="-m-2.5 rounded p-3.5 text-slate-300 transition-colors motion-reduce:transition-none hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -191,7 +191,7 @@ export function OnboardingGuide({
       </p>
 
       <details className="mt-2 text-xs text-slate-300" onToggle={revealCameraHelp}>
-        <summary className="min-h-10 cursor-pointer rounded-lg py-3 font-medium text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
+        <summary className="min-h-11 cursor-pointer rounded-lg py-3 font-medium text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('cameraControls')}
         </summary>
         <p className="pb-2 leading-5">
@@ -241,7 +241,7 @@ export function OnboardingGuide({
               onBack();
             }}
             disabled={stepIndex === 0}
-            className="inline-flex min-h-10 items-center gap-1 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 transition-colors motion-reduce:transition-none hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             {/* A short, narrow screen keeps the footer on one row: the word is
@@ -253,7 +253,7 @@ export function OnboardingGuide({
           <button
             type="button"
             onClick={onSkip}
-            className="min-h-10 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-11 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 transition-colors motion-reduce:transition-none hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('skip')}
           </button>
@@ -261,7 +261,7 @@ export function OnboardingGuide({
             ref={nextRef}
             type="button"
             onClick={onNext}
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-teal-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white transition-colors motion-reduce:transition-none hover:bg-teal-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {isLastStep ? t('start') : t('next')}
             {isLastStep ? (
