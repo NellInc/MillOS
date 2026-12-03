@@ -22,6 +22,7 @@ import { useGraphicsStore } from '../stores/graphicsStore';
 import { formatGrouped, useT } from '../i18n';
 import { loadingScreenMessages } from './LoadingScreen.messages';
 import { startupProgress, type StartupPhase } from '../utils/startupProgress';
+import { isBenchmarkRuntime } from '../runtime/runtimeMode';
 
 const PHASE_LABEL = {
   download: 'phaseDownload',
@@ -49,7 +50,12 @@ interface LoadingScreenProps {
   recoveryDelayMs?: number;
   /** How long a complete world must stay slow before Low is offered early. */
   slowWorldDelayMs?: number;
+  /** Visible time after a slow world is confirmed before it opens by itself. */
+  autoOpenDelayMs?: number;
 }
+
+/** Between attempts when a hitch made the loaded world fail its re-check. */
+const AUTO_OPEN_RETRY_MS = 1000;
 
 /** Nothing moving for this long, while the cover is up, is a stall. */
 const STALL_MS = 90_000;
@@ -90,6 +96,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
   minimumLoadTimeMs = 700,
   recoveryDelayMs = 30000,
   slowWorldDelayMs = 5000,
+  autoOpenDelayMs = 3000,
 }) => {
   const t = useT(loadingScreenMessages);
   const startup = useSyncExternalStore(subscribeStartup, getStartupSnapshot);
@@ -165,6 +172,29 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
     return startVisibleTimer(slowWorldDelayMs, () => setSlowWorldRevision(revision));
   }, [startup.prepared, startup.ready, startup.revision, slowWorldDelayMs]);
   const slowWorldConfirmed = !startup.ready && slowWorldRevision === startup.revision;
+
+  // A device that never holds 30 FPS kept the cover up for good: everything had
+  // loaded, but the only way in was "Open loaded scene", often below the fold.
+  // Nell, 2026-12-03: "It's still not loading" at 10 of 45 frames on time.
+  // Once the slow world is confirmed it opens by itself after a short visible
+  // wait, retrying while a hitch fails the re-check. Strict readiness stays
+  // false, and benchmark runs keep requiring normal startup (D-030).
+  // Working if a loaded world on a slow device opens without a click.
+  const loadErrors = startup.errors;
+  const coverDone = startup.ready || startup.opened;
+  useEffect(() => {
+    if (!slowWorldConfirmed || loadErrors !== 0 || coverDone || isBenchmarkRuntime()) return;
+    let retry: number | undefined;
+    const attempt = (): void => {
+      if (openPreparedStartup()) return;
+      retry = window.setTimeout(attempt, AUTO_OPEN_RETRY_MS);
+    };
+    const cancel = startVisibleTimer(autoOpenDelayMs, attempt);
+    return () => {
+      cancel();
+      window.clearTimeout(retry);
+    };
+  }, [slowWorldConfirmed, loadErrors, coverDone, autoOpenDelayMs]);
 
   // A stall, not a slow device: neither progress nor any resource has moved for
   // STALL_MS (an asset fetch with no timeout can hang). A slow device keeps no

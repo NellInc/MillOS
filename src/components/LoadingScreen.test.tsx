@@ -63,6 +63,11 @@ vi.mock('../config/featureFlags', () => ({
 vi.mock('./knowledge/LoadingQuote', () => {
   throw new Error('Optional feature load exceeded 15000ms');
 });
+const runtime = vi.hoisted(() => ({ benchmark: false }));
+vi.mock('../runtime/runtimeMode', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../runtime/runtimeMode')>()),
+  isBenchmarkRuntime: () => runtime.benchmark,
+}));
 import { LoadingScreen } from './LoadingScreen';
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { useMotionPreferenceStore } from '../stores/motionPreferenceStore';
@@ -626,6 +631,55 @@ describe('LoadingScreen final readiness', () => {
     await act(async () => vi.advanceTimersByTimeAsync(1));
     await act(async () => vi.advanceTimersByTimeAsync(250));
     expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+});
+
+// Nell, 2026-12-03: "It's still not loading", at 10 of 45 frames on time. A
+// loaded world on a device that never holds 30 FPS opens by itself.
+describe('LoadingScreen opens a confirmed slow world by itself', () => {
+  afterEach(() => {
+    runtime.benchmark = false;
+  });
+
+  it('opens it a few visible seconds after the slow world is confirmed', async () => {
+    state.prepared = true;
+    const view = render(<LoadingScreen minimumLoadTimeMs={0} />);
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(openPrepared).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(2999));
+    expect(openPrepared).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(openPrepared).toHaveBeenCalledTimes(1);
+    expect(state.ready).toBe(false);
+    view.rerender(<LoadingScreen minimumLoadTimeMs={0} />);
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it('retries while a hitch fails the re-check', async () => {
+    state.prepared = true;
+    openPrepared.mockImplementationOnce(() => false).mockImplementationOnce(() => false);
+    render(<LoadingScreen minimumLoadTimeMs={0} />);
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(openPrepared).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(openPrepared).toHaveBeenCalledTimes(3);
+    expect(state.opened).toBe(true);
+  });
+
+  it('never opens a world that had a loading error, nor in a benchmark run', async () => {
+    state.prepared = true;
+    state.errors = 1;
+    const view = render(<LoadingScreen minimumLoadTimeMs={0} />);
+    await act(async () => vi.advanceTimersByTimeAsync(20000));
+    expect(openPrepared).not.toHaveBeenCalled();
+    view.unmount();
+    state.errors = 0;
+    runtime.benchmark = true;
+    render(<LoadingScreen minimumLoadTimeMs={0} />);
+    await act(async () => vi.advanceTimersByTimeAsync(20000));
+    expect(openPrepared).not.toHaveBeenCalled();
   });
 });
 
