@@ -31,14 +31,22 @@ const MEMORY_ESTIMATES = {
   texture: (t: THREE.Texture) => {
     const image = t.image as { width?: number; height?: number } | null;
     if (!image) return 0;
-    const width = image.width || 1024;
-    const height = image.height || 1024;
+    const width =
+      typeof image.width === 'number' && Number.isFinite(image.width) && image.width > 0
+        ? image.width
+        : 1024;
+    const height =
+      typeof image.height === 'number' && Number.isFinite(image.height) && image.height > 0
+        ? image.height
+        : 1024;
     // 4 bytes per pixel (RGBA), plus mipmaps (~1.33x)
     return width * height * 4 * 1.33;
   },
   material: () => 1024, // Materials are small, ~1KB metadata
   renderTarget: (rt: THREE.WebGLRenderTarget) => {
-    return rt.width * rt.height * 4 * (rt.depthBuffer ? 2 : 1);
+    const width = Number.isFinite(rt.width) && rt.width > 0 ? rt.width : 0;
+    const height = Number.isFinite(rt.height) && rt.height > 0 ? rt.height : 0;
+    return width * height * 4 * (rt.depthBuffer ? 2 : 1);
   },
 };
 
@@ -231,7 +239,9 @@ class GPUResourceManager {
     };
 
     this.resources.forEach((tracked) => {
-      const category = TYPE_TO_CATEGORY[tracked.type];
+      const category = Object.prototype.hasOwnProperty.call(TYPE_TO_CATEGORY, tracked.type)
+        ? TYPE_TO_CATEGORY[tracked.type]
+        : undefined;
       if (category && stats[category]) {
         stats[category].count++;
         stats[category].bytes += tracked.estimatedBytes;

@@ -315,4 +315,12 @@ describe('trace capture completeness', () => {
       );
     }
   });
+
+  it('resets overflowing numeric cursors to 0 instead of returning Infinity', () => {
+    const fixture = createFixture();
+    const trace = fixture.service.trace({ cursor: '9'.repeat(400), limit: 5 });
+    const data = trace.data as { page: { cursor: string; returned: number } };
+    expect(data.page.cursor).toBe('0');
+    expect(data.page.returned).toBe(1);
+  });
 });

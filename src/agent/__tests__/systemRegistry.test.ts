@@ -204,4 +204,15 @@ describe('MillOS agent system registry', () => {
       expect.arrayContaining(['QUERY_AUTHORITY_BOUNDARY', 'QUERY_BOUND'])
     );
   });
+
+  it('rejects prototype-inherited required schema property names not defined as own properties', () => {
+    const invalid = structuredClone(SYSTEM_REGISTRY_SOURCE) as unknown as {
+      capabilities: Array<{ parameters: { required: string[] } }>;
+    };
+    invalid.capabilities[0].parameters.required.push('toString');
+
+    const result = validateSystemRegistry(invalid);
+    expect(result.valid).toBe(false);
+    expect(result.problems.map((problem) => problem.code)).toContain('JSON_SCHEMA_REQUIRED');
+  });
 });

@@ -285,6 +285,7 @@ export function sanitizeNumber(input: unknown, options: SanitizeNumberOptions = 
     integer = false,
   } = options;
 
+  const safeFallback = Number.isFinite(fallback) ? fallback : 0;
   let num: number;
 
   if (typeof input === 'number') {
@@ -292,11 +293,10 @@ export function sanitizeNumber(input: unknown, options: SanitizeNumberOptions = 
   } else if (typeof input === 'string') {
     num = parseFloat(input);
   } else {
-    return fallback;
+    return safeFallback;
   }
 
   // Check for NaN and Infinity
-  const safeFallback = Number.isFinite(fallback) ? fallback : 0;
   if (!Number.isFinite(num)) {
     return safeFallback;
   }

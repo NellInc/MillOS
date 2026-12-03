@@ -858,7 +858,8 @@ function paginate(values, cursor, requestedLimit, maximumPageSize) {
 /** @param {string | undefined} cursor */
 function parseCursor(cursor) {
   if (!cursor || !/^\d+$/.test(cursor)) return 0;
-  return Math.max(0, Number.parseInt(cursor, 10));
+  const parsed = Number.parseInt(cursor, 10);
+  return Number.isSafeInteger(parsed) ? Math.max(0, parsed) : 0;
 }
 
 /** @param {number | undefined} limit @param {number} maximumPageSize */

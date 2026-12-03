@@ -529,7 +529,7 @@ function validateJsonSchema(value, path, add) {
     return;
   }
   for (const name of required) {
-    if (!(name in value.properties))
+    if (!Object.prototype.hasOwnProperty.call(value.properties, name))
       add('JSON_SCHEMA_REQUIRED', `${path}.required`, `${name} has no schema.`);
   }
 }
