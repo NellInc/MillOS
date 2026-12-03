@@ -124,7 +124,7 @@ export const DecisionHistoryPanel: React.FC = () => {
         aria-expanded={expanded}
         aria-controls={contentId}
         aria-label={t('toggle')}
-        className="w-full flex items-center justify-between p-3 hover:bg-slate-700/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+        className="w-full min-h-11 flex items-center justify-between p-3 hover:bg-slate-700/30 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
       >
         <div className="flex items-center gap-2">
           <History className="w-4 h-4 text-cyan-400" aria-hidden="true" />

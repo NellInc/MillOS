@@ -199,7 +199,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
         animate={{ opacity: 1, scale: 1 }}
         transition={reducedMotion ? { duration: 0 } : undefined}
         onClick={() => enterReplay()}
-        className={`flex items-center gap-2 px-3 py-2 bg-slate-800/90 backdrop-blur-sm rounded-lg border border-slate-700/50 hover:border-cyan-500/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${className}`}
+        className={`min-h-11 flex items-center gap-2 px-3 py-2 bg-slate-800/90 backdrop-blur-sm rounded-lg border border-slate-700/50 hover:border-cyan-500/50 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${className}`}
       >
         <Clock className="w-4 h-4 text-cyan-400" aria-hidden="true" />
         <span className="text-xs text-slate-300">{t('history')}</span>
@@ -227,7 +227,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
             type="button"
             onClick={handleExit}
             aria-label={t('exitReplay')}
-            className="min-h-11 min-w-11 flex items-center justify-center hover:bg-slate-700/50 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-11 min-w-11 flex items-center justify-center hover:bg-slate-700/50 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <X className="w-4 h-4 text-slate-300 hover:text-white" aria-hidden="true" />
           </button>
@@ -294,7 +294,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
               <button
                 type="button"
                 onClick={jumpToStart}
-                className="min-h-11 min-w-11 flex items-center justify-center p-2 hover:bg-slate-700/50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 min-w-11 flex items-center justify-center p-2 hover:bg-slate-700/50 rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 aria-label={t('jumpToStart')}
                 title={t('jumpToStart')}
               >
@@ -316,7 +316,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                   setIsPlaying(!isPlaying);
                 }}
                 aria-label={isPlaying ? t('pausePlayback') : t('playPlayback')}
-                className="min-h-11 min-w-11 flex items-center justify-center p-2 hover:bg-slate-700/50 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 min-w-11 flex items-center justify-center p-2 hover:bg-slate-700/50 rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {isPlaying ? (
                   <PauseCircle className="w-8 h-8 text-cyan-400" aria-hidden="true" />

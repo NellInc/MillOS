@@ -307,7 +307,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
           type="button"
           onClick={onClose}
           data-entry-card-back
-          className="mb-3 flex items-center gap-2 rounded text-sm text-slate-400 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="mb-3 min-h-11 flex items-center gap-2 rounded text-sm text-slate-300 hover:text-white transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           {t('backToList')}
@@ -347,7 +347,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
         {/* Where to see it in the running simulation */}
         {entry.seeInAction.length > 0 && (
           <div className="mt-6 pt-6 border-t border-slate-700">
-            <h4 className="flex items-center gap-2 text-sm font-medium text-slate-400 mb-3">
+            <h4 className="flex items-center gap-2 text-sm font-medium text-slate-300 mb-3">
               <Eye className="w-4 h-4" aria-hidden="true" />
               {t('whereToSeeIt')}
             </h4>
@@ -367,11 +367,11 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
         {/* What the article was written from */}
         {entry.sources && entry.sources.length > 0 && (
           <div className="mt-6 pt-6 border-t border-slate-700">
-            <h4 className="flex items-center gap-2 text-sm font-medium text-slate-400 mb-3">
+            <h4 className="flex items-center gap-2 text-sm font-medium text-slate-300 mb-3">
               <BookOpen className="w-4 h-4" aria-hidden="true" />
               {t('sources')}
             </h4>
-            <ul className="space-y-1 text-xs text-slate-400">
+            <ul className="space-y-1 text-xs text-slate-300">
               {entry.sources.map((source) => (
                 <li key={source.url}>
                   <a
@@ -392,7 +392,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
         {/* Related Entries */}
         {relatedEntries.length > 0 && (
           <div className="mt-6 pt-6 border-t border-slate-700">
-            <h4 className="flex items-center gap-2 text-sm font-medium text-slate-400 mb-3">
+            <h4 className="flex items-center gap-2 text-sm font-medium text-slate-300 mb-3">
               <Link2 className="w-4 h-4" aria-hidden="true" />
               {t('relatedTopics')}
             </h4>
@@ -402,7 +402,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
                   type="button"
                   key={related.id}
                   onClick={() => onNavigate?.(related.id)}
-                  className="flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg border transition-colors bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700 hover:border-amber-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="min-h-11 flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg border transition-colors motion-reduce:transition-none bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700 hover:border-amber-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <KnowledgeIconComponent icon={related.icon} className="w-4 h-4" />
                   <span>{related.title}</span>

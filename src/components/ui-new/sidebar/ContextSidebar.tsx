@@ -271,7 +271,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="-m-2 shrink-0 p-3 hover:bg-white/10 rounded-lg transition-colors text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="-m-2 shrink-0 min-h-11 min-w-11 flex items-center justify-center p-3 hover:bg-white/10 rounded-lg transition-colors motion-reduce:transition-none text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 aria-label={t('closePanel')}
               >
                 <X size={16} aria-hidden="true" />

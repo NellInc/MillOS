@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useDragControls } from 'framer-motion';
 import {
   Trophy,
   X,
@@ -41,6 +41,7 @@ const formatCount = (value: number): string =>
 export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const t = useT(achievementsPanelMessages);
   const reducedMotion = useReducedMotion();
+  const dragControls = useDragControls();
   // Read the owning store: productionStore's achievements getter is flattened
   // into a frozen array by its first set(), so unlocks never reached the panel.
   const achievements = useAchievementsStore((state) => state.achievements);
@@ -146,12 +147,18 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
       exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
       transition={reducedMotion ? { duration: 0 } : undefined}
       drag
+      dragListener={false}
+      dragControls={dragControls}
       dragMomentum={false}
       dragElastic={0}
       className="fixed top-20 right-4 w-80 millos-glass millos-glass-thick rounded-2xl z-50 flex flex-col max-h-[70vh] pointer-events-auto overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
     >
       {/* Header - draggable area */}
-      <div className="flex items-center justify-between p-3 border-b border-slate-800 cursor-move">
+      <div
+        data-drag-handle=""
+        onPointerDown={(e) => dragControls.start(e)}
+        className="flex items-center justify-between p-3 border-b border-slate-800 cursor-move select-none touch-none"
+      >
         <div className="flex items-center gap-2">
           <Trophy className="w-5 h-5 text-yellow-400 flex-shrink-0" aria-hidden="true" />
           <h2 id="achievements-panel-title" className="text-base font-bold text-white">
@@ -160,9 +167,10 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
         </div>
         <button
           type="button"
+          onPointerDownCapture={(e) => e.stopPropagation()}
           onClick={onClose}
           aria-label={t('close')}
-          className="min-h-11 min-w-11 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="min-h-11 min-w-11 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors motion-reduce:transition-none flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>

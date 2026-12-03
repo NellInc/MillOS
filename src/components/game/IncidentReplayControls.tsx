@@ -267,7 +267,7 @@ export const IncidentReplayControls: React.FC = () => {
           </div>
         )}
         {frameAlerts.length > 0 && (
-          <ul className="mt-1 space-y-0.5 text-[11px] text-slate-400">
+          <ul className="mt-1 space-y-0.5 text-[11px] text-slate-300">
             {frameAlerts.slice(0, LISTED_ITEMS).map((alert) => (
               <li key={alert.id}>
                 {alertText({ title: '', message: alert.message, copy: alert.copy }).message}

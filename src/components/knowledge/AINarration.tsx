@@ -6,7 +6,7 @@
  */
 
 import { useState, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Bot, X } from 'lucide-react';
 import {
   NarrationEntry,
@@ -15,6 +15,7 @@ import {
 } from '../../stores/aiNarrationStore';
 import { useKnowledgeStore } from '../../stores/knowledgeStore';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useT } from '../../i18n';
 import { aiNarrationMessages } from './AINarration.messages';
 import { focusDockItem } from '../ui-new/dock/focusDockItem';
@@ -82,7 +83,7 @@ export function AINarration({ narration, onDismiss }: AINarrationProps) {
         <button
           type="button"
           onClick={onDismiss}
-          className="min-h-10 min-w-10 flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="min-h-11 min-w-11 flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           aria-label={t('close')}
         >
           <X className="w-5 h-5" aria-hidden="true" />
@@ -113,7 +114,7 @@ export function AINarration({ narration, onDismiss }: AINarrationProps) {
           <button
             type="button"
             onClick={() => setIsExpanded(true)}
-            className="mt-4 px-4 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 hover:text-cyan-100 text-sm font-medium rounded-lg border border-cyan-500/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="mt-4 min-h-11 px-4 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 hover:text-cyan-100 text-sm font-medium rounded-lg border border-cyan-500/30 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {t('continueReading')}
           </button>
@@ -216,7 +217,7 @@ export function AINarrationInline({ narration, onDismiss, maxLines = 3 }: AINarr
             type="button"
             onClick={onDismiss}
             aria-label={t('dismiss')}
-            className="min-h-6 min-w-6 flex items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-700/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-11 min-w-11 flex items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-700/60 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>

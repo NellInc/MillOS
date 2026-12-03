@@ -319,9 +319,9 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                 type="button"
                 onClick={onClose}
                 aria-label={t('close')}
-                className="shrink-0 p-3 rounded-lg hover:bg-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="shrink-0 min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-slate-700 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
-                <X className="w-5 h-5 text-slate-400" aria-hidden="true" />
+                <X className="w-5 h-5 text-slate-300" aria-hidden="true" />
               </button>
             </div>
 
@@ -335,7 +335,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                   key={section}
                   type="button"
                   aria-pressed={audience === section}
-                  className={`min-h-10 rounded-lg px-3 py-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${audience === section ? 'bg-slate-700 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
+                  className={`min-h-11 rounded-lg px-3 py-2 text-xs font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${audience === section ? 'bg-slate-700 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
                   onClick={() => {
                     setAudience(section);
                     setSelectedEntry(null);
@@ -420,7 +420,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                           type="button"
                           onClick={() => toggleCategory(category)}
                           aria-expanded={isExpanded}
-                          className="w-full flex items-center gap-2 px-4 py-3 hover:bg-slate-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+                          className="w-full min-h-11 flex items-center gap-2 px-4 py-3 hover:bg-slate-800/50 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
                         >
                           {isExpanded ? (
                             <ChevronDown className="w-4 h-4 text-slate-400" aria-hidden="true" />
@@ -452,7 +452,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                                   data-entry-id={entry.id}
                                   onClick={() => handleEntryClick(entry)}
                                   aria-current={isSelected ? 'true' : undefined}
-                                  className={`w-full flex items-center gap-3 px-6 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
+                                  className={`w-full min-h-11 flex items-center gap-3 px-6 py-2.5 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
                                     isSelected
                                       ? 'bg-white/10 border-l-2 border-white'
                                       : 'hover:bg-slate-800/50 border-l-2 border-transparent'

@@ -191,7 +191,7 @@ const EnergyDashboardBody: React.FC = () => {
       // under the dock. On a desktop it sits right of the left column, below
       // the HUD and any banner, and ends above the dock, scrolling in itself.
       // Working if it overlaps none of them at 1280 x 720 in either language.
-      className="fixed left-4 bottom-20 z-40 max-h-[80vh] w-[21rem] overflow-y-auto rounded-xl border-emerald-500/30 millos-glass millos-glass-thick millos-glass-scroll lg:bottom-auto lg:left-[22rem] lg:top-28 lg:max-h-[calc(100dvh-14.5rem)]"
+      className="fixed left-4 bottom-20 z-40 max-h-[80vh] w-[21rem] overflow-y-auto overscroll-contain rounded-xl border-emerald-500/30 millos-glass millos-glass-thick millos-glass-scroll lg:bottom-auto lg:left-[22rem] lg:top-28 lg:max-h-[calc(100dvh-14.5rem)]"
     >
       {/* Header - Drag Handle */}
       <div

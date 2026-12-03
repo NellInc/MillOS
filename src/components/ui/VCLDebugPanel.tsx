@@ -175,7 +175,7 @@ export const VCLDebugPanel: React.FC = () => {
                   type="button"
                   onClick={() => setShowComparison(!showComparison)}
                   aria-pressed={showComparison}
-                  className={`flex-shrink-0 px-4 py-2 text-[10px] font-medium rounded-lg transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`flex-shrink-0 min-h-11 px-4 py-2 text-[10px] font-medium rounded-lg transition-all motion-reduce:transition-none whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     showComparison
                       ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
                       : 'bg-slate-700/50 text-slate-200 border border-slate-600'
