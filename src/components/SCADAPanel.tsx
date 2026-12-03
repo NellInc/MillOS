@@ -420,7 +420,14 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
         onCloseRef.current();
         return;
       }
-      if (event.key !== 'Tab' || !workspaceRef.current) return;
+      if (
+        event.key !== 'Tab' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        !workspaceRef.current
+      )
+        return;
       const focusable = Array.from(
         workspaceRef.current.querySelectorAll<HTMLElement>(
           'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary:not([tabindex="-1"]), [href], [tabindex]:not([tabindex="-1"])'
@@ -741,6 +748,14 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
 
   const handleTabKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLButtonElement>, currentTab: SCADATab) => {
+      if (
+        event.nativeEvent.isComposing ||
+        event.keyCode === 229 ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      )
+        return;
       const currentIndex = SCADA_TAB_ORDER.indexOf(currentTab);
       let nextIndex: number | null = null;
 
@@ -995,7 +1010,9 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                             key={tag.id}
                             className="flex items-center justify-between text-[10px]"
                           >
-                            <span className="text-slate-300 truncate flex-1 mr-2">{tag.name}</span>
+                            <span className="min-w-0 text-slate-300 truncate flex-1 mr-2">
+                              {tag.name}
+                            </span>
                             <span
                               data-quality={value?.quality}
                               className={`font-mono tabular-nums ${readoutClass(
@@ -1018,9 +1035,10 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
           {/* Alarms View */}
           {activeTab === 'alarms' && (
             <div
-              className="space-y-2"
+              className="space-y-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               role="tabpanel"
               id="scada-embedded-tab-alarms"
+              tabIndex={-1}
               aria-labelledby="scada-embedded-tab-button-alarms"
               aria-label={t('alarmsListLabel')}
             >
@@ -1051,7 +1069,10 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                         {needsAck && (
                           <button
                             type="button"
-                            onClick={() => acknowledge(alarm.id)}
+                            onClick={() => {
+                              acknowledge(alarm.id);
+                              document.getElementById('scada-embedded-tab-alarms')?.focus();
+                            }}
                             className="min-h-11 min-w-11 rounded bg-cyan-500/20 px-2 text-[11px] text-cyan-300 hover:bg-cyan-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                             aria-label={t('acknowledgeAlarm', { tag: alarm.tagName })}
                           >
@@ -2123,6 +2144,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                                   alarmNote
                                 );
                                 if (alarmNote.trim()) setAlarmNote('');
+                                document.getElementById('scada-tab-alarms')?.focus();
                               }}
                               className="min-h-11 rounded bg-cyan-500/20 px-3 text-xs text-cyan-300 hover:bg-cyan-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                               aria-label={t('acknowledgeAlarm', { tag: alarm.tagName })}
@@ -2262,7 +2284,10 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                           </span>
                           <button
                             type="button"
-                            onClick={() => unsuppress(entry.tagId)}
+                            onClick={() => {
+                              unsuppress(entry.tagId);
+                              document.getElementById('scada-tab-alarms')?.focus();
+                            }}
                             className="min-h-11 rounded bg-violet-500/20 px-3 text-violet-200 hover:bg-violet-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                           >
                             {t('restoreToService')}
@@ -2282,6 +2307,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                     onClick={() => {
                       acknowledgeAll(controlIdentity.trim() || defaultControlIdentity(), alarmNote);
                       if (alarmNote.trim()) setAlarmNote('');
+                      document.getElementById('scada-tab-alarms')?.focus();
                     }}
                     className="min-h-11 w-full rounded bg-cyan-500/20 px-4 text-sm text-cyan-400 hover:bg-cyan-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
@@ -2598,7 +2624,10 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       <button
                         type="button"
                         key={tagId}
-                        onClick={() => toggleTrendTag(tagId)}
+                        onClick={() => {
+                          toggleTrendTag(tagId);
+                          document.getElementById('trend-tag-search')?.focus();
+                        }}
                         className="flex items-center gap-1 px-2 py-0.5 rounded text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                         style={{
                           backgroundColor: `${TREND_COLORS[idx % TREND_COLORS.length]}20`,
@@ -2874,7 +2903,10 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={clearAllFaults}
+                    onClick={() => {
+                      clearAllFaults();
+                      document.getElementById('scada-tab-faults')?.focus();
+                    }}
                     className="mt-3 min-h-11 w-full px-4 py-2 bg-slate-700/50 text-slate-200 rounded hover:bg-slate-600/50 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('clearAllFaults')}

@@ -115,6 +115,7 @@ export const Dock: React.FC<DockProps> = ({
     const menuItems = () =>
       Array.from(moreMenuRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
     const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       // A modal opened over the menu (? on a menu item opens the keyboard
       // help) owns every key: this capture listener took its Escape, closing
       // the menu behind it and leaving the help open with focus outside it,
@@ -154,7 +155,7 @@ export const Dock: React.FC<DockProps> = ({
         items[(Math.max(index, 0) + (index === -1 ? 0 : step)) % items.length]?.focus();
         return;
       }
-      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
+      if (event.key !== 'Escape') return;
       // Capture phase + stopPropagation: Escape dismisses only the menu, not
       // the sidebar workspace or the selection underneath it.
       event.preventDefault();
