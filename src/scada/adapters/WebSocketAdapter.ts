@@ -148,8 +148,12 @@ export class WebSocketAdapter implements IProtocolAdapter {
 
     const timeout = setTimeout(() => {
       if (this.connectPromise !== promise || this.ws !== socket) return;
+      const error = new Error('Connection timeout');
+      this.lastError = error.message;
+      this.stats.errorCount++;
       suppressReconnectOnClose = true;
-      fail(new Error('Connection timeout'));
+      this.ws = null;
+      fail(error);
       socket.close();
     }, 10000);
 

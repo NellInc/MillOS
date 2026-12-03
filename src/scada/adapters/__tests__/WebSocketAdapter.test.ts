@@ -210,6 +210,28 @@ describe('WebSocketAdapter lifecycle and recovery', () => {
     expect(FakeWebSocket.instances.length).toBeGreaterThanOrEqual(3);
   });
 
+  it('detaches a timed-out socket so late close or error events are ignored', async () => {
+    const onChange = vi.fn();
+    adapter.onConnectionChange(onChange);
+
+    const pending = adapter.connect();
+    const timedOutSocket = FakeWebSocket.instances[0];
+    const rejection = expect(pending).rejects.toThrow('Connection timeout');
+
+    await vi.advanceTimersByTimeAsync(10000);
+    await rejection;
+
+    timedOutSocket.error();
+    timedOutSocket.serverClose('late close after timeout');
+
+    expect(adapter.getConnectionStatus()).toMatchObject({
+      connected: false,
+      error: 'Connection timeout',
+    });
+    expect(adapter.getStatistics().errorCount).toBe(1);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('gives an automatic replacement fresh cache and timestamp authority', async () => {
     const initial = adapter.connect();
     const firstSocket = FakeWebSocket.instances[0];

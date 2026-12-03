@@ -43,7 +43,7 @@ function readStoredSetpoints(): Record<string, number> {
     if (!stored || typeof (stored as { then?: unknown }).then === 'function') return {};
     const setpoints = (stored as { state?: { setpoints?: unknown } }).state?.setpoints;
     if (!setpoints || typeof setpoints !== 'object' || Array.isArray(setpoints)) return {};
-    const result: Record<string, number> = {};
+    const result = Object.create(null) as Record<string, number>;
     for (const [tagId, value] of Object.entries(setpoints as Record<string, unknown>)) {
       if (typeof value === 'number' && Number.isFinite(value)) result[tagId] = value;
     }
@@ -246,6 +246,8 @@ export class SimulationAdapter implements IProtocolAdapter {
     this.connected = false;
     this.values.clear();
     this.activeFaults.clear();
+    this.trackedBase.clear();
+    this.heldProcess.clear();
     // Clear subscribers to prevent memory leaks across reconnects
     this.subscribers.clear();
     // Clear machine states so next connect starts fresh
