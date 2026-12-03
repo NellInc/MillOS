@@ -243,7 +243,7 @@ export const FPSTracker: React.FC = () => {
         // Don't suggest if user dismissed recently (30 seconds)
         if (timeSinceDismiss > 30000) {
           // Low FPS - suggest lowering quality after 3 seconds
-          if (fps < 25 && currentIndex < QUALITY_ORDER.length - 1) {
+          if (fps < 25 && currentIndex >= 0 && currentIndex < QUALITY_ORDER.length - 1) {
             if (lowFpsStartTime === 0) {
               setLowFpsStartTime(now);
             } else if (now - lowFpsStartTime > 3000) {
@@ -427,7 +427,7 @@ const QualitySuggestion: React.FC = () => {
             <button
               type="button"
               onClick={handleAccept}
-              className={`flex-1 py-1 px-2 rounded text-[10px] font-bold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`flex-1 min-h-11 py-1 px-2 rounded text-[10px] font-bold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 isLowering
                   ? 'bg-red-700 hover:bg-red-600 text-white'
                   : 'bg-green-700 hover:bg-green-600 text-white'
@@ -439,7 +439,7 @@ const QualitySuggestion: React.FC = () => {
               type="button"
               onClick={handleDismiss}
               aria-label="Dismiss quality suggestion"
-              className="py-1 px-2 rounded text-[10px] font-bold bg-slate-700 hover:bg-slate-600 text-slate-200 transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 min-w-11 inline-flex items-center justify-center py-1 px-2 rounded text-[10px] font-bold bg-slate-700 hover:bg-slate-600 text-slate-200 transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <X className="w-3 h-3" aria-hidden="true" />
             </button>
@@ -537,7 +537,7 @@ export const FPSDisplay: React.FC<FPSDisplayProps> = ({ showDetailed = false }) 
           type="button"
           aria-pressed={qualitySuggestionsEnabled}
           onClick={() => setQualitySuggestionsEnabled(!qualitySuggestionsEnabled)}
-          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+          className={`min-h-11 min-w-11 px-2.5 rounded text-[10px] font-bold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
             qualitySuggestionsEnabled
               ? 'bg-cyan-700 text-white'
               : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
@@ -588,7 +588,7 @@ export const FPSDisplay: React.FC<FPSDisplayProps> = ({ showDetailed = false }) 
           type="button"
           aria-pressed={profilingEnabled}
           onClick={() => setProfilingEnabled(!profilingEnabled)}
-          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 ${
+          className={`min-h-11 min-w-11 px-2.5 rounded text-[10px] font-bold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 ${
             profilingEnabled
               ? 'bg-orange-700 text-white'
               : 'bg-slate-700 text-slate-300 hover:bg-slate-600'

@@ -344,7 +344,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => window.location.reload()}
-                    className="min-h-11 rounded-md border border-slate-500 px-4 py-2 text-slate-100 transition-colors hover:border-amber-400 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+                    className="min-h-11 rounded-md border border-slate-500 px-4 py-2 text-slate-100 transition-colors motion-reduce:transition-none hover:border-amber-400 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
                   >
                     {t('reload')}
                   </button>
@@ -363,7 +363,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
                       // Working if focus stays on the cover after the click.
                       loadingRef.current?.focus();
                     }}
-                    className="min-h-11 rounded-md border border-slate-500 px-4 py-2 text-slate-100 transition-colors hover:border-amber-400 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+                    className="min-h-11 rounded-md border border-slate-500 px-4 py-2 text-slate-100 transition-colors motion-reduce:transition-none hover:border-amber-400 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
                   >
                     {t('useLowGraphics')}
                   </button>
@@ -374,7 +374,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
                   <button
                     type="button"
                     onClick={openPreparedStartup}
-                    className="min-h-11 rounded-md border border-slate-500 px-4 py-2 text-slate-100 transition-colors hover:border-amber-400 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+                    className="min-h-11 rounded-md border border-slate-500 px-4 py-2 text-slate-100 transition-colors motion-reduce:transition-none hover:border-amber-400 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
                   >
                     {t('openLoadedScene')}
                   </button>

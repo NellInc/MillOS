@@ -194,7 +194,7 @@ export const DPad: React.FC<DPadProps> = ({
   const buttonBaseClass = `
     absolute flex items-center justify-center
     w-11 h-11 rounded-xl
-    transition-colors duration-100
+    transition-colors duration-100 motion-reduce:transition-none
     touch-none select-none
     backdrop-blur-sm
     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
@@ -212,7 +212,7 @@ export const DPad: React.FC<DPadProps> = ({
 
   return (
     <div
-      className="relative w-36 h-36 pointer-events-auto transition-opacity duration-300"
+      className="relative w-36 h-36 pointer-events-auto transition-opacity duration-300 motion-reduce:transition-none"
       style={{
         // Safe area padding for notched devices
         marginBottom: 'max(16px, env(safe-area-inset-bottom))',
@@ -299,7 +299,7 @@ export const DPad: React.FC<DPadProps> = ({
           absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2
           w-12 h-12 rounded-full
           flex items-center justify-center
-          transition-all duration-200
+          transition-all duration-200 motion-reduce:transition-none
           touch-none select-none
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
           ${
@@ -310,7 +310,7 @@ export const DPad: React.FC<DPadProps> = ({
                 : 'bg-violet-600/80 border-violet-400'
           }
           border-2
-          ${fpsMode ? 'opacity-60' : 'active:scale-95'}
+          ${fpsMode ? 'opacity-60' : 'active:scale-95 motion-reduce:active:scale-100'}
         `}
         style={noCalloutStyle}
         onClick={() => !fpsMode && toggleDpadMode()}

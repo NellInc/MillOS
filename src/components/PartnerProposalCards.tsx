@@ -139,7 +139,7 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
                   data-option={option.id}
                   data-default={isDefault ? 'true' : undefined}
                   onClick={() => answerPartnerProposal(proposal.id, option.id, 'operator')}
-                  className={`inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-left text-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`inline-flex min-h-11 items-center gap-1 rounded-md px-2 py-1.5 text-left text-[10px] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     isDefault
                       ? 'border border-cyan-400/70 bg-cyan-500/15 text-cyan-100 hover:bg-cyan-500/25'
                       : 'border border-slate-600 bg-slate-900/70 text-slate-200 hover:bg-slate-700'
@@ -184,7 +184,7 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
                   type="button"
                   aria-pressed={currentMode === value}
                   onClick={() => setDelegation(kind, value)}
-                  className={`min-h-7 rounded px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`min-h-11 rounded px-2 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     currentMode === value
                       ? 'bg-cyan-500/20 text-cyan-200'
                       : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700 hover:text-white'

@@ -209,7 +209,7 @@ export const ProductionTargetWidget: React.FC = () => {
         aria-label={t('showTracker')}
         // Short screens (a landscape phone): 30dvh up put it on the walk
         // D-pad (bottom-24 left-4); the corner below is clear of it and the dock.
-        className="fixed bottom-[min(11rem,30dvh)] [@media(max-height:480px)]:bottom-4 left-4 z-30 flex items-center gap-2 millos-glass rounded-lg px-3 py-2 text-slate-200 transition-colors hover:bg-slate-800 pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        className="fixed bottom-[min(11rem,30dvh)] [@media(max-height:480px)]:bottom-4 left-4 z-30 flex min-h-11 items-center gap-2 millos-glass rounded-lg px-3 py-2 text-slate-200 transition-colors motion-reduce:transition-none hover:bg-slate-800 pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         <Target className="w-4 h-4 text-green-400" aria-hidden="true" />
         <span className="text-xs font-medium">{t('launcher')}</span>
@@ -309,7 +309,7 @@ export const ProductionTargetWidget: React.FC = () => {
               }}
               onPointerDownCapture={(e) => e.stopPropagation()}
               aria-label={t('closeTracker')}
-              className="-m-2.5 -mr-3.5 p-3.5 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="-m-2.5 -mr-3.5 p-3.5 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>

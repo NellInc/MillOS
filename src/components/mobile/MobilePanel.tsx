@@ -920,13 +920,13 @@ const MetricCard: React.FC<{
   icon: React.ReactNode;
 }> = ({ label, value, unit, icon }) => (
   <div className="bg-slate-800/50 rounded-lg p-2">
-    <div className="flex items-center gap-1 text-slate-400 mb-1">
+    <div className="flex items-center gap-1 text-slate-300 mb-1">
       {icon}
       <span className="text-[10px]">{label}</span>
     </div>
     <div className="text-lg font-bold tabular-nums text-white">
       {value}
-      <span className="text-xs text-slate-400 ml-1">{unit}</span>
+      <span className="text-xs text-slate-300 ml-1">{unit}</span>
     </div>
   </div>
 );
@@ -1255,10 +1255,10 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
                   type="button"
                   ref={closeButtonRef}
                   onClick={onClose}
-                  className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-slate-700/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-slate-700/50 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   aria-label={t('closePanel')}
                 >
-                  <X className="w-5 h-5 text-slate-400" aria-hidden="true" />
+                  <X className="w-5 h-5 text-slate-300" aria-hidden="true" />
                 </button>
               </div>
 

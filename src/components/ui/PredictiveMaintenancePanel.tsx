@@ -244,7 +244,7 @@ const PredictionsSection: React.FC = () => {
           {unacknowledgedAlerts.length}
         </span>
       </div>
-      <div className="space-y-2 max-h-[200px] overflow-y-auto">
+      <div className="space-y-2 max-h-[200px] overflow-y-auto overscroll-contain">
         {unacknowledgedAlerts.map((alert) => {
           const alreadyScheduled = scheduledMachineIds.has(alert.machineId);
           return (
@@ -622,7 +622,7 @@ const ScheduleSection: React.FC = () => {
           {t('scheduledMaintenance')}
         </h4>
       </div>
-      <div className="space-y-2 max-h-[150px] overflow-y-auto">
+      <div className="space-y-2 max-h-[150px] overflow-y-auto overscroll-contain">
         {pendingTasks.map((task) => {
           const partsAvailable = nextServicePart !== undefined;
           const underRepair = activeBreakdowns.some(

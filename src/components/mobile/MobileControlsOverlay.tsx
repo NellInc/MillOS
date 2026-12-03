@@ -255,14 +255,14 @@ const SprintButton: React.FC = () => {
       className={`
         w-14 h-14 rounded-full
         flex items-center justify-center
-        transition-all duration-100
+        transition-all duration-100 motion-reduce:transition-none
         touch-none select-none
         pointer-events-auto
         millos-glass
         focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400
         ${
           isSprinting
-            ? 'bg-amber-500/80 border-amber-400 scale-95'
+            ? 'bg-amber-500/80 border-amber-400 scale-95 motion-reduce:scale-100'
             : 'border-slate-600/50 hover:bg-slate-700/60'
         }
         border-2
@@ -294,7 +294,7 @@ const ViewModeToggle: React.FC<{ fpsMode: boolean }> = ({ fpsMode }) => {
       className={`
       w-11 h-11 rounded-full
       flex items-center justify-center
-      transition-colors duration-100
+      transition-colors duration-100 motion-reduce:transition-none
       select-none
       pointer-events-auto
       millos-glass

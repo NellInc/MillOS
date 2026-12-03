@@ -698,11 +698,11 @@ const App: React.FC = () => {
           <path d="M12 8v5M12 17h.01" />
         </svg>
         <h2 className="text-xl font-bold text-white mb-2">{t('viewStoppedTitle')}</h2>
-        <p className="text-slate-400 mb-4">{t('viewStoppedBody')}</p>
+        <p className="text-slate-300 mb-4">{t('viewStoppedBody')}</p>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold rounded-lg mx-auto"
+          className="flex min-h-11 items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold rounded-lg mx-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
         >
           <svg
             viewBox="0 0 24 24"
@@ -729,13 +729,13 @@ const App: React.FC = () => {
       <div className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:top-4 focus-within:left-4 focus-within:z-[100] focus-within:flex focus-within:flex-col focus-within:gap-2">
         <a
           href="#main-content"
-          className="px-4 py-2 bg-cyan-700 text-white rounded-lg shadow-lg outline-none ring-2 ring-cyan-400 hover:bg-cyan-600 focus:bg-cyan-700"
+          className="inline-flex min-h-11 items-center px-4 py-2 bg-cyan-700 text-white rounded-lg shadow-lg outline-none ring-2 ring-cyan-400 hover:bg-cyan-600 focus:bg-cyan-700"
         >
           {t('skipToMain')}
         </a>
         <a
           href="#navigation-dock"
-          className="px-4 py-2 bg-cyan-700 text-white rounded-lg shadow-lg outline-none ring-2 ring-cyan-400 hover:bg-cyan-600 focus:bg-cyan-700"
+          className="inline-flex min-h-11 items-center px-4 py-2 bg-cyan-700 text-white rounded-lg shadow-lg outline-none ring-2 ring-cyan-400 hover:bg-cyan-600 focus:bg-cyan-700"
         >
           {t('skipToNavigation')}
         </a>

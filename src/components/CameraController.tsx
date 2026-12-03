@@ -716,6 +716,7 @@ export const CameraPresetIndicator: React.FC = () => {
   if (activePreset === null || isCompactLayout || journeyVisible || onboarding) return null;
 
   const preset = CAMERA_PRESETS[activePreset];
+  if (!preset) return null;
 
   return (
     // The soundtrack owns the first header row; this readout uses the next.
@@ -727,7 +728,7 @@ export const CameraPresetIndicator: React.FC = () => {
       className="fixed top-32 left-4 z-40 pointer-events-none max-w-[calc(100vw-2rem)]"
     >
       <div
-        className={`flex items-center gap-2 px-3 py-2 rounded-lg millos-glass transition-all duration-300 ${isAnimating ? 'scale-105' : ''}`}
+        className={`flex items-center gap-2 px-3 py-2 rounded-lg millos-glass transition-all duration-300 motion-reduce:transition-none ${isAnimating ? 'scale-105 motion-reduce:scale-100' : ''}`}
       >
         {/* Preset number badge */}
         <div className="w-6 h-6 rounded-md bg-cyan-600 flex items-center justify-center">
@@ -738,14 +739,16 @@ export const CameraPresetIndicator: React.FC = () => {
           {t('presetName', { name: preset.name })}
         </span>
         {/* Animating indicator */}
-        {isAnimating && <div className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse ml-1" />}
+        {isAnimating && (
+          <div className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse motion-reduce:animate-none ml-1" />
+        )}
       </div>
       {/* Keyboard hint */}
       <div className="flex justify-end gap-1 mt-1 opacity-50">
         {CAMERA_PRESETS.map((_, i) => (
           <div
             key={i}
-            className={`w-4 h-4 rounded text-[9px] font-mono flex items-center justify-center transition-colors ${
+            className={`w-4 h-4 rounded text-[9px] font-mono flex items-center justify-center transition-colors motion-reduce:transition-none ${
               i === activePreset ? 'bg-cyan-700 text-white' : 'bg-slate-800 text-white/70'
             }`}
           >

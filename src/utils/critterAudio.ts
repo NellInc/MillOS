@@ -25,11 +25,18 @@ export const playCritterSound = (type: CritterType) => {
   void audioManager.resume().catch(() => undefined);
   const ctx = audioManager.getAudioContext();
   const out = audioManager.getAnalyzerMasterGain();
-  if (!ctx || !out) return;
+  if (!ctx || !out || ctx.state === 'closed') return;
 
-  const t = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
+  let t: number;
+  let osc: OscillatorNode;
+  let gain: GainNode;
+  try {
+    t = ctx.currentTime;
+    osc = ctx.createOscillator();
+    gain = ctx.createGain();
+  } catch {
+    return;
+  }
   const detachOnEnd = (node: OscillatorNode, gainNode: GainNode) => {
     node.onended = () => {
       try {
@@ -41,9 +48,13 @@ export const playCritterSound = (type: CritterType) => {
     };
   };
 
-  osc.connect(gain);
-  gain.connect(out);
-  detachOnEnd(osc, gain);
+  try {
+    osc.connect(gain);
+    gain.connect(out);
+    detachOnEnd(osc, gain);
+  } catch {
+    return;
+  }
 
   // Default volume (can be clamped)
   const vol = 0.1;

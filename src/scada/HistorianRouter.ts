@@ -107,11 +107,21 @@ export class HistorianRouter implements IHistorian {
   }
 
   async disconnect(): Promise<void> {
-    if (this.remoteHistorian) {
-      await this.remoteHistorian.disconnect();
+    let remoteError: unknown;
+    try {
+      if (this.remoteHistorian) {
+        await this.remoteHistorian.disconnect();
+      }
+    } catch (error) {
+      remoteError = error;
+    } finally {
+      try {
+        await this.localStore.close();
+      } finally {
+        this.connected = false;
+      }
     }
-    await this.localStore.close();
-    this.connected = false;
+    if (remoteError !== undefined) throw remoteError;
     logger.info('[HistorianRouter] Disconnected');
   }
 
@@ -179,7 +189,12 @@ export class HistorianRouter implements IHistorian {
 
     // Fall back to remote
     if (this.remoteHistorian?.isConnected()) {
-      return this.remoteHistorian.getLatestValue(tagId);
+      try {
+        return await this.remoteHistorian.getLatestValue(tagId);
+      } catch (error) {
+        logger.warn(`[HistorianRouter] Remote latest value failed for ${tagId}:`, error);
+        return null;
+      }
     }
 
     return null;
@@ -336,7 +351,8 @@ export class HistorianRouter implements IHistorian {
       return [];
     }
 
-    for (let t = startMs; t <= endMs; t += intervalMs) {
+    const MAX_INTERPOLATED_POINTS = 100_000;
+    for (let t = startMs; t <= endMs && result.length < MAX_INTERPOLATED_POINTS; t += intervalMs) {
       // Find surrounding points for interpolation
       let before: TagHistoryPoint | null = null;
       let after: TagHistoryPoint | null = null;
@@ -382,16 +398,20 @@ export class HistorianRouter implements IHistorian {
 
     // Extend with remote range if available
     if (this.remoteHistorian?.isConnected()) {
-      const remoteRange = await this.remoteHistorian.getAvailableRange(tagId);
-      if (remoteRange) {
-        const remoteStart = remoteRange.start.getTime();
-        const remoteEnd = remoteRange.end.getTime();
-        if (Number.isFinite(remoteStart) && (start === null || remoteStart < start)) {
-          start = remoteStart;
+      try {
+        const remoteRange = await this.remoteHistorian.getAvailableRange(tagId);
+        if (remoteRange) {
+          const remoteStart = remoteRange.start.getTime();
+          const remoteEnd = remoteRange.end.getTime();
+          if (Number.isFinite(remoteStart) && (start === null || remoteStart < start)) {
+            start = remoteStart;
+          }
+          if (Number.isFinite(remoteEnd) && (end === null || remoteEnd > end)) {
+            end = remoteEnd;
+          }
         }
-        if (Number.isFinite(remoteEnd) && (end === null || remoteEnd > end)) {
-          end = remoteEnd;
-        }
+      } catch (error) {
+        logger.warn(`[HistorianRouter] Remote available range failed for ${tagId}:`, error);
       }
     }
 
@@ -437,8 +457,11 @@ class LocalHistorianAdapter implements IHistorian {
   }
 
   async disconnect(): Promise<void> {
-    await this.store.close();
-    this.connected = false;
+    try {
+      await this.store.close();
+    } finally {
+      this.connected = false;
+    }
   }
 
   isConnected(): boolean {

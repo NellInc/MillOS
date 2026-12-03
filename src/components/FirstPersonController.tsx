@@ -800,7 +800,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible }) => 
               <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">S</kbd>
               <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">D</kbd>
             </div>
-            <span className="text-slate-400 text-sm">{t('moveAround')}</span>
+            <span className="text-slate-300 text-sm">{t('moveAround')}</span>
           </div>
 
           <div className="bg-slate-800/50 rounded-lg p-3">
@@ -809,14 +809,14 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible }) => 
                 {t('keySpace')}
               </kbd>
             </div>
-            <span className="text-slate-400 text-sm">{t('jump')}</span>
+            <span className="text-slate-300 text-sm">{t('jump')}</span>
           </div>
 
           <div className="bg-slate-800/50 rounded-lg p-3">
             <div className="flex items-center gap-2 mb-2">
               <span className="text-slate-300 text-sm">{t('mouse')}</span>
             </div>
-            <span className="text-slate-400 text-sm">{t('lookAround')}</span>
+            <span className="text-slate-300 text-sm">{t('lookAround')}</span>
           </div>
 
           <div className="bg-slate-800/50 rounded-lg p-3">
@@ -825,7 +825,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible }) => 
                 Shift
               </kbd>
             </div>
-            <span className="text-slate-400 text-sm">{t('sprint')}</span>
+            <span className="text-slate-300 text-sm">{t('sprint')}</span>
           </div>
 
           <div className="bg-slate-800/50 rounded-lg p-3">
@@ -835,7 +835,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible }) => 
                 {t('keyClick')}
               </kbd>
             </div>
-            <span className="text-slate-400 text-sm">{t('forklift')}</span>
+            <span className="text-slate-300 text-sm">{t('forklift')}</span>
           </div>
 
           <div className="bg-slate-800/50 rounded-lg p-3" data-testid="fps-help-forks">
@@ -843,21 +843,21 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible }) => 
               <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">R</kbd>
               <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">Q</kbd>
             </div>
-            <span className="text-slate-400 text-sm">{t('forks')}</span>
+            <span className="text-slate-300 text-sm">{t('forks')}</span>
           </div>
 
           <div className="bg-slate-800/50 rounded-lg p-3" data-testid="fps-help-forklift-stop">
             <div className="flex items-center gap-2 mb-2">
               <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">X</kbd>
             </div>
-            <span className="text-slate-400 text-sm">{t('forkliftStop')}</span>
+            <span className="text-slate-300 text-sm">{t('forkliftStop')}</span>
           </div>
 
           <div className="bg-slate-800/50 rounded-lg p-3">
             <div className="flex items-center gap-2 mb-2">
               <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">ESC</kbd>
             </div>
-            <span className="text-slate-400 text-sm">{t('exitFirstPerson')}</span>
+            <span className="text-slate-300 text-sm">{t('exitFirstPerson')}</span>
           </div>
         </div>
 
@@ -865,7 +865,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible }) => 
           <button
             type="button"
             onClick={() => useUIStore.getState().setFpsMode(false)}
-            className="rounded-lg border border-slate-600 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300"
+            className="min-h-11 rounded-lg border border-slate-600 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300"
           >
             {t('returnToOverview')}
           </button>

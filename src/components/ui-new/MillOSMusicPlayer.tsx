@@ -355,7 +355,7 @@ export const MillOSMusicPlayer: React.FC<{
                   aria-label={t('shuffleSongs')}
                   aria-pressed={player.shuffle}
                   title={player.shuffle ? t('shuffleOn') : t('shuffleOff')}
-                  className={`flex min-w-11 shrink-0 items-center justify-center rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+                  className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
                     player.shuffle
                       ? 'bg-cyan-400/15 text-cyan-300'
                       : 'text-slate-300 hover:bg-white/10'
@@ -369,7 +369,7 @@ export const MillOSMusicPlayer: React.FC<{
                   aria-haspopup="dialog"
                   title={t('openLyrics')}
                   aria-label={t('openLyrics')}
-                  className="flex min-w-11 shrink-0 items-center justify-center rounded-md text-slate-300 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+                  className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-slate-300 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
                 >
                   <ListMusic size={17} aria-hidden="true" />
                 </button>
@@ -735,7 +735,7 @@ const LyricsDialog: React.FC<{
                 type="button"
                 onClick={() => player.setShuffle(!player.shuffle)}
                 aria-pressed={player.shuffle}
-                className={`flex min-h-10 items-center gap-2 rounded-xl px-3 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+                className={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
                   player.shuffle ? 'bg-cyan-400 text-cyan-950' : 'bg-slate-800 text-white'
                 }`}
               >
@@ -754,7 +754,7 @@ const LyricsDialog: React.FC<{
                   type="button"
                   onClick={() => player.selectTrack(index)}
                   aria-current={index === player.trackIndex ? 'true' : undefined}
-                  className={`flex min-h-10 w-full items-center gap-2 rounded-xl px-2.5 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+                  className={`flex min-h-11 w-full items-center gap-2 rounded-xl px-2.5 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
                     index === player.trackIndex
                       ? 'bg-cyan-400/15 text-cyan-100'
                       : 'text-slate-300 hover:bg-white/5'
