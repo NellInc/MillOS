@@ -719,13 +719,13 @@ export const CameraPresetIndicator: React.FC = () => {
   if (!preset) return null;
 
   return (
-    // The soundtrack owns the first header row; this readout uses the next.
-    // Working if both labels stay readable, with the right sidebar clear.
+    // The soundtrack bar and its live lyric line own the top-left slot; this
+    // readout clears both at 100% and 125% UI scale, with the right sidebar clear.
     // Compact layouts own a menu.
     <div
       role="status"
       aria-label={t('cameraView')}
-      className="fixed top-32 left-4 z-40 pointer-events-none max-w-[calc(100vw-2rem)]"
+      className="fixed top-[11.5rem] left-4 z-40 pointer-events-none max-w-[calc(100vw-2rem)]"
     >
       <div
         className={`flex items-center gap-2 px-3 py-2 rounded-lg millos-glass transition-all duration-300 motion-reduce:transition-none ${isAnimating ? 'scale-105 motion-reduce:scale-100' : ''}`}

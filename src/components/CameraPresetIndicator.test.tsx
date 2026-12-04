@@ -27,7 +27,7 @@ describe('camera preset readout', () => {
     expect(readout).toHaveTextContent('Overview');
     // D14: the view's name stands alone; no caption beside it.
     expect(readout).not.toHaveTextContent('Whole mill and logistics site');
-    expect(readout).toHaveClass('top-32', 'left-4');
+    expect(readout).toHaveClass('top-[11.5rem]', 'left-4');
     expect(readout).not.toHaveClass('top-16', 'bottom-4', 'right-4');
     for (const key of ['0', '1', '2', '3', '4', '5', '6', '7']) {
       expect(screen.getAllByText(key).length).toBeGreaterThan(0);
