@@ -144,7 +144,10 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
   // Preload panels related to current mode when it changes
   React.useEffect(() => {
     if (isVisible) {
-      preloadPanelsForMode(mode);
+      preloadPanelsForMode(mode, {
+        ai: AICommandCenter.preload,
+        scada: SCADAPanel.preload,
+      });
     }
   }, [mode, isVisible]);
 
