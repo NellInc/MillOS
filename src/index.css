@@ -231,14 +231,10 @@
 
   @media (prefers-contrast: more) {
     button,
-    [role='button'] {
+    [role='button'],
+    [role='tab'],
+    [role='radio'] {
       border: 1px solid currentColor;
-    }
-  }
-
-  @media (forced-colors: active) {
-    .millos-glass {
-      border: 1px solid CanvasText;
     }
   }
 
@@ -453,5 +449,58 @@ html[data-motion='reduce']::view-transition-new(*) {
       top: calc(5rem + env(safe-area-inset-top));
       max-height: max(0px, calc(100dvh - 10.5rem - env(safe-area-inset-top)));
     }
+  }
+}
+
+/* Unlayered so forced-colors rules beat Tailwind v4's @layer utilities
+   (focus-visible:outline-none, border-0, bg-slate-700 on range inputs).
+   Scoped strictly to forced-colors: active so normal mode is unaffected. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .millos-glass {
+    border: 1px solid CanvasText;
+  }
+
+  button,
+  [role='button'],
+  [role='tab'],
+  [role='radio'],
+  [role='switch'] {
+    border: 1px solid ButtonText;
+  }
+
+  button[aria-pressed='true'],
+  [role='tab'][aria-selected='true'],
+  [role='radio'][aria-checked='true'],
+  [role='switch'][aria-checked='true'] {
+    border: 2px solid Highlight;
+  }
+
+  input[type='range'] {
+    background: transparent;
+  }
+
+  input[type='range']::-webkit-slider-runnable-track {
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+
+  input[type='range']::-webkit-slider-thumb {
+    background: Highlight;
+    border: 2px solid CanvasText;
+  }
+
+  input[type='range']::-moz-range-track {
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+
+  input[type='range']::-moz-range-thumb {
+    background: Highlight;
+    border: 2px solid CanvasText;
   }
 }
