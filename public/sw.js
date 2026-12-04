@@ -261,8 +261,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Let the browser stream ranged media requests directly.
-  if (request.headers.has('range')) return;
+  // Let the browser stream media requests directly (ranged or unranged);
+  // teeing an HTMLMediaElement stream through Cache Storage stalls audio
+  // and can wedge the worker's fetch pipeline on cold contexts.
+  if (
+    request.headers.has('range') ||
+    request.destination === 'audio' ||
+    request.destination === 'video'
+  ) {
+    return;
+  }
 
   const extension = getExtension(request.url);
   if (request.mode === 'navigate' || extension === '.html' || extension === '.json') {

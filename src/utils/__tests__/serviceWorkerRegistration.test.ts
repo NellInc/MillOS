@@ -1227,4 +1227,89 @@ describe('public/sw.js fetch resilience', () => {
     expect(signals[0]?.aborted).toBe(true);
     expect(signals[1]).toBeUndefined();
   });
+
+  it('bypasses audio and video element requests without a Range header', async () => {
+    const scope = 'http://localhost:3000/v0.40/';
+    const listeners = new Map<string, (event: unknown) => void>();
+    const fetchMock = vi.fn().mockResolvedValue(new Response('ok', { status: 200 }));
+
+    runInNewContext(
+      readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8'),
+      {
+        URL,
+        Response,
+        Headers,
+        fetch: fetchMock,
+        caches: {
+          open: async () => ({
+            match: async () => undefined,
+            put: vi.fn().mockResolvedValue(undefined),
+          }),
+        },
+        console: { warn: vi.fn() },
+        setTimeout,
+        clearTimeout,
+        self: {
+          registration: { scope },
+          location: { origin: new URL(scope).origin },
+          addEventListener: (type: string, listener: (event: unknown) => void): void => {
+            listeners.set(type, listener);
+          },
+        },
+      },
+      { filename: 'public/sw.js' }
+    );
+
+    const listener = listeners.get('fetch')!;
+    const dispatch = async (request: {
+      url: string;
+      method: string;
+      destination: string;
+      headers: Headers;
+    }) => {
+      let intercepted: Promise<Response> | undefined;
+      const pending: Promise<unknown>[] = [];
+      listener({
+        request,
+        respondWith: (p: Promise<Response>) => {
+          intercepted = p;
+        },
+        waitUntil: (p: Promise<unknown>) => {
+          pending.push(Promise.resolve(p));
+        },
+      });
+      if (intercepted) await intercepted;
+      await Promise.all(pending);
+      return Boolean(intercepted);
+    };
+
+    expect(
+      await dispatch({
+        url: 'http://localhost:3000/v0.40/audio/millos-originals/01-the-mill-wakes.mp3',
+        method: 'GET',
+        destination: 'audio',
+        headers: new Headers(),
+      })
+    ).toBe(false);
+    expect(
+      await dispatch({
+        url: 'http://localhost:3000/v0.40/video/intro.mp4',
+        method: 'GET',
+        destination: 'video',
+        headers: new Headers(),
+      })
+    ).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Normal script chunks are still intercepted.
+    expect(
+      await dispatch({
+        url: 'http://localhost:3000/v0.40/assets/AICommandCenter-abc12345.js',
+        method: 'GET',
+        destination: 'script',
+        headers: new Headers(),
+      })
+    ).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
