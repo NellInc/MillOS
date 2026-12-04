@@ -281,6 +281,34 @@ export interface ServiceWorkerUpdatePolicy {
  */
 let releaseUpdatePolicyListener: (() => void) | null = null;
 
+// Startup fetches a few hundred resources; the default 250-entry buffer would
+// drop the ones a first visit most needs handed to the worker.
+const RESOURCE_TIMING_BUFFER_SIZE = 1000;
+
+/**
+ * Hand the newly controlling worker every same-origin resource this page
+ * fetched while uncontrolled. Those requests never reached its fetch handler,
+ * so without this a first visit cannot boot offline. Best effort: failure only
+ * costs offline boot. Working if one visit followed by an offline reload boots
+ * past the loader.
+ */
+export function cacheResourcesLoadedBeforeControl(): void {
+  try {
+    const controller = navigator.serviceWorker?.controller;
+    if (!controller || typeof performance?.getEntriesByType !== 'function') return;
+    const prefix = `${window.location.origin}/`;
+    const urls = new Set<string>();
+    for (const entry of performance.getEntriesByType('resource')) {
+      const { initiatorType, name } = entry as PerformanceResourceTiming;
+      if (initiatorType === 'audio' || initiatorType === 'video') continue;
+      if (typeof name === 'string' && name.startsWith(prefix)) urls.add(name);
+    }
+    if (urls.size > 0) controller.postMessage({ type: 'CACHE_URLS', urls: [...urls] });
+  } catch {
+    // A missed hand-off only costs offline boot on this visit.
+  }
+}
+
 export async function registerServiceWorkerWithUpdatePolicy(
   policy: ServiceWorkerUpdatePolicy,
   config?: ServiceWorkerConfig
@@ -292,6 +320,13 @@ export async function registerServiceWorkerWithUpdatePolicy(
     hadController = Boolean(container.controller);
   } catch {
     hadController = false;
+  }
+  if (!hadController) {
+    try {
+      performance.setResourceTimingBufferSize?.(RESOURCE_TIMING_BUFFER_SIZE);
+    } catch {
+      // Older engines keep their default buffer.
+    }
   }
 
   let reloading = false;
@@ -307,8 +342,10 @@ export async function registerServiceWorkerWithUpdatePolicy(
   releaseUpdatePolicyListener?.();
   const onControllerChange = (): void => {
     // First install claims the page without a build change; only a
-    // replacement controller means the shell on screen is stale.
+    // replacement controller means the shell on screen is stale. A first
+    // claim instead hands over what this page loaded before it.
     if (hadController) reloadOnce();
+    else cacheResourcesLoadedBeforeControl();
   };
   container.addEventListener('controllerchange', onControllerChange);
   releaseUpdatePolicyListener = () => {

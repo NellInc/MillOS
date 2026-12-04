@@ -510,6 +510,63 @@ describe('service worker offline shell', () => {
     const navigation = worker.navigate(`${SW_SCOPE}?scene=overview`);
     expect(await (await navigation.response).text()).toBe(SW_SHELL_HTML);
   });
+
+  it('caches what a first visit fetched before the worker controlled it, each where its route reads', async () => {
+    const lamp = `${SW_SCOPE}textures/civic-square-lamp-depth.json?v=abc`;
+    const quote = `${SW_SCOPE}assets/LoadingQuote-DW8DvFiE.js`;
+    const model = `${SW_SCOPE}models/mill.glb`;
+    const alreadyCached = `${SW_SCOPE}assets/main-DwV4wW66.js`;
+    const fetcher = vi.fn(
+      async (input: string | { url: string }) =>
+        new Response(`body ${typeof input === 'string' ? input : input.url}`)
+    );
+    const worker = executeNetworkWorker(fetcher, { [SW_SHELL]: { [alreadyCached]: 'cached' } });
+    const reply = vi.fn();
+
+    await worker.dispatch('message', {
+      data: {
+        type: 'CACHE_URLS',
+        urls: [
+          lamp,
+          quote,
+          `${quote}#again`,
+          model,
+          alreadyCached,
+          `${SW_SCOPE}Boogie%20Party.mp3`,
+          `${SW_SCOPE}sw.js`,
+          `${SW_SCOPE}api/chat`,
+          'https://other.example/v0.40/assets/x-AbCdEf12.js',
+          'https://mill.example/v0.30/assets/old-AbCdEf12.js',
+          42,
+        ],
+      },
+      ports: [{ postMessage: reply }],
+    });
+
+    // The .json is served network-first from the shell cache, so it must land there.
+    expect(await worker.cached(SW_SHELL, lamp)?.text()).toBe(`body ${lamp}`);
+    expect(worker.cached(SW_SHELL, quote)).toBeDefined();
+    expect(worker.cached('millos-v0.40-world-development', model)).toBeDefined();
+    const fetched = fetcher.mock.calls.map(([input]) =>
+      typeof input === 'string' ? input : input.url
+    );
+    expect(fetched.sort()).toEqual([lamp, model, quote].sort());
+    expect(reply).toHaveBeenCalledWith({ cached: 3 });
+  });
+
+  it('ignores a malformed CACHE_URLS payload', async () => {
+    const fetcher = vi.fn(async () => new Response('x'));
+    const worker = executeNetworkWorker(fetcher);
+    const reply = vi.fn();
+
+    await worker.dispatch('message', {
+      data: { type: 'CACHE_URLS', urls: 'not-a-list' },
+      ports: [{ postMessage: reply }],
+    });
+
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(reply).toHaveBeenCalledWith({ cached: 0 });
+  });
 });
 
 describe('service worker lifecycle', () => {
@@ -794,6 +851,34 @@ describe('service worker update policy', () => {
     await run.settle();
 
     expect(run.policy.reload).not.toHaveBeenCalled();
+  });
+
+  it('hands the first controller the same-origin resources fetched before it, without media', async () => {
+    const run = policyHarness(false);
+    const origin = window.location.origin;
+    const quote = `${origin}/assets/LoadingQuote-DW8DvFiE.js`;
+    const lamp = `${origin}/textures/civic-square-lamp-depth.json?v=1`;
+    const entries = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+      { name: quote, initiatorType: 'script' },
+      { name: lamp, initiatorType: 'fetch' },
+      { name: `${origin}/Boogie%20Party.mp3`, initiatorType: 'audio' },
+      { name: 'https://fonts.googleapis.com/css2?family=Inter', initiatorType: 'link' },
+    ] as unknown as PerformanceEntryList);
+    try {
+      await registerServiceWorkerWithUpdatePolicy(run.policy);
+      const controllerPost = vi.fn();
+      Object.defineProperty(run.harness.container, 'controller', {
+        configurable: true,
+        get: () => ({ postMessage: controllerPost }),
+      });
+      run.harness.container.dispatchEvent(new Event('controllerchange'));
+
+      expect(controllerPost).toHaveBeenCalledOnce();
+      expect(controllerPost).toHaveBeenCalledWith({ type: 'CACHE_URLS', urls: [quote, lamp] });
+      expect(run.policy.reload).not.toHaveBeenCalled();
+    } finally {
+      entries.mockRestore();
+    }
   });
 });
 

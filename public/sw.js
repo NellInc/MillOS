@@ -169,6 +169,19 @@ function isRequestWithinScope(requestUrl) {
   return requestUrl.pathname.startsWith(SCOPE_PATH);
 }
 
+/** Auth, API, the worker itself and dev-server paths always go to the network. */
+function isNeverCached(requestUrl) {
+  const scopedPath = requestUrl.pathname.slice(SCOPE_PATH.length - 1);
+  return (
+    /^\/(?:auth|api)\//.test(scopedPath) ||
+    requestUrl.pathname.startsWith('/api/chatgpt/') ||
+    requestUrl.pathname === '/auth/callback' ||
+    requestUrl.pathname.endsWith('/sw.js') ||
+    requestUrl.pathname.includes('/__vite') ||
+    requestUrl.pathname.includes('/@')
+  );
+}
+
 function cacheNameFor(requestUrl) {
   const extension = getExtension(requestUrl.href);
   // Classify against the scope-relative path: a /v0.40/-scoped worker sees
@@ -249,17 +262,7 @@ self.addEventListener('fetch', (event) => {
 
   const requestUrl = new URL(request.url);
   if (requestUrl.origin !== self.location.origin || !isRequestWithinScope(requestUrl)) return;
-  const scopedPath = requestUrl.pathname.slice(SCOPE_PATH.length - 1);
-  if (/^\/(?:auth|api)\//.test(scopedPath)) return;
-  if (
-    requestUrl.pathname.startsWith('/api/chatgpt/') ||
-    requestUrl.pathname === '/auth/callback' ||
-    requestUrl.pathname.endsWith('/sw.js') ||
-    requestUrl.pathname.includes('/__vite') ||
-    requestUrl.pathname.includes('/@')
-  ) {
-    return;
-  }
+  if (isNeverCached(requestUrl)) return;
 
   // Let the browser stream media requests directly (ranged or unranged);
   // teeing an HTMLMediaElement stream through Cache Storage stalls audio
@@ -420,6 +423,15 @@ self.addEventListener('message', (event) => {
     return;
   }
 
+  if (type === 'CACHE_URLS') {
+    event.waitUntil(
+      cacheLoadedResources(event.data.urls)
+        .catch(() => 0)
+        .then((cached) => event.ports?.[0]?.postMessage({ cached }))
+    );
+    return;
+  }
+
   if (type === 'CLEAR_CACHE') {
     event.waitUntil(
       clearScopedCaches()
@@ -454,6 +466,61 @@ self.addEventListener('message', (event) => {
     );
   }
 });
+
+/**
+ * Cache the same-origin resources a page fetched before this worker controlled
+ * it. Those requests never passed the fetch handler, so a first visit left lazy
+ * chunks and startup data uncached and an offline reload stopped on the loader.
+ * Each URL goes to the cache its fetch route reads (.json and .html are served
+ * network-first from the shell cache). Media streams stay uncached, as in the
+ * fetch handler. Working if one visit followed by an offline reload boots past
+ * the loader.
+ */
+const MAX_BACKFILL_URLS = 1000;
+const BACKFILL_CONCURRENCY = 4;
+const MEDIA_EXTENSIONS = new Set([...OPTIONAL_EXTENSIONS, '.mp4', '.webm']);
+
+async function cacheLoadedResources(rawUrls) {
+  if (!Array.isArray(rawUrls)) return 0;
+  const queue = [];
+  const seen = new Set();
+  for (const raw of rawUrls.slice(0, MAX_BACKFILL_URLS)) {
+    if (typeof raw !== 'string') continue;
+    let url;
+    try {
+      url = new URL(raw, SCOPE_URL);
+    } catch {
+      continue;
+    }
+    url.hash = '';
+    if (seen.has(url.href)) continue;
+    seen.add(url.href);
+    if (url.origin !== self.location.origin || !isRequestWithinScope(url)) continue;
+    if (isNeverCached(url) || MEDIA_EXTENSIONS.has(getExtension(url.href))) continue;
+    queue.push(url);
+  }
+
+  let cached = 0;
+  const drain = async () => {
+    for (let url = queue.shift(); url; url = queue.shift()) {
+      const extension = getExtension(url.href);
+      const cacheName =
+        extension === '.json' || extension === '.html' ? CACHE_NAMES.shell : cacheNameFor(url);
+      const cache = await safeOpenCache(cacheName);
+      if (!cache || (await safeCacheMatch(cache, url.href))) continue;
+      try {
+        const response = await fetchWithRetry(url.href);
+        if (!isCacheable(response)) continue;
+        await cache.put(url.href, response);
+        cached += 1;
+      } catch {
+        // A miss here only costs this one resource offline.
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: BACKFILL_CONCURRENCY }, drain));
+  return cached;
+}
 
 async function clearScopedCaches() {
   const names = await caches.keys();
