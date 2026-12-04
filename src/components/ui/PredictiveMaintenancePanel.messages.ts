@@ -58,7 +58,7 @@ export const predictiveMaintenancePanelMessages = defineMessages({
     noPredictedFailures: 'No predicted failures',
     failureType: (p: { type: string }) => p.type.replaceAll('_', ' '),
     modelConfidence: 'model confidence',
-    estimatedWindow: 'Estimated window: {window} game time left',
+    estimatedWindow: (p: { window: string }) => `Estimated window: ${p.window} game time left`,
     windowPassed: 'Estimated window passed',
     windowHours: '{hours} h',
     windowMinutes: '{minutes} min',
@@ -78,7 +78,8 @@ export const predictiveMaintenancePanelMessages = defineMessages({
     awaitingStock: 'Awaiting stock: {parts}',
     repairProgress: 'Repair progress',
     dispatchServiceUnit: 'Dispatch service unit',
-    repairRemaining: 'Service unit at work: {minutes} min of game time left',
+    repairRemaining: (p: { minutes: string | number }) =>
+      `Service unit at work: ${p.minutes} min of game time left`,
     verifyRepair: 'Verify repair',
     restartMachine: 'Restart machine',
     restartQueued: 'Controlled restart queued',
@@ -96,7 +97,8 @@ export const predictiveMaintenancePanelMessages = defineMessages({
     belowMinimumHint: 'Not needed yet: wear is below the {minimum}% service minimum',
     complete: 'Complete',
     startService: 'Start · {minutes} min offline',
-    offlineMinutesLeft: 'Offline for service · {minutes} min left',
+    offlineMinutesLeft: (p: { minutes: string | number }) =>
+      `Offline for service · ${p.minutes} min left`,
     atQuietSpell: 'At the next quiet spell',
     maintenanceNotPerformed: 'Maintenance Not Performed',
   },
@@ -116,7 +118,8 @@ export const predictiveMaintenancePanelMessages = defineMessages({
     noPredictedFailures: 'Nenhuma falha prevista',
     failureType: (p: { type: string }) => PT_FAILURE[p.type] ?? p.type.replaceAll('_', ' '),
     modelConfidence: 'confiança do modelo',
-    estimatedWindow: 'Janela estimada: faltam {window} no tempo de jogo',
+    estimatedWindow: (p: { window: string }) =>
+      `Janela estimada: ${/^1(?:[.,]0+)?\s/.test(p.window.trim()) ? 'falta' : 'faltam'} ${p.window} no tempo de jogo`,
     windowPassed: 'A janela estimada já passou',
     windowHours: '{hours} h',
     windowMinutes: '{minutes} min',
@@ -136,7 +139,8 @@ export const predictiveMaintenancePanelMessages = defineMessages({
     awaitingStock: 'Aguardando estoque: {parts}',
     repairProgress: 'Progresso do reparo',
     dispatchServiceUnit: 'Enviar unidade de serviço',
-    repairRemaining: 'Unidade de serviço em ação: faltam {minutes} min no tempo de jogo',
+    repairRemaining: (p: { minutes: string | number }) =>
+      `Unidade de serviço em ação: ${String(p.minutes).trim() === '1' ? 'falta' : 'faltam'} ${p.minutes} min no tempo de jogo`,
     verifyRepair: 'Verificar reparo',
     restartMachine: 'Reiniciar máquina',
     restartQueued: 'Reinício controlado na fila',
@@ -157,7 +161,8 @@ export const predictiveMaintenancePanelMessages = defineMessages({
     belowMinimumHint: 'Ainda não é necessária: o desgaste está abaixo do mínimo de {minimum}%',
     complete: 'Concluir',
     startService: 'Iniciar · {minutes} min parada',
-    offlineMinutesLeft: 'Parada para manutenção · faltam {minutes} min',
+    offlineMinutesLeft: (p: { minutes: string | number }) =>
+      `Parada para manutenção · ${String(p.minutes).trim() === '1' ? 'falta' : 'faltam'} ${p.minutes} min`,
     atQuietSpell: 'Na próxima pausa da linha',
     maintenanceNotPerformed: 'Manutenção não realizada',
   },

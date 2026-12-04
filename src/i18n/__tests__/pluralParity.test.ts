@@ -12,6 +12,7 @@ import { aiEngineMessages } from '../../utils/aiEngine.messages';
 import { holographicDisplaysMessages } from '../../components/HolographicDisplays.messages';
 import { statusHudMessages } from '../../components/ui-new/hud/StatusHUD.messages';
 import { mobilePanelMessages } from '../../components/mobile/MobilePanel.messages';
+import { predictiveMaintenancePanelMessages } from '../../components/ui/PredictiveMaintenancePanel.messages';
 
 describe('singular and plural copy parity (en / pt-BR)', () => {
   it('formats singular and plural counts in SCADAPanel messages', () => {
@@ -235,5 +236,39 @@ describe('singular and plural copy parity (en / pt-BR)', () => {
     expect(mobEn('ordersProgress', { done: '1', total: '3' })).toBe('1/3 orders');
     expect(mobPt('ordersProgress', { done: '0', total: '1' })).toBe('0/1 pedido');
     expect(mobPt('ordersProgress', { done: '1', total: '3' })).toBe('1/3 pedidos');
+  });
+
+  it('uses singular and plural Portuguese verb agreement in PredictiveMaintenancePanel copy', () => {
+    const en = createTranslator(predictiveMaintenancePanelMessages, 'en');
+    const pt = createTranslator(predictiveMaintenancePanelMessages, 'pt-BR');
+
+    expect(en('estimatedWindow', { window: '1 min' })).toBe(
+      'Estimated window: 1 min game time left'
+    );
+    expect(pt('estimatedWindow', { window: '1 min' })).toBe(
+      'Janela estimada: falta 1 min no tempo de jogo'
+    );
+    expect(pt('estimatedWindow', { window: '15 min' })).toBe(
+      'Janela estimada: faltam 15 min no tempo de jogo'
+    );
+    expect(pt('estimatedWindow', { window: '2,5 h' })).toBe(
+      'Janela estimada: faltam 2,5 h no tempo de jogo'
+    );
+
+    expect(en('repairRemaining', { minutes: '1' })).toBe(
+      'Service unit at work: 1 min of game time left'
+    );
+    expect(pt('repairRemaining', { minutes: '1' })).toBe(
+      'Unidade de serviço em ação: falta 1 min no tempo de jogo'
+    );
+    expect(pt('repairRemaining', { minutes: '12' })).toBe(
+      'Unidade de serviço em ação: faltam 12 min no tempo de jogo'
+    );
+
+    expect(en('offlineMinutesLeft', { minutes: '1' })).toBe('Offline for service · 1 min left');
+    expect(pt('offlineMinutesLeft', { minutes: '1' })).toBe('Parada para manutenção · falta 1 min');
+    expect(pt('offlineMinutesLeft', { minutes: '8' })).toBe(
+      'Parada para manutenção · faltam 8 min'
+    );
   });
 });
