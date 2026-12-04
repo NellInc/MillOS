@@ -309,7 +309,10 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                       {t('evidenceSnapshot')}
                     </h3>
                   </div>
-                  <div className="overflow-x-auto">
+                  <div
+                    tabIndex={0}
+                    className="overflow-x-auto overscroll-contain rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+                  >
                     <table
                       className="w-full text-left text-[10px]"
                       aria-labelledby={`decision-evidence-${decision.id}`}

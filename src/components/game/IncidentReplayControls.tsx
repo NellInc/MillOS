@@ -173,10 +173,10 @@ export const IncidentReplayControls: React.FC = () => {
       initial={reducedMotion ? false : { opacity: 0, y: 50 }}
       animate={{ opacity: 1, y: 0 }}
       transition={reducedMotion ? { duration: 0 } : undefined}
-      className="fixed bottom-[11.5rem] left-1/2 -translate-x-1/2 z-50 pointer-events-auto"
+      className="fixed bottom-[11.5rem] left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] pointer-events-auto"
     >
       <div className="millos-glass millos-glass-thick rounded-xl border-red-500/30 px-4 py-3">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           {/* Label */}
           <div className="flex items-center gap-2">
             <div
