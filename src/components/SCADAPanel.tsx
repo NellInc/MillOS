@@ -1179,7 +1179,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
 
           {/* Tabs */}
           <div
-            className="flex overflow-x-auto border-b border-slate-700/50"
+            className="flex shrink-0 overflow-x-auto overscroll-contain border-b border-slate-700/50"
             role="tablist"
             aria-label={t('tabListLabel')}
           >
@@ -1824,11 +1824,11 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       placeholder={t('searchTagsPlaceholder')}
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-full pl-10 pr-3 py-2 bg-slate-800/50 border border-slate-700/50 rounded text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/30"
+                      className="min-h-11 w-full pl-10 pr-3 py-2 bg-slate-800/50 border border-slate-700/50 rounded text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/30"
                     />
                   </div>
                   <div
-                    className="flex gap-2 overflow-x-auto pb-1"
+                    className="flex gap-2 overflow-x-auto overscroll-contain pb-1"
                     role="group"
                     aria-label={t('filterTagsByGroup')}
                   >
@@ -1836,7 +1836,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       type="button"
                       onClick={() => setSelectedGroup('ALL')}
                       aria-pressed={selectedGroup === 'ALL'}
-                      className={`px-2 py-1 rounded text-xs whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      className={`min-h-11 shrink-0 px-3 py-1.5 rounded text-xs whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         selectedGroup === 'ALL'
                           ? 'bg-cyan-500/20 text-cyan-400'
                           : 'bg-slate-800/50 text-slate-300 hover:text-white'
@@ -1850,7 +1850,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                         key={group}
                         onClick={() => setSelectedGroup(group)}
                         aria-pressed={selectedGroup === group}
-                        className={`px-2 py-1 rounded text-xs whitespace-nowrap flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                        className={`min-h-11 shrink-0 px-3 py-1.5 rounded text-xs whitespace-nowrap flex items-center gap-1 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           selectedGroup === group
                             ? 'bg-cyan-500/20 text-cyan-400'
                             : 'bg-slate-800/50 text-slate-300 hover:text-white'

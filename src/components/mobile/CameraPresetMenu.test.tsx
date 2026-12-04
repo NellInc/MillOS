@@ -50,4 +50,28 @@ describe('compact camera disclosure', () => {
     expect(event.defaultPrevented).toBe(true);
     expect(screen.getByRole('button', { name: 'Open camera menu' })).toHaveFocus();
   });
+
+  it('supports ArrowDown, ArrowUp, Home, and End keyboard navigation across presets', () => {
+    render(<CameraPresetMenu />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open camera menu' }));
+    const first = screen.getByRole('button', { name: 'Overview' });
+    const second = screen.getByRole('button', { name: 'Silos' });
+    const last = screen.getByRole('button', { name: 'Receiving' });
+
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(second).toHaveFocus();
+
+    fireEvent.keyDown(second, { key: 'End' });
+    expect(last).toHaveFocus();
+
+    fireEvent.keyDown(last, { key: 'ArrowDown' });
+    expect(first).toHaveFocus();
+
+    fireEvent.keyDown(first, { key: 'ArrowUp' });
+    expect(last).toHaveFocus();
+
+    fireEvent.keyDown(last, { key: 'Home' });
+    expect(first).toHaveFocus();
+  });
 });

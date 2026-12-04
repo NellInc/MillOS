@@ -663,7 +663,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           <div className="grid gap-4 sm:grid-cols-2" data-testid="layout-plan-comparison">
             {(['current', 'proposed'] as const).map((name) => (
               <div key={name} className="min-w-0">
-                <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <h3 className={`text-base font-semibold ${capitalizeIn(locale)}`}>
                     {t('planHeading', { plan: name })}
                   </h3>

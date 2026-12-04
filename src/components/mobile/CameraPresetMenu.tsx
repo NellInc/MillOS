@@ -28,6 +28,7 @@ export const CameraPresetMenu: React.FC = () => {
   const reducedMotion = useReducedMotion();
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const closeMenu = useCallback(() => {
     setIsOpen(false);
@@ -131,8 +132,35 @@ export const CameraPresetMenu: React.FC = () => {
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.8, y: -10 }}
             transition={{ duration: reducedMotion ? 0 : 0.15 }}
             id={menuId}
+            ref={menuRef}
             role="group"
             aria-label={t('viewsGroup')}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (
+                e.key !== 'ArrowDown' &&
+                e.key !== 'ArrowUp' &&
+                e.key !== 'Home' &&
+                e.key !== 'End'
+              )
+                return;
+              const items = Array.from(
+                menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ?? []
+              );
+              if (items.length === 0) return;
+              e.preventDefault();
+              if (e.key === 'Home') {
+                items[0]?.focus();
+                return;
+              }
+              if (e.key === 'End') {
+                items[items.length - 1]?.focus();
+                return;
+              }
+              const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+              const step = e.key === 'ArrowDown' ? 1 : items.length - 1;
+              items[(Math.max(idx, 0) + (idx === -1 ? 0 : step)) % items.length]?.focus();
+            }}
             style={{
               // Preserve both the top trigger and bottom navigation in short
               // landscape viewports; the options scroll within this envelope.
