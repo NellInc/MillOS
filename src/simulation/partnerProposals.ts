@@ -1076,6 +1076,7 @@ export function projectDock(
   minute: number
 ): DockProjection {
   const P = DOCK_PROJECTION;
+  const safeMinute = finite(minute);
   const capacity = Math.max(1, finite(dock.capacityKg, 5000));
   const cycle = Math.max(1, finite(dock.cycleMinutes, P.cycleMinutes));
   const forfeitAfter = Math.max(0, finite(dock.forfeitAfterMinutes ?? Infinity, Infinity));
@@ -1112,11 +1113,11 @@ export function projectDock(
         .filter((i) => !orders[i].active)
         .sort((a, b) => from(a) - from(b) || queueOrder(a, b)),
     ];
-    let t = minute;
+    let t = safeMinute;
     let product = dock.lineProduct ?? null;
     for (const i of queue) {
       const p = orders[i].product;
-      const covered = from(i) > minute ? 0 : Math.min(left[i], cover[p]);
+      const covered = from(i) > safeMinute ? 0 : Math.min(left[i], cover[p]);
       cover[p] -= covered;
       const need = left[i] - covered;
       if (need <= 1e-6) continue;
@@ -1130,7 +1131,7 @@ export function projectDock(
   const lag = P.benchLagMinutes;
   const available = (product: Product, at: number) => {
     if (unlimited) return Infinity;
-    let kg = tested[product] + (at >= minute + lag ? bench[product] : 0);
+    let kg = tested[product] + (at >= safeMinute + lag ? bench[product] : 0);
     for (const s of segments) {
       if (s.product !== product || at <= s.start + lag) continue;
       kg +=
@@ -1157,7 +1158,7 @@ export function projectDock(
   };
   const shipped = { flour: 0, semolina: 0 } as Record<Product, number>;
   let active = indices.find((i) => orders[i].active) ?? null;
-  let slot = minute + Math.max(0, finite(dock.nextTruckInMinutes));
+  let slot = safeMinute + Math.max(0, finite(dock.nextTruckInMinutes));
   for (let truck = 0; truck < P.maxTrucks; truck++) {
     const unfilled = indices.filter(open);
     if (unfilled.length === 0) break;
@@ -1208,16 +1209,18 @@ export function projectDock(
   let lateMinutes = 0;
   let lateCost = 0;
   let forfeitKg = 0;
-  let finishAt = minute;
+  let finishAt = safeMinute;
   orders.forEach((order, i) => {
     if (!order.reachable || Math.max(0, finite(order.remainingKg)) <= 1e-6) return;
     const due = order.dueAtMinute;
     const bound = due + forfeitAfter;
     const ratePerHour = Math.max(0, finite(order.latePerKgHour ?? 0));
     const done = completesAt[i];
-    const forfeited = done === null ? Number.isFinite(bound) : done > bound;
+    const forfeited =
+      done === null ? Number.isFinite(bound) : Number.isFinite(bound) && done > bound;
     if (done === null && !forfeited) return;
-    finishAt = Math.max(finishAt, forfeited ? bound : (done ?? minute));
+    finishAt = Math.max(finishAt, forfeited ? bound : (done ?? safeMinute));
+    if (!Number.isFinite(due)) return;
     if ((done ?? Infinity) > due - P.lateMarginMinutes + 1e-6 || forfeited) lateOrders += 1;
     if ((done ?? Infinity) > due + 1e-6 || forfeited) lateDeliveries += 1;
     lateMinutes += Math.max(0, Math.min(done ?? bound, bound) - due);
@@ -1625,6 +1628,7 @@ export function priceOption<K extends ProposalKind>(
   optionId: string,
   facts: ProposalFactsByKind[K]
 ): OptionPrice {
+  if (!Object.prototype.hasOwnProperty.call(PROPOSAL_KINDS, kind)) return { ...ZERO_PRICE };
   const def = definition(kind);
   if (!def.optionIds.includes(optionId)) return { ...ZERO_PRICE };
   return def.price(optionId, facts);

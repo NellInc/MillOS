@@ -8,6 +8,7 @@ import {
   DOCK_PROJECTION,
   MEASURED_MARGIN_PER_KG,
   priceAll,
+  priceOption,
   projectDock,
   PROPOSAL_KIND_IDS,
   PROPOSAL_KINDS,
@@ -357,5 +358,21 @@ describe('the early programme as a proposal', () => {
     const history = [raised];
     const closed = world({ canTakeEarly: false, offer: null, dock: dock([]) });
     expect(raiseProposals(closed, history, () => 'p2')).toEqual([]);
+  });
+
+  it('keeps projectDock finite on non-finite dueAtMinute/minute and guards prototype keys in priceOption', () => {
+    const projection = projectDock(
+      [dockOrder({ remainingKg: 3000, dueAtMinute: Number.NaN, active: true })],
+      dock([]),
+      Number.NaN
+    );
+    expect(Number.isFinite(projection.finishAt)).toBe(true);
+    expect(projection.lateMinutes).toBe(0);
+    expect(projection.lateCost).toBe(0);
+    expect(projection.lateOrders).toBe(0);
+
+    const protoPrice = priceOption('toString' as never, 'accept', {} as never);
+    expect(protoPrice.currency).toBe(0);
+    expect(protoPrice.kg).toBe(0);
   });
 });
