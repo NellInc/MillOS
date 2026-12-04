@@ -507,7 +507,12 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
       : null;
 
   return (
-    <div className="fixed inset-0 z-[110] bg-black/70 p-2 sm:p-6 flex items-center justify-center pointer-events-auto">
+    <div
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-sm p-2 sm:p-6 flex items-center justify-center pointer-events-auto"
+    >
       <div
         ref={dialog}
         role="dialog"

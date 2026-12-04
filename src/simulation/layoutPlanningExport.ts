@@ -103,7 +103,7 @@ export function layoutPlanSvg(
           },
           `fill="${(queue?.utilization ?? 0) >= 0.8 ? '#63441f' : '#213342'}" stroke="#c2cdd4" ${y > 3 ? 'stroke-dasharray="3 2"' : ''}`
         ) +
-        `<text x="${n(x(mx))}" y="${n(z(mz) + 3)}" fill="#f1f5f9" text-anchor="middle" font-size="8"><title>${xml(
+        `<text x="${n(x(mx))}" y="${n(z(mz) + 3)}" fill="#f1f5f9" paint-order="stroke" stroke="#0c1c28" stroke-width="2.5" stroke-linejoin="round" text-anchor="middle" font-size="8"><title>${xml(
           translate(layoutPlanExportMessages, 'machineTitle', {
             id: machine.id,
             height: copyN(y),
@@ -111,7 +111,7 @@ export function layoutPlanSvg(
             output: copyN(queue?.outputKg ?? 0),
           })
         )}</title>${xml(label)}</text>` +
-        `<text x="${n(x(mx))}" y="${n(z(mz) + depth * 1.5 + 9)}" fill="#cbd5e1" text-anchor="middle" font-size="7">${formatFixed((queue?.utilization ?? 0) * 100, 0)}%</text>`
+        `<text x="${n(x(mx))}" y="${n(z(mz) + depth * 1.5 + 9)}" fill="#cbd5e1" paint-order="stroke" stroke="#0c1c28" stroke-width="2.5" stroke-linejoin="round" text-anchor="middle" font-size="7">${formatFixed((queue?.utilization ?? 0) * 100, 0)}%</text>`
       );
     })
     .join('');
@@ -131,7 +131,7 @@ export function layoutPlanSvg(
         })
       )}</title></polyline>` +
       rect(stage, `fill="${color}" fill-opacity="0.15" stroke="${color}"`) +
-      `<text x="${n(x((stage.minX + stage.maxX) / 2))}" y="${n(z(stage.maxZ) + 12)}" text-anchor="middle" fill="${color}" font-size="9">${xml(translate(layoutPlanExportMessages, dock === 'shipping' ? 'shippingStaging' : 'receivingStaging'))}</text>`
+      `<text x="${n(x((stage.minX + stage.maxX) / 2))}" y="${n(z(stage.maxZ) + 12)}" text-anchor="middle" fill="${color}" paint-order="stroke" stroke="#0c1c28" stroke-width="2.5" stroke-linejoin="round" font-size="9">${xml(translate(layoutPlanExportMessages, dock === 'shipping' ? 'shippingStaging' : 'receivingStaging'))}</text>`
     );
   }).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 700" width="460" height="700" role="img" aria-label="${xml(translate(layoutPlanExportMessages, 'ariaLabel', { title }))}">
