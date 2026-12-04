@@ -40,6 +40,7 @@ const NAVIGATION_NETWORK_TIMEOUT_MS = 4000;
 const RETRYABLE_NETWORK_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 const ASSET_FETCH_MAX_ATTEMPTS = 2;
 const ASSET_FETCH_RETRY_DELAY_MS = 250;
+const HASHED_ASSET_TIMEOUT_MS = 5000;
 
 async function safeOpenCache(cacheName) {
   try {
@@ -58,7 +59,12 @@ async function safeCacheMatch(cache, request) {
   }
 }
 
-async function fetchWithRetry(request, init, maxAttempts = ASSET_FETCH_MAX_ATTEMPTS) {
+async function fetchWithRetry(
+  request,
+  init,
+  maxAttempts = ASSET_FETCH_MAX_ATTEMPTS,
+  attemptTimeoutMs = 0
+) {
   let lastError;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const candidate =
@@ -67,14 +73,28 @@ async function fetchWithRetry(request, init, maxAttempts = ASSET_FETCH_MAX_ATTEM
         : typeof request?.clone === 'function'
           ? request.clone()
           : request;
+    const useTimeout =
+      attempt < maxAttempts &&
+      attemptTimeoutMs > 0 &&
+      typeof AbortController === 'function' &&
+      !(init && init.signal);
+    let timer;
+    let fetchInit = init;
+    if (useTimeout) {
+      const controller = new AbortController();
+      timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
+      fetchInit = { ...(init || {}), signal: controller.signal };
+    }
     try {
-      const response = init ? await fetch(candidate, init) : await fetch(candidate);
+      const response = fetchInit ? await fetch(candidate, fetchInit) : await fetch(candidate);
       if (!RETRYABLE_NETWORK_STATUSES.has(response.status) || attempt >= maxAttempts) {
         return response;
       }
     } catch (error) {
       lastError = error;
       if (attempt >= maxAttempts) throw lastError;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
     await new Promise((resolve) => setTimeout(resolve, ASSET_FETCH_RETRY_DELAY_MS * attempt));
   }
@@ -298,9 +318,15 @@ async function cacheFirst(event, request, cacheName) {
   const cachedResponse = await safeCacheMatch(cache, request);
   if (cachedResponse) return cachedResponse;
 
+  const isHashedAsset = HASHED_ASSET_PATTERN.test(new URL(request.url).pathname);
   let networkResponse;
   try {
-    networkResponse = await fetchWithRetry(request);
+    networkResponse = await fetchWithRetry(
+      request,
+      undefined,
+      ASSET_FETCH_MAX_ATTEMPTS,
+      isHashedAsset ? HASHED_ASSET_TIMEOUT_MS : 0
+    );
   } catch {
     return new Response('Offline', {
       status: 503,

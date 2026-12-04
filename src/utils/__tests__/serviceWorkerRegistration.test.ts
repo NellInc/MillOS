@@ -1156,4 +1156,75 @@ describe('public/sw.js fetch resilience', () => {
     await Promise.all(abortPending);
     expect(putSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('aborts a stalled attempt-1 hashed chunk fetch at timeout and retries untimed on attempt 2', async () => {
+    vi.useFakeTimers();
+    const scope = 'http://localhost:3000/v0.40/';
+    const listeners = new Map<string, (event: unknown) => void>();
+    const signals: Array<AbortSignal | undefined> = [];
+    const fetchMock = vi.fn((_req: unknown, init?: RequestInit) => {
+      signals.push(init?.signal ?? undefined);
+      if (signals.length === 1) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Timed out', 'AbortError'))
+          );
+        });
+      }
+      return Promise.resolve(new Response('export const ok = true;', { status: 200 }));
+    });
+
+    runInNewContext(
+      readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8'),
+      {
+        URL,
+        Response,
+        Headers,
+        AbortController,
+        fetch: fetchMock,
+        caches: {
+          open: async () => ({
+            match: async () => undefined,
+            put: vi.fn().mockResolvedValue(undefined),
+          }),
+        },
+        console: { warn: vi.fn() },
+        setTimeout: (...args: Parameters<typeof setTimeout>) => globalThis.setTimeout(...args),
+        clearTimeout: (id: ReturnType<typeof setTimeout>) => globalThis.clearTimeout(id),
+        self: {
+          registration: { scope },
+          location: { origin: new URL(scope).origin },
+          addEventListener: (type: string, listener: (event: unknown) => void): void => {
+            listeners.set(type, listener);
+          },
+        },
+      },
+      { filename: 'public/sw.js' }
+    );
+
+    const listener = listeners.get('fetch')!;
+    let responsePromise!: Promise<Response>;
+    const pending: Promise<unknown>[] = [];
+    listener({
+      request: new Request('http://localhost:3000/v0.40/assets/AICommandCenter-abc12345.js'),
+      respondWith: (p: Promise<Response>) => {
+        responsePromise = p;
+      },
+      waitUntil: (p: Promise<unknown>) => {
+        pending.push(Promise.resolve(p));
+      },
+    });
+
+    // Advance past the 5000ms attempt-1 timeout + 250ms retry backoff delay.
+    await vi.advanceTimersByTimeAsync(5300);
+
+    const response = await responsePromise;
+    await Promise.all(pending);
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('export const ok = true;');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]).toBeUndefined();
+  });
 });
