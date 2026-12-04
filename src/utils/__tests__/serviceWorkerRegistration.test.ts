@@ -1055,4 +1055,105 @@ describe('public/sw.js fetch resilience', () => {
     expect(await response.text()).toBe('asset-ok');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('routes phonon chunks to the optional cache and buffers body before cache.put', async () => {
+    const scope = 'http://localhost:3000/v0.40/';
+    const listeners = new Map<string, (event: unknown) => void>();
+    const openedCaches: string[] = [];
+    const putSpy = vi.fn().mockResolvedValue(undefined);
+    const cacheStorage = {
+      open: async (name: string) => {
+        openedCaches.push(name);
+        return {
+          match: async () => undefined,
+          put: putSpy,
+        };
+      },
+    };
+    let resolveBody!: (buf: ArrayBuffer) => void;
+    const bodyPromise = new Promise<ArrayBuffer>((resolve) => {
+      resolveBody = resolve;
+    });
+    const makeResponse = (arrayBufferImpl: () => Promise<ArrayBuffer>) => ({
+      status: 200,
+      statusText: 'OK',
+      type: 'basic',
+      headers: new Headers({ 'Content-Type': 'application/javascript' }),
+      clone: () => ({
+        status: 200,
+        statusText: 'OK',
+        type: 'basic',
+        headers: new Headers({ 'Content-Type': 'application/javascript' }),
+        arrayBuffer: arrayBufferImpl,
+      }),
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(makeResponse(() => bodyPromise))
+      .mockResolvedValueOnce(
+        makeResponse(() => Promise.reject(new DOMException('Aborted', 'AbortError')))
+      );
+
+    runInNewContext(
+      readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8'),
+      {
+        URL,
+        Response,
+        Headers,
+        fetch: fetchMock,
+        caches: cacheStorage,
+        console: { warn: vi.fn() },
+        setTimeout,
+        clearTimeout,
+        self: {
+          registration: { scope },
+          location: { origin: new URL(scope).origin },
+          addEventListener: (type: string, listener: (event: unknown) => void): void => {
+            listeners.set(type, listener);
+          },
+        },
+      },
+      { filename: 'public/sw.js' }
+    );
+
+    const listener = listeners.get('fetch')!;
+    let responsePromise!: Promise<Response>;
+    const pending: Promise<unknown>[] = [];
+    listener({
+      request: new Request('http://localhost:3000/v0.40/assets/phonon-abc12345.js'),
+      respondWith: (p: Promise<Response>) => {
+        responsePromise = p;
+      },
+      waitUntil: (p: Promise<unknown>) => {
+        pending.push(Promise.resolve(p));
+      },
+    });
+    await responsePromise;
+    await Promise.resolve();
+
+    // Routed to optional cache (not shell) and cache.put must wait for body buffering.
+    expect(openedCaches).toEqual(['millos-v0.40-optional-development']);
+    expect(putSpy).not.toHaveBeenCalled();
+
+    resolveBody(new TextEncoder().encode('export default 1;').buffer);
+    await Promise.all(pending);
+    expect(putSpy).toHaveBeenCalledTimes(1);
+
+    // An aborted stream must never invoke cache.put.
+    const abortPending: Promise<unknown>[] = [];
+    let abortResponsePromise!: Promise<Response>;
+    listener({
+      request: new Request('http://localhost:3000/v0.40/assets/phonon-aborted99.js'),
+      respondWith: (p: Promise<Response>) => {
+        abortResponsePromise = p;
+      },
+      waitUntil: (p: Promise<unknown>) => {
+        abortPending.push(Promise.resolve(p));
+      },
+    });
+    await abortResponsePromise;
+    await Promise.all(abortPending);
+    expect(putSpy).toHaveBeenCalledTimes(1);
+  });
 });

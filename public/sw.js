@@ -29,7 +29,7 @@ const PRECACHE_URLS = [new URL('./', SCOPE_URL).href, new URL('index.html', SCOP
 const WORLD_EXTENSIONS = new Set(['.glb', '.gltf', '.bin', '.hdr', '.ktx2']);
 const OPTIONAL_EXTENSIONS = new Set(['.mp3', '.ogg', '.wav', '.m4a']);
 const OPTIONAL_CHUNK_PATTERN =
-  /(rapier|recharts|charts?|postprocessing|web[._-]?llm|webgpu|scada)/i;
+  /(rapier|recharts|charts?|postprocessing|web[._-]?llm|webgpu|scada|phonon)/i;
 const HASHED_ASSET_PATTERN = /\/assets\/.+-[a-zA-Z0-9_-]{6,}\.[a-zA-Z0-9]+$/;
 const ARCHIVE_PATH_PATTERN = /^\/v\d+\.\d+(?:\/|$)/;
 const INDEX_URL = new URL('index.html', SCOPE_URL).href;
@@ -261,13 +261,36 @@ self.addEventListener('fetch', (event) => {
 });
 
 /**
- * Store a response without holding it back from the page. A rejected put
- * (for example QuotaExceededError) must not turn a good network response
- * into an offline error.
+ * Store a response without holding it back from the page. Buffer the cloned
+ * body outside Cache Storage before calling cache.put() so a slow or stalled
+ * stream never holds a Cache Storage write lock across reads on the same cache.
+ * A rejected stream or put (for example QuotaExceededError) must not turn a
+ * good network response into an offline error.
  */
 function cacheInBackground(event, cache, request, networkResponse) {
   if (!isCacheable(networkResponse)) return;
-  event.waitUntil(cache.put(request, networkResponse.clone()).catch(() => {}));
+  const clone = networkResponse.clone();
+  event.waitUntil(
+    (async () => {
+      try {
+        if (typeof clone.arrayBuffer === 'function' && typeof Response === 'function') {
+          const body = await clone.arrayBuffer();
+          await cache.put(
+            request,
+            new Response(body, {
+              status: clone.status,
+              statusText: clone.statusText,
+              headers: clone.headers,
+            })
+          );
+        } else {
+          await cache.put(request, clone);
+        }
+      } catch {
+        // Ignore aborted streams or QuotaExceededError; the page already received the response.
+      }
+    })()
+  );
 }
 
 async function cacheFirst(event, request, cacheName) {
