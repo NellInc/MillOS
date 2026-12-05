@@ -96,8 +96,41 @@ async function deliveredScene(slug: string) {
 
 const factoryFile = 'src/components/FactoryExterior.tsx';
 const source = (file: string) => readFileSync(file, 'utf8');
-const ast = (file: string) =>
-  ts.createSourceFile(file, source(file), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+// The four tiers read the same source. Reuse parsed and emitted code, while
+// evaluating it with fresh bindings and geometry for every fixture.
+const sourceTrees = new Map<string, ts.SourceFile>();
+const emittedFixtures = new WeakMap<ts.SourceFile, Map<string, string>>();
+
+function ast(file: string) {
+  const cached = sourceTrees.get(file);
+  if (cached) return cached;
+  const tree = ts.createSourceFile(
+    file,
+    source(file),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX
+  );
+  sourceTrees.set(file, tree);
+  emittedFixtures.set(tree, new Map());
+  return tree;
+}
+
+function emitFixture(tree: ts.SourceFile, text: string) {
+  const fixtures = emittedFixtures.get(tree)!;
+  const cached = fixtures.get(text);
+  if (cached !== undefined) return cached;
+  const js = ts.transpileModule(text, {
+    fileName: tree.fileName,
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.React,
+    },
+  }).outputText;
+  fixtures.set(text, js);
+  return js;
+}
 
 // Evaluate the real declaration/JSX, not a separately copied placement table.
 function declarations(file: string, names: string[], bindings: Record<string, unknown>) {
@@ -119,14 +152,7 @@ function declarations(file: string, names: string[], bindings: Record<string, un
     }
   }
   expect(statements).toHaveLength(names.length);
-  const js = ts.transpileModule(statements.join('\n'), {
-    fileName: file,
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
-      jsx: ts.JsxEmit.React,
-    },
-  }).outputText;
+  const js = emitFixture(tree, statements.join('\n'));
   return new Function(
     'THREE',
     'exports',
@@ -149,10 +175,7 @@ function expression(
   };
   visit(tree);
   expect(texts).toHaveLength(1);
-  const js = ts.transpileModule('const result = (' + texts[0] + ');', {
-    fileName: file,
-    compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
-  }).outputText;
+  const js = emitFixture(tree, 'const result = (' + texts[0] + ');');
   return new Function('React', ...Object.keys(bindings), js + '\nreturn result;')(
     recordReact,
     ...Object.values(bindings)
