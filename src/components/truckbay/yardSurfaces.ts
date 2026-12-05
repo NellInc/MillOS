@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { POLYGON_OFFSET } from '../../constants/renderLayers';
 import { PROCEDURAL_TEXTURES } from '../../utils/sharedMaterials';
+import { generateTarmacNormal } from '../../textures/tarmacNormal';
 import { markSurfaceSubstrate, PINNED_PROFILE_KEY } from '../../utils/worldSurface';
 import { YARD_PAVING_TINT } from '../terrain/terrainTypes';
 
@@ -63,19 +64,25 @@ const cloneYardTexture = (
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(repeatX, repeatY);
+  texture.anisotropy = Math.max(source.anisotropy, 8);
   return texture;
 };
 
 // The yard and the dock apron are poured slabs: their TILINGS opt into the
 // `slab` world-surface profile (joints and per-pour tone, `concreteSlab.ts`).
 // The shared sources stay `paving`, because they also tile the roads.
+const YARD_TARMAC_NORMAL_BASE = generateTarmacNormal(512);
 const YARD_TARMAC_MAP = markSurfaceSubstrate(
   cloneYardTexture(PROCEDURAL_TEXTURES.tarmacColor, 18, 18),
   'slab'
 );
 const YARD_TARMAC_ROUGHNESS = cloneYardTexture(PROCEDURAL_TEXTURES.tarmacRoughness, 18, 18);
+const YARD_TARMAC_NORMAL = cloneYardTexture(YARD_TARMAC_NORMAL_BASE, 18, 18);
+const YARD_TARMAC_NORMAL_SCALE = new THREE.Vector2(0.32, 0.32);
 const ROAD_TARMAC_MAP = cloneYardTexture(PROCEDURAL_TEXTURES.tarmacColor, 4, 28);
 const ROAD_TARMAC_ROUGHNESS = cloneYardTexture(PROCEDURAL_TEXTURES.tarmacRoughness, 4, 28);
+const ROAD_TARMAC_NORMAL = cloneYardTexture(YARD_TARMAC_NORMAL_BASE, 4, 28);
+const ROAD_TARMAC_NORMAL_SCALE = new THREE.Vector2(0.4, 0.4);
 const APRON_CONCRETE_MAP = markSurfaceSubstrate(
   cloneYardTexture(PROCEDURAL_TEXTURES.concreteColor, 6, 5),
   'slab'
@@ -88,6 +95,8 @@ export const YARD_TARMAC_SURFACE = {
   userData: { [PINNED_PROFILE_KEY]: 'exteriorSlab' },
   color: YARD_PAVING_TINT,
   map: YARD_TARMAC_MAP,
+  normalMap: YARD_TARMAC_NORMAL,
+  normalScale: YARD_TARMAC_NORMAL_SCALE,
   roughnessMap: YARD_TARMAC_ROUGHNESS,
   roughness: 1,
   metalness: 0,
@@ -96,6 +105,8 @@ export const YARD_TARMAC_SURFACE = {
 export const ROAD_TARMAC_SURFACE = {
   color: '#ffffff',
   map: ROAD_TARMAC_MAP,
+  normalMap: ROAD_TARMAC_NORMAL,
+  normalScale: ROAD_TARMAC_NORMAL_SCALE,
   roughnessMap: ROAD_TARMAC_ROUGHNESS,
   roughness: 1,
   metalness: 0,

@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   LONG_CANE,
@@ -107,32 +108,44 @@ export function advanceMobility(
 
 const FRAME_METAL = new THREE.MeshStandardMaterial({
   name: 'wheelchair-frame',
-  color: '#2f3d52',
-  roughness: 0.38,
-  metalness: 0.75,
+  color: '#2c3c54',
+  roughness: 0.34,
+  metalness: 0.78,
+  envMapIntensity: 0.55,
 });
 const RIM_METAL = new THREE.MeshStandardMaterial({
   name: 'wheelchair-push-rim',
-  color: '#c9ccd0',
-  roughness: 0.25,
-  metalness: 0.9,
+  color: '#d0d4d9',
+  roughness: 0.22,
+  metalness: 0.92,
+  envMapIntensity: 0.55,
 });
 const TYRE = new THREE.MeshStandardMaterial({
   name: 'wheelchair-tyre',
-  color: '#1d1f22',
-  roughness: 0.85,
+  color: '#1b1d20',
+  roughness: 0.86,
 });
 const UPHOLSTERY = new THREE.MeshStandardMaterial({
   name: 'wheelchair-upholstery',
-  color: '#2b2e33',
-  roughness: 0.9,
+  color: '#272b31',
+  roughness: 0.84,
 });
+
+const mergeParts = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => {
+  const flat = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+  const merged = mergeGeometries(flat)!;
+  parts.forEach((part, index) => {
+    if (flat[index] !== part) flat[index].dispose();
+    part.dispose();
+  });
+  return merged;
+};
 
 const tube = (from: THREE.Vector3Tuple, to: THREE.Vector3Tuple, radius = 0.012) => {
   const a = new THREE.Vector3(...from),
     b = new THREE.Vector3(...to);
   const length = a.distanceTo(b);
-  const geometry = new THREE.CylinderGeometry(radius, radius, length, 8);
+  const geometry = new THREE.CylinderGeometry(radius, radius, length, 10);
   geometry.applyQuaternion(
     new THREE.Quaternion().setFromUnitVectors(
       new THREE.Vector3(0, 1, 0),
@@ -143,12 +156,15 @@ const tube = (from: THREE.Vector3Tuple, to: THREE.Vector3Tuple, radius = 0.012) 
   return geometry;
 };
 
-/** The rigid frame, footplate and caster forks: one merged geometry. */
+/** The rigid frame, folding cross-brace, armrest supports, parking brakes, footplate and caster forks: one merged geometry. */
 function createWheelchairFrame(): THREE.BufferGeometry {
   const W = WHEELCHAIR;
   const parts: THREE.BufferGeometry[] = [];
   const seatY = W.seatHeight - 0.07;
   const front = W.seatBackZ + W.seatDepth;
+  const armTopY = W.seatHeight + 0.156;
+  const armRearZ = W.seatBackZ + 0.02;
+  const armFrontZ = W.seatBackZ + 0.2;
   for (const side of [-1, 1]) {
     const x = side * (W.seatWidth / 2 + 0.01);
     // Seat rail, back post, front hanger down to the footplate.
@@ -161,65 +177,168 @@ function createWheelchairFrame(): THREE.BufferGeometry {
     parts.push(tube([x, W.axleY - 0.02, W.axleZ], [x, W.casterRadius * 2 + 0.06, W.casterZ]));
     parts.push(tube([x, seatY, W.axleZ], [x, W.axleY, W.axleZ], 0.016));
     parts.push(tube([x, W.axleY, W.axleZ], [side * (W.wheelX - 0.02), W.axleY, W.axleZ], 0.01));
-    // Caster stem and fork.
+    // Desk-length armrest tubular support posts and rail (passes under the sit-stand bench).
+    parts.push(tube([x, seatY, armRearZ], [x, armTopY, armRearZ], 0.0085));
+    parts.push(tube([x, seatY, armFrontZ], [x, armTopY, armFrontZ], 0.0085));
+    parts.push(tube([x, armTopY, armRearZ - 0.01], [x, armTopY, armFrontZ + 0.01], 0.0085));
+    // Toggle wheel-lock parking brake mounted beside the front tread of each drive tyre.
+    const brakeZ = W.axleZ + W.wheelRadius - 0.02;
+    const brakeY = W.axleY + 0.045;
+    parts.push(
+      new RoundedBoxGeometry(0.024, 0.026, 0.04, 1, 0.004).translate(
+        side * (W.seatWidth / 2 + 0.02),
+        brakeY,
+        brakeZ
+      )
+    );
+    parts.push(
+      tube(
+        [side * (W.seatWidth / 2 + 0.022), brakeY + 0.005, brakeZ + 0.005],
+        [side * (W.seatWidth / 2 + 0.044), brakeY + 0.075, brakeZ + 0.045],
+        0.0055
+      )
+    );
+    parts.push(
+      new THREE.SphereGeometry(0.009, 8, 6).translate(
+        side * (W.seatWidth / 2 + 0.044),
+        brakeY + 0.075,
+        brakeZ + 0.045
+      )
+    );
+    // Caster stem and twin-blade fork.
     const cx = side * W.casterX;
     parts.push(
       tube([x, W.casterRadius * 2 + 0.06, W.casterZ], [cx, W.casterRadius * 2 + 0.06, W.casterZ])
     );
     parts.push(
-      tube(
-        [cx, W.casterRadius * 2 + 0.06, W.casterZ],
-        [cx, W.casterRadius, W.casterZ + 0.03],
-        0.009
+      new THREE.CylinderGeometry(0.015, 0.015, 0.032, 10).translate(
+        cx,
+        W.casterRadius * 2 + 0.048,
+        W.casterZ
       )
     );
+    for (const forkSide of [-1, 1]) {
+      parts.push(
+        tube(
+          [cx + forkSide * 0.014, W.casterRadius * 2 + 0.04, W.casterZ],
+          [cx + forkSide * 0.018, W.casterRadius, W.casterZ + 0.03],
+          0.0065
+        )
+      );
+    }
     // Push handle stub at the back.
     parts.push(
       tube(
         [x, W.seatHeight + W.backrestHeight, W.seatBackZ - 0.04],
         [x, W.seatHeight + W.backrestHeight + 0.02, W.seatBackZ - 0.13],
-        0.014
+        0.013
       )
     );
   }
-  // Cross brace under the seat and the footplate.
+  // Scissor X-brace under the seat (offset slightly in Z to avoid coplanar overlap at pivot).
+  const braceZ = W.axleZ + 0.08;
   parts.push(
     tube(
-      [-W.seatWidth / 2, seatY - 0.02, W.axleZ + 0.1],
-      [W.seatWidth / 2, seatY - 0.02, W.axleZ + 0.1]
+      [-W.seatWidth / 2, seatY - 0.012, braceZ - 0.012],
+      [W.seatWidth / 2, W.axleY - 0.04, braceZ - 0.012],
+      0.01
     )
   );
-  const plate = new THREE.BoxGeometry(W.seatWidth * 0.62, 0.012, 0.16);
-  plate.translate(0, W.footplateY, W.footplateZ);
-  parts.push(plate);
-  const merged = mergeGeometries(parts.map((part) => part.toNonIndexed()))!;
-  parts.forEach((part) => part.dispose());
-  return merged;
+  parts.push(
+    tube(
+      [W.seatWidth / 2, seatY - 0.012, braceZ + 0.012],
+      [-W.seatWidth / 2, W.axleY - 0.04, braceZ + 0.012],
+      0.01
+    )
+  );
+  parts.push(
+    new THREE.CylinderGeometry(0.014, 0.014, 0.042, 10)
+      .rotateX(Math.PI / 2)
+      .translate(0, (seatY - 0.012 + W.axleY - 0.04) / 2, braceZ)
+  );
+  // Horizontal rear camber tie-bar.
+  parts.push(
+    tube(
+      [-W.seatWidth / 2, W.axleY - 0.02, W.axleZ - 0.02],
+      [W.seatWidth / 2, W.axleY - 0.02, W.axleZ - 0.02],
+      0.011
+    )
+  );
+  // Beveled footplate with raised rear heel-stop lip.
+  parts.push(
+    new RoundedBoxGeometry(W.seatWidth * 0.62, 0.014, 0.16, 1, 0.004).translate(
+      0,
+      W.footplateY,
+      W.footplateZ
+    )
+  );
+  parts.push(
+    new RoundedBoxGeometry(W.seatWidth * 0.6, 0.026, 0.012, 1, 0.003).translate(
+      0,
+      W.footplateY + 0.018,
+      W.footplateZ - 0.074
+    )
+  );
+  return mergeParts(parts);
 }
 
 function createWheelchairUpholstery(): THREE.BufferGeometry {
   const W = WHEELCHAIR;
-  const cushion = new THREE.BoxGeometry(W.seatWidth, 0.07, W.seatDepth - 0.02);
-  cushion.translate(0, W.seatHeight - 0.035, W.seatBackZ + W.seatDepth / 2 + 0.01);
-  const back = new THREE.BoxGeometry(W.seatWidth, W.backrestHeight - 0.06, 0.03);
+  const seatY = W.seatHeight - 0.07;
+  const parts: THREE.BufferGeometry[] = [];
+  // Contoured padded seat cushion (top face stays on W.seatHeight).
+  parts.push(
+    new RoundedBoxGeometry(W.seatWidth, 0.072, W.seatDepth - 0.02, 2, 0.018).translate(
+      0,
+      W.seatHeight - 0.036,
+      W.seatBackZ + W.seatDepth / 2 + 0.01
+    )
+  );
+  // Contoured lumbar backrest sling.
+  const back = new RoundedBoxGeometry(W.seatWidth, W.backrestHeight - 0.06, 0.036, 2, 0.012);
   back.rotateX(-0.08);
   back.translate(0, W.seatHeight + (W.backrestHeight - 0.06) / 2 + 0.02, W.seatBackZ - 0.02);
-  const merged = mergeGeometries([cushion.toNonIndexed(), back.toNonIndexed()])!;
-  cushion.dispose();
-  back.dispose();
-  return merged;
+  parts.push(back);
+  for (const side of [-1, 1]) {
+    // Desk-length padded armrest cap.
+    parts.push(
+      new RoundedBoxGeometry(0.038, 0.024, 0.23, 2, 0.008).translate(
+        side * (W.seatWidth / 2 + 0.012),
+        W.seatHeight + 0.168,
+        W.seatBackZ + 0.11
+      )
+    );
+    // Side clothing skirt-guard sitting cleanly between seat cushion and drive tyre.
+    parts.push(
+      new RoundedBoxGeometry(0.012, 0.145, 0.24, 1, 0.004).translate(
+        side * (W.seatWidth / 2 + 0.02),
+        seatY + 0.085,
+        W.seatBackZ + 0.11
+      )
+    );
+    // Ergonomic rubber push-handle grip over rear handle stub.
+    const grip = new THREE.CylinderGeometry(0.0165, 0.0165, 0.095, 10);
+    grip.rotateX(Math.PI / 2 - 0.21);
+    grip.translate(
+      side * (W.seatWidth / 2 + 0.01),
+      W.seatHeight + W.backrestHeight + 0.013,
+      W.seatBackZ - 0.092
+    );
+    parts.push(grip);
+  }
+  return mergeParts(parts);
 }
 
 /** One drive wheel about its own axle (local X), at the origin. */
 function createDriveWheel(): { tyre: THREE.BufferGeometry; metal: THREE.BufferGeometry } {
   const W = WHEELCHAIR;
-  const tyre = new THREE.TorusGeometry(W.wheelRadius - 0.014, 0.014, 8, 40);
+  const tyre = new THREE.TorusGeometry(W.wheelRadius - 0.014, 0.014, 10, 44);
   tyre.rotateY(Math.PI / 2);
   const parts: THREE.BufferGeometry[] = [];
-  const rim = new THREE.TorusGeometry(W.wheelRadius - 0.03, 0.006, 6, 40);
+  const rim = new THREE.TorusGeometry(W.wheelRadius - 0.03, 0.0065, 8, 44);
   rim.rotateY(Math.PI / 2);
   parts.push(rim);
-  const push = new THREE.TorusGeometry(W.rimRadius, 0.009, 6, 40);
+  const push = new THREE.TorusGeometry(W.rimRadius, 0.009, 8, 44);
   push.rotateY(Math.PI / 2);
   push.translate(W.rimX - W.wheelX, 0, 0);
   parts.push(push);
@@ -234,24 +353,39 @@ function createDriveWheel(): { tyre: THREE.BufferGeometry; metal: THREE.BufferGe
       )
     );
   }
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
     const r = W.wheelRadius - 0.03;
-    parts.push(tube([0, 0, 0], [0, Math.cos(a) * r, Math.sin(a) * r], 0.0022));
+    const flangeX = i % 2 === 0 ? 0.012 : -0.012;
+    parts.push(tube([flangeX, 0, 0], [0, Math.cos(a) * r, Math.sin(a) * r], 0.0022));
   }
-  const hub = new THREE.CylinderGeometry(0.03, 0.03, 0.05, 12);
-  hub.rotateZ(Math.PI / 2);
-  parts.push(hub);
-  const metal = mergeGeometries(parts.map((part) => part.toNonIndexed()))!;
-  parts.forEach((part) => part.dispose());
-  return { tyre, metal };
+  // Flanged alloy hub barrel + dual spoke flanges + quick-release outer axle cap.
+  parts.push(new THREE.CylinderGeometry(0.024, 0.024, 0.052, 14).rotateZ(Math.PI / 2));
+  for (const fx of [-0.014, 0.014]) {
+    parts.push(
+      new THREE.CylinderGeometry(0.036, 0.036, 0.006, 16).rotateZ(Math.PI / 2).translate(fx, 0, 0)
+    );
+  }
+  parts.push(
+    new THREE.CylinderGeometry(0.014, 0.014, 0.016, 12).rotateZ(Math.PI / 2).translate(0.03, 0, 0)
+  );
+  return { tyre, metal: mergeParts(parts) };
 }
 
 function createCaster(): THREE.BufferGeometry {
   const W = WHEELCHAIR;
-  const wheel = new THREE.CylinderGeometry(W.casterRadius, W.casterRadius, 0.03, 16);
-  wheel.rotateZ(Math.PI / 2);
-  return wheel;
+  const tyre = new THREE.TorusGeometry(W.casterRadius - 0.012, 0.012, 8, 22);
+  tyre.rotateY(Math.PI / 2);
+  const disc = new THREE.CylinderGeometry(
+    W.casterRadius - 0.016,
+    W.casterRadius - 0.016,
+    0.018,
+    18
+  );
+  disc.rotateZ(Math.PI / 2);
+  const hub = new THREE.CylinderGeometry(0.016, 0.016, 0.028, 12);
+  hub.rotateZ(Math.PI / 2);
+  return mergeParts([tyre, disc, hub]);
 }
 
 const WHEELCHAIR_GEOMETRY = (() => {
@@ -326,21 +460,36 @@ const CANE_GRIP = new THREE.MeshStandardMaterial({
 /** Along local -Y from the grip (origin) to the tip at -LONG_CANE.length. */
 const CANE_GEOMETRY = (() => {
   const L = LONG_CANE.length;
-  const segment = (from: number, to: number, radius: number) => {
-    const g = new THREE.CylinderGeometry(radius, radius, to - from, 10);
+  const segment = (from: number, to: number, radiusTop: number, radiusBottom = radiusTop) => {
+    const g = new THREE.CylinderGeometry(radiusTop, radiusBottom, to - from, 12);
     g.translate(0, -(from + to) / 2, 0);
     return g;
   };
-  const tipBall = new THREE.SphereGeometry(0.022, 10, 8);
-  tipBall.translate(0, -L, 0);
+  const gripParts: THREE.BufferGeometry[] = [
+    segment(-0.04, 0.2, 0.0135, 0.012),
+    new THREE.SphereGeometry(0.0135, 12, 8).translate(0, 0.04, 0),
+    // Elastic wrist loop anchored at the top cap.
+    new THREE.TorusGeometry(0.024, 0.0026, 6, 16).rotateY(Math.PI / 2).translate(0, 0.056, -0.014),
+    // Lower grip ferrule collar.
+    segment(0.195, 0.215, 0.0125, 0.01),
+  ];
+  const whiteParts: THREE.BufferGeometry[] = [
+    segment(0.21, L - LONG_CANE.bandTo, 0.0085),
+    segment(L - LONG_CANE.bandFrom, L - 0.022, 0.0085),
+    // Folding-section joint ferrules along the white shaft.
+    segment(0.43, 0.452, 0.0102),
+    segment(0.67, 0.692, 0.0102),
+    segment(0.91, 0.932, 0.0102),
+  ];
+  const tipParts: THREE.BufferGeometry[] = [
+    new THREE.SphereGeometry(0.022, 14, 10).translate(0, -L, 0),
+    segment(L - 0.036, L - 0.014, 0.0105, 0.013),
+  ];
   return {
-    grip: segment(-0.04, 0.2, 0.013),
-    white: mergeGeometries([
-      segment(0.2, L - LONG_CANE.bandTo, 0.0085).toNonIndexed(),
-      segment(L - LONG_CANE.bandFrom, L - 0.02, 0.0085).toNonIndexed(),
-    ])!,
+    grip: mergeParts(gripParts),
+    white: mergeParts(whiteParts),
     red: segment(L - LONG_CANE.bandTo, L - LONG_CANE.bandFrom, 0.0088),
-    tip: tipBall,
+    tip: mergeParts(tipParts),
   };
 })();
 
@@ -405,9 +554,16 @@ export function AlertPager() {
   const led = useRef<THREE.Mesh>(null);
   const hips = useRef<THREE.Object3D | null>(null);
   const geometry = useMemo(() => {
-    const body = new THREE.BoxGeometry(0.06, 0.085, 0.026);
-    const lamp = new THREE.BoxGeometry(0.018, 0.01, 0.006);
-    lamp.translate(0, 0.03, 0.015);
+    const body = mergeParts([
+      new RoundedBoxGeometry(0.06, 0.085, 0.026, 2, 0.006),
+      // Top LCD status bezel collar and twin side acknowledge buttons.
+      new RoundedBoxGeometry(0.046, 0.026, 0.005, 1, 0.002).translate(0, 0.014, 0.013),
+      new RoundedBoxGeometry(0.005, 0.014, 0.009, 1, 0.0015).translate(0.031, 0.016, 0),
+      new RoundedBoxGeometry(0.005, 0.012, 0.009, 1, 0.0015).translate(0.031, -0.004, 0),
+      // Rear belt clip arm.
+      new RoundedBoxGeometry(0.022, 0.058, 0.006, 1, 0.002).translate(0, -0.002, -0.017),
+    ]);
+    const lamp = new RoundedBoxGeometry(0.018, 0.01, 0.006, 1, 0.002).translate(0, 0.03, 0.015);
     return { body, lamp };
   }, []);
   useEffect(

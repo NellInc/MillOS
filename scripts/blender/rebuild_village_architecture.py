@@ -313,6 +313,103 @@ def civic_plaster_swatch(xx, yy, tile):
     return value, tint
 
 
+COTSWOLD_PLASTER_SPECS = {
+    'school': {
+        'width': 10.0, 'depth': 7.0, 'height': 6.0, 'seed': 1.7,
+        'front_sills': [(-3.7, 1.18, 2.02), (-1.75, 1.18, 2.02), (1.75, 1.18, 2.02), (3.7, 1.18, 2.02)],
+        'side_sills': [(-1.9, 1.40, 1.72), (1.9, 1.40, 1.72)],
+        'band_y': 1.70,
+    },
+    'shop': {
+        'width': 5.48, 'depth': 4.63, 'height': 3.64, 'seed': 3.1,
+        'front_sills': [(0.73, 2.98, 0.52), (-1.5, 1.10, 1.24), (1.5, 1.10, 1.24)],
+        'side_sills': [(0.0, 1.20, 1.06)],
+        'band_y': None,
+    },
+    'cottage': {
+        'width': 4.08, 'depth': 4.55, 'height': 2.45, 'seed': 5.3,
+        'front_sills': [(-1.3, 0.78, 0.86), (1.3, 0.78, 0.86)],
+        'side_sills': [(-1.25, 0.90, 0.80), (1.25, 0.90, 0.80)],
+        'band_y': None,
+    },
+}
+
+
+def cotswold_plaster_swatch(xx, yy, tile, variant):
+    """Metric Cotswold limewash plaster for school, shop and cottage.
+
+    Front/rear elevations map lu in [0, 0.5) and side elevations lu in [0.5, 1],
+    with vertical height Y along full lv in [0, 1]. Adds hand-trowelled mineral
+    mottling, plinth rising-damp patina, eaves-drip shading and gentle rainwater
+    runs below each elevation's window sills.
+    """
+    spec = COTSWOLD_PLASTER_SPECS[variant]
+    w, d, h, sd = spec['width'], spec['depth'], spec['height'], spec['seed']
+    lu = np.clip(((xx + .5) / tile - .03) / .94, 0, 1)
+    lv = np.clip(((yy + .5) / tile - .03) / .94, 0, 1)
+    side = lu >= .5
+    u_local = np.where(side, (lu - .5) * 2.0, lu * 2.0)
+    span = np.where(side, d, w)
+    X = (u_local - .5) * span
+    Y = lv * h
+    # Broad limewash clouds + fine trowel grain (world metres).
+    patch = .026 * np.sin(X / 1.45 + sd + 1.1 * np.sin(Y / 1.85)) * np.cos(Y / 1.35 + .7 * np.sin(X / 2.4 + sd))
+    patch += .015 * np.sin(X / .58 + .55 * Y + sd * 1.7) * np.sin(Y / .48 - .32 * X)
+    patch += .010 * np.sin(X / 3.2 - Y / 2.9 + sd * .6)
+    grain = ((xx * 13 + yy * 29 + xx * yy) % 11 - 5) / 1450
+    # Rising damp and splash over the stone plinth (y = 0.32..1.15 m).
+    damp = np.clip((1.12 - Y) / .84, 0, 1) ** 1.55
+    # Subtle cornice/eaves drip band near the top of the wall.
+    eaves = np.clip((Y - (h - .38)) / .38, 0, 1) ** 1.7
+    runs = np.zeros_like(X)
+    for sills, on_side in ((spec['front_sills'], False), (spec['side_sills'], True)):
+        for sx, sw, sy in sills:
+            across = np.clip(1 - ((X - sx) / (sw / 2 + .14)) ** 2, 0, 1) * (.55 + .45 * np.sin((X - sx) * 19 + sd) ** 2)
+            down = np.clip(1 - (sy - Y) / .82, 0, 1) * (Y < sy)
+            runs = np.maximum(runs, across * down * (side == on_side))
+    if spec['band_y'] is not None:
+        by = spec['band_y']
+        band_drip = np.clip(1 - (by - Y) / .35, 0, 1) * (Y < by) * (~side)
+        runs = np.maximum(runs, .42 * band_drip)
+    dirt = .072 * damp + .042 * runs + .034 * eaves
+    value = .018 + patch + grain - dirt
+    tint = patch[..., None] * np.array([.28, .12, -.38])
+    tint += dirt[..., None] * np.array([.11, .02, -.20])  # Warm earthy umber weathering, never blue.
+    return value, tint
+
+
+def cotswold_plaster_shell(name, width, depth, height, x=0, z=0):
+    """shell() whose plaster walls map in metres onto cotswold_plaster_swatch."""
+    points = [(x + i * width / 2, height / 2 + j * height / 2, z + k * depth / 2) for i, j, k in
+              [(-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1),
+               (-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)]]
+    uvs = []
+    for f, face in enumerate(CUBE_FACES):
+        corners = [points[n] for n in face]
+        if f in (0, 1):  # Front/rear (+z / -z) -> lu in [0.01, 0.49], lv in [0, 1]
+            uvs.append([(.01 + .48 * ((px - x) / width + .5), py / height) for px, py, pz in corners])
+        elif f in (3, 5):  # Left/right (-x / +x) -> lu in [0.51, 0.99], lv in [0, 1]
+            uvs.append([(.51 + .48 * ((pz - z) / depth + .5), py / height) for px, py, pz in corners])
+        else:  # Top/bottom hidden under roof/ground: clean mid-wall limewash
+            uvs.append([(.2 + .1 * ((px - x) / width + .5), .55 + .1 * ((pz - z) / depth + .5)) for px, py, pz in corners])
+    solid_uv(name + ' planar walls', points, CUBE_FACES, uvs, 'plaster')
+    box(name + ' plinth', (x, .16, z), (width + .13, .32, depth + .13), 'stone')
+    box(name + ' cornice', (x, height - .07, z), (width + .18, .16, depth + .18), 'cream')
+
+
+def cotswold_gable_uv(start_face, width, y_lo, y_hi):
+    """Remap plaster gable faces onto clean upper-wall limewash (no rising-damp band)."""
+    tile = KEYS.index('plaster')
+    for fi in range(start_face, len(FACES)):
+        coords = []
+        for vi in FACES[fi]:
+            vx, _, vy = VERTS[vi]  # Blender (x, -z, y) -> game (vx, vy)
+            u = .04 + .42 * min(1.0, max(0.0, vx / max(width, 1e-6) + .5))
+            v = .52 + .36 * min(1.0, max(0.0, (vy - y_lo) / max(y_hi - y_lo, 1e-6)))
+            coords.append(((tile % 4 + .03 + .94 * u) / 4, (tile // 4 + .03 + .94 * v) / 4))
+        UVS[fi] = coords
+
+
 def civic_hash(i, salt):
     """Uniform [0, 1) per integer cell: a splitmix64 finaliser, so neighbouring
     cells are uncorrelated. Round 4's multiplicative hashes of the linear index
@@ -373,15 +470,18 @@ def civic_slate_strip(w, h):
 
 def atlas(bread_display=False, forge_masonry=False, church_slate=False, boat_hull=False,
           shop_pantile=False, civic_ashlar=False, civic_slate=False, civic_plaster=False, pub_thatch=False,
-          pub_plaster=False):
+          pub_plaster=False, cotswold_plaster=None, enable_metal=False):
     size, tile = 1024, 256
     pixels = np.ones((size, size, 4), dtype=np.float32)
     rough = np.ones_like(pixels)
+    # ORM texture when enable_metal=True: R=1 (AO), G=Roughness, B=Metallic
+    orm = np.ones_like(pixels)
+    orm[:, :, 2] = 0.0
     yy, xx = np.mgrid[0:tile, 0:tile]
     for i, (key, (colour, r)) in enumerate(PALETTE.items()):
         if (church_slate or civic_slate) and key == 'tile':
             colour, r = PALETTE['slate']
-        rgb =np.array([int(colour[k:k + 2], 16) / 255 for k in (0, 2, 4)])
+        rgb = np.array([int(colour[k:k + 2], 16) / 255 for k in (0, 2, 4)])
         # Deterministic restrained variation, no baked directional shading.
         noise = ((xx * 13 + yy * 29 + xx * yy) % 11 - 5) / 1400
         value = noise + .012 * np.sin(xx / 33) * np.cos(yy / 47)
@@ -390,6 +490,12 @@ def atlas(bread_display=False, forge_masonry=False, church_slate=False, boat_hul
             offset = ((yy // course) % 2) * 16
             mortar = (yy % course < 1.2) | ((xx + offset) % (32 if key == 'brick' else 48) < 1.4)
             value = np.where(mortar, -.065, value)
+            if church_slate and key == 'stone':
+                # Warm heritage Cotswold church limestone ashlar with per-block variation
+                block_tone = (((yy // course) * 7 + ((xx + offset) // 48) * 13) % 9 - 4) * 0.011
+                rgb = np.array([186.0 / 255.0, 178.0 / 255.0, 159.0 / 255.0])
+                value = np.where(mortar, -0.085, value + block_tone)
+                r = 0.90
         if key in ('oak', 'timber', 'thatch'):
             value += .025 * np.sin(xx / 6 + np.sin(yy / 63))
         if key in ('slate', 'tile'):
@@ -441,9 +547,28 @@ def atlas(bread_display=False, forge_masonry=False, church_slate=False, boat_hul
             value, tint = civic_plaster_swatch(xx, yy, tile)
         if pub_plaster and key == 'plaster':
             value, tint = pub_plaster_swatch(xx, yy, tile)
+        if cotswold_plaster and key == 'plaster':
+            value, tint = cotswold_plaster_swatch(xx, yy, tile, cotswold_plaster)
+            r = .90
+        met = 0.0
+        if enable_metal:
+            if key == 'brass':
+                met, r = 0.88, 0.24
+            elif key == 'iron':
+                met, r = (0.80, 0.34) if forge_masonry else ((0.78, 0.38) if civic_slate else (0.74, 0.40))
+            elif key == 'glass':
+                met, r = 0.10, 0.10
+            elif boat_hull and key == 'slate':
+                met, r = 0.10, 0.30
+            elif boat_hull and key == 'brick':
+                met, r = 0.06, 0.36
+            elif boat_hull and key == 'green':
+                met, r = 0.04, 0.42
         y, x = (i // 4) * tile, (i % 4) * tile
         pixels[y:y + tile, x:x + tile, :3] = np.clip(rgb + value[..., None] + tint, 0, 1)
         rough[y:y + tile, x:x + tile, :3] = r
+        orm[y:y + tile, x:x + tile, 1] = r
+        orm[y:y + tile, x:x + tile, 2] = met
     if pub_thatch:
         # The pub's lofted thatch (pub_thatch_roof) shares the cottage's straw painting, on
         # slots the pub leaves unused and no runtime shader gates: two two-slot straw strips
@@ -458,6 +583,8 @@ def atlas(bread_display=False, forge_masonry=False, church_slate=False, boat_hul
             band = (slice(slot // 4 * tile, (slot // 4 + 1) * tile), slice(slot % 4 * tile, (slot % 4 + span) * tile))
             pixels[band[0], band[1], :3] = np.clip(base + value[..., None] + tint, 0, 1)
             rough[band[0], band[1], :3] = r
+            orm[band[0], band[1], 1] = r
+            orm[band[0], band[1], 2] = 0.0
     if civic_slate:
         # The town hall's full-eave slate strip over the brick and slate slots
         # (see CIVIC_SLATE_SLOT); its cupola reads the tile slot, which the
@@ -468,22 +595,43 @@ def atlas(bread_display=False, forge_masonry=False, church_slate=False, boat_hul
         y, x = CIVIC_SLATE_SLOT // 4 * tile, CIVIC_SLATE_SLOT % 4 * tile
         pixels[y:y + tile, x:x + 2 * tile, :3] = np.clip(base + value[..., None] + tint, 0, 1)
         rough[y:y + tile, x:x + 2 * tile, :3] = r
+        orm[y:y + tile, x:x + 2 * tile, 1] = r
+        orm[y:y + tile, x:x + 2 * tile, 2] = 0.0
     mat = bpy.data.materials.new('Authored village mineral and joinery atlas')
     mat.use_nodes = True
     mat.use_backface_culling = True
     shader = mat.node_tree.nodes.get('Principled BSDF')
     shader.inputs['Metallic'].default_value = 0
-    for label, data, colourspace in [('albedo', pixels, 'sRGB'), ('roughness', rough, 'Non-Color')]:
-        image = bpy.data.images.new('Village ' + label, width=size, height=size, alpha=True)
-        image.colorspace_settings.name = colourspace
-        image.pixels.foreach_set(data.ravel())
-        image.filepath_raw = str(REPORT.parent / ('village-' + label + '.png'))
-        image.file_format = 'PNG'
-        image.save()
-        image.pack()
-        node = mat.node_tree.nodes.new('ShaderNodeTexImage')
-        node.image = image
-        mat.node_tree.links.new(node.outputs['Color'], shader.inputs['Base Color' if label == 'albedo' else 'Roughness'])
+    if enable_metal:
+        for label, data, colourspace in [('albedo', pixels, 'sRGB'), ('orm', orm, 'Non-Color')]:
+            image = bpy.data.images.new('Village ' + label, width=size, height=size, alpha=True)
+            image.colorspace_settings.name = colourspace
+            image.pixels.foreach_set(data.ravel())
+            image.filepath_raw = str(REPORT.parent / ('village-' + label + '.png'))
+            image.file_format = 'PNG'
+            image.save()
+            image.pack()
+            node = mat.node_tree.nodes.new('ShaderNodeTexImage')
+            node.image = image
+            if label == 'albedo':
+                mat.node_tree.links.new(node.outputs['Color'], shader.inputs['Base Color'])
+            else:
+                sep = mat.node_tree.nodes.new('ShaderNodeSeparateColor')
+                mat.node_tree.links.new(node.outputs['Color'], sep.inputs[0])
+                mat.node_tree.links.new(sep.outputs['Green'], shader.inputs['Roughness'])
+                mat.node_tree.links.new(sep.outputs['Blue'], shader.inputs['Metallic'])
+    else:
+        for label, data, colourspace in [('albedo', pixels, 'sRGB'), ('roughness', rough, 'Non-Color')]:
+            image = bpy.data.images.new('Village ' + label, width=size, height=size, alpha=True)
+            image.colorspace_settings.name = colourspace
+            image.pixels.foreach_set(data.ravel())
+            image.filepath_raw = str(REPORT.parent / ('village-' + label + '.png'))
+            image.file_format = 'PNG'
+            image.save()
+            image.pack()
+            node = mat.node_tree.nodes.new('ShaderNodeTexImage')
+            node.image = image
+            mat.node_tree.links.new(node.outputs['Color'], shader.inputs['Base Color' if label == 'albedo' else 'Roughness'])
     return mat
 
 
@@ -989,9 +1137,22 @@ def cottage_slot_uv(slot, span, fu, fv):
 
 
 def cottage():
-    shell('Cottage', 4.08, 4.55, 2.45)
+    cotswold_plaster_shell('Cottage', 4.08, 4.55, 2.45)
     # Original delivery: a blind A/B preferred this roof to a modelled tiered thatch (asset loop, 2026-11-05).
+    roof_start = len(FACES)
     roof('Cottage thatch', 0, 0, 4.52, 4.9, 2.54, 4.06, 'thatch', 7)
+    # Remap the two triangular plaster gable ends added at the end of roof() onto dry upper limewash.
+    gable_tile = KEYS.index('plaster')
+    for fi in range(roof_start, len(FACES)):
+        u0, v0 = UVS[fi][0]
+        if int(u0 * 4) == gable_tile % 4 and int(v0 * 4) == gable_tile // 4:
+            cotswold_gable_uv(fi, 4.08, 2.44, 3.96)
+            break
+    # Concealed wall plate and under-eave corner ties seating the thatch roof solidly onto the wall head.
+    box('Cottage roof wall plate', (0, 2.49, 0), (4.06, .14, 4.53), 'timber')
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            box('Cottage eave corner tie', (sx * 2.12, 2.49, sz * 2.34), (.18, .10, .18), 'timber')
     chimney(1.2, 0, 3.15, 4.332)
     frame('Front door', 0, 1.06, 2.295, .87, 1.87, trim='timber', door=True)
     for side in (-1, 1):
@@ -1150,8 +1311,10 @@ def shop_roof(z=-.08, width=5.9, depth=5.15, eave=3.69, ridge=5.77, rows=11):
               (side * 2.86, line(2.86) - .04), (side * 2.55, line(2.55) - .04)], 2.37, -2.37, 'plaster')
     # Gable wall heads: shoulders and apex 4 cm up inside the courses.
     gable = [(-2.75, 3.55), (2.75, 3.55), (2.75, line(2.75) - .04), (0, ridge - .04), (-2.75, line(2.75) - .04)]
+    gable_start = len(FACES)
     for front, back in ((2.38, 2.25), (-2.25, -2.38)):
         prism('Shop planar gable', gable, front, back, 'plaster')
+    cotswold_gable_uv(gable_start, 5.48, 3.55, ridge - .04)
     for end, (inner, outer) in ((1, (2.37, 2.49)), (-1, (-2.37, -2.64))):
         e = z + end * depth / 2
         board = [(-2.93, line(2.93) - .13), (0, ridge - .13), (2.93, line(2.93) - .13),
@@ -1290,7 +1453,7 @@ def shop_awning():
 
 
 def shop():
-    shell('Shop', 5.48, 4.63, 3.64)
+    cotswold_plaster_shell('Shop', 5.48, 4.63, 3.64)
     shop_roof()
     shop_casement('Shop door', -1.7, 1.18, 2.34, .86, 2.15, 0, -.025, trim='green', door=True)
     shop_casement('Shop display', .73, 1.53, 2.34, 2.98, 1.95, 0, -.025, trim='green')
@@ -2875,9 +3038,14 @@ def pub():
 
 
 def school():
-    shell('V030 cream schoolhouse',10,7,6,'plaster')
+    cotswold_plaster_shell('V030 cream schoolhouse', 10, 7, 6)
     quoins('Schoolhouse',10.02,7.02,5.8)
     hip_roof('School hipped slate',11.1,8.3,6.10,9.03,rows=7)
+    # Concealed wall plate bridging the wall head (6.00) and hip eaves fascia (6.015) solidly.
+    box('School roof wall plate', (0, 6.02, 0), (10.02, .18, 7.02), 'timber')
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            box('School hip corner tie', (sx * 5.25, 6.03, sz * 3.85), (.55, .14, .55), 'timber')
     for side in (-1,1):
         for x in (-3.7,-1.75,1.75,3.7):
             frame('School tall sash',x,3.22,side*3.54,1.13,2.22,0 if side==1 else math.pi)
@@ -2902,7 +3070,7 @@ def school():
     for side in (-1,1):
         box('Bell crown hanger',(side*.64,10.55,0),(.075,.23,.14),'iron')
         box('Bell yoke bearing',(side*.64,10.39,0),(.14,.15,.24),'iron')
-    lathe('School swept bell cap',0,0,[(1.6,10.90),(1.56,11.0),(1.22,11.14),(.94,11.38),(.71,11.67),(.48,11.98),(.27,12.28),(.07,12.55),(0,12.63)],'slate',24)
+    lathe('School swept bell cap',0,0,[(1.6,10.85),(1.56,11.0),(1.22,11.14),(.94,11.38),(.71,11.67),(.48,11.98),(.27,12.28),(.07,12.55),(0,12.63)],'slate',24)
     lathe('Belfry gilt finial',0,0,[(.035,12.5),(.1,12.65),(0,12.83)],'brass',12)
 
 
@@ -3414,6 +3582,19 @@ def forge():
     # Porch tie beam on the post heads and lintel board; its face stays behind
     # the board plane, and it carries the front plaster gable's foot.
     box('Forge porch tie beam', (0, 3.185, 3.024), (3.8, .13, .208), 'timber')
+    # Half-timbered front porch gable framing over roof()'s planar plaster gable
+    # (whose front face sits at z = -0.06 + 3.43 - 0.12 = 3.25, apex y = 4.54).
+    # Backs bury 3 cm inside the plaster so zero gaps or coplanar overlaps form.
+    box('Forge gable sole plate', (0, 3.20, 3.265), (3.92, .12, .09), 'timber')
+    box('Forge gable king post', (0, 3.88, 3.265), (.15, 1.28, .09), 'timber')
+    box('Forge gable collar tie', (0, 3.86, 3.262), (1.96, .11, .084), 'timber')
+    for side in (-1, 1):
+        box('Forge gable queen stud', (side * 1.02, 3.53, 3.262), (.12, .64, .084), 'timber')
+        beam('Forge gable strut', (side * .06, 3.28, 3.275), (side * .96, 3.85, 3.275), .058, 'timber')
+        beam('Forge gable upper brace', (side * .05, 3.92, 3.272), (side * .56, 4.18, 3.272), .048, 'timber')
+    # Forged iron tie strap and king-post boss plate centered above the sign.
+    box('Forge gable iron strap', (0, 3.27, 3.314), (.22, .22, .016), 'iron')
+    box('Forge gable iron bolt', (0, 3.27, 3.326), (.05, .05, .012), 'brass')
 
     def lofted(name, rings, key, cx=-.4):
         # One closed solid lofted through chamfered rectangular rings, each
@@ -3839,7 +4020,8 @@ for slug, builder in BUILDERS.items():
     mat = atlas(bread_display=slug == 'shop', forge_masonry=slug == 'forge', church_slate=slug == 'church',
                 boat_hull=slug == 'canal-boat', shop_pantile=slug == 'shop', civic_ashlar=slug == 'townhall',
                 civic_slate=slug == 'townhall', civic_plaster=slug == 'townhall', pub_thatch=slug == 'pub',
-                pub_plaster=slug == 'pub')
+                pub_plaster=slug == 'pub', cotswold_plaster=slug if slug in COTSWOLD_PLASTER_SPECS else None,
+                enable_metal=slug in ('church', 'townhall', 'pub', 'canal-boat', 'forge', 'school', 'shop', 'cottage'))
     builder()
     mesh = bpy.data.meshes.new(slug + ' planar architecture')
     mesh.from_pydata(VERTS, [], FACES)

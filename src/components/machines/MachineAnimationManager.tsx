@@ -21,11 +21,11 @@ export const MachineAnimationManager: React.FC = () => {
     const rollerThrottle = quality === 'ultra' ? 1 : 2;
     if (rollerRegistry.size > 0 && shouldRunThisFrame(rollerThrottle)) {
       const adjustedDelta = delta * rollerThrottle;
-      rollerRegistry.forEach((data) => {
+      for (const data of rollerRegistry.values()) {
         if (data.rpm > 0) {
           data.mesh.rotation.x += (data.rpm / 60) * Math.PI * 2 * adjustedDelta;
         }
-      });
+      }
     }
 
     // 2. Update Panels (Throttle: 4 frames ~15fps is plenty for blinking)
@@ -37,7 +37,7 @@ export const MachineAnimationManager: React.FC = () => {
       const warningState = Math.sin(time * 6) > 0 ? 1 : 0;
       const criticalState = Math.sin(time * 10) > 0 ? 2 : 3;
 
-      panelRegistry.forEach((data) => {
+      for (const data of panelRegistry.values()) {
         const status = data.status;
         const colors = LED_COLORS[status];
         let idx = 0;
@@ -49,7 +49,9 @@ export const MachineAnimationManager: React.FC = () => {
         else idx = 0;
 
         // Update LEDs directly without React re-render
-        data.ledMaterials.forEach((mat, i) => {
+        const ledMaterials = data.ledMaterials;
+        for (let i = 0; i < ledMaterials.length; i++) {
+          const mat = ledMaterials[i];
           const color = colors[(idx + i) % 4];
           const isOff = color === '#1e293b' || (status === 'idle' && color === '#64748b');
           mat.color.set(color);
@@ -58,19 +60,19 @@ export const MachineAnimationManager: React.FC = () => {
           const baseIntensity = isOff ? 0 : 0.8;
           const bassBoost = enableAudioReactive ? bassLevel * 0.7 : 0;
           mat.emissiveIntensity = baseIntensity + (isOff ? 0 : bassBoost);
-        });
-      });
+        }
+      }
     }
 
     // 3. Update Shaders (Heat shimmer etc)
     const shaderThrottle = quality === 'ultra' ? 1 : 2;
     if (shaderRegistry.size > 0 && shouldRunThisFrame(shaderThrottle)) {
       const time = state.clock.elapsedTime;
-      shaderRegistry.forEach((data) => {
+      for (const data of shaderRegistry.values()) {
         if (data.uniforms.time) {
           data.uniforms.time.value = time;
         }
-      });
+      }
     }
   });
 

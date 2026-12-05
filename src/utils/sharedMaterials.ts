@@ -7,7 +7,7 @@
  * IMPORTANT: These materials should NOT be disposed - they are module-level singletons.
  */
 import * as THREE from 'three';
-import { markSurfaceSubstrate } from './worldSurface';
+import { applyWorldSurface, markSurfaceSubstrate } from './worldSurface';
 import { SHARED_TEXTURE_RECIPES as RECIPES } from './sharedTextureRecipes';
 
 // Procedural textures come from `sharedTextureRecipes.ts` (cached by key). The
@@ -912,24 +912,30 @@ export const TUNNEL_MATERIALS = {
 // now (`InstancedFoliage.tsx`), which shade themselves, and both materials had
 // zero consumers left.
 export const TREE_MATERIALS = {
-  trunk: new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 0.9,
-    map: barkOakTexture,
-    normalMap: barkNormalTexture,
-    // Raised now that the bark normal is signed: the previous generator biased
-    // every texel the same direction, so extra scale only deepened a flat tilt.
-    normalScale: new THREE.Vector2(0.8, 0.8),
-    roughnessMap: barkOakRoughnessTexture,
-  }),
-  birchTrunk: new THREE.MeshStandardMaterial({
-    // Real birch bark instead of oak faked with a near-white tint.
-    color: '#ffffff',
-    roughness: 0.7,
-    map: barkBirchTexture,
-    normalMap: barkNormalTexture,
-    normalScale: new THREE.Vector2(0.2, 0.2),
-  }),
+  trunk: applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      // Weathered grey-brown oak bark tint instead of raw bright orange clay.
+      color: '#b09e8a',
+      roughness: 0.96,
+      map: barkOakTexture,
+      normalMap: barkNormalTexture,
+      // Strong vertical fissure relief so tree boles read as furrowed oak bark.
+      normalScale: new THREE.Vector2(1.45, 1.45),
+      roughnessMap: barkOakRoughnessTexture,
+    }),
+    'vegetation'
+  ),
+  birchTrunk: applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      // Real birch bark instead of oak faked with a near-white tint.
+      color: '#f2eee6',
+      roughness: 0.82,
+      map: barkBirchTexture,
+      normalMap: barkNormalTexture,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+    }),
+    'vegetation'
+  ),
 } as const;
 
 // === BENCH MATERIALS ===

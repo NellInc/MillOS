@@ -304,8 +304,8 @@ export function createUtilityPressureFace() {
 const HARDWARE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
   vertexColors: true,
-  roughness: 0.57,
-  metalness: 0.18,
+  roughness: 0.54,
+  metalness: 0.06,
 });
 function Hardware({
   kind,
@@ -347,6 +347,21 @@ export const LpgValveHardware = ({ radius, height }: { radius: number; height: n
  * no status colour, simulation write or history subscription. Working if zero
  * remains zero and missing data has no visible needle rather than a false zero.
  */
+const GAUGE_SHARED_GEOS = {
+  stem: new THREE.CylinderGeometry(0.055, 0.055, 0.14, 12),
+  pin: new THREE.CircleGeometry(0.016, 12),
+};
+const GAUGE_SHARED_MATERIALS = {
+  brass: new THREE.MeshStandardMaterial({
+    color: BRASS,
+    roughness: 0.34,
+    metalness: 0.82,
+    envMapIntensity: 0.65,
+  }),
+  needle: new THREE.MeshStandardMaterial({ color: '#9a4035', roughness: 0.62 }),
+  pin: new THREE.MeshStandardMaterial({ color: INK, roughness: 0.6 }),
+};
+
 export function UtilityPressureGauge({
   assetId,
   radius,
@@ -382,16 +397,23 @@ export function UtilityPressureGauge({
       name="utility-pressure-instrument"
     >
       <mesh geometry={face} material={HARDWARE_MATERIAL} castShadow receiveShadow />
-      <mesh position={[0, 0, -0.09]} rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.055, 0.055, 0.14, 12]} />
-        <meshStandardMaterial color={BRASS} roughness={0.57} metalness={0.18} />
-      </mesh>
+      <mesh
+        position={[0, 0, -0.09]}
+        rotation={[Math.PI / 2, 0, 0]}
+        geometry={GAUGE_SHARED_GEOS.stem}
+        material={GAUGE_SHARED_MATERIALS.brass}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
       <mesh
         name="utility-pressure-needle"
         geometry={needle}
+        material={GAUGE_SHARED_MATERIALS.needle}
         position={[0, 0, 0.061]}
         rotation={[0, 0, angle]}
         visible={reading !== null}
+        dispose={null}
         userData={{
           pressureBar: reading?.pressureBar ?? null,
           readingSource: reading?.source ?? 'missing',
@@ -399,13 +421,13 @@ export function UtilityPressureGauge({
           angle,
           noStaticBatch: true,
         }}
-      >
-        <meshStandardMaterial color="#9a4035" roughness={0.62} />
-      </mesh>
-      <mesh position={[0, 0, 0.066]}>
-        <circleGeometry args={[0.016, 12]} />
-        <meshStandardMaterial color={INK} roughness={0.6} />
-      </mesh>
+      />
+      <mesh
+        position={[0, 0, 0.066]}
+        geometry={GAUGE_SHARED_GEOS.pin}
+        material={GAUGE_SHARED_MATERIALS.pin}
+        dispose={null}
+      />
       {[
         { text: '0', position: [-0.088, -0.087, 0.058] as Point },
         { text: '8', position: [0, 0.105, 0.058] as Point },

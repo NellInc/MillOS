@@ -252,6 +252,14 @@ function readCommunityOperations(out: CommunityOperationsSnapshot) {
  * Working if pausing freezes movement, bodies keep their pose, and unload props
  * never imply a grocer delivery without a real order.
  */
+function resolveShownHour(
+  person: (typeof COMMUNITY_ROSTER)[number],
+  hour: number,
+  reducedMotion: boolean
+): number {
+  return reducedMotion ? communityStillHour(person, hour) : hour;
+}
+
 export function CommunityLife() {
   const reducedMotion = useReducedMotion();
   const enabled = useGraphicsStore((s) => !s.graphics.perfDebug.disableCommunityLife);
@@ -457,11 +465,14 @@ export function CommunityLife() {
     return group ? shieldHeldChildren(group) : undefined;
   }, []);
 
+  const shippingTruckRef = useRef<THREE.Object3D | null>(null);
+  const shippingTruckLookupRef = useRef(0);
+
   useFrame(({ scene, camera, clock }, delta) => {
     if (!enabled) {
-      residents.forEach((actor) => {
-        actor.motion.enabled = false;
-      });
+      for (let i = 0; i < residents.length; i++) {
+        residents[i].motion.enabled = false;
+      }
       // The bus is hidden with the rest, so no truck waits for it.
       publishBusRoadUse('none');
       return;
@@ -507,7 +518,11 @@ export function CommunityLife() {
     // truck's phase (southRoadTraffic). It used to wait only while the truck
     // stood between z 75 and 260, which let it start its U-turn as a truck
     // pulled away from the dock below z 75.
-    const truck = scene.getObjectByName('shipping-truck');
+    if (!shippingTruckRef.current?.parent && shippingTruckLookupRef.current-- <= 0) {
+      shippingTruckLookupRef.current = 120;
+      shippingTruckRef.current = scene.getObjectByName('shipping-truck') ?? null;
+    }
+    const truck = shippingTruckRef.current?.parent ? shippingTruckRef.current : null;
     const truckPhase = truck?.visible
       ? (truck.userData.phase as TruckPhase | undefined)
       : undefined;
@@ -527,11 +542,16 @@ export function CommunityLife() {
     publishBusRoadUse(bus.road);
     // Under reduced motion people cut from stop to stop (communityStillHour);
     // the shuttle is a vehicle and keeps driving, like the plant's trucks.
-    const shownHour = (person: (typeof COMMUNITY_ROSTER)[number], hour: number) =>
-      reducedMotion ? communityStillHour(person, hour) : hour;
-    Object.assign(bicycle, sampleCommunityCyclist(shownHour(CYCLIST, clocks.current.people)));
-    const drop = sampleCommunityDelivery(shownHour(COURIER, clocks.current.people));
+    Object.assign(
+      bicycle,
+      sampleCommunityCyclist(resolveShownHour(CYCLIST, clocks.current.people, reducedMotion))
+    );
+    const drop = sampleCommunityDelivery(
+      resolveShownHour(COURIER, clocks.current.people, reducedMotion)
+    );
     const workplace = useWorkplaceStore.getState().workplace;
+    const drivenForkliftId = useForkliftDriveStore.getState().drivenId;
+    const graphicsQuality = useGraphicsStore.getState().graphics.quality;
     readCommunityOperations(operations);
     const frameNow = forkliftCrewNow(clock?.elapsedTime);
     for (let i = 0; i < residents.length; i++) {
@@ -552,8 +572,7 @@ export function CommunityLife() {
         // An operator's hour holds at both ends of the driving spell until the
         // forklift is parked for them (forkliftCrew.ts).
         actor.crewInputs.parkedAt = crewLive.parkedAt;
-        actor.crewInputs.playerDriving =
-          useForkliftDriveStore.getState().drivenId === actor.crewSite.forkliftId;
+        actor.crewInputs.playerDriving = drivenForkliftId === actor.crewSite.forkliftId;
         const stepped = advanceForkliftCrew(
           actor.person,
           crewLive.state ?? initialForkliftCrewState(actor.person, actor.hour),
@@ -573,7 +592,11 @@ export function CommunityLife() {
         );
       sampleCommunityPerson(
         actor.person,
-        shownHour(actor.person, actor.person.district === 'bus' ? clocks.current.bus : actor.hour),
+        resolveShownHour(
+          actor.person,
+          actor.person.district === 'bus' ? clocks.current.bus : actor.hour,
+          reducedMotion
+        ),
         actor.pose
       );
       placeCommunityAgreement(agreement, actor.pose);
@@ -592,9 +615,7 @@ export function CommunityLife() {
       // The authored cab seats its operator a little smaller (forkliftCrew.ts).
       if (actor.crewSite)
         root.scale.setScalar(
-          inCab && useGraphicsStore.getState().graphics.quality !== 'low'
-            ? FORKLIFT_OPERATOR_SCALE.authored
-            : 1
+          inCab && graphicsQuality !== 'low' ? FORKLIFT_OPERATOR_SCALE.authored : 1
         );
       // Riders and held cart grips share their prop's exact heading. Easing only
       // the body breaks the hand/foot contacts during turns.
@@ -615,7 +636,7 @@ export function CommunityLife() {
       motion.drive =
         inCab && crewLive
           ? forkliftDriveCue(
-              useGraphicsStore.getState().graphics.quality === 'low' ? 'compact' : 'authored',
+              graphicsQuality === 'low' ? 'compact' : 'authored',
               crewLive.controls,
               actor.driveCue
             )

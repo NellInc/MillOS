@@ -164,8 +164,8 @@ export const MACHINE_ORM_ROUGHNESS_RANGE = { min: 0.35, max: 0.85 } as const;
  * while the 15.6 cm normal corrugation remains visible in supporting views.
  */
 const GALVANIZED_ORM = generateGalvanizedORM();
-const SILO_SKIN_ORM = band(GALVANIZED_ORM, 25, 16, { anisotropy: 4 });
-const SILO_SKIN_NORMAL = band(generateGalvanizedNormal(true), 25, 8, { anisotropy: 4 });
+const SILO_SKIN_ORM = band(GALVANIZED_ORM, 25, 16, { anisotropy: 8 });
+const SILO_SKIN_NORMAL = band(generateGalvanizedNormal(true), 25, 8, { anisotropy: 8 });
 const SILO_TRIM_ORM = band(GALVANIZED_ORM, 25, 3);
 const SILO_TRIM_NORMAL = band(generateGalvanizedNormal(false), 25, 3);
 
@@ -1186,7 +1186,9 @@ export function getMachineScreenTexture(): THREE.DataTexture {
         data[offset + 3] = 255;
       }
     }
-    return createColorDataTexture(data, width, height);
+    const texture = createColorDataTexture(data, width, height);
+    texture.anisotropy = 8;
+    return texture;
   });
 }
 
@@ -1357,7 +1359,8 @@ export const MACHINE_MATERIALS = {
       roughness: 0.92,
       metalness: 0,
     }),
-    'vegetation'
+    'vegetation',
+    { indoorBounce: 0.85 }
   ),
 
   /** Petrol enamel housing. Final roughness 0.33-0.44 retains broad highlights. */
@@ -1381,6 +1384,7 @@ export const MACHINE_MATERIALS = {
       color: '#c4b48f',
       roughness: 0.46,
       metalness: 1,
+      envMapIntensity: 0.65,
     }),
     { grime: 0, dust: 0.04, edge: 0.02, grimeHeight: 1.2 }
   ),
@@ -1444,6 +1448,7 @@ export const MACHINE_MATERIALS = {
       aoMapIntensity: 0.5,
       roughness: 0.45,
       metalness: 1,
+      envMapIntensity: 0.6,
     }),
     { grime: 0, dust: 0.08, edge: 0.06, grimeHeight: 1 }
   ),
@@ -1539,7 +1544,7 @@ export const MACHINE_MATERIALS = {
       metalness: 0,
     }),
     'fabric',
-    { objectSpace: 1 }
+    { objectSpace: 1, indoorBounce: 0.85 }
   ),
 
   /** Painted drive motors. Final 0.33-0.81. */
@@ -1587,11 +1592,12 @@ export const MACHINE_MATERIALS = {
       color: '#a8b2b4',
       roughness: 0.55,
       metalness: 1,
+      envMapIntensity: 0.6,
     }),
     'metal',
     // The mill deck, not world zero - the same datum every other surface in
     // this module measures from, and the reason `uMachineDeck` exists.
-    { datum: 0 }
+    { datum: 0, indoorBounce: 0.85 }
   ),
 
   /**
@@ -1623,6 +1629,18 @@ export const MACHINE_MATERIALS = {
       metalness: 0,
     }),
     { grime: 0.2, dust: 0.18, edge: 0.26, grimeHeight: 1.2 }
+  ),
+
+  /** Vertex-colored grounded safety bollard with bolted dark baseplate & hazard collars. */
+  packerGuardPost: applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      name: 'packer-guard-post-enamel',
+      vertexColors: true,
+      roughness: 0.46,
+      metalness: 0,
+    }),
+    'painted',
+    { indoorBounce: 0.85 }
   ),
 
   /**

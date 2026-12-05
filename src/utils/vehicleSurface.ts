@@ -37,9 +37,12 @@
  */
 
 import * as THREE from 'three';
+import { SURFACE_WETNESS } from '../shaders/surfaceWetness';
 
 /** Bump by hand whenever the injected GLSL changes. Never derive this. */
-const SURFACE_PROGRAM_VERSION = 'v1';
+const SURFACE_PROGRAM_VERSION = 'v2';
+
+const DRY_VEHICLE_WETNESS = Object.freeze({ value: 0 });
 
 export interface VehicleSurfaceOptions {
   /** Road-film strength at the very bottom of the body, 0..1. */
@@ -54,6 +57,8 @@ export interface VehicleSurfaceOptions {
   readonly ribPitch?: number;
   /** Roughness the rib grooves add on top of the base value. */
   readonly ribDepth?: number;
+  /** Opt an outdoor vehicle into rain darkening and wet clearcoat sheen (`SURFACE_WETNESS`). */
+  readonly weatherWet?: boolean;
 }
 
 interface VehicleSurfaceUniforms {
@@ -61,6 +66,7 @@ interface VehicleSurfaceUniforms {
   readonly uMillosGrimeSpan: { value: THREE.Vector2 };
   readonly uMillosGrimeColor: { value: THREE.Color };
   readonly uMillosRib: { value: THREE.Vector2 };
+  readonly uMillosWetness: { value: number };
 }
 
 /** Materials carry their live uniforms here so callers can retune at runtime. */
@@ -87,6 +93,7 @@ uniform float uMillosGrime;
 uniform vec2 uMillosGrimeSpan;
 uniform vec3 uMillosGrimeColor;
 uniform vec2 uMillosRib;
+uniform float uMillosWetness;
 varying float vMillosHeight;
 varying vec3 vMillosObject;
 
@@ -109,10 +116,16 @@ const GRIME_INJECTION = /* glsl */ `
   }
   diffuseColor.rgb = mix( diffuseColor.rgb, uMillosGrimeColor, millosGrime * 0.82 );
   diffuseColor.rgb *= 1.0 - millosRib * 0.16;
+  if ( uMillosWetness > 0.0 ) {
+    diffuseColor.rgb *= 1.0 - 0.14 * uMillosWetness;
+  }
 `;
 
 const ROUGHNESS_INJECTION = /* glsl */ `
   roughnessFactor = clamp( mix( roughnessFactor, 0.9, millosGrime ) + millosRib, 0.03, 1.0 );
+  if ( uMillosWetness > 0.0 ) {
+    roughnessFactor = max( 0.03, roughnessFactor * ( 1.0 - 0.42 * uMillosWetness ) );
+  }
 `;
 
 const CLEARCOAT_INJECTION = /* glsl */ `
@@ -123,6 +136,13 @@ const CLEARCOAT_INJECTION = /* glsl */ `
       0.0525,
       1.0
     );
+    if ( uMillosWetness > 0.0 ) {
+      material.clearcoat = mix( material.clearcoat, 1.0, uMillosWetness * 0.45 );
+      material.clearcoatRoughness = max(
+        0.0525,
+        material.clearcoatRoughness * ( 1.0 - 0.50 * uMillosWetness )
+      );
+    }
   #endif
 `;
 
@@ -147,6 +167,7 @@ export function applyVehicleSurface<T extends THREE.MeshStandardMaterial>(
     uMillosRib: {
       value: new THREE.Vector2(Math.max(0, options.ribPitch ?? 0), options.ribDepth ?? 0.12),
     },
+    uMillosWetness: options.weatherWet ? SURFACE_WETNESS : DRY_VEHICLE_WETNESS,
   };
 
   material.onBeforeCompile = (shader) => {

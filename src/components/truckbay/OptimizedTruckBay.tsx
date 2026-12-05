@@ -177,7 +177,7 @@ const TYRE_TREAD_NORMAL = (() => {
   }
   const texture = createLinearDataTexture(data, size, size);
   texture.repeat.set(24, 1);
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return texture;
 })();
 
@@ -255,7 +255,12 @@ const MATERIALS = {
     opacity: 0.55,
     depthWrite: false,
   }),
-  grille: new THREE.MeshStandardMaterial({ color: '#2b3439', roughness: 0.45, metalness: 1 }),
+  grille: new THREE.MeshStandardMaterial({
+    color: '#2b3439',
+    roughness: 0.45,
+    metalness: 1,
+    envMapIntensity: 0.65,
+  }),
   interior: new THREE.MeshStandardMaterial({ color: '#242c31', roughness: 0.85, metalness: 0 }),
   /** Retroreflective conspicuity tape. Per-strip colour rides `instanceColor`. */
   conspicuityTape: new THREE.MeshStandardMaterial({
@@ -265,12 +270,13 @@ const MATERIALS = {
   }),
   dock: new THREE.MeshStandardMaterial({ color: '#77848a', roughness: 0.88 }),
   dockDark: new THREE.MeshStandardMaterial({ color: '#314148', roughness: 0.78 }),
-  canopy: new THREE.MeshStandardMaterial({ color: '#566970', roughness: 0.58, metalness: 0.42 }),
-  door: new THREE.MeshStandardMaterial({ color: '#24353b', roughness: 0.7, metalness: 0.34 }),
+  canopy: new THREE.MeshStandardMaterial({ color: '#566970', roughness: 0.56, metalness: 0.08 }),
+  door: new THREE.MeshStandardMaterial({ color: '#24353b', roughness: 0.64, metalness: 0.06 }),
   trailerTrim: new THREE.MeshStandardMaterial({
     color: '#8a959c',
     roughness: 0.45,
     metalness: 0.9,
+    envMapIntensity: 0.65,
   }),
   signal: new THREE.MeshBasicMaterial({ color: '#55d98a', toneMapped: false }),
   safety: new THREE.MeshBasicMaterial({
@@ -305,21 +311,21 @@ const MATERIALS = {
  *                               light rather than a reflecting surface
  *   tyre                        already carries a tread normal map
  */
-applyWorldSurface(MATERIALS.rubber, 'vehicle');
-applyWorldSurface(MATERIALS.hub, 'metal');
-applyWorldSurface(MATERIALS.chrome, 'metal');
-applyWorldSurface(MATERIALS.grille, 'metal');
+applyWorldSurface(MATERIALS.rubber, 'vehicle', { weatherWet: true });
+applyWorldSurface(MATERIALS.hub, 'metal', { weatherWet: true });
+applyWorldSurface(MATERIALS.chrome, 'metal', { weatherWet: true });
+applyWorldSurface(MATERIALS.grille, 'metal', { weatherWet: true });
 applyWorldSurface(MATERIALS.interior, 'fabric');
 // Retroreflective tape, and `signage` is the profile authored for exactly this
 // class: the lightest in the set, because a conspicuity stripe weathered into
 // the background has been broken rather than finished. Per-strip colour rides
 // `instanceColor`, which `<color_fragment>` applies before this modulates it.
 applyWorldSurface(MATERIALS.conspicuityTape, 'signage');
-applyWorldSurface(MATERIALS.trailerTrim, 'metal');
-applyWorldSurface(MATERIALS.dock, 'masonry');
-applyWorldSurface(MATERIALS.dockDark, 'masonry');
-applyWorldSurface(MATERIALS.canopy, 'metal');
-applyWorldSurface(MATERIALS.door, 'painted');
+applyWorldSurface(MATERIALS.trailerTrim, 'metal', { weatherWet: true });
+applyWorldSurface(MATERIALS.dock, 'masonry', { lichen: 0, weatherWet: true });
+applyWorldSurface(MATERIALS.dockDark, 'masonry', { lichen: 0, weatherWet: true });
+applyWorldSurface(MATERIALS.canopy, 'metal', { weatherWet: true });
+applyWorldSurface(MATERIALS.door, 'painted', { weatherWet: true });
 
 /**
  * Draw order for vehicle glazing.
@@ -477,7 +483,7 @@ function TruckIdentityDecals({
     }
     const canvasTexture = new THREE.CanvasTexture(canvas);
     canvasTexture.colorSpace = THREE.SRGBColorSpace;
-    canvasTexture.anisotropy = 4;
+    canvasTexture.anisotropy = 8;
     return canvasTexture;
   }, [colour, company, plateNumber, brand, artwork]);
   const material = useMemo(
@@ -754,16 +760,39 @@ export const TRUCK_REAR_LAMP_EMISSIVE = { brake: '#ff1f26', signal: '#ff9b19' } 
  * brake lamp a third of the way to white, and it read pink; signals at 4.2 read
  * pale yellow. Braking stays clearly brighter than the tail lamp.
  */
+export interface TruckRearLampIntensities {
+  brake: number;
+  reverse: number;
+  leftSignal: number;
+  rightSignal: number;
+}
+
+const _rearLampScratch: TruckRearLampIntensities = {
+  brake: 0,
+  reverse: 0,
+  leftSignal: 0,
+  rightSignal: 0,
+};
+
+const LANDING_GEAR_SIDE_OFFSETS = [-0.92, 0.92] as const;
+
 export function truckRearLampIntensities(
   state: Pick<TruckAnimState, 'brakeLights' | 'reverseLights' | 'leftSignal' | 'rightSignal'>,
-  lightsOn: boolean
-) {
-  return {
-    brake: state.brakeLights ? 1.2 : lightsOn ? 0.55 : 0.15,
-    reverse: state.reverseLights ? 4.5 : 0.1,
-    leftSignal: state.leftSignal ? 1.2 : 0.12,
-    rightSignal: state.rightSignal ? 1.2 : 0.12,
-  };
+  lightsOn: boolean,
+  out?: TruckRearLampIntensities
+): TruckRearLampIntensities {
+  const brake = state.brakeLights ? 1.2 : lightsOn ? 0.55 : 0.15;
+  const reverse = state.reverseLights ? 4.5 : 0.1;
+  const leftSignal = state.leftSignal ? 1.2 : 0.12;
+  const rightSignal = state.rightSignal ? 1.2 : 0.12;
+  if (out) {
+    out.brake = brake;
+    out.reverse = reverse;
+    out.leftSignal = leftSignal;
+    out.rightSignal = rightSignal;
+    return out;
+  }
+  return { brake, reverse, leftSignal, rightSignal };
 }
 
 // Hang from the underframe down to just above the road, aligned with the tyre
@@ -1235,7 +1264,7 @@ export function OptimizedTruckVisual({
           clearcoat: 1,
           clearcoatRoughness: 0.06,
         }),
-        { grime: grime * 0.45, grimeCeiling: 2.2 }
+        { grime: grime * 0.45, grimeCeiling: 2.2, weatherWet: true }
       ),
     [colour, grime]
   );
@@ -1252,7 +1281,7 @@ export function OptimizedTruckVisual({
         clearcoat: 1,
         clearcoatRoughness: 0.05,
       }),
-      { grime: grime * 0.45, grimeCeiling: 2.2 }
+      { grime: grime * 0.45, grimeCeiling: 2.2, weatherWet: true }
     );
   }, [colour, grime]);
 
@@ -1269,15 +1298,26 @@ export function OptimizedTruckVisual({
           clearcoat: 0.55,
           clearcoatRoughness: 0.16,
         }),
-        { grime: grime * 0.72, grimeCeiling: 1.75, ribPitch: 0.62, ribDepth: 0.1 }
+        {
+          grime: grime * 0.72,
+          grimeCeiling: 1.75,
+          ribPitch: 0.62,
+          ribDepth: 0.1,
+          weatherWet: true,
+        }
       ),
     [grime]
   );
   const frameMaterial = useMemo(
     () =>
       applyVehicleSurface(
-        new THREE.MeshStandardMaterial({ color: '#8a959c', roughness: 0.45, metalness: 0.9 }),
-        { grime, grimeCeiling: 1.5 }
+        new THREE.MeshStandardMaterial({
+          color: '#8a959c',
+          roughness: 0.45,
+          metalness: 0.9,
+          envMapIntensity: 0.65,
+        }),
+        { grime, grimeCeiling: 1.5, weatherWet: true }
       ),
     [grime]
   );
@@ -1349,7 +1389,8 @@ export function OptimizedTruckVisual({
     const object = wheelDummyRef.current;
     const trailerCos = Math.cos(state.trailerAngle);
     const trailerSin = Math.sin(state.trailerAngle);
-    wheelLayout.forEach(([baseX, y, baseZ, isTrailer, isSteer], index) => {
+    for (let index = 0; index < wheelLayout.length; index += 1) {
+      const [baseX, y, baseZ, isTrailer, isSteer] = wheelLayout[index];
       const x = isTrailer ? baseX * trailerCos + baseZ * trailerSin : baseX;
       const z = isTrailer ? -baseX * trailerSin + baseZ * trailerCos : baseZ;
       const steer = isSteer ? state.steeringAngle : 0;
@@ -1366,7 +1407,7 @@ export function OptimizedTruckVisual({
       object.updateMatrix();
       wheels.setMatrixAt(index, object.matrix);
       hubs.setMatrixAt(index, object.matrix);
-    });
+    }
     wheels.instanceMatrix.needsUpdate = true;
     hubs.instanceMatrix.needsUpdate = true;
   };
@@ -1382,7 +1423,8 @@ export function OptimizedTruckVisual({
     const legCentreY = 0.62 - legLength / 2;
     const footY = THREE.MathUtils.lerp(0.46, 0.07, deployed);
 
-    [-0.92, 0.92].forEach((x, side) => {
+    for (let side = 0; side < LANDING_GEAR_SIDE_OFFSETS.length; side += 1) {
+      const x = LANDING_GEAR_SIDE_OFFSETS[side];
       object.position.set(x, legCentreY, -1.85);
       object.rotation.set(0, 0, 0);
       object.scale.set(0.12, legLength, 0.12);
@@ -1393,7 +1435,7 @@ export function OptimizedTruckVisual({
       object.scale.set(0.44, 0.1, 0.38);
       object.updateMatrix();
       landingGear.setMatrixAt(side + 2, object.matrix);
-    });
+    }
     landingGear.instanceMatrix.needsUpdate = true;
   };
 
@@ -1516,7 +1558,7 @@ export function OptimizedTruckVisual({
     // until the next day/night boundary - potentially a whole game day away.
     if (beamRef.current) beamRef.current.visible = lightsOn;
 
-    const lamps = truckRearLampIntensities(state, lightsOn);
+    const lamps = truckRearLampIntensities(state, lightsOn, _rearLampScratch);
     brakeMaterial.emissiveIntensity = lamps.brake;
     reverseMaterial.emissiveIntensity = lamps.reverse;
     leftSignalMaterial.emissiveIntensity = lamps.leftSignal;
@@ -1660,7 +1702,6 @@ export function OptimizedTruckVisual({
           material={MATERIALS.grille}
           position={[...TRUCK_GRILLE_PLATE.position]}
           scale={[...TRUCK_GRILLE_PLATE.scale]}
-          castShadow
           receiveShadow
         />
         {/* Grille bars and surround, standing 3-5 cm proud of the dark grille
@@ -1760,7 +1801,6 @@ export function OptimizedTruckVisual({
           ref={cabBevelRef}
           name="tractor-bevels"
           args={[ROUNDED_BOX, cabMaterial, TRUCK_CAB_BEVELS.length]}
-          castShadow
           receiveShadow
         />
         {/* Two chassis rails with a crossmember, not a 2.35 m slab: the gap
@@ -2070,13 +2110,22 @@ const PARKED_SKIN = applyVehicleSurface(
     clearcoat: 0.4,
     clearcoatRoughness: 0.22,
   }),
-  { grime: 0.85, grimeCeiling: 1.75, ribPitch: 0.62, ribDepth: 0.1 }
+  { grime: 0.85, grimeCeiling: 1.75, ribPitch: 0.62, ribDepth: 0.1, weatherWet: true }
 );
 const PARKED_FRAME = applyVehicleSurface(
-  new THREE.MeshStandardMaterial({ color: '#8a959c', roughness: 0.5, metalness: 0.85 }),
-  { grime: 1, grimeCeiling: 1.5 }
+  new THREE.MeshStandardMaterial({
+    color: '#8a959c',
+    roughness: 0.5,
+    metalness: 0.85,
+    envMapIntensity: 0.65,
+  }),
+  { grime: 1, grimeCeiling: 1.5, weatherWet: true }
 );
-const PARKED_ACCENT = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 });
+const PARKED_ACCENT = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.54 }),
+  'signage',
+  { weatherWet: true }
+);
 /** Unlit lamps on a parked trailer: coloured lenses, no emission. */
 const PARKED_RED_LENS = new THREE.MeshStandardMaterial({ color: '#5a1416', roughness: 0.25 });
 const PARKED_AMBER_LENS = new THREE.MeshStandardMaterial({ color: '#7a5214', roughness: 0.25 });
@@ -2328,6 +2377,7 @@ function DockLabel({ receiving }: { readonly receiving: boolean }) {
     }
     const canvasTexture = new THREE.CanvasTexture(canvas);
     canvasTexture.colorSpace = THREE.SRGBColorSpace;
+    canvasTexture.anisotropy = 8;
     return canvasTexture;
   }, [receiving]);
   const material = useMemo(
@@ -2497,6 +2547,7 @@ export function OptimizedTruckBay({ showShipping, showReceiving }: OptimizedTruc
   const receivingWheelRotation = useRef(0);
   const priorSimulationTimeRef = useRef(0);
   const simulationTimeInitializedRef = useRef(false);
+  const lastSafetyHoldRef = useRef<boolean | null>(null);
   const controllerTimeRef = useRef(initialControllerTime);
   const priorDocked = useRef({ shipping: false, receiving: false });
   const priorSchedule = useRef({ shipping: '', receiving: '' });
@@ -2515,15 +2566,20 @@ export function OptimizedTruckBay({ showShipping, showReceiving }: OptimizedTruc
   useFrame(() => {
     if (!isTabVisible) return;
     const simulationTime = useMaterialFlowStore.getState().simulationTime;
-    const simulationDelta = simulationTimeInitializedRef.current
+    const wasInitialized = simulationTimeInitializedRef.current;
+    const simulationDelta = wasInitialized
       ? Math.max(0, simulationTime - priorSimulationTimeRef.current)
       : 0;
-    if (!simulationTimeInitializedRef.current) {
+    if (!wasInitialized) {
       controllerTimeRef.current = benchmarkControllerStart ?? simulationTime * 0.45;
     }
     simulationTimeInitializedRef.current = true;
     priorSimulationTimeRef.current = simulationTime;
     const controllerDelta = safetyHoldActive ? 0 : simulationDelta * 0.45;
+    if (wasInitialized && controllerDelta === 0 && lastSafetyHoldRef.current === safetyHoldActive) {
+      return;
+    }
+    lastSafetyHoldRef.current = safetyHoldActive;
     controllerTimeRef.current += controllerDelta;
     const adjustedTime = controllerTimeRef.current;
     const shippingCycle = adjustedTime % TRUCK_CYCLE_SECONDS;
@@ -2569,18 +2625,18 @@ export function OptimizedTruckBay({ showShipping, showReceiving }: OptimizedTruc
       }
     }
 
-    const schedules = {
-      shipping: getTruckScheduleStatus(shippingCycle),
-      receiving: getTruckScheduleStatus(receivingCycle),
-    };
-    (['shipping', 'receiving'] as const).forEach((dock) => {
-      const schedule = schedules[dock];
-      const key = `${schedule.status}:${schedule.etaMinutes}`;
-      if (key !== priorSchedule.current[dock]) {
-        priorSchedule.current[dock] = key;
-        updateDockStatus(dock, schedule);
-      }
-    });
+    const shippingSchedule = getTruckScheduleStatus(shippingCycle);
+    const shippingKey = `${shippingSchedule.status}:${shippingSchedule.etaMinutes}`;
+    if (shippingKey !== priorSchedule.current.shipping) {
+      priorSchedule.current.shipping = shippingKey;
+      updateDockStatus('shipping', shippingSchedule);
+    }
+    const receivingSchedule = getTruckScheduleStatus(receivingCycle);
+    const receivingKey = `${receivingSchedule.status}:${receivingSchedule.etaMinutes}`;
+    if (receivingKey !== priorSchedule.current.receiving) {
+      priorSchedule.current.receiving = receivingKey;
+      updateDockStatus('receiving', receivingSchedule);
+    }
   });
 
   return (

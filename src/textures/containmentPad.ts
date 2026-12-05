@@ -297,6 +297,7 @@ export const generateContainmentPad = (
     // One island at repeat 1: clamp so the mip chain cannot bleed the far edge in.
     texture.wrapS = THREE.ClampToEdgeWrapping;
     texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.anisotropy = 8;
     return texture;
   });
 
@@ -329,5 +330,6 @@ export const generateContainmentPadRoughness = (
     const texture = createLinearDataTexture(data, width, height);
     texture.wrapS = THREE.ClampToEdgeWrapping;
     texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.anisotropy = 8;
     return texture;
   });

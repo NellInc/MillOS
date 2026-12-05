@@ -462,7 +462,7 @@ function buildDecalAtlas(): THREE.DataTexture {
   const texture = createColorDataTexture(data, ATLAS_W, ATLAS_H);
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return texture;
 }
 

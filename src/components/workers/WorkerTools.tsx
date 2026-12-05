@@ -121,9 +121,16 @@ export function createWorkerClipboardClip() {
 }
 export function createWorkerRadioBody() {
   const parts: THREE.BufferGeometry[] = [new RoundedBoxGeometry(0.04, 0.1, 0.025, 1, 0.006)];
-  for (const y of [-0.02, -0.012, -0.004])
+  for (const y of [-0.024, -0.016, -0.008, 0.0])
     parts.push(new THREE.BoxGeometry(0.024, 0.0025, 0.003).translate(0, y, 0.013));
-  parts.push(new THREE.CylinderGeometry(0.004, 0.004, 0.012, 8).translate(-0.009, 0.053, 0));
+  parts.push(
+    // Status LCD readout bezel above the speaker grille
+    new THREE.BoxGeometry(0.026, 0.016, 0.0022).translate(0, 0.024, 0.0128),
+    // Twin top rotary channel/volume knobs & side PTT ridge
+    new THREE.CylinderGeometry(0.0042, 0.0045, 0.012, 8).translate(-0.009, 0.053, 0),
+    new THREE.CylinderGeometry(0.0036, 0.0039, 0.01, 8).translate(0.004, 0.052, 0),
+    new THREE.BoxGeometry(0.0035, 0.024, 0.009).translate(-0.021, 0.012, 0)
+  );
   const plain = parts.map((part) => (part.index ? part.toNonIndexed() : part));
   const geometry = mergeGeometries(plain);
   new Set([...parts, ...plain]).forEach((part) => part.dispose());
@@ -175,6 +182,65 @@ export function createWorkerSampleScoop() {
   return geometry;
 }
 
+export function createWorkerWrenchHandle() {
+  // Forged I-beam combination spanner shank with closed 12-point ring box-end at bottom.
+  const ring = new THREE.Shape();
+  ring.absarc(0, -0.072, 0.016, 0, Math.PI * 2, false);
+  const hole = new THREE.Path();
+  hole.absarc(0, -0.072, 0.0085, 0, Math.PI * 2, true);
+  ring.holes.push(hole);
+  const parts: THREE.BufferGeometry[] = [
+    new RoundedBoxGeometry(0.018, 0.132, 0.0065, 1, 0.0015),
+    new RoundedBoxGeometry(0.0045, 0.128, 0.0115, 1, 0.001).translate(-0.009, 0, 0),
+    new RoundedBoxGeometry(0.0045, 0.128, 0.0115, 1, 0.001).translate(0.009, 0, 0),
+    new THREE.ExtrudeGeometry(ring, {
+      depth: 0.011,
+      bevelEnabled: false,
+      curveSegments: 12,
+    }).translate(0, 0, -0.0055),
+  ];
+  const plain = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+  const geometry = mergeGeometries(plain);
+  new Set([...parts, ...plain]).forEach((part) => part.dispose());
+  if (!geometry) throw new Error('Wrench handle requires matching attributes');
+  return geometry;
+}
+
+function createTurnedToolHandle(length: number, radius: number) {
+  const half = length / 2;
+  return new THREE.LatheGeometry(
+    [
+      [0, -half],
+      [radius * 0.72, -half],
+      [radius * 0.96, -half + length * 0.12],
+      [radius * 1.04, -half + length * 0.45],
+      [radius * 0.86, half - length * 0.2],
+      [radius * 0.95, half - length * 0.12],
+      [radius * 0.74, half],
+      [0, half],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    12
+  );
+}
+
+function createBreadProofingTray() {
+  // Baker's wooden proofing tray with exact deck top at y = 0.0125 (matching
+  // sampleKit.tray so all 3 scored loaves seat cleanly) plus raised perimeter lip
+  // and recessed side carry rails.
+  const parts: THREE.BufferGeometry[] = [
+    new RoundedBoxGeometry(0.38, 0.025, 0.24, 1, 0.004),
+    new RoundedBoxGeometry(0.38, 0.014, 0.016, 1, 0.002).translate(0, 0.018, 0.112),
+    new RoundedBoxGeometry(0.38, 0.014, 0.016, 1, 0.002).translate(0, 0.018, -0.112),
+    new RoundedBoxGeometry(0.016, 0.02, 0.22, 1, 0.002).translate(-0.182, 0.02, 0),
+    new RoundedBoxGeometry(0.016, 0.02, 0.22, 1, 0.002).translate(0.182, 0.02, 0),
+  ];
+  const plain = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+  const geometry = mergeGeometries(plain);
+  new Set([...parts, ...plain]).forEach((part) => part.dispose());
+  if (!geometry) throw new Error('Bread proofing tray requires matching attributes');
+  return geometry;
+}
+
 // === SHARED TOOL GEOMETRIES (module-level cache) ===
 // These geometries are created once and shared across all workers to reduce memory and creation overhead
 export const WORKER_TOOL_GEOMETRIES = {
@@ -183,28 +249,38 @@ export const WORKER_TOOL_GEOMETRIES = {
     clip: createWorkerClipboardClip(),
     paper: new THREE.BoxGeometry(0.1, 0.12, 0.002),
     line: new THREE.BoxGeometry(0.07, 0.008, 0.001),
+    pen: new THREE.CylinderGeometry(0.0032, 0.0026, 0.092, 8),
   },
   tablet: {
     body: new RoundedBoxGeometry(0.1, 0.14, 0.01, 1, 0.004),
     screen: new RoundedBoxGeometry(0.085, 0.12, 0.002, 1, 0.0008),
-    indicator: new THREE.BoxGeometry(0.06, 0.002, 0.001),
+    indicator: new THREE.BoxGeometry(0.06, 0.004, 0.001),
+    header: new THREE.BoxGeometry(0.076, 0.014, 0.001),
+    bar: new THREE.BoxGeometry(0.014, 0.032, 0.001),
+    bumper: new RoundedBoxGeometry(0.016, 0.016, 0.0115, 1, 0.003),
   },
   radio: {
     body: createWorkerRadioBody(),
-    antenna: new THREE.CylinderGeometry(0.004, 0.003, 0.06, 8),
+    antenna: new THREE.CylinderGeometry(0.0024, 0.0042, 0.064, 8),
     led: new THREE.SphereGeometry(0.004, 8, 8),
   },
   wrench: {
-    handle: new RoundedBoxGeometry(0.025, 0.14, 0.012, 1, 0.001),
+    handle: createWorkerWrenchHandle(),
     head: createWorkerWrenchHead(),
-    grip: new THREE.BoxGeometry(0.027, 0.05, 0.004),
+    grip: new RoundedBoxGeometry(0.026, 0.056, 0.0155, 2, 0.004),
   },
-  trowel: { blade: createWorkerTrowelBlade() },
-  bread: { loaf: createWorkerLoafGeometry() },
+  trowel: {
+    handle: createTurnedToolHandle(0.125, 0.0145),
+    blade: createWorkerTrowelBlade(),
+  },
+  bread: {
+    tray: createBreadProofingTray(),
+    loaf: createWorkerLoafGeometry(),
+  },
   magnifier: {
-    handle: new THREE.CylinderGeometry(0.012, 0.015, 0.08, 12),
-    ring: new THREE.TorusGeometry(0.035, 0.006, 8, 24),
-    lens: new THREE.CircleGeometry(0.032, 24),
+    handle: createTurnedToolHandle(0.085, 0.014),
+    ring: new THREE.TorusGeometry(0.035, 0.0065, 10, 28),
+    lens: new THREE.SphereGeometry(0.032, 20, 10).scale(1, 1, 0.16),
   },
   sampleKit: {
     tray: new RoundedBoxGeometry(0.16, 0.025, 0.1, 1, 0.004),
@@ -272,14 +348,26 @@ const Clipboard: React.FC = React.memo(() => (
       geometry={WORKER_TOOL_GEOMETRIES.clipboard.paper}
       material={SHARED_WORKER_MATERIALS.white}
     />
-    {[-0.03, 0, 0.03].map((y, i) => (
+    {[
+      { y: 0.032, sx: 0.92 },
+      { y: 0.008, sx: 1.0 },
+      { y: -0.016, sx: 0.78 },
+      { y: -0.04, sx: 0.62 },
+    ].map(({ y, sx }, i) => (
       <mesh
         key={i}
-        position={[0, y, 0.01]}
+        position={[-0.035 * (1 - sx), y, 0.01]}
+        scale={[sx, 1, 1]}
         geometry={WORKER_TOOL_GEOMETRIES.clipboard.line}
-        material={SHARED_WORKER_MATERIALS.mediumGray}
+        material={i === 0 ? SHARED_WORKER_MATERIALS.darkGray : SHARED_WORKER_MATERIALS.mediumGray}
       />
     ))}
+    <mesh
+      position={[0.048, -0.004, 0.011]}
+      rotation={[0, 0, -0.06]}
+      geometry={WORKER_TOOL_GEOMETRIES.clipboard.pen}
+      material={SHARED_WORKER_MATERIALS.darkGray}
+    />
   </group>
 ));
 Clipboard.displayName = 'Clipboard';
@@ -296,10 +384,43 @@ const Tablet: React.FC = React.memo(() => (
       material={SHARED_WORKER_MATERIALS.screenBlue}
     />
     <mesh
+      position={[0, 0.044, 0.0076]}
+      geometry={WORKER_TOOL_GEOMETRIES.tablet.header}
+      material={SHARED_WORKER_MATERIALS.white}
+    />
+    <mesh
       position={[0, 0.02, 0.008]}
       geometry={WORKER_TOOL_GEOMETRIES.tablet.indicator}
       material={SHARED_WORKER_MATERIALS.safetyGreen}
     />
+    {[
+      { x: -0.022, sy: 0.65 },
+      { x: 0, sy: 1.0 },
+      { x: 0.022, sy: 0.8 },
+    ].map(({ x, sy }, i) => (
+      <mesh
+        key={i}
+        position={[x, -0.032 + 0.016 * (sy - 1), 0.0078]}
+        scale={[1, sy, 1]}
+        geometry={WORKER_TOOL_GEOMETRIES.tablet.bar}
+        material={
+          i === 1 ? SHARED_WORKER_MATERIALS.safetyGreenBright : SHARED_WORKER_MATERIALS.safetyGreen
+        }
+      />
+    ))}
+    {[
+      [-0.044, 0.064],
+      [0.044, 0.064],
+      [-0.044, -0.064],
+      [0.044, -0.064],
+    ].map(([bx, by], i) => (
+      <mesh
+        key={`bumper-${i}`}
+        position={[bx, by, 0]}
+        geometry={WORKER_TOOL_GEOMETRIES.tablet.bumper}
+        material={SHARED_WORKER_MATERIALS.mediumGray}
+      />
+    ))}
   </group>
 ));
 Tablet.displayName = 'Tablet';
@@ -311,7 +432,7 @@ const RadioWalkieTalkie: React.FC = React.memo(() => (
       material={SHARED_WORKER_MATERIALS.darkGray}
     />
     <mesh
-      position={[0.01, 0.07, 0]}
+      position={[0.01, 0.072, 0]}
       geometry={WORKER_TOOL_GEOMETRIES.radio.antenna}
       material={SHARED_WORKER_MATERIALS.mediumGray}
     />
@@ -336,7 +457,7 @@ const Wrench: React.FC = React.memo(() => (
       material={SHARED_WORKER_MATERIALS.chromeShiny}
     />
     <mesh
-      position={[0, -0.03, 0.007]}
+      position={[0, -0.032, 0]}
       geometry={WORKER_TOOL_GEOMETRIES.wrench.grip}
       material={SHARED_WORKER_MATERIALS.handleRed}
     />
@@ -399,7 +520,7 @@ SampleKit.displayName = 'SampleKit';
 const Trowel: React.FC = () => (
   <group rotation={[Math.atan2(0.6, -0.8), 0, 0]}>
     <mesh
-      geometry={WORKER_TOOL_GEOMETRIES.wrench.handle}
+      geometry={WORKER_TOOL_GEOMETRIES.trowel.handle}
       material={SHARED_WORKER_MATERIALS.clipboardBrown}
     />
     <mesh
@@ -412,9 +533,8 @@ const breadMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, rough
 const BreadTray: React.FC = () => (
   <group>
     <mesh
-      geometry={WORKER_TOOL_GEOMETRIES.sampleKit.tray}
+      geometry={WORKER_TOOL_GEOMETRIES.bread.tray}
       material={SHARED_WORKER_MATERIALS.clipboardBrown}
-      scale={[2.375, 1, 2.4]}
     />
     {[-0.07, 0, 0.07].map((x) => (
       <mesh

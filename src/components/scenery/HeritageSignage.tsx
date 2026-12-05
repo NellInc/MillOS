@@ -106,7 +106,7 @@ function RasterSignPrint({
   const material = useSignMaterial('#ffffff', texture, backlit);
   useLayoutEffect(() => {
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 4;
+    texture.anisotropy = 8;
     texture.needsUpdate = true;
   }, [texture]);
   // useTexture resolves the actual image before this component mounts.
@@ -190,7 +190,7 @@ export function HeritageEmblem({
   const material = useSignMaterial(colour, texture, backlit);
   useLayoutEffect(() => {
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 4;
+    texture.anisotropy = 8;
     texture.needsUpdate = true;
   }, [texture]);
   return (
@@ -244,13 +244,18 @@ export function DeadDinoPylonFace() {
  * controller, including delay holds. Working if day/dusk print stays in its
  * measured frame, service notices agree with the bus, and no light is added.
  */
+const _busNoticeScratch = { serviceOpen: false, doorsOpen: false };
+
 export function TransitServiceBoard() {
   const bus = useRef<THREE.Object3D | null>(null);
+  const lookup = useRef(0);
   const [notice, setNotice] = useState('ROUTE INFORMATION');
   const last = useRef(notice);
   useFrame(({ scene }) => {
-    if (!bus.current?.parent)
+    if (!bus.current?.parent && lookup.current-- <= 0) {
+      lookup.current = 120;
       bus.current = scene.getObjectByName('community-autonomous-village-bus') ?? null;
+    }
     let source: THREE.Object3D | null = bus.current,
       attached = false,
       visible = true;
@@ -259,14 +264,14 @@ export function TransitServiceBoard() {
       attached = attached || node === scene;
     }
     if (!attached || !visible) source = null;
-    const value = communityBusNotice(
-      source
-        ? {
-            serviceOpen: source.userData.communityServiceOpen,
-            doorsOpen: source.userData.communityDoorsOpen,
-          }
-        : null
-    );
+    let value: string;
+    if (source) {
+      _busNoticeScratch.serviceOpen = source.userData.communityServiceOpen;
+      _busNoticeScratch.doorsOpen = source.userData.communityDoorsOpen;
+      value = communityBusNotice(_busNoticeScratch);
+    } else {
+      value = communityBusNotice(null);
+    }
     if (value !== last.current) {
       last.current = value;
       setNotice(value);

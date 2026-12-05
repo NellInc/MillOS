@@ -116,5 +116,5 @@ export function NaturalDuckPond() {
     },
     [materials]
   );
-  return <primitive object={model} position={[0, -0.45, 0]} />;
+  return <primitive object={model} position={[0, -0.45, 0]} dispose={null} />;
 }

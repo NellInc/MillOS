@@ -480,7 +480,7 @@ export const ACTIVE_SHADER_CONTRACTS: readonly ActiveShaderContract[] = [
     depthBehavior: 'opaque machine bodies, depth test and write on',
     qualityVariants: ['low', 'medium', 'high', 'ultra'],
     uniformOwner:
-      'per-material closure captured by applyMachineWear, mirrored on userData.machineWear; the galvanised silo materials also share the module-level SILO_FLOOD_LIGHT / SILO_FLOOD_COLOR, written each frame by SiloFloodlights',
+      'per-material closure captured by applyMachineWear, mirrored on userData.machineWear; the galvanised silo materials also share the module-level SILO_FLOOD_LIGHT / SILO_FLOOD_COLOR, written by SiloFloodlights when the flood level changes',
     timeSource: 'none',
     cacheKey: 'machineWear_v7',
     disposalOwner: 'module lifetime (MACHINE_MATERIALS library)',
@@ -1025,6 +1025,23 @@ export const ACTIVE_SHADER_CONTRACTS: readonly ActiveShaderContract[] = [
     fallbackMaterial: 'hard LOD swap with hysteresis when the lod toggle disables the fade',
     notes:
       'Composed onto a clone of an uninjected base material; near and far copies share one program and split each pixel of the band between them.',
+  },
+  {
+    id: 'worker-eye-surface',
+    owner: 'models.WorkerModel applyWorkerEyeShader',
+    sources: ['src/components/models/WorkerModel.tsx'],
+    coordinateSpaces: ['per-eye projected local UV attribute (aWorkerEyeUv)'],
+    colorSpace: 'linear diffuseColor iris tint blended with warm sclera and corneal catchlight',
+    toneMapping: 'three-chunk',
+    fog: 'three-chunk',
+    transparency: 'opaque',
+    depthBehavior: 'depthTest true, depthWrite true',
+    qualityVariants: ['low', 'medium', 'high', 'ultra'],
+    uniformOwner: 'MeshPhysicalMaterial color uniform (per-worker appearance.eyeColor)',
+    timeSource: 'none',
+    cacheKey: 'millos-worker-eye-v1',
+    disposalOwner: 'WorkerModel prepared material cleanup effect',
+    fallbackMaterial: 'plain MeshPhysicalMaterial with appearance.eyeColor',
   },
   {
     id: 'firefly-billboard',

@@ -214,11 +214,27 @@ const PIPE_CROSS_BEAM_GEOMETRY = createPipeCrossBeamGeometry();
 const PIPE_FLANGE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#8b9ca0',
-    metalness: 0.62,
+    metalness: 0.78,
     roughness: 0.35,
-    envMapIntensity: 1.25,
+    envMapIntensity: 0.65,
   }),
-  'metal'
+  'metal',
+  { indoorBounce: 0.85 }
+);
+
+const SPOUT_SUPPORT_SLATE_MATERIAL = applyWorldSurface(
+  PIPE_MATERIALS.supportSlate.clone(),
+  'painted',
+  {
+    indoorBounce: 0.85,
+  }
+);
+const SPOUT_SUPPORT_GRAY_MATERIAL = applyWorldSurface(
+  PIPE_MATERIALS.supportGray.clone(),
+  'painted',
+  {
+    indoorBounce: 0.85,
+  }
 );
 
 interface PipeRouteMesh {
@@ -303,6 +319,7 @@ export const getSpoutRouteMaterials = (): Record<PipeRouteFamily, THREE.MeshStan
   // An embossed cabinet-panel grid stretched around these tubes read as dents.
   detailNormal.colorSpace = THREE.NoColorSpace;
   detailNormal.repeat.set(6, 1);
+  detailNormal.anisotropy = 8;
   detailNormal.needsUpdate = true;
 
   const normalScale = new THREE.Vector2(0.22, 0.22);
@@ -321,8 +338,11 @@ export const getSpoutRouteMaterials = (): Record<PipeRouteFamily, THREE.MeshStan
     material.roughness = finishRoughness / ORM_MEAN_ROUGHNESS;
     material.normalMap = detailNormal;
     material.normalScale = normalScale;
-    material.envMapIntensity = 1.2;
-    return material;
+    // Keep indoor galvanized ductwork from mirroring the outdoor PMREM sky band.
+    material.envMapIntensity = 0.72;
+    return applyWorldSurface(material, family === 'pneumatic' ? 'painted' : 'metal', {
+      indoorBounce: 0.85,
+    });
   };
 
   routeMaterialCache = {
@@ -354,7 +374,6 @@ function InstancedPipeFlanges({ matrices }: { readonly matrices: readonly THREE.
       <instancedMesh
         ref={ref}
         args={[PIPE_FLANGE_GEOMETRY, PIPE_FLANGE_MATERIAL, matrices.length]}
-        castShadow
         receiveShadow
       >
         <GeneratedBoundary fallback={null}>
@@ -369,7 +388,6 @@ function InstancedPipeFlanges({ matrices }: { readonly matrices: readonly THREE.
         name="spout-flanges-far"
         ref={farRef}
         args={[PIPE_FLANGE_FAR_GEOMETRY, PIPE_FLANGE_MATERIAL, matrices.length]}
-        castShadow
         receiveShadow
       />
     </>
@@ -448,7 +466,8 @@ export const SpoutingSystem = React.memo<{
       const { gameSpeed } = useGameSimulationStore.getState();
       const machinesNow = useProductionStore.getState().machines;
       const buffers = useMaterialFlowStore.getState().machineBuffers;
-      spoutPositions.forEach((pos) => {
+      for (let index = 0; index < spoutPositions.length; index += 1) {
+        const pos = spoutPositions[index];
         const audible =
           enableAudio &&
           audioReady &&
@@ -464,11 +483,13 @@ export const SpoutingSystem = React.memo<{
           audioManager.stopSpoutingSound(pos.id);
           playing.delete(pos.id);
         }
-      });
+      }
     }
     // Spatial volume is fine at ~30fps; throttle to reduce per-frame audio work
     if (playing.size === 0 || !shouldRunThisFrame(2)) return;
-    playing.forEach((id) => audioManager.updateSpoutingSpatialVolume(id));
+    for (const id of playing) {
+      audioManager.updateSpoutingSpatialVolume(id);
+    }
   });
 
   // Silhouette quality by tier. 8 radial segments on a 0.17 m pipe is a visible
@@ -923,7 +944,7 @@ const SpoutHangers: React.FC<{
       <instancedMesh
         key={`beams-${hangers.beams.length}`}
         ref={beamRef}
-        args={[PIPE_CROSS_BEAM_GEOMETRY, PIPE_MATERIALS.supportSlate, hangers.beams.length]}
+        args={[PIPE_CROSS_BEAM_GEOMETRY, SPOUT_SUPPORT_SLATE_MATERIAL, hangers.beams.length]}
         receiveShadow
       >
         <GeneratedBoundary fallback={null}>
@@ -937,7 +958,7 @@ const SpoutHangers: React.FC<{
       <instancedMesh
         key={`rods-${hangers.rods.length}`}
         ref={rodRef}
-        args={[PIPE_COLUMN_GEOMETRY, PIPE_MATERIALS.supportSlate, hangers.rods.length]}
+        args={[PIPE_COLUMN_GEOMETRY, SPOUT_SUPPORT_SLATE_MATERIAL, hangers.rods.length]}
         receiveShadow
       >
         <GeneratedBoundary fallback={null}>
@@ -992,7 +1013,7 @@ const PipeSupports: React.FC = React.memo(() => {
         ref={verticalRef}
         args={[
           PIPE_COLUMN_GEOMETRY,
-          PIPE_MATERIALS.supportGray,
+          SPOUT_SUPPORT_GRAY_MATERIAL,
           PIPE_SUPPORT_SEGMENTS.braces.length,
         ]}
         castShadow
@@ -1010,7 +1031,7 @@ const PipeSupports: React.FC = React.memo(() => {
         ref={crossBeamRef}
         args={[
           PIPE_CROSS_BEAM_GEOMETRY,
-          PIPE_MATERIALS.supportSlate,
+          SPOUT_SUPPORT_SLATE_MATERIAL,
           PIPE_SUPPORT_SEGMENTS.beams.length,
         ]}
         receiveShadow

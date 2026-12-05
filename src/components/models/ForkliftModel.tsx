@@ -36,6 +36,7 @@ import { useDracoGLTF } from '../../utils/dracoLoader';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useModelAvailable, MODEL_PATHS } from '../../utils/modelLoader';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
@@ -591,6 +592,7 @@ const compactForkliftMaterial = {
       color: '#a4b0ba',
       roughness: 0.32,
       metalness: 1,
+      envMapIntensity: 0.6,
     }),
     'metal'
   ),
@@ -828,7 +830,8 @@ const CompactForklift: React.FC<ForkliftModelProps> = ({
 
     compactWheelSpin.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, wheelAngleRef.current);
 
-    compactWheelPositions.forEach(([x, y, z], index) => {
+    for (let index = 0; index < compactWheelPositions.length; index++) {
+      const [x, y, z] = compactWheelPositions[index];
       const rearSteering =
         index === 2
           ? centreSteering > 0
@@ -852,7 +855,7 @@ const CompactForklift: React.FC<ForkliftModelProps> = ({
         compactInstanceScale
       );
       wheelRef.current?.setMatrixAt(index, compactInstanceMatrix);
-    });
+    }
     wheelRef.current.instanceMatrix.needsUpdate = true;
   });
 
@@ -1058,6 +1061,100 @@ const measureWheelRadius = (node: THREE.Object3D): number => {
   return Number.isFinite(radius) && radius > 0.05 && radius < 1.5 ? radius : FORKLIFT_WHEEL_RADIUS;
 };
 
+/**
+ * Shared rear counterweight detail fitted to the measured raked recesses of
+ * `scripts/blender/authored/forklift-chassis-unit.py` (CW_FACE_Z -1.215 at
+ * y 0.47, RAKE 0.227, tail-lamp pockets x +/-0.262..0.335, y 0.58..0.80).
+ * Replaces a monochrome yellow tail with distinct red/amber lamp lenses, a
+ * dark cast counterweight radiator louver grille, and bumper/tow-pin contrast
+ * in three shared module-level draws per forklift.
+ */
+const AUTHORED_FORKLIFT_REAR = (() => {
+  const CW_FACE_Z = -1.215;
+  const CW_FACE_Y = 0.47;
+  const RAKE = 0.227;
+  const RAKE_ANGLE = Math.atan(RAKE);
+  const faceZ = (y: number) => CW_FACE_Z + RAKE * (y - CW_FACE_Y);
+  const rakedBox = (
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    zOffset: number
+  ): THREE.BufferGeometry => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    g.rotateX(RAKE_ANGLE);
+    g.translate(x, y, faceZ(y) + zOffset);
+    return g;
+  };
+  const merge = (parts: THREE.BufferGeometry[]) => {
+    const merged = mergeGeometries(parts, false);
+    parts.forEach((p) => p.dispose());
+    if (!merged) throw new Error('Could not build authored forklift rear trim');
+    merged.computeBoundingSphere();
+    return merged;
+  };
+
+  // Dark cast-iron counterweight louver grille + tail-lamp bezels + lower steel bumper cap.
+  const trimParts: THREE.BufferGeometry[] = [
+    // Radiator intake recess backing plate on the raked counterweight rear.
+    rakedBox(0.37, 0.19, 0.01, 0, 0.685, -0.002),
+    // Five angled horizontal louver slats across the counterweight grille.
+    ...[-0.068, -0.034, 0, 0.034, 0.068].map((dy) => {
+      const slat = new THREE.BoxGeometry(0.35, 0.015, 0.016);
+      slat.rotateX(RAKE_ANGLE + 0.35);
+      slat.translate(0, 0.685 + dy, faceZ(0.685 + dy) - 0.008);
+      return slat;
+    }),
+    // Left and right dark rubber tail-lamp housing bezels seated in the recesses.
+    ...[-1, 1].map((side) => rakedBox(0.068, 0.214, 0.012, side * 0.298, 0.69, 0.01)),
+    // Lower dark cast-steel rear bumper wear plate and recessed tow-pin cap.
+    new THREE.BoxGeometry(0.55, 0.105, 0.022).translate(0, 0.408, -1.258),
+    new THREE.CylinderGeometry(0.015, 0.015, 0.07, 10).translate(0, 0.445, -1.233),
+  ];
+
+  // Tall crimson brake/tail lenses (lower two-thirds of each tail-lamp recess).
+  const redParts = [-1, 1].map((side) => rakedBox(0.056, 0.122, 0.014, side * 0.298, 0.652, 0.004));
+  // Upper amber turn-indicator lenses (top third of each tail-lamp recess).
+  const amberParts = [-1, 1].map((side) =>
+    rakedBox(0.056, 0.064, 0.014, side * 0.298, 0.754, 0.004)
+  );
+
+  return {
+    trimGeometry: merge(trimParts),
+    redGeometry: merge(redParts),
+    amberGeometry: merge(amberParts),
+    trimMaterial: applyWorldSurface(
+      new THREE.MeshStandardMaterial({
+        name: 'forklift-rear-cast-trim',
+        color: '#20262c',
+        roughness: 0.64,
+        metalness: 0.06,
+      }),
+      'vehicle'
+    ),
+    redMaterial: new THREE.MeshStandardMaterial({
+      name: 'forklift-rear-tail-red',
+      color: '#6b0f14',
+      emissive: '#ef4444',
+      emissiveIntensity: 0.75,
+      roughness: 0.18,
+      metalness: 0,
+      toneMapped: true,
+    }),
+    amberMaterial: new THREE.MeshStandardMaterial({
+      name: 'forklift-rear-tail-amber',
+      color: '#7c4108',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.35,
+      roughness: 0.22,
+      metalness: 0,
+      toneMapped: true,
+    }),
+  };
+})();
+
 const GLTFForklift: React.FC<ForkliftModelProps> = ({
   cargoPresenceRef,
   load,
@@ -1221,11 +1318,13 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
     // mount, so the base is pinned using the node's own geometry bounds.
     if (ramNodesRef.current.length > 0) {
       const extension = 1 + carriageLift * 0.42;
-      ramNodesRef.current.forEach((ram) => {
+      const rams = ramNodesRef.current;
+      for (let i = 0; i < rams.length; i++) {
+        const ram = rams[i];
         ram.object.scale.y = ram.baseScaleY * extension;
         ram.object.position.y =
           ram.basePositionY + ram.geometryMinY * ram.baseScaleY * (1 - extension);
-      });
+      }
     }
     // The cargo rides the forks, so it tracks the CLAMPED travel. Using the
     // raw request here is how the pallet floats off the tines.
@@ -1257,7 +1356,9 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
     // Distance is accumulated once and divided by EACH node's own radius, so
     // the 0.316 m drive wheels and the 0.250 m steered wheels both roll without
     // slip instead of sharing one divisor.
-    wheelNodesRef.current.forEach(({ object, baseQuaternion, steered, radius }) => {
+    const wheels = wheelNodesRef.current;
+    for (let i = 0; i < wheels.length; i++) {
+      const { object, baseQuaternion, steered, radius } = wheels[i];
       authoredWheelSpin.setFromAxisAngle(
         THREE.Object3D.DEFAULT_UP,
         travelDistanceRef.current / radius
@@ -1273,7 +1374,7 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
         .copy(authoredWheelSteering)
         .multiply(baseQuaternion)
         .multiply(authoredWheelSpin);
-    });
+    }
   });
 
   return (
@@ -1288,6 +1389,22 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
           />
         </GeneratedBoundary>
       )}
+      <group name="authored-forklift-rear-detail" dispose={null}>
+        <mesh
+          geometry={AUTHORED_FORKLIFT_REAR.trimGeometry}
+          material={AUTHORED_FORKLIFT_REAR.trimMaterial}
+          castShadow
+          receiveShadow
+        />
+        <mesh
+          geometry={AUTHORED_FORKLIFT_REAR.redGeometry}
+          material={AUTHORED_FORKLIFT_REAR.redMaterial}
+        />
+        <mesh
+          geometry={AUTHORED_FORKLIFT_REAR.amberGeometry}
+          material={AUTHORED_FORKLIFT_REAR.amberMaterial}
+        />
+      </group>
       {/* Add cargo on top if needed - always mounted, opacity animated */}
       <group ref={cargoMastRef} name="authored-forklift-cargo-mast">
         <group
@@ -1308,6 +1425,93 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
 
 // Forklift model preload disabled - using procedural fallback
 // useGLTF.preload(MODEL_PATHS.forklift);
+
+const FORKLIFT_FALLBACK_GEOS = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  steeringWheel: new THREE.TorusGeometry(0.12, 0.02, 8, 16),
+  hydraulicCylinder: new THREE.CylinderGeometry(0.06, 0.06, 1.8, 12),
+  hydraulicLine: new THREE.CylinderGeometry(0.015, 0.015, 1.4, 8),
+  frontTire: new THREE.CylinderGeometry(FORKLIFT_WHEEL_RADIUS, FORKLIFT_WHEEL_RADIUS, 0.22, 20),
+  rearTire: new THREE.CylinderGeometry(
+    FORKLIFT_REAR_WHEEL_RADIUS,
+    FORKLIFT_REAR_WHEEL_RADIUS,
+    0.22,
+    20
+  ),
+  wheelHub: new THREE.CylinderGeometry(0.12, 0.12, 0.24, 12),
+  lugNut: new THREE.CylinderGeometry(0.015, 0.015, 0.03, 6),
+  headlight: new THREE.CylinderGeometry(0.08, 0.08, 0.05, 12),
+} as const;
+
+const FORKLIFT_FALLBACK_MATERIALS = {
+  bodyAmber: new THREE.MeshStandardMaterial({ color: '#f59e0b', metalness: 0.4, roughness: 0.5 }),
+  sidePanel: new THREE.MeshStandardMaterial({ color: '#d97706', metalness: 0.5, roughness: 0.4 }),
+  engineCover: new THREE.MeshStandardMaterial({ color: '#ea580c', metalness: 0.3, roughness: 0.6 }),
+  darkTrim: new THREE.MeshStandardMaterial({ color: '#1f2937' }),
+  cabinBody: new THREE.MeshStandardMaterial({ color: '#1f2937', metalness: 0.2, roughness: 0.8 }),
+  tire: new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.9 }),
+  counterweight: new THREE.MeshStandardMaterial({
+    color: '#374151',
+    metalness: 0.7,
+    roughness: 0.3,
+    envMapIntensity: 0.6,
+  }),
+  darkSteel: new THREE.MeshStandardMaterial({
+    color: '#374151',
+    metalness: 0.8,
+    roughness: 0.2,
+    envMapIntensity: 0.6,
+  }),
+  crossBar: new THREE.MeshStandardMaterial({
+    color: '#4b5563',
+    metalness: 0.7,
+    roughness: 0.3,
+    envMapIntensity: 0.6,
+  }),
+  hydraulicRod: new THREE.MeshStandardMaterial({
+    color: '#6b7280',
+    metalness: 0.9,
+    roughness: 0.1,
+    envMapIntensity: 0.6,
+  }),
+  forkSteel: new THREE.MeshStandardMaterial({
+    color: '#6b7280',
+    metalness: 0.85,
+    roughness: 0.15,
+    envMapIntensity: 0.6,
+  }),
+  wheelHub: new THREE.MeshStandardMaterial({
+    color: '#f59e0b',
+    metalness: 0.6,
+    roughness: 0.4,
+    envMapIntensity: 0.6,
+  }),
+  glass: new THREE.MeshStandardMaterial({
+    color: '#18292e',
+    metalness: 0,
+    roughness: 0.08,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+    envMapIntensity: 0.6,
+  }),
+  headlight: new THREE.MeshStandardMaterial({
+    color: '#fef3c7',
+    emissive: '#fef3c7',
+    emissiveIntensity: 0.5,
+  }),
+  taillight: new THREE.MeshStandardMaterial({
+    color: '#ef4444',
+    emissive: '#ef4444',
+    emissiveIntensity: 0.3,
+  }),
+  mirror: new THREE.MeshStandardMaterial({
+    color: '#94a3b8',
+    metalness: 0.9,
+    roughness: 0.1,
+    envMapIntensity: 0.6,
+  }),
+} as const;
 
 // Procedural fallback (improved from original)
 const ProceduralForklift: React.FC<ForkliftModelProps> = ({
@@ -1358,8 +1562,10 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
 
     if (!modelRef.current) return;
     const centreSteering = steeringAngleRef?.current ?? 0;
-    wheelGroupRefs.current.forEach((wheelGroup, index) => {
-      if (index < 2 || !wheelGroup) return;
+    const wheelGroups = wheelGroupRefs.current;
+    for (let index = 0; index < wheelGroups.length; index++) {
+      const wheelGroup = wheelGroups[index];
+      if (index < 2 || !wheelGroup) continue;
       // Rear-axle steering: a rear wheel yaws opposite to the turn it produces.
       wheelGroup.rotation.y = -(index === 2
         ? centreSteering > 0
@@ -1368,7 +1574,7 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
         : centreSteering > 0
           ? (innerSteeringAngleRef?.current ?? centreSteering)
           : (outerSteeringAngleRef?.current ?? centreSteering));
-    });
+    }
     modelRef.current.getWorldPosition(worldPositionRef.current);
     if (!hasPreviousWorldPositionRef.current) {
       previousWorldPositionRef.current.copy(worldPositionRef.current);
@@ -1379,11 +1585,13 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
     const distance = worldPositionRef.current.distanceTo(previousWorldPositionRef.current);
     previousWorldPositionRef.current.copy(worldPositionRef.current);
     if (distance <= 0 || distance > 2) return;
-    wheelRefs.current.forEach((wheel, index) => {
+    const fallbackWheels = wheelRefs.current;
+    for (let index = 0; index < fallbackWheels.length; index++) {
+      const wheel = fallbackWheels[index];
       // Front and rear radii differ, and both must equal the geometry below.
       const radius = index < 2 ? FORKLIFT_WHEEL_RADIUS : FORKLIFT_REAR_WHEEL_RADIUS;
       if (wheel) wheel.rotation.x += distance / radius;
-    });
+    }
   });
 
   const setWheelRef = (index: number) => (el: THREE.Mesh | null) => {
@@ -1396,82 +1604,105 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
   return (
     <group ref={modelRef}>
       {/* Main body - more detailed */}
-      <mesh castShadow position={[0, 0.6, 0]}>
-        <boxGeometry args={[1.5, 1, 2.5]} />
-        <meshStandardMaterial color="#f59e0b" metalness={0.4} roughness={0.5} />
-      </mesh>
+      <mesh
+        castShadow
+        position={[0, 0.6, 0]}
+        scale={[1.5, 1, 2.5]}
+        geometry={FORKLIFT_FALLBACK_GEOS.box}
+        material={FORKLIFT_FALLBACK_MATERIALS.bodyAmber}
+        dispose={null}
+      />
 
       {/* Body details - side panels */}
-      <mesh castShadow position={[-0.76, 0.6, 0]}>
-        <boxGeometry args={[0.02, 0.8, 2.3]} />
-        <meshStandardMaterial color="#d97706" metalness={0.5} roughness={0.4} />
-      </mesh>
-      <mesh castShadow position={[0.76, 0.6, 0]}>
-        <boxGeometry args={[0.02, 0.8, 2.3]} />
-        <meshStandardMaterial color="#d97706" metalness={0.5} roughness={0.4} />
-      </mesh>
+      <mesh
+        castShadow
+        position={[-0.76, 0.6, 0]}
+        scale={[0.02, 0.8, 2.3]}
+        geometry={FORKLIFT_FALLBACK_GEOS.box}
+        material={FORKLIFT_FALLBACK_MATERIALS.sidePanel}
+        dispose={null}
+      />
+      <mesh
+        castShadow
+        position={[0.76, 0.6, 0]}
+        scale={[0.02, 0.8, 2.3]}
+        geometry={FORKLIFT_FALLBACK_GEOS.box}
+        material={FORKLIFT_FALLBACK_MATERIALS.sidePanel}
+        dispose={null}
+      />
 
       {/* Engine cover with vents */}
-      <mesh castShadow position={[0, 0.85, -0.8]}>
-        <boxGeometry args={[1.3, 0.5, 0.8]} />
-        <meshStandardMaterial color="#ea580c" metalness={0.3} roughness={0.6} />
-      </mesh>
+      <mesh
+        castShadow
+        position={[0, 0.85, -0.8]}
+        scale={[1.3, 0.5, 0.8]}
+        geometry={FORKLIFT_FALLBACK_GEOS.box}
+        material={FORKLIFT_FALLBACK_MATERIALS.engineCover}
+        dispose={null}
+      />
       {/* Vent grilles */}
       {[-0.3, 0, 0.3].map((x, i) => (
-        <mesh key={i} position={[x, 0.86, -0.41]}>
-          <boxGeometry args={[0.15, 0.3, 0.02]} />
-          <meshStandardMaterial color="#1f2937" />
-        </mesh>
+        <mesh
+          key={i}
+          position={[x, 0.86, -0.41]}
+          scale={[0.15, 0.3, 0.02]}
+          geometry={FORKLIFT_FALLBACK_GEOS.box}
+          material={FORKLIFT_FALLBACK_MATERIALS.darkTrim}
+          dispose={null}
+        />
       ))}
 
       {/* Counterweight */}
-      <mesh castShadow position={[0, 0.4, -1.35]}>
-        <boxGeometry args={[1.4, 0.6, 0.3]} />
-        <meshStandardMaterial color="#374151" metalness={0.7} roughness={0.3} />
-      </mesh>
+      <mesh
+        castShadow
+        position={[0, 0.4, -1.35]}
+        scale={[1.4, 0.6, 0.3]}
+        geometry={FORKLIFT_FALLBACK_GEOS.box}
+        material={FORKLIFT_FALLBACK_MATERIALS.counterweight}
+        dispose={null}
+      />
 
       {/* Cabin - glass effect */}
-      <mesh castShadow position={[0, 1.4, -0.3]}>
-        <boxGeometry args={[1.3, 1.2, 1.2]} />
-        <meshStandardMaterial color="#1f2937" metalness={0.2} roughness={0.8} />
-      </mesh>
+      <mesh
+        castShadow
+        position={[0, 1.4, -0.3]}
+        scale={[1.3, 1.2, 1.2]}
+        geometry={FORKLIFT_FALLBACK_GEOS.box}
+        material={FORKLIFT_FALLBACK_MATERIALS.cabinBody}
+        dispose={null}
+      />
       {/* Cabin windows */}
-      <mesh position={[0, 1.5, 0.32]}>
-        <boxGeometry args={[1.1, 0.8, 0.02]} />
-        <meshStandardMaterial
-          color="#60a5fa"
-          metalness={0.9}
-          roughness={0.1}
-          transparent
-          opacity={0.6}
-        />
-      </mesh>
-      <mesh position={[-0.66, 1.5, -0.3]}>
-        <boxGeometry args={[0.02, 0.8, 1.0]} />
-        <meshStandardMaterial
-          color="#60a5fa"
-          metalness={0.9}
-          roughness={0.1}
-          transparent
-          opacity={0.6}
-        />
-      </mesh>
-      <mesh position={[0.66, 1.5, -0.3]}>
-        <boxGeometry args={[0.02, 0.8, 1.0]} />
-        <meshStandardMaterial
-          color="#60a5fa"
-          metalness={0.9}
-          roughness={0.1}
-          transparent
-          opacity={0.6}
-        />
-      </mesh>
+      <mesh
+        position={[0, 1.5, 0.32]}
+        scale={[1.1, 0.8, 0.02]}
+        geometry={FORKLIFT_FALLBACK_GEOS.box}
+        material={FORKLIFT_FALLBACK_MATERIALS.glass}
+        dispose={null}
+      />
+      <mesh
+        position={[-0.66, 1.5, -0.3]}
+        scale={[0.02, 0.8, 1.0]}
+        geometry={FORKLIFT_FALLBACK_GEOS.box}
+        material={FORKLIFT_FALLBACK_MATERIALS.glass}
+        dispose={null}
+      />
+      <mesh
+        position={[0.66, 1.5, -0.3]}
+        scale={[0.02, 0.8, 1.0]}
+        geometry={FORKLIFT_FALLBACK_GEOS.box}
+        material={FORKLIFT_FALLBACK_MATERIALS.glass}
+        dispose={null}
+      />
 
       {/* Roof with ROPS (Roll Over Protection) */}
-      <mesh castShadow position={[0, 2.1, -0.3]}>
-        <boxGeometry args={[1.5, 0.1, 1.4]} />
-        <meshStandardMaterial color="#f59e0b" metalness={0.4} roughness={0.5} />
-      </mesh>
+      <mesh
+        castShadow
+        position={[0, 2.1, -0.3]}
+        scale={[1.5, 0.1, 1.4]}
+        geometry={FORKLIFT_FALLBACK_GEOS.box}
+        material={FORKLIFT_FALLBACK_MATERIALS.bodyAmber}
+        dispose={null}
+      />
       {/* ROPS pillars */}
       {[
         [-0.65, -0.85],
@@ -1479,57 +1710,90 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
         [0.65, -0.85],
         [0.65, 0.25],
       ].map(([x, z], i) => (
-        <mesh key={i} castShadow position={[x, 1.75, z]}>
-          <boxGeometry args={[0.08, 0.8, 0.08]} />
-          <meshStandardMaterial color="#374151" metalness={0.8} roughness={0.2} />
-        </mesh>
+        <mesh
+          key={i}
+          castShadow
+          position={[x, 1.75, z]}
+          scale={[0.08, 0.8, 0.08]}
+          geometry={FORKLIFT_FALLBACK_GEOS.box}
+          material={FORKLIFT_FALLBACK_MATERIALS.darkSteel}
+          dispose={null}
+        />
       ))}
 
       {/* Steering wheel hint */}
-      <mesh position={[0.2, 1.3, 0.1]} rotation={[0.3, 0, 0]}>
-        <torusGeometry args={[0.12, 0.02, 8, 16]} />
-        <meshStandardMaterial color="#1f2937" />
-      </mesh>
+      <mesh
+        position={[0.2, 1.3, 0.1]}
+        rotation={[0.3, 0, 0]}
+        geometry={FORKLIFT_FALLBACK_GEOS.steeringWheel}
+        material={FORKLIFT_FALLBACK_MATERIALS.darkTrim}
+        dispose={null}
+      />
 
       {/* Seat */}
-      <mesh castShadow position={[0, 1.1, -0.4]}>
-        <boxGeometry args={[0.5, 0.1, 0.5]} />
-        <meshStandardMaterial color="#1f2937" />
-      </mesh>
-      <mesh castShadow position={[0, 1.4, -0.6]}>
-        <boxGeometry args={[0.5, 0.5, 0.1]} />
-        <meshStandardMaterial color="#1f2937" />
-      </mesh>
+      <mesh
+        castShadow
+        position={[0, 1.1, -0.4]}
+        scale={[0.5, 0.1, 0.5]}
+        geometry={FORKLIFT_FALLBACK_GEOS.box}
+        material={FORKLIFT_FALLBACK_MATERIALS.darkTrim}
+        dispose={null}
+      />
+      <mesh
+        castShadow
+        position={[0, 1.4, -0.6]}
+        scale={[0.5, 0.5, 0.1]}
+        geometry={FORKLIFT_FALLBACK_GEOS.box}
+        material={FORKLIFT_FALLBACK_MATERIALS.darkTrim}
+        dispose={null}
+      />
 
       {/* Mast - hydraulic system */}
       <group ref={mastAssemblyRef} position={[0, 0, 1.3]}>
         {/* Main mast rails */}
         {[-0.5, 0, 0.5].map((x, i) => (
-          <mesh key={i} castShadow position={[x, 1.2, 0]}>
-            <boxGeometry args={[0.08, 2.2, 0.12]} />
-            <meshStandardMaterial color="#374151" metalness={0.8} roughness={0.2} />
-          </mesh>
+          <mesh
+            key={i}
+            castShadow
+            position={[x, 1.2, 0]}
+            scale={[0.08, 2.2, 0.12]}
+            geometry={FORKLIFT_FALLBACK_GEOS.box}
+            material={FORKLIFT_FALLBACK_MATERIALS.darkSteel}
+            dispose={null}
+          />
         ))}
         {/* Hydraulic cylinder */}
-        <mesh castShadow position={[0, 1.0, -0.1]}>
-          <cylinderGeometry args={[0.06, 0.06, 1.8, 12]} />
-          <meshStandardMaterial color="#6b7280" metalness={0.9} roughness={0.1} />
-        </mesh>
+        <mesh
+          castShadow
+          position={[0, 1.0, -0.1]}
+          geometry={FORKLIFT_FALLBACK_GEOS.hydraulicCylinder}
+          material={FORKLIFT_FALLBACK_MATERIALS.hydraulicRod}
+          dispose={null}
+        />
         {/* Hydraulic lines */}
-        <mesh position={[-0.2, 0.8, -0.08]}>
-          <cylinderGeometry args={[0.015, 0.015, 1.4, 8]} />
-          <meshStandardMaterial color="#1f2937" />
-        </mesh>
-        <mesh position={[0.2, 0.8, -0.08]}>
-          <cylinderGeometry args={[0.015, 0.015, 1.4, 8]} />
-          <meshStandardMaterial color="#1f2937" />
-        </mesh>
+        <mesh
+          position={[-0.2, 0.8, -0.08]}
+          geometry={FORKLIFT_FALLBACK_GEOS.hydraulicLine}
+          material={FORKLIFT_FALLBACK_MATERIALS.darkTrim}
+          dispose={null}
+        />
+        <mesh
+          position={[0.2, 0.8, -0.08]}
+          geometry={FORKLIFT_FALLBACK_GEOS.hydraulicLine}
+          material={FORKLIFT_FALLBACK_MATERIALS.darkTrim}
+          dispose={null}
+        />
         {/* Cross bars */}
         {[0.3, 1.0, 1.7].map((y, i) => (
-          <mesh key={i} castShadow position={[0, y, 0]}>
-            <boxGeometry args={[1.1, 0.06, 0.06]} />
-            <meshStandardMaterial color="#4b5563" metalness={0.7} roughness={0.3} />
-          </mesh>
+          <mesh
+            key={i}
+            castShadow
+            position={[0, y, 0]}
+            scale={[1.1, 0.06, 0.06]}
+            geometry={FORKLIFT_FALLBACK_GEOS.box}
+            material={FORKLIFT_FALLBACK_MATERIALS.crossBar}
+            dispose={null}
+          />
         ))}
       </group>
 
@@ -1538,20 +1802,32 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
         <group ref={forksRef} position={[0, 0, 0]}>
           {[-0.3, 0.3].map((x, i) => (
             <group key={i} position={[x, 0.055, 0.5]}>
-              <mesh castShadow>
-                <boxGeometry args={[0.12, 0.06, 1.3]} />
-                <meshStandardMaterial color="#6b7280" metalness={0.85} roughness={0.15} />
-              </mesh>
+              <mesh
+                castShadow
+                scale={[0.12, 0.06, 1.3]}
+                geometry={FORKLIFT_FALLBACK_GEOS.box}
+                material={FORKLIFT_FALLBACK_MATERIALS.forkSteel}
+                dispose={null}
+              />
               {/* Fork tip bevel */}
-              <mesh castShadow position={[0, 0.015, 0.68]} rotation={[0.15, 0, 0]}>
-                <boxGeometry args={[0.12, 0.03, 0.1]} />
-                <meshStandardMaterial color="#6b7280" metalness={0.85} roughness={0.15} />
-              </mesh>
+              <mesh
+                castShadow
+                position={[0, 0.015, 0.68]}
+                rotation={[0.15, 0, 0]}
+                scale={[0.12, 0.03, 0.1]}
+                geometry={FORKLIFT_FALLBACK_GEOS.box}
+                material={FORKLIFT_FALLBACK_MATERIALS.forkSteel}
+                dispose={null}
+              />
               {/* Fork vertical section */}
-              <mesh castShadow position={[0, 0.25, -0.6]}>
-                <boxGeometry args={[0.12, 0.5, 0.08]} />
-                <meshStandardMaterial color="#6b7280" metalness={0.85} roughness={0.15} />
-              </mesh>
+              <mesh
+                castShadow
+                position={[0, 0.25, -0.6]}
+                scale={[0.12, 0.5, 0.08]}
+                geometry={FORKLIFT_FALLBACK_GEOS.box}
+                material={FORKLIFT_FALLBACK_MATERIALS.forkSteel}
+                dispose={null}
+              />
             </group>
           ))}
         </group>
@@ -1566,29 +1842,30 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
       ].map((pos, i) => (
         <group ref={setWheelGroupRef(i)} key={i} position={pos as [number, number, number]}>
           {/* Tire */}
-          <mesh ref={setWheelRef(i)} castShadow rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry
-              args={[
-                i < 2 ? FORKLIFT_WHEEL_RADIUS : FORKLIFT_REAR_WHEEL_RADIUS,
-                i < 2 ? FORKLIFT_WHEEL_RADIUS : FORKLIFT_REAR_WHEEL_RADIUS,
-                0.22,
-                20,
-              ]}
-            />
-            <meshStandardMaterial color="#1f2937" roughness={0.9} />
-          </mesh>
+          <mesh
+            ref={setWheelRef(i)}
+            castShadow
+            rotation={[0, 0, Math.PI / 2]}
+            geometry={i < 2 ? FORKLIFT_FALLBACK_GEOS.frontTire : FORKLIFT_FALLBACK_GEOS.rearTire}
+            material={FORKLIFT_FALLBACK_MATERIALS.tire}
+            dispose={null}
+          />
           {/* Hub */}
-          <mesh rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.12, 0.12, 0.24, 12]} />
-            <meshStandardMaterial color="#f59e0b" metalness={0.6} roughness={0.4} />
-          </mesh>
+          <mesh
+            rotation={[0, 0, Math.PI / 2]}
+            geometry={FORKLIFT_FALLBACK_GEOS.wheelHub}
+            material={FORKLIFT_FALLBACK_MATERIALS.wheelHub}
+            dispose={null}
+          />
           {/* Lug nuts */}
           {[0, 1, 2, 3, 4].map((j) => (
             <mesh key={j} position={[0.12, 0, 0]} rotation={[0, 0, (j * Math.PI * 2) / 5]}>
-              <mesh position={[0, 0.08, 0]}>
-                <cylinderGeometry args={[0.015, 0.015, 0.03, 6]} />
-                <meshStandardMaterial color="#374151" metalness={0.8} roughness={0.2} />
-              </mesh>
+              <mesh
+                position={[0, 0.08, 0]}
+                geometry={FORKLIFT_FALLBACK_GEOS.lugNut}
+                material={FORKLIFT_FALLBACK_MATERIALS.darkSteel}
+                dispose={null}
+              />
             </mesh>
           ))}
         </group>
@@ -1596,31 +1873,43 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
 
       {/* Headlights */}
       {[-0.5, 0.5].map((x, i) => (
-        <mesh key={i} position={[x, 0.8, 1.26]}>
-          <cylinderGeometry args={[0.08, 0.08, 0.05, 12]} />
-          <meshStandardMaterial color="#fef3c7" emissive="#fef3c7" emissiveIntensity={0.5} />
-        </mesh>
+        <mesh
+          key={i}
+          position={[x, 0.8, 1.26]}
+          geometry={FORKLIFT_FALLBACK_GEOS.headlight}
+          material={FORKLIFT_FALLBACK_MATERIALS.headlight}
+          dispose={null}
+        />
       ))}
 
       {/* Tail lights */}
       {[-0.55, 0.55].map((x, i) => (
-        <mesh key={i} position={[x, 0.7, -1.26]}>
-          <boxGeometry args={[0.1, 0.15, 0.03]} />
-          <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.3} />
-        </mesh>
+        <mesh
+          key={i}
+          position={[x, 0.7, -1.26]}
+          scale={[0.1, 0.15, 0.03]}
+          geometry={FORKLIFT_FALLBACK_GEOS.box}
+          material={FORKLIFT_FALLBACK_MATERIALS.taillight}
+          dispose={null}
+        />
       ))}
 
       {/* Side mirrors */}
       {[-0.75, 0.75].map((x, i) => (
         <group key={i} position={[x, 1.6, 0.4]}>
-          <mesh>
-            <boxGeometry args={[0.02, 0.1, 0.08]} />
-            <meshStandardMaterial color="#1f2937" />
-          </mesh>
-          <mesh position={[x > 0 ? 0.03 : -0.03, 0, 0]}>
-            <boxGeometry args={[0.02, 0.12, 0.1]} />
-            <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.1} />
-          </mesh>
+          <mesh
+            scale={[0.02, 0.1, 0.08]}
+            geometry={FORKLIFT_FALLBACK_GEOS.box}
+            material={FORKLIFT_FALLBACK_MATERIALS.darkTrim}
+            dispose={null}
+          />
+          <mesh
+            position={[x > 0 ? 0.03 : -0.03, 0, 0]}
+            scale={[0.02, 0.12, 0.1]}
+            geometry={FORKLIFT_FALLBACK_GEOS.box}
+            material={FORKLIFT_FALLBACK_MATERIALS.mirror}
+            dispose={null}
+          />
         </group>
       ))}
 

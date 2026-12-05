@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import {
+  createAtmosphereState,
   createCelestialState,
   sampleAtmosphere,
   sampleCelestial,
@@ -303,7 +304,7 @@ export const SUN_REFERENCE_INTENSITY = 3.1;
 
 /** Terrain albedo the hemisphere bounces, and the warm it takes at golden hour. */
 const GROUND_ALBEDO = new THREE.Color('#6f806c');
-const GROUND_GOLDEN = new THREE.Color('#8a6a4e');
+const GROUND_GOLDEN = new THREE.Color('#9e7448');
 
 const MASONRY_BOUNCE = new THREE.Color('#978a71');
 const MASONRY_LUMINANCE =
@@ -485,14 +486,28 @@ export function writeEnvironmentBands(
 interface EnvironmentAwareMaterial {
   isMeshStandardMaterial?: boolean;
   metalness?: number;
+  metalnessMap?: THREE.Texture | null;
   envMap?: THREE.Texture | null;
 }
 
-/** Is this material metallic enough to be taken off the diffuse-fill dampener? */
+/**
+ * Is this material uniformly metallic enough to be taken off the diffuse-fill
+ * dampener?
+ *
+ * A glTF PBR atlas with a `metalnessMap` must set scalar `metalness = 1` as
+ * the map multiplier even when 90%+ of its texels are dielectric stucco, stone,
+ * wood, or hide (`metalnessMap.b = 0`). Adopting `envMap` on such a material
+ * lifts `envMapIntensity` from `ENVIRONMENT_INTENSITY` (0.3) to 1.0 on every
+ * dielectric texel, tripling diffuse IBL fill and washing out directional
+ * shadows across the asset. Exclude mapped-metalness materials so their
+ * dielectric faces keep the 3.5:1 key/fill shadow budget while their metallic
+ * texels still catch direct sun specular and scene IBL.
+ */
 export function shouldAdoptEnvironmentMap(material: THREE.Material): boolean {
   const candidate = material as EnvironmentAwareMaterial;
   return (
     candidate.isMeshStandardMaterial === true &&
+    !candidate.metalnessMap &&
     (candidate.metalness ?? 0) >= METALLIC_ENVMAP_THRESHOLD
   );
 }
@@ -605,7 +620,7 @@ export const ADOPT_INTERVAL_MS = 500;
  * as its own `envMap`, and until it does it renders at
  * `scene.environmentIntensity` instead of its authored `envMapIntensity`.
  */
-export const ADOPT_INTERVAL_MAX_MS = 2000;
+export const ADOPT_INTERVAL_MAX_MS = 8000;
 
 export function SceneEnvironmentIBL(): React.JSX.Element {
   const scene = useThree((state) => state.scene);
@@ -683,11 +698,15 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
     lastSunRef.current.set(0, 0, 0);
   }, [hdriEnvironmentActive, scene]);
 
+  const atmosphereRef = useRef(createAtmosphereState());
+  const lastAtmoKeyRef = useRef({ gameDay: Number.NaN, gameTime: Number.NaN, weather: '' });
+
   useFrame(() => {
     let ambient = ambientRef.current;
-    if (!ambient) {
+    if (!ambient || !ambient.parent) {
       const found = scene.getObjectByName(AMBIENT_LIGHT_NAME);
-      if (found instanceof THREE.AmbientLight) ambientRef.current = ambient = found;
+      ambient = found instanceof THREE.AmbientLight ? found : null;
+      ambientRef.current = ambient;
     }
     if (!ambient) return;
 
@@ -709,8 +728,20 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
     // is pure and cheap, so ask it directly - the same thing `FactoryExterior`
     // and `OptimizedExterior` already do.
     const { gameDay, gameTime, weather } = useGameSimulationStore.getState();
-    const atmosphere = sampleAtmosphere(gameDay, gameTime, weather);
-    const celestial = sampleCelestial(atmosphere, _celestial);
+    const lastKey = lastAtmoKeyRef.current;
+    const atmosphere = atmosphereRef.current;
+    if (
+      lastKey.gameDay !== gameDay ||
+      lastKey.gameTime !== gameTime ||
+      lastKey.weather !== weather
+    ) {
+      sampleAtmosphere(gameDay, gameTime, weather, atmosphere);
+      sampleCelestial(atmosphere, _celestial);
+      lastKey.gameDay = gameDay;
+      lastKey.gameTime = gameTime;
+      lastKey.weather = weather;
+    }
+    const celestial = _celestial;
     _ground.copy(GROUND_ALBEDO).lerp(GROUND_GOLDEN, celestial.goldenHour);
     // Without this the nadir band stays at daylight brightness all night and
     // lights the world from below under a black sky.
@@ -719,10 +750,9 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
       Math.max(GROUND_NIGHT_FLOOR, Math.min(1, horizonLuminance / DAY_HORIZON_LUMINANCE))
     );
 
+    const referenceLighting = useGraphicsStore.getState().graphics.perfDebug.disableLightingPolish;
     const hemisphere = hemisphereRef.current;
     if (hemisphere) {
-      const referenceLighting =
-        useGraphicsStore.getState().graphics.perfDebug.disableLightingPolish;
       const sunAboveHorizon = THREE.MathUtils.smoothstep(atmosphere.solarElevation, -0.1, 0.04);
       hemisphere.intensity = referenceLighting
         ? HEMISPHERE_INTENSITY
@@ -748,9 +778,10 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
     // Same neutralisation as the hemisphere: metals indoors reflect these bands.
     // Applied before the change test below, so a settled night does not read as
     // a recolour and re-convolve every interval.
-    if (!useGraphicsStore.getState().graphics.perfDebug.disableLightingPolish) {
+    if (!referenceLighting) {
       neutraliseNightFill(_top, atmosphere.daylight);
       neutraliseNightFill(_horizon, atmosphere.daylight);
+      neutraliseTwilightFill(_horizon, atmosphere.solarElevation);
       // The horizon arrives already day-neutralised from the ambient
       // (`applySkyAmbientPalette`); the zenith band is the raw sky top.
       neutraliseDaylightFill(_top, atmosphere.daylight, DAYLIGHT_ZENITH_FILL_NEUTRALISE);

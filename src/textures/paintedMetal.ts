@@ -54,7 +54,9 @@ export function generateEnamelORM(size = 256): THREE.DataTexture {
         data[offset + 3] = 255;
       }
     }
-    return createLinearDataTexture(data, size, size);
+    const texture = createLinearDataTexture(data, size, size);
+    texture.anisotropy = 8;
+    return texture;
   });
 }
 
@@ -103,6 +105,8 @@ export const generatePaintedMetal = (
       }
     }
 
-    return createLinearDataTexture(data, size, size);
+    const texture = createLinearDataTexture(data, size, size);
+    texture.anisotropy = 8;
+    return texture;
   });
 };

@@ -335,6 +335,7 @@ export function sampleCelestial(
     (1 - atmosphere.daylight) *
     0.48 *
     clearSkyFactor *
+    open *
     smoothstep(0.08, 0.5, moonElevation);
   target.ambientLightIntensity =
     0.1 +

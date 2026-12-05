@@ -66,6 +66,51 @@ export function createDracoGLTFLoader(): GLTFLoader {
 
 // DracoGLTFResult is now defined at the top of the file as an interface
 
+const DEFAULT_GLTF_ANISOTROPY = 8;
+
+const GLTF_TEXTURE_SLOTS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'aoMap',
+  'emissiveMap',
+  'alphaMap',
+  'bumpMap',
+  'clearcoatNormalMap',
+] as const;
+
+const anisotropyAppliedScenes = new WeakSet<THREE.Object3D>();
+
+/**
+ * Raise embedded PBR texture anisotropy once per cached GLB scene so oblique
+ * and grazing views stay crisp without cloning materials or re-uploading.
+ */
+function applyGLTFTextureAnisotropy(
+  gltf: DracoGLTFResult,
+  anisotropy: number = DEFAULT_GLTF_ANISOTROPY
+): DracoGLTFResult {
+  const root = gltf?.scene;
+  if (!root || anisotropyAppliedScenes.has(root)) return gltf;
+  anisotropyAppliedScenes.add(root);
+  root.traverse((obj) => {
+    const matField = (obj as THREE.Mesh).material;
+    if (!matField) return;
+    const mats = Array.isArray(matField) ? matField : [matField];
+    for (let i = 0; i < mats.length; i++) {
+      const mat = mats[i] as unknown as Record<string, unknown> | null | undefined;
+      if (!mat) continue;
+      for (let j = 0; j < GLTF_TEXTURE_SLOTS.length; j++) {
+        const tex = mat[GLTF_TEXTURE_SLOTS[j]] as THREE.Texture | null | undefined;
+        if (tex && typeof tex.anisotropy === 'number' && tex.anisotropy < anisotropy) {
+          tex.anisotropy = anisotropy;
+        }
+      }
+    }
+  });
+  return gltf;
+}
+
 /**
  * Hook to load GLTF models with DRACO support
  * Wrapper around useGLTF that configures DRACO decoding
@@ -74,7 +119,8 @@ export function useDracoGLTF(path: string, useDraco: boolean = true): DracoGLTFR
   // Drei owns the loader used by this hook. Passing `true` asks Drei to use
   // its gstatic default, bypassing our separate DRACOLoader singleton and
   // violating the app's self-only CSP. Pass the local decoder path directly.
-  return useGLTF(path, useDraco ? DRACO_DECODER_PATH : false) as unknown as DracoGLTFResult;
+  const gltf = useGLTF(path, useDraco ? DRACO_DECODER_PATH : false) as unknown as DracoGLTFResult;
+  return applyGLTFTextureAnisotropy(gltf);
 }
 
 /**
@@ -96,7 +142,7 @@ export async function loadDracoModel(path: string): Promise<DracoGLTFResult> {
   return new Promise((resolve, reject) => {
     loader.load(
       path,
-      (gltf) => resolve(gltf as DracoGLTFResult),
+      (gltf) => resolve(applyGLTFTextureAnisotropy(gltf as DracoGLTFResult)),
       undefined, // onProgress
       (error) => reject(error)
     );

@@ -6,8 +6,13 @@ import {
 } from './scenery/AuthoredPropTrim';
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { DeadDinoPylonFace, BusinessBrandMark } from './scenery/HeritageSignage';
-import { ExteriorDownlight } from './exterior/ExteriorLighting';
+import {
+  ExteriorDownlight,
+  ExteriorLampPool,
+  EXTERIOR_LAMP_LENS_MATERIAL,
+} from './exterior/ExteriorLighting';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET } from '../constants/renderLayers';
 import { GAS_STATION_SITE } from '../constants/siteLayout';
 import React, { useRef, useMemo, useLayoutEffect } from 'react';
@@ -21,6 +26,7 @@ import {
 } from './scenery/StationRetailDetails';
 import { StationSouvenirs } from './scenery/StationSouvenirs';
 import { StationTravelStop } from './scenery/StationTravelStop';
+import { PlotGeometry } from '../utils/authoredPlotGeometry';
 
 // ============================================================================
 // Shared surface textures
@@ -61,8 +67,8 @@ const STATION_ROOF_MATERIAL = new THREE.MeshStandardMaterial({
 });
 const STATION_POLE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#757575',
-  roughness: 0.5,
-  metalness: 0.3,
+  roughness: 0.52,
+  metalness: 0.08,
 });
 const STATION_CABINET_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#fff3e0',
@@ -289,17 +295,125 @@ export const createFuelPumpBodyGeometry = (): THREE.BufferGeometry => createPost
 export const createPumpIslandGeometry = (): RoundedBoxGeometry =>
   new RoundedBoxGeometry(10, 0.2, 3, 1, 0.08);
 
+function createNozzleHandleGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  // Upper valve body + chamfered pistol grip keeping top face at y=+0.075 for swivel seating.
+  parts.push(new RoundedBoxGeometry(0.058, 0.055, 0.044, 1, 0.008).translate(0, 0.0475, 0));
+  parts.push(new RoundedBoxGeometry(0.046, 0.115, 0.036, 1, 0.007).translate(0, -0.0175, -0.004));
+  // Front trigger guard loop framing the grip without exceeding [0.06, 0.15, 0.045].
+  parts.push(new THREE.BoxGeometry(0.012, 0.085, 0.008).translate(0, -0.01, 0.019));
+  parts.push(new THREE.BoxGeometry(0.012, 0.01, 0.022).translate(0, -0.052, 0.008));
+  const plain = parts.map((p) => (p.index ? p.toNonIndexed() : p));
+  const merged = mergeGeometries(plain)!;
+  new Set([...parts, ...plain]).forEach((p) => p.dispose());
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+function createNozzleHolsterGeometry(): THREE.BufferGeometry {
+  // Sculpted chamfered nozzle holster within the exact [0.10, 0.50, 0.40] envelope
+  // (pump-local +X outward), leaving swivel Z clearance and island contact unchanged.
+  const parts: THREE.BufferGeometry[] = [];
+  // Recessed dark inner backing slab (x: -0.05..+0.028).
+  parts.push(new RoundedBoxGeometry(0.078, 0.492, 0.392, 1, 0.01).translate(-0.011, 0, 0));
+  // Raised chamfered perimeter collar rails framing the nozzle pocket (+X face to +0.05).
+  for (const z of [-0.168, 0.168]) {
+    parts.push(new RoundedBoxGeometry(0.032, 0.486, 0.056, 1, 0.007).translate(0.034, 0, z));
+  }
+  for (const y of [-0.218, 0.218]) {
+    parts.push(new RoundedBoxGeometry(0.032, 0.056, 0.336, 1, 0.007).translate(0.034, y, 0));
+  }
+  // Upper cradle boot lip & lower drip catch sill inside the recess.
+  parts.push(new RoundedBoxGeometry(0.036, 0.032, 0.22, 1, 0.006).translate(0.03, 0.09, 0));
+  parts.push(new RoundedBoxGeometry(0.028, 0.024, 0.26, 1, 0.005).translate(0.026, -0.14, 0));
+  const plain = parts.map((p) => (p.index ? p.toNonIndexed() : p));
+  const merged = mergeGeometries(plain)!;
+  new Set([...parts, ...plain]).forEach((p) => p.dispose());
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+function createFuelPumpSideTrimGeometry(): THREE.BufferGeometry {
+  // Retro side-cheek trim mounted cleanly onto the flat +/-Z faces of each pump
+  // (body spans x: -0.30..+0.30, y: 0.10..1.90, z: -0.25..+0.25). Keeps clear of
+  // the front screen/nozzle (+X), rounded top shoulders (y > 1.72), and base skirt (y < 0.24).
+  const parts: THREE.BufferGeometry[] = [];
+  const addBox = (
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    hex: string
+  ) => {
+    const geom = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const count = geom.getAttribute('position').count;
+    const color = new THREE.Color(hex);
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      colors[i * 3] = color.r;
+      colors[i * 3 + 1] = color.g;
+      colors[i * 3 + 2] = color.b;
+    }
+    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    parts.push(geom);
+  };
+
+  const cream = STATION_POSTER_PALETTE.cream;
+  const charcoal = '#262b30';
+  const slate = '#4b5563';
+  const chrome = '#b8c2c8';
+
+  for (const side of [-1, 1] as const) {
+    const zBase = side * 0.253;
+    const zOuter = side * 0.259;
+
+    // Upper deco twin cream beltline ribs framing a dark slate badge band
+    addBox(0.38, 0.026, 0.014, 0, 1.56, zBase, cream);
+    addBox(0.34, 0.04, 0.01, 0, 1.525, zBase, charcoal);
+    addBox(0.38, 0.026, 0.014, 0, 1.49, zBase, cream);
+
+    // Mid-height framed breather louvre grille (4 horizontal vent slats)
+    addBox(0.28, 0.17, 0.01, 0, 1.24, zBase, cream);
+    addBox(0.24, 0.13, 0.012, 0, 1.24, zOuter - side * 0.004, charcoal);
+    for (let i = 0; i < 4; i += 1) {
+      addBox(0.22, 0.012, 0.008, 0, 1.195 + i * 0.03, zOuter, slate);
+    }
+
+    // Lower recessed service-access inspection door with perimeter frame,
+    // twin hinge pins, and brushed chrome cam-lock boss
+    addBox(0.36, 0.54, 0.01, 0, 0.68, zBase, cream);
+    addBox(0.31, 0.49, 0.012, 0, 0.68, zOuter - side * 0.004, charcoal);
+    addBox(0.026, 0.044, 0.012, 0.11, 0.68, zOuter, chrome);
+    for (const hy of [0.52, 0.84]) {
+      addBox(0.018, 0.048, 0.012, -0.155, hy, zOuter, slate);
+    }
+  }
+
+  const plain = parts.map((p) => (p.index ? p.toNonIndexed() : p));
+  const merged = mergeGeometries(plain)!;
+  new Set([...parts, ...plain]).forEach((p) => p.dispose());
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
 // ============================================================================
 // Module-level shared geometries (singleton instances)
 // ============================================================================
 const GEOMETRIES = {
   pumpBody: createFuelPumpBodyGeometry(),
+  pumpSideTrim: createFuelPumpSideTrimGeometry(),
   pumpIsland: createPumpIslandGeometry(),
   canopyColumn: createCanopyColumnGeometry(),
   signPole: createSignPoleGeometry(),
+  nozzleHolster: createNozzleHolsterGeometry(),
   // Pump hose/handle geometries
   hoseSegment: new THREE.TorusGeometry(HOSE_ARC_RADIUS, 0.025, 8, 20, HOSE_ARC),
-  nozzleHandle: new THREE.BoxGeometry(0.06, 0.15, 0.04),
+  nozzleHandle: createNozzleHandleGeometry(),
   nozzleSpout: createNozzleSpoutGeometry(),
   hoseConnector: createHoseSwivelGeometry(),
 };
@@ -310,13 +424,18 @@ const GEOMETRIES = {
 const MATERIALS = {
   canopyColumn: new THREE.MeshStandardMaterial({
     color: STATION_POSTER_PALETTE.column,
-    roughness: 0.4,
-    metalness: 0.3,
+    roughness: 0.5,
+    metalness: 0.06,
+  }),
+  nozzleHolster: new THREE.MeshStandardMaterial({
+    color: '#262b30',
+    roughness: 0.64,
+    metalness: 0.04,
   }),
   // Pump hose/handle materials
   hose: new THREE.MeshStandardMaterial({
     color: '#1a1a1a',
-    roughness: 0.8,
+    roughness: 0.84,
     // The hose is a torus ARC, and three.js does not cap an arc's two ends the
     // way CylinderGeometry capped the rod this replaced. Both mouths are seated
     // into neighbours but neither is fully swallowed - the handle mouth is a
@@ -327,13 +446,19 @@ const MATERIALS = {
     side: THREE.DoubleSide,
   }),
   nozzleMetal: new THREE.MeshStandardMaterial({
-    color: '#2d2d2d',
-    roughness: 0.4,
-    metalness: 0.6,
+    color: '#8f989e',
+    roughness: 0.3,
+    metalness: 0.85,
   }),
   nozzleGrip: new THREE.MeshStandardMaterial({
-    color: '#1565c0', // Blue grip (could also be green/red for fuel types)
-    roughness: 0.6,
+    color: '#d85a20',
+    roughness: 0.54,
+    metalness: 0.04,
+  }),
+  pumpSideTrim: new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.52,
+    metalness: 0.05,
   }),
 };
 
@@ -729,8 +854,8 @@ export const STATION_DOOR_LIGHT = {
 export const STATION_DETAIL_GEOMETRY = new THREE.BoxGeometry(1, 1, 1);
 const STATION_DETAIL_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
-  roughness: 0.55,
-  metalness: 0.15,
+  roughness: 0.58,
+  metalness: 0.05,
 });
 // These are physical lamp lenses and LCD strokes, never painted signs.
 const STATION_LENS_MATERIAL = new THREE.MeshBasicMaterial({ color: '#ffffff' });
@@ -757,6 +882,601 @@ export function writeStationDetailInstances(
 // ============================================================================
 // Instanced Gas Station Component
 // ============================================================================
+const createForecourtServiceCraftGeometry = (): THREE.BufferGeometry => {
+  const g = new PlotGeometry();
+  const cyl = (
+    rTop: number,
+    rBot: number,
+    h: number,
+    at: readonly [number, number, number],
+    colour: string,
+    seg = 12,
+    rot?: readonly [number, number, number]
+  ) => {
+    const geom = new THREE.CylinderGeometry(rTop, rBot, h, seg);
+    if (rot) {
+      if (rot[0]) geom.rotateX(rot[0]);
+      if (rot[1]) geom.rotateY(rot[1]);
+      if (rot[2]) geom.rotateZ(rot[2]);
+    }
+    geom.translate(at[0], at[1], at[2]);
+    g.add(geom, colour);
+  };
+  const green = STATION_POSTER_PALETTE.green;
+  const greenDark = '#172b22';
+  const cream = STATION_POSTER_PALETTE.cream;
+  const terracotta = STATION_POSTER_PALETTE.terracotta;
+  const brass = STATION_POSTER_PALETTE.brass;
+  const charcoal = '#2a3236';
+  const steel = '#9fa8ae';
+  const steelDark = '#5b656c';
+  const rubber = '#222629';
+  const blueWash = '#2b6fa8';
+  const blueCap = '#e4e8ec';
+  const oilAmber = '#c68b2c';
+  const islandTop = 0.2;
+  const ground = EXTERIOR_LAYERS.ground;
+
+  // 1. Central pump-island service console (litter bin, towel & glove caddy) at x=0, z=0
+  g.box([1.14, 0.08, 0.72], [0, islandTop + 0.04, 0], charcoal);
+  g.box([1.06, 0.96, 0.62], [0, islandTop + 0.56, 0], green);
+  // Cream bevelled canopy top & divider ribs
+  g.box([1.12, 0.07, 0.68], [0, islandTop + 1.07, 0], cream);
+  g.box([1.08, 0.04, 0.64], [0, islandTop + 1.12, 0], terracotta);
+  g.box([0.06, 0.96, 0.64], [0, islandTop + 0.56, 0], greenDark);
+  // Both +Z and -Z faces: charcoal litter chute flap, towel dispenser slot & brass trim
+  for (const side of [-1, 1]) {
+    g.box([0.42, 0.26, 0.04], [-0.24, islandTop + 0.76, side * 0.315], charcoal);
+    g.box([0.36, 0.03, 0.05], [-0.24, islandTop + 0.87, side * 0.325], steel);
+    g.box([0.34, 0.32, 0.04], [0.26, islandTop + 0.76, side * 0.315], cream);
+    g.box([0.28, 0.06, 0.05], [0.26, islandTop + 0.68, side * 0.325], charcoal);
+    g.box([0.3, 0.16, 0.04], [0.26, islandTop + 0.38, side * 0.315], steel);
+    g.box([0.98, 0.035, 0.03], [0, islandTop + 0.18, side * 0.315], brass);
+  }
+  // Top glove/squeegee tray
+  g.box([0.36, 0.05, 0.36], [0, islandTop + 1.16, 0], steelDark);
+
+  // 2. Island fire-safety & forecourt rules stand at x = +1.04, z = 0
+  const fx = 1.04;
+  g.box([0.52, 0.06, 0.44], [fx, islandTop + 0.03, 0], charcoal);
+  for (const dz of [-0.14, 0.14]) {
+    cyl(0.022, 0.022, 1.38, [fx, islandTop + 0.72, dz], greenDark, 8);
+  }
+  // Double-sided safety header sign board
+  g.box([0.05, 0.42, 0.56], [fx, islandTop + 1.34, 0], terracotta);
+  for (const dx of [-0.028, 0.028]) {
+    g.box([0.012, 0.34, 0.48], [fx + dx, islandTop + 1.34, 0], cream);
+    g.box([0.015, 0.07, 0.38], [fx + dx, islandTop + 1.41, 0], terracotta);
+    g.box([0.015, 0.03, 0.36], [fx + dx, islandTop + 1.31, 0], charcoal);
+    g.box([0.015, 0.03, 0.3], [fx + dx, islandTop + 1.24, 0], charcoal);
+  }
+  // Red dry-powder fire extinguisher mounted to stand
+  cyl(0.09, 0.09, 0.56, [fx + 0.12, islandTop + 0.38, 0], '#b83227', 12);
+  cyl(0.04, 0.09, 0.09, [fx + 0.12, islandTop + 0.7, 0], '#b83227', 12);
+  cyl(0.026, 0.026, 0.08, [fx + 0.12, islandTop + 0.78, 0], brass, 8);
+  g.box([0.11, 0.03, 0.03], [fx + 0.17, islandTop + 0.81, 0], charcoal);
+  cyl(0.022, 0.04, 0.16, [fx + 0.19, islandTop + 0.63, 0.09], rubber, 8);
+  // Sand bucket on opposite side of stand
+  cyl(0.13, 0.1, 0.28, [fx - 0.12, islandTop + 0.2, 0], '#b83227', 12);
+  cyl(0.12, 0.12, 0.03, [fx - 0.12, islandTop + 0.33, 0], '#cbb68a', 12);
+
+  // 3. Forecourt screenwash & motor-oil bottle display rack at x = -1.04, z = 0
+  const rx = -1.04;
+  g.box([0.66, 0.05, 0.44], [rx, islandTop + 0.025, 0], charcoal);
+  for (const dx of [-0.3, 0.3]) {
+    for (const dz of [-0.19, 0.19]) {
+      g.box([0.032, 0.94, 0.032], [rx + dx, islandTop + 0.49, dz], greenDark);
+    }
+  }
+  // Two shelves + header lip
+  for (const sy of [0.12, 0.54, 0.94]) {
+    g.box([0.64, 0.03, 0.42], [rx, islandTop + sy, 0], steelDark);
+  }
+  g.box([0.66, 0.11, 0.44], [rx, islandTop + 1.01, 0], green);
+  g.box([0.62, 0.05, 0.45], [rx, islandTop + 1.01, 0], cream);
+  // Bottom tier: 3 blue 5L screenwash jerrycans (x2 rows)
+  for (const bx of [-0.19, 0, 0.19]) {
+    for (const bz of [-0.09, 0.09]) {
+      g.box([0.14, 0.27, 0.12], [rx + bx, islandTop + 0.27, bz], blueWash);
+      cyl(0.022, 0.022, 0.04, [rx + bx + 0.03, islandTop + 0.425, bz], blueCap, 8);
+      g.box([0.09, 0.11, 0.126], [rx + bx, islandTop + 0.27, bz], cream);
+    }
+  }
+  // Upper tier: 4 amber motor-oil bottles (x2 rows)
+  for (const bx of [-0.21, -0.07, 0.07, 0.21]) {
+    for (const bz of [-0.09, 0.09]) {
+      g.box([0.095, 0.23, 0.095], [rx + bx, islandTop + 0.675, bz], oilAmber);
+      cyl(0.018, 0.018, 0.045, [rx + bx, islandTop + 0.81, bz], terracotta, 8);
+      g.box([0.07, 0.09, 0.1], [rx + bx, islandTop + 0.67, bz], charcoal);
+    }
+  }
+
+  // 4. Low tubular pump-bay crash hoops flanking the central console (clear of hoses at x=+-3)
+  for (const hx of [-1.62, 1.62]) {
+    for (const side of [-1, 1]) {
+      const hz = side * 1.14;
+      cyl(0.036, 0.036, 0.54, [hx - 0.22, islandTop + 0.27, hz], terracotta, 10);
+      cyl(0.036, 0.036, 0.54, [hx + 0.22, islandTop + 0.27, hz], terracotta, 10);
+      g.beam(
+        [hx - 0.22, islandTop + 0.54, hz],
+        [hx + 0.22, islandTop + 0.54, hz],
+        0.068,
+        terracotta
+      );
+      g.box([0.12, 0.025, 0.12], [hx - 0.22, islandTop + 0.012, hz], charcoal);
+      g.box([0.12, 0.025, 0.12], [hx + 0.22, islandTop + 0.012, hz], charcoal);
+    }
+  }
+
+  // 5. Shop south-side (z = -5.0) Air & Water Tyre-Inflation Tower in the gap between vending & ice chest
+  const ax = -11.85;
+  const az = -5.58;
+  g.box([0.62, 0.1, 0.58], [ax, ground + 0.05, az], '#7c8184');
+  g.box([0.42, 1.48, 0.36], [ax, ground + 0.84, az], green);
+  g.box([0.46, 0.08, 0.4], [ax, ground + 1.62, az], cream);
+  g.box([0.44, 0.12, 0.38], [ax, ground + 1.44, az], terracotta);
+  // Gauge bezel & circular pressure dial facing -Z
+  g.box([0.3, 0.34, 0.05], [ax, ground + 1.16, az - 0.19], cream);
+  cyl(0.11, 0.11, 0.03, [ax, ground + 1.16, az - 0.215], charcoal, 14, [Math.PI / 2, 0, 0]);
+  cyl(0.09, 0.09, 0.035, [ax, ground + 1.16, az - 0.218], '#f1efe8', 14, [Math.PI / 2, 0, 0]);
+  // Coin/service slot & stainless instruction plate
+  g.box([0.24, 0.2, 0.04], [ax, ground + 0.78, az - 0.19], steel);
+  // Side hose hook & coiled rubber airline loop on +X side of tower
+  g.box([0.14, 0.04, 0.08], [ax + 0.26, ground + 1.24, az], steel);
+  for (let i = 0; i < 4; i++) {
+    const r = 0.17 + i * 0.012;
+    const cy = ground + 1.04 - i * 0.015;
+    g.beam([ax + 0.25, cy + r, az - 0.05], [ax + 0.29, cy, az - r], 0.026, rubber);
+    g.beam([ax + 0.29, cy, az - r], [ax + 0.25, cy - r, az - 0.02], 0.026, rubber);
+    g.beam([ax + 0.25, cy - r, az - 0.02], [ax + 0.29, cy, az + r], 0.026, rubber);
+    g.beam([ax + 0.29, cy, az + r], [ax + 0.25, cy + r, az - 0.05], 0.026, rubber);
+  }
+
+  // 6. Blank south shop wall (z = -5.0) architectural sign band, gooseneck dusk sconces & electrical conduit
+  const wz = -5.02;
+  // Horizontal Dead Dino framed fascia band spanning above vending machine & ice chest
+  g.box([5.4, 0.56, 0.07], [-11.95, 3.05, wz - 0.035], green);
+  g.box([5.24, 0.42, 0.08], [-11.95, 3.05, wz - 0.04], cream);
+  g.box([5.1, 0.08, 0.09], [-11.95, 3.16, wz - 0.045], terracotta);
+  g.box([4.2, 0.055, 0.09], [-11.95, 2.98, wz - 0.045], greenDark);
+  // Twin gooseneck hooded exterior dusk sconces lighting the service wall
+  for (const lx of [-10.05, -13.85]) {
+    cyl(0.07, 0.07, 0.04, [lx, 3.62, wz - 0.02], greenDark, 10, [Math.PI / 2, 0, 0]);
+    g.beam([lx, 3.62, wz - 0.02], [lx, 3.74, wz - 0.34], 0.032, greenDark);
+    g.beam([lx, 3.74, wz - 0.34], [lx, 3.58, wz - 0.42], 0.032, greenDark);
+    cyl(0.07, 0.21, 0.14, [lx, 3.5, wz - 0.42], green, 12);
+    cyl(0.16, 0.16, 0.03, [lx, 3.43, wz - 0.42], '#f6ead0', 12);
+  }
+  // Exterior galvanized electrical conduit drop & weatherproof isolator on west end of north wall
+  cyl(0.022, 0.022, 3.85, [-15.25, ground + 1.925, wz - 0.05], steel, 8);
+  g.box([0.34, 0.46, 0.18], [-15.25, 1.56, wz - 0.1], steelDark);
+  g.box([0.08, 0.1, 0.04], [-15.25, 1.56, wz - 0.2], terracotta);
+
+  // 7. South shop facade (+Z wall, z = +5.00, x in [-16..-8]) architectural craft:
+  // Emerald dado wainscot plinth, twin framed clerestory windows, Dead Dino fascia sign band,
+  // twin gooseneck dusk sconces, insulated ICE chest merchandiser, bottle-green forecourt bin,
+  // and twin terracotta doorway bay-laurel planters (all clear of south doorway [-12.6..-11.4],
+  // welcome plaque [-10.79, 1.56], bench [z >= 6.94], and Dino mascot plinth [z >= 7.1]).
+  const sz = 5.02;
+  const dadoGreen = '#1d4a3a';
+  const windowGlass = '#223338';
+  const iceBlue = '#285e8c';
+  const potTerra = '#a85334';
+  const foliageDark = '#2d5330';
+  const foliageLight = '#446e3c';
+  const bloomMarigold = '#d99a26';
+
+  // Painted emerald dado wainscot & chamfered chair rail along left and right wall bays
+  g.box([3.12, 0.92, 0.05], [-14.42, ground + 0.46, sz + 0.015], dadoGreen);
+  g.box([3.16, 0.065, 0.08], [-14.42, ground + 0.94, sz + 0.025], greenDark);
+  g.box([3.16, 0.92, 0.05], [-9.6, ground + 0.46, sz + 0.015], dadoGreen);
+  g.box([3.2, 0.065, 0.08], [-9.6, ground + 0.94, sz + 0.025], greenDark);
+
+  // Framed retro Dead Dino horizontal upper fascia sign band centered cleanly above south doorway
+  g.box([6.4, 0.58, 0.07], [-12.0, 3.12, sz + 0.035], green);
+  g.box([6.22, 0.44, 0.08], [-12.0, 3.12, sz + 0.04], cream);
+  g.box([5.98, 0.09, 0.09], [-12.0, 3.24, sz + 0.045], terracotta);
+  g.box([4.85, 0.06, 0.09], [-12.0, 3.04, sz + 0.045], greenDark);
+
+  // Twin emerald-framed clerestory service windows flanking the doorway (clear of welcome plaque at -10.79)
+  for (const wx of [-14.45, -9.25] as const) {
+    // Limestone sill & terracotta weather drip hood
+    g.box([1.68, 0.1, 0.16], [wx, 1.46, sz + 0.07], '#c6bca8');
+    g.box([1.72, 0.09, 0.14], [wx, 2.54, sz + 0.06], terracotta);
+    // Outer emerald frame & recessed dark glass pane
+    g.box([1.56, 1.0, 0.07], [wx, 2.0, sz + 0.03], green);
+    g.box([1.36, 0.82, 0.04], [wx, 2.0, sz + 0.05], windowGlass);
+    // Crisp cream mullions & horizontal transom bar
+    g.box([1.38, 0.045, 0.06], [wx, 2.04, sz + 0.055], cream);
+    g.box([0.045, 0.84, 0.06], [wx, 2.0, sz + 0.055], cream);
+  }
+
+  // Twin retro gooseneck dusk sconces illuminating the south doorway & signage
+  for (const lx of [-13.55, -10.45] as const) {
+    cyl(0.07, 0.07, 0.04, [lx, 3.68, sz + 0.02], greenDark, 10, [Math.PI / 2, 0, 0]);
+    g.beam([lx, 3.68, sz + 0.02], [lx, 3.8, sz + 0.34], 0.032, greenDark);
+    g.beam([lx, 3.8, sz + 0.34], [lx, 3.64, sz + 0.42], 0.032, greenDark);
+    cyl(0.07, 0.21, 0.14, [lx, 3.56, sz + 0.42], green, 12);
+    cyl(0.16, 0.16, 0.03, [lx, 3.49, sz + 0.42], '#f6ead0', 12);
+  }
+
+  // Insulated roadside ICE chest merchandiser tucked against left south wall (z = 5.42, >1.1 m clear of bench)
+  const ix = -14.72;
+  const iz = 5.44;
+  g.box([1.32, 0.1, 0.68], [ix, ground + 0.05, iz], steelDark);
+  g.box([1.36, 0.78, 0.72], [ix, ground + 0.49, iz], '#e6e2d6');
+  g.box([1.4, 0.09, 0.76], [ix, ground + 0.92, iz], iceBlue);
+  // Blue ICE graphic stripe & stainless front latch handle
+  g.box([1.22, 0.26, 0.025], [ix, ground + 0.56, iz + 0.365], iceBlue);
+  g.box([0.84, 0.07, 0.032], [ix, ground + 0.56, iz + 0.372], cream);
+  g.box([0.24, 0.045, 0.05], [ix, ground + 0.85, iz + 0.38], steel);
+
+  // Hooded bottle-green forecourt litter & recycling bin tucked against right south wall (clear of Dino plinth)
+  const bx = -8.72;
+  const bz = 5.42;
+  g.box([0.54, 0.74, 0.48], [bx, ground + 0.37, bz], green);
+  g.box([0.58, 0.07, 0.52], [bx, ground + 0.77, bz], greenDark);
+  g.box([0.52, 0.22, 0.46], [bx, ground + 0.92, bz], greenDark);
+  g.box([0.36, 0.14, 0.04], [bx, ground + 0.9, bz + 0.23], charcoal);
+  g.box([0.32, 0.18, 0.02], [bx, ground + 0.52, bz + 0.245], terracotta);
+
+  // Twin terracotta & evergreen floral planters flanking the south doorway cheeks
+  for (const px of [-13.15, -9.95] as const) {
+    const pz = 5.4;
+    cyl(0.26, 0.21, 0.44, [px, ground + 0.22, pz], potTerra, 12);
+    cyl(0.28, 0.27, 0.06, [px, ground + 0.43, pz], '#8c4228', 12);
+    g.add(
+      new THREE.SphereGeometry(0.26, 8, 6).scale(1.08, 0.82, 1.08).translate(px, ground + 0.62, pz),
+      foliageDark
+    );
+    g.add(
+      new THREE.SphereGeometry(0.18, 7, 5)
+        .scale(1.0, 0.85, 1.0)
+        .translate(px + 0.05, ground + 0.76, pz + 0.04),
+      foliageLight
+    );
+    for (const [dx, dy, dz] of [
+      [-0.12, 0.78, 0.09],
+      [0.11, 0.82, 0.08],
+      [0.0, 0.88, -0.04],
+    ] as const) {
+      g.add(
+        new THREE.SphereGeometry(0.055, 6, 5).translate(px + dx, ground + dy, pz + dz),
+        bloomMarigold
+      );
+    }
+  }
+
+  // 7. Forecourt Pylon Totem Plinth & Crash Bollards, Canopy Column Crash Collars,
+  // Air/Water Tyre-Inflation Bay, Emergency Fuel Shut-Off Station & Perimeter Bollard Lamps
+  const pylonX = 10;
+  const pylonZ = -8.5;
+  const emerald = '#144434';
+  const soilDark = '#3a2d22';
+  const concrete = '#7f7d75';
+  const safetyYellow = '#e2a922';
+  const fireRed = '#b82a26';
+  const rubberBlack = '#222629';
+  const stainless = '#aeb6bc';
+
+  // 7a. Dead Dino Pylon Totem Pole engineered chamfered emerald/terracotta plinth, planters & 4 crash bollards
+  g.box([1.36, 0.36, 1.36], [pylonX, ground + 0.18, pylonZ], emerald);
+  g.box([1.46, 0.08, 1.46], [pylonX, ground + 0.4, pylonZ], terracotta);
+  g.box([1.14, 0.04, 1.14], [pylonX, ground + 0.41, pylonZ], soilDark);
+  for (const [dx, dz] of [
+    [-0.4, -0.4],
+    [0.4, -0.4],
+    [-0.4, 0.4],
+    [0.4, 0.4],
+  ] as const) {
+    g.add(
+      new THREE.DodecahedronGeometry(0.16, 0)
+        .scale(1.1, 0.8, 1.1)
+        .translate(pylonX + dx, ground + 0.52, pylonZ + dz),
+      foliageDark
+    );
+    g.add(
+      new THREE.DodecahedronGeometry(0.05, 0).translate(
+        pylonX + dx * 1.05,
+        ground + 0.62,
+        pylonZ + dz * 1.05
+      ),
+      bloomMarigold
+    );
+  }
+  for (const [bx2, bz2] of [
+    [pylonX - 0.94, pylonZ - 0.94],
+    [pylonX + 0.94, pylonZ - 0.94],
+    [pylonX - 0.94, pylonZ + 0.94],
+    [pylonX + 0.94, pylonZ + 0.94],
+  ] as const) {
+    g.box([0.22, 0.04, 0.22], [bx2, ground + 0.02, bz2], charcoal);
+    g.add(
+      new THREE.CylinderGeometry(0.072, 0.078, 0.84, 10).translate(bx2, ground + 0.44, bz2),
+      safetyYellow
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.079, 0.079, 0.1, 10).translate(bx2, ground + 0.66, bz2),
+      emerald
+    );
+    g.add(
+      new THREE.SphereGeometry(0.072, 8, 6).scale(1, 0.55, 1).translate(bx2, ground + 0.86, bz2),
+      emerald
+    );
+  }
+  // Twin dark-emerald ground uplight housings flanking pylon plinth
+  for (const ux of [pylonX - 0.78, pylonX + 0.78] as const) {
+    g.box([0.22, 0.12, 0.22], [ux, ground + 0.06, pylonZ], emerald);
+  }
+
+  // 7b. Moulded charcoal & safety-yellow steel crash-protection collars seating all 4 canopy columns
+  for (const [cx2, cz2] of [
+    [-6, -4],
+    [-6, 4],
+    [6, -4],
+    [6, 4],
+  ] as const) {
+    g.add(
+      new THREE.CylinderGeometry(0.42, 0.46, 0.14, 8).translate(cx2, ground + 0.07, cz2),
+      charcoal
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.32, 0.36, 0.52, 8).translate(cx2, ground + 0.4, cz2),
+      emerald
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.34, 0.34, 0.11, 8).translate(cx2, ground + 0.52, cz2),
+      safetyYellow
+    );
+  }
+
+  // 7c. Retro-Modern Forecourt Air / Water & Tyre-Inflation Service Bay (`[+5.2, 0, -7.8]`, clear of fuel lanes)
+  const awx = 5.2;
+  const awz = -7.8;
+  g.box([1.42, 0.08, 0.92], [awx, ground + 0.04, awz], concrete);
+  g.box([0.52, 1.38, 0.42], [awx, ground + 0.77, awz], emerald);
+  g.box([0.56, 0.08, 0.46], [awx, ground + 1.48, awz], terracotta);
+  g.box([0.38, 0.42, 0.04], [awx, ground + 1.12, awz + 0.22], cream);
+  g.add(
+    new THREE.CylinderGeometry(0.11, 0.11, 0.04, 12)
+      .rotateX(Math.PI / 2)
+      .translate(awx, ground + 1.16, awz + 0.24),
+    stainless
+  );
+  // Coiled black rubber air-inflation hose hung on cabinet cheek & yellow protection hoop
+  g.add(
+    new THREE.TorusGeometry(0.18, 0.025, 6, 14)
+      .rotateY(Math.PI / 2)
+      .translate(awx + 0.3, ground + 0.86, awz),
+    rubberBlack
+  );
+  g.box([0.055, 0.68, 0.055], [awx - 0.54, ground + 0.42, awz + 0.28], safetyYellow);
+  g.box([0.055, 0.68, 0.055], [awx + 0.54, ground + 0.42, awz + 0.28], safetyYellow);
+
+  // 7d. Forecourt Emergency Fuel Shut-Off & Fire-Sand Safety Island Post (`[+0.6, 0, -7.8]`)
+  const esx = 0.6;
+  const esz = -7.8;
+  g.box([1.18, 0.08, 0.72], [esx, ground + 0.04, esz], concrete);
+  g.box([0.1, 1.62, 0.1], [esx - 0.32, ground + 0.85, esz], emerald);
+  g.box([0.32, 0.38, 0.16], [esx - 0.32, ground + 1.42, esz + 0.08], fireRed);
+  g.add(
+    new THREE.CylinderGeometry(0.06, 0.06, 0.06, 10)
+      .rotateX(Math.PI / 2)
+      .translate(esx - 0.32, ground + 1.42, esz + 0.18),
+    safetyYellow
+  );
+  // Twin red galvanized forecourt fire-sand buckets & CO2 extinguisher beside post
+  for (const bx2 of [esx + 0.1, esx + 0.4] as const) {
+    g.add(
+      new THREE.CylinderGeometry(0.14, 0.11, 0.32, 12).translate(bx2, ground + 0.24, esz),
+      fireRed
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.125, 0.125, 0.03, 12).translate(bx2, ground + 0.38, esz),
+      '#cbb98c'
+    );
+  }
+
+  // 7e. Twin dark-emerald forecourt north-kerb dusk bollard lamps (`[-3.2, 0, -7.8]` & `[+3.2, 0, -7.8]`)
+  // and twin matching south-kerb dusk bollard lamps (`[-2.0, 0, +9.1]` & `[+4.6, 0, +9.1]`)
+  for (const [bx2, bz2] of [
+    [-3.2, -7.8],
+    [3.2, -7.8],
+    [-2.0, 9.1],
+    [4.6, 9.1],
+  ] as const) {
+    g.box([0.22, 0.04, 0.22], [bx2, ground + 0.02, bz2], charcoal);
+    g.add(
+      new THREE.CylinderGeometry(0.08, 0.095, 0.76, 10).translate(bx2, ground + 0.42, bz2),
+      emerald
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.095, 0.095, 0.06, 10).translate(bx2, ground + 0.98, bz2),
+      emerald
+    );
+  }
+
+  // 7f. Retro-emerald & cream Windscreen-Wash Squeegee & Paper-Towel Valet Stations
+  // on both outer ends of the central pump island (`x = -4.35, +4.35`, `z = 0`, clear of pumps at `x = ±3`)
+  for (const vx of [-4.35, 4.35] as const) {
+    g.box([0.56, 0.06, 0.56], [vx, islandTop + 0.03, 0], charcoal);
+    g.box([0.46, 0.86, 0.46], [vx, islandTop + 0.49, 0], emerald);
+    g.box([0.5, 0.06, 0.5], [vx, islandTop + 0.94, 0], cream);
+    g.box([0.48, 0.05, 0.48], [vx, islandTop + 0.99, 0], terracotta);
+    // Stainless screenwash basin & blue wash fluid + angled long-handled rubber squeegee
+    g.box([0.34, 0.14, 0.22], [vx, islandTop + 0.99, -0.06], stainless);
+    g.box([0.28, 0.02, 0.16], [vx, islandTop + 1.055, -0.06], blueWash);
+    cyl(0.014, 0.014, 0.52, [vx + 0.05, islandTop + 1.24, -0.04], cream, 8, [0.16, 0, -0.18]);
+    g.box([0.22, 0.045, 0.035], [vx + 0.09, islandTop + 1.48, 0.0], rubberBlack);
+    // Side towel dispenser hood on +Z face
+    g.box([0.28, 0.26, 0.06], [vx, islandTop + 0.66, 0.24], cream);
+    g.box([0.22, 0.04, 0.07], [vx, islandTop + 0.58, 0.245], charcoal);
+    // Protective terracotta corner bumper rail at island tip
+    const tipX = vx + Math.sign(vx) * 0.42;
+    cyl(0.034, 0.034, 0.54, [tipX, islandTop + 0.27, -0.32], terracotta, 10);
+    cyl(0.034, 0.034, 0.54, [tipX, islandTop + 0.27, 0.32], terracotta, 10);
+    g.beam([tipX, islandTop + 0.54, -0.32], [tipX, islandTop + 0.54, 0.32], 0.064, terracotta);
+  }
+
+  // 7g. Retro-Emerald & Stainless Coin-Op Forecourt Car Vacuum Station (`[+7.45, 0, -7.8]`, beside Air/Water)
+  const vcx = 7.45;
+  const vcz = -7.8;
+  g.box([1.22, 0.08, 0.92], [vcx, ground + 0.04, vcz], concrete);
+  cyl(0.28, 0.3, 1.32, [vcx, ground + 0.74, vcz], emerald, 14);
+  cyl(0.31, 0.31, 0.08, [vcx, ground + 1.42, vcz], terracotta, 14);
+  g.add(
+    new THREE.SphereGeometry(0.27, 12, 8).scale(1, 0.68, 1).translate(vcx, ground + 1.48, vcz),
+    stainless
+  );
+  g.box([0.28, 0.34, 0.06], [vcx, ground + 0.94, vcz + 0.29], cream);
+  g.box([0.2, 0.08, 0.07], [vcx, ground + 1.02, vcz + 0.3], charcoal);
+  // Curved stainless suction-hose boom & coiled black rubber vacuum hose
+  cyl(0.024, 0.028, 2.08, [vcx - 0.36, ground + 1.12, vcz - 0.08], stainless, 8);
+  g.beam(
+    [vcx - 0.36, ground + 2.14, vcz - 0.08],
+    [vcx + 0.1, ground + 2.38, vcz + 0.16],
+    0.042,
+    stainless
+  );
+  g.add(
+    new THREE.TorusGeometry(0.2, 0.03, 6, 14)
+      .rotateY(Math.PI / 2)
+      .translate(vcx + 0.34, ground + 0.88, vcz),
+    rubberBlack
+  );
+
+  // 7h. Two Raised Cotswold-Stone & Terracotta Forecourt Verge Botanical Border Beds
+  // along the south-east concrete verge (`z = +9.55`, clear of the `z <= +7.0` asphalt lanes & hedge)
+  const stoneKerb = '#a69e8e';
+  const stoneDark = '#807a6d';
+  const lavender = '#7a5fa4';
+  for (const [bedX, seed] of [
+    [-5.4, 1],
+    [1.4, 4],
+  ] as const) {
+    const bedZ = 9.55;
+    const bedW = 4.35;
+    const bedD = 1.14;
+    // Dressed stone masonry base, terracotta perimeter band, stepped stone coping & raised dark loam bed
+    g.box([bedW + 0.18, 0.22, bedD + 0.18], [bedX, ground + 0.11, bedZ], stoneDark);
+    g.box([bedW + 0.22, 0.05, bedD + 0.22], [bedX, ground + 0.245, bedZ], terracotta);
+    g.box([bedW + 0.26, 0.06, bedD + 0.26], [bedX, ground + 0.295, bedZ], stoneKerb);
+    g.box([bedW - 0.14, 0.065, bedD - 0.14], [bedX, ground + 0.31, bedZ], soilDark);
+    const cols = [foliageDark, foliageLight, '#4c6d45', '#345836'] as const;
+    for (let k = 0; k < 8; k += 1) {
+      const lx = bedX + (k / 7 - 0.5) * (bedW - 0.56);
+      for (const row of [-1, 1] as const) {
+        const lz = bedZ + row * 0.22 + ((k + seed) % 2 === 0 ? 0.04 : -0.04);
+        const r = 0.23 + ((k + seed + (row > 0 ? 1 : 0)) % 3) * 0.045;
+        g.add(
+          new THREE.DodecahedronGeometry(r, 0)
+            .scale(1.22, 0.78, 1.12)
+            .rotateY(k * 0.85 + seed + row)
+            .translate(lx, ground + 0.46 + ((k + (row > 0 ? 1 : 0)) % 2) * 0.05, lz),
+          cols[(k + seed + (row > 0 ? 2 : 0)) % cols.length]
+        );
+      }
+      const lzMid = bedZ + ((k + seed) % 2 === 0 ? -0.1 : 0.1);
+      if (k % 2 === 0) {
+        for (const [ox, oz] of [
+          [-0.08, 0.06],
+          [0.08, -0.05],
+          [0.0, 0.11],
+        ] as const) {
+          g.add(
+            new THREE.ConeGeometry(0.038, 0.28, 5)
+              .rotateZ(ox * 1.4)
+              .translate(lx + ox, ground + 0.66, lzMid + oz),
+            lavender
+          );
+        }
+      } else {
+        for (const [ox, oy, oz] of [
+          [-0.09, 0.62, 0.05],
+          [0.09, 0.65, -0.04],
+          [0.0, 0.67, 0.06],
+        ] as const) {
+          g.add(
+            new THREE.DodecahedronGeometry(0.06, 0).translate(lx + ox, ground + oy, lzMid + oz),
+            k % 3 === 1 ? bloomMarigold : '#c94c36'
+          );
+        }
+      }
+    }
+  }
+
+  return g.finish();
+};
+
+const FORECOURT_SERVICE_CRAFT_GEOMETRY = createForecourtServiceCraftGeometry();
+const FORECOURT_SERVICE_CRAFT_MATERIAL = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.62,
+  metalness: 0,
+});
+
+const FORECOURT_SCONCE_LENS_GEOMETRY = (() => {
+  const parts = [
+    ...[-10.05, -13.85].map((lx) =>
+      new THREE.CylinderGeometry(0.155, 0.155, 0.036, 12).translate(lx, 3.42, -5.44)
+    ),
+    ...[-13.55, -10.45].map((lx) =>
+      new THREE.CylinderGeometry(0.155, 0.155, 0.036, 12).translate(lx, 3.48, 5.44)
+    ),
+    ...[9.22, 10.78].map((ux) =>
+      new THREE.BoxGeometry(0.16, 0.03, 0.16).translate(ux, 0.145, -8.5)
+    ),
+    ...[
+      [-3.2, -7.8],
+      [3.2, -7.8],
+      [-2.0, 9.1],
+      [4.6, 9.1],
+    ].map(([bx2, bz2]) =>
+      new THREE.CylinderGeometry(0.072, 0.072, 0.16, 10).translate(bx2, 0.9, bz2)
+    ),
+  ];
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  if (!merged) throw new Error('Forecourt sconce lens geometry merge failed');
+  return merged;
+})();
+
+const ForecourtServiceCraft = React.memo(() => (
+  <group name="forecourt-service-craft-group">
+    <mesh
+      name="forecourt-service-craft"
+      geometry={FORECOURT_SERVICE_CRAFT_GEOMETRY}
+      material={FORECOURT_SERVICE_CRAFT_MATERIAL}
+      castShadow
+      receiveShadow
+      dispose={null}
+    />
+    <mesh
+      name="forecourt-service-sconce-lenses"
+      geometry={FORECOURT_SCONCE_LENS_GEOMETRY}
+      material={EXTERIOR_LAMP_LENS_MATERIAL}
+      userData={{ noStaticBatch: true }}
+      dispose={null}
+    />
+    <group position={[-11.95, 0.04, -5.85]}>
+      <ExteriorLampPool radius={3.6} />
+    </group>
+    <group position={[-12.0, 0.04, 6.05]}>
+      <ExteriorLampPool radius={3.8} />
+    </group>
+    <group position={[10, 0.04, -8.5]}>
+      <ExteriorLampPool radius={3.6} />
+    </group>
+    <group position={[0, 0.04, -7.8]}>
+      <ExteriorLampPool radius={4.2} />
+    </group>
+    <group position={[1.3, 0.04, 9.1]}>
+      <ExteriorLampPool radius={4.4} />
+    </group>
+  </group>
+));
+ForecourtServiceCraft.displayName = 'ForecourtServiceCraft';
+
 interface GasStationProps {
   position?: [number, number, number];
   rotation?: number;
@@ -764,21 +1484,31 @@ interface GasStationProps {
 
 // Live and fallback shells share the poster cabinet. Controls and hoses stay live.
 const FuelPumpShell = () => (
-  <GeneratedBoundary
-    fallback={
-      <mesh position={[0, 1, 0]} geometry={GEOMETRIES.pumpBody} castShadow>
-        <meshStandardMaterial
-          color={STATION_POSTER_PALETTE.terracotta}
-          roughness={0.36}
-          metalness={0.12}
-        />
-      </mesh>
-    }
-  >
-    <group position={[0, 0.1, 0]}>
-      <GeneratedModel asset="fuelPumpShell" />
-    </group>
-  </GeneratedBoundary>
+  <>
+    <GeneratedBoundary
+      fallback={
+        <mesh position={[0, 1, 0]} geometry={GEOMETRIES.pumpBody} castShadow>
+          <meshStandardMaterial
+            color={STATION_POSTER_PALETTE.terracotta}
+            roughness={0.38}
+            metalness={0.05}
+          />
+        </mesh>
+      }
+    >
+      <group position={[0, 0.1, 0]}>
+        <GeneratedModel asset="fuelPumpShell" />
+      </group>
+    </GeneratedBoundary>
+    <mesh
+      name="fuel-pump-side-trim"
+      geometry={GEOMETRIES.pumpSideTrim}
+      material={MATERIALS.pumpSideTrim}
+      castShadow
+      receiveShadow
+      dispose={null}
+    />
+  </>
 );
 
 export const GasStation = React.memo<GasStationProps>(
@@ -1310,10 +2040,13 @@ export const GasStation = React.memo<GasStationProps>(
                 <meshBasicMaterial color="#000000" />
               </mesh>
               {/* Nozzle holder */}
-              <mesh position={[0.35, 0.6, 0]} castShadow>
-                <boxGeometry args={[0.1, 0.5, 0.4]} />
-                <meshStandardMaterial color="#212121" roughness={0.6} />
-              </mesh>
+              <mesh
+                position={[0.35, 0.6, 0]}
+                geometry={GEOMETRIES.nozzleHolster}
+                material={MATERIALS.nozzleHolster}
+                castShadow
+                receiveShadow
+              />
             </group>
 
             {/* Pump facing -Z (serves vehicles on -Z side) - screen & nozzle face outward */}
@@ -1325,10 +2058,13 @@ export const GasStation = React.memo<GasStationProps>(
                 <meshBasicMaterial color="#000000" />
               </mesh>
               {/* Nozzle holder */}
-              <mesh position={[0.35, 0.6, 0]} castShadow>
-                <boxGeometry args={[0.1, 0.5, 0.4]} />
-                <meshStandardMaterial color="#212121" roughness={0.6} />
-              </mesh>
+              <mesh
+                position={[0.35, 0.6, 0]}
+                geometry={GEOMETRIES.nozzleHolster}
+                material={MATERIALS.nozzleHolster}
+                castShadow
+                receiveShadow
+              />
             </group>
           </group>
         ))}
@@ -1406,6 +2142,7 @@ export const GasStation = React.memo<GasStationProps>(
         </mesh>
 
         {/* ========== INSTANCED ELEMENTS ========== */}
+        <ForecourtServiceCraft />
 
         {/* ========== INSTANCED PUMP HOSES & NOZZLES (4 pumps) ========== */}
 

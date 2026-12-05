@@ -13,11 +13,13 @@ type Role = 'frame' | 'guard' | 'steel' | 'dark' | 'film';
 export const END_OF_LINE_MATERIALS = {
   frame: applyWorldSurface(
     new THREE.MeshStandardMaterial({ name: 'eol-blue-paint', color: '#3d5466', roughness: 0.5 }),
-    'painted'
+    'painted',
+    { indoorBounce: 0.85 }
   ),
   guard: applyWorldSurface(
     new THREE.MeshStandardMaterial({ name: 'eol-yellow-paint', color: '#d9a520', roughness: 0.55 }),
-    'painted'
+    'painted',
+    { indoorBounce: 0.85 }
   ),
   steel: applyWorldSurface(
     new THREE.MeshStandardMaterial({
@@ -25,12 +27,15 @@ export const END_OF_LINE_MATERIALS = {
       color: '#b7bfc2',
       roughness: 0.4,
       metalness: 1,
+      envMapIntensity: 0.55,
     }),
-    'metal'
+    'metal',
+    { indoorBounce: 0.85 }
   ),
   dark: applyWorldSurface(
     new THREE.MeshStandardMaterial({ name: 'eol-dark-paint', color: '#2a3136', roughness: 0.6 }),
-    'painted'
+    'painted',
+    { indoorBounce: 0.85 }
   ),
   film: new THREE.MeshStandardMaterial({ name: 'eol-film-roll', color: '#e7ecee', roughness: 0.3 }),
 } as const;
@@ -165,6 +170,25 @@ function createCraft(): Record<Role, THREE.BufferGeometry> {
     extrusion('frame', [px, railY, z], [p.maxX - p.minX, 0.18, 0.14], 'x');
   for (const x of [p.minX + 0.07, p.maxX - 0.07])
     extrusion('frame', [x, railY, pz], [0.14, 0.18, p.maxZ - p.minZ], 'z');
+  // Four structural corner gusset plates bracing the gantry header beams.
+  for (const sideX of [-1, 1]) {
+    const gx = sideX < 0 ? p.minX + 0.12 : p.maxX - 0.12;
+    for (const z of [p.minZ + 0.07, p.maxZ - 0.07]) {
+      const gusset = new THREE.Shape([
+        new THREE.Vector2(0, 0),
+        new THREE.Vector2(-sideX * 0.24, 0),
+        new THREE.Vector2(0, -0.24),
+      ]);
+      const raw = new THREE.ExtrudeGeometry(gusset, {
+        depth: 0.032,
+        steps: 1,
+        bevelEnabled: false,
+      });
+      raw.clearGroups();
+      parts.frame.push(mergeVertices(raw).translate(gx, railY - 0.08, z - 0.016));
+      raw.dispose();
+    }
+  }
   extrusion('guard', [bridgeX, railY - 0.19, pz], [0.18, 0.2, p.maxZ - p.minZ - 0.2], 'z');
   for (const z of [p.minZ + 0.1, p.maxZ - 0.1])
     extrusion('dark', [bridgeX, railY - 0.075, z], [0.34, 0.1, 0.16], 'x');
@@ -172,6 +196,13 @@ function createCraft(): Record<Role, THREE.BufferGeometry> {
   extrusion('steel', [bridgeX, 2.2, pz], [0.12, 0.58, 0.12], 'y', 0.006);
   extrusion('dark', [bridgeX, 1.86, pz], [0.95, 0.16, 0.7], 'y', 0.028);
   cylinder('steel', [bridgeX, 1.955, pz], 0.105, 0.07, 'y', 12);
+  // Pneumatic vacuum actuator pods, stainless air header bars, and safety trim on the gripper head.
+  for (const dx of [-0.34, 0.34]) {
+    box('steel', [bridgeX + dx, 1.965, pz], [0.045, 0.035, 0.44]);
+    for (const dz of [-0.21, 0.21])
+      cylinder('steel', [bridgeX + dx, 1.985, pz + dz], 0.048, 0.09, 'y', 8);
+  }
+  for (const dz of [-0.348, 0.348]) box('guard', [bridgeX, 1.86, pz + dz], [0.84, 0.038, 0.018]);
   for (const z of [p.minZ + 0.07, p.maxZ - 0.07])
     for (const y of [0.55, 1.1])
       extrusion('guard', [px, y + 0.025, z], [p.maxX - p.minX - 0.14, 0.05, 0.05], 'x', 0.005);
@@ -205,6 +236,9 @@ function createCraft(): Record<Role, THREE.BufferGeometry> {
     raw.dispose();
   }
   cover('dark', [mast.x + 0.3, 0.65, mast.z], [0.32, 0.8, 0.28], 0.025);
+  for (let i = 0; i < 4; i++)
+    box('steel', [mast.x + 0.464, 0.42 + i * 0.15, mast.z], [0.016, 0.028, 0.2]);
+  box('guard', [mast.x, mast.height + 0.035, mast.z], [0.22, 0.07, 0.22]);
   box('steel', [mast.x + 0.13, 0.65, mast.z], [0.1, 0.26, 0.18]);
   for (const side of [-1, 1])
     box('steel', [mast.x + side * 0.063, 1.34, mast.z + 0.107], [0.028, 2.34, 0.025]);

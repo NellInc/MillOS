@@ -9,6 +9,8 @@ import { SceneText as Text } from '../shared/SceneText';
 import * as THREE from 'three';
 import { PALETTE, getStatusColor } from '../../utils/digitalTwinPalette';
 
+const STATUS_DOT_GEO = new THREE.SphereGeometry(0.08, 8, 8);
+
 export type LabelStatus = 'running' | 'idle' | 'warning' | 'critical' | 'maintenance';
 
 interface HoloLabelProps {
@@ -103,7 +105,7 @@ export const HoloLabel: React.FC<HoloLabelProps> = ({
 
       {/* Small status indicator dot */}
       <mesh position={[0, -0.2, 0]}>
-        <sphereGeometry args={[0.08, 8, 8]} />
+        <primitive object={STATUS_DOT_GEO} attach="geometry" dispose={null} />
         <meshBasicMaterial color={statusColor} />
       </mesh>
     </group>

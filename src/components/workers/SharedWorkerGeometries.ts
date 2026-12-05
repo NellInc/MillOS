@@ -1640,23 +1640,32 @@ export function createWorkerHearingCup() {
   return assembleWorkerFitting([fittingTint(shell, 1), fittingTint(cushion, 0.22)]);
 }
 export function createWorkerHearingBand() {
-  const band = new THREE.TorusGeometry(0.128, 0.006, 6, 24, Math.PI).scale(1, 1, 0.65);
-  const parts: THREE.BufferGeometry[] = [band];
-  for (const side of [-1, 1])
+  // Smooth 12-segment contoured headband arch with wider softly padded crown
+  // cushion sleeve and retaining adjustment sliders (strictly max.x <= 0.134,
+  // preserving the exact z = 0.007 yoke hit at (+-0.125, 0.005)).
+  const band = new THREE.TorusGeometry(0.128, 0.0052, 12, 28, Math.PI).scale(1, 1, 0.65);
+  const crownPad = new THREE.TorusGeometry(0.128, 0.0086, 10, 18, Math.PI * 0.54)
+    .rotateZ(Math.PI * 0.23)
+    .scale(1, 1, 0.92);
+  const parts: THREE.BufferGeometry[] = [band, crownPad];
+  for (const side of [-1, 1]) {
     parts.push(
-      new RoundedBoxGeometry(0.016, 0.036, 0.014, 1, 0.003).translate(side * 0.125, 0.005, 0)
+      new RoundedBoxGeometry(0.016, 0.036, 0.014, 1, 0.003).translate(side * 0.125, 0.005, 0),
+      new THREE.BoxGeometry(0.006, 0.022, 0.006).translate(side * 0.126, 0.028, 0)
     );
+  }
   return assembleWorkerFitting(parts);
 }
 export function createWorkerGlassesTemple() {
-  // The front end enters the lens at z=.004; the rear curls gently over the ear.
+  // Smooth 12-segment curved temple arm entering the lens at z=.056 and curling over the ear.
   const path = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0, 0.056),
-    new THREE.Vector3(0, 0, 0.013),
-    new THREE.Vector3(0, -0.001, -0.029),
-    new THREE.Vector3(0, -0.012, -0.052),
+    new THREE.Vector3(0, 0.0005, 0.015),
+    new THREE.Vector3(0, -0.001, -0.028),
+    new THREE.Vector3(0, -0.005, -0.042),
+    new THREE.Vector3(0, -0.013, -0.052),
   ]);
-  return new THREE.TubeGeometry(path, 9, 0.004, 6, false);
+  return new THREE.TubeGeometry(path, 12, 0.0038, 8, false);
 }
 /** Fitted protective rims, in the unchanged lens mount's metres. The bridge
  * owns this one shared draw; optical centres stay open and temples stay separate.
@@ -1679,10 +1688,11 @@ export function createWorkerGlassesFrame() {
     path.closePath();
   }
   for (const x of [-0.047, 0.047]) {
+    const side = Math.sign(x);
     const rim = new THREE.Shape(),
       opening = new THREE.Path();
-    rounded(rim, 0.0359, 0.0204, 0.0074);
-    rounded(opening, 0.0332, 0.0177, 0.0047);
+    rounded(rim, 0.0359, 0.0204, 0.0078);
+    rounded(opening, 0.0332, 0.0177, 0.005);
     rim.holes.push(opening);
     parts.push(
       new THREE.ExtrudeGeometry(rim, {
@@ -1690,24 +1700,40 @@ export function createWorkerGlassesFrame() {
         bevelEnabled: true,
         bevelSize: 0.0006,
         bevelThickness: 0.0006,
-        bevelSegments: 1,
+        bevelSegments: 2,
         steps: 1,
-        curveSegments: 4,
-      }).translate(x, 0, -0.003)
+        curveSegments: 5,
+      }).translate(x, 0, -0.003),
+      // Flush outer temple hinge lug (|x| <= 0.0835) and rear nose-pad wing
+      new THREE.BoxGeometry(0.004, 0.006, 0.006).translate(side * 0.0815, 0.0035, -0.002),
+      new THREE.BoxGeometry(0.0032, 0.007, 0.0045).translate(side * 0.0128, -0.0055, -0.0045)
     );
   }
   return assembleWorkerFitting(parts);
 }
 export function createWorkerChestRadio() {
+  // Contoured industrial two-way radio with speaker louvres, top volume/channel
+  // rotary knobs, recessed LCD status bezel, side PTT bar, and rear lapel clip.
+  // Keeps max.z === 0.0145 (from speaker grille) and triangle count < 1000.
   const parts: THREE.BufferGeometry[] = [new RoundedBoxGeometry(0.052, 0.082, 0.026, 2, 0.006)];
   for (let row = 0; row < 4; row++)
     parts.push(
       new RoundedBoxGeometry(0.031, 0.0028, 0.003, 1, 0.001).translate(
         0,
-        0.015 - row * 0.008,
+        0.009 - row * 0.008,
         0.013
       )
     );
+  parts.push(
+    // Recessed status LCD display bezel above speaker grille (max z = 0.0141)
+    new THREE.BoxGeometry(0.034, 0.014, 0.0022).translate(0, 0.025, 0.013),
+    // Twin top rotary volume & channel selector knobs
+    new THREE.CylinderGeometry(0.0044, 0.0048, 0.011, 8).translate(-0.013, 0.045, 0),
+    new THREE.CylinderGeometry(0.0038, 0.0042, 0.009, 8).translate(0.001, 0.044, 0),
+    // Side PTT push-to-talk bar & rear belt/lapel clip
+    new THREE.BoxGeometry(0.0036, 0.022, 0.01).translate(-0.027, 0.01, 0),
+    new THREE.BoxGeometry(0.016, 0.052, 0.005).translate(0, 0.002, -0.0155)
+  );
   return assembleWorkerFitting(parts);
 }
 
@@ -1734,11 +1760,22 @@ export function createWorkerToolPouch() {
 }
 
 function createWorkerToolBelt(pouch: THREE.BufferGeometry) {
-  return assembleWorkerFitting([
-    new THREE.BoxGeometry(0.32, 0.026, 0.032).translate(0, 0.012, -0.035),
+  // Contoured three-segment hip-hugging utility belt with rear clasp & keeper
+  // strictly inside the retained [-0.1775..0.1775, -0.0525..0.0525, -0.051..0.0225]
+  // envelope and 2200-triangle budget (5 boxes = 60 tris on top of twin pouches).
+  const parts: THREE.BufferGeometry[] = [
+    // Centre lumbar strap seated at min z = -0.051
+    new THREE.BoxGeometry(0.15, 0.028, 0.02).translate(0, 0.012, -0.041),
+    // Angled side waist cheeks hugging the hip arc into each pouch
+    new THREE.BoxGeometry(0.1, 0.028, 0.02).rotateY(-0.22).translate(-0.104, 0.012, -0.028),
+    new THREE.BoxGeometry(0.1, 0.028, 0.02).rotateY(0.22).translate(0.104, 0.012, -0.028),
+    // Rear belt adjustment buckle plate & adjacent keeper loop
+    new THREE.BoxGeometry(0.038, 0.034, 0.01).translate(0, 0.012, -0.046),
+    new THREE.BoxGeometry(0.012, 0.034, 0.026).translate(0.042, 0.012, -0.038),
     pouch.clone().translate(-0.14, 0, 0),
     pouch.clone().translate(0.14, 0, 0),
-  ]);
+  ];
+  return assembleWorkerFitting(parts);
 }
 const TOOL_POUCH = createWorkerToolPouch();
 

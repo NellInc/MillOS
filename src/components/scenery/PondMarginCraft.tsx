@@ -1,23 +1,31 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import { createLakeReedLeaf, createLakeShoreStone } from '../exterior/lakeShoreDetails';
 import { MineralFinish } from './MineralFinish';
 
 export const POND_MARGIN_ANGLES = [0.72, 2.65, 4.48] as const;
 export const POND_FROG_REST_Y = 0.29;
 
-const PLANT_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'pond-crevice-planting',
-  vertexColors: true,
-  roughness: 0.91,
-  side: THREE.DoubleSide,
-});
-const MINERAL_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'pond-mossed-minerals',
-  vertexColors: true,
-  roughness: 0.97,
-});
+const PLANT_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'pond-crevice-planting',
+    vertexColors: true,
+    roughness: 0.91,
+    side: THREE.DoubleSide,
+  }),
+  'vegetation'
+);
+const MINERAL_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'pond-mossed-minerals',
+    vertexColors: true,
+    roughness: 0.97,
+  }),
+  'masonry',
+  { lichen: 0.16 }
+);
 
 /** Three broken pockets, confined to the existing coping rather than a new
  * ring over the paths. The decorative pond's retained flat
@@ -67,6 +75,41 @@ export function createPondMarginDetails(
               .translate(top.x + Math.sin(a) * 0.023, top.y, top.z + Math.cos(a) * 0.023),
             pocket % 2 ? '#b7b8b0' : '#d1c9a3'
           );
+        }
+      }
+      // Iconic broadleaf cattails (Typha) matching 06-farm-parkland-water.png:
+      // tall upright stems with velvety dark-brown cylindrical seed heads and
+      // slender apical spikes rising cleanly above the reed blades.
+      if (clump === 0 || clump === 3) {
+        const count = clump === 0 ? 3 : 2;
+        for (let k = 0; k < count; k++) {
+          const cAngle = pocket * 1.7 + clump * 2.1 + k * 2.35;
+          const offR = 0.04 + k * 0.022;
+          const cx = x + Math.cos(cAngle) * offR;
+          const cz = z + Math.sin(cAngle) * offR;
+          const stemH = 0.56 + ((k + pocket) % 3) * 0.075;
+          const headH = 0.135;
+          const tiltX = Math.sin(cAngle) * 0.06;
+          const tiltZ = Math.cos(cAngle) * 0.06;
+          const stem = new THREE.CylinderGeometry(0.005, 0.0075, stemH, 5)
+            .translate(0, stemH / 2, 0)
+            .rotateX(tiltX)
+            .rotateZ(tiltZ)
+            .translate(cx, root.y, cz);
+          plants.add(stem, '#546b3e');
+          const headY = stemH - headH * 0.65;
+          const head = new THREE.CylinderGeometry(0.0155, 0.0165, headH, 7)
+            .translate(0, headY, 0)
+            .rotateX(tiltX)
+            .rotateZ(tiltZ)
+            .translate(cx, root.y, cz);
+          plants.add(head, k % 2 === 0 ? '#4d3221' : '#5e3d29');
+          const tip = new THREE.CylinderGeometry(0.0015, 0.004, 0.075, 4)
+            .translate(0, stemH + 0.035, 0)
+            .rotateX(tiltX)
+            .rotateZ(tiltZ)
+            .translate(cx, root.y, cz);
+          plants.add(tip, '#766547');
         }
       }
     }
@@ -135,7 +178,7 @@ export function PondMarginCraft({ radius }: { radius: number }) {
   return (
     <group name="pond-margin-craft" dispose={null}>
       <mesh geometry={details.plants} material={PLANT_MATERIAL} receiveShadow />
-      <mesh geometry={details.stones} receiveShadow castShadow>
+      <mesh geometry={details.stones} receiveShadow>
         <MineralFinish base={MINERAL_MATERIAL} kind="limestone" />
       </mesh>
     </group>

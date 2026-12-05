@@ -435,6 +435,8 @@ requires it. The retired seated-operator components stay banned by name.
 - CommunityLife steps the crew and places people; the forklift writes a seated operator's root
   after it moves (`forkliftCrewStore.ts`). If CommunityLife stops stepping (heartbeat), forklifts
   stand for 2.5 s, then work as if crewed, so nothing waits on an operator who is not there.
+  The heartbeats and the 2.5 s run on the render clock (`forkliftCrewNow`), never
+  `performance.now()`: a held frame must not read as the crew stopping (D-122).
 - Every trip moves a load that stands at a station before and after it (D-060,
   `forkliftCargoStations.ts`, drawn by `ForkliftCargoLoads.tsx`): a pick needs its load there, a
   drop needs room, and the pallet changes hands at engagement, never fading. Picks and drops are
@@ -1286,6 +1288,25 @@ mean delta of 4.5.
 
 **Both ends of a span are a claim about where the geometry is.** Check the
 part's actual world height before choosing either.
+
+### Everything that moves reads one clock
+
+What is drawn is a function of the render clock (or the game clock), never of
+`performance.now()`, `Date.now()` or a count of drawn frames (a frame-count throttle
+that only paces work is fine: the hold's 60 catch-up frames settle it). `holdFrame` pins the
+render clock and redraws with delta 0 while seconds of wall time pass, so anything
+on the wall clock moves between held shots and the measurement credits it to the
+change under test. Taken from Small Magic (D-122), where every effect is placed
+from its age on one clock, so pause and rewind come free. Audio cooldowns may
+stay on the wall clock: they draw nothing.
+
+The finder is free: every surface run keeps its held shots, and the off arm's two
+(`<scene>-off.png` against `-off-late.png`, one redraw apart and no toggle between)
+differ only where something ignores the hold; a `--control` run makes all four
+comparable. The on pair brackets both toggles, so a toggle's own residue shows
+there. The forklift crew heartbeat ignored the hold (0.03-0.18% of milling,
+interior and sifting, an operator stepping off and on the cab); it now runs on
+`forkliftCrewNow`.
 
 ### Renders must not overlap
 

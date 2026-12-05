@@ -34,7 +34,7 @@ export const ZONE_LIGHT_INTENSITY = 380 / ZONE_LIGHT_HEIGHT ** 2;
 export const ZONE_LIGHT_DECAY = 0;
 /** Keep every actual outdoor silo surface beyond the source spheres. */
 export const ZONE_LIGHT_DISTANCE = 44;
-export const ZONE_LIGHT_COLOR = '#fff1db';
+export const ZONE_LIGHT_COLOR = '#ffebd0';
 
 const REFERENCE_GRID_Z = [-8, 30] as const;
 const REFERENCE_LIGHT_INTENSITY = 380;
@@ -62,7 +62,7 @@ export function zoneWorkLightIntensity(
 
 /** Floor pool footprint. The housings are 6.2 x 0.78; light spreads. */
 export const FLOOR_POOL_SCALE = [13, 6.5] as const;
-export const FLOOR_POOL_OPACITY = 0.3;
+export const FLOOR_POOL_OPACITY = 0.36;
 
 const POOL_TEXTURE_WIDTH = 64;
 const POOL_TEXTURE_HEIGHT = 32;
@@ -132,6 +132,12 @@ export function createLightPoolTexture(
   return texture;
 }
 
+const LIGHT_POOL_TEXTURE = createLightPoolTexture();
+const LIGHT_POOL_UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
+const POOL_DAY_COLOR = new THREE.Color('#ffedce');
+const POOL_WARM_COLOR = new THREE.Color('#ffd494');
+const POOL_REF_COLOR = new THREE.Color('#ffe0a0');
+
 const _poolMatrix = new THREE.Matrix4();
 const _poolPosition = new THREE.Vector3();
 const _poolQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
@@ -157,26 +163,20 @@ export function InteriorLightRig() {
   const rigRef = useRef<THREE.Group>(null);
   const atmosphere = useMemo(() => createAtmosphereState(), []);
   const lastIntensityRef = useRef(Number.NaN);
-  useFrame(() => {
-    const { gameDay, gameTime, weather, isTabVisible } = useGameSimulationStore.getState();
-    if (!isTabVisible) return;
-    const daylight = referenceLighting
-      ? 1
-      : sampleAtmosphere(gameDay, gameTime, weather, atmosphere).daylight;
-    const intensity = zoneWorkLightIntensity(daylight, quality, referenceBanks, indoorSkyOcclusion);
-    if (intensity === lastIntensityRef.current) return;
-    lastIntensityRef.current = intensity;
-    for (const child of rigRef.current?.children ?? []) {
-      if (child instanceof THREE.PointLight) child.intensity = intensity;
-    }
+  const lastSampleRef = useRef({
+    gameDay: Number.NaN,
+    gameTime: Number.NaN,
+    weather: '',
+    quality: '',
+    referenceLighting: false,
+    referenceBanks: false,
+    indoorSkyOcclusion: false,
   });
   const positions = useMemo(() => floorPoolPositions(), []);
-  const poolTexture = useMemo(() => createLightPoolTexture(), []);
-  const poolGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
   const poolMaterial = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        map: poolTexture,
+        map: LIGHT_POOL_TEXTURE,
         color: '#ffedce',
         transparent: true,
         opacity: FLOOR_POOL_OPACITY,
@@ -187,8 +187,48 @@ export function InteriorLightRig() {
         polygonOffsetFactor: POLYGON_OFFSET.standard.factor,
         polygonOffsetUnits: POLYGON_OFFSET.standard.units,
       }),
-    [poolTexture]
+    []
   );
+  useFrame(() => {
+    const { gameDay, gameTime, weather, isTabVisible } = useGameSimulationStore.getState();
+    if (!isTabVisible) return;
+    const prev = lastSampleRef.current;
+    if (
+      prev.gameDay === gameDay &&
+      prev.gameTime === gameTime &&
+      prev.weather === weather &&
+      prev.quality === quality &&
+      prev.referenceLighting === referenceLighting &&
+      prev.referenceBanks === referenceBanks &&
+      prev.indoorSkyOcclusion === indoorSkyOcclusion
+    ) {
+      return;
+    }
+    prev.gameDay = gameDay;
+    prev.gameTime = gameTime;
+    prev.weather = weather;
+    prev.quality = quality;
+    prev.referenceLighting = referenceLighting;
+    prev.referenceBanks = referenceBanks;
+    prev.indoorSkyOcclusion = indoorSkyOcclusion;
+    const daylight = referenceLighting
+      ? 1
+      : sampleAtmosphere(gameDay, gameTime, weather, atmosphere).daylight;
+    const intensity = zoneWorkLightIntensity(daylight, quality, referenceBanks, indoorSkyOcclusion);
+    if (intensity === lastIntensityRef.current) return;
+    lastIntensityRef.current = intensity;
+    for (const child of rigRef.current?.children ?? []) {
+      if (child instanceof THREE.PointLight) child.intensity = intensity;
+    }
+    const warmth = referenceLighting ? 0 : 1 - THREE.MathUtils.clamp(daylight, 0, 1);
+    if (referenceLighting) {
+      poolMaterial.color.copy(POOL_REF_COLOR);
+      poolMaterial.opacity = FLOOR_POOL_OPACITY;
+    } else {
+      poolMaterial.color.copy(POOL_DAY_COLOR).lerp(POOL_WARM_COLOR, warmth);
+      poolMaterial.opacity = FLOOR_POOL_OPACITY + 0.08 * warmth;
+    }
+  });
 
   useEffect(() => {
     poolMaterial.color.set(referenceLighting ? '#ffe0a0' : '#ffedce');
@@ -197,10 +237,8 @@ export function InteriorLightRig() {
   useEffect(
     () => () => {
       poolMaterial.dispose();
-      poolGeometry.dispose();
-      poolTexture.dispose();
     },
-    [poolMaterial, poolGeometry, poolTexture]
+    [poolMaterial]
   );
 
   useEffect(() => {
@@ -232,8 +270,9 @@ export function InteriorLightRig() {
       <instancedMesh
         ref={poolsRef}
         name="interior-light-pools"
-        args={[poolGeometry, poolMaterial, positions.length]}
+        args={[LIGHT_POOL_UNIT_PLANE, poolMaterial, positions.length]}
         renderOrder={RENDER_ORDER.floorEffects}
+        dispose={null}
       />
     </group>
   );

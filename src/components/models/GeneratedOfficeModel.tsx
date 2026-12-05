@@ -230,7 +230,9 @@ export function applyApartmentWindows(
        float apartmentFresnel = 0.32 + 0.53 * pow(1.0 - apartmentFacing, 3.0);
        float apartmentGlass = apartmentGlassMask * apartmentDay;
        diffuseColor.rgb = mix(diffuseColor.rgb, apartmentSky, apartmentFresnel * apartmentGlass);
-       roughnessFactor = mix(roughnessFactor, 0.14, apartmentGlass);`
+       roughnessFactor = mix(roughnessFactor, 0.14, apartmentGlass);
+       totalEmissiveRadiance += villageGlow * 0.85 * clamp(villageNight, 0.0, 1.0)
+         * apartmentGlassMask * (1.0 - glazing);`
       );
   };
   material.customProgramCacheKey = () => 'millos-generated-apartment-window-v7';
@@ -323,6 +325,7 @@ export function applyApartmentFacade(material: THREE.MeshStandardMaterial) {
       grimeHeight: 1.2,
       dust: 0.22,
       edge: 0.04,
+      lichen: 0,
     },
   });
 }

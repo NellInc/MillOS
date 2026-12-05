@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SHELTER_GLSL } from '../../simulation/rainShelters';
@@ -183,6 +183,8 @@ export function createRainGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
+const RAIN_BASE_COLOR = new THREE.Color(PRECIPITATION.color);
+
 export function createPrecipitationMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     name: 'world-precipitation',
@@ -207,6 +209,7 @@ export function Precipitation() {
   const geometry = useMemo(() => createRainGeometry(), []);
   const material = useMemo(createPrecipitationMaterial, []);
   const atmosphere = useMemo(() => createAtmosphereState(), []);
+  const lastAtmoKeyRef = useRef({ gameDay: Number.NaN, gameTime: Number.NaN, weather: '' });
   const lines = useMemo(() => {
     const segments = new THREE.LineSegments(geometry, material);
     segments.name = 'world-precipitation';
@@ -226,8 +229,18 @@ export function Precipitation() {
 
   useFrame((_, delta) => {
     const { gameDay, gameTime, weather, isTabVisible } = useGameSimulationStore.getState();
-    const sample = sampleAtmosphere(gameDay, gameTime, weather, atmosphere);
-    const drops = precipitationDropCount(quality, sample.precipitation);
+    const lastKey = lastAtmoKeyRef.current;
+    if (
+      lastKey.gameDay !== gameDay ||
+      lastKey.gameTime !== gameTime ||
+      lastKey.weather !== weather
+    ) {
+      sampleAtmosphere(gameDay, gameTime, weather, atmosphere);
+      lastKey.gameDay = gameDay;
+      lastKey.gameTime = gameTime;
+      lastKey.weather = weather;
+    }
+    const drops = precipitationDropCount(quality, atmosphere.precipitation);
     lines.visible = drops > 0 && isTabVisible;
     if (!lines.visible) return;
     geometry.setDrawRange(0, drops * 2);
@@ -237,9 +250,18 @@ export function Precipitation() {
       reducedMotion
     );
     // Wind slants the fall; storm rain drives hard.
-    const wind = sample.wind * 3.2;
+    const wind = atmosphere.wind * 3.2;
     (material.uniforms.uWind.value as THREE.Vector2).set(wind * 0.8, wind * 0.6);
-    material.uniforms.uOpacity.value = PRECIPITATION.opacity * (0.7 + 0.3 * sample.precipitation);
+    // Modulate streak luminance with daylight and storm-deck light attenuation
+    // so dusk, night, and midday storm rain blends with the overcast sky.
+    const rainBrightness =
+      (0.42 + 0.58 * THREE.MathUtils.clamp(atmosphere.daylight, 0, 1)) *
+      (0.72 + 0.28 * THREE.MathUtils.clamp(atmosphere.lightMultiplier, 0, 1));
+    (material.uniforms.uColor.value as THREE.Color)
+      .copy(RAIN_BASE_COLOR)
+      .multiplyScalar(rainBrightness);
+    material.uniforms.uOpacity.value =
+      PRECIPITATION.opacity * (0.7 + 0.3 * atmosphere.precipitation);
   });
 
   return <primitive object={lines} />;

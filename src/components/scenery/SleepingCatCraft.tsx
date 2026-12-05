@@ -331,10 +331,10 @@ export const SleepingCatCraft = forwardRef<SleepingCatHandle, { colour: string }
         </DistanceLod>
         <group matrix={SLEEPING_CAT_HEAD} matrixAutoUpdate={false}>
           <group name="sleeping-cat-left-ear" ref={left} position={[0.054, 0.042, -0.014]}>
-            <mesh geometry={g.leftEar} material={MATERIAL} castShadow />
+            <mesh geometry={g.leftEar} material={MATERIAL} />
           </group>
           <group name="sleeping-cat-right-ear" ref={right} position={[-0.054, 0.042, -0.014]}>
-            <mesh geometry={g.rightEar} material={MATERIAL} castShadow />
+            <mesh geometry={g.rightEar} material={MATERIAL} />
           </group>
         </group>
       </group>

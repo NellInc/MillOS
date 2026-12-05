@@ -77,6 +77,9 @@ vec3 millosRainRings( vec2 p, float time, float precipitation ) {
   // envelope (5-10 cm wide, the dimple a drop leaves) holds to ~50 m.
   float resolve = exp( -pow( footprint * 22.0, 2.0 ) );
   float resolveEnvelope = exp( -pow( footprint * 4.0, 2.0 ) );
+  // Derivatives are already evaluated above; past ~50 m both resolve terms are
+  // below 0.001 so the 3x3 ring loop contributes nothing visible.
+  if ( resolveEnvelope < 0.001 ) return vec3( 0.0 );
   vec2 slope = vec2( 0.0 );
   float height = 0.0;
   // One unit of g is one cell; a ring's front moves this many cells a cycle.
@@ -87,8 +90,9 @@ vec3 millosRainRings( vec2 p, float time, float precipitation ) {
       float tick = time / ${f(RAIN_RING_PERIOD)} + millosRainHash( id + 9.7 );
       vec2 event = id + floor( tick ) * 13.37;
       float t = fract( tick );
-      // Light rain drops only some of the candidates.
+      // Light rain drops only some of the candidates; skip empty cells early.
       float falls = step( millosRainHash( event + 4.4 ), precipitation );
+      if ( falls <= 0.0 ) continue;
       vec2 delta = g - id - 0.13 - 0.74 * vec2( millosRainHash( event + 1.1 ), millosRainHash( event + 7.8 ) );
       float r = length( delta );
       float wave = r - reach * t;

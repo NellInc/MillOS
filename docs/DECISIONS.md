@@ -1909,8 +1909,12 @@ which make drying free or half price for three shifts.
 Why: drying won 114 comparisons of 114. Wet year, ten shifts: never dry, 0 of 16 strong-white
 orders made, net 15,822; always dry, 16 of 19, net 41,105. Figures are Kansas State MF-2353's
 only. No dry-year card: a dry year has no penalty.
-Resolved (2026-11-25): `trialEnergyCost` in `src/chronicle/engine.ts` already subtracts
-drying energy from Grid Winter's 0.008 cap, so drying in a wet Grid Winter no longer breaks it.
+Unfinished: attentive players sit at 0.0079 a kg against Grid Winter's 0.008 cap, so drying in
+a wet Grid Winter would break it.
+Note (2026-11-30): `trialEnergyCost` (`src/chronicle/engine.ts`, since 14 November) leaves the
+temper card's drying out of a trial's energy, so drying itself cannot break the cap. Answered
+cards still put short windows at 0.00801 a kg (`docs/CHRONICLE.md`), and that has not been
+re-measured since.
 To reverse: `temper` in `DELEGATION_EVIDENCE`; `src/chronicle/temper.ts`.
 Source: wave log 7c.
 
@@ -1950,6 +1954,91 @@ silver, b bronze, f failed; final probe, cards asked, then left):
   full Wet Harvest, shift 6: idle 127.5s 57.5f 104f 127.5s 114b 127.5s 45.9f 83.5f; attentive
   127.5s in all but 132.5s (106) and 127s (107), left 127.5s in every seed.
 The trials were left as they are; the probe's gate stays "the idle player wins no gold".
+
+### D-119 · Adaptive Resolution: an opt-in, session-only canvas factor · [proposed] · 2026-11-28
+
+A Settings switch, Adaptive Resolution, off by default, under the Resolution Scale slider.
+While it is on, a session-only factor (1, 0.85, 0.7) multiplies Resolution Scale inside
+`canvasDpr`'s clamp. It never changes the tier, so D-052 holds as written. Its motive, that
+the picture must not degrade unasked, is why the switch starts off and the factor is never
+saved. Windows of 2 s are judged by their median frame against adaptive quality's own bands
+(42 and 58 fps). Two slow windows step the factor down and three fast ones step it up. Each
+step down sets a hold before the next step up, doubling from 12 s to a cap of 480 s. A step
+down that does not make the next window 10% faster is undone, and stepping down stops for
+the session: a CPU-bound frame or a 30 Hz display gains nothing from fewer pixels. A change
+to the scale, the tier or the screen ratio restarts the factor at 1. The governor is inert
+in benchmark runtime, under `holdFrame`, while the tab is hidden, while adaptive quality
+runs and until startup is ready (a slow load would otherwise read as a step's gain once it
+ends). The shape is borrowed from Cinderwatch (MIT, Kevin Ngo), less its frame-rate cutoff.
+Measured: the real hook steps a GPU-bound load down to 0.7, waits for startup, governs a
+'demand' loop, and stays inert off, inactive and held (`useAdaptiveResolution.test.tsx`). In
+headless Chromium a factor written to the store moves the canvas 1536 → 1305 → 1075 → 1536 px.
+Not measured: the governor end to end in a browser. Three runs with the switch on left the
+canvas at 1536 px, as the three control runs did. The machine's load average was 34 to 116,
+and the per-second frame log showed stretches of up to 7 s with no frame drawn. An
+instrumented run was stopped after 50 minutes at a load average of 787 with no output. So it
+is not known whether the identical arms mean the governor never ran or that every window
+reset on a pause. Re-run `scratchpad`'s instrumented probe on a quiet machine before relying
+on it.
+Open: whether the switch should start on for phones, given D-052. "Proceed" was given before
+the D-052 conflict was found, so the default stays off until Nell decides.
+Source: Nell, 2026-11-28, "Proceed please", on the recommendation to take this from Cinderwatch;
+`src/utils/adaptiveResolution.ts`, `src/hooks/useAdaptiveResolution.ts`,
+`src/stores/adaptiveResolutionStore.ts`.
+
+### D-121 · sand3d is a build-time authoring tool; the Sand3D Nature meshes are not imported · [Nell] · 2026-11-28
+
+sand3d (Sandflow, Apache-2.0), a Python modelling vocabulary over Blender's bpy, may author
+MillOS models in headless Blender. It is pinned by version and wheel SHA-256 in
+`scripts/blender/sand3d_env.py` and cached outside the repo (`~/.cache/millos/sand3d`); nothing
+of it ships to the browser or enters `package.json`. A model built with it meets the same
+manifest budgets, asset-loop judging and D-031 acceptance as any other. The Sand3D Nature
+dataset (CC BY 4.0) is not imported: its rows run 26 to 768,000 triangles (median 68,000), its
+published USD carries one flat colour per material and no UVs, and many rows are small scenes
+rather than units. A program adapted from a dataset row would carry Sandflow's CC BY credit
+in the About dialog and the asset's provenance; programs written here from the library alone
+need none.
+First use: the farm hay bale, the asset loop's change of method after the old bale reached
+its six-round cap at F6-F7 (`scripts/blender/authored/haybale-body.py`: dished ends carrying a
+swept spiral coil, V-grooved wound layers with per-layer heights, seated twine, vertex colour
+with no textures). Six judged rounds gave F7, P/F7 on one candidate, F7, F7, F7 (eleven views
+at 8) and F7, so it did not earn two passes; a blind A/B on Sonnet preferred it to the
+delivered bale with high confidence, so it ships as improved under D-031. Open: the judges'
+standing note that the wall ridging is a little regular.
+Source: Nell, 2026-11-28, "Proceed please", approving the library route over importing the
+dataset's meshes; evidence in `output/asset-loop-20261104/sand3d-haybale/`.
+
+### D-122 · What is drawn reads one clock; the crew heartbeat moves to the render clock · [proposed] · 2026-11-28
+
+Taken from Small Magic (patch.gg, @blendi; MIT up to v2.2.1, the Patch licence since), where
+every effect is placed from its age on one clock, so pause and rewind come free. Rule: what
+is drawn is a function of the render clock or the game clock, never of `performance.now()`,
+`Date.now()` or a count of drawn frames, beyond a throttle that only paces work (CLAUDE.md,
+"Everything that moves reads one clock").
+Audio cooldowns may stay on the wall clock.
+Found by it: the forklift crew heartbeats (`forkliftCrewStore.ts`) and the 2.5 s crew grace
+were stamped with `performance.now()`. Under `holdFrame` the render clock is pinned while
+seconds of wall time pass between redraws, so each side read the other as stopped and the
+operator stepped off and on the cab between two shots of one instant. Measured on the held
+shots of indoor-sky-v4-noon (medium): 314 to 1,616 pixels (0.03-0.18%) moving per arm in
+milling, process-floor, interior and sifting, every cluster an operator. Both heartbeats, the
+grace and the inspector now read `forkliftCrewNow`, R3F's `clock.elapsedTime`. Re-measured
+after (crew-clock-hold): 0 pixels in every off arm, 12 to 34 in the on arms, none at a
+forklift; shipping's 74 (indoor-sky-v3-leak, a distant operator) went to 0. The operators
+sit in both shots. The on-arm residue (distant workers) follows the indoor-sky toggle, not
+the clock: a `--control` run (crew-clock-control) held milling and interior at 0 pixels
+across all four shots. A beat from a clock that restarted (the Canvas remounts on the
+depth mode) now reads stale, not fresh. The before figures come from older runs on an
+older tree, so this is not a paired A/B; the operator clusters are the comparison. In play
+nothing changes: a running render clock tracks the wall, and a long frame is still allowed for.
+Not built from the same review: a shared world-state map read by every surface shader. No
+store holds placed, persistent world changes for it to show: floor traffic is baked into
+`factoryFloorMacro`, spills are unplaced text, there is no weather and the duct fire has no
+place. Safety stops and near misses carry `{x, z}`, but marking the floor where they happened
+reads as a record about the operator (D-100). Whether the plant should gain such state is open.
+Source: Nell, 2026-11-28, "Proceed plese", on the recommendation to take items 1 and 2 from
+the Small Magic review; `src/stores/forkliftCrewStore.ts`, `src/stores/forkliftCrewStore.test.ts`,
+`src/components/vehicleReplay.test.ts` ("stamps both crew heartbeats from the render clock").
 
 ### D-123 · Ageing, rain rings and sun shafts from glsl-studies · [proposed] · 2026-11-30
 Field logic from gokayfem/glsl-studies (MIT, `THIRD_PARTY_NOTICES.md`) ported into the

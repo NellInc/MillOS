@@ -133,10 +133,10 @@ export const LEAD_GROUND_FRACTION = 0.5;
 export const EXTENT_QUANTUM = 4;
 
 /** `normalBias`, in world-space texels of the current fit. */
-export const NORMAL_BIAS_TEXELS = 1.6;
+export const NORMAL_BIAS_TEXELS = 1.35;
 
 /** Clamp for the derived normal bias, in world units. */
-export const NORMAL_BIAS_RANGE = { min: 0.02, max: 0.4 };
+export const NORMAL_BIAS_RANGE = { min: 0.02, max: 0.28 };
 
 /** World units of slack between the shadow camera's near plane and the box. */
 export const SHADOW_DEPTH_MARGIN = 25;
@@ -353,7 +353,7 @@ export function SunShadowRig(): null {
 
   useFrame((state) => {
     let light = lightRef.current;
-    if (!light) {
+    if (!light || !light.parent) {
       const found = scene.getObjectByName(SUN_LIGHT_NAME);
       if (!(found instanceof THREE.DirectionalLight)) return;
       light = found;

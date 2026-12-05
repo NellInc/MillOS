@@ -56,7 +56,9 @@ export const generateGalvanizedORM = (size = 256): THREE.DataTexture =>
         data[i + 3] = 255;
       }
     }
-    return createLinearDataTexture(data, size, size);
+    const texture = createLinearDataTexture(data, size, size);
+    texture.anisotropy = 8;
+    return texture;
   });
 
 /** Fine horizontal corrugation on the drums; rolled sheet grain on the trim.
@@ -81,7 +83,9 @@ export const generateGalvanizedNormal = (corrugated: boolean, size = 256): THREE
         data[i + 3] = 255;
       }
     }
-    return createLinearDataTexture(data, size, size);
+    const texture = createLinearDataTexture(data, size, size);
+    texture.anisotropy = 8;
+    return texture;
   });
 
 /**
@@ -149,7 +153,9 @@ export const generateBrushedMetal = (
       }
     }
 
-    return createLinearDataTexture(data, size, size);
+    const texture = createLinearDataTexture(data, size, size);
+    texture.anisotropy = 8;
+    return texture;
   });
 };
 
@@ -253,6 +259,8 @@ export const generateMachineORM = (
       }
     }
 
-    return createLinearDataTexture(data, size, size);
+    const texture = createLinearDataTexture(data, size, size);
+    texture.anisotropy = 8;
+    return texture;
   });
 };

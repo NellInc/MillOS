@@ -398,7 +398,7 @@ it('retains pond kerb depth before late-order terrain can erase the stone ring',
     source.indexOf('name="pond-stone-kerb"'),
     source.indexOf('{/* Water surface. KEPT AT 0.15')
   );
-  expect(kerb).toContain('color="#7d8590"');
+  expect(kerb).toContain('color="#ded8ca"');
   expect(kerb).toContain('depthWrite');
   expect(kerb).not.toContain('depthWrite={false}');
 });

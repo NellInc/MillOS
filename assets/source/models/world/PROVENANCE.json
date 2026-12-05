@@ -26,14 +26,14 @@
       "sha256": "c233eb13298c864000c820ce3c66c4369edf18e5105d70c76a7485daba867b11",
       "blenderPreparation": {
         "file": "assets/source/models/world/park-trunk-unit-crafted-surface.glb",
-        "sha256": "bbbda4a080bc4b783c9569ecbc337a864c71c9be818d884530a3c36788c60e15",
+        "sha256": "ccad4125c1133eab62674f7bc06998fa75957f19d837d56f7e06d6ea2bbf18ef",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Vertical bark fissures with broken cross-grain relief; existing colour/bark maps retained. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/park-trunk-unit.glb",
-        "sha256": "c079bd9b584747c18600fd3ba8ef4b117a836183d5907f9ce1d9eb0716208709",
-        "bytes": 39772
+        "sha256": "b70623598ed8d7075fc84f05076bed77338a29633161a472d873c8f9c272b764",
+        "bytes": 39684
       },
       "normalization": {
         "sizedBy": "height",
@@ -54,7 +54,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 28932,
+        "textureBytes": 28837,
         "renderVertices": 648
       }
     },
@@ -72,14 +72,14 @@
       "sha256": "54f32fb635445583af963f462c5173cf60fcf792c2723ede7dfe810058a93b18",
       "blenderPreparation": {
         "file": "assets/source/models/world/park-canopy-zero-unit-authored-vertex-colour-tripo-finish.glb",
-        "sha256": "987819d42d71607d26c0f56de1f4ccd29978e72abeb2cf7b09ced15094dff345",
+        "sha256": "28eaeecbb25cb94b764a7ca6f57bb3d6595958392be67ff25f462750c312dd25",
         "script": "scripts/restore-authored-asset-attributes.mjs",
         "method": "Authored palette, corner normals and shadow flags restored with Tripo normal/roughness. 16 provider-omitted exact reverse leaf faces restored from their retained counterparts; original alpha maps and wind remain live. Runtime material layers, original maps, transforms and dynamic nodes remain live."
       },
       "runtimeDerivative": {
         "file": "public/models/world/park-canopy-zero-unit.glb",
-        "sha256": "47240c17eb83743aa452b9292c7bc8d1c13708e7880eec394b34047532bec7d9",
-        "bytes": 20760
+        "sha256": "1a1acaae3d440b42cc7759206654839d91facd476646b863f52daba84a191b63",
+        "bytes": 11484
       },
       "normalization": {
         "sizedBy": "height",
@@ -100,7 +100,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 16413,
+        "textureBytes": 7149,
         "renderVertices": 96
       }
     },
@@ -118,14 +118,14 @@
       "sha256": "9fbd8e383e5fa066c132e0b05a9359967700576f17dc81d2aac7b98be22c3fd4",
       "blenderPreparation": {
         "file": "assets/source/models/world/park-canopy-one-unit-authored-vertex-colour-tripo-finish.glb",
-        "sha256": "578d9b66b590f2253bd1f13700075e8725fca2a25416562702f379bf64195ebb",
+        "sha256": "5da66e4985901c5e00ba4ec1ea08cf5098c11d9cb6788289ed56b89db2626a82",
         "script": "scripts/restore-authored-asset-attributes.mjs",
         "method": "Authored palette, corner normals and shadow flags restored with Tripo normal/roughness. 16 provider-omitted exact reverse leaf faces restored from their retained counterparts; original alpha maps and wind remain live. Runtime material layers, original maps, transforms and dynamic nodes remain live."
       },
       "runtimeDerivative": {
         "file": "public/models/world/park-canopy-one-unit.glb",
-        "sha256": "f236d94029190d002c2d468cc7d2bf5345a8054f6eaff9ce3c58da787f2f1e45",
-        "bytes": 19084
+        "sha256": "d5ad2e15c1200fd132ba5cc7248063bbc45ac5d8b894b8ebe4a8c98071581401",
+        "bytes": 11244
       },
       "normalization": {
         "sizedBy": "height",
@@ -146,7 +146,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 14742,
+        "textureBytes": 6903,
         "renderVertices": 96
       }
     },
@@ -164,14 +164,14 @@
       "sha256": "b365cbd53dfd31cbd107ff50e01527d2897118706272c45653151ae57baea6bd",
       "blenderPreparation": {
         "file": "assets/source/models/world/park-canopy-two-unit-authored-vertex-colour-tripo-finish.glb",
-        "sha256": "25472d08292a879123c3e9f778874d4c084ce32a117cb91e87a1de526ef7748d",
+        "sha256": "cf8ec47f264482db6faddaf2a5f7b066609e3992e79215b3ef45c4b0774bedef",
         "script": "scripts/restore-authored-asset-attributes.mjs",
         "method": "Authored palette, corner normals and shadow flags restored with Tripo normal/roughness. 16 provider-omitted exact reverse leaf faces restored from their retained counterparts; original alpha maps and wind remain live. Runtime material layers, original maps, transforms and dynamic nodes remain live."
       },
       "runtimeDerivative": {
         "file": "public/models/world/park-canopy-two-unit.glb",
-        "sha256": "e0a7d346a4aa1c3020ac49c2a6e0e7b367bbd0507b21d19446f761295ef2d797",
-        "bytes": 19576
+        "sha256": "dbf2161eee16c03466d1225fc95f05cfa0428611be9200fe9880caf1935db24c",
+        "bytes": 11272
       },
       "normalization": {
         "sizedBy": "height",
@@ -192,7 +192,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 15243,
+        "textureBytes": 6942,
         "renderVertices": 96
       }
     },
@@ -210,14 +210,14 @@
       "sha256": "2ff6a4d33cf345f9421e81ecb37cf6bba74cb3629ded5985191558c85c57f0b8",
       "blenderPreparation": {
         "file": "assets/source/models/world/oak-trunk-unit-crafted-surface.glb",
-        "sha256": "6ee8eb3f1f254cd6ddcda4acfb454c5da3ab4e3fdde14782458f2634ff568cde",
+        "sha256": "a2627137c56ceb6df45a84641fa02a00cb120689a135a505285a8ed6e63da886",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Vertical bark fissures with broken cross-grain relief; existing colour/bark maps retained. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/oak-trunk-unit.glb",
-        "sha256": "a6489b7be318e8347efd36b9a485793ef1094ab6274ff697a860e4bf37d4aeae",
-        "bytes": 38824
+        "sha256": "aba66f8dea991fc571c63ad56ed2054b1100a227ef3ca75e89fa3e5b5ea2814e",
+        "bytes": 38492
       },
       "normalization": {
         "sizedBy": "height",
@@ -238,7 +238,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 26624,
+        "textureBytes": 26288,
         "renderVertices": 720
       }
     },
@@ -256,14 +256,14 @@
       "sha256": "daa7d0fc2031633510450d09b25481b853314f6d4d4b1d6923320e30fa87c404",
       "blenderPreparation": {
         "file": "assets/source/models/world/oak-canopy-unit-authored-vertex-colour-tripo-finish.glb",
-        "sha256": "d91ce66c54f943e0489e5be3b21456a6322d0217b197e5776618ffa29f96b30e",
+        "sha256": "9ab0e7ea625011b7f265d1fca81ee3943384ad5b817c30d3aa017361169db426",
         "script": "scripts/restore-authored-asset-attributes.mjs",
         "method": "Authored palette, corner normals and shadow flags restored with Tripo normal/roughness. 16 provider-omitted exact reverse leaf faces restored from their retained counterparts; original alpha maps and wind remain live. Runtime material layers, original maps, transforms and dynamic nodes remain live."
       },
       "runtimeDerivative": {
         "file": "public/models/world/oak-canopy-unit.glb",
-        "sha256": "64497b590100c82e422ae33febe6428bcd1cefdc099eadd99037cc04f0913cf6",
-        "bytes": 19068
+        "sha256": "04e224cfaad89cb618b6969540a57fab02bf5ac495e3cd142382dcaf55ede887",
+        "bytes": 11532
       },
       "normalization": {
         "sizedBy": "height",
@@ -284,7 +284,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 14756,
+        "textureBytes": 7230,
         "renderVertices": 96
       }
     },
@@ -302,14 +302,14 @@
       "sha256": "4e60dd3440b95858addc5b40482b3f4139e088947c41f563dac594d1cff9be02",
       "blenderPreparation": {
         "file": "assets/source/models/world/birch-trunk-unit-crafted-surface.glb",
-        "sha256": "6a105af344609b706afcef790a408b026f4a1db812afd9827e500b6d439cd5fc",
+        "sha256": "ab7fb2b630b47c141278cbf32b288f4653c0e0d1c79d8417f13c70d7978a80fb",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Vertical bark fissures with broken cross-grain relief; existing colour/bark maps retained. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/birch-trunk-unit.glb",
-        "sha256": "5fcb5ca295bd7310af871a551d8ad38c2dcf729abe81474d682a9f4b80b75cfb",
-        "bytes": 29724
+        "sha256": "3f57f659e4d8860c47c5d5bc504bc3eb8a31d0ceab2bd0f77bf0d5b0a75a3051",
+        "bytes": 32588
       },
       "normalization": {
         "sizedBy": "height",
@@ -330,7 +330,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 18401,
+        "textureBytes": 21259,
         "renderVertices": 648
       }
     },
@@ -348,14 +348,14 @@
       "sha256": "0b293abbb70befabae471e679ebfc7830f8ef76f0bfc1da4e7b6e30e0787a228",
       "blenderPreparation": {
         "file": "assets/source/models/world/birch-canopy-unit-authored-vertex-colour-tripo-finish.glb",
-        "sha256": "8ac666af17ee63f27a020c4fa9a8476bceb05f5d07ef4ee7459615b90e0cbc0f",
+        "sha256": "0f22ef95e73e289bde708d78ca1b1208bab13b2fe883f1893c59e038068d1853",
         "script": "scripts/restore-authored-asset-attributes.mjs",
         "method": "Authored palette, corner normals and shadow flags restored with Tripo normal/roughness. 16 provider-omitted exact reverse leaf faces restored from their retained counterparts; original alpha maps and wind remain live. Runtime material layers, original maps, transforms and dynamic nodes remain live."
       },
       "runtimeDerivative": {
         "file": "public/models/world/birch-canopy-unit.glb",
-        "sha256": "aac90259cc5cd4e1861c997eccdd75139a24b9a0f7afad24301a10790dfaa965",
-        "bytes": 21052
+        "sha256": "460c508c780896d18f93f20cfe4a7cbe76431433ac478af35ca4727c9094eca5",
+        "bytes": 12532
       },
       "normalization": {
         "sizedBy": "height",
@@ -376,7 +376,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 16690,
+        "textureBytes": 8166,
         "renderVertices": 96
       }
     },
@@ -394,14 +394,14 @@
       "sha256": "f8afaef7d08b5ff19223abf8145cb1da8c5f0a24c45f2f228ab5bfeb1975ed57",
       "blenderPreparation": {
         "file": "assets/source/models/world/pine-trunk-unit-crafted-surface.glb",
-        "sha256": "225c48c853cf37d755860e5528dcf31311b390c7d79a1e8839862167b5b989a9",
+        "sha256": "ce4d93b7b778b22664cfad7f44208a28ae2f7f79785baf00119feac2ba3be763",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Vertical bark fissures with broken cross-grain relief; existing colour/bark maps retained. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/pine-trunk-unit.glb",
-        "sha256": "77fa4c6c44497d0716881904f91730709ccf2c2bc4ee6ac9648e04dfbd2d8e47",
-        "bytes": 37384
+        "sha256": "e2c0c98f708e2d3f459c77822706af25fce14df406d8ab9f836b8602070acce4",
+        "bytes": 39024
       },
       "normalization": {
         "sizedBy": "height",
@@ -422,7 +422,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 22570,
+        "textureBytes": 24210,
         "renderVertices": 936
       }
     },
@@ -440,14 +440,14 @@
       "sha256": "d195cd2bfbd96156ba34699ecb9c28abeb58e54c06357f9022170e9a9bb2e098",
       "blenderPreparation": {
         "file": "assets/source/models/world/pine-canopy-unit-authored-vertex-colour-tripo-finish.glb",
-        "sha256": "fb47ba4b08786ef501c3ade4631a71684a90850156681af8a593ef2fb1d5c2f5",
+        "sha256": "ce4a331060ccb492133c64ef08525e37146919b1a1b7bea48fa621da9acf2eed",
         "script": "scripts/restore-authored-asset-attributes.mjs",
         "method": "Authored palette, corner normals and shadow flags restored with Tripo normal/roughness. 16 provider-omitted exact reverse leaf faces restored from their retained counterparts; original alpha maps and wind remain live. Runtime material layers, original maps, transforms and dynamic nodes remain live."
       },
       "runtimeDerivative": {
         "file": "public/models/world/pine-canopy-unit.glb",
-        "sha256": "d4b29f84477478527624adfa05f44abfd00fe6a21c2f53fb96929cff5827f1f0",
-        "bytes": 21328
+        "sha256": "0d571c824358f05a388d9ce7cb06c58ce96dc61a770af9935c2abe434af29d63",
+        "bytes": 11968
       },
       "normalization": {
         "sizedBy": "height",
@@ -468,7 +468,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 16965,
+        "textureBytes": 7604,
         "renderVertices": 96
       }
     },
@@ -486,14 +486,14 @@
       "sha256": "73c81075a3aeb99d1942782ca07bad4629b5316172123435bf44c4cb38e82147",
       "blenderPreparation": {
         "file": "assets/source/models/world/flour-sack-unit-pillow-profile.glb",
-        "sha256": "bd2d4b07d95380673bcbfceb5ed690430b188e2f6a93d0ef29d370bac427652a",
+        "sha256": "cb407ea836179b5e5fb2fa5d8ade5d5d61f020b6126de72fb1164cfb04a35d8b",
         "script": "scripts/refine-flour-sack-geometry.mjs",
         "method": "The same 84 authored triangles reshaped to the current lay-flat sack and smooth corner normals. Existing Tripo atlas UVs, texture bytes, palette and shadow flags retained by exact triangle correspondence. Runtime attachment still verifies the current authored topology."
       },
       "runtimeDerivative": {
         "file": "public/models/world/flour-sack-unit.glb",
-        "sha256": "c976df942248714dba55e708bf7e7dbb429faed8b3951fc444dc67d7b6d44800",
-        "bytes": 19660
+        "sha256": "13a382609c26cc9e90636167f55410241ab05cd668e3889d65c6ffde3716f80d",
+        "bytes": 18652
       },
       "normalization": {
         "sizedBy": "height",
@@ -514,7 +514,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 13645,
+        "textureBytes": 12631,
         "renderVertices": 252
       }
     },
@@ -532,14 +532,14 @@
       "sha256": "d1920c509e29d669ea2953cea1ffbe1f533d1e44f62f059d94826dd5ab1f2812",
       "blenderPreparation": {
         "file": "assets/source/models/world/spouting-flange-unit-crafted-surface.glb",
-        "sha256": "fda8faa0b131af39f75f7b91a0eb24a57e50a5a4134eeec9137b3564bb83c176",
+        "sha256": "e1633e35d1d97389ca529a6a667b4d3ed63e8d81d6cb5259a50b869c9b95552f",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Directional fine industrial machining with subdued crossing polish. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/spouting-flange-unit.glb",
-        "sha256": "0ac80da1c7ccaab609313288eec6b41714bfc3e771b7005f4509fe6e65f02bde",
-        "bytes": 45464
+        "sha256": "a3fac0dabc6b7df9b23b9e6ad30711702c97053c5991dcfc7e4c988cb2869e82",
+        "bytes": 43456
       },
       "normalization": {
         "sizedBy": "height",
@@ -560,7 +560,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 21058,
+        "textureBytes": 19064,
         "renderVertices": 1368
       }
     },
@@ -578,14 +578,14 @@
       "sha256": "9c943e50077946a622b8b94a98d308bf098a8624ec3a9491ebe19bacf44b6ef0",
       "blenderPreparation": {
         "file": "assets/source/models/world/spouting-column-unit-crafted-surface.glb",
-        "sha256": "227a1940b7bb8c4fdb87a05c28285a5a5bbe36df1ef0d13a980d65a1553aca6c",
+        "sha256": "36be1530a5a001649f69eceb93bddbfd61a2c9342a89a8755cfe81cc04898f2e",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/spouting-column-unit.glb",
-        "sha256": "0fe2c1515934698839360bd7102846ac74e0b6fdc4e52db06213df49c5d53c4b",
-        "bytes": 29748
+        "sha256": "d5e95e3327ba390e78d8977034e52a4fc1995be3738dd31f22ac234182fa499a",
+        "bytes": 22484
       },
       "normalization": {
         "sizedBy": "height",
@@ -606,7 +606,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 17040,
+        "textureBytes": 9785,
         "renderVertices": 648
       }
     },
@@ -624,14 +624,14 @@
       "sha256": "60d2d43aea4eb1579a1fdabee95ce1f2f15936e5a293f67ce841bc7fbf5c4ce3",
       "blenderPreparation": {
         "file": "assets/source/models/world/spouting-crossbeam-unit-crafted-surface.glb",
-        "sha256": "d475ea856ae79257ba9f69f8f27f2aab39941c7ac655120e70b16b00aee89e85",
+        "sha256": "5a9e3ac40f9d0b66dfe812889ea0b84fca3132e09ef9cde5d6f00f8f1e4dcd6c",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/spouting-crossbeam-unit.glb",
-        "sha256": "8b39604b35877b5962fc66aa4edf387fa98c7edd174f94439d7bf8ba67bed829",
-        "bytes": 39844
+        "sha256": "13dae09af1b5904e4cfe5c7a8cdee9538e7a8d49376be77da5e671ef50dd5a8a",
+        "bytes": 31792
       },
       "normalization": {
         "sizedBy": "height",
@@ -652,7 +652,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 17905,
+        "textureBytes": 9860,
         "renderVertices": 1008
       }
     },
@@ -671,14 +671,14 @@
       "sha256": "54e0fdf56998c6b663ba3ae7c049146908df808f9fe6b43c41d1fcb919324efe",
       "blenderPreparation": {
         "file": "assets/source/models/world/forklift-chassis-unit-authored-v2.glb",
-        "sha256": "43130f49611a345f682faf6bad1987ef9b4c53da5e0109967cfd33a207fc440b",
+        "sha256": "35ed6793221a1b59201dec18d5da8f2857adf38c6bb67e1fdfd2ab16f2dd07a9",
         "script": "scripts/blender/authored/forklift-chassis-unit.py",
         "method": "Asset-loop 2026-11-12: new body shell (counterweight, tub, cowl, hood, wheel housings) and panel-seam normal atlas built from scratch by the authoring script, in the forklift body mesh frame; no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/forklift-chassis-unit.glb",
-        "sha256": "364182e8c9b10631b652edc685179d0ea838400ab3ab0e4a870ea6b9184ebb39",
-        "bytes": 86408,
+        "sha256": "69cdc81b18cab63e51ddb79187d231a76df2e9c772260bb97fe3c83e7d2ecac8",
+        "bytes": 140864,
         "license": "MillOS project-authored geometry and normal atlas",
         "attribution": "Authored for MillOS (scripts/blender/authored/forklift-chassis-unit.py); replaces the body shell of Forklift by Mantas Stankaitis (CC BY 4.0), whose original is retained in source provenance"
       },
@@ -701,7 +701,7 @@
         "clips": [],
         "materials": 1,
         "textures": 1,
-        "textureBytes": 8122,
+        "textureBytes": 62561,
         "renderVertices": 4098
       }
     },
@@ -719,14 +719,14 @@
       "sha256": "7f2a8b89af0ef242491fb542b79c5ef5a06b2e0a307d3b92b6576428de3c13d7",
       "blenderPreparation": {
         "file": "assets/source/models/world/truck-cab-unit-crafted-surface.glb",
-        "sha256": "b8e2356ee63114a2b078bcd082dd71af562895088cfa15100198b9b5f38689f7",
+        "sha256": "a3b01c27cca3d92f8c61ebf95088f18ecec070f79ff9d0210ab38a571eb4fb0e",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/truck-cab-unit.glb",
-        "sha256": "8fd28140e7dffecedb7c620d801fe3ba4296a7293c65e7031d91f1dfc9cd87d2",
-        "bytes": 36900
+        "sha256": "a70960f3e31e5be93c88c2af90e91b52b7ffc44792d9c492789876f88aa7280f",
+        "bytes": 52720
       },
       "normalization": {
         "sizedBy": "height",
@@ -747,7 +747,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 11185,
+        "textureBytes": 27006,
         "renderVertices": 1764
       }
     },
@@ -765,14 +765,14 @@
       "sha256": "8422e26ae6ab53161c8b87a0a51fbccada347380e46ce94e568f4885e4642cb9",
       "blenderPreparation": {
         "file": "assets/source/models/world/truck-trailer-unit-crafted-surface.glb",
-        "sha256": "f599c49ddbbab9b85510fb6d5875102b778fc613788fad0a9458633cfdad9053",
+        "sha256": "244a7ca5acf73635e8177debf5fbc287d4e61a2c531ffa4d6efe340d623b61bf",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/truck-trailer-unit.glb",
-        "sha256": "1e585b1d19cfadd841cff37fe43a440cb5379fd704b6e48319fdeaaed49259ea",
-        "bytes": 37068
+        "sha256": "766c4c010ce00fe3b92b72967ee34fc216e391b9ffc805d13a6e104d6327fcef",
+        "bytes": 51576
       },
       "normalization": {
         "sizedBy": "height",
@@ -793,7 +793,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 11334,
+        "textureBytes": 25838,
         "renderVertices": 1764
       }
     },
@@ -817,8 +817,8 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/truck-tyre-unit.glb",
-        "sha256": "625f7e4b13e5f0e4015938b6a6918968f864f91e525a53fb8a8580f73b1c5460",
-        "bytes": 15868
+        "sha256": "adf3b94ed0a667a81f9cdb68ed136f495ef2fbd0c59cd6e16ed455f905157cce",
+        "bytes": 32160
       },
       "normalization": {
         "sizedBy": "height",
@@ -839,7 +839,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 8534,
+        "textureBytes": 24820,
         "renderVertices": 288
       }
     },
@@ -857,14 +857,14 @@
       "sha256": "45e6874548242470ddc5839ede5a4b1e0ca5937925b9b88cbb2432fd7641fb6b",
       "blenderPreparation": {
         "file": "assets/source/models/world/victorian-portal-unit-crafted-surface.glb",
-        "sha256": "b289a566a046158b11d25be92f926b30f27a1a32ad693417719dc202b490ceb3",
+        "sha256": "91a274cff131f9f1d522c62a84d6d365788b77f1babf8ae4542e5f7700cb5dc9",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Irregular mineral face relief; existing mortar and architectural detail remain authored. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/victorian-portal-unit.glb",
-        "sha256": "ef1e4bc5d710b0c8e97f630dc18cdbd94167a7193c13b57d71290e10eb0a3e7d",
-        "bytes": 31144
+        "sha256": "017f3c5da4780687d087c33983dfce8fe26980c24a0e059141d78599cd9a4734",
+        "bytes": 40192
       },
       "normalization": {
         "sizedBy": "height",
@@ -885,7 +885,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 17857,
+        "textureBytes": 26908,
         "renderVertices": 456
       }
     },
@@ -909,8 +909,8 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/industrial-portal-unit.glb",
-        "sha256": "627dd65154a6207080d39f66392900cacfa22d15198d6767b96a073f9e991901",
-        "bytes": 46488
+        "sha256": "ba3a3519ff20434a2fe630c386f861513e75bf575d92890d39f3f8f243f9c0ab",
+        "bytes": 57656
       },
       "normalization": {
         "sizedBy": "height",
@@ -931,7 +931,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 17282,
+        "textureBytes": 28451,
         "renderVertices": 936
       }
     },
@@ -955,8 +955,8 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/drainage-pipe-unit.glb",
-        "sha256": "58baee03f5b0e3ef9f30be089cd7da71dc7f6ef07bc373efc4a0b9e52aa9c4de",
-        "bytes": 64356
+        "sha256": "75d089195d0d166ccc1a07b8a1b5069949d52f4753b9c2d66066ea4b4b97ff60",
+        "bytes": 73668
       },
       "normalization": {
         "sizedBy": "height",
@@ -977,7 +977,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 17207,
+        "textureBytes": 26526,
         "renderVertices": 2496
       }
     },
@@ -995,14 +995,14 @@
       "sha256": "7a75956e7b2254d77c357d5b415a091a80602f52ba19796fccba0826461b7c3d",
       "blenderPreparation": {
         "file": "assets/source/models/world/fence-post-unit-crafted-surface.glb",
-        "sha256": "c4448129906122ff1e2a75c8c9d8884d2a046e4df23a51ddd19252b8739fd6dc",
+        "sha256": "b888a1db40b9f9667d1a1337f1cc87dbe9318694d9d31901cebe616116cd6308",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Lengthwise wood fibre with irregular growth bands, without changing authored timber palette. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/fence-post-unit.glb",
-        "sha256": "ff95ea3643b3017c9064b9ae001999226377f2fca68115a3fb41655513eb38fe",
-        "bytes": 18516
+        "sha256": "2abe7783fdd995d75142071cd3508ac651f55eaf863f568f1762cdb306e04278",
+        "bytes": 8484
       },
       "normalization": {
         "sizedBy": "height",
@@ -1023,7 +1023,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 15347,
+        "textureBytes": 5316,
         "renderVertices": 36
       }
     },
@@ -1041,14 +1041,14 @@
       "sha256": "8735137e1d373b2dc5f0f9c4ab8be422e098b2e09af3798d6768e9e0e36a442a",
       "blenderPreparation": {
         "file": "assets/source/models/world/fence-rail-unit-crafted-surface.glb",
-        "sha256": "7e0774f5fb5fd0524562428bcb8f8f56d8d58b4d88ff506304139716f3151ed5",
+        "sha256": "6bb44cb651f1d518b12a7dd405afbe63342059a305c59851605d4b80d2b8427c",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Lengthwise wood fibre with irregular growth bands, without changing authored timber palette. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/fence-rail-unit.glb",
-        "sha256": "2cd9848ac25f69c33a030d638c25124471ada4564ce9ff3890ca4b057b387e4b",
-        "bytes": 9944
+        "sha256": "e713c360011fa0c976545f8de26ce90a8a5b558930c1daced7da842ca63097e4",
+        "bytes": 13228
       },
       "normalization": {
         "sizedBy": "height",
@@ -1069,7 +1069,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 6768,
+        "textureBytes": 10055,
         "renderVertices": 36
       }
     },
@@ -1133,14 +1133,14 @@
       "sha256": "e96b548ba6540b0ba0bee017c4662fa49635bc2176833af1c7d416c83faa4db9",
       "blenderPreparation": {
         "file": "assets/source/models/world/bridge-housing-unit-crafted-surface.glb",
-        "sha256": "230117e4aac5f84fb586670c4d1fabcc9f2a898402b6342e8a24d80608826ab2",
+        "sha256": "d2cf0ac3bedb6527c927062c44ee24e5bfaae452bd2f824c517f6283f27516de",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/bridge-housing-unit.glb",
-        "sha256": "0dca9a14191bbb2aa9c5882c3c8c04b996f0ef075f23d4e67c86b916bebff71f",
-        "bytes": 14852
+        "sha256": "964d392e27a9190396f85930e075185ffbb92f0caf2b4e42c05cb38514858773",
+        "bytes": 8628
       },
       "normalization": {
         "sizedBy": "height",
@@ -1161,7 +1161,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 11665,
+        "textureBytes": 5445,
         "renderVertices": 36
       }
     },
@@ -1179,14 +1179,14 @@
       "sha256": "36e8d73911d4fff64e648b41718f863b64d6e76ff156ccda7c192017c4c82bee",
       "blenderPreparation": {
         "file": "assets/source/models/world/bridge-support-unit-crafted-surface.glb",
-        "sha256": "84a145002ec7bfc67d1334fb93a3e92edaad4a2ca2c968654516af03f219dc4b",
+        "sha256": "c49e45bda23fb04c70db27e7a1cb7b3cd4b23c7e9dc47d1ef5c36b9249d1ac90",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Non-directional mineral aggregate instead of broad planar bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/bridge-support-unit.glb",
-        "sha256": "ac1d455dd859273c4fbda567e3b91b484ab85888eb741a2deb20626ceb34b6ba",
-        "bytes": 13748
+        "sha256": "d14f8b735ba68ab7525818df76de02cda588d1bb1cb3b7a837ebbbc69b858685",
+        "bytes": 10660
       },
       "normalization": {
         "sizedBy": "height",
@@ -1207,7 +1207,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 10554,
+        "textureBytes": 7466,
         "renderVertices": 36
       }
     },
@@ -1225,14 +1225,14 @@
       "sha256": "6b0753e74c85d9c144fce84a40dd6bc0e33f2aafb420100c56acc32769321fe7",
       "blenderPreparation": {
         "file": "assets/source/models/world/factory-steel-unit-crafted-surface.glb",
-        "sha256": "5ae31206f613f29639714d3703fcd2de12f91108b093c447996431dff012dc7a",
+        "sha256": "7f79adc44836b43f4b56a5ccf2be4bee0cd3213ffa6220065501519ee9f0e613",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/factory-steel-unit.glb",
-        "sha256": "85f5881145f7443aa35fe7352919d730fd5b209e37d9ce585def36d5964ffd05",
-        "bytes": 15732
+        "sha256": "ef8349767bacb5f2e0739d58fa05432b5b48c9eeece7617f4540bf4a2056fdd8",
+        "bytes": 13044
       },
       "normalization": {
         "sizedBy": "height",
@@ -1253,7 +1253,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 12629,
+        "textureBytes": 9946,
         "renderVertices": 36
       }
     },
@@ -1271,14 +1271,14 @@
       "sha256": "5f0a0ec1d4917cdaa74048e23f13ecbefe6090cdb9c1cfa4de92535e6966c511",
       "blenderPreparation": {
         "file": "assets/source/models/world/factory-concrete-unit-authored-vertex-colour-tripo-finish.glb",
-        "sha256": "952d021729e32c025423af5464c9d54264dc947804e2c4148e39adf365a67a6c",
+        "sha256": "b18b16edd5ad0c0054a10d1d3ff7566f1dc20a31e179838968de14fcb71caba7",
         "script": "scripts/restore-authored-asset-attributes.mjs",
         "method": "Exact source triangles, palette, corner normals and per-part shadow flags retained with Tripo normal/roughness; dynamic nodes, glass, light faces and text remain live."
       },
       "runtimeDerivative": {
         "file": "public/models/world/factory-concrete-unit.glb",
-        "sha256": "f3107117f072a52995392e9ca1e35c89e8c6bd7f6eefae6e87a8294c9343c70b",
-        "bytes": 13600
+        "sha256": "68f0ecbeb66233c19d7da0b49f2646c1155ee28d31893bdfb2e454feca7fd7d4",
+        "bytes": 8760
       },
       "normalization": {
         "sizedBy": "height",
@@ -1299,7 +1299,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 10480,
+        "textureBytes": 5643,
         "renderVertices": 36
       }
     },
@@ -1317,14 +1317,14 @@
       "sha256": "5f4d39f744344f26fbca6a7f11468e22216d1c1a205217f1dce63a0d0e0d40d8",
       "blenderPreparation": {
         "file": "assets/source/models/world/city-masonry-unit-authored-vertex-colour-tripo-finish.glb",
-        "sha256": "2197ef35e83cbd7ccc3776a5b7cf1544694c6324c531f2c6b50963c7142b7be6",
+        "sha256": "f97c2f031a07363b3fc595f3a93214cf25094b0f83c1ae595a70653258c1fc1c",
         "script": "scripts/restore-authored-asset-attributes.mjs",
         "method": "Exact source triangles, palette, corner normals and per-part shadow flags retained with Tripo normal/roughness; dynamic nodes, glass, light faces and text remain live."
       },
       "runtimeDerivative": {
         "file": "public/models/world/city-masonry-unit.glb",
-        "sha256": "7c0746194210c21a970b7a18133546b0f263fcb5747c38d3cc7f945fb47415f2",
-        "bytes": 14824
+        "sha256": "2242aeba337e440a859126551ce1df1020c0337b6091d484753bf5866ccad8d9",
+        "bytes": 10484
       },
       "normalization": {
         "sizedBy": "height",
@@ -1345,7 +1345,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 11732,
+        "textureBytes": 7397,
         "renderVertices": 36
       }
     },
@@ -1363,14 +1363,14 @@
       "sha256": "c7d998c2e2de7f7044b3f065e5250a7e53883020b28a215eb0080dc8a1d7b254",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-sign-pole-unit-crafted-surface.glb",
-        "sha256": "864b0338aa28dca455bc2b5d2479c53e969052af97509814e84ce1592d6a14da",
+        "sha256": "fa8a47c21e8acbb168cbb092ceddc73de13f3a49528ecafc6da7194ff495abe9",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-sign-pole-unit.glb",
-        "sha256": "dab09a7af54a294afb1fd096f54f4d70e37af3cce172e4b8f1bcec1a10f78016",
-        "bytes": 29176
+        "sha256": "563faff06c4e05480c55b7f1bc55985035836e8c80c65f30e61a2c2a70502562",
+        "bytes": 49820
       },
       "normalization": {
         "sizedBy": "height",
@@ -1391,7 +1391,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 10236,
+        "textureBytes": 30882,
         "renderVertices": 1152
       }
     },
@@ -1409,14 +1409,14 @@
       "sha256": "6615f209ed4e9493084d43607123f7cf988b7afebd2086be53fae756cad3f3d2",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-sign-cabinet-unit-crafted-surface.glb",
-        "sha256": "f9beb25e265a4427febef6d212c9902133497f5e9b087e8cc3727a1e191a1661",
+        "sha256": "b8b61d310ee6f81711ec9ca9073013b2dee8680a14e376b3aa86f8580452e974",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-sign-cabinet-unit.glb",
-        "sha256": "07e7771059a37a3cff85d60067348a4ee60abec763b09f8ab1347795b07693d5",
-        "bytes": 17292
+        "sha256": "e0a862708fe7c41d6c03ca805925fc55efac309f45f7f0807305b24c5245212a",
+        "bytes": 9072
       },
       "normalization": {
         "sizedBy": "height",
@@ -1437,7 +1437,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 14133,
+        "textureBytes": 5908,
         "renderVertices": 36
       }
     },
@@ -1455,14 +1455,14 @@
       "sha256": "8f1d8d99d5c020abf2d3fe6348e0cedb307bf894e3ad713c6d6445d1ddf08430",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-wall-unit-authored-vertex-colour-tripo-finish.glb",
-        "sha256": "10f6545090ce863589e8c59f0bb8dcf5fe08bb809cd3316b18fa595f2a7a743b",
+        "sha256": "1d201c35a6f5c818e69d1d9eecb7097357da642eaf2580df802b91cbee42a6a6",
         "script": "scripts/restore-authored-asset-attributes.mjs",
         "method": "Exact source triangles, palette, corner normals and per-part shadow flags retained with Tripo normal/roughness; dynamic nodes, glass, light faces and text remain live."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-wall-unit.glb",
-        "sha256": "787436d1ef8403eaed85a0e46479668dc174e7bc9b655b228f85ced92e0b7e01",
-        "bytes": 15012
+        "sha256": "c3c1d277b4f71d41b6e13dc9fd609fd83352bcbca3be8f533939923cc8b6c6be",
+        "bytes": 8760
       },
       "normalization": {
         "sizedBy": "height",
@@ -1483,7 +1483,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 11907,
+        "textureBytes": 5654,
         "renderVertices": 36
       }
     },
@@ -1501,14 +1501,14 @@
       "sha256": "ada3969ba398d25241f6b1441a87867c8c9112ecd2e40865cadf529efb69e2a2",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-roof-unit-crafted-surface.glb",
-        "sha256": "e2445e7c991eedc7ab83247a223c4bc979e2b23536ec32dbdb9fd776d3144e3d",
+        "sha256": "48755ce60d89a1a68b3afd462fcf68ed995d0553f0b86c024abb7932c00d4f29",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-roof-unit.glb",
-        "sha256": "40b941a9d3efc4c96d33013aec391ef2acff1414c96df1efa65173ab14810466",
-        "bytes": 13504
+        "sha256": "bd44b883b1b9d92fa128846993932ef3a7f4e8c27670ccb955b10e2534cdbb99",
+        "bytes": 8320
       },
       "normalization": {
         "sizedBy": "height",
@@ -1529,7 +1529,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 10324,
+        "textureBytes": 5137,
         "renderVertices": 36
       }
     },
@@ -1548,14 +1548,14 @@
       "sha256": "8cc105be129852c2946546006fe67880f3e4c9b1c7f663744769dbbd8e09d30b",
       "blenderPreparation": {
         "file": "assets/source/models/world/machine-silo-unit-crafted-surface.glb",
-        "sha256": "78c5a55f16a2c18f297d780deccc291805dd4c52d52f25ca47e63f516c78ac1a",
+        "sha256": "e2b98efc26712ce864fb3594eb79f6dd02c7992e88f14d9489a57b239201e478",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Directional fine industrial machining with subdued crossing polish. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/machine-silo-unit.glb",
-        "sha256": "4398e2d42a76b0cbdeb835353a911a5154d9359de8db126d8ec5d9a12bce8c07",
-        "bytes": 431120
+        "sha256": "3ba2342c118bd657e83421cae86830844e7c3fa38b94689ad47bc70c719fe167",
+        "bytes": 439508
       },
       "normalization": {
         "sizedBy": "height",
@@ -1576,7 +1576,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 15618,
+        "textureBytes": 24036,
         "renderVertices": 30912
       }
     },
@@ -1595,14 +1595,14 @@
       "sha256": "5e030cabea29219dcdf6615eead1241bff23cb69d5bff14a95139f241a9ac386",
       "blenderPreparation": {
         "file": "assets/source/models/world/machine-mill-unit-crafted-surface.glb",
-        "sha256": "34373cbfc273f5ce5af31e39cbb4fb97852ba3190d1c494e2babffb35e884b61",
+        "sha256": "f4b734086c1185f7679ee50854dae30d05d36f6d879d944c81c6c272fe388025",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/machine-mill-unit.glb",
-        "sha256": "f9c2e6b081b1e505423d590eb9ce735672a8f388bd3811948d2523b8e3cc5e8f",
-        "bytes": 26640
+        "sha256": "f800e44de55434fc8dbf8caf9a6f5fa4ea5c15ed00bd83aed03b8e787f32f8ae",
+        "bytes": 39340
       },
       "normalization": {
         "sizedBy": "height",
@@ -1623,7 +1623,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 12563,
+        "textureBytes": 25258,
         "renderVertices": 576
       }
     },
@@ -1641,14 +1641,14 @@
       "sha256": "fbd33171c41944906fa4037640e2493b46666cdb0749410fb9917b6b0c8c7d7e",
       "blenderPreparation": {
         "file": "assets/source/models/world/machine-sifter-unit-crafted-surface.glb",
-        "sha256": "a9d8103dd564f10f2de353809284236cf7d076de58d0f820686987a1836f2562",
+        "sha256": "a95dac65bb33001abacd2c97f514341bbf19bdfc5a23e2d39d0af4ac048024f6",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/machine-sifter-unit.glb",
-        "sha256": "009e347f69b4fb12b49fc2abeafbdee4575eef04d1fed5ef6af915ad8b4060a9",
-        "bytes": 33028
+        "sha256": "7d51049d1df7b1cd1f883299c8c2ca1953c015f742690bb8398ac6ee84fd29c0",
+        "bytes": 41980
       },
       "normalization": {
         "sizedBy": "height",
@@ -1669,7 +1669,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 13866,
+        "textureBytes": 22817,
         "renderVertices": 792
       }
     },
@@ -1687,14 +1687,14 @@
       "sha256": "5e022f7d32cda28cdeb63d26f6a4526edb02868e57a7e927276a39a5410cb710",
       "blenderPreparation": {
         "file": "assets/source/models/world/machine-packer-unit-crafted-surface.glb",
-        "sha256": "4baedbc94045eab33e93467be948ce2166a04b6cc3c0f5c5e08b473c4aa6f1ab",
+        "sha256": "f94f019781291c4be032a561c56b3031269d605de15311236cedb5f94cb81807",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/machine-packer-unit.glb",
-        "sha256": "3146a30cbc0bb91be7d298555ba77a904a6602609a119dd6574d37447897b151",
-        "bytes": 29572
+        "sha256": "732e5dab531c1f06405cbbca91663f7a4385f01f6a21a4840fa9c970de1469ca",
+        "bytes": 41224
       },
       "normalization": {
         "sizedBy": "height",
@@ -1715,7 +1715,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 13865,
+        "textureBytes": 25518,
         "renderVertices": 648
       }
     },
@@ -1733,14 +1733,14 @@
       "sha256": "82dfe8446840dbe6b0e3c8e658ca003947493513cecae091a977590fc8b49e59",
       "blenderPreparation": {
         "file": "assets/source/models/world/dock-leveler-plate-crafted-surface.glb",
-        "sha256": "fe5d2ae9c96b2b1a11c6bfe7f1057a6cae8b4e5374c20a9a62e5956babe60c0c",
+        "sha256": "13efc36acf107e87cc3d91a7d99bb8933abbdd1237be826d91a5f7e404c863c1",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Directional fine industrial machining with subdued crossing polish. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/dock-leveler-plate.glb",
-        "sha256": "1b51ebc1f59b436257a0af9387e29c117678b330715d2da75ffa419595e664d8",
-        "bytes": 15668
+        "sha256": "d9d3e557b791e70a492059b528cb4e99ff0fbc33cbc5a7aebee59c6b0cc0d057",
+        "bytes": 11448
       },
       "normalization": {
         "sizedBy": "height",
@@ -1761,7 +1761,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 12560,
+        "textureBytes": 8360,
         "renderVertices": 36
       }
     },
@@ -1784,8 +1784,10 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/dock-leveler-lip.glb",
-        "sha256": "5a21c8821b2266bd3424f594545a77fb8292197f41ed4d108225d07d47ffdac3",
-        "bytes": 18848
+        "sha256": "28f823c5ccd6dad64f0a475221a6a4d7d18ded7e6eba22d8660412b11e63b9a5",
+        "bytes": 18836,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -1830,8 +1832,8 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/dock-door-panel.glb",
-        "sha256": "332e0c50dee5d7b523fcc796183513aeb01f452d6b438ce6db86c1ffd4df10b8",
-        "bytes": 15688
+        "sha256": "7455e876fabe46aefb6960f64e6e1862ff7861e070a9fd4e72aca56bebfb20da",
+        "bytes": 17856
       },
       "normalization": {
         "sizedBy": "height",
@@ -1852,7 +1854,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 12523,
+        "textureBytes": 14665,
         "renderVertices": 36
       }
     },
@@ -1875,8 +1877,10 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/dock-door-frame.glb",
-        "sha256": "4fc24a5b61c3cd0d42177aa29f5f00f16f68e6de4207e5630ed6cbc90d968793",
-        "bytes": 42224
+        "sha256": "a2af0cf6f881960fdb31e1e16de49eb3a4950c4ffbacd8609548ce3e35a37860",
+        "bytes": 42208,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -1915,14 +1919,14 @@
       "sha256": "374a06958f7bf4c15f85c482f0d1b927ce89808560df2245fe5390d07759c796",
       "blenderPreparation": {
         "file": "assets/source/models/world/dock-shelter-side-authored-vertex-colour-tripo-finish.glb",
-        "sha256": "519503e4b484b73d8f7ee8145c8cc1e625a61712b0a69478a12320ad413c60b7",
+        "sha256": "a61f22f70c41de9b3231668e51e5b59c98c36e2bfe132f6ab17331585e9c7452",
         "script": "scripts/restore-authored-asset-attributes.mjs",
         "method": "Exact source triangles, palette, corner normals and per-part shadow flags retained with Tripo normal/roughness; dynamic nodes, glass, light faces and text remain live."
       },
       "runtimeDerivative": {
         "file": "public/models/world/dock-shelter-side.glb",
-        "sha256": "2bad715431b28ea6d82ce6c7688a0ce9c43859b7fe09cf6bf5b21dac6533665e",
-        "bytes": 14556
+        "sha256": "560df08004bdc61c69263744b2054b064188fcdb16060344880f24f652150abc",
+        "bytes": 11396
       },
       "normalization": {
         "sizedBy": "height",
@@ -1943,7 +1947,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 11417,
+        "textureBytes": 8258,
         "renderVertices": 36
       }
     },
@@ -1961,14 +1965,14 @@
       "sha256": "1d0ccb6dd1acd994bf51950c0145c5fd8ccb1d02a35b45f421e1846680ac5b8c",
       "blenderPreparation": {
         "file": "assets/source/models/world/dock-shelter-top-authored-vertex-colour-tripo-finish.glb",
-        "sha256": "8394dadf9b8d826602865831c600bbef6b07b2ce9c79d0a36f9459e37c0b5378",
+        "sha256": "a6661df088c48a7768045693cee48f25ba511d3356ddeaf3fe1f63f53cba7ee9",
         "script": "scripts/restore-authored-asset-attributes.mjs",
         "method": "Exact source triangles, palette, corner normals and per-part shadow flags retained with Tripo normal/roughness; dynamic nodes, glass, light faces and text remain live."
       },
       "runtimeDerivative": {
         "file": "public/models/world/dock-shelter-top.glb",
-        "sha256": "baf0da1eaedc0c0d1c01264df1c7d6784525a68b71e19e16f6c3c359966eab8d",
-        "bytes": 14604
+        "sha256": "750ea2359074e912c553a7b114dc0b5aa37a6f6fb757c22791df61f627081a5c",
+        "bytes": 11276
       },
       "normalization": {
         "sizedBy": "height",
@@ -1989,7 +1993,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 11437,
+        "textureBytes": 8108,
         "renderVertices": 36
       }
     },
@@ -2007,14 +2011,14 @@
       "sha256": "c270b567cfd207bf58b20e81282185f91f7679aaae0ffba3df96306b859b7a77",
       "blenderPreparation": {
         "file": "assets/source/models/world/dock-shelter-frame-crafted-surface.glb",
-        "sha256": "354df3251f652413cf52bfcb27ad91ffa8ba60c1d0ec8ecc25413bec56b6203d",
+        "sha256": "ebc410e6713379d9de482b38d9f59488546b20ec2582a40010dccddc6321ca88",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/dock-shelter-frame.glb",
-        "sha256": "b52c39fac61e8dcabff720c900bb0a5588317a57539007c866d040991734b411",
-        "bytes": 20576
+        "sha256": "97aa13f284d82d030222f5965f1cf6537004b02a3e9d965731fe3c65aba2f5e1",
+        "bytes": 26716
       },
       "normalization": {
         "sizedBy": "height",
@@ -2035,7 +2039,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 15138,
+        "textureBytes": 21273,
         "renderVertices": 108
       }
     },
@@ -2053,14 +2057,14 @@
       "sha256": "ae6dee17c41831b906062997e4a629f54252fdf80937edb4a0e2092c2621c3e6",
       "blenderPreparation": {
         "file": "assets/source/models/world/pallet-staging-body-crafted-surface.glb",
-        "sha256": "371cc8e91c9074858622db71919c716fb6fa5008ba5d74629a2b589945bc682f",
+        "sha256": "bb7fc23fb5927df2369f15f1c8261bdfa9fe30ab94925bd8e24cf4dbd250e09b",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Lengthwise wood fibre with irregular growth bands, without changing authored timber palette. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/pallet-staging-body.glb",
-        "sha256": "e1b49d30790c7fb38f94245f68415824c990fe99e394770fd2ce96c2c477c62c",
-        "bytes": 75840
+        "sha256": "6e8f2886762e1fa3709365e9d52777f1f951da73c627593248bae065d1de6cf1",
+        "bytes": 72232
       },
       "normalization": {
         "sizedBy": "height",
@@ -2081,7 +2085,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 42166,
+        "textureBytes": 38562,
         "renderVertices": 1008
       }
     },
@@ -2098,14 +2102,16 @@
       "sha256": "40ee1d1f5cd26e4c3e55c0fa5c9e01480681cf1db82dc9fe74778e226ffcdfc9",
       "blenderPreparation": {
         "file": "assets/source/models/world/wheel-chock-body-authored-v2.glb",
-        "sha256": "cdb914a37a400098edde9072982a4bdca4e6cccfd4a6146390c61116584058b0",
+        "sha256": "4a05a50f702cd23202128d56b42ee5b1015fc298b59702cd7351b40521f93798",
         "script": "scripts/blender/authored/wheel-chock-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (accepted by two blind judges); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/wheel-chock-body.glb",
-        "sha256": "1064287eec27feb55d47a58027cfa26e93f403ae851dc37df15c3468f7f7b196",
-        "bytes": 37288
+        "sha256": "bbb056c94a0cea6a69289d413793ce68f3eee1f941d9eff46d292320c2024570",
+        "bytes": 34508,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -2126,7 +2132,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 32272,
+        "textureBytes": 29506,
         "renderVertices": 204
       }
     },
@@ -2144,14 +2150,14 @@
       "sha256": "262bb78efefb205dff98128c3a711d5a3ef35e9e398114f86cd34fea1fe4987c",
       "blenderPreparation": {
         "file": "assets/source/models/world/dock-bumper-rubber-crafted-surface.glb",
-        "sha256": "44b4307246f6932b1f708f98d889d8dad7c9958aca1b74a72f1dbb2118b7f5b1",
+        "sha256": "049dcfddb03405ee070d50eb2fabcaacc9d2ec8faf8c9375abedefd318f10cd0",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Moulded elastomer grain; preserve the existing tyre tread geometry and rubber identity. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/dock-bumper-rubber.glb",
-        "sha256": "ca9e9157870366cc3901bd593a9b871bcc583c2c4b892dd9979b9e926da2b312",
-        "bytes": 22628
+        "sha256": "084a167c10ad2072398f311a4d4f019898101be09ac3aee916b5428ebbf80ace",
+        "bytes": 10860
       },
       "normalization": {
         "sizedBy": "height",
@@ -2172,7 +2178,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 19467,
+        "textureBytes": 7700,
         "renderVertices": 36
       }
     },
@@ -2189,14 +2195,16 @@
       "sha256": "7c3e2b1426467f4b5cd627a671bb743d1d4134fb512b75ff620980bedebf7ec1",
       "blenderPreparation": {
         "file": "assets/source/models/world/cupid-authored-body-authored-v2.glb",
-        "sha256": "0ded25e1af244fc58b4ece514b22499010c69c6ccb7d9890f758115fc35b7e27",
+        "sha256": "a63fa1c2697a0c655ae0cde1cc1b16fc837e13ede2037c17785b4d277ca89226",
         "script": "scripts/blender/authored/cupid-authored-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/cupid-authored-body.glb",
-        "sha256": "e908f9e39b1438faf64d23688f0de6f2d320cd86b1b7c3443529f5d5a8305d13",
-        "bytes": 305172
+        "sha256": "59e6f47ef5a171b6904325a5b3939b9cb377e8f3e4030b634b38696abe0a778d",
+        "bytes": 367916,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -2217,7 +2225,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 209324,
+        "textureBytes": 272061,
         "renderVertices": 4656
       }
     },
@@ -2241,8 +2249,8 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/frog-authored-body.glb",
-        "sha256": "bae8a901a47e0b4ddcdf0c5785ac3778737e716897d44a498cb3198713867ffd",
-        "bytes": 56708
+        "sha256": "4d8e29b0ad27b928de03e31d029f46bc562b464594f1e4b395d44dc9b6a98866",
+        "bytes": 78612
       },
       "normalization": {
         "sizedBy": "height",
@@ -2263,7 +2271,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 14984,
+        "textureBytes": 36884,
         "renderVertices": 2556
       }
     },
@@ -2280,14 +2288,16 @@
       "sha256": "e995396ea9395124088d44d6296577f7b6a186a5e34d8af41834c23d9db4374a",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-access-node-body-authored-v2.glb",
-        "sha256": "876f93a28334d7994d3e4cbab2e6dfaaf37bc3b12cba75524f488bc16e39ee30",
+        "sha256": "d06afb6b69b884c74c9ced42ad9fa6b66fbea3524a24b2c91caad5200805a7e3",
         "script": "scripts/blender/authored/yard-access-node-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (accepted by two blind judges); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-access-node-body.glb",
-        "sha256": "0f01937e3c418d2ddff11a7e023c372c62d4a3afb10d8e30dae566c033f5446e",
-        "bytes": 53464
+        "sha256": "f88ccce298e495fd261c98cc8d43fb19d139e359d9df5de882f24b55893aded7",
+        "bytes": 60352,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -2308,7 +2318,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 40405,
+        "textureBytes": 47308,
         "renderVertices": 468
       }
     },
@@ -3204,14 +3214,14 @@
       "sha256": "922d4dc922149b419df8741454062955ce335768c68f1e34cbd64b220a0acf67",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-bumper-body-crafted-surface.glb",
-        "sha256": "b7fd82308f4a382ad3c6be233523483824dc33c3253dd6068bf5101d1e8b97f7",
+        "sha256": "c0538414139200fbb01e000c5580112ada30ba6506bf0b8ef8f3cd91138214fd",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Moulded elastomer grain; preserve the existing tyre tread geometry and rubber identity. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-bumper-body.glb",
-        "sha256": "43404633523c06b845289110bb4145073f11362dd635205d3271bc76fbf07626",
-        "bytes": 19432
+        "sha256": "dd8fd1183e89310be1893447ddfef3c4b84092896ade6a3510d3317e076e8205",
+        "bytes": 13648
       },
       "normalization": {
         "sizedBy": "height",
@@ -3232,7 +3242,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 16274,
+        "textureBytes": 10494,
         "renderVertices": 36
       }
     },
@@ -3255,8 +3265,10 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-compactor-body.glb",
-        "sha256": "e02e65d422e4d85285dadf569266675f921415c67318cecd030fd68d55841628",
-        "bytes": 31612
+        "sha256": "0a273e66f39def7ab3795c49a48902d32b14e55563293a69c1604c8c18d1d524",
+        "bytes": 31596,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -3300,8 +3312,10 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-crane-body.glb",
-        "sha256": "c3f4f9a3230c1853a2efbbd8e853f5fc8278a0bf1babe3dabce675b7ae84b34e",
-        "bytes": 79292
+        "sha256": "8286e441f4888dc8df3c69de4110577f9985a689a2e574ed293d414ee7d10e51",
+        "bytes": 79276,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -3346,8 +3360,8 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-dock-plate-body.glb",
-        "sha256": "7c1d199f7c5b84a978d7af71ef24641fecdbacab65a5baf79f1da520932c9f01",
-        "bytes": 31276
+        "sha256": "f6f43e79114540d85007ea87f55464ef2706b77082cf662a0a9c9d617e9c2838",
+        "bytes": 35088
       },
       "normalization": {
         "sizedBy": "height",
@@ -3368,7 +3382,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 22971,
+        "textureBytes": 26758,
         "renderVertices": 198
       }
     },
@@ -3385,14 +3399,16 @@
       "sha256": "eb12b207eab9e3fc66b56d636f82f0a514595d06e5876aa20630ff1068753bec",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-dumpster-body-authored-v2.glb",
-        "sha256": "0ca0c5510cebea831eaa8fabc84a306d359126199f6502ee753718043baa8cac",
+        "sha256": "64e151f7a6ffe075a7b83eb4188b5a30cf2030dc5712533c89a541de6bf8b413",
         "script": "scripts/blender/authored/yard-dumpster-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-dumpster-body.glb",
-        "sha256": "798a9d884649c94577adf7b7b1d96ca7b854164d171af90ac537476f36256b9e",
-        "bytes": 176256
+        "sha256": "2d3e7daf9505544809725991b8745941e7941a780561f81bea32e6129cb901d2",
+        "bytes": 237900,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -3412,8 +3428,8 @@
         "joints": 0,
         "clips": [],
         "materials": 1,
-        "textures": 1,
-        "textureBytes": 38261,
+        "textures": 2,
+        "textureBytes": 99722,
         "renderVertices": 5361
       }
     },
@@ -3430,14 +3446,16 @@
       "sha256": "ed1a23bfe28e1e93b8aae064e1e2b6a759f018427c13c4c96460dcd2060c13c7",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-extinguisher-body-authored-v2.glb",
-        "sha256": "87ed45f591876c7f1efb4f64da0a5858fba9f59c2de64134d45092734abfdbfb",
+        "sha256": "e6262871f28dd5a725feff902b77c6c015210f7475b85e9b880b82f709e92dca",
         "script": "scripts/blender/authored/yard-extinguisher-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and vertex colours built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-extinguisher-body.glb",
-        "sha256": "48eb5fe8ae4f8eb2fefe12c0a8472337c82be0c7d4a337ebadf78bf394920d7f",
-        "bytes": 15244
+        "sha256": "734e00f054e8ba1a95040ccbf88ec45d46abad4663f00fe75b768394646bf5fd",
+        "bytes": 34116,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -3457,8 +3475,8 @@
         "joints": 0,
         "clips": [],
         "materials": 1,
-        "textures": 0,
-        "textureBytes": 0,
+        "textures": 2,
+        "textureBytes": 18419,
         "renderVertices": 645
       }
     },
@@ -3481,8 +3499,10 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-fuel-island-body.glb",
-        "sha256": "b4f8e353f76036e7109a2ba63689972f4109a98249c70404cfc9e2b579398c51",
-        "bytes": 57992
+        "sha256": "14b0b43ce75531e5b96a7bf6a675a4fac5dcf2addaafb08f40a51b8ed46d4050",
+        "bytes": 70056,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -3503,7 +3523,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 43218,
+        "textureBytes": 55284,
         "renderVertices": 564
       }
     },
@@ -3520,14 +3540,16 @@
       "sha256": "fb8d67c85cbadb4080967df8811ae343e633f693c797bb8343290e5a02e48a46",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-guard-shack-body-authored-v2.glb",
-        "sha256": "efba83cf89203348853d9d829450a22d5bb62ef00bc19d4548f95ed1ac46f86f",
+        "sha256": "961b9d22914ae21e2b96012d6d55ed0c4daf862091550c271d374278cf471c93",
         "script": "scripts/blender/authored/yard-guard-shack-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (accepted by two blind judges); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-guard-shack-body.glb",
-        "sha256": "0659abac7982fe354e3daddeaa17d34c353e1a33da63f65cdbd71e920778148c",
-        "bytes": 48820
+        "sha256": "9903414c9c6e5d7ae487634c47a196ec7ed4b2dbf5b833412b7c9226802593f0",
+        "bytes": 46068,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -3548,7 +3570,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 39441,
+        "textureBytes": 36696,
         "renderVertices": 336
       }
     },
@@ -4015,14 +4037,16 @@
       "sha256": "1266bc85f0fd89027ecfb8359746903ee1634eb66f1b5e361be992e6aa6934ee",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-jockey-body-authored-v2.glb",
-        "sha256": "68cf14558de45f08bbc137b32e20561b960e2e34742e1784e1f8edfb21c68dcc",
+        "sha256": "a9e44b1cb2f372e2150aab5bc75180f000c4f02a26c9cf3af9534a5d9fdd8d20",
         "script": "scripts/blender/authored/yard-jockey-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-jockey-body.glb",
-        "sha256": "2fe8f86d495735aab38804c20e9a7476f50cf310878ea3db6086a65f2877fd5e",
-        "bytes": 76436
+        "sha256": "dbd107bed2fef3fe3efacf17fa1db48b95b5cc2724ba063cccc19d09ce80a188",
+        "bytes": 76092,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -4043,7 +4067,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 62981,
+        "textureBytes": 62643,
         "renderVertices": 750
       }
     },
@@ -4060,14 +4084,16 @@
       "sha256": "c4995ce0f2c81470980353c5cc24856a9c770add1dc40941d46f241bf8703cec",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-maintenance-body-authored-v2.glb",
-        "sha256": "5c0fd12aa0c5474b596c31c259c2ecd768d9c4eb094fa5845bc10867d64b3c91",
+        "sha256": "f8ae63f59408087621d05029935ac7245598df44c92da5cd844eccfdd8ee4e3f",
         "script": "scripts/blender/authored/yard-maintenance-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-maintenance-body.glb",
-        "sha256": "847717c8ab3f40907419e491c7b13db010691d780bba8ebea4b2ae081db40edb",
-        "bytes": 201160
+        "sha256": "3c66dd1e376f10b7dfae8708ded5638fd50b2e53230bf6e8bfa6f3128ed32f5b",
+        "bytes": 206144,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -4088,7 +4114,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 72627,
+        "textureBytes": 77629,
         "renderVertices": 4011
       }
     },
@@ -4105,14 +4131,16 @@
       "sha256": "dc3e9a2b41c426a65827ec0b16e3e86419967bb92addd22d1773db9bdabd667f",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-manifest-body-authored-v2.glb",
-        "sha256": "c4fcd61c4589c12d880db15518d8031209d41e366c4536623d47fec22b65f819",
+        "sha256": "d4f5437caea3653c27c9c088fc3e0d3bc15d030e0eab819477ebbc9506d55b95",
         "script": "scripts/blender/authored/yard-manifest-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (accepted by two blind judges); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-manifest-body.glb",
-        "sha256": "8e5312dc7ee69c6712c63694900fbcfe5ac471e67877b1082650e5544c6519cd",
-        "bytes": 51784
+        "sha256": "1ded7109b3a9edade5c26f9525157628338e15566b11fda3ad85465c16e63999",
+        "bytes": 49072,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -4133,7 +4161,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 42716,
+        "textureBytes": 40020,
         "renderVertices": 318
       }
     },
@@ -4150,14 +4178,16 @@
       "sha256": "99b664d4faac921353c7973e0c0914caf38caff5b442115de70e8a23fbe7ce90",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-pallet-charger-body-authored-v2.glb",
-        "sha256": "8f72660c9f42f9709966ccdc6c3d31338a7247648957515742a55381939d2c49",
+        "sha256": "0727f1d37d95a8a7ab9f6e65c13d12f07b4727534ca9e2556fc88a05f7fb10cc",
         "script": "scripts/blender/authored/yard-pallet-charger-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-pallet-charger-body.glb",
-        "sha256": "f4bbf04f095dee570b8042d0d90c1f0735e3e57db881cd0850967490f2549cb5",
-        "bytes": 144020
+        "sha256": "5cc33a5fe1fe636315d9f3dca7fdce93ed463f55405a3da6cfba14a7d29217db",
+        "bytes": 162264,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -4178,7 +4208,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 101310,
+        "textureBytes": 119577,
         "renderVertices": 1941
       }
     },
@@ -4196,14 +4226,14 @@
       "sha256": "dac4d9c4d770f83050856f3236d829329669cc861ea6618db8846607d949e2a5",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-safety-mirror-body-crafted-surface.glb",
-        "sha256": "c0cd89cf33864bc54fe66f72d34cb404756b0ee256e4549c98841d602dca4b15",
+        "sha256": "1f190c2edf7c46d22bc75a7cf7624713a2b5ee6ee29a52fadd778cf71c68bf3e",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-safety-mirror-body.glb",
-        "sha256": "f15d550e24d8b9237a3a66d7e70da0352447a42ac9829db81c16f8b7857537e2",
-        "bytes": 14672
+        "sha256": "eb818db83a4aeb9d82f28c9eb579b8e196e12546c670f37d9e7a90bebacbb256",
+        "bytes": 14168
       },
       "normalization": {
         "sizedBy": "height",
@@ -4224,7 +4254,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 10327,
+        "textureBytes": 9824,
         "renderVertices": 72
       }
     },
@@ -4241,14 +4271,16 @@
       "sha256": "a581d66c016cebe30236fcce63cf9ee6ead82c6c2e49d80f025e1743926913ec",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-scale-kiosk-body-authored-v2.glb",
-        "sha256": "7f8853846ab77779a5a596fbf85815210325f0456973c8000bee4221c04caf9b",
+        "sha256": "736c4ac7e12aad0e17799851e6c72f9b3deabd91f00b867246e10b0b5fda85cd",
         "script": "scripts/blender/authored/yard-scale-kiosk-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (accepted by two blind judges); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-scale-kiosk-body.glb",
-        "sha256": "7a558562b2cbc4a28b51335876dbd301756a2867814264f91d01a6888cce0ced",
-        "bytes": 35620
+        "sha256": "5ebd197fbf1e3018556a1da391e0e35c18e86453301422a7face7d1bbf950e94",
+        "bytes": 34948,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -4269,7 +4301,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 28464,
+        "textureBytes": 27794,
         "renderVertices": 228
       }
     },
@@ -4286,14 +4318,16 @@
       "sha256": "4c76e9c1a29f5f1d01db7a59330a47509293d371c915d64bf3f768f0acb3b536",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-stretch-wrap-body-authored-v2.glb",
-        "sha256": "8a64758b175c844630653e2e6bf6c0181e1da59ecca14925d0ac896cfff4725e",
+        "sha256": "a8ad764ff4002e6430d9bc6335edb176e9733bd0c4c5ad06af6da5929f752da0",
         "script": "scripts/blender/authored/yard-stretch-wrap-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-stretch-wrap-body.glb",
-        "sha256": "8e4cad2fbcfaf1b3e516b80b14a45d62099ec9d22966d005ac8ade0b8951a4af",
-        "bytes": 49628
+        "sha256": "f63c93a3de53da82e21e3494b908cb4b945c1bf0f9e7c1441d12f1a41b3ffb30",
+        "bytes": 48884,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -4314,7 +4348,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 39938,
+        "textureBytes": 39188,
         "renderVertices": 432
       }
     },
@@ -7877,14 +7911,16 @@
       "sha256": "20cb0f7d6258a572f6442f0d6802a5017b31dca3172893d707ad9e4559482b67",
       "blenderPreparation": {
         "file": "assets/source/models/world/yard-weight-scale-body-authored-v2.glb",
-        "sha256": "39ddd63c3250143090888cf21fec7aefc05ce69d443cb6eb32a527e723cf5851",
+        "sha256": "5cb46e3303504ed5fe95b1c26f9f83fd3a5b1d5a0ac89c736034e4411b046109",
         "script": "scripts/blender/authored/yard-weight-scale-body.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/yard-weight-scale-body.glb",
-        "sha256": "c61a37c09b48505df1673f80552d074340c4a68db90e4980fb9ff96d057c378f",
-        "bytes": 45052
+        "sha256": "5f589cca02b0b7e6c9cee283548d9608f1d07bca4338bdb5bec71651542c712d",
+        "bytes": 44932,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -7905,7 +7941,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 36592,
+        "textureBytes": 36470,
         "renderVertices": 276
       }
     },
@@ -7923,14 +7959,14 @@
       "sha256": "731dafe7e94ba5adaba2296f91a387cfc7f0cdbd812eddf2dfdb967b1d608fc9",
       "blenderPreparation": {
         "file": "assets/source/models/world/grain-silo-large-shell-crafted-surface.glb",
-        "sha256": "9250ede12bf248aaa19346a2da83aad56446c5d589acd04ac926f123a4fd00fe",
+        "sha256": "8a5a4352600b0d7841f598e36d16341bf1a76148e1fe5359a62c7ec846c66b2f",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Directional fine industrial machining with subdued crossing polish. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/grain-silo-large-shell.glb",
-        "sha256": "453e79f3f51ea3538ff6b154e9cc6fcb1a5f8f1ebaf3490554cc9a6f465f3b65",
-        "bytes": 538916
+        "sha256": "19e3c4bd640227a7a1dcf4b55ec1c08ed5b634ecd4209fa303d80e1fae5ae891",
+        "bytes": 582556
       },
       "normalization": {
         "sizedBy": "height",
@@ -7951,7 +7987,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 41508,
+        "textureBytes": 85172,
         "renderVertices": 41184
       }
     },
@@ -7969,14 +8005,14 @@
       "sha256": "6d285fb7e7d6dd1e34f615bc22cb5d05540205ec6b92c9e2c1cd3229a157d279",
       "blenderPreparation": {
         "file": "assets/source/models/world/grain-silo-small-shell-crafted-surface.glb",
-        "sha256": "b44d447185b4c0882b7ab7def20bc4eaf8dcb6d07b653a39189e4a0e18e3701f",
+        "sha256": "5dffaa9701c6d919ab8dba9d1786868440928a76ecca74c5fb8ecd7168ab3350",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Directional fine industrial machining with subdued crossing polish. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/grain-silo-small-shell.glb",
-        "sha256": "e2b2009cc97a32c435f17344e75d8bf649a13dc0bcc0f3c5f6089080c67f0dee",
-        "bytes": 476688
+        "sha256": "cced1cb8d928f40128d15fda0607b14fac5708f0838685b4eab6634ac7323bdd",
+        "bytes": 516368
       },
       "normalization": {
         "sizedBy": "height",
@@ -7997,7 +8033,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 45690,
+        "textureBytes": 85392,
         "renderVertices": 35712
       }
     },
@@ -8015,14 +8051,14 @@
       "sha256": "9df6529cbcdc2e57d10d9223933173f12574039ac78e450a4d667b7fc8c73718",
       "blenderPreparation": {
         "file": "assets/source/models/world/grain-elevator-authored-body-crafted-surface.glb",
-        "sha256": "0b99a4d9d788ca3b72c2f01f56265c629d7b02e5802ced9f671773d278172131",
+        "sha256": "674f94075e4fa0107a49281260237afcca5a2cb7c29f09c116466d47d15a0a82",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/grain-elevator-authored-body.glb",
-        "sha256": "1b976f757ad9b350c83759417ef0a0f41c46b0459a294f717ec676dafd015279",
-        "bytes": 122380
+        "sha256": "ca506befc5320b18551a045e1300b74ebe7ade1d7f78e245b0a8d398fb6a5d69",
+        "bytes": 173368
       },
       "normalization": {
         "sizedBy": "height",
@@ -8043,7 +8079,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 66190,
+        "textureBytes": 117163,
         "renderVertices": 1728
       }
     },
@@ -8067,8 +8103,8 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/utility-fuel-shell.glb",
-        "sha256": "b4557a26b3d2958bb08cecf890a088fad961d69fee137cdb13a1541db729026a",
-        "bytes": 62324
+        "sha256": "5cedfe244694d20850147b7b8ce61c2bb43c8402c0572d0cc03115dd45673396",
+        "bytes": 83344
       },
       "normalization": {
         "sizedBy": "height",
@@ -8089,7 +8125,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 11115,
+        "textureBytes": 32132,
         "renderVertices": 3456
       }
     },
@@ -8113,8 +8149,8 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/utility-process-shell.glb",
-        "sha256": "7b811d1f4289c725a10d583d2d9bb65be50d8255372153de4bf9c6f035a42672",
-        "bytes": 62780
+        "sha256": "e0e0d65f4d568d273da828275e25bf121342b63972f7025b5e300918eb6ecd18",
+        "bytes": 83484
       },
       "normalization": {
         "sizedBy": "height",
@@ -8135,7 +8171,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 11405,
+        "textureBytes": 32113,
         "renderVertices": 3456
       }
     },
@@ -8159,8 +8195,8 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/propane-large-shell.glb",
-        "sha256": "edb295a4ae6e9dbd230b0a1d91b7ed19e9bdc7682d7ec464454e88ab283c3435",
-        "bytes": 66656
+        "sha256": "b594bac9caadfd0b9fc63f6842b42ff753f4af0b6d6e1ea715d30b48c5a6ac1b",
+        "bytes": 83728
       },
       "normalization": {
         "sizedBy": "height",
@@ -8181,7 +8217,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 15003,
+        "textureBytes": 32071,
         "renderVertices": 3456
       }
     },
@@ -8205,8 +8241,8 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/propane-small-shell.glb",
-        "sha256": "24d8c80a0d1876049e9842be8db28bcf5dd04f23aace0731a8d385153d30c433",
-        "bytes": 68716
+        "sha256": "a85cd1334b610e416c3e0fd5e985ee81af18bba0ea97b38fdba9a056e26281e8",
+        "bytes": 83756
       },
       "normalization": {
         "sizedBy": "height",
@@ -8227,7 +8263,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 17034,
+        "textureBytes": 32074,
         "renderVertices": 3456
       }
     },
@@ -8244,14 +8280,16 @@
       "sha256": "7eb131538ca5178ca0616116944ec16d8b38100ce221e759c72fe18144eb1e8b",
       "blenderPreparation": {
         "file": "assets/source/models/world/wooden-bollard-authored-v2.glb",
-        "sha256": "75d0f880202f53bea5d7c7d4fee917ba624d6fd72e671476c64f1cbf3419df29",
+        "sha256": "7439d9bcf1ed4cd899e296101140b7bcf5a3283f91ce913566d070295e477fe6",
         "script": "scripts/blender/authored/wooden-bollard.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (accepted by two blind judges); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/wooden-bollard.glb",
-        "sha256": "ae5119c2273d44167c7f45c93acb39eadaf4de8ef35309596d05faea6fd5eba7",
-        "bytes": 14296
+        "sha256": "03d904ba4cd7702b819adecdd897fa17a0dbb275b08b8f567a423feedfe3c84e",
+        "bytes": 18064,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -8272,7 +8310,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 11049,
+        "textureBytes": 14811,
         "renderVertices": 96
       }
     },
@@ -8295,8 +8333,10 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/metal-bollard.glb",
-        "sha256": "65cd643992cbdf6ad662b20bd96f4151c20310eab6c7a1249c95806836887524",
-        "bytes": 16712
+        "sha256": "8805b0e7bb92dbe518cf0db79c9374544aadad46767589f5ea9534f075a4217b",
+        "bytes": 16700,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -8334,14 +8374,16 @@
       "sha256": "e9e453803b12683f3552461e315ba413a25618050fe2afe627db64c03123d3ae",
       "blenderPreparation": {
         "file": "assets/source/models/world/wooden-footbridge-authored-v2.glb",
-        "sha256": "2045fb1fc233e75131d4bc52ca97799011cea27369d1ce99425487d72cbc231d",
+        "sha256": "7667bdd47339ace91a68418588687ae66128b50333a699ec7b064c03caf3e44c",
         "script": "scripts/blender/authored/wooden-footbridge.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/wooden-footbridge.glb",
-        "sha256": "bd712f0ef018ff8b29cec35daf51219171efba49d357929e5e23862ff7f10391",
-        "bytes": 148772
+        "sha256": "356c50e0832997c2e9a8d07246303152b7677780a3a92509de8257b0086502ed",
+        "bytes": 165452,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -8362,7 +8404,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 85279,
+        "textureBytes": 101956,
         "renderVertices": 1998
       }
     },
@@ -9253,8 +9295,10 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/dock-canopy-structure.glb",
-        "sha256": "71d3b2293a9b8434e0ec088a062243d598b83f883e5e06153a890875c47b523f",
-        "bytes": 34220
+        "sha256": "b49d86ea933aac62bf1560bc3d98f862048cd9894ecb53ee85277d6f7d7b6015",
+        "bytes": 34208,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -9292,14 +9336,16 @@
       "sha256": "5e87fa29d7b3073a5657ef95016a823818d9f364db17f10f41aa0c22c2bde906",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-counter-authored-v2.glb",
-        "sha256": "931ec264314d3de9571a86dfb87723a51c09cf1fc710125b254a145122f6d12c",
+        "sha256": "fa2dd731fe060f6d5fbed45ed2eb02c9b08d148510177d2a236c64636c893f2e",
         "script": "scripts/blender/authored/station-counter.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-counter.glb",
-        "sha256": "39ac67997cd0668dc38063d601e8b768232aab144dd0b59bf5c9f177964338ac",
-        "bytes": 15520
+        "sha256": "3f732e79b6c18e09bb36a3f8b02a9260a22cf09967a17c057bae02d7d9126c1b",
+        "bytes": 16576,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -9320,7 +9366,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 12133,
+        "textureBytes": 13185,
         "renderVertices": 72
       }
     },
@@ -9338,14 +9384,14 @@
       "sha256": "1b3882d31754638f24986e32e6c7cd32bd1de58c8ebc420e51010e79b54d5829",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-register-crafted-retail.glb",
-        "sha256": "4439cc96bfa7b82e04efb55a0adbc7b661c25ceb92ae81adf3bb856b1c283a59",
+        "sha256": "a258372b913b18c9bc2cfe61368013b4190ae15517f1f2f6a5fbbc6a98a87b8b",
         "script": "scripts/refine-retail-shells.mjs",
         "method": "Retained low register envelope with an operator-sloped deck; original customer face, 36-vertex budget, palette and surface maps preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-register.glb",
-        "sha256": "c7b21164a55619314387df07d4f58ba210a6dc0f2238162cbcba99689a6647a1",
-        "bytes": 10060
+        "sha256": "8177aedd1c5c5452cd478705dd646b9f27abb432cf480d543162076d96f457ec",
+        "bytes": 9724
       },
       "normalization": {
         "sizedBy": "height",
@@ -9366,7 +9412,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 5680,
+        "textureBytes": 5362,
         "renderVertices": 72
       }
     },
@@ -9384,14 +9430,14 @@
       "sha256": "893c2d4251ad8cee08a929c89652f0d994ae58b901193d5a677add4fa4efc868",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-card-reader-crafted-surface.glb",
-        "sha256": "3ecb3e16cfea02cb38b68c6e62cfc3fff577a258cc7c56d60a19f9de4d2e5d5f",
+        "sha256": "cc3e596a9bdc741e1561468bedd588a93a57abdce8eccc5562a7fab5a9aee1db",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-card-reader.glb",
-        "sha256": "2160135ee32001f847fb499ffa82e94361a06709065e24c1a38d87e94274855d",
-        "bytes": 7576
+        "sha256": "d3f453850a41d73628f9a5dd9c0c2beb1303aeba1f598c196c00f0ae02258093",
+        "bytes": 10348
       },
       "normalization": {
         "sizedBy": "height",
@@ -9412,7 +9458,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 3973,
+        "textureBytes": 6733,
         "renderVertices": 36
       }
     },
@@ -9429,14 +9475,16 @@
       "sha256": "e0ef0a39bdff432f3d2564831272aaeeec0363a64d630625ced8d8e72cb75e67",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-shelving-authored-v2.glb",
-        "sha256": "3d4dec9659e3ef9cf7b617ecb4dac944570cd19a6713a8f16eadbe6cfc814600",
+        "sha256": "b2de6fdcef516d456d8a87df2f497a34cc7e2874a8c9c269afd344980926ea45",
         "script": "scripts/blender/authored/station-shelving.py",
         "method": "Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (accepted by two blind judges); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-shelving.glb",
-        "sha256": "22995d84dabbeac358db581f7826f523e3e429a73d6f84204654140771462148",
-        "bytes": 22608
+        "sha256": "4a913746953f4549422c68d3010b5fd5a450c1359de08c7e3425a098d458bda9",
+        "bytes": 23104,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "height",
@@ -9457,7 +9505,7 @@
         "clips": [],
         "materials": 1,
         "textures": 1,
-        "textureBytes": 17109,
+        "textureBytes": 17601,
         "renderVertices": 180
       }
     },
@@ -9475,14 +9523,14 @@
       "sha256": "fe83ed937632ff13894b1eba8d42c87c1053ab760cd29a18883696f5d6f6f189",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-drinks-cabinet-crafted-surface.glb",
-        "sha256": "eb461bac1654e3e9294253c96cabe96eae3fcb50bc8310e6bc21b21d611e2591",
+        "sha256": "5d3af087b052822398a6e62cd9ed80afa97927476d43161b088046f010d9bdc8",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-drinks-cabinet.glb",
-        "sha256": "5cbdfe53eae6837ee293ddfc65d9b3fcaa1456bfc5fd2cdb2e0796509b35736a",
-        "bytes": 8264
+        "sha256": "026554c0db1c3371228f3c48d71ac9d1ebf939f51e25423c6d1118b83c2eef65",
+        "bytes": 12360
       },
       "normalization": {
         "sizedBy": "height",
@@ -9503,7 +9551,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 4725,
+        "textureBytes": 8830,
         "renderVertices": 36
       }
     },
@@ -9521,14 +9569,14 @@
       "sha256": "5b4f82fc7a13fc25da603ccf62afd86d79a7ec702e8e396dd8e21424f80af8fd",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-coffee-machine-crafted-retail.glb",
-        "sha256": "c71ad466b8fbd9d7d007325b9ab950a107895f4ef88721a177be6f56169ef54d",
+        "sha256": "01e75b8cbcfd0e3e2fc4df1096d2e852ecbf24db6e09ea1773d29e3efe4a8384",
         "script": "scripts/refine-retail-shells.mjs",
         "method": "Folded top and recessed dispensing bay replace the plain cabinet and solid baked cup; live dressing owns the open cup and functional hardware. Satin graphite enamel improves housing readability; existing 180-vertex ceiling and maps retained."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-coffee-machine.glb",
-        "sha256": "4729545725e0e177b7b5bdae36e573d4db5eef71589c9e48ca3e2ed9f2917563",
-        "bytes": 11692
+        "sha256": "68e7804ac67dceb72cd4996fca05ce4619655c080bf8a47256c597b37f4b740d",
+        "bytes": 13088
       },
       "normalization": {
         "sizedBy": "height",
@@ -9549,7 +9597,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 4774,
+        "textureBytes": 6185,
         "renderVertices": 162
       }
     },
@@ -9567,14 +9615,14 @@
       "sha256": "f87cfe08ae42ba27c5bdbb3a951ae5a6e3c990cae72c3edc78685f1ff53b1a1b",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-slushie-machine-crafted-surface.glb",
-        "sha256": "92cbeb6c771364e4dc92fd16b0fcd16310f33343a615cb4edb0e0c71ee41e0bc",
+        "sha256": "29218f0eb1bf433711e8078f51498a351fdbedca8ddbef5357c7560c01bad7fd",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-slushie-machine.glb",
-        "sha256": "9577ccd97febad9026f05e267fced4c8a7fb4aceceda108b94b142f8629c1b8e",
-        "bytes": 7588
+        "sha256": "0d73213b47e39c363a7abcf713e98e792a5182e13b77ff77442ebad147bae40e",
+        "bytes": 10412
       },
       "normalization": {
         "sizedBy": "height",
@@ -9595,7 +9643,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 3961,
+        "textureBytes": 6772,
         "renderVertices": 36
       }
     },
@@ -9613,14 +9661,14 @@
       "sha256": "22e74620f363749e07b2014d1c4a3b6e657de28dcd53e434d4bc93a960a4890f",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-grill-crafted-surface.glb",
-        "sha256": "cc80eddd7d2ed9cea8255d4a9bad528eb8abf2b3fa8f2ea1baf8b74f53e9fd6e",
+        "sha256": "b32ff4fcc743df91b5880b9dac1cab4086fed18f6073490bafb77c8c87e7fd8f",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Directional fine industrial machining with subdued crossing polish. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-grill.glb",
-        "sha256": "933a1029b3eec0f03214e3c520367638e94ad4f343e6310f8b148d3ba973a28b",
-        "bytes": 8196
+        "sha256": "409a9e329f694f00680f7c4f66b07d33bed8b5749973805059f6c4bab2f0bd6d",
+        "bytes": 10240
       },
       "normalization": {
         "sizedBy": "height",
@@ -9641,7 +9689,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 4591,
+        "textureBytes": 6647,
         "renderVertices": 36
       }
     },
@@ -9659,14 +9707,14 @@
       "sha256": "72d62abd5343ba0a565f200aa8ec86948f4b2d14d0ad5361d7b91c21d2d5e659",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-magazine-rack-crafted-surface.glb",
-        "sha256": "eaa21b3f66949a368624bcff1c2228f8ecb78cad71a34e1728d4ca03ad4d095b",
+        "sha256": "4887d8e6960be591e90aed3373f81614ee8b11f7221a743158417a762cac063f",
         "script": "scripts/refine-authored-surfaces.mjs",
         "method": "Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-magazine-rack.glb",
-        "sha256": "dae8e02ba271b1cccf1c128642c32b5ec43ba630423f2fe15882e71547ebeb01",
-        "bytes": 7636
+        "sha256": "570aedee47fbc72ceced1f914a8b8e11890eee5dfc3fc76fde6ee4ac8f61a1e9",
+        "bytes": 11636
       },
       "normalization": {
         "sizedBy": "height",
@@ -9687,7 +9735,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 4017,
+        "textureBytes": 8016,
         "renderVertices": 36
       }
     },
@@ -9710,8 +9758,10 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/fuel-pump-shell.glb",
-        "sha256": "4d3206304044ef01de509269fe66175e1e5c34ed7cc99ec7a365c96b81f23e59",
-        "bytes": 22104
+        "sha256": "d3c39313d4ba6f5a98675e0cd9e9e242f0eb6a7058c238285d1103fa40ece571",
+        "bytes": 27372,
+        "license": "MillOS project-authored geometry; Tripo3D API-plan normal/ORM atlas images",
+        "attribution": "Authored MillOS geometry; normal/ORM atlas images from the earlier Tripo3D-textured delivery"
       },
       "normalization": {
         "sizedBy": "height",
@@ -9732,7 +9782,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 4250,
+        "textureBytes": 9526,
         "renderVertices": 672
       }
     },
@@ -9750,14 +9800,14 @@
       "sha256": "0c54603a77c6d71d91369531ede9088bb23822d2e5c5be987469e1715222d7f7",
       "blenderPreparation": {
         "file": "assets/source/models/world/station-canopy-authored-vertex-colour-tripo-finish.glb",
-        "sha256": "247933fefea4dba99e65183fb85d7930c2cb0d06b847f0e27e1a81b279a14702",
+        "sha256": "37bcccdcf77f35e8d258960cfb0ab07b44c860b085b181e31217122852610654",
         "script": "scripts/restore-authored-asset-attributes.mjs",
         "method": "Blender authored geometry; --vertex-colour transfers solid linear palette and hard-surface normals by exact triangle correspondence; Tripo normal and roughness maps retained."
       },
       "runtimeDerivative": {
         "file": "public/models/world/station-canopy.glb",
-        "sha256": "d0ac57e0a8f4687e2fff468dd0a57482dbbfda2e6ba1294577e923a637fb1da5",
-        "bytes": 245176
+        "sha256": "5869571f6663f56613f5e594144e320d249218267d4c4cb8312b8629c58b780a",
+        "bytes": 240992
       },
       "normalization": {
         "sizedBy": "width",
@@ -9778,7 +9828,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 27988,
+        "textureBytes": 23808,
         "renderVertices": 4680
       }
     },
@@ -9801,8 +9851,10 @@
       },
       "runtimeDerivative": {
         "file": "public/models/world/checkpoint-booth.glb",
-        "sha256": "4292fd870bf647db59c7cbf4e0e5bf1cec777abf355c1be840114e1641cf7cb9",
-        "bytes": 36060
+        "sha256": "32b390d868778b5c1c3e6ea0e3fe5fc38da5527145b32ed7eb79a4bf929e3260",
+        "bytes": 36040,
+        "license": "MillOS project-authored geometry and textures",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "width",
@@ -9840,14 +9892,14 @@
       "sha256": "40dc8863064817d026ad0e690272d1f933b0554c6d0c29207a69f0fc2aea7ddb",
       "blenderPreparation": {
         "file": "assets/source/models/world/brick-carport-crafted.glb",
-        "sha256": "22334d119aaeb9886115656fb753aafd97d76cd5cf962f6890f670e83d21d886",
+        "sha256": "7876246aaca8de78668d50ac069d6dc840f6da4b51acfd09f87697151584479c",
         "script": "scripts/blender/refine_architecture_assets.py",
         "method": "Retained repaired bevelled roof cap and all piers; added twelve standing-seam bays and straight eave gutters. Retain the source coordinate system and existing normalization."
       },
       "runtimeDerivative": {
         "file": "public/models/world/brick-carport.glb",
-        "sha256": "f721c68c164a397c063dc42fe8894de85abb5e5f5fbb442f12e621776aee8001",
-        "bytes": 286896
+        "sha256": "bf6a1933d54bc4f43dd3720e3d006a2f40ab00729e94000f7805a8c46a2bf390",
+        "bytes": 282764
       },
       "normalization": {
         "sizedBy": "width",
@@ -9873,7 +9925,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 210683,
+        "textureBytes": 206561,
         "renderVertices": 3252
       }
     },
@@ -9890,14 +9942,14 @@
       "sha256": "52c2f008a2de080fa6e2bcef310052626e7ddf11af8eb7553e44c925d3312163",
       "blenderPreparation": {
         "file": "assets/source/models/world/path-lamp-victorian-crafted.glb",
-        "sha256": "0d44505373bad87af93c0de7deebff850c2f7818ef9739f9c7d2f01b8d34438a",
+        "sha256": "815dba00c6d092119509144fed5cb604cc86c85848301bbadd5f782788257e46",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Hand-authored component rebuild in the retained runtime metre envelope, with separated construction details and one sRGB colour/linear roughness atlas; original provider source preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/world/path-lamp-victorian.glb",
-        "sha256": "4fa9afbf6b2c4a54b6deff084a0cfa749f09bfa0127f8374f048dcbb1690b590",
-        "bytes": 70524
+        "sha256": "dac09441d4b26d37674955e1c4aee8b17418403403202630af11c7c59358c029",
+        "bytes": 112756
       },
       "normalization": {
         "sizedBy": "height",
@@ -9918,7 +9970,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 11064,
+        "textureBytes": 52986,
         "renderVertices": 2988
       }
     },
@@ -10025,14 +10077,14 @@
       "sha256": "5060114dd183f64664a1ff57e872ea791ec4aebacea163bab7d8fd0e69463919",
       "blenderPreparation": {
         "file": "assets/source/models/world/cute-car-hatchback-crafted.glb",
-        "sha256": "d731af30fc0ffa517d5bb2bdffcd5cb7319656d4560a580252f168051ff62b2a",
+        "sha256": "7bcd6ee83328e0a56a50973f096b199f1483212dac92d778a15c4ccdfecd59a6",
         "script": "scripts/blender/refine_vehicle_assets.py",
-        "method": "Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas."
+        "method": "Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas, with PBR automotive glass/alloy/rubber/enamel texture remaster."
       },
       "runtimeDerivative": {
         "file": "public/models/world/cute-car-hatchback.glb",
-        "sha256": "7164b39a7b6e0f87d2e218096f3b0594c193a4ff0f8a549123c657038888dc29",
-        "bytes": 213992
+        "sha256": "fb02b89c4e6adc447622955a02bf8cd6f070d4da91ea1d83a1fbeb871b9290f5",
+        "bytes": 215972
       },
       "normalization": {
         "sizedBy": "width",
@@ -10053,7 +10105,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 67855,
+        "textureBytes": 69864,
         "renderVertices": 11532
       }
     },
@@ -10070,14 +10122,14 @@
       "sha256": "be2eac77e7eb4a442ef9dba15eb0e2f6b2ffae95350b651333db400ce8ff3f87",
       "blenderPreparation": {
         "file": "assets/source/models/world/cute-car-pickup-crafted.glb",
-        "sha256": "3b6fc085b84d67e164335ef96383a1f7c2b7f4d7364f43161c09a80f98c33c5c",
+        "sha256": "4b7b65ac23a2fa9d2826ebdb78038d3780aaa28fe4c05049ca57b7d3350dc8d0",
         "script": "scripts/blender/refine_vehicle_assets.py",
-        "method": "Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas."
+        "method": "Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas, with PBR automotive glass/alloy/rubber/enamel texture remaster."
       },
       "runtimeDerivative": {
         "file": "public/models/world/cute-car-pickup.glb",
-        "sha256": "f595d85e9f9153151fd095e565873f9d061b7046a3c647f79977883c97ea3ecd",
-        "bytes": 219160
+        "sha256": "5d659353811d5870fdc40bfffc519917c8a0bb61bee563d66dcd5420f06541e5",
+        "bytes": 230008
       },
       "normalization": {
         "sizedBy": "width",
@@ -10098,7 +10150,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 51797,
+        "textureBytes": 62662,
         "renderVertices": 13524
       }
     },
@@ -10115,14 +10167,14 @@
       "sha256": "a3986a1ec584f9055591637ba12f35725e0303d2adaab388b90ac32b2350b79c",
       "blenderPreparation": {
         "file": "assets/source/models/world/food-truck-crafted.glb",
-        "sha256": "aa2602a41577df4cb140c4e840cbadce72489f3fec644dd746728ab3b853b4a9",
+        "sha256": "05214768b57ac3931f8d150c8775ee5efc8e343b9d7ba6d9a12078b148b97c62",
         "script": "scripts/blender/refine_vehicle_assets.py",
-        "method": "Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas."
+        "method": "Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas, with PBR automotive glass/stainless/rubber/enamel remaster."
       },
       "runtimeDerivative": {
         "file": "public/models/world/food-truck.glb",
-        "sha256": "b814cf807b46d983b8ac092ad0e0cd9305ed130ebeaa7184c2d8fba75d7a875a",
-        "bytes": 344972
+        "sha256": "9143ac289da9241ef72033406c6469e83b08aa1f4034cacd8e18db6b1200d12c",
+        "bytes": 341208
       },
       "normalization": {
         "sizedBy": "length",
@@ -10143,7 +10195,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 65464,
+        "textureBytes": 61716,
         "renderVertices": 20346
       }
     },
@@ -10160,14 +10212,14 @@
       "sha256": "57f9bc55383bbce3cc2b1200fab3030250c0d054e04ea1d25399e28f5dc4e1d9",
       "blenderPreparation": {
         "file": "assets/source/models/world/office-apartment-three-crafted.glb",
-        "sha256": "c5e72a5058468d1a051d9e84ed37afbb4c5e86f194380fe39bc9c861e0082002",
+        "sha256": "feb53e3545f0cfbba2558a25a51bda9c5059ca3c0e41dc0b07751facdd66126e",
         "script": "scripts/blender/refine_architecture_assets.py",
         "method": "Added rear-corner rainwater downpipes with brackets and roof service pavers; original wall/window/floor/entrance geometry untouched. Retain the source coordinate system and existing normalization."
       },
       "runtimeDerivative": {
         "file": "public/models/world/office-apartment-three.glb",
-        "sha256": "8aafacf766836d3bf59a6dc2481aa4cb7345f20d41b68b5fb0ab0ecfc4fd8b91",
-        "bytes": 576792
+        "sha256": "77f53ef609560ce69b748702ab6b7d288fb9b1fb06faf2c9f3852f1ffc84eece",
+        "bytes": 546076
       },
       "normalization": {
         "sizedBy": "width",
@@ -10193,7 +10245,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 295653,
+        "textureBytes": 264953,
         "renderVertices": 18399
       }
     },
@@ -10210,14 +10262,14 @@
       "sha256": "29d0b9243ba334b744ee95d8f5b74f1da47026635078e3a315c00033de2ebc10",
       "blenderPreparation": {
         "file": "assets/source/models/world/canal-boat-crafted.glb",
-        "sha256": "dad6c684fc9289539f0aa1e2249be8b9ad205bcd8a07965e5289dfb8998cb825",
+        "sha256": "1b6926dbc56dce400c8454b27bd762fde24782405334832ca95b0900060d8717",
         "script": "scripts/blender/rebuild_village_architecture.py",
         "method": "Fully authored narrowboat: fair tapered navy hull, burgundy coachwork, cambered cream roof, brass portholes, teak wells, tiller, rope coil and floral end panels. Metre-space night glazing and measured waterline; no provider geometry retained."
       },
       "runtimeDerivative": {
         "file": "public/models/world/canal-boat.glb",
-        "sha256": "8918e9a689ddee7a31ed97865227868a374bc570db7f67c8b2dbd21fd25ae2b7",
-        "bytes": 499996,
+        "sha256": "006be4405fb3d134c6aa9161334361c68a4466b7b98f62fa7a1268224eb46257",
+        "bytes": 521812,
         "license": "MillOS project-authored geometry and textures",
         "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
@@ -10240,7 +10292,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 13719,
+        "textureBytes": 35367,
         "renderVertices": 23460
       }
     },
@@ -10257,14 +10309,14 @@
       "sha256": "9bbcd695d9b786b5e4036c54b598229dbd70ed9bc87bb2ce5dd4ae1f4488e320",
       "blenderPreparation": {
         "file": "assets/source/models/world/cute-car-suv-crafted.glb",
-        "sha256": "ce1af9b79aebaedac67a9386d2a7b67ea2d93ab7996f8d847198a1642b51dbd9",
+        "sha256": "9631d4be12d63c0f643c6503133f78cb0f7dc3d8552509f2a138e24e623641a3",
         "script": "scripts/blender/refine_vehicle_assets.py",
-        "method": "Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas."
+        "method": "Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas, with PBR automotive glass/alloy/rubber/enamel texture remaster."
       },
       "runtimeDerivative": {
         "file": "public/models/world/cute-car-suv.glb",
-        "sha256": "80d00db731b5712fe487055300f4aaaacf8557bf6226e5100fd0e11c4b0c759a",
-        "bytes": 221724
+        "sha256": "9a77c3cf411cc5d2f9d1e02de177621483b23a7bc515cd4377f576ce27d3448a",
+        "bytes": 220108
       },
       "normalization": {
         "sizedBy": "width",
@@ -10290,7 +10342,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 67477,
+        "textureBytes": 65893,
         "renderVertices": 11976
       }
     },
@@ -10307,14 +10359,14 @@
       "sha256": "3e28e5d64258e74f164df081c1c54846766233840f34f2e05e020ad1ab513a65",
       "blenderPreparation": {
         "file": "assets/source/models/world/kiosk-cafe-crafted.glb",
-        "sha256": "2da480c0121be970a64724e2152be56c72973f4daf57b7db01ac64964b9323c7",
+        "sha256": "cf721f062c941d02af2f647a2bd713473b67309c9f6bc338a856b8cc68e49a1b",
         "script": "scripts/blender/refine_architecture_assets.py",
         "method": "Added eight radial raised roof seams, preserving finial, counter, flower boxes and octagonal roof. Retain the source coordinate system and existing normalization."
       },
       "runtimeDerivative": {
         "file": "public/models/world/kiosk-cafe.glb",
-        "sha256": "8c77ac583e5290544b0fe06ec9afd6aab03ebb68dea6e36e934056f9e214da9e",
-        "bytes": 230648
+        "sha256": "ab7234a286fa075f433b116357ea2e4021b42d0bf5194277effff5cc112ec953",
+        "bytes": 250080
       },
       "normalization": {
         "sizedBy": "width",
@@ -10335,7 +10387,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 50844,
+        "textureBytes": 70265,
         "renderVertices": 10761
       }
     },
@@ -10352,14 +10404,14 @@
       "sha256": "57f9bc55383bbce3cc2b1200fab3030250c0d054e04ea1d25399e28f5dc4e1d9",
       "blenderPreparation": {
         "file": "assets/source/models/world/office-apartment-crafted.glb",
-        "sha256": "9518194b21a286e59b0cdb4549b59210bf64b16c8123f68fd09f5c09aa07787b",
+        "sha256": "2a6cd2026a3dba2801376c1143f4109f52834a099bca5caf38e0623ba8dc121b",
         "script": "scripts/blender/refine_architecture_assets.py",
         "method": "Added rear-corner rainwater downpipes with brackets and roof service pavers; original wall/window/floor/entrance geometry untouched. Retain the source coordinate system and existing normalization."
       },
       "runtimeDerivative": {
         "file": "public/models/world/office-apartment.glb",
-        "sha256": "508c2ce471b7c0eedd5289ca7d3c1a00c9459670bcff6305f9a4ad52a5f39bed",
-        "bytes": 620208
+        "sha256": "bf5c3eeb88834a71e0e868065e3fc575b32a9060f9818eae7b9bb596bff12d1a",
+        "bytes": 590924
       },
       "normalization": {
         "sizedBy": "width",
@@ -10385,7 +10437,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 296128,
+        "textureBytes": 266858,
         "renderVertices": 20433
       }
     },
@@ -10402,14 +10454,14 @@
       "sha256": "02b977f95b75351cad3837339e394c07986cd60cf9d1d5f576fa6a6662f98e1a",
       "blenderPreparation": {
         "file": "assets/source/models/world/cute-car-sedan-crafted.glb",
-        "sha256": "e1fff227b4f2bae57fecc89412897651efe642db36d36f4732a37adfc2d4fe16",
+        "sha256": "7f378d9e95a18b5d92adfbe36ceef90a1aa106d8feb9d51e9c36672b5ed7384e",
         "script": "scripts/blender/refine_vehicle_assets.py",
-        "method": "Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas."
+        "method": "Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas, with PBR automotive glass/alloy/rubber/enamel texture remaster."
       },
       "runtimeDerivative": {
         "file": "public/models/world/cute-car-sedan.glb",
-        "sha256": "78f5a9bccfbcdcc3461e18f892c6c948dbbbb58ef984527527414ea78f6b3567",
-        "bytes": 254148
+        "sha256": "a4fc086f3a4cd7a05ec5157f1bc1be38afa35e0d178968b3aa1a92f586bba959",
+        "bytes": 254224
       },
       "normalization": {
         "sizedBy": "width",
@@ -10430,7 +10482,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 64428,
+        "textureBytes": 64526,
         "renderVertices": 15504
       }
     },
@@ -10447,14 +10499,14 @@
       "sha256": "703875ca491ef9fb3102aeff1652296f84003a07fbb55ad6c6149db62444bdd1",
       "blenderPreparation": {
         "file": "assets/source/models/world/small-office-crafted.glb",
-        "sha256": "9c1b03fdc56aa76fc10bdb93f5c44b1a6b70e6a7c6a5d2aaf2332d71fb42f11f",
+        "sha256": "99e9513f328e60389839c1de085cb2ffacd71f2ec63b14a25e4eae29aea3bd82",
         "script": "scripts/blender/refine_architecture_assets.py",
         "method": "Added rear-corner rainwater downpipes with brackets and roof service pavers; original wall/window/floor/entrance geometry untouched. Retain the source coordinate system and existing normalization."
       },
       "runtimeDerivative": {
         "file": "public/models/world/small-office.glb",
-        "sha256": "5ffa5022bc3383d32e232cafdf17fb9f74f4c640b3e3cfe537746265926dc4e5",
-        "bytes": 393768
+        "sha256": "8fc0f67c6d4fe48912d41a8a12005912d926616475f778503180ac21637da27f",
+        "bytes": 416800
       },
       "normalization": {
         "sizedBy": "width",
@@ -10480,7 +10532,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 179671,
+        "textureBytes": 202696,
         "renderVertices": 15606
       }
     },
@@ -10497,14 +10549,14 @@
       "sha256": "96fb441fdffabb24155b128878350cc2d905e2eee92b3b5e70efed2bb440b16f",
       "blenderPreparation": {
         "file": "assets/source/models/world/caravan-crafted.glb",
-        "sha256": "0a48aafdf27143dd53e6393cefcea85c31843b9901b4ddb8c8a1c6d8d55943a2",
+        "sha256": "bb934aaec89a54301bf46acfdaf14773a80061887ac4d445199640bf4ae3dd61",
         "script": "scripts/blender/refine_vehicle_assets.py",
-        "method": "Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas."
+        "method": "Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas, with PBR caravan enamel/canvas/alloy/glass texture remaster."
       },
       "runtimeDerivative": {
         "file": "public/models/world/caravan.glb",
-        "sha256": "88db44308c04eb4c80b16ce77405e6846f004e3d09ca41e4e8714de2d482a677",
-        "bytes": 269276
+        "sha256": "b82696b390997d269e8445e63d4f45c85a6304533ebeadf0a7013ba846818c16",
+        "bytes": 287628
       },
       "normalization": {
         "sizedBy": "length",
@@ -10525,7 +10577,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 19146,
+        "textureBytes": 37527,
         "renderVertices": 17874
       }
     },
@@ -10541,14 +10593,14 @@
       "sha256": "dce91a4e5d8778f900929fddd9628a819d648183bdcfc4b9d773bc6ae21e9ae4",
       "blenderPreparation": {
         "file": "assets/source/models/world/waste-bin-crafted.glb",
-        "sha256": "7d65bf6f2f86784f8c9205a306a3d4331d25e56965cb230cdc2177abf8c3d9c9",
+        "sha256": "1aca9f6a847d75cf2548d9b9af6d14e06b4c346f64f7598d18d6162a9229c681",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Hand-authored component rebuild in the retained runtime metre envelope, with separated construction details and one sRGB colour/linear roughness atlas; original provider source preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/world/waste-bin.glb",
-        "sha256": "7292356cb9d8bb5ba47c85d0cad02241e4a7939a08249668d88bba874cd3e80a",
-        "bytes": 126952
+        "sha256": "d298a4f4f70ff3b49b9105b4307cd047cc06255ecd273f6b4f9a7771ba536795",
+        "bytes": 134952
       },
       "normalization": {
         "sizedBy": "height",
@@ -10574,7 +10626,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 11064,
+        "textureBytes": 18894,
         "renderVertices": 6012
       }
     },
@@ -10590,14 +10642,14 @@
       "sha256": "0758a33980aed6114f13e88d0247cc6cbc255b71e58d46d3226de76176eb32fc",
       "blenderPreparation": {
         "file": "assets/source/models/world/picnic-table-crafted.glb",
-        "sha256": "6cccdee7d13c08cfb8e60ab0976dde3e79da6bd0c11f8e38f7bf0ea53f87ba41",
+        "sha256": "a1b53d2d19bace4a91b8ff59a8fc825f076ae183da14c3294313950387c9f4cf",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Reference-concept refinement: rounded end-grain planks, supported central pegged stretcher, two upper braces, seated trestle angle plates and bolts. Single mesh and existing colour/roughness atlas; original envelope and provider source preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/world/picnic-table.glb",
-        "sha256": "f9b457ee91d392dd77d5821986b2b913b583c3d10ed74a04b6bb29d24d64b9bb",
-        "bytes": 175376
+        "sha256": "3fe836bfde6fa1bb8fa733f30b9a7b6929aeec4a1cf8dfd27035bbfa4cee52d2",
+        "bytes": 203360
       },
       "normalization": {
         "sizedBy": "width",
@@ -10618,7 +10670,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 28990,
+        "textureBytes": 56812,
         "renderVertices": 7872
       }
     },
@@ -10634,14 +10686,14 @@
       "sha256": "5bb02b56fc9759e7b4856a4e207541da2c8627ac4df9eec5dbf1fa55566b6346",
       "blenderPreparation": {
         "file": "assets/source/models/world/nissen-hut-crafted.glb",
-        "sha256": "b8b72906a34fec2f1e9117cbeedf94b974d409f14cdf8fb33b8d9de539f2b4e8",
+        "sha256": "8e2d00e7e00ececbf13b0155a68ef33a523cd8ec8bf2a322dea7f3ce5d62106c",
         "script": "scripts/blender/refine_architecture_assets.py",
         "method": "Added five transverse rolled arch seams to corrugated shell; preserved entrance and longitudinal profile. Retain the source coordinate system and existing normalization."
       },
       "runtimeDerivative": {
         "file": "public/models/world/nissen-hut.glb",
-        "sha256": "84eaf1c3bcc9c6206263e6e668ffdc74059021f8de375c62e891b889e7efb2bd",
-        "bytes": 391196
+        "sha256": "03d2d0e3cba33ec883f70860678621d584c37d3402b25bba0a51773ccc7edf6e",
+        "bytes": 374092
       },
       "normalization": {
         "sizedBy": "width",
@@ -10672,7 +10724,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 196404,
+        "textureBytes": 179292,
         "renderVertices": 13845
       }
     },
@@ -10688,14 +10740,14 @@
       "sha256": "465a6ea3af674b809fdcdf806d13257d420d508dc380af88f7ba51709814c5e9",
       "blenderPreparation": {
         "file": "assets/source/models/world/park-bench-crafted.glb",
-        "sha256": "4d7e1e3700684cd00f8c56d5954e6912e0fb434485f36de9602055272f565fb2",
+        "sha256": "6b18051cfc7c227bcd202a860ea39e379746b051ea1c80f02215e7e693a44ecd",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Reference-concept refinement: continuous curved cast arms with wood grips, rounded end-grain slats, anchored feet and low frame stretcher. Single mesh and existing colour/roughness atlas; original envelope and provider source preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/world/park-bench.glb",
-        "sha256": "ac5f84601b036ad719f8c0797c5e1a6ca8512f664b48ddb6b42cdb0a8d72d0a0",
-        "bytes": 181364
+        "sha256": "859767bd18d7b0c6b041528bf701abe5003d900696ac8149b46c43db8f4bc3fc",
+        "bytes": 209240
       },
       "normalization": {
         "sizedBy": "width",
@@ -10716,7 +10768,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 28990,
+        "textureBytes": 56707,
         "renderVertices": 8568
       }
     },
@@ -10732,14 +10784,14 @@
       "sha256": "e3162c952019cb4ad0b7419520dd1630042860bbc5a45fbe0bb99c79b4e2060b",
       "blenderPreparation": {
         "file": "assets/source/models/world/bus-shelter-crafted.glb",
-        "sha256": "e0c71790c4f831787d85a9f583bcf617bd4648a266d7672b9802f4a612545b0d",
+        "sha256": "7c337970b5e7d168be96db917ab05268cfbbfcdbca24c44e105e35ad29b2b9d2",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Reference-concept refinement: rear-glass seating with rounded slats, backrest and continuous end arms; connected gutter/downpipe, retaining clips and cabinet borders. Open front approach, live glass and advert datums, single mesh/material and original envelope preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/world/bus-shelter.glb",
-        "sha256": "60590e1159627eacb93ccbe4e65e0a29933c98ba4ac7aed2756d2f4d0d1df856",
-        "bytes": 278668
+        "sha256": "b35fe7d36d2e555d0d60872bda4dd446168974f6b51349073b71d9b9d2166680",
+        "bytes": 297420
       },
       "normalization": {
         "sizedBy": "width",
@@ -10765,7 +10817,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 28990,
+        "textureBytes": 47581,
         "renderVertices": 13488
       }
     },
@@ -10781,14 +10833,14 @@
       "sha256": "42ed67fd8a5972f9d0dbd9b7d4554545b4146a3c6cdf7410f9cae6068ae4d68c",
       "blenderPreparation": {
         "file": "assets/source/models/world/dino-mascot-crafted.glb",
-        "sha256": "97631fc85d408db45db2f32541008f8479bf52be12e081f8ab00352944a903b4",
+        "sha256": "4e9311f280a24bd4724fe228508c3720955539d4768570cd814942c00107bd41",
         "script": "scripts/blender/refine_creature_assets.py",
         "method": "Fair subtle sphere triangulation while retaining stitched eyes, tongue and spikes. Curvature-protected Taubin fairing and angle-weighted normals; all topology, UV, skin, joint, material and animation bytes preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/world/dino-mascot.glb",
-        "sha256": "2f6d06a05c6a3dc9a8853f91f546250fa897306470f3856aaeffc19a3f0a7ffb",
-        "bytes": 166164
+        "sha256": "ca57bd6c59b0a515e765832a223a3d8fa3ba46277dd85793f5346d06e949a347",
+        "bytes": 206112
       },
       "normalization": {
         "sizedBy": "width",
@@ -10809,7 +10861,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 20260,
+        "textureBytes": 60215,
         "renderVertices": 14700
       }
     }

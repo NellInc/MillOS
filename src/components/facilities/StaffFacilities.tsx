@@ -33,26 +33,27 @@ import { getFacilityAtlas, getFacilityFinish, getFacilityRug } from './facilityT
 type MaterialSpec = {
   readonly roughness: number;
   readonly metalness?: number;
+  readonly envMapIntensity?: number;
   readonly map?: () => THREE.Texture;
 };
 
 const LIT: Partial<Record<FacilityMaterialKey, MaterialSpec>> = {
   paint: { roughness: 0.85 },
   satin: { roughness: 0.45 },
-  metal: { roughness: 0.3, metalness: 0.85 },
+  metal: { roughness: 0.3, metalness: 0.85, envMapIntensity: 0.5 },
   fabric: { roughness: 0.95 },
-  foliage: { roughness: 0.7 },
+  foliage: { roughness: 0.84 },
   blockwork: { roughness: 0.88, map: () => getFacilityFinish('blockwork') },
-  oakBoards: { roughness: 0.55, map: () => getFacilityFinish('oakBoards') },
-  oak: { roughness: 0.5, map: () => getFacilityFinish('oakVeneer') },
+  oakBoards: { roughness: 0.66, map: () => getFacilityFinish('oakBoards') },
+  oak: { roughness: 0.62, map: () => getFacilityFinish('oakVeneer') },
   tile: { roughness: 0.35, map: () => getFacilityFinish('floorTile') },
-  vinyl: { roughness: 0.6, map: () => getFacilityFinish('safetyVinyl') },
+  vinyl: { roughness: 0.72, map: () => getFacilityFinish('safetyVinyl') },
   metro: { roughness: 0.22, map: () => getFacilityFinish('metroTile') },
   carpet: { roughness: 1, map: () => getFacilityFinish('carpet') },
   ceilingGrid: { roughness: 0.95, map: () => getFacilityFinish('ceilingGrid') },
   stipple: { roughness: 0.9, map: () => getFacilityFinish('paint') },
   rug: { roughness: 1, map: () => getFacilityRug() },
-  print: { roughness: 0.6, map: () => getFacilityAtlas() },
+  print: { roughness: 0.78, map: () => getFacilityAtlas() },
 };
 
 /**
@@ -109,6 +110,7 @@ function getFacilityMaterials(): Map<FacilityMaterialKey, THREE.Material> {
           vertexColors: true,
           roughness: spec.roughness,
           metalness: spec.metalness ?? 0,
+          envMapIntensity: spec.envMapIntensity ?? 1,
           map: spec.map?.() ?? null,
         })
       )
@@ -133,8 +135,9 @@ function getFacilityMaterials(): Map<FacilityMaterialKey, THREE.Material> {
       name: 'facility-glass',
       vertexColors: true,
       color: '#dfeaec',
-      roughness: 0.05,
+      roughness: 0.14,
       metalness: 0,
+      envMapIntensity: 0.45,
       transparent: true,
       opacity: 0.2,
       depthWrite: false,
@@ -145,11 +148,12 @@ function getFacilityMaterials(): Map<FacilityMaterialKey, THREE.Material> {
     new THREE.MeshStandardMaterial({
       name: 'facility-obscured-glass',
       vertexColors: true,
-      color: '#eef3f3',
-      roughness: 0.55,
+      color: '#c7d8de',
+      roughness: 0.36,
       metalness: 0,
+      envMapIntensity: 0.45,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.78,
       depthWrite: false,
     })
   );

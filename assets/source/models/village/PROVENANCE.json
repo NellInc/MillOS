@@ -25,14 +25,14 @@
       "sha256": "fc395d2c27717f9ea9f2369ed2dfcbb1251d1386895eada549cf9d7d4b65b7a5",
       "blenderPreparation": {
         "file": "assets/source/models/village/cat-crafted.glb",
-        "sha256": "35d10dea0a9793be2eca32daabca29c970fcacb258515d70489bfe383ab4407f",
+        "sha256": "9447e1a1fddf74ca3953b73ade4ae78870db2a5382aaf5ab16a6edc237005a90",
         "script": "scripts/blender/refine_creature_assets.py",
         "method": "Ease cheek and shoulder noise while protecting whiskers, ears and tail. Curvature-protected Taubin fairing and angle-weighted normals; all topology, UV, skin, joint, material and animation bytes preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/village/cat.glb",
-        "sha256": "3aae6dddc24b4a2a79388fbafeba3cd54950e8e9ead89068b1f82fc29b8c9c14",
-        "bytes": 298860
+        "sha256": "9857d294c2a5e80a63193b606667542c0fe8d03593ed055df98fca176a9b55c8",
+        "bytes": 320084
       },
       "normalization": {
         "sizedBy": "height",
@@ -53,7 +53,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 45642,
+        "textureBytes": 66835,
         "renderVertices": 18000
       }
     },
@@ -68,14 +68,14 @@
       "sha256": "a88fc25fde338805657ace7391134f1fbe2fde38f6b3121f06f2809be81e29cc",
       "blenderPreparation": {
         "file": "assets/source/models/village/cottage-crafted.glb",
-        "sha256": "fba64e2a606c48f069a8feb85f593f3b0821dc05f32a6ebbd0a3bdb032ac62df",
+        "sha256": "78e98348b13b583836f42eb67301bc795d2b0695c3796dd7588bd13cc72e49a3",
         "script": "scripts/blender/rebuild_village_architecture.py",
         "method": "Completely rebuilt from planar architectural solids, closed layered roofs, recessed framed glazing, measured timber joinery and grounded thresholds. No provider vertices retained. Original silhouette, palette and occupied envelope guide the authored design; the school turf disc is removed."
       },
       "runtimeDerivative": {
         "file": "public/models/village/cottage.glb",
-        "sha256": "5f86c4e033fc3b7661e9f42968892a5332c27c45e03e87139a08af44bf52760c",
-        "bytes": 301396
+        "sha256": "6dfb15ae7b9577fbf1df5a3e9cb1bb47c31be3d6d45938ccc066b04170226e78",
+        "bytes": 337292
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -96,8 +96,8 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 14207,
-        "renderVertices": 12384
+        "textureBytes": 45742,
+        "renderVertices": 12564
       }
     },
     {
@@ -111,14 +111,14 @@
       "sha256": "950c49a07b0111671cd1bed38c92b393105d0abbda59f85a3862b366ad697549",
       "blenderPreparation": {
         "file": "assets/source/models/village/shop-crafted.glb",
-        "sha256": "2ca14e4c5d1814bc12e98b0d5fa97aa16132c4997490db87ce580e56bb327234",
+        "sha256": "70a4a7f03a902e1bb86567f50357ae2417462757d48bcebc3a183ede6968480a",
         "script": "scripts/blender/rebuild_village_architecture.py",
         "method": "Completely rebuilt from planar architectural solids, closed layered roofs, recessed framed glazing, measured timber joinery and grounded thresholds. No provider vertices retained. Original silhouette, palette and occupied envelope guide the authored design; the school turf disc is removed."
       },
       "runtimeDerivative": {
         "file": "public/models/village/shop.glb",
-        "sha256": "8c522966752b267548fd9a43bcce49560ffab77f05ca95156518908ba5b529da",
-        "bytes": 402068
+        "sha256": "b848a6891f417f62d36b6c051897e3196618139a4c005931d72930d0eaa4a4e4",
+        "bytes": 402480
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -139,7 +139,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 15737,
+        "textureBytes": 16168,
         "renderVertices": 24780
       }
     },
@@ -154,14 +154,14 @@
       "sha256": "a1486e7872c624a12a1f708a222818a8ddc54029d4e6d053ae79b71dd553869d",
       "blenderPreparation": {
         "file": "assets/source/models/village/church-crafted.glb",
-        "sha256": "e32a03293b8dbc8ef1540dc0ddb0331d162b65b63a1ace9def8df94f4ebc7550",
+        "sha256": "83cf11bfdaacdf66e6d107193ce08a81ed2c472721b3ba40e49ed26549def493",
         "script": "scripts/blender/rebuild_village_architecture.py",
         "method": "Authored revival of the preserved v0.30 architecture: original nave, rear spire and rose; broad cream civic hall; hipped half-timbered Flour and Barrel; cream open-belfry schoolhouse. Closed layered hips, dressed stone, framed glazing and joinery. New reference-led metre envelopes, original provider source untouched."
       },
       "runtimeDerivative": {
         "file": "public/models/village/church.glb",
-        "sha256": "3e124de3cdfcca8fed0393be3e2c78abec817544248c6e34c115432f947599bf",
-        "bytes": 404528
+        "sha256": "20b9f73cb95a3349baf8b7b2e68df2022c361dc8e4f2618feb50b4a07725a59b",
+        "bytes": 410264
       },
       "normalization": {
         "sizedBy": "length",
@@ -182,7 +182,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 16792,
+        "textureBytes": 22368,
         "renderVertices": 16854
       }
     },
@@ -197,14 +197,14 @@
       "sha256": "d80aaa1a16622d876e0852412d4ebd514f5fbcf15ec5af7b95799df20b9e32fb",
       "blenderPreparation": {
         "file": "assets/source/models/village/townhall-crafted.glb",
-        "sha256": "28f5cdd5db84862ff3dccb35523418b22cdbc72c2c613d1523b56212022a146d",
+        "sha256": "1491689fde3deb792cc5a8894dad3f1ae1c0e5240beb351acbcb7c6ee90a4e2d",
         "script": "scripts/blender/rebuild_village_architecture.py",
         "method": "Authored revival of the preserved v0.30 architecture: original nave, rear spire and rose; broad cream civic hall; hipped half-timbered Flour and Barrel; cream open-belfry schoolhouse. Closed layered hips, dressed stone, framed glazing and joinery. New reference-led metre envelopes, original provider source untouched."
       },
       "runtimeDerivative": {
         "file": "public/models/village/townhall.glb",
-        "sha256": "a95143729787777c6119af26690298ed4537c1f6938ed67de38ca175c016746b",
-        "bytes": 311096
+        "sha256": "1ee31130f14d3366795f7cd6f719976be6ae54c5a2fea7a934b055ec87dd8cd8",
+        "bytes": 311124
       },
       "normalization": {
         "sizedBy": "length",
@@ -226,7 +226,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 55168,
+        "textureBytes": 55213,
         "renderVertices": 24456
       }
     },
@@ -241,14 +241,14 @@
       "sha256": "81102a0d0173109cdff805239f0435b4e6468364b2ee76b915e9c755e9e466ec",
       "blenderPreparation": {
         "file": "assets/source/models/village/pub-crafted.glb",
-        "sha256": "02c5bfe703c0503b885bee54f0302c907eed457282b6f159bae3af8aaf533db4",
+        "sha256": "4ad168ff65dac54b91f7b2b60cf7e2f852224bf8639cbe10c34e6428158fda30",
         "script": "scripts/blender/rebuild_village_architecture.py",
         "method": "Authored revival of the preserved v0.30 architecture: original nave, rear spire and rose; broad cream civic hall; hipped half-timbered Flour and Barrel; cream open-belfry schoolhouse. Closed layered hips, dressed stone, framed glazing and joinery. New reference-led metre envelopes, original provider source untouched."
       },
       "runtimeDerivative": {
         "file": "public/models/village/pub.glb",
-        "sha256": "ff5dcc83bb0ca2d623565ce3d340b0e9d122ec5d82a63af792f5e66eecb94b9c",
-        "bytes": 447348
+        "sha256": "264503aa7bedbc7f97bac7bfbfdb7dac37318521242ce550555e42d1a1496cdc",
+        "bytes": 447560
       },
       "normalization": {
         "sizedBy": "width",
@@ -269,7 +269,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 20002,
+        "textureBytes": 20236,
         "renderVertices": 23178
       }
     },
@@ -284,14 +284,14 @@
       "sha256": "3be8efe21c58758b60cec5483bb8a85850d497914aed169d603b7d5a095e021e",
       "blenderPreparation": {
         "file": "assets/source/models/village/school-crafted.glb",
-        "sha256": "9e8b3c1f6116f0effe9192d2a6f1995cca29773689a9a81879c889f5139c2923",
+        "sha256": "0bee2a6dba52eba368d314af2c63f53d57665d1a119b7e1fe32a96bdf66a294c",
         "script": "scripts/blender/rebuild_village_architecture.py",
         "method": "Authored revival of the preserved v0.30 cream schoolhouse and open belfry, with closed layered hips, dressed stone, recessed sash glazing and grounded thresholds. The belfry carries the iron hangers and yoke bearings; the bell, headstock and clapper swing at runtime (SchoolBell). Doors are framed leaves with raised fielded panels. Retained metre envelope and silhouette; original provider source untouched."
       },
       "runtimeDerivative": {
         "file": "public/models/village/school.glb",
-        "sha256": "3ad085fb33ddc882135a0fbf157427eba824aaab5e94e179c0d59f7021226b3a",
-        "bytes": 349056
+        "sha256": "25800bdb52961af6af800f349c2cbb58dd5f443da5f2d9f9f49e968900b4c468",
+        "bytes": 353832
       },
       "normalization": {
         "sizedBy": "width",
@@ -312,8 +312,8 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 14207,
-        "renderVertices": 14508
+        "textureBytes": 14801,
+        "renderVertices": 14688
       }
     },
     {
@@ -327,14 +327,14 @@
       "sha256": "225b6809469b20cd71b6e12579afe637e070ccd9ebb2f088f3c83bdc64fe3f1b",
       "blenderPreparation": {
         "file": "assets/source/models/village/forge-crafted.glb",
-        "sha256": "53e3381ac457d984db69fc3b8b3e2a7effec8930723c6cec8e7d3629b96a758c",
+        "sha256": "074addaa65996c144d464f83604d7339b8b1c6670feb1c6699f11bc4ff1f0f9a",
         "script": "scripts/blender/rebuild_village_architecture.py",
         "method": "Completely rebuilt from planar architectural solids, closed layered roofs, recessed framed glazing, measured timber joinery and grounded thresholds. No provider vertices retained. Original silhouette, palette and occupied envelope guide the authored design; the school turf disc is removed."
       },
       "runtimeDerivative": {
         "file": "public/models/village/forge.glb",
-        "sha256": "7cdb4951e1085fbc26051f6f29200de377a138838e1f075a41dbd85a245bef0b",
-        "bytes": 405020
+        "sha256": "0abb6ac41a20cffdab61edfea198ec268b89826d2a9b5aeb09c380cd98273417",
+        "bytes": 416552
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -355,8 +355,8 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 15361,
-        "renderVertices": 19368
+        "textureBytes": 17494,
+        "renderVertices": 19764
       }
     },
     {
@@ -370,14 +370,14 @@
       "sha256": "8f2f28a013d740f6539805d2f8af2f8c31d2fff3b95dad7d1ae8f8e7e8e8d379",
       "blenderPreparation": {
         "file": "assets/source/models/village/wishingwell-crafted.glb",
-        "sha256": "84e9a1a39577a273be6b4cb5b303781aae1f4a1612a9424cf652ef6deedacf62",
+        "sha256": "0478a60de1cc4aa91c10a1149a99a5e82859a53d044977ffe1148677a1640564",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Reference-concept refinement: jointed coping, continuous coiled rope and tied hollow stave bucket, post bearing straps, half-round ridge caps and verge battens. Single mesh and existing atlas; bore, roof envelope and provider source preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/village/wishingwell.glb",
-        "sha256": "689c1c7fa9b0538c8f631340ebe0e20dfd860ec4cb7adebe24e018c2591b6b41",
-        "bytes": 385784
+        "sha256": "ec3e3e54ecfe0d2ba7b74f95e9dc7724a3f15c90e769ff29c2dbed966c933240",
+        "bytes": 385552
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -398,7 +398,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 37721,
+        "textureBytes": 37500,
         "renderVertices": 19926
       }
     },
@@ -413,14 +413,14 @@
       "sha256": "ab8f371f48336857b544cf76ae4cd28bb3461527c02b8098869ff35fc98e880a",
       "blenderPreparation": {
         "file": "assets/source/models/village/marketstall-crafted.glb",
-        "sha256": "bb5668993856965f83bf5bcbe88954c068b0aba11156b239dd0bfe22bb7f14bc",
+        "sha256": "2ba1f6ba3a1a42dff79056486c6cfb8fae6797f368c3adfff2a9167af01f0687",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Hand-authored component rebuild in the retained runtime metre envelope, with separated construction details and one sRGB colour/linear roughness atlas; original provider source preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/village/marketstall.glb",
-        "sha256": "e72406669751c2dcbaf5f33a48d7b31b89fa567a561d1bb35703364fa95d041b",
-        "bytes": 192192
+        "sha256": "e344aad3fe8e2cbc1f27baed3c9361cfd783ae0d22d0e31ee41216ab3e082b45",
+        "bytes": 247428
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -441,7 +441,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 35121,
+        "textureBytes": 90195,
         "renderVertices": 7740
       }
     },
@@ -456,14 +456,14 @@
       "sha256": "85356cfa9c1e0eb0cd9cd62caf649f25aef9f07c5bd224439ca6832f4db3b884",
       "blenderPreparation": {
         "file": "assets/source/models/village/postbox-crafted.glb",
-        "sha256": "f415ba8b1f48fb89c276be9f968187dc1efdd54c03ff74e41aebdfa44c005510",
+        "sha256": "a693dc796e872db4e1bb3a2e6e3322924e92f58504b16a128c1ae92e7b6e5771",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Reference-concept refinement: real recessed letter throat and returned hood, curved door/reveal, knuckle hinges, card screws, lock escutcheon, cast envelope emblem and restrained moulding beads. Single atlas/material and original envelope preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/village/postbox.glb",
-        "sha256": "a9d444ddb857dab168a66fc14d8e09b35b0eeac0d5526846e1d1e503a7e38f95",
-        "bytes": 301116
+        "sha256": "ac9e7fddafe4149bbf67a5874785818145921439d3e4b65896d252d945a7952c",
+        "bytes": 297216
       },
       "normalization": {
         "sizedBy": "height",
@@ -484,7 +484,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 28990,
+        "textureBytes": 25112,
         "renderVertices": 12900
       }
     },
@@ -499,14 +499,14 @@
       "sha256": "c525be615479747fa4914c36ab9d35e3e8b1126ff13f05993a51bc96ddb33b4c",
       "blenderPreparation": {
         "file": "assets/source/models/village/fountain-crafted.glb",
-        "sha256": "2f116b4d1febf9d856cfd728826f80aa07331bc20fd4aecce91db7d4a44bb6f3",
+        "sha256": "a68cb802ef7c58d399800e170d4fa3a7870ec06a3195247f15f753b391dcdeb2",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Reference-concept refinement: sixteen jointed coping stones, fluted tazza and pedestal, four open spill channels seated at measured water datums for live gravity arcs. Original basin, finial, water levels and envelope preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/village/fountain.glb",
-        "sha256": "2ab7febbdcb8a85774f8a5cd6d2750f8a0c4d8dc1fc092d8f4633348657635fc",
-        "bytes": 339008
+        "sha256": "fa7ae573accd8c102007e86662a787be8f30ac64971db189cea8eadda10d37bc",
+        "bytes": 339532
       },
       "normalization": {
         "sizedBy": "height",
@@ -527,7 +527,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 24333,
+        "textureBytes": 24872,
         "renderVertices": 21600
       }
     },
@@ -543,14 +543,14 @@
       "sha256": "8e92cc6519cd7c2cc04c7d95813e46df7233ae2183a02f3f6be9e67c4307379d",
       "blenderPreparation": {
         "file": "assets/source/models/village/duckpond-crafted.glb",
-        "sha256": "a74f3645281f58b0478155efceaa5bec9cf435d7b77f5693f53adfab06336037",
+        "sha256": "fab51329a1e3cc2fb516b6ef8b6aebe547032f7507798e83e60abeb74d80c6f8",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Independent authored pond with three running-bond brick courses, 64 bevelled limestone coping stones and seven planted reed shelves. Retains the 11 x 10.956 m footprint, y=0.80 m water and 0.45 m runtime sink; no provider geometry or textures incorporated."
       },
       "runtimeDerivative": {
         "file": "public/models/village/duckpond.glb",
-        "sha256": "43fc5f6a4d24dbddf5f7cba09dd81688730d90dc2a3d866ef07ef83484df8b26",
-        "bytes": 506892,
+        "sha256": "9becb60ce8bba9c744319b8ddd5367ad2598a3ffc44af6484d12cb7e433ac118",
+        "bytes": 562428,
         "license": "MillOS project-authored geometry and procedural textures",
         "attribution": "Original MillOS brick pond geometry and mineral/reed atlas; provider source retained separately as reference only."
       },
@@ -573,7 +573,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 35170,
+        "textureBytes": 90550,
         "renderVertices": 24399
       }
     },
@@ -589,14 +589,14 @@
       "sha256": "a5d0e1cc948788ab9cd75e5b72e4b5f11703658d090c81c9dc17853d6145f498",
       "blenderPreparation": {
         "file": "assets/source/models/village/castle-neuschwanstein-authored.glb",
-        "sha256": "3ec184867b69fbdcdc179f4b5ec197a8a139aa9a49b928984d570fdb21b95af4",
+        "sha256": "942292b8933decb138154d376f5d0940277818cb76ebc88dbd96223aff7b8ad4",
         "script": "scripts/blender/build_neuschwanstein_castle.py",
         "method": "Fully authored Neuschwanstein-inspired palace with the white limestone and blue slate palette of MillOS v0.30: elongated palas, softly curved roofs, dominant round tower, square watchtower, rounded gate turrets and open through gateway/court. Shared runtime stairs preserve first-person ground access. Original provider source preserved separately; no provider geometry or textures used."
       },
       "runtimeDerivative": {
         "file": "public/models/village/castle.glb",
-        "sha256": "97f1d7cb2e884b5e9610c41d6a8600baa0731b406044d6429668aa1ec5bb4b63",
-        "bytes": 603600,
+        "sha256": "97715c1a915cb1123ebf60f64d4f61c9507ec5d01d1dcf6d9e182ee10bd7e393",
+        "bytes": 619248,
         "license": "MillOS project-authored geometry and procedural textures",
         "attribution": "Original MillOS geometry and procedural atlas, inspired by Neuschwanstein Castle; no photographic textures or provider geometry incorporated."
       },
@@ -618,8 +618,8 @@
         "joints": 0,
         "clips": [],
         "materials": 1,
-        "textures": 1,
-        "textureBytes": 83059,
+        "textures": 3,
+        "textureBytes": 98373,
         "renderVertices": 25017
       }
     }

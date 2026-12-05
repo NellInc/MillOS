@@ -156,7 +156,7 @@ const toTexture = (raster: Raster, repeat: boolean): THREE.DataTexture => {
     texture.wrapS = THREE.ClampToEdgeWrapping;
     texture.wrapT = THREE.ClampToEdgeWrapping;
   }
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return texture;
 };
 

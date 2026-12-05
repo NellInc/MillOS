@@ -321,9 +321,9 @@ export const TerrainGround = React.memo(function TerrainGround({
           asphaltScale={10 / 3}
           roadScale={10 / 3}
           dirtScale={4.5}
-          normalStrength={[1.0, 0.18, 0.14, 0.95]}
+          normalStrength={[1.0, 0.24, 0.2, 0.95]}
           roughnessRemap={[1.0, 1.0, 0.94, 1.0]}
-          aoIntensity={0.8}
+          aoIntensity={0.92}
           blendSharpness={0.18}
           bounds={SPLAT_BOUNDS}
         />

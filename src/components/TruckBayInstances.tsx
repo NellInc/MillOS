@@ -2,6 +2,7 @@ import React, { useMemo, useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { POLYGON_OFFSET } from '../constants/renderLayers';
+import { applyWorldSurface } from '../utils/worldSurface';
 import { YARD_LANE_STRIPE_SIZE } from './truckbay/yardSurfaces';
 
 /**
@@ -182,6 +183,17 @@ const buildTrafficConeGeometry = (): THREE.BufferGeometry | null =>
     },
   ]);
 
+const TRAFFIC_CONE_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'yard-traffic-cone',
+    vertexColors: true,
+    roughness: 0.65,
+    metalness: 0,
+  }),
+  'painted',
+  { grime: 0.14 }
+);
+
 export const OptimizedTrafficConeInstances: React.FC<{
   positions: [number, number, number][];
 }> = React.memo(({ positions }) => {
@@ -190,14 +202,7 @@ export const OptimizedTrafficConeInstances: React.FC<{
   const coneRef = useInstances(data.length, data);
 
   if (!geometry) return null;
-  return (
-    <instancedMesh ref={coneRef} args={[geometry, undefined, data.length]}>
-      {/* 0.65 sits between the moulded body (0.6) and the rubber base (0.8);
-          the reflective bands lose their 0.3 metalness, which on a 0.06 m
-          collar under a 0.30 environment intensity is not a visible term. */}
-      <meshStandardMaterial vertexColors roughness={0.65} metalness={0} />
-    </instancedMesh>
-  );
+  return <instancedMesh ref={coneRef} args={[geometry, TRAFFIC_CONE_MATERIAL, data.length]} />;
 });
 
 // --- Concrete Bollards ---
@@ -214,6 +219,17 @@ const buildBollardGeometry = (): THREE.BufferGeometry | null =>
     },
   ]);
 
+const BOLLARD_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'yard-concrete-bollard',
+    vertexColors: true,
+    roughness: 0.85,
+    metalness: 0,
+  }),
+  'masonry',
+  { lichen: 0 }
+);
+
 export const OptimizedBollardInstances: React.FC<{
   positions: [number, number, number][];
 }> = React.memo(({ positions }) => {
@@ -222,13 +238,7 @@ export const OptimizedBollardInstances: React.FC<{
   const bollardRef = useInstances(data.length, data);
 
   if (!geometry) return null;
-  return (
-    <instancedMesh ref={bollardRef} args={[geometry, undefined, data.length]}>
-      {/* Concrete dominates the surface area, so the post keeps its value and
-          the 0.05 m cap moves from 0.6 to 0.85. */}
-      <meshStandardMaterial vertexColors roughness={0.85} metalness={0} />
-    </instancedMesh>
-  );
+  return <instancedMesh ref={bollardRef} args={[geometry, BOLLARD_MATERIAL, data.length]} />;
 });
 
 // --- Speed Bumps ---
@@ -247,6 +257,16 @@ const buildSpeedBumpGeometry = (): THREE.BufferGeometry | null =>
     })),
   ]);
 
+const SPEED_BUMP_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'yard-speed-bump',
+    vertexColors: true,
+    roughness: 0.75,
+    metalness: 0,
+  }),
+  'painted'
+);
+
 export const OptimizedSpeedBumpInstances: React.FC<{
   bumps: { position: [number, number, number]; rotation?: number }[];
 }> = React.memo(({ bumps }) => {
@@ -262,12 +282,7 @@ export const OptimizedSpeedBumpInstances: React.FC<{
   const bumpRef = useInstances(data.length, data);
 
   if (!geometry) return null;
-  return (
-    <instancedMesh ref={bumpRef} args={[geometry, undefined, data.length]}>
-      {/* Body 0.7, stripes 0.8 - both land on 0.75. */}
-      <meshStandardMaterial vertexColors roughness={0.75} metalness={0} />
-    </instancedMesh>
-  );
+  return <instancedMesh ref={bumpRef} args={[geometry, SPEED_BUMP_MATERIAL, data.length]} />;
 });
 
 // --- Stripes (Road Markings) ---

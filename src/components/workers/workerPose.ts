@@ -240,6 +240,30 @@ export function createWorkerEyeBlink(model: THREE.Object3D, bodyType: WorkerBody
         const surface = workerEyeSurface([...vertices.values()]);
         if (surface) surfaces.push(surface);
       }
+      // Project clean per-eye [0..1, 0..1] UVs onto a dedicated attribute on the
+      // private cloned eye geometry so the eye shader can render sclera, radial
+      // iris fibers, limbal ring, and corneal catchlight without touching `uv`.
+      if (surfaces.length === 2) {
+        const sorted = [...surfaces].sort((a, b) => a.centre[0] - b.centre[0]);
+        const uvs = new Float32Array(position.count * 2);
+        const rel = new THREE.Vector3();
+        const right = new THREE.Vector3();
+        const up = new THREE.Vector3();
+        const centreVec = new THREE.Vector3();
+        for (let index = 0; index < position.count; index++) {
+          point.fromArray(open, index * 3).applyMatrix4(intoHead);
+          const surface = point.x < 0 ? sorted[0] : sorted[1];
+          centreVec.fromArray(surface.centre);
+          right.fromArray(surface.right);
+          up.fromArray(surface.up);
+          rel.subVectors(point, centreVec);
+          const u = 0.5 + rel.dot(right) / Math.max(2 * surface.halfWidth, 1e-4);
+          const v = 0.5 + rel.dot(up) / Math.max(2 * surface.halfHeight, 1e-4);
+          uvs[index * 2] = u;
+          uvs[index * 2 + 1] = v;
+        }
+        geometry.setAttribute('aWorkerEyeUv', new THREE.BufferAttribute(uvs, 2));
+      }
       geometry.setAttribute(
         'position',
         new THREE.BufferAttribute(open.slice(), 3).setUsage(THREE.DynamicDrawUsage)

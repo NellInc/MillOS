@@ -12,7 +12,7 @@ import { SITE_LAYOUT, landmarkLocalToWorld, type Vec3Tuple } from '../../constan
 import { FORKLIFT_CREW_SITES } from '../../constants/forkliftCrewLayout';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
-import { applyBatchWorldSurface } from '../../utils/worldSurface';
+import { applyWorldSurface, resolveBatchSurfaceProfile } from '../../utils/worldSurface';
 import { StaticMeshBatch } from '../performance/StaticMeshBatch';
 import { SceneText } from '../shared/SceneText';
 import { useGraphicsStore } from '../../stores/graphicsStore';
@@ -21,7 +21,21 @@ import { ExteriorPointLight, EXTERIOR_LAMP_LENS_MATERIAL } from '../exterior/Ext
 const OAK = '#92704c';
 const IRON = '#344944';
 const CREAM = '#e0d5b9';
-const MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 });
+function applyCommunityBatchWorldSurface(
+  target: THREE.Material,
+  source: THREE.Material
+): string | null {
+  const profile = resolveBatchSurfaceProfile(source);
+  if (!profile) return null;
+  applyWorldSurface(target, profile, profile === 'masonry' ? { lichen: 0 } : undefined);
+  return profile;
+}
+
+const MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 }),
+  'masonry',
+  { lichen: 0, weatherWet: true }
+);
 const WET_SOIL = new THREE.MeshStandardMaterial({ color: '#493a2d', roughness: 0.83 });
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
@@ -72,12 +86,26 @@ function seat(b: PlotGeometry, width: number, eased = true) {
     b.box([0.065, 0.9, 0.07], [x, 0.45, -0.25], IRON);
     b.box([0.065, 0.39, 0.07], [x, 0.195, 0.2], IRON);
   }
+  // Full-width rest benches gain cast-iron end armrests on the outer frame line.
+  if (eased && width >= 1.2) {
+    for (const side of [-1, 1]) {
+      const ax = side * (width * 0.46);
+      b.box([0.055, 0.04, 0.46], [ax, 0.62, -0.025], IRON);
+      b.box([0.048, 0.22, 0.048], [ax, 0.51, 0.18], IRON);
+    }
+  }
 }
 function table(b: PlotGeometry, width: number, depth: number) {
   addCommunityTimber(b, [width, 0.09, depth], [0, 0.78, 0]);
-  for (const x of [-width * 0.4, width * 0.4])
-    for (const z of [-depth * 0.35, depth * 0.35])
-      b.box([0.055, 0.735, 0.055], [x, 0.368, z], IRON);
+  const lx = width * 0.4;
+  const lz = depth * 0.35;
+  for (const x of [-lx, lx])
+    for (const z of [-lz, lz]) b.box([0.055, 0.735, 0.055], [x, 0.368, z], IRON);
+  // Front/back under-top aprons and lower leg-to-leg stretcher tie bars.
+  for (const z of [-lz, lz]) {
+    b.box([lx * 2, 0.055, 0.036], [0, 0.708, z], IRON);
+    b.box([lx * 2, 0.034, 0.036], [0, 0.18, z], IRON);
+  }
 }
 function crate(b: PlotGeometry, x: number, y: number, z: number) {
   addCommunityTimber(b, [0.64, 0.04, 0.46], [x, y + 0.02, z]);
@@ -91,9 +119,16 @@ function crate(b: PlotGeometry, x: number, y: number, z: number) {
   }
 }
 function board(b: PlotGeometry) {
-  for (const x of [-0.28, 0.28]) b.box([0.055, 1.08, 0.055], [x, 0.54, 0], OAK);
+  for (const x of [-0.28, 0.28]) {
+    b.box([0.055, 1.08, 0.055], [x, 0.54, 0], OAK);
+    b.box([0.082, 0.035, 0.082], [x, 0.0175, 0], IRON);
+  }
+  b.box([0.52, 0.04, 0.04], [0, 0.22, 0], OAK);
   b.box([0.62, 0.47, 0.06], [0, 0.8, 0], IRON);
+  // Chalk ledge sill along the lower board edge and stepped pediment crown cap.
+  b.box([0.66, 0.035, 0.095], [0, 0.555, 0.012], OAK);
   b.box([0.71, 0.05, 0.075], [0, 1.05, 0], CREAM);
+  b.box([0.75, 0.028, 0.092], [0, 1.088, 0], IRON);
 }
 
 /** Open stoneware, including an inside wall, lip and a real recessed drink.
@@ -521,7 +556,7 @@ export const CommunityDetails = React.memo(
     const pubOpen = Boolean(state & 2);
     return (
       <group name="community-daily-life-details" dispose={null}>
-        <StaticMeshBatch name="community-authored-static" surface={applyBatchWorldSurface}>
+        <StaticMeshBatch name="community-authored-static" surface={applyCommunityBatchWorldSurface}>
           {(['mill', 'village'] as const).map((name) => (
             <mesh
               key={name}

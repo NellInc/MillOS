@@ -6,6 +6,7 @@ import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { EndOfLineCell } from './conveyors/EndOfLineCell';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useShallow } from 'zustand/react/shallow';
 import { audioManager } from '../utils/audioManager';
 import { useAudioInitialized } from '../hooks/useAudioState';
@@ -453,11 +454,11 @@ const ConveyorLineDrive: React.FC<{
     if (frameRef.current % DRIVE_STATE_REFRESH_FRAMES === 0) {
       const machines = useProductionStore.getState().machines;
       const buffers = useMaterialFlowStore.getState().machineBuffers;
-      PACKER_IDS.forEach((id, index) => {
+      for (let index = 0; index < PACKER_IDS.length; index += 1) {
         drive.packerDischarging[index] = isMachineDischarging(
-          machineFlowState(id, machines, buffers)
+          machineFlowState(PACKER_IDS[index], machines, buffers)
         );
-      });
+      }
     }
     frameRef.current = (frameRef.current + 1) % DRIVE_STATE_REFRESH_FRAMES;
 
@@ -493,11 +494,11 @@ const ConveyorAudioManager: React.FC<{ drive: ConveyorDrive }> = ({ drive }) => 
     if (drive.rate <= 0) return;
 
     // Update all registered conveyors in one pass
-    conveyorAudioRegistry.forEach((data, id) => {
+    for (const [id, data] of conveyorAudioRegistry) {
       if (data.isRunning) {
         audioManager.updateConveyorSpatialVolume(id);
       }
-    });
+    }
   });
   return null;
 };
@@ -627,6 +628,13 @@ export const ConveyorSystem = React.memo<ConveyorSystemProps>(({ productionSpeed
   );
 });
 
+// Shared module-level conveyor coupler, nameplate, and roller-bed geometries
+const CONVEYOR_COUPLER_GEO = new THREE.CylinderGeometry(0.065, 0.065, 0.28, 10);
+const CONVEYOR_NAMEPLATE_GEO = new THREE.PlaneGeometry(0.16, 0.09);
+const ROLLER_BED_GEO = new THREE.BoxGeometry(30, 0.2, 2.5);
+const ROLLER_SIDE_RAIL_GEO = new THREE.BoxGeometry(29.98, 0.35, 0.1);
+const ROLLER_END_CAP_GEO = new THREE.BoxGeometry(0.3, 0.4, 2.6);
+
 // Bracket count: 11 positions × 2 brackets (front + back) = 22 brackets
 const BRACKET_COUNT = 22;
 
@@ -665,12 +673,12 @@ const SideRails: React.FC<{ position: [number, number, number]; length: number }
         {/* Front rail - main structure keeps shadow */}
         <mesh position={[0, 0, -1]} castShadow>
           <boxGeometry args={[length, 0.1, 0.15]} />
-          <primitive object={CONVEYOR_MATERIALS.steelDark} attach="material" />
+          <primitive object={CONVEYOR_MATERIALS.steelDark} attach="material" dispose={null} />
         </mesh>
         {/* Back rail */}
         <mesh position={[0, 0, 1]} castShadow>
           <boxGeometry args={[length, 0.1, 0.15]} />
-          <primitive object={CONVEYOR_MATERIALS.steelDark} attach="material" />
+          <primitive object={CONVEYOR_MATERIALS.steelDark} attach="material" dispose={null} />
         </mesh>
 
         {/* Instanced brackets - 22 brackets in 1 draw call - NO SHADOWS for small parts */}
@@ -678,7 +686,7 @@ const SideRails: React.FC<{ position: [number, number, number]; length: number }
           ref={bracketsRef}
           args={[SHARED_GEOMETRIES.bracketSmall, undefined, BRACKET_COUNT]}
         >
-          <primitive object={CONVEYOR_MATERIALS.paintedSlate} attach="material" />
+          <primitive object={CONVEYOR_MATERIALS.paintedSlate} attach="material" dispose={null} />
         </instancedMesh>
       </group>
     );
@@ -841,16 +849,132 @@ function createTensionPulleyGeometry(): THREE.LatheGeometry {
 
 const TENSION_PULLEY_GEOMETRY = createTensionPulleyGeometry();
 
+function mergeNonIndexedParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const clean = parts.map((g) => {
+    const out = g.index ? g.toNonIndexed() : g;
+    if (out !== g) g.dispose();
+    if (!out.getAttribute('normal')) out.computeVertexNormals();
+    if (!out.getAttribute('uv')) {
+      const count = out.getAttribute('position').count;
+      out.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    return out;
+  });
+  const merged = mergeGeometries(clean, false);
+  clean.forEach((g) => g.dispose());
+  return merged;
+}
+
+/**
+ * Channel-flanged tension take-up housing with side cheeks, upper/lower flange
+ * rails, vertical stiffener gussets, and cast pillow-block bearing caps
+ * cradling the crowned head pulley. Identical 0.6 x 0.4 x 2.4 m outer envelope.
+ */
+const TENSION_FRAME_GEOMETRY = (() => {
+  const parts: THREE.BufferGeometry[] = [
+    // Inner structural crossbeam recessed between the bearing cheeks.
+    new THREE.BoxGeometry(0.46, 0.28, 2.02).translate(0, -0.02, 0),
+    // Upper and lower C-channel flange lips along the frame.
+    new THREE.BoxGeometry(0.58, 0.055, 2.38).translate(0, -0.172, 0),
+    new THREE.BoxGeometry(0.58, 0.055, 2.38).translate(0, 0.165, 0),
+  ];
+  for (const side of [-1, 1]) {
+    const z = side * 1.11;
+    // Heavy end cheek plate + cast pillow-block bearing housing and cap bolts.
+    parts.push(new THREE.BoxGeometry(0.6, 0.4, 0.18).translate(0, 0, z));
+    parts.push(
+      new THREE.CylinderGeometry(0.155, 0.175, 0.14, 14)
+        .rotateX(Math.PI / 2)
+        .translate(0, 0.05, side * 1.19)
+    );
+    parts.push(new THREE.BoxGeometry(0.36, 0.07, 0.14).translate(0, -0.1, side * 1.19));
+    // Slide-guide rib rails for the take-up tension carriage.
+    parts.push(new THREE.BoxGeometry(0.56, 0.045, 0.06).translate(0, 0.17, side * 1.21));
+    parts.push(new THREE.BoxGeometry(0.56, 0.045, 0.06).translate(0, -0.17, side * 1.21));
+  }
+  return mergeNonIndexedParts(parts);
+})();
+
+/** Threaded brass take-up screw with yoke collar, lock washer, and hex drive nut. */
+const TENSION_SCREW_GEOMETRY = (() => {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    const z = side * 1.0;
+    // Take-up threaded rod.
+    parts.push(
+      new THREE.CylinderGeometry(0.042, 0.042, 0.34, 10).rotateZ(Math.PI / 2).translate(0.35, 0, z)
+    );
+    // Sliding thrust collar against the frame cheek.
+    parts.push(
+      new THREE.CylinderGeometry(0.072, 0.072, 0.05, 12).rotateZ(Math.PI / 2).translate(0.24, 0, z)
+    );
+    // Mid-shaft jam nut + end hex adjustment head.
+    parts.push(
+      new THREE.CylinderGeometry(0.068, 0.068, 0.042, 6).rotateZ(Math.PI / 2).translate(0.41, 0, z)
+    );
+    parts.push(
+      new THREE.CylinderGeometry(0.082, 0.082, 0.052, 6).rotateZ(Math.PI / 2).translate(0.525, 0, z)
+    );
+  }
+  return mergeNonIndexedParts(parts);
+})();
+
+/**
+ * Finned TEFC industrial drive motor barrel: cylindrical stator casing with
+ * axial cooling fins, front drive-end flange bell, rear domed fan shroud, and
+ * top electrical terminal conduit box.
+ */
+const CONVEYOR_MOTOR_GEOMETRY = (() => {
+  const parts: THREE.BufferGeometry[] = [
+    // Main stator cylinder.
+    new THREE.CylinderGeometry(0.22, 0.22, 0.56, 16).rotateZ(Math.PI / 2).translate(0, 0.05, 0),
+    // Front drive-end bearing bell and rear cooling fan cowl.
+    new THREE.CylinderGeometry(0.205, 0.22, 0.1, 16).rotateZ(Math.PI / 2).translate(-0.33, 0.05, 0),
+    new THREE.CylinderGeometry(0.22, 0.195, 0.14, 16).rotateZ(Math.PI / 2).translate(0.35, 0.05, 0),
+    // Top electrical terminal junction box with bevelled lid.
+    new THREE.BoxGeometry(0.22, 0.13, 0.2).translate(-0.04, 0.29, 0),
+    new THREE.BoxGeometry(0.24, 0.025, 0.22).translate(-0.04, 0.36, 0),
+    // Cast mounting feet tying the barrel down onto the steel motor plinth.
+    new THREE.BoxGeometry(0.54, 0.09, 0.08).translate(0, -0.14, -0.18),
+    new THREE.BoxGeometry(0.54, 0.09, 0.08).translate(0, -0.14, 0.18),
+  ];
+  // 10 radial axial cooling fins running along the stator barrel.
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const fin = new THREE.BoxGeometry(0.52, 0.018, 0.045);
+    fin.rotateX(a);
+    fin.translate(0, 0.05 + Math.cos(a) * 0.23, Math.sin(a) * 0.23);
+    parts.push(fin);
+  }
+  return mergeNonIndexedParts(parts);
+})();
+
+/** Rear fan grille bezel and shaft coupling shroud for the conveyor drive motor. */
+const CONVEYOR_MOTOR_TRIM_GEOMETRY = (() => {
+  const parts: THREE.BufferGeometry[] = [
+    // Rear intake guard ring and louver bars on the fan cowl end (+X face).
+    new THREE.TorusGeometry(0.155, 0.014, 6, 16).rotateY(Math.PI / 2).translate(0.422, 0.05, 0),
+    new THREE.BoxGeometry(0.016, 0.29, 0.022).translate(0.425, 0.05, 0),
+    new THREE.BoxGeometry(0.016, 0.022, 0.29).translate(0.425, 0.05, 0),
+    // Drive-side shaft coupling collar & guard flange facing the conveyor frame (-Z).
+    new THREE.CylinderGeometry(0.115, 0.115, 0.07, 14)
+      .rotateX(Math.PI / 2)
+      .translate(0, 0.08, -0.24),
+  ];
+  return mergeNonIndexedParts(parts);
+})();
+
 // Belt tension adjustment mechanism - using shared materials
 const TensionMechanism: React.FC<{ position: [number, number, number] }> = React.memo(
   ({ position }) => {
     return (
       <group position={position}>
-        {/* Tension frame - main structure keeps shadow */}
-        <mesh castShadow>
-          <boxGeometry args={[0.6, 0.4, 2.4]} />
-          <primitive object={CONVEYOR_MATERIALS.paintedMediumGray} attach="material" />
-        </mesh>
+        {/* Channel-flanged tension frame and pillow blocks - main structure keeps shadow */}
+        <mesh
+          castShadow
+          geometry={TENSION_FRAME_GEOMETRY}
+          material={CONVEYOR_MATERIALS.paintedMediumGray}
+        />
         {/* Head pulley - NO SHADOW for small roller. Shared module-level
             geometry: the inline constructor here allocated one per mechanism. */}
         <mesh
@@ -859,24 +983,8 @@ const TensionMechanism: React.FC<{ position: [number, number, number] }> = React
           geometry={TENSION_PULLEY_GEOMETRY}
           material={CONVEYOR_MATERIALS.steel}
         />
-        {/* Tension screws - no shadow for small parts */}
-        <mesh position={[0.35, 0, -1]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.05, 0.05, 0.3, 8]} />
-          <primitive object={CONVEYOR_MATERIALS.brass} attach="material" />
-        </mesh>
-        <mesh position={[0.35, 0, 1]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.05, 0.05, 0.3, 8]} />
-          <primitive object={CONVEYOR_MATERIALS.brass} attach="material" />
-        </mesh>
-        {/* Bolt heads - no shadow for tiny parts */}
-        <mesh position={[0.52, 0, -1]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.08, 0.08, 0.04, 6]} />
-          <primitive object={CONVEYOR_MATERIALS.brass} attach="material" />
-        </mesh>
-        <mesh position={[0.52, 0, 1]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.08, 0.08, 0.04, 6]} />
-          <primitive object={CONVEYOR_MATERIALS.brass} attach="material" />
-        </mesh>
+        {/* Merged brass take-up screws, thrust collars and hex adjustment nuts */}
+        <mesh geometry={TENSION_SCREW_GEOMETRY} material={CONVEYOR_MATERIALS.brass} />
       </group>
     );
   }
@@ -1063,7 +1171,7 @@ export const ConveyorBelt: React.FC<{
       {/* Belt frame */}
       <mesh position={[0, 0, 0]}>
         <boxGeometry args={[length, 0.5, 2.2]} />
-        <primitive object={CONVEYOR_MATERIALS.paintedMediumGray} attach="material" />
+        <primitive object={CONVEYOR_MATERIALS.paintedMediumGray} attach="material" dispose={null} />
       </mesh>
 
       {/* Drive rollers at intervals - NO SHADOWS for small rotating parts */}
@@ -1106,36 +1214,42 @@ export const ConveyorBelt: React.FC<{
           );
         })}
 
-      {/* Motor housing at one end */}
+      {/* Finned TEFC drive motor assembly on bolted steel baseplate */}
       {showMotor && (
         <group position={[-length / 2 + 1, -0.1, 1.3]}>
-          <GeneratedBoxSurface
-            asset="factorySteelUnit"
-            size={[0.8, 0.6, 0.5]}
+          <group position={[0, -0.23, 0]}>
+            <GeneratedBoxSurface
+              asset="factorySteelUnit"
+              size={[0.8, 0.14, 0.5]}
+              material={CONVEYOR_MATERIALS.paintedDarkGray}
+              castShadow
+            />
+          </group>
+          <mesh
+            geometry={CONVEYOR_MOTOR_GEOMETRY}
             material={CONVEYOR_MATERIALS.industrialBlue}
             castShadow
+            receiveShadow
+          />
+          <mesh
+            geometry={CONVEYOR_MOTOR_TRIM_GEOMETRY}
+            material={CONVEYOR_MATERIALS.paintedBlack}
           />
           {/* Motor shaft - NO SHADOW for small part */}
-          <mesh position={[0, 0.1, -0.3]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.08, 0.08, 0.3, 8]} />
-            <primitive object={CONVEYOR_MATERIALS.shaft} attach="material" />
-          </mesh>
-          {/* Ventilation grille - z offset increased to 0.28 to prevent z-fighting with motor housing front face at z=0.25 */}
-          <mesh position={[0, 0, 0.28]}>
-            <planeGeometry args={[0.5, 0.35]} />
-            <meshBasicMaterial
-              color="#1a1a1a"
-              depthWrite={false}
-              polygonOffset
-              polygonOffsetFactor={POLYGON_OFFSET.standard.factor}
-              polygonOffsetUnits={POLYGON_OFFSET.standard.units}
-            />
-          </mesh>
-          {/* Warning label */}
-          <mesh position={[0.41, 0.1, 0]} rotation={[0, Math.PI / 2, 0]}>
-            <planeGeometry args={[0.2, 0.15]} />
-            <primitive object={CONVEYOR_MATERIALS.warningYellow} attach="material" />
-          </mesh>
+          <mesh
+            position={[0, 0.08, -0.34]}
+            rotation={[Math.PI / 2, 0, 0]}
+            geometry={CONVEYOR_COUPLER_GEO}
+            material={CONVEYOR_MATERIALS.shaft}
+            dispose={null}
+          />
+          {/* Warning nameplate mounted on the side of the terminal junction box */}
+          <mesh
+            position={[-0.04, 0.29, 0.104]}
+            geometry={CONVEYOR_NAMEPLATE_GEO}
+            material={CONVEYOR_MATERIALS.warningYellow}
+            dispose={null}
+          />
         </group>
       )}
     </group>
@@ -1356,56 +1470,78 @@ export const RollerConveyor: React.FC<{
   return (
     <group position={position}>
       {/* Frame with detail */}
-      <mesh position={[0, -0.05, 0]}>
-        <boxGeometry args={[30, 0.2, 2.5]} />
-        <primitive object={CONVEYOR_MATERIALS.steelDark} attach="material" />
-      </mesh>
+      <mesh
+        position={[0, -0.05, 0]}
+        geometry={ROLLER_BED_GEO}
+        material={CONVEYOR_MATERIALS.steelDark}
+        dispose={null}
+      />
 
       {/* Side rails - main structure gets shadows. At z +/-1.2 their outer
           faces sat exactly on the frame's (+/-1.25) where the two overlap in
           height; at +/-1.21 they stand 1 cm proud. They also stop 1 cm short of
           each frame end: at 30 m their end faces lay on the frame's. */}
-      <mesh position={[0, 0.2, -1.21]} castShadow>
-        <boxGeometry args={[29.98, 0.35, 0.1]} />
-        <primitive object={CONVEYOR_MATERIALS.paintedSlate} attach="material" />
-      </mesh>
-      <mesh position={[0, 0.2, 1.21]} castShadow>
-        <boxGeometry args={[29.98, 0.35, 0.1]} />
-        <primitive object={CONVEYOR_MATERIALS.paintedSlate} attach="material" />
-      </mesh>
+      <mesh
+        position={[0, 0.2, -1.21]}
+        geometry={ROLLER_SIDE_RAIL_GEO}
+        material={CONVEYOR_MATERIALS.paintedSlate}
+        castShadow
+        dispose={null}
+      />
+      <mesh
+        position={[0, 0.2, 1.21]}
+        geometry={ROLLER_SIDE_RAIL_GEO}
+        material={CONVEYOR_MATERIALS.paintedSlate}
+        castShadow
+        dispose={null}
+      />
 
       {/* Instanced Rollers - one draw call - NO SHADOW for rotating parts */}
       <instancedMesh ref={rollersRef} args={[ROLLER_GEOMETRY, undefined, ROLLER_COUNT]}>
         {/* The branch's one flat row (25 m over 25 instances), now finished in
             OBJECT space because these spin - see `conveyorSurfaces.ts`. */}
-        <primitive object={CONVEYOR_MATERIALS.roller} attach="material" />
+        <primitive object={CONVEYOR_MATERIALS.roller} attach="material" dispose={null} />
       </instancedMesh>
 
       {/* Instanced Axle ends - 50 axles in 1 draw call (only on medium+ quality) */}
       {showDetails && (
         <instancedMesh ref={axlesRef} args={[AXLE_GEOMETRY, undefined, ROLLER_COUNT * 2]}>
-          <primitive object={CONVEYOR_MATERIALS.steelDark} attach="material" />
+          <primitive object={CONVEYOR_MATERIALS.steelDark} attach="material" dispose={null} />
         </instancedMesh>
       )}
 
       {/* End stops */}
-      <mesh position={[-14.5, 0.3, 0]} castShadow>
-        <boxGeometry args={[0.3, 0.4, 2.6]} />
-        <primitive object={CONVEYOR_MATERIALS.warningRed} attach="material" />
-      </mesh>
-      <mesh position={[14.5, 0.3, 0]} castShadow>
-        <boxGeometry args={[0.3, 0.4, 2.6]} />
-        <primitive object={CONVEYOR_MATERIALS.warningRed} attach="material" />
-      </mesh>
+      <mesh
+        position={[-14.5, 0.3, 0]}
+        geometry={ROLLER_END_CAP_GEO}
+        material={CONVEYOR_MATERIALS.warningRed}
+        castShadow
+        dispose={null}
+      />
+      <mesh
+        position={[14.5, 0.3, 0]}
+        geometry={ROLLER_END_CAP_GEO}
+        material={CONVEYOR_MATERIALS.warningRed}
+        castShadow
+        dispose={null}
+      />
 
       {/* Support legs - using shared materials, no shadows for small parts */}
       {ROLLER_SUPPORT_POSITIONS.map((x, i) => (
         <group key={i} position={[x, -0.3, 0]}>
           <mesh position={[0, 0, -1]} geometry={SHARED_GEOMETRIES.legVertical}>
-            <primitive object={CONVEYOR_MATERIALS.paintedDarkGray} attach="material" />
+            <primitive
+              object={CONVEYOR_MATERIALS.paintedDarkGray}
+              attach="material"
+              dispose={null}
+            />
           </mesh>
           <mesh position={[0, 0, 1]} geometry={SHARED_GEOMETRIES.legVertical}>
-            <primitive object={CONVEYOR_MATERIALS.paintedDarkGray} attach="material" />
+            <primitive
+              object={CONVEYOR_MATERIALS.paintedDarkGray}
+              attach="material"
+              dispose={null}
+            />
           </mesh>
         </group>
       ))}

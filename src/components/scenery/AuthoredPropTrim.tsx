@@ -11,7 +11,8 @@ import {
   CANAL_BOAT_LANTERN,
 } from '../exterior/ExteriorLighting';
 import { useGraphicsStore } from '../../stores/graphicsStore';
-import { createColorDataTexture, createLinearDataTexture } from '../../utils/textureGenerator';
+import { MARKET_FOOD_TILES, getMarketFruitTextures } from '../../textures/scenerySurfaceMaps';
+import { applyWorldSurface } from '../../utils/worldSurface';
 
 /**
  * Small construction details measured against the delivered civic GLBs, rather
@@ -947,95 +948,8 @@ export const MARKET_TRAY_FLOOR = 0.9422;
 // Three 68 x 24 px finish islands in the formerly unused top strip. Four-pixel
 // gutters retain the exact white corner; the original fruit rectangle is untouched.
 // Working if food UVs remain inside their island and fruit bytes remain exact.
-export const MARKET_FOOD_TILES = {
-  crust: [36, 104],
-  leaf: [110, 178],
-  rind: [184, 252],
-} as const;
-export const MARKET_FRUIT_TEXTURES = (() => {
-  const size = 256,
-    colour = new Uint8Array(size * size * 4),
-    finish = new Uint8Array(colour.length);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4,
-        u = (x - 32) / 223,
-        v = (y - 32) / 223;
-      const cellX = Math.floor(u * 8),
-        cellY = Math.floor(v * 6);
-      const seed = Math.sin(cellX * 127.1 + cellY * 311.7) * 43758.5453;
-      const chosen = seed - Math.floor(seed);
-      // Broad irregular russet patches survive the close-view mip instead of
-      // disappearing as sub-pixel pinpricks. Fine pores stay in the height map.
-      // Working if close fruit has visible peel detail and the white corner stays exact.
-      const spot = chosen > 0.67 && Math.hypot(u * 8 - cellX - 0.5, v * 6 - cellY - 0.5) < 0.22;
-      const blush = 0.5 + 0.5 * Math.sin(u * Math.PI * 6 + Math.sin(v * Math.PI * 4));
-      const grain = Math.sin(u * Math.PI * 78) * Math.sin(v * Math.PI * 66);
-      const reserved = x < 32 || y < 32;
-      colour.set(
-        reserved
-          ? [255, 255, 255, 255]
-          : [
-              Math.round(226 + blush * 29 - (spot ? 42 : 0)),
-              Math.round(220 + blush * 32 - (spot ? 47 : 0)),
-              Math.round(204 + blush * 48 - (spot ? 46 : 0)),
-              255,
-            ],
-        i
-      );
-      const roughness = Math.round(142 + blush * 28 + (spot ? 24 : 0));
-      finish.set(
-        reserved
-          ? [128, 214, 214, 255]
-          : [Math.round(128 + grain * 9 - (spot ? 12 : 0)), roughness, roughness, 255],
-        i
-      );
-    }
-  for (const [kind, [left, right]] of Object.entries(MARKET_FOOD_TILES)) {
-    for (let y = 0; y < 32; y++)
-      for (let x = left - 3; x < Math.min(size, right + 3); x++) {
-        // Extend edge texels into each gutter, avoiding dark atlas seams.
-        const u = (THREE.MathUtils.clamp(x, left, right - 1) - left) / (right - left - 1);
-        const v = (THREE.MathUtils.clamp(y, 4, 27) - 4) / 23;
-        const patch = 0.5 + 0.5 * Math.sin(u * 18 + Math.sin(v * 9)) * Math.cos(v * 13);
-        const vein = Math.exp(-Math.abs(Math.sin(u * 9 + Math.sin(v * 6) * 0.45)) * 5);
-        const crust = kind === 'crust',
-          leaf = kind === 'leaf';
-        // Broad flouring and toasted seams read at the real 68x24px island size.
-        // Working if close bread has warm crust and dry flour patches without
-        // touching the fruit rectangle, neutral corner or atlas/geometry budget.
-        const flour = crust
-          ? THREE.MathUtils.smoothstep(
-              Math.sin(u * 12 + Math.sin(v * 5) * 0.9) * Math.cos(v * 7),
-              0.12,
-              0.72
-            ) * 0.52
-          : 0;
-        const tone = leaf ? 229 + vein * 26 : crust ? 231 + patch * 24 : 239 + patch * 16;
-        const i = (y * size + x) * 4;
-        colour.set(
-          [
-            Math.round(tone),
-            Math.round(tone - (crust ? 9 * (1 - flour) : 0)),
-            Math.round(tone - (crust ? 18 * (1 - flour) : leaf ? 3 : 8)),
-            255,
-          ],
-          i
-        );
-        const roughness = Math.round(
-          leaf ? 213 - vein * 15 : crust ? 240 - patch * 10 + flour * 10 : 188 - patch * 12
-        );
-        finish.set(
-          [Math.round(128 + (leaf ? vein * 5 : (patch - 0.5) * 9)), roughness, roughness, 255],
-          i
-        );
-      }
-  }
-  return {
-    colour: createColorDataTexture(colour, size, size),
-    finish: createLinearDataTexture(finish, size, size),
-  };
-})();
+export { MARKET_FOOD_TILES };
+export const MARKET_FRUIT_TEXTURES = getMarketFruitTextures();
 export const MARKET_GOODS_MATERIAL = new THREE.MeshStandardMaterial({
   vertexColors: true,
   map: MARKET_FRUIT_TEXTURES.colour,
@@ -1729,7 +1643,7 @@ export const LOCK_GATE_LAMPS = [-1, 1].map((side) => ({
   post: [side * 5.3, 3, 0] as [number, number, number],
   source: [side * 5.3, 3.8, 0.74] as [number, number, number],
 }));
-export const LOCK_GATE_LIGHT = { intensity: 72, distance: 8.5, color: '#ffe0a0' } as const;
+export const LOCK_GATE_LIGHT = { intensity: 24, distance: 8.5, color: '#ffe0a0' } as const;
 
 export function createLockLampHousing() {
   const parts: THREE.BufferGeometry[] = [];
@@ -1751,6 +1665,7 @@ const LOCK_LAMP_FRAME = new THREE.MeshStandardMaterial({
   vertexColors: true,
   roughness: 0.64,
   metalness: 0.32,
+  envMapIntensity: 0.65,
 });
 const LOCK_LAMP_LENS = new THREE.BoxGeometry(0.38, 0.012, 0.24);
 
@@ -1810,6 +1725,7 @@ export const CANAL_BOAT_LANTERN_METAL = new THREE.MeshStandardMaterial({
   vertexColors: true,
   roughness: 0.48,
   metalness: 0.55,
+  envMapIntensity: 0.65,
 });
 
 /** Measured gambrel profile in the delivered barn's rest coordinates. */
@@ -1936,8 +1852,10 @@ export function createBarnJoineryGeometry(source: THREE.BufferGeometry) {
   paint(new THREE.PlaneGeometry(0.25, 0.172).translate(0, 0.005, 0.374), '#111313');
   const cream = '#e4dfcb',
     oak = '#765231',
-    iron = '#303b39';
-  const reds = ['#982e35', '#9c3138', '#952c33', '#9a2f36'];
+    oakBrace = '#5a3c22',
+    iron = '#2b3432';
+  const oaks = ['#785332', '#6b492b', '#815b38', '#6e4c2e'];
+  const reds = ['#8f2930', '#a3353b', '#80232a', '#9c3138', '#932b32', '#7a2027', '#a83940'];
   const plank = (
     lo: number,
     hi: number,
@@ -1995,7 +1913,7 @@ export function createBarnJoineryGeometry(source: THREE.BufferGeometry) {
     });
     backing.translate(0, 0, 0.403);
     if (side < 0) backing.rotateY(Math.PI);
-    paint(backing, '#70272c');
+    paint(backing, '#4c181c');
     const top = barnRoofHeight(0.438) - 0.008;
     paint(
       new THREE.BoxGeometry(0.003, top + 0.478, 0.832).translate(
@@ -2003,35 +1921,36 @@ export function createBarnJoineryGeometry(source: THREE.BufferGeometry) {
         (top - 0.482) / 2,
         0
       ),
-      '#70272c'
+      '#4c181c'
     );
   }
   for (const side of [-1, 1]) {
     for (let i = 0; i < 24; i++) {
-      const lo = -0.438 + (i * 0.876) / 24 + 0.0005,
-        hi = -0.438 + ((i + 1) * 0.876) / 24 - 0.0005;
+      const lo = -0.438 + (i * 0.876) / 24 + 0.0008,
+        hi = -0.438 + ((i + 1) * 0.876) / 24 - 0.0008;
       // Source loft opening exists on +Z only. Keep its full framed aperture.
       const breaks =
         side > 0 ? [lo, ...[-0.125, 0.125].filter((x) => x > lo && x < hi), hi] : [lo, hi];
+      const shade = reds[(i * 3 + (side > 0 ? 1 : 4)) % reds.length];
       for (let j = 1; j < breaks.length; j++) {
         const x0 = breaks[j - 1],
           x1 = breaks[j];
         if (side > 0 && (x0 + x1) / 2 > -0.125 && (x0 + x1) / 2 < 0.125) {
-          plank(x0, x1, -0.482, -0.081, side, reds[i % 4]);
-          plank(x0, x1, 0.091, 1, side, reds[i % 4]);
-        } else plank(x0, x1, -0.482, 1, side, reds[i % 4]);
+          plank(x0, x1, -0.482, -0.081, side, shade);
+          plank(x0, x1, 0.091, 1, side, shade);
+        } else plank(x0, x1, -0.482, 1, side, shade);
       }
     }
     const top = barnRoofHeight(0.438) - 0.008;
     for (let i = 0; i < 24; i++) {
       const z = -0.416 + ((i + 0.5) * 0.832) / 24;
       paint(
-        new THREE.BoxGeometry(0.014, top + 0.48, 0.832 / 24 - 0.001).translate(
+        new THREE.BoxGeometry(0.014, top + 0.475, 0.832 / 24 - 0.0018).translate(
           side * 0.431,
-          (top - 0.484) / 2,
+          (top - 0.477) / 2,
           z
         ),
-        reds[(i + 1) % 4]
+        reds[(i * 5 + (side > 0 ? 2 : 0)) % reds.length]
       );
     }
     box([side * 0.438, barnRoofHeight(0.449) - 0.018, 0], [0.022, 0.018, 0.866], cream);
@@ -2072,7 +1991,21 @@ export function createBarnJoineryGeometry(source: THREE.BufferGeometry) {
     );
   for (let i = 0; i < 12; i++) {
     const x = -0.195 + ((i + 0.5) * 0.39) / 12;
-    box([x, -0.305, 0.428], [0.39 / 12 - 0.0009, 0.33, 0.018], i % 3 ? oak : '#715030', 0.0007);
+    box(
+      [x, -0.305, 0.428],
+      [0.39 / 12 - 0.0012, 0.33, 0.018],
+      oaks[(i * 3 + (i >= 6 ? 1 : 0)) % oaks.length],
+      0.0007
+    );
+  }
+  // Framed rails and diagonal Z-bracing on both oak barn door leaves, strictly
+  // proud of the planks (front z 0.437) and behind the iron hinges (back z 0.441).
+  for (const side of [-1, 1]) {
+    const leafCx = side * 0.098;
+    for (const y of [-0.156, -0.305, -0.454])
+      box([leafCx, y, 0.439], [0.184, 0.016, 0.0032], oakBrace, 0.0006);
+    stick([side * 0.179, -0.168, 0.4384], [side * 0.017, -0.293, 0.4384], 0.013, 0.0024, oakBrace);
+    stick([side * 0.179, -0.442, 0.4384], [side * 0.017, -0.317, 0.4384], 0.013, 0.0024, oakBrace);
   }
   for (const x of [-0.208, 0.208]) box([x, -0.306, 0.43], [0.024, 0.353, 0.028], cream, 0.002);
   box([0, -0.129, 0.43], [0.441, 0.026, 0.03], cream, 0.002);
@@ -2094,3 +2027,156 @@ export function createBarnJoineryGeometry(source: THREE.BufferGeometry) {
   };
   return result;
 }
+
+/**
+ * Authored rear utility assembly for the station food truck ("La Molinita"):
+ * chassis-bolted steel generator carrier rack & roll cage, louvered generator
+ * cowling with exhaust muffler & fuel cap, step bumper, mudflaps, and recessed
+ * multi-chamber tail/turn/reverse lamp housings. Shared module-level geometry
+ * keeps runtime allocations at zero.
+ */
+function createFoodTruckRearGeometry() {
+  const hardware: THREE.BufferGeometry[] = [];
+  const brake: THREE.BufferGeometry[] = [];
+  const amber: THREE.BufferGeometry[] = [];
+  const reverse: THREE.BufferGeometry[] = [];
+  const addBox = (
+    target: THREE.BufferGeometry[],
+    size: [number, number, number],
+    at: [number, number, number],
+    hex: string
+  ) => target.push(colored(new THREE.BoxGeometry(...size).translate(...at), hex));
+
+  // Twin steel underbody mounting rails running solidly into the rear chassis.
+  for (const side of [-1, 1]) {
+    addBox(hardware, [0.065, 0.065, 0.78], [side * 0.34, 0.3, -3.62], '#2c3338');
+    // Rear rubber mudflaps tucked neatly under the rear wheel arches.
+    addBox(hardware, [0.38, 0.26, 0.024], [side * 0.96, 0.3, -3.48], '#202428');
+  }
+  // Welded steel generator tray & tubular roll-bar protection cage.
+  addBox(hardware, [0.94, 0.048, 0.52], [0, 0.345, -3.77], '#384046');
+  for (const sx of [-0.44, 0.44]) {
+    for (const sz of [-3.54, -4.0]) {
+      addBox(hardware, [0.036, 0.5, 0.036], [sx, 0.59, sz], '#282e33');
+    }
+    addBox(hardware, [0.036, 0.036, 0.5], [sx, 0.83, -3.77], '#282e33');
+  }
+  for (const sz of [-3.54, -4.0]) {
+    addBox(hardware, [0.916, 0.036, 0.036], [0, 0.83, sz], '#282e33');
+  }
+  // Compact painted generator body: charcoal crankcase + warm crimson top cowl.
+  addBox(hardware, [0.76, 0.24, 0.4], [0, 0.49, -3.77], '#3a4248');
+  addBox(hardware, [0.78, 0.17, 0.42], [0, 0.695, -3.77], '#a93b32');
+  // Recessed cooling louver slats on rear generator face.
+  for (let i = 0; i < 5; i += 1) {
+    addBox(hardware, [0.34, 0.022, 0.016], [0.14, 0.41 + i * 0.044, -3.975], '#1e2327');
+  }
+  // Front/rear control panel plate & recoil starter housing.
+  addBox(hardware, [0.24, 0.22, 0.018], [-0.21, 0.51, -3.976], '#23282d');
+  addBox(hardware, [0.09, 0.05, 0.022], [-0.21, 0.56, -3.984], '#d8c89c');
+  // Top fuel filler cap & side cylindrical exhaust muffler with tailpipe.
+  hardware.push(
+    colored(
+      new THREE.CylinderGeometry(0.045, 0.048, 0.035, 10).translate(-0.22, 0.795, -3.75),
+      '#22262a'
+    )
+  );
+  hardware.push(
+    colored(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.24, 10)
+        .rotateX(Math.PI / 2)
+        .translate(0.41, 0.62, -3.77),
+      '#586066'
+    )
+  );
+  hardware.push(
+    colored(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.14, 8).rotateZ(0.45).translate(0.45, 0.54, -3.89),
+      '#464d52'
+    )
+  );
+  // Brushed-steel rear bumper step & license plate surround with lamp hood.
+  addBox(hardware, [2.28, 0.08, 0.1], [0, 0.54, -3.555], '#8d969c');
+  addBox(hardware, [0.46, 0.2, 0.024], [0, 0.67, -3.545], '#23292e');
+  addBox(hardware, [0.2, 0.045, 0.055], [0, 0.78, -3.565], '#343b40');
+  // Recessed dark bezels for twin rear tail-lamp clusters + center third brake lamp.
+  for (const side of [-1, 1]) {
+    addBox(hardware, [0.39, 0.21, 0.044], [side * 0.99, 0.8, -3.555], '#21262a');
+    addBox(brake, [0.16, 0.155, 0.024], [side * 1.075, 0.8, -3.575], '#c92a2a');
+    addBox(amber, [0.09, 0.155, 0.024], [side * 0.935, 0.8, -3.575], '#e68a00');
+    addBox(reverse, [0.06, 0.155, 0.024], [side * 0.85, 0.8, -3.575], '#edf2f7');
+  }
+  addBox(hardware, [0.44, 0.085, 0.042], [0, 2.26, -3.555], '#21262a');
+  addBox(brake, [0.37, 0.05, 0.022], [0, 2.26, -3.574], '#c92a2a');
+
+  return {
+    hardware: joined(hardware),
+    brake: joined(brake),
+    amber: joined(amber),
+    reverse: joined(reverse),
+  };
+}
+
+const FOOD_TRUCK_REAR_GEOMETRY = createFoodTruckRearGeometry();
+const FOOD_TRUCK_REAR_HARDWARE_MAT = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'food-truck-rear-hardware',
+    vertexColors: true,
+    roughness: 0.56,
+    metalness: 0.25,
+  }),
+  'painted',
+  { weatherWet: true }
+);
+const FOOD_TRUCK_BRAKE_MAT = new THREE.MeshStandardMaterial({
+  name: 'food-truck-brake-lens',
+  vertexColors: true,
+  roughness: 0.18,
+  metalness: 0.05,
+  emissive: '#a61b1b',
+  emissiveIntensity: 0.18,
+});
+const FOOD_TRUCK_AMBER_MAT = new THREE.MeshStandardMaterial({
+  name: 'food-truck-amber-lens',
+  vertexColors: true,
+  roughness: 0.18,
+  metalness: 0.05,
+  emissive: '#c46d00',
+  emissiveIntensity: 0.14,
+});
+const FOOD_TRUCK_REVERSE_MAT = new THREE.MeshStandardMaterial({
+  name: 'food-truck-reverse-lens',
+  vertexColors: true,
+  roughness: 0.22,
+  metalness: 0.05,
+  emissive: '#d6e0ea',
+  emissiveIntensity: 0.1,
+});
+
+export const FoodTruckRearHardware = React.memo(() => (
+  <group name="food-truck-rear-hardware">
+    <mesh
+      name="food-truck-generator-and-bezels"
+      geometry={FOOD_TRUCK_REAR_GEOMETRY.hardware}
+      material={FOOD_TRUCK_REAR_HARDWARE_MAT}
+      castShadow
+      receiveShadow
+    />
+    <mesh
+      name="food-truck-brake-lenses"
+      geometry={FOOD_TRUCK_REAR_GEOMETRY.brake}
+      material={FOOD_TRUCK_BRAKE_MAT}
+    />
+    <mesh
+      name="food-truck-amber-lenses"
+      geometry={FOOD_TRUCK_REAR_GEOMETRY.amber}
+      material={FOOD_TRUCK_AMBER_MAT}
+    />
+    <mesh
+      name="food-truck-reverse-lenses"
+      geometry={FOOD_TRUCK_REAR_GEOMETRY.reverse}
+      material={FOOD_TRUCK_REVERSE_MAT}
+    />
+  </group>
+));
+FoodTruckRearHardware.displayName = 'FoodTruckRearHardware';

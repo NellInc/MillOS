@@ -613,7 +613,7 @@ export const generateLeafRoughness = (size: number = 256): THREE.DataTexture => 
         // above 4px at generated size so they survive one mip drop.
         const waxV = sampleGrain(wax, nx * 2, ny * 2);
         const microV = sampleGrain(micro, nx * 5, ny * 5) * 0.08;
-        const value = Math.max(0.34, Math.min(0.96, 0.72 + waxV * 0.22 + microV));
+        const value = Math.max(0.8, Math.min(0.98, 0.88 + waxV * 0.08 + microV * 0.5));
         const v = Math.round(value * 255);
         data[i] = v;
         data[i + 1] = v;
@@ -686,7 +686,7 @@ export const generateGrassBladeAtlas = (size: number = 256): THREE.DataTexture =
 
     const texture = createColorDataTexture(data, size, size);
     texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
-    texture.anisotropy = 4;
+    texture.anisotropy = 8;
     return texture;
   });
 };
@@ -719,6 +719,7 @@ export const generateMulchDecal = (size: number = 128): THREE.DataTexture => {
     }
     const texture = createColorDataTexture(data, size, size);
     texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.anisotropy = 8;
     return texture;
   });
 };

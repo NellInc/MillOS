@@ -217,6 +217,8 @@ export const ExteriorLampDriver: React.FC = () => {
   const { gl, scene, camera } = useThree();
   const targetRef = useRef(getExteriorLampLevel(useGameSimulationStore.getState().gameTime));
   const levelRef = useRef(targetRef.current);
+  const lastAppliedLevelRef = useRef(Number.NaN);
+  const lastAppliedLightCountRef = useRef(-1);
 
   useEffect(
     () =>
@@ -308,17 +310,26 @@ export const ExteriorLampDriver: React.FC = () => {
     // so nothing pops off mid-fade. Written on change only.
     const shown = target > 0 || level > LAMP_FADED_OUT;
     if (shown !== lampsShown) showLamps(shown);
+    if (
+      Math.abs(level - lastAppliedLevelRef.current) < 1e-5 &&
+      pointLights.size === lastAppliedLightCountRef.current &&
+      lampLevelOverride === null
+    ) {
+      return;
+    }
+    lastAppliedLevelRef.current = level;
+    lastAppliedLightCountRef.current = pointLights.size;
     EXTERIOR_LAMP_LEVEL.value = level;
-    EXTERIOR_LAMP_LENS_MATERIAL.emissiveIntensity = 0.06 + level * 3.4;
+    EXTERIOR_LAMP_LENS_MATERIAL.emissiveIntensity = 0.06 + level * 1.9;
     // Additive pools are deliberately restrained. At full night they should
     // reveal the road surface and fixture spacing without merging into a flat
     // amber carpet when several yard poles overlap.
     LAMP_POOL_MATERIAL.opacity = level * 0.24;
     // Skip the additive draw entirely while it would add nothing (clear days).
     LAMP_POOL_MATERIAL.visible = LAMP_POOL_MATERIAL.opacity > 0.002;
-    pointLights.forEach(({ light, baseIntensity, gain }) => {
-      light.intensity = baseIntensity * level * (gain?.value ?? 1);
-    });
+    for (const entry of pointLights) {
+      entry.light.intensity = entry.baseIntensity * level * (entry.gain?.value ?? 1);
+    }
   });
 
   return null;

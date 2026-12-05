@@ -12,6 +12,7 @@ import {
   PALLET_SACK_LAYOUT,
 } from '../../utils/flourSacks';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/renderLayers';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import { SceneText } from '../shared/SceneText';
 import { DOCK_LINE_WIDTH } from './dockApronLayout';
 import {
@@ -22,13 +23,17 @@ import {
   STAGING_PALLET_CAPACITY,
 } from './palletStagingLayout';
 
-const TIMBER_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'staged-pallet-timber',
-  color: '#90704b',
-  roughness: 0.88,
-  // The pallet's timbers carry their own tone as a vertex colour.
-  vertexColors: true,
-});
+const TIMBER_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'staged-pallet-timber',
+    color: '#90704b',
+    roughness: 0.88,
+    // The pallet's timbers carry their own tone as a vertex colour.
+    vertexColors: true,
+  }),
+  'masonry',
+  { grime: 0.12, edge: 0, lichen: 0 }
+);
 // The shared ink plate is white so conveyor instances can supply their own
 // colour. Staging uses the established dark pallet ink and small-print cutoff.
 const INK_MATERIAL = FLOUR_STRIPE_MATERIAL.clone();
@@ -36,6 +41,18 @@ INK_MATERIAL.name = 'staged-flour-ink';
 INK_MATERIAL.color.set('#39352d');
 INK_MATERIAL.alphaTest = PALLET_PRINT_ALPHA_TEST;
 INK_MATERIAL.transparent = true;
+
+const STAGING_OUTLINE_GEO = new THREE.PlaneGeometry(1, 1);
+
+const STAGING_OUTLINE_MATERIAL = new THREE.MeshStandardMaterial({
+  name: 'staged-bay-outline',
+  color: '#c2a24d',
+  roughness: 0.85,
+  polygonOffset: true,
+  polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
+  polygonOffsetUnits: POLYGON_OFFSET.exteriorOverlay.units,
+  depthWrite: false,
+});
 
 /** Three instanced draws, with no simulation writes or per-frame subscriptions.
  * Working if an empty mill has no outbound sacks, a partial load stays partial,
@@ -141,18 +158,12 @@ export const PalletStaging: React.FC<{ dock: 'shipping' | 'receiving' }> = ({ do
           key={index}
           position={[x, EXTERIOR_LAYERS.groundOverlay, z]}
           rotation={[-Math.PI / 2, 0, 0]}
+          scale={[w, d, 1]}
           renderOrder={RENDER_ORDER.floorMarkings}
-        >
-          <planeGeometry args={[w, d]} />
-          <meshStandardMaterial
-            color="#c2a24d"
-            roughness={0.85}
-            polygonOffset
-            polygonOffsetFactor={POLYGON_OFFSET.exteriorOverlay.factor}
-            polygonOffsetUnits={POLYGON_OFFSET.exteriorOverlay.units}
-            depthWrite={false}
-          />
-        </mesh>
+          geometry={STAGING_OUTLINE_GEO}
+          material={STAGING_OUTLINE_MATERIAL}
+          dispose={null}
+        />
       ))}
       {/* Biased paint: receiving's label lies partly on the dock apron. */}
       <SceneText

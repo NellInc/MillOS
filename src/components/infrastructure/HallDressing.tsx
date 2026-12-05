@@ -13,7 +13,7 @@ import {
   getFlourSackMaterial,
 } from '../../utils/flourSacks';
 import { createLinearDataTexture } from '../../utils/textureGenerator';
-import { applyBatchWorldSurface } from '../../utils/worldSurface';
+import { applyWorldSurface, resolveBatchSurfaceProfile } from '../../utils/worldSurface';
 import { StaticMeshBatch } from '../performance/StaticMeshBatch';
 import { LOAD_SCALE, PALLET_HEIGHT, PalletJack, SpillKit } from '../props/LoadingProps';
 import {
@@ -59,25 +59,26 @@ const CART_PAINT = new THREE.MeshStandardMaterial({
   name: 'hall-cart-paint',
   color: '#2d5b8a',
   roughness: 0.55,
-  metalness: 0.15,
+  metalness: 0.04,
 });
 const RACK_PAINT = new THREE.MeshStandardMaterial({
   name: 'hall-rack-upright',
   color: '#27508a',
   roughness: 0.55,
-  metalness: 0.15,
+  metalness: 0.04,
 });
 const RACK_BEAM = new THREE.MeshStandardMaterial({
   name: 'hall-rack-beam',
   color: '#cf6a22',
   roughness: 0.55,
-  metalness: 0.1,
+  metalness: 0.04,
 });
 const GALVANISED = new THREE.MeshStandardMaterial({
   name: 'hall-galvanised',
   color: '#9aa1a5',
   roughness: 0.45,
-  metalness: 0.75,
+  metalness: 0.78,
+  envMapIntensity: 0.55,
 });
 /**
  * Column riser trunking: orange PVC-coated steel, a dielectric. Galvanised at
@@ -102,14 +103,15 @@ export const HALL_TRUNKING_LID_MATERIAL = new THREE.MeshStandardMaterial({
 const DARK_STEEL = new THREE.MeshStandardMaterial({
   name: 'hall-dark-steel',
   color: '#30363b',
-  roughness: 0.5,
-  metalness: 0.55,
+  roughness: 0.54,
+  metalness: 0.08,
 });
 const ROLL_STEEL = new THREE.MeshStandardMaterial({
   name: 'hall-roll-steel',
   color: '#c4c9cc',
-  roughness: 0.25,
+  roughness: 0.32,
   metalness: 0.9,
+  envMapIntensity: 0.55,
 });
 const RUBBER = new THREE.MeshStandardMaterial({
   name: 'hall-rubber',
@@ -119,13 +121,13 @@ const RUBBER = new THREE.MeshStandardMaterial({
 const HOSE_RUBBER = new THREE.MeshStandardMaterial({
   name: 'hall-air-hose',
   color: '#b0382a',
-  roughness: 0.6,
+  roughness: 0.78,
 });
 const TOOLBOX = new THREE.MeshStandardMaterial({
   name: 'hall-toolbox',
   color: '#b5352b',
-  roughness: 0.45,
-  metalness: 0.2,
+  roughness: 0.42,
+  metalness: 0.05,
 });
 const CARDBOARD = new THREE.MeshStandardMaterial({
   name: 'hall-cardboard',
@@ -135,36 +137,37 @@ const CARDBOARD = new THREE.MeshStandardMaterial({
 const BIN_BLUE = new THREE.MeshStandardMaterial({
   name: 'hall-parts-bin-blue',
   color: '#2f6fae',
-  roughness: 0.6,
+  roughness: 0.7,
 });
 const BIN_YELLOW = new THREE.MeshStandardMaterial({
   name: 'hall-parts-bin-yellow',
   color: '#d8a62a',
-  roughness: 0.6,
+  roughness: 0.7,
 });
 const GEARBOX_GREY = new THREE.MeshStandardMaterial({
   name: 'hall-gearbox-grey',
   color: '#6f7a80',
-  roughness: 0.5,
-  metalness: 0.3,
+  roughness: 0.52,
+  metalness: 0.08,
 });
 const CRADLE_PAINT = new THREE.MeshStandardMaterial({
   name: 'hall-roll-cradle',
   color: '#c99d2b',
-  roughness: 0.6,
-  metalness: 0.1,
+  roughness: 0.58,
+  metalness: 0.04,
 });
 const BRASS = new THREE.MeshStandardMaterial({
   name: 'hall-hose-coupling',
   color: '#b08a3e',
   roughness: 0.35,
   metalness: 0.85,
+  envMapIntensity: 0.55,
 });
 const ISOLATOR_GREY = new THREE.MeshStandardMaterial({
   name: 'hall-isolator',
   color: '#8c9296',
-  roughness: 0.5,
-  metalness: 0.2,
+  roughness: 0.52,
+  metalness: 0.05,
 });
 const ISOLATOR_HANDLE = new THREE.MeshStandardMaterial({
   name: 'hall-isolator-handle',
@@ -180,14 +183,14 @@ const CABLE = new THREE.MeshStandardMaterial({
 const MCC_CABINET = new THREE.MeshStandardMaterial({
   name: 'hall-mcc-cabinet',
   color: '#c3c6c2',
-  roughness: 0.5,
-  metalness: 0.2,
+  roughness: 0.52,
+  metalness: 0.04,
 });
 const MCC_DOOR = new THREE.MeshStandardMaterial({
   name: 'hall-mcc-door',
   color: '#b4b8b4',
-  roughness: 0.45,
-  metalness: 0.2,
+  roughness: 0.48,
+  metalness: 0.04,
 });
 const PILOT_GREEN = new THREE.MeshStandardMaterial({
   name: 'hall-pilot-green',
@@ -203,7 +206,7 @@ const WRAPPER_BLUE = new THREE.MeshStandardMaterial({
   name: 'hall-wrapper-frame',
   color: '#2c5d8f',
   roughness: 0.5,
-  metalness: 0.2,
+  metalness: 0.05,
 });
 /** Stretch film over a load: pale, a little glossy, opaque at this distance. */
 const STRETCH_FILM = new THREE.MeshStandardMaterial({
@@ -214,24 +217,103 @@ const STRETCH_FILM = new THREE.MeshStandardMaterial({
 });
 const BIN_GREEN = new THREE.MeshStandardMaterial({
   name: 'hall-wheelie-bin-green',
-  color: '#2f6b3d',
-  roughness: 0.6,
+  color: '#346641',
+  roughness: 0.7,
+});
+const BIN_WHEELIE_BLUE = new THREE.MeshStandardMaterial({
+  name: 'hall-wheelie-bin-blue',
+  color: '#2e5f8c',
+  roughness: 0.7,
 });
 
+function createWheelieBinBodyGeometry(): THREE.BufferGeometry {
+  // Tapered 240 L HDPE wheelie bin body (bottom 0.48 x 0.56 m, top 0.56 x 0.68 m, height 0.90 m).
+  const body = new THREE.BoxGeometry(0.56, 0.88, 0.68, 1, 4, 1);
+  const pos = body.getAttribute('position');
+  for (let i = 0; i < pos.count; i += 1) {
+    const y = pos.getY(i);
+    const t = (y + 0.44) / 0.88;
+    const scaleX = THREE.MathUtils.lerp(0.84, 1.0, t);
+    const scaleZ = THREE.MathUtils.lerp(0.82, 1.0, t);
+    pos.setX(i, pos.getX(i) * scaleX);
+    pos.setZ(i, pos.getZ(i) * scaleZ);
+  }
+  body.translate(0, 0.51, 0);
+  body.computeVertexNormals();
+  const parts: THREE.BufferGeometry[] = [
+    body,
+    // Stepped comb-lift upper rim collar
+    new RoundedBoxGeometry(0.59, 0.065, 0.72, 1, 0.012).translate(0, 0.945, 0.005),
+    // Moulded front vertical stiffening ribs
+    new RoundedBoxGeometry(0.032, 0.64, 0.028, 1, 0.006).translate(-0.14, 0.54, 0.315),
+    new RoundedBoxGeometry(0.032, 0.64, 0.028, 1, 0.006).translate(0.14, 0.54, 0.315),
+    // Side stiffening ribs
+    new RoundedBoxGeometry(0.026, 0.62, 0.04, 1, 0.006).translate(-0.268, 0.54, 0.04),
+    new RoundedBoxGeometry(0.026, 0.62, 0.04, 1, 0.006).translate(0.268, 0.54, 0.04),
+  ];
+  const plain = parts.map((part) => {
+    const g = part.index ? part.toNonIndexed() : part;
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    }
+    return g;
+  });
+  const merged = mergeGeometries(plain);
+  new Set([...parts, ...plain]).forEach((part) => part.dispose());
+  if (!merged) throw new Error('Wheelie bin body merge failed');
+  return merged;
+}
+
+function createWheelieBinLidGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [
+    // Overhanging lid skirt
+    new RoundedBoxGeometry(0.61, 0.045, 0.75, 1, 0.012).translate(0, 1.005, 0.01),
+    // Raised sloped crown deck
+    new RoundedBoxGeometry(0.54, 0.042, 0.66, 1, 0.014).translate(0, 1.04, -0.01),
+    // Front lift lip handle
+    new RoundedBoxGeometry(0.24, 0.022, 0.045, 1, 0.006).translate(0, 1.015, 0.385),
+    // Rear hinge knuckles
+    new RoundedBoxGeometry(0.06, 0.045, 0.055, 1, 0.008).translate(-0.19, 1.0, -0.36),
+    new RoundedBoxGeometry(0.06, 0.045, 0.055, 1, 0.008).translate(0.19, 1.0, -0.36),
+  ];
+  const plain = parts.map((part) => {
+    const g = part.index ? part.toNonIndexed() : part;
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    }
+    return g;
+  });
+  const merged = mergeGeometries(plain);
+  new Set([...parts, ...plain]).forEach((part) => part.dispose());
+  if (!merged) throw new Error('Wheelie bin lid merge failed');
+  return merged;
+}
+
+const WHEELIE_BIN_BODY = createWheelieBinBodyGeometry();
+const WHEELIE_BIN_LID = createWheelieBinLidGeometry();
+
 // Sack stacks: the same pallet, sack and print geometry as every other load.
-const PALLET_TIMBER = new THREE.MeshStandardMaterial({
-  name: 'hall-pallet-timber',
-  color: '#8d6d48',
-  roughness: 0.88,
-});
+const PALLET_TIMBER = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'hall-pallet-timber',
+    color: '#8d6d48',
+    roughness: 0.88,
+  }),
+  'masonry',
+  { grime: 0.12, edge: 0, indoorBounce: 0.85, lichen: 0 }
+);
 // The shared pallet's timbers carry their own tone as a vertex colour; the
 // plain timber block above has none, so the two cannot share one material.
-const PALLET_BOARDS = new THREE.MeshStandardMaterial({
-  name: 'hall-pallet-boards',
-  color: '#8d6d48',
-  roughness: 0.88,
-  vertexColors: true,
-});
+const PALLET_BOARDS = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'hall-pallet-boards',
+    color: '#8d6d48',
+    roughness: 0.88,
+    vertexColors: true,
+  }),
+  'masonry',
+  { grime: 0.12, edge: 0, indoorBounce: 0.85, lichen: 0 }
+);
 const SACK_INK = FLOUR_STRIPE_MATERIAL.clone();
 SACK_INK.name = 'hall-sack-ink';
 SACK_INK.color.set('#39352d');
@@ -322,13 +404,256 @@ function createCartToolbox() {
 }
 const CART_TOOLBOX = createCartToolbox();
 
+function mergeHallParts(parts: THREE.BufferGeometry[], label: string): THREE.BufferGeometry {
+  const plain = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+  const geometry = mergeGeometries(plain);
+  new Set([...parts, ...plain]).forEach((part) => part.dispose());
+  if (!geometry) throw new Error(`${label} geometry attributes must match`);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/** Unit-normalised [-0.5..0.5] open-fronted industrial small-parts hopper bin.
+ * Preserves exact 1x1x1 bounds so PartsRack and MaintenanceCart drop it in
+ * with zero mesh-count or bounding-box drift.
+ */
+function createHopperBinUnit(): THREE.BufferGeometry {
+  return mergeHallParts(
+    [
+      // Base floor
+      new THREE.BoxGeometry(1, 0.12, 1).translate(0, -0.44, 0),
+      // Rear wall
+      new THREE.BoxGeometry(1, 0.88, 0.1).translate(0, 0.06, -0.45),
+      // Left and right side walls
+      new THREE.BoxGeometry(0.1, 0.88, 0.9).translate(-0.45, 0.06, 0.05),
+      new THREE.BoxGeometry(0.1, 0.88, 0.9).translate(0.45, 0.06, 0.05),
+      // Lower front hopper lip (top half open into bin cavity)
+      new THREE.BoxGeometry(0.8, 0.42, 0.1).translate(0, -0.17, 0.45),
+      // Rolled front lip ledge & rear stacking flange
+      new THREE.BoxGeometry(1, 0.07, 0.14).translate(0, 0.05, 0.43),
+      new THREE.BoxGeometry(1, 0.08, 0.14).translate(0, 0.46, -0.43),
+      // Front label-clip side rails
+      new THREE.BoxGeometry(0.05, 0.24, 0.03).translate(-0.26, -0.2, 0.485),
+      new THREE.BoxGeometry(0.05, 0.24, 0.03).translate(0.26, -0.2, 0.485),
+    ],
+    'Hopper bin'
+  );
+}
+
+/** Unit-normalised [-0.5..0.5] folded-flap corrugated spares carton with packing tape. */
+function createCartonUnit(): THREE.BufferGeometry {
+  return mergeHallParts(
+    [
+      // Main corrugated carcass with recessed top flap seam (BoxGeometry stays within cart tri budget)
+      new THREE.BoxGeometry(0.992, 0.94, 0.992).translate(0, -0.03, 0),
+      // Twin top folding flaps with a light-catching centre seam gap
+      new THREE.BoxGeometry(0.486, 0.048, 0.996).translate(-0.257, 0.466, 0),
+      new THREE.BoxGeometry(0.486, 0.048, 0.996).translate(0.257, 0.466, 0),
+      // Raised centre packing tape strip sealing the flap seam
+      new THREE.BoxGeometry(0.16, 0.022, 1.0).translate(0, 0.489, 0),
+      // Side carry-slot reinforcement ribs
+      new THREE.BoxGeometry(0.016, 0.12, 0.28).translate(-0.492, 0.12, 0),
+      new THREE.BoxGeometry(0.016, 0.12, 0.28).translate(0.492, 0.12, 0),
+    ],
+    'Spares carton'
+  );
+}
+
+/** Unit-normalised [-0.5..0.5] cast-iron ribbed reduction gearbox with mounting feet & shafts. */
+function createGearboxUnit(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [
+    // Twin cast base mounting feet
+    new THREE.BoxGeometry(1.0, 0.12, 0.26).translate(0, -0.44, -0.35),
+    new THREE.BoxGeometry(1.0, 0.12, 0.26).translate(0, -0.44, 0.35),
+    // Main cast-iron bevelled housing
+    new RoundedBoxGeometry(0.72, 0.72, 0.72, 1, 0.05).translate(0, -0.06, 0),
+    // Cooling fins around the casting
+    ...[-0.24, -0.08, 0.08, 0.22].map((y) =>
+      new THREE.BoxGeometry(0.84, 0.045, 0.78).translate(0, y, 0)
+    ),
+    // Front output bearing housing collar & protruding shaft
+    new THREE.CylinderGeometry(0.22, 0.24, 0.12, 14).rotateX(Math.PI / 2).translate(0, -0.06, 0.39),
+    new THREE.CylinderGeometry(0.085, 0.085, 0.14, 12)
+      .rotateX(Math.PI / 2)
+      .translate(0, -0.06, 0.43),
+    // Side input motor flange
+    new THREE.CylinderGeometry(0.2, 0.2, 0.12, 14).rotateZ(Math.PI / 2).translate(-0.42, 0.04, 0),
+    // Top oil breather & lifting lug reaching y = +0.5
+    new THREE.CylinderGeometry(0.08, 0.09, 0.18, 12).translate(0, 0.39, 0),
+    new THREE.BoxGeometry(0.18, 0.12, 0.06).translate(0, 0.44, 0),
+  ];
+  return mergeHallParts(parts, 'Spare gearbox');
+}
+
+/** Sculpted rotary T-handle disconnect switch for MCC starter doors (centred at origin). */
+function createIsolatorSwitch(): THREE.BufferGeometry {
+  return mergeHallParts(
+    [
+      // Recessed escutcheon collar
+      new THREE.CylinderGeometry(0.032, 0.036, 0.012, 16)
+        .rotateX(Math.PI / 2)
+        .translate(0, 0, -0.008),
+      // Rotary spindle boss
+      new THREE.CylinderGeometry(0.014, 0.016, 0.018, 12)
+        .rotateX(Math.PI / 2)
+        .translate(0, 0, 0.004),
+      // Ergonomic chamfered selector lever rotated to ON (25 deg)
+      new RoundedBoxGeometry(0.022, 0.092, 0.018, 1, 0.004)
+        .translate(0, 0.014, 0.015)
+        .rotateZ(-0.42),
+    ],
+    'MCC isolator switch'
+  );
+}
+
+/** Circular collared pilot-lamp lens & bezel for MCC starter doors. */
+const PILOT_BEZEL = new THREE.CylinderGeometry(0.02, 0.022, 0.009, 14).rotateX(Math.PI / 2);
+const PILOT_LENS = new THREE.SphereGeometry(0.014, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(
+  Math.PI / 2
+);
+const MCC_ESCUTCHEON = new RoundedBoxGeometry(0.092, 0.092, 0.008, 1, 0.002);
+const MCC_LOUVRE_VENT = mergeHallParts(
+  Array.from({ length: 4 }, (_, i) =>
+    new THREE.BoxGeometry(0.5, 0.012, 0.014).rotateX(0.45).translate(0, -0.027 + i * 0.018, 0.004)
+  ),
+  'MCC louvre vent'
+);
+const HOSE_REEL_FRAME = mergeHallParts(
+  [
+    // Base gusset rail
+    new THREE.BoxGeometry(0.04, 0.04, 0.42).translate(0, 0.04, 0),
+    // Twin A-frame angled legs meeting at the axle boss
+    new THREE.BoxGeometry(0.036, 0.46, 0.045).rotateX(0.32).translate(0, 0.24, -0.105),
+    new THREE.BoxGeometry(0.036, 0.46, 0.045).rotateX(-0.32).translate(0, 0.24, 0.105),
+    // Axle bearing boss
+    new THREE.CylinderGeometry(0.055, 0.055, 0.046, 16).rotateZ(Math.PI / 2).translate(0, 0.45, 0),
+  ],
+  'Hose reel A-frame'
+);
+const HOSE_DRUM_FLANGE = new THREE.CylinderGeometry(0.285, 0.285, 0.016, 24).rotateZ(Math.PI / 2);
+
+/** Braced A-frame industrial trestle with twin V-notch roll cradles for RollCradle. */
+const CRADLE_STAND = mergeHallParts(
+  [
+    // Wide flanged baseplate with end gusset pads
+    new THREE.BoxGeometry(0.14, 0.036, 0.86).translate(0, 0.018, 0),
+    // Splayed A-frame steel legs at front and back
+    new THREE.BoxGeometry(0.055, 0.4, 0.055).rotateX(0.18).translate(0, 0.21, -0.31),
+    new THREE.BoxGeometry(0.055, 0.4, 0.055).rotateX(-0.18).translate(0, 0.21, 0.31),
+    // Horizontal cross-tie brace between legs
+    new THREE.BoxGeometry(0.045, 0.045, 0.56).translate(0, 0.18, 0),
+    // Top saddle support beam
+    new THREE.BoxGeometry(0.11, 0.055, 0.78).translate(0, 0.405, 0),
+    // Outer & centre V-notch roll cradle cheeks keeping both rolls locked at z = +-0.15
+    new THREE.BoxGeometry(0.115, 0.095, 0.06).rotateX(-0.42).translate(0, 0.455, -0.275),
+    new THREE.BoxGeometry(0.115, 0.095, 0.06).rotateX(0.42).translate(0, 0.455, 0.275),
+    new THREE.BoxGeometry(0.115, 0.085, 0.085).translate(0, 0.45, 0),
+  ],
+  'Roll cradle stand'
+);
+
+/** Real slatted 1.2 x 1.0 m industrial timber pallet with fork tunnels for PalletWrapper. */
+const WRAPPED_PALLET_TIMBER = mergeHallParts(
+  [
+    // 5 top deck boards
+    ...[-0.4, -0.2, 0, 0.2, 0.4].map((z) =>
+      new THREE.BoxGeometry(1.2, 0.024, 0.14).translate(0, 0.128, z)
+    ),
+    // 9 corner/centre stringer blocks creating authentic forklift tunnels
+    ...[-0.51, 0, 0.51].flatMap((x) =>
+      [-0.41, 0, 0.41].map((z) => new THREE.BoxGeometry(0.14, 0.092, 0.14).translate(x, 0.07, z))
+    ),
+    // 3 bottom runner skids
+    ...[-0.41, 0, 0.41].map((z) => new THREE.BoxGeometry(1.2, 0.024, 0.14).translate(0, 0.012, z)),
+  ],
+  'Slatted timber pallet'
+);
+
+/** Contoured 5-course stacked flour-sack load inside the PalletWrapper turntable. */
+const WRAPPED_LOAD_SACKS = mergeHallParts(
+  Array.from({ length: 5 }, (_, tier) => {
+    const y = 0.24 + tier * 0.285;
+    const even = tier % 2 === 0;
+    const boxes: THREE.BufferGeometry[] = [];
+    if (even) {
+      for (const z of [-0.24, 0.24])
+        for (const x of [-0.27, 0.27])
+          boxes.push(new RoundedBoxGeometry(0.51, 0.26, 0.44, 1, 0.045).translate(x, y, z));
+    } else {
+      for (const x of [-0.34, 0, 0.34])
+        for (const z of [-0.23, 0.23])
+          boxes.push(new RoundedBoxGeometry(0.32, 0.26, 0.44, 1, 0.045).translate(x, y, z));
+    }
+    return boxes;
+  }).flat(),
+  'Wrapped load sacks'
+);
+
+/** Translucent vertical stretch-film wrap sleeve around the stacked pallet load. */
+const WRAPPED_LOAD_SLEEVE = new RoundedBoxGeometry(1.1, 1.46, 0.94, 2, 0.06).translate(0, 0.96, 0);
+
+/** Slotted dual-channel vertical mast with bolted base gussets & top pulley crown. */
+const WRAPPER_MAST = mergeHallParts(
+  [
+    // Heavy bolted base footplate & twin gussets
+    new THREE.BoxGeometry(0.74, 0.08, 0.56).translate(0, 0.04, -1.04),
+    new THREE.BoxGeometry(0.06, 0.32, 0.22).translate(-0.22, 0.22, -0.96),
+    new THREE.BoxGeometry(0.06, 0.32, 0.22).translate(0.22, 0.22, -0.96),
+    // Twin vertical C-channel rails flanking the recessed drive-chain slot
+    new THREE.BoxGeometry(0.11, 2.52, 0.34).translate(-0.145, 1.32, -1.15),
+    new THREE.BoxGeometry(0.11, 2.52, 0.34).translate(0.145, 1.32, -1.15),
+    new THREE.BoxGeometry(0.18, 2.52, 0.08).translate(0, 1.32, -1.28),
+    // Top pulley crown housing & flange cap
+    new THREE.BoxGeometry(0.46, 0.14, 0.44).translate(0, 2.59, -1.14),
+    new THREE.BoxGeometry(0.36, 0.08, 0.24).translate(0, 2.68, -1.15),
+  ],
+  'Pallet wrapper mast'
+);
+
+/** Pre-stretch film carriage with cantilevered upper/lower roll brackets & guide frame. */
+const WRAPPER_CARRIAGE = mergeHallParts(
+  [
+    // Main carriage chassis riding the mast channels
+    new THREE.BoxGeometry(0.38, 0.46, 0.18).translate(0, 1.15, -0.92),
+    // Upper & lower cantilevered film-spindle yoke arms
+    new THREE.BoxGeometry(0.34, 0.045, 0.24).translate(0, 1.41, -0.78),
+    new THREE.BoxGeometry(0.34, 0.045, 0.24).translate(0, 0.89, -0.78),
+    // Side pre-stretch roller guard plate
+    new THREE.BoxGeometry(0.03, 0.56, 0.2).translate(-0.17, 1.15, -0.78),
+  ],
+  'Pre-stretch film carriage'
+);
+
+const WRAPPED_SACK_MAT = new THREE.MeshStandardMaterial({
+  name: 'hall-wrapped-flour-sack',
+  color: '#cfc7b4',
+  roughness: 0.88,
+  metalness: 0.0,
+});
+
+const WRAPPED_FILM_SHEEN = new THREE.MeshStandardMaterial({
+  name: 'hall-stretch-film-sheen',
+  color: '#dce8ee',
+  roughness: 0.15,
+  metalness: 0.05,
+  transparent: true,
+  opacity: 0.34,
+  depthWrite: false,
+});
+
+const HOPPER_BIN_UNIT = createHopperBinUnit();
+const CARTON_UNIT = createCartonUnit();
+const GEARBOX_UNIT = createGearboxUnit();
+const ISOLATOR_SWITCH = createIsolatorSwitch();
+
 /** Two-shelf maintenance trolley with a toolbox on top; push handle at +x. */
 export const MaintenanceCart: React.FC = () => (
   <>
     {[-0.4, 0.4].flatMap((x) =>
       [-0.2, 0.2].map((z) => (
         <group key={`${x}:${z}`}>
-          <mesh geometry={CASTER} material={RUBBER} position={[x, 0.06, z]} castShadow />
+          <mesh geometry={CASTER} material={RUBBER} position={[x, 0.06, z]} />
           <Part material={DARK_STEEL} position={[x, 0.14625, z]} scale={[0.05, 0.0725, 0.06]} />
         </group>
       ))
@@ -367,8 +692,18 @@ export const MaintenanceCart: React.FC = () => (
       position={[-0.15, 0.8375, 0]}
       scale={[1, 1, 1]}
     />
-    <Part material={CARDBOARD} position={[-0.25, 0.33, 0.02]} scale={[0.32, 0.22, 0.34]} />
-    <Part material={BIN_YELLOW} position={[0.2, 0.3, -0.02]} scale={[0.26, 0.16, 0.36]} />
+    <Part
+      geometry={CARTON_UNIT}
+      material={CARDBOARD}
+      position={[-0.25, 0.33, 0.02]}
+      scale={[0.32, 0.22, 0.34]}
+    />
+    <Part
+      geometry={HOPPER_BIN_UNIT}
+      material={BIN_YELLOW}
+      position={[0.2, 0.3, -0.02]}
+      scale={[0.26, 0.16, 0.36]}
+    />
   </>
 );
 
@@ -435,15 +770,17 @@ const PartsRack: React.FC = () => {
       {[0.45, 0.95, 1.4].map((x, i) => (
         <Part
           key={x}
+          geometry={CARTON_UNIT}
           material={CARDBOARD}
           position={[x, 0.195 + 0.16 + i * 0.02, 0]}
           scale={[0.42, 0.32 + i * 0.04, 0.42]}
         />
       ))}
-      {/* Middle: small-parts bins, then gearboxes. */}
+      {/* Middle: open-fronted small-parts hopper bins, then finned cast-iron gearboxes. */}
       {[-1.6, -1.3, -1.0, -0.7, -0.4].map((x, i) => (
         <Part
           key={x}
+          geometry={HOPPER_BIN_UNIT}
           material={i % 2 ? BIN_YELLOW : BIN_BLUE}
           position={[x, 0.875 + 0.09, 0.02]}
           scale={[0.26, 0.18, 0.4]}
@@ -452,12 +789,13 @@ const PartsRack: React.FC = () => {
       {[0.45, 0.95, 1.45].map((x) => (
         <Part
           key={x}
+          geometry={GEARBOX_UNIT}
           material={GEARBOX_GREY}
           position={[x, 0.875 + 0.15, 0]}
           scale={[0.36, 0.3, 0.38]}
         />
       ))}
-      {/* Top: boxed spares of mixed sizes. */}
+      {/* Top: folded-flap boxed spares of mixed sizes. */}
       {[
         [-1.45, 0.5, 0.26],
         [-0.85, 0.56, 0.36],
@@ -465,7 +803,13 @@ const PartsRack: React.FC = () => {
         [0.55, 0.7, 0.3],
         [1.35, 0.6, 0.42],
       ].map(([x, w, h]) => (
-        <Part key={x} material={CARDBOARD} position={[x, 1.555 + h / 2, 0]} scale={[w, h, 0.44]} />
+        <Part
+          key={x}
+          geometry={CARTON_UNIT}
+          material={CARDBOARD}
+          position={[x, 1.555 + h / 2, 0]}
+          scale={[w, h, 0.44]}
+        />
       ))}
       <mesh
         geometry={HANGING_COIL}
@@ -478,58 +822,97 @@ const PartsRack: React.FC = () => {
   );
 };
 
-/** Spare roll pair on two A-frame stands, ready for the next roll change. */
+/** Spare roll pair cradled in braced A-frame V-notch steel stands with stepped journals. */
 const RollCradle: React.FC = () => (
   <>
     {[-0.45, 0.45].map((x) => (
-      <group key={x}>
-        <Part material={CRADLE_PAINT} position={[x, 0.03, 0]} scale={[0.08, 0.06, 0.8]} />
-        {[-0.3, 0.3].map((z) => (
-          <Part
-            key={z}
-            material={CRADLE_PAINT}
-            position={[x, 0.24, z]}
-            scale={[0.06, 0.36, 0.06]}
-          />
-        ))}
-        <Part material={CRADLE_PAINT} position={[x, 0.4, 0]} scale={[0.12, 0.06, 0.8]} />
-      </group>
+      <Part
+        key={x}
+        geometry={CRADLE_STAND}
+        material={CRADLE_PAINT}
+        position={[x, 0, 0]}
+        scale={[1, 1, 1]}
+      />
     ))}
     {[-0.15, 0.15].map((z) => (
       <group key={z}>
+        {/* Main polished chilled-iron mill roll barrel */}
         <Part
           geometry={ROD_X}
           material={ROLL_STEEL}
           position={[0, 0.555, z]}
-          scale={[1.25, 0.125, 0.125]}
+          scale={[1.22, 0.125, 0.125]}
+        />
+        {/* Stepped dark-steel bearing shoulders & end drive journals */}
+        <Part
+          geometry={ROD_X}
+          material={DARK_STEEL}
+          position={[0, 0.555, z]}
+          scale={[1.36, 0.088, 0.088]}
         />
         <Part
           geometry={ROD_X}
           material={DARK_STEEL}
           position={[0, 0.555, z]}
-          scale={[1.55, 0.055, 0.055]}
+          scale={[1.56, 0.052, 0.052]}
         />
       </group>
     ))}
   </>
 );
 
-/** Floor-standing hose reel; the hose leaves the drum toward -z. */
+/** Floor-standing hose reel with A-frame stands, flanged drum, brass swivel union & crank. */
 const HoseReel: React.FC = () => (
   <>
     <Part material={CART_PAINT} position={[0, 0.02, 0]} scale={[0.56, 0.04, 0.5]} />
     {[-0.2, 0.2].map((x) => (
-      <Part key={x} material={CART_PAINT} position={[x, 0.27, 0]} scale={[0.035, 0.5, 0.36]} />
+      <Part
+        key={x}
+        geometry={HOSE_REEL_FRAME}
+        material={CART_PAINT}
+        position={[x, 0, 0]}
+        scale={[1, 1, 1]}
+      />
+    ))}
+    {/* Circular flanged drum side discs + central steel hub */}
+    {[-0.16, 0.16].map((x) => (
+      <Part
+        key={`flange-${x}`}
+        geometry={HOSE_DRUM_FLANGE}
+        material={DARK_STEEL}
+        position={[x, 0.45, 0]}
+        scale={[1, 1, 1]}
+      />
     ))}
     <Part
       geometry={ROD_X}
       material={DARK_STEEL}
       position={[0, 0.45, 0]}
-      scale={[0.37, 0.19, 0.19]}
+      scale={[0.45, 0.045, 0.045]}
     />
-    <mesh geometry={HOSE_COIL} material={HOSE_RUBBER} position={[-0.08, 0.45, 0]} castShadow />
-    <mesh geometry={HOSE_COIL} material={HOSE_RUBBER} position={[0.08, 0.45, 0]} castShadow />
-    <Part material={DARK_STEEL} position={[0.25, 0.45, 0.1]} scale={[0.04, 0.04, 0.2]} />
+    <Part
+      geometry={ROD_X}
+      material={DARK_STEEL}
+      position={[0, 0.45, 0]}
+      scale={[0.32, 0.175, 0.175]}
+    />
+    {/* Brass inlet swivel union on left axle */}
+    <Part
+      geometry={ROD_X}
+      material={BRASS}
+      position={[-0.245, 0.45, 0]}
+      scale={[0.075, 0.032, 0.032]}
+    />
+    <mesh geometry={HOSE_COIL} material={HOSE_RUBBER} position={[-0.08, 0.45, 0]} />
+    <mesh geometry={HOSE_COIL} material={HOSE_RUBBER} position={[0.08, 0.45, 0]} />
+    {/* Offset rewind crank arm & rubber knob on right axle */}
+    <Part material={DARK_STEEL} position={[0.245, 0.45, 0.085]} scale={[0.022, 0.032, 0.18]} />
+    <Part
+      geometry={ROD_X}
+      material={RUBBER}
+      position={[0.295, 0.45, 0.16]}
+      scale={[0.095, 0.022, 0.022]}
+    />
   </>
 );
 
@@ -539,9 +922,9 @@ const MCC_BUCKETS = [0.27, 0.71, 1.15, 1.59] as const;
 
 /**
  * Motor-control centre: five 0.8 m sections on a channel plinth, each with
- * four withdrawable starter buckets behind their own doors (a rotary isolator
- * and a pilot lamp on each), a gland box on top where the feeders enter, and
- * a warning label on each end door. Fronts toward +z; 2.3 m to the top.
+ * four withdrawable starter buckets behind their own doors (recessed escutcheon,
+ * sculpted rotary disconnect switch and circular collared pilot lamp), angled
+ * louvred top vents, a gland box on top, and warning plaques on the end doors.
  */
 const MotorControlCentre: React.FC = () => {
   const length = MCC_SECTION * MCC_SECTIONS;
@@ -564,20 +947,42 @@ const MotorControlCentre: React.FC = () => {
                   position={[x, y + 0.2, 0.306]}
                   scale={[0.72, 0.4, 0.012]}
                 />
+                {/* Recessed dark isolator escutcheon backing plate */}
                 <Part
+                  geometry={MCC_ESCUTCHEON}
+                  material={DARK_STEEL}
+                  position={[x + 0.24, y + 0.22, 0.314]}
+                  scale={[1, 1, 1]}
+                />
+                {/* Sculpted rotary disconnect T-handle */}
+                <Part
+                  geometry={ISOLATOR_SWITCH}
                   material={ISOLATOR_HANDLE}
-                  position={[x + 0.24, y + 0.22, 0.322]}
-                  scale={[0.05, 0.12, 0.03]}
+                  position={[x + 0.24, y + 0.22, 0.324]}
+                  scale={[1, 1, 1]}
+                />
+                {/* Circular collared pilot-lamp bezel & domed green lens */}
+                <Part
+                  geometry={PILOT_BEZEL}
+                  material={DARK_STEEL}
+                  position={[x - 0.24, y + 0.32, 0.315]}
+                  scale={[1, 1, 1]}
                 />
                 <Part
+                  geometry={PILOT_LENS}
                   material={PILOT_GREEN}
-                  position={[x - 0.24, y + 0.32, 0.316]}
-                  scale={[0.03, 0.03, 0.012]}
+                  position={[x - 0.24, y + 0.32, 0.318]}
+                  scale={[1, 1, 1]}
                 />
               </group>
             ))}
-            {/* Louvred vent across the top of each section. */}
-            <Part material={DARK_STEEL} position={[x, 2.12, 0.304]} scale={[0.5, 0.08, 0.008]} />
+            {/* Angled multi-slat louvred vent across the top of each section. */}
+            <Part
+              geometry={MCC_LOUVRE_VENT}
+              material={DARK_STEEL}
+              position={[x, 2.12, 0.305]}
+              scale={[1, 1, 1]}
+            />
           </group>
         );
       })}
@@ -594,72 +999,367 @@ const MotorControlCentre: React.FC = () => {
   );
 };
 
+const WRAPPER_TURNTABLE_GEO = new THREE.CylinderGeometry(0.9, 0.92, 0.08, 40);
+const WRAPPER_RIM_GEO = new THREE.CylinderGeometry(0.9, 0.9, 0.004, 40, 1, true);
+
 /**
- * Turntable stretch wrapper with a wrapped load on its pallet: the film
- * carriage rides a blue mast at -z, with the operator's panel and stop on the
- * mast's side.
+ * Turntable stretch wrapper with a multi-tier flour-sack pallet load wrapped in
+ * glossy stretch film, dual-channel blue mast with pulley crown, pre-stretch
+ * roller film carriage, and angled operator HMI console with shrouded E-stop.
  */
 const PalletWrapper: React.FC = () => (
   <>
-    <mesh position={[0, 0.04, 0]} material={DARK_STEEL} castShadow receiveShadow>
-      <cylinderGeometry args={[0.9, 0.9, 0.08, 40]} />
-    </mesh>
-    <mesh position={[0, 0.082, 0]} material={WARNING_YELLOW} receiveShadow>
-      <cylinderGeometry args={[0.9, 0.9, 0.004, 40, 1, true]} />
-    </mesh>
-    <Part material={WRAPPER_BLUE} position={[0, 0.04, -1.0]} scale={[0.7, 0.08, 0.5]} />
-    <Part material={WRAPPER_BLUE} position={[0, 1.3, -1.15]} scale={[0.35, 2.6, 0.35]} />
-    <Part material={WARNING_YELLOW} position={[0, 1.15, -0.86]} scale={[0.36, 0.42, 0.22]} />
+    {/* Chamfered turntable platter, yellow safety perimeter stripe & front access ramp lip */}
+    <mesh
+      position={[0, 0.04, 0]}
+      geometry={WRAPPER_TURNTABLE_GEO}
+      material={DARK_STEEL}
+      castShadow
+      receiveShadow
+      dispose={null}
+    />
+    <mesh
+      position={[0, 0.082, 0]}
+      geometry={WRAPPER_RIM_GEO}
+      material={WARNING_YELLOW}
+      receiveShadow
+      dispose={null}
+    />
+    <Part material={DARK_STEEL} position={[0, 0.025, 0.94]} scale={[0.96, 0.05, 0.2]} />
+    {/* Dual-channel mast + base gussets + top pulley crown */}
+    <Part geometry={WRAPPER_MAST} material={WRAPPER_BLUE} position={[0, 0, 0]} scale={[1, 1, 1]} />
+    {/* Pre-stretch yellow film carriage, twin chrome rollers, film roll & cardboard core */}
+    <Part
+      geometry={WRAPPER_CARRIAGE}
+      material={WARNING_YELLOW}
+      position={[0, 0, 0]}
+      scale={[1, 1, 1]}
+    />
     <Part
       geometry={ROD_Y}
       material={STRETCH_FILM}
-      position={[0, 1.15, -0.7]}
-      scale={[0.06, 0.5, 0.06]}
+      position={[0.04, 1.15, -0.74]}
+      scale={[0.068, 0.46, 0.068]}
     />
-    <Part material={MCC_CABINET} position={[0.33, 1.3, -1.15]} scale={[0.3, 0.42, 0.22]} />
+    <Part
+      geometry={ROD_Y}
+      material={CARDBOARD}
+      position={[0.04, 1.15, -0.74]}
+      scale={[0.032, 0.52, 0.032]}
+    />
+    {[-0.08, -0.13].map((rx) => (
+      <Part
+        key={rx}
+        geometry={ROD_Y}
+        material={ROLL_STEEL}
+        position={[rx, 1.15, -0.72]}
+        scale={[0.02, 0.49, 0.02]}
+      />
+    ))}
+    {/* Operator HMI console: steel enclosure, dark touchscreen bezel, green start & shrouded E-stop */}
+    <Part material={MCC_CABINET} position={[0.36, 1.32, -1.14]} scale={[0.32, 0.44, 0.22]} />
+    <Part material={DARK_STEEL} position={[0.36, 1.4, -1.025]} scale={[0.22, 0.16, 0.014]} />
+    <Part
+      geometry={PILOT_BEZEL}
+      material={DARK_STEEL}
+      position={[0.29, 1.21, -1.025]}
+      scale={[1, 1, 1]}
+    />
+    <Part
+      geometry={PILOT_LENS}
+      material={PILOT_GREEN}
+      position={[0.29, 1.21, -1.022]}
+      scale={[1, 1, 1]}
+    />
+    <Part material={WARNING_YELLOW} position={[0.42, 1.21, -1.025]} scale={[0.075, 0.075, 0.012]} />
     <Part
       geometry={ROD_X}
       material={ISOLATOR_HANDLE}
-      position={[0.5, 1.42, -1.15]}
-      scale={[0.03, 0.035, 0.035]}
+      position={[0.42, 1.21, -1.0]}
+      scale={[0.045, 0.024, 0.024]}
     />
-    <Part material={PALLET_TIMBER} position={[0, 0.15, 0]} scale={[1.2, 0.14, 1.0]} />
-    <Part material={STRETCH_FILM} position={[0, 0.97, 0]} scale={[1.12, 1.5, 0.96]} />
+    {/* Real slatted timber pallet with forklift tunnels */}
+    <Part
+      geometry={WRAPPED_PALLET_TIMBER}
+      material={PALLET_TIMBER}
+      position={[0, 0.08, 0]}
+      scale={[1, 1, 1]}
+    />
+    {/* Stacked 5-tier flour-sack load inside taut glossy stretch-film wrap sleeve */}
+    <Part
+      geometry={WRAPPED_LOAD_SACKS}
+      material={WRAPPED_SACK_MAT}
+      position={[0, 0.08, 0]}
+      scale={[1, 1, 1]}
+    />
+    <mesh
+      geometry={WRAPPED_LOAD_SLEEVE}
+      material={WRAPPED_FILM_SHEEN}
+      position={[0, 0.08, 0]}
+      renderOrder={2}
+    />
   </>
 );
 
-/** Two 240 L wheelie bins, lids shut, handles and wheels at -z. */
+/** Two 240 L wheelie bins, tapered ribbed shells, contoured hinged lids, handles and axle wheels at -z. */
 const WasteBins: React.FC = () => (
   <>
     {[
       [-0.32, BIN_GREEN],
-      [0.32, BIN_BLUE],
+      [0.32, BIN_WHEELIE_BLUE],
     ].map(([x, material]) => (
       <group key={x as number} position={[x as number, 0, 0]}>
-        <Part
+        <mesh
+          geometry={WHEELIE_BIN_BODY}
           material={material as THREE.Material}
-          position={[0, 0.53, 0]}
-          scale={[0.56, 0.94, 0.7]}
+          castShadow
+          receiveShadow
         />
-        <Part
+        <mesh
+          geometry={WHEELIE_BIN_LID}
           material={material as THREE.Material}
-          position={[0, 1.03, 0.01]}
-          scale={[0.6, 0.06, 0.76]}
+          castShadow
+          receiveShadow
         />
-        <Part material={DARK_STEEL} position={[0, 0.98, -0.39]} scale={[0.5, 0.04, 0.04]} />
-        {[-0.22, 0.22].map((wx) => (
+        {/* Rear push bar and side brackets */}
+        <Part
+          geometry={ROD_X}
+          material={DARK_STEEL}
+          position={[0, 0.99, -0.4]}
+          scale={[0.48, 0.018, 0.018]}
+        />
+        {[-0.21, 0.21].map((hx) => (
+          <Part
+            key={hx}
+            material={DARK_STEEL}
+            position={[hx, 0.99, -0.37]}
+            scale={[0.025, 0.03, 0.06]}
+          />
+        ))}
+        {/* Steel rear axle + rubber tyres */}
+        <Part
+          geometry={ROD_X}
+          material={DARK_STEEL}
+          position={[0, 0.1, -0.29]}
+          scale={[0.5, 0.014, 0.014]}
+        />
+        {[-0.24, 0.24].map((wx) => (
           <mesh
             key={wx}
             geometry={CASTER}
             material={RUBBER}
-            position={[wx, 0.1, -0.3]}
+            position={[wx, 0.1, -0.29]}
             rotation={[0, Math.PI / 2, 0]}
-            scale={[1.6, 1.6, 1.2]}
+            scale={[1.65, 1.65, 1.3]}
             castShadow
           />
         ))}
       </group>
     ))}
+  </>
+);
+
+/** Standing steel shopfloor packing-manifest lectern with lower binder shelf & clipboard. */
+const ManifestDesk: React.FC = () => (
+  <>
+    {/* Rubber levelling feet & four square steel corner legs */}
+    {[-0.36, 0.36].map((x) =>
+      [-0.28, 0.28].map((z) => (
+        <React.Fragment key={`${x}-${z}`}>
+          <Part material={RUBBER} position={[x, 0.02, z]} scale={[0.07, 0.04, 0.07]} />
+          <Part
+            material={DARK_STEEL}
+            position={[x, z < 0 ? 0.59 : 0.52, z]}
+            scale={[0.045, z < 0 ? 1.1 : 0.96, 0.045]}
+          />
+        </React.Fragment>
+      ))
+    )}
+    {/* Lower steel binder shelf & perimeter lip */}
+    <Part material={CART_PAINT} position={[0, 0.36, 0]} scale={[0.76, 0.036, 0.58]} />
+    <Part material={DARK_STEEL} position={[0, 0.39, -0.28]} scale={[0.76, 0.05, 0.02]} />
+    {/* Three ring binders & spare yellow safety helmet resting on lower shelf */}
+    <Part material={BIN_BLUE} position={[-0.24, 0.51, -0.04]} scale={[0.075, 0.26, 0.24]} />
+    <Part material={TOOLBOX} position={[-0.14, 0.51, -0.04]} scale={[0.075, 0.26, 0.24]} />
+    <Part material={WARNING_YELLOW} position={[-0.04, 0.51, -0.04]} scale={[0.075, 0.26, 0.24]} />
+    <Part
+      geometry={ROD_Y}
+      material={BIN_YELLOW}
+      position={[0.2, 0.45, 0.02]}
+      scale={[0.13, 0.14, 0.15]}
+    />
+    {/* Upper steel lockable drawer cabinet under sloping lectern top */}
+    <Part material={CART_PAINT} position={[0, 0.92, 0]} scale={[0.78, 0.22, 0.6]} />
+    <Part material={DARK_STEEL} position={[0, 0.92, 0.308]} scale={[0.66, 0.14, 0.014]} />
+    <Part material={GALVANISED} position={[0, 0.94, 0.325]} scale={[0.16, 0.024, 0.024]} />
+    {/* Slanted writing surface, yellow pencil/paper stop lip, clipboard & batch log sheets */}
+    <group position={[0, 1.09, 0.01]} rotation={[0.24, 0, 0]}>
+      <Part material={CART_PAINT} position={[0, 0, 0]} scale={[0.82, 0.032, 0.66]} />
+      <Part material={WARNING_YELLOW} position={[0, 0.028, 0.315]} scale={[0.82, 0.036, 0.024]} />
+      <Part material={DARK_STEEL} position={[-0.14, 0.024, 0.02]} scale={[0.28, 0.016, 0.38]} />
+      <Part material={MCC_CABINET} position={[-0.14, 0.036, 0.03]} scale={[0.23, 0.012, 0.32]} />
+      <Part material={GALVANISED} position={[-0.14, 0.044, -0.14]} scale={[0.1, 0.02, 0.03]} />
+      <Part material={MCC_CABINET} position={[0.2, 0.028, -0.02]} scale={[0.24, 0.028, 0.31]} />
+      <Part material={TOOLBOX} position={[0.22, 0.03, 0.22]} scale={[0.15, 0.022, 0.024]} />
+    </group>
+  </>
+);
+
+/** Wheeled manual stretch-film dispenser stand & sack-stitching twine caddy. */
+const WrapDispenser: React.FC = () => (
+  <>
+    {/* Four rubber castors & heavy-duty dark steel wheeled base plate */}
+    {[-0.24, 0.24].map((x) =>
+      [-0.24, 0.24].map((z) => (
+        <mesh key={`${x}-${z}`} geometry={CASTER} material={RUBBER} position={[x, 0.06, z]} />
+      ))
+    )}
+    <Part material={DARK_STEEL} position={[0, 0.14, 0]} scale={[0.62, 0.05, 0.62]} />
+    <Part material={WARNING_YELLOW} position={[0, 0.14, 0.315]} scale={[0.62, 0.042, 0.018]} />
+    {/* Vertical chrome spindle mandrel & two stacked stretch-film rolls */}
+    <Part
+      geometry={ROD_Y}
+      material={ROLL_STEEL}
+      position={[-0.08, 0.8, 0]}
+      scale={[0.028, 1.32, 0.028]}
+    />
+    <Part
+      geometry={ROD_Y}
+      material={DARK_STEEL}
+      position={[-0.08, 0.2, 0]}
+      scale={[0.14, 0.06, 0.14]}
+    />
+    <Part
+      geometry={ROD_Y}
+      material={STRETCH_FILM}
+      position={[-0.08, 0.56, 0]}
+      scale={[0.115, 0.56, 0.115]}
+    />
+    <Part
+      geometry={ROD_Y}
+      material={CART_PAINT}
+      position={[-0.08, 0.87, 0]}
+      scale={[0.128, 0.045, 0.128]}
+    />
+    <Part
+      geometry={ROD_Y}
+      material={STRETCH_FILM}
+      position={[-0.08, 1.14, 0]}
+      scale={[0.105, 0.44, 0.105]}
+    />
+    <Part
+      geometry={ROD_Y}
+      material={DARK_STEEL}
+      position={[-0.08, 1.4, 0]}
+      scale={[0.075, 0.055, 0.075]}
+    />
+    {/* Rear push-handle frame & side sack-twine / sewing-gun caddy tray */}
+    {[-0.24, 0.24].map((z) => (
+      <Part key={z} material={CART_PAINT} position={[0.25, 0.62, z]} scale={[0.036, 0.96, 0.036]} />
+    ))}
+    <Part material={DARK_STEEL} position={[0.25, 1.1, 0]} scale={[0.04, 0.04, 0.52]} />
+    <Part material={CART_PAINT} position={[0.16, 0.66, 0]} scale={[0.22, 0.04, 0.48]} />
+    {/* Twine spools & red hand-held bag-stitching tool on the side caddy */}
+    <Part
+      geometry={ROD_Y}
+      material={MCC_CABINET}
+      position={[0.16, 0.78, -0.14]}
+      scale={[0.068, 0.19, 0.068]}
+    />
+    <Part
+      geometry={ROD_Y}
+      material={MCC_CABINET}
+      position={[0.16, 0.78, 0.02]}
+      scale={[0.068, 0.19, 0.068]}
+    />
+    <Part material={TOOLBOX} position={[0.16, 0.75, 0.16]} scale={[0.16, 0.13, 0.1]} />
+  </>
+);
+
+/** Five-drawer crimson rolling millwright tool chest with top workmat & calibration gauges. */
+const ToolCabinet: React.FC = () => (
+  <>
+    {[-0.32, 0.32].map((x) =>
+      [-0.18, 0.18].map((z) => (
+        <mesh key={`${x}-${z}`} geometry={CASTER} material={RUBBER} position={[x, 0.06, z]} />
+      ))
+    )}
+    {/* Main crimson steel carcass & protective dark-rubber corner bumpers */}
+    <Part material={TOOLBOX} position={[0, 0.51, 0]} scale={[0.78, 0.78, 0.48]} />
+    <Part material={RUBBER} position={[0, 0.912, 0]} scale={[0.76, 0.024, 0.46]} />
+    {/* Five recessed drawer fronts with brushed-steel full-width handles */}
+    {[0.2, 0.34, 0.49, 0.65, 0.8].map((y, i) => (
+      <React.Fragment key={y}>
+        <Part
+          material={TOOLBOX}
+          position={[0, y, 0.246]}
+          scale={[0.68, i < 2 ? 0.12 : 0.105, 0.016]}
+        />
+        <Part material={GALVANISED} position={[0, y + 0.036, 0.26]} scale={[0.62, 0.018, 0.014]} />
+      </React.Fragment>
+    ))}
+    {/* Side tubular push-handle */}
+    {[-0.14, 0.14].map((z) => (
+      <Part key={z} material={DARK_STEEL} position={[0.42, 0.82, z]} scale={[0.07, 0.026, 0.026]} />
+    ))}
+    <Part material={DARK_STEEL} position={[0.45, 0.82, 0]} scale={[0.028, 0.028, 0.32]} />
+    {/* Calibration feeler-gauge box, brass micrometer block & yellow torque wrench on workmat */}
+    <Part material={DARK_STEEL} position={[-0.2, 0.955, -0.04]} scale={[0.22, 0.06, 0.16]} />
+    <Part material={BRASS} position={[-0.2, 0.992, -0.04]} scale={[0.14, 0.018, 0.08]} />
+    <Part material={GALVANISED} position={[0.14, 0.936, 0.06]} scale={[0.32, 0.024, 0.036]} />
+    <Part material={WARNING_YELLOW} position={[0.26, 0.938, 0.06]} scale={[0.11, 0.03, 0.042]} />
+  </>
+);
+
+/** Brushed-steel flour-quality test-sieve & sample-jar QC stand on the milling pad. */
+const SampleStation: React.FC = () => (
+  <>
+    {[-0.35, 0.35].map((x) =>
+      [-0.24, 0.24].map((z) => (
+        <React.Fragment key={`${x}-${z}`}>
+          <Part material={RUBBER} position={[x, 0.02, z]} scale={[0.065, 0.04, 0.065]} />
+          <Part material={DARK_STEEL} position={[x, 0.46, z]} scale={[0.042, 0.84, 0.042]} />
+        </React.Fragment>
+      ))
+    )}
+    {/* Lower sample-crate shelf & brushed-steel QC worktop with raised splash rim */}
+    <Part material={DARK_STEEL} position={[0, 0.28, 0]} scale={[0.74, 0.035, 0.52]} />
+    <Part material={BIN_BLUE} position={[-0.17, 0.41, 0]} scale={[0.28, 0.22, 0.38]} />
+    <Part material={BIN_YELLOW} position={[0.17, 0.41, 0]} scale={[0.28, 0.22, 0.38]} />
+    <Part material={GALVANISED} position={[0, 0.9, 0]} scale={[0.8, 0.045, 0.58]} />
+    <Part material={GALVANISED} position={[0, 0.97, -0.28]} scale={[0.8, 0.1, 0.02]} />
+    {/* Three nested brass bolting test-sieves stacked on left side of bench */}
+    {[0.96, 1.025, 1.09].map((y) => (
+      <Part
+        key={y}
+        geometry={ROD_Y}
+        material={BRASS}
+        position={[-0.2, y, -0.02]}
+        scale={[0.125, 0.058, 0.125]}
+      />
+    ))}
+    {/* Three glass-white flour sample jars with blue/yellow/red batch caps & scoop */}
+    {[
+      [0.06, BIN_BLUE],
+      [0.19, BIN_YELLOW],
+      [0.31, TOOLBOX],
+    ].map(([x, capMat]) => (
+      <React.Fragment key={x as number}>
+        <Part
+          geometry={ROD_Y}
+          material={MCC_CABINET}
+          position={[x as number, 1.005, -0.06]}
+          scale={[0.045, 0.15, 0.045]}
+        />
+        <Part
+          geometry={ROD_Y}
+          material={capMat as THREE.Material}
+          position={[x as number, 1.095, -0.06]}
+          scale={[0.048, 0.032, 0.048]}
+        />
+      </React.Fragment>
+    ))}
+    <Part material={ROLL_STEEL} position={[0.16, 0.945, 0.16]} scale={[0.22, 0.03, 0.075]} />
   </>
 );
 
@@ -680,6 +1380,10 @@ const PlacedProp: React.FC<{ prop: HallProp }> = ({ prop }) => {
           {prop.kind === 'mcc' && <MotorControlCentre />}
           {prop.kind === 'palletWrapper' && <PalletWrapper />}
           {prop.kind === 'wasteBins' && <WasteBins />}
+          {prop.kind === 'manifestDesk' && <ManifestDesk />}
+          {prop.kind === 'wrapDispenser' && <WrapDispenser />}
+          {prop.kind === 'toolCabinet' && <ToolCabinet />}
+          {prop.kind === 'sampleStation' && <SampleStation />}
         </group>
       );
   }
@@ -713,7 +1417,6 @@ const Hose: React.FC<{ hose: HallHose }> = ({ hose }) => {
         position={coupling.position}
         quaternion={coupling.quaternion}
         scale={[0.03, 0.1, 0.03]}
-        castShadow
       />
     </>
   );
@@ -1092,6 +1795,7 @@ const dustMaskTexture = (shape?: HallDustPatch) => {
   );
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.anisotropy = 8;
   return texture;
 };
 
@@ -1300,6 +2004,7 @@ const contactMaskTexture = (() => {
   );
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.anisotropy = 8;
   return texture;
 })();
 
@@ -1355,9 +2060,26 @@ const HallContactShadows: React.FC = () => {
 
 // ---------------------------------------------------------------------------
 
+function applyIndoorBatchWorldSurface(
+  target: THREE.Material,
+  source: THREE.Material
+): string | null {
+  const profile = resolveBatchSurfaceProfile(source);
+  if (!profile) return null;
+  applyWorldSurface(target, profile, {
+    indoorBounce: 0.85,
+    ...(profile === 'masonry' ? { lichen: 0 } : {}),
+  });
+  return profile;
+}
+
 export const HallDressing: React.FC<{ revision: string | number | boolean }> = ({ revision }) => (
   <group name="hall-dressing">
-    <StaticMeshBatch name="hall-dressing" revision={revision} surface={applyBatchWorldSurface}>
+    <StaticMeshBatch
+      name="hall-dressing"
+      revision={revision}
+      surface={applyIndoorBatchWorldSurface}
+    >
       <group name="hall-dressing-static">
         {HALL_PROPS.map((prop) => (
           <PlacedProp key={prop.id} prop={prop} />

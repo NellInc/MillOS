@@ -202,6 +202,15 @@ describe('shouldAdoptEnvironmentMap', () => {
       true
     );
 
+    // Mixed glTF ORM atlases set scalar metalness: 1 only as the map multiplier
+    // while most texels are dielectric (metalnessMap.b = 0). Adopting envMap
+    // would lift their diffuse fill 3.3x and wash out shadows.
+    const orm = new THREE.Texture();
+    expect(
+      shouldAdoptEnvironmentMap(new THREE.MeshStandardMaterial({ metalness: 1, metalnessMap: orm }))
+    ).toBe(false);
+    orm.dispose();
+
     // 0.5 is the repo's most common unauthored default, not a metal.
     expect(shouldAdoptEnvironmentMap(new THREE.MeshStandardMaterial({ metalness: 0.5 }))).toBe(
       false

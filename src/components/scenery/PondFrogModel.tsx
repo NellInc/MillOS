@@ -183,20 +183,8 @@ export function PondFrogModel() {
       userData={{ dynamic: true, noStaticBatch: true }}
       dispose={null}
     >
-      <mesh
-        name="pond-frog-skin"
-        geometry={GEOMETRY.skin}
-        material={SKIN}
-        castShadow
-        receiveShadow
-      />
-      <mesh
-        name="pond-frog-eyes"
-        geometry={GEOMETRY.eyes}
-        material={EYES}
-        castShadow
-        receiveShadow
-      />
+      <mesh name="pond-frog-skin" geometry={GEOMETRY.skin} material={SKIN} receiveShadow />
+      <mesh name="pond-frog-eyes" geometry={GEOMETRY.eyes} material={EYES} receiveShadow />
     </group>
   );
 }

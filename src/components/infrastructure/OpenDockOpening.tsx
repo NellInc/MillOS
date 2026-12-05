@@ -200,7 +200,7 @@ const steel = (
       ...maps,
     }),
     'painted',
-    { grimeHeight: 1.2, grime: 0.34, ...surface }
+    { grimeHeight: 1.2, grime: 0.34, weatherWet: true, ...surface }
   );
 
 const MATERIALS = {
@@ -263,17 +263,36 @@ const MATERIALS = {
     edge: 0,
   }),
   /** Leveller control station on each post's hall face: RAL 7035 switchgear grey. */
-  station: steel('#c3c6c2', 0, {}),
-  stationDoor: steel('#d2d4d0', 0, {}),
+  station: steel('#c3c6c2', 0, {}, DOCK_PAINT_MIN_LUMINANCE, { indoorBounce: 0.85 }),
+  stationDoor: steel('#d2d4d0', 0, {}, DOCK_PAINT_MIN_LUMINANCE, { indoorBounce: 0.85 }),
   trim: steel('#64748b', 0.7, { roughnessMap: HEADER_ORM }),
   plate: steel('#475569', 0.7, { roughnessMap: PLATE_ORM, normalMap: PLATE_NORMAL }),
   /** Lamp housing: painted pressed steel, small enough for no relief map. */
   housing: steel('#1e293b', 0.6, {}),
   sign: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#1e40af', roughness: 0.5, metalness: 0 }),
-    'signage'
+    new THREE.MeshStandardMaterial({
+      color: '#1e40af',
+      emissive: '#1d4ed8',
+      emissiveIntensity: 0.14,
+      roughness: 0.5,
+      metalness: 0,
+    }),
+    'signage',
+    { indoorBounce: 0.85 }
   ),
 } as const;
+
+/** Dusk-legible fascia lettering for exterior dock signs under canopy shadow. */
+const DOCK_SIGN_TEXT_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#ffffff',
+  emissive: '#e2e8f0',
+  emissiveIntensity: 0.32,
+  roughness: 0.6,
+  metalness: 0,
+  side: THREE.DoubleSide,
+  transparent: true,
+  depthWrite: false,
+});
 
 /** The frame's painted members, for the albedo floor test. */
 export const DOCK_FRAME_MATERIALS: Readonly<Record<string, THREE.Material>> = MATERIALS;
@@ -317,7 +336,8 @@ const HAZARD_PAINT_YELLOW = applyWorldSurface(
     polygonOffsetFactor: POLYGON_OFFSET.standard.factor,
     polygonOffsetUnits: POLYGON_OFFSET.standard.units,
   }),
-  'signage'
+  'signage',
+  { weatherWet: true }
 );
 
 const HAZARD_PAINT_BLACK = applyWorldSurface(
@@ -328,11 +348,14 @@ const HAZARD_PAINT_BLACK = applyWorldSurface(
     polygonOffsetFactor: POLYGON_OFFSET.moderate.factor,
     polygonOffsetUnits: POLYGON_OFFSET.moderate.units,
   }),
-  'signage'
+  'signage',
+  { weatherWet: true }
 );
 
 /** Shared unit box: one geometry for every rectangular member on the dock. */
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+const UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
+const WARNING_STRIPE_GEO = new THREE.PlaneGeometry(0.4, 1.7);
 const LAMP_SPHERE = new THREE.SphereGeometry(0.15, 16, 16);
 
 /** Lamp lenses. Emissive only - a lens has no useful albedo detail. */
@@ -691,21 +714,24 @@ export const OpenDockOpening: React.FC<OpenDockOpeningProps> = ({
       {/* Warning stripes at floor level, wholly inboard of the threshold
           (local z -1.5..0). Centred on it, the outboard half lay under the dock
           leveler plate (z 0..2, y 0.005-0.155) and stippled through it. */}
-      <mesh position={[0, FLOOR_LAYERS.safetyMain, -0.75]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[width + 2, 1.5]} />
-        <primitive object={HAZARD_PAINT_YELLOW} attach="material" />
-      </mesh>
+      <mesh
+        position={[0, FLOOR_LAYERS.safetyMain, -0.75]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        scale={[width + 2, 1.5, 1]}
+        geometry={UNIT_PLANE}
+        material={HAZARD_PAINT_YELLOW}
+        dispose={null}
+      />
       {/* Black diagonal stripes on yellow */}
       {Array.from({ length: stripeCount }, (_, i) => (
         <mesh
           key={`stripe-${i}`}
           position={[(i - (stripeCount - 1) / 2) * 4, FLOOR_LAYERS.safetyMain + 0.005, -0.75]}
           rotation={[-Math.PI / 2, 0, Math.PI / 4]}
-        >
-          {/* 1.7 m long: rotated 45 degrees it reaches +/-0.74 m, inside the 1.5 m band. */}
-          <planeGeometry args={[0.4, 1.7]} />
-          <primitive object={HAZARD_PAINT_BLACK} attach="material" />
-        </mesh>
+          geometry={WARNING_STRIPE_GEO}
+          material={HAZARD_PAINT_BLACK}
+          dispose={null}
+        />
       ))}
 
       <DockMechanism
@@ -774,18 +800,44 @@ export const OpenDockOpening: React.FC<OpenDockOpeningProps> = ({
           now meet in one mullion at x = 0; the board is bolted to that mullion
           through a short standoff, in front of everything. */}
       <group position={[0, height + 2.5, DOCK_SIGN_LOCAL_Z]}>
+        {/* Twin outer mounting standoffs clear of the hall-facing lettering */}
         <mesh
           geometry={UNIT_BOX}
           material={MATERIALS.flange}
           scale={[0.2, 0.36, DOCK_SIGN_STANDOFF]}
-          position={[0, 0, -0.075 - DOCK_SIGN_STANDOFF / 2 + 0.005]}
+          position={[-2.2, 0, -0.086 - DOCK_SIGN_STANDOFF / 2 + 0.005]}
+        />
+        <mesh
+          geometry={UNIT_BOX}
+          material={MATERIALS.flange}
+          scale={[0.2, 0.36, DOCK_SIGN_STANDOFF]}
+          position={[2.2, 0, -0.086 - DOCK_SIGN_STANDOFF / 2 + 0.005]}
+        />
+        {/* Galvanized rear backing plate framing the hall-facing side */}
+        <mesh
+          geometry={UNIT_BOX}
+          material={MATERIALS.flange}
+          scale={[6.06, 1.24, 0.02]}
+          position={[0, 0, -0.086]}
         />
         <mesh geometry={UNIT_BOX} material={MATERIALS.sign} scale={[6, 1.2, 0.15]} />
-        {/* Painted lettering on a lit board: it darkens with the board at night instead of glowing. */}
+        {/* Backlit fascia lettering stays legible under storm dusk canopy shadows. */}
         <Text
           position={[0, 0, 0.1]}
           fontSize={0.6}
           color="#ffffff"
+          anchorX="center"
+          anchorY="middle"
+          material={DOCK_SIGN_TEXT_MATERIAL}
+        >
+          {label}
+        </Text>
+        {/* Matching hall-facing painted lettering so the portal reads from inside the mill floor. */}
+        <Text
+          position={[0, 0, -0.105]}
+          rotation={[0, Math.PI, 0]}
+          fontSize={0.52}
+          color="#f8fafc"
           anchorX="center"
           anchorY="middle"
           surface="painted"

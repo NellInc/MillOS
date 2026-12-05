@@ -25,14 +25,14 @@
       "sha256": "fa0bca3ad45676edccd2154cf8e8550fcda5d67bf43bb7fe96a7ab3a158a113a",
       "blenderPreparation": {
         "file": "assets/source/models/farm/cow-crafted.glb",
-        "sha256": "769ae0daa0a7987c75e0e9f166cde9321c36034ad69c7f471c189b0fc78eeb22",
+        "sha256": "0c3a2c77e237330ac801f0bd94e4f639115dac16de6c6384fd15abff1681a2f0",
         "script": "scripts/blender/refine_creature_assets.py",
         "method": "Fair lumpy shoulder, flank and muzzle transitions; preserve horns and hooves. Curvature-protected Taubin fairing and angle-weighted normals; all topology, UV, skin, joint, material and animation bytes preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/farm/cow.glb",
-        "sha256": "3f65560f48c63ceca08f099afc1acff4be4ed0e8b02e0fbea747678af1e59645",
-        "bytes": 316268
+        "sha256": "251a9cab55438e15d82676d62fcab347e54ed3f2cb9f932f87314449700c0882",
+        "bytes": 338864
       },
       "normalization": {
         "sizedBy": "length",
@@ -53,7 +53,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 53532,
+        "textureBytes": 76097,
         "renderVertices": 17958
       }
     },
@@ -70,14 +70,14 @@
       "sha256": "817f93545bf0e55bf51a96d8494dd750072ba9e36630114a61b23d53c70c986e",
       "blenderPreparation": {
         "file": "assets/source/models/farm/sheep-crafted.glb",
-        "sha256": "dcbceb36d9cb38715b852c0560d72e64b345ba769e58100cd62f85e69ec98c7f",
+        "sha256": "b9f5951b6a3379861dc1ea143743754be8250ff7375bbf8e74ec58a5d1710d07",
         "script": "scripts/blender/refine_creature_assets.py",
         "method": "Soften triangulation within fleece lobes, retain every wool clump. Curvature-protected Taubin fairing and angle-weighted normals; all topology, UV, skin, joint, material and animation bytes preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/farm/sheep.glb",
-        "sha256": "b59210460682d846057b7ac6226ffa751e837b29147111df42bf55f97cf375bd",
-        "bytes": 313568
+        "sha256": "4e4d3e4ceb55ad4e232816d3c97990532fc0880112f45531fd29f7b391484f77",
+        "bytes": 330132
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -98,7 +98,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 57304,
+        "textureBytes": 73841,
         "renderVertices": 17982
       }
     },
@@ -115,14 +115,14 @@
       "sha256": "368451504b298b089ef33b842f5685063b5d6930c2d4222a2ecdad31df6db733",
       "blenderPreparation": {
         "file": "assets/source/models/farm/pig-crafted.glb",
-        "sha256": "a69d8a4b988ef71afe8b9131c70a823f73c3d65f8bb16a66b8948d574ee00d9e",
+        "sha256": "b7e5eb3e6618f4ed183b53b4ffaa45b9789a3b51091ce0ba8c8a4db395968df2",
         "script": "scripts/blender/refine_creature_assets.py",
         "method": "Fair broad flank and cheek while retaining ears, nostrils and curled tail. Curvature-protected Taubin fairing and angle-weighted normals; all topology, UV, skin, joint, material and animation bytes preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/farm/pig.glb",
-        "sha256": "0bc1fe7ea726963a04c3ebee68556cce60c4369e152e09bf99aba647b435aa31",
-        "bytes": 267560
+        "sha256": "db7dbaab2e554c8ec737d0ac88ead4384b842a9b47bcf99f91e39bfc9f563bcc",
+        "bytes": 312368
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -143,7 +143,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 13663,
+        "textureBytes": 58465,
         "renderVertices": 18804
       }
     },
@@ -160,14 +160,14 @@
       "sha256": "d66efc8e6b06c541ab74612628fbe4a08a6df84c0c967693b2008e2430f25b5b",
       "blenderPreparation": {
         "file": "assets/source/models/farm/horse-crafted.glb",
-        "sha256": "1e4b751d534d82d1e9431749f08abbd4797de2c7de95ac7b77e290881360677f",
+        "sha256": "243d46059c107700fa4d4396ea3cadd534f885610fe93bc49abd31228ce2bf08",
         "script": "scripts/blender/refine_creature_assets.py",
         "method": "Fair neck, shoulders and flank; retain mane ridges and hooves. Curvature-protected Taubin fairing and angle-weighted normals; all topology, UV, skin, joint, material and animation bytes preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/farm/horse.glb",
-        "sha256": "ff93e4ab060e042aa5ac5f009ee021a0786e6a2b77d8fa21908de89699d77f85",
-        "bytes": 319364
+        "sha256": "1f563918a2ea7a6794648147b000d76a14a3e2ae04abf290c80e3b2694e7709b",
+        "bytes": 320440
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -188,7 +188,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 65651,
+        "textureBytes": 66710,
         "renderVertices": 18720
       }
     },
@@ -205,14 +205,14 @@
       "sha256": "98215ab26519af627d179e93662f23e61cd4d0442e22cbd92a1708844465a0a9",
       "blenderPreparation": {
         "file": "assets/source/models/farm/chicken-crafted.glb",
-        "sha256": "144bf25048d04362a8c8a63491fa8f1507dc02a3e7362acfdfc4c3399cfbf383",
+        "sha256": "e2c267a33a30cf2e68414be89ec28a1c8b94fd6005d616dec884ddbbc4c8328f",
         "script": "scripts/blender/refine_creature_assets.py",
         "method": "Ease feather-lobe triangulation without flattening layered wings or comb. Curvature-protected Taubin fairing and angle-weighted normals; all topology, UV, skin, joint, material and animation bytes preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/farm/chicken.glb",
-        "sha256": "4d40b7b4b981a57553dd6b5954dd583d4b122561af84096539b6d79f306b801e",
-        "bytes": 385004
+        "sha256": "55df2f4a4b49dd7958002312ed33ed4a9515aea514333ba927a4fce8042749e5",
+        "bytes": 412644
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -233,7 +233,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 65793,
+        "textureBytes": 93411,
         "renderVertices": 17787
       }
     },
@@ -250,14 +250,14 @@
       "sha256": "2becaea68c1515884e45784da4962c1d06070c7cd3ed7843d38cc7e10040dd8a",
       "blenderPreparation": {
         "file": "assets/source/models/farm/crow-crafted.glb",
-        "sha256": "7e67c17249543a0b8e0b8f30b2cd8f4c0d69c1402a5a9ec761107b45da6c22e4",
+        "sha256": "2c51b0964c1baeff84d2dcaf9870fe7c5562ea425773bb893767e4ec9c416f2a",
         "script": "scripts/blender/refine_creature_assets.py",
         "method": "Ease breast and wing shading while retaining beak, claws and feather tips. Curvature-protected Taubin fairing and angle-weighted normals; all topology, UV, skin, joint, material and animation bytes preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/farm/crow.glb",
-        "sha256": "5729b60b360eff02735ddf8f1f1417095a7e6ed9c9966c730de9c770ddad0a4f",
-        "bytes": 362500
+        "sha256": "dc824afc0d64611568b2b58f67a10c281f26583f5f08ad2c6295affa3328ff9e",
+        "bytes": 365728
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -278,7 +278,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 67455,
+        "textureBytes": 70656,
         "renderVertices": 17934
       }
     },
@@ -295,14 +295,14 @@
       "sha256": "01b9793bf6d9af2d8d771ba89192b21d29aba5eb1431f10e34bc262f4207f16f",
       "blenderPreparation": {
         "file": "assets/source/models/farm/duck-crafted.glb",
-        "sha256": "808b1291b5543aa7815dadb01ec3a5e464f5e0eb4cb6e9fb1386ea661d4c1dd3",
+        "sha256": "4ad8ed09806a47146d596740342625c8abeff1589be38a558178e7bc15675a11",
         "script": "scripts/blender/correct_duck_dorsal_albedo.py",
         "method": "Curvature-protected breast/cheek fairing followed by a separate SHA-pinned dorsal albedo correction using adjacent neutral plumage texels. Bill and foot UV regions protected. Topology, UVs, skin, joints and non-albedo payloads retained; lossless corrected albedo recompressed only by delivery normalization."
       },
       "runtimeDerivative": {
         "file": "public/models/farm/duck.glb",
-        "sha256": "3328df77c46d065025964df72a8555d135167de64450022e8365e1c78dee2c17",
-        "bytes": 295824
+        "sha256": "268b9ecd396f60de043fcd79576fcb42d9a9c347fbd1b6d5a55df2c72906045a",
+        "bytes": 315100
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -323,7 +323,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 46696,
+        "textureBytes": 65956,
         "renderVertices": 18570
       }
     },
@@ -338,14 +338,14 @@
       "sha256": "a0849ef2ea5e3b347d52843534781290fda2e79c8bd3a369a1d5b301e0327b4c",
       "blenderPreparation": {
         "file": "assets/source/models/farm/barn-crafted.glb",
-        "sha256": "f74e47cbf12c24c6f5ec03d4d231b7776687efd2da9c0a896cd744fe8a734a5f",
+        "sha256": "a4a9abe5a73be24a4c5506310f556af2737602f99960858c0136ef380b195f50",
         "script": "scripts/blender/refine_architecture_assets.py",
         "method": "Rebuilt measured roof slopes with courses, verge trim, ridge and eave details; retained original walls, doors and chimney details. Closed thin roof slabs provide physical upper faces, undersides and sealed edges while retaining single-sided material rendering, original envelope and existing normalization."
       },
       "runtimeDerivative": {
         "file": "public/models/farm/barn.glb",
-        "sha256": "5cb651b4022cc72d769457ff843b7d0511b2af6e7199ee2190159354962fedf0",
-        "bytes": 620632
+        "sha256": "b933a7a5ec0b716ec186d1cd82dd923e672d0d287010b74ccafb40f2f9b1b664",
+        "bytes": 641408
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -366,7 +366,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 262557,
+        "textureBytes": 283325,
         "renderVertices": 16560
       }
     },
@@ -4521,7 +4521,7 @@
         "manifestSHA256": "5ad25e20050d2f410fd2a9554695083410af4ef08ca5dbf5d9a7360ba8ef215b",
         "inputSHA256": "3915c901a1cbcfadb6b2997b89d622c38c4b2745dd265c4ff410d66bea615c6a",
         "sourceSHA256": "ebc862d40b2bc9df64c56e362be259f680a9241e4f1fa7893b8df56931306ba7",
-        "outputSHA256": "4af020ee2dc1dde581df62e211b198facc79e1b6a911cbf7c1d39e82851771ae",
+        "outputSHA256": "f6663a9b143302c51c715739faf27d3c6d32ed468f3709393c97bea9ff2f7da1",
         "steps": [
           {
             "status": "Unpromoted output-only candidate; CPU diagnostics are not native renderer acceptance",
@@ -5569,8 +5569,8 @@
       },
       "runtimeDerivative": {
         "file": "public/models/farm/farmhouse.glb",
-        "sha256": "4af020ee2dc1dde581df62e211b198facc79e1b6a911cbf7c1d39e82851771ae",
-        "bytes": 535064
+        "sha256": "f6663a9b143302c51c715739faf27d3c6d32ed468f3709393c97bea9ff2f7da1",
+        "bytes": 524832
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -5591,7 +5591,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 201208,
+        "textureBytes": 190984,
         "renderVertices": 16749
       }
     },
@@ -5615,14 +5615,14 @@
         "parent": "assets/source/models/farm/windmill-pre-precision.glb",
         "parentSHA256": "c2c99cbc01377a0da385b0eec5db7b6efad0d39d77bbddc5c41a6afde1541790",
         "builder": "scripts/craft-precise-windmill.mjs",
-        "builderSHA256": "4204848c8af2da156f26c49a9918fa5106930b1cbd3fbf859616cc27b962e0da",
-        "outputSHA256": "97f0394dbd6a9ad08ff31f2dcd4e82d37eef75c27800eb61e9768f5b99847ca5",
+        "builderSHA256": "51289d3fa485c62093f05f3575b1b29b22bc577a480eca2ae5ed23801df52fa9",
+        "outputSHA256": "b9240fc859fae44d6f55455cb5f867c8aac009c7c5e2fd72c7db6ba2b6e08cc6",
         "ancestor": {
           "method": "accepted-normalized-parent",
           "sha256": "c2c99cbc01377a0da385b0eec5db7b6efad0d39d77bbddc5c41a6afde1541790"
         },
         "authoring": {
-          "receiptSHA256": "30fab04b6b0bd29ee7289027a101b65a44cd1dc60f872333b349d2e966b42516",
+          "receiptSHA256": "a5c0bf53275469da486cfc160108fdc819b50d019f8cd6269b00c5778239b31d",
           "vertices": 6805,
           "triangles": 4748,
           "parts": 179,
@@ -5632,8 +5632,8 @@
       },
       "runtimeDerivative": {
         "file": "public/models/farm/windmill.glb",
-        "sha256": "97f0394dbd6a9ad08ff31f2dcd4e82d37eef75c27800eb61e9768f5b99847ca5",
-        "bytes": 307832
+        "sha256": "b9240fc859fae44d6f55455cb5f867c8aac009c7c5e2fd72c7db6ba2b6e08cc6",
+        "bytes": 385808
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -5654,7 +5654,7 @@
         "clips": [],
         "materials": 1,
         "textures": 3,
-        "textureBytes": 59408,
+        "textureBytes": 137378,
         "renderVertices": 14244
       }
     },
@@ -5668,15 +5668,17 @@
       "preservedAs": "haybale-tripo-original.glb",
       "sha256": "bfde41964609e2d7b7f8d40c35060d780f32d3b5b2329795eb0007bb1c676ccf",
       "blenderPreparation": {
-        "file": "assets/source/models/farm/haybale-crafted.glb",
-        "sha256": "b7b60752665df8cbb760158e16f9da7d73164c779beaad35508609c38b78a75e",
-        "script": "scripts/blender/refine_civic_props.py",
-        "method": "Hand-authored component rebuild in the retained runtime metre envelope, with separated construction details and one sRGB colour/linear roughness atlas; original provider source preserved."
+        "file": "assets/source/models/farm/haybale-sand3d.glb",
+        "sha256": "eb674ae1c3b81991858c717af27c2814f9707596e8a5de720c4ae55f300dbe25",
+        "script": "scripts/blender/authored/haybale-body.py",
+        "method": "Asset-loop 2026-11-28: new geometry and vertex colours built from scratch at delivered scale in sand3d 1.7.0 by the authoring script (change of method after the six-round cap; kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture."
       },
       "runtimeDerivative": {
         "file": "public/models/farm/haybale.glb",
-        "sha256": "00aae892d8658826eb0342b7ed3dfcda273dd207a90ebc5f20e7b6c54efcdaa0",
-        "bytes": 271912
+        "sha256": "0a903cc9b312839a14a8b48504d434e57efbe9ea2cbbca0d57ef307195de825a",
+        "bytes": 368616,
+        "license": "MillOS project-authored geometry",
+        "attribution": "Authored for MillOS; original Tripo reference retained in source provenance"
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -5696,9 +5698,9 @@
         "joints": 0,
         "clips": [],
         "materials": 1,
-        "textures": 2,
-        "textureBytes": 49387,
-        "renderVertices": 24528
+        "textures": 0,
+        "textureBytes": 0,
+        "renderVertices": 24444
       }
     },
     {
@@ -5712,14 +5714,14 @@
       "sha256": "2ed4fd775e2e7ce2fbcb1f46bcc6091f9d55e12040b83be9209d412010f6531f",
       "blenderPreparation": {
         "file": "assets/source/models/farm/watertrough-crafted.glb",
-        "sha256": "a0a6e7553118d09dca5037b03adb360fc0d71e0e8f4a6905428b814c595c34a1",
+        "sha256": "e2158bb158577b45580ec2e08f67118119194a2d463b73ad7c2aa60cf3f4a7b4",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Hand-authored component rebuild in the retained runtime metre envelope, with separated construction details and one sRGB colour/linear roughness atlas; original provider source preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/farm/watertrough.glb",
-        "sha256": "d9e83a9314d01d6331e05ecf1b29355923a3cd3b9c902d6828f66ebafcb490e4",
-        "bytes": 307872
+        "sha256": "487e296a1260fbf53283d1a3bcf1baa4b0926b471a8b0ac0c5d5c9d5f0c749f5",
+        "bytes": 338492
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -5740,7 +5742,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 28990,
+        "textureBytes": 59450,
         "renderVertices": 12408
       }
     },
@@ -5755,14 +5757,14 @@
       "sha256": "b2004fc325df0ee4d60bd033510dada4eef0b7396b1213a8905678675449e17b",
       "blenderPreparation": {
         "file": "assets/source/models/farm/gardenbed-crafted.glb",
-        "sha256": "542a087c8b4abcae9bd8a66ec5148525a71154c0a0b73cb8617c68a6e5fd1200",
+        "sha256": "e96c69a600ff6c927e60dec39a4d981301b20c316216102b0df3cd508fe77379",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Reference-concept refinement: three layered cabbages, five branching carrot crowns, three tied bean canes with climbing runners and pods, broken soil furrows and corner bands. Single mesh and existing atlas; box envelope and provider source preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/farm/gardenbed.glb",
-        "sha256": "c98e3c2d251dcddbb82c8452d466434f33a5aceb076cda9a284f27f23b1b62c6",
-        "bytes": 389768
+        "sha256": "1c765209e14d6592f36c57d5bddec52a21cc2bebd8e149172dedb3c0a7a145b6",
+        "bytes": 423104
       },
       "normalization": {
         "sizedBy": "longest axis",
@@ -5783,7 +5785,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 28990,
+        "textureBytes": 62170,
         "renderVertices": 24948
       }
     },
@@ -5798,14 +5800,14 @@
       "sha256": "de6995fc65d23a577964d7dc98737f02f7623ce7aa6b2c2343dbbb6473bee049",
       "blenderPreparation": {
         "file": "assets/source/models/farm/fence-crafted.glb",
-        "sha256": "be28919563115a914e169935898045c0f35ef84a91fb4cc3fa55a49c11d0ebd5",
+        "sha256": "c08249cee801b08a1f5bfe2b9e579a0db3ed4a5785513c06cfe38b5e413776f1",
         "script": "scripts/blender/refine_civic_props.py",
         "method": "Hand-authored component rebuild in the retained runtime metre envelope, with separated construction details and one sRGB colour/linear roughness atlas; original provider source preserved."
       },
       "runtimeDerivative": {
         "file": "public/models/farm/fence.glb",
-        "sha256": "bf75b058527318bd6d355d12792003a175526cf43271880eb6455ade85ad7c33",
-        "bytes": 54280
+        "sha256": "1ea7f9e0eb6ba7bd36daee919d27dea6d54a8f2078ce05af4a39cba7fda0c72e",
+        "bytes": 82108
       },
       "normalization": {
         "sizedBy": "height",
@@ -5826,7 +5828,7 @@
         "clips": [],
         "materials": 1,
         "textures": 2,
-        "textureBytes": 28990,
+        "textureBytes": 56664,
         "renderVertices": 1236
       }
     }

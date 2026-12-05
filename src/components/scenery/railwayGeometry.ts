@@ -78,6 +78,23 @@ export class RailwayGeometry {
     );
   }
 
+  /** Smoothly shaded ellipsoid preserving radial normals for botanical foliage, blooms and sacks. */
+  smoothSphere(
+    radius: number,
+    at: V3,
+    colour: string,
+    scale: V3 = [1, 1, 1],
+    widthSegments = 6,
+    heightSegments = 4
+  ): this {
+    return this.add(
+      new THREE.SphereGeometry(radius, widthSegments, heightSegments)
+        .scale(...scale)
+        .translate(...at),
+      colour
+    );
+  }
+
   /** A 2D shape in the local XY plane, extruded `depth` along +Z, then placed. */
   extrude(shape: THREE.Shape, depth: number, matrix: THREE.Matrix4, colour: string): this {
     const geometry = new THREE.ExtrudeGeometry(shape, {
@@ -165,5 +182,6 @@ export function metreTiled(
   const texture = source.clone();
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(1 / metresU, 1 / metresV);
+  texture.anisotropy = Math.max(source.anisotropy, 8);
   return texture;
 }

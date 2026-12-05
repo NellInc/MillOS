@@ -6,10 +6,9 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  createColorDataTexture,
-  createLinearDataTexture,
-  hash,
-} from '../../utils/textureGenerator';
+  getSouvenirFabricTextures,
+  getSouvenirWoodTexture,
+} from '../../textures/scenerySurfaceMaps';
 import { STATION_SOUVENIR_ART } from '../../constants/worldAssetUrls';
 import { SHOP_LOD_USER_DATA, shopLodFrame, STATION_SHOP_LOD } from './StationRetailDetails';
 
@@ -228,66 +227,8 @@ export function createDeadDinoPlushGeometry() {
 
 /** Neutral micro-fibre maps, generated once. Colour is sRGB; normal/roughness
  * remain linear and roughness is written to every RGB channel. */
-export function createSouvenirFabricTextures(size = 128) {
-  const colour = new Uint8Array(size * size * 4),
-    normal = new Uint8Array(size * size * 4),
-    roughness = new Uint8Array(size * size * 4);
-  const height = (x: number, y: number) =>
-    0.38 * Math.sin((x * Math.PI) / 4) * Math.sin((y * Math.PI) / 4) +
-    (hash(
-      Math.floor((((x % size) + size) % size) / 4),
-      Math.floor((((y % size) + size) % size) / 4)
-    ) -
-      0.5) *
-      0.3;
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4,
-        h = height(x, y);
-      const shade = Math.round(241 + h * 16),
-        r = Math.round(228 + h * 14);
-      colour.set([shade, shade, shade, 255], i);
-      roughness.set([r, r, r, 255], i);
-      const n = new THREE.Vector3(
-        -(height(x + 1, y) - height(x - 1, y)) * 0.35,
-        -(height(x, y + 1) - height(x, y - 1)) * 0.35,
-        1
-      ).normalize();
-      normal.set(
-        [
-          Math.round((n.x * 0.5 + 0.5) * 255),
-          Math.round((n.y * 0.5 + 0.5) * 255),
-          Math.round((n.z * 0.5 + 0.5) * 255),
-          255,
-        ],
-        i
-      );
-    }
-  const maps = {
-    map: createColorDataTexture(colour, size, size),
-    normalMap: createLinearDataTexture(normal, size, size),
-    roughnessMap: createLinearDataTexture(roughness, size, size),
-  };
-  for (const t of Object.values(maps)) {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(2, 2);
-  }
-  return maps;
-}
+export const createSouvenirFabricTextures = getSouvenirFabricTextures;
 const FABRIC = createSouvenirFabricTextures();
-function createWoodTexture() {
-  const a = new Uint8Array(128 * 128 * 4);
-  for (let y = 0; y < 128; y++)
-    for (let x = 0; x < 128; x++) {
-      const v = Math.round(
-        222 + Math.sin((y * Math.PI) / 8 + Math.sin(x * 0.035)) * 12 + (hash(x, y) - 0.5) * 8
-      );
-      a.set([v, v, v, 255], (y * 128 + x) * 4);
-    }
-  const t = createColorDataTexture(a, 128, 128);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
 const MATERIALS = {
   plush: new THREE.MeshStandardMaterial({
     ...FABRIC,
@@ -296,7 +237,7 @@ const MATERIALS = {
     normalScale: new THREE.Vector2(0.22, 0.22),
   }),
   timber: new THREE.MeshStandardMaterial({
-    map: createWoodTexture(),
+    map: getSouvenirWoodTexture(),
     vertexColors: true,
     roughness: 0.68,
   }),
@@ -308,7 +249,12 @@ const MATERIALS = {
     roughness: 0.91,
     normalScale: new THREE.Vector2(0.3, 0.3),
   }),
-  metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.65 }),
+  metal: new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.38,
+    metalness: 0.65,
+    envMapIntensity: 0.65,
+  }),
 };
 function printed(g: THREE.BufferGeometry, tile: number) {
   const uv = g.getAttribute('uv'),
@@ -623,7 +569,7 @@ export const StationSouvenirs = React.memo(() => {
   const texture = useTexture(STATION_SOUVENIR_ART);
   useLayoutEffect(() => {
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 4;
+    texture.anisotropy = 8;
     texture.needsUpdate = true;
   }, [texture]);
   const print = useMemo(

@@ -201,7 +201,7 @@ export function CastleAccessTrail({ segments }: { segments: number }) {
           polygonOffsetUnits: POLYGON_OFFSET.exteriorTop.units,
         }),
         'masonry',
-        { macro: 0.06, meso: 0.09, reliefMetres: 0.003, grime: 0, dust: 0, edge: 0 }
+        { macro: 0.16, meso: 0.22, reliefMetres: 0.011, grime: 0.06, dust: 0, edge: 0.04 }
       ),
     []
   );

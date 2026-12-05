@@ -20,6 +20,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   ACCESSIBLE_BAYS,
@@ -48,37 +49,65 @@ import { SceneText } from '../shared/SceneText';
 import { isAlarmSignalling, strobeOn } from './alarmSignal';
 import { StepFreeExits } from './StepFreeExits';
 import { quietRoomBookingSign } from '../../simulation/agreedAdjustments';
+import {
+  applyWorldSurface,
+  type WorldSurfaceOverrides,
+  type WorldSurfaceProfileName,
+} from '../../utils/worldSurface';
 
 // ---------------------------------------------------------------------------
 // Shared materials
 // ---------------------------------------------------------------------------
 
-const lit = (name: string, color: string, roughness = 0.7, metalness = 0) =>
-  new THREE.MeshStandardMaterial({ name, color, roughness, metalness });
+const lit = (
+  name: string,
+  color: string,
+  roughness = 0.7,
+  metalness = 0,
+  profile?: WorldSurfaceProfileName,
+  overrides?: WorldSurfaceOverrides,
+  envMapIntensity?: number
+) =>
+  applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      name,
+      color,
+      roughness,
+      metalness,
+      ...(envMapIntensity !== undefined ? { envMapIntensity } : {}),
+    }),
+    profile ?? (metalness >= 0.55 ? 'metal' : roughness >= 0.8 ? 'masonry' : 'painted'),
+    overrides
+  );
 
 const M = {
-  benchTop: lit('qc-bench-top', '#d8d5ce', 0.55),
-  steel: lit('qc-bench-frame', '#3b4148', 0.45, 0.6),
-  instrument: lit('qc-instrument', '#e9e9e6', 0.4),
-  tin: lit('qc-sample-tin', '#b7bcc1', 0.3, 0.8),
-  flour: lit('qc-flour', '#efe7d6', 0.95),
-  felt: lit('quiet-room-felt', '#3f5d5e', 0.95),
-  frame: lit('quiet-room-frame', '#2e3236', 0.5, 0.4),
-  upholstery: lit('quiet-room-chair', '#8a6f55', 0.9),
-  stone: lit('town-hall-ramp-stone', TOWN_HALL_RAMP_FINISH.landing, 0.9),
-  flight: lit('town-hall-ramp-flight', TOWN_HALL_RAMP_FINISH.flight, 0.92),
-  kerb: lit('town-hall-ramp-kerb', TOWN_HALL_RAMP_FINISH.kerb, 0.85),
-  rail: lit('town-hall-ramp-rail', '#26292c', 0.45, 0.6),
-  tactile: lit('step-hazard-paving', '#d4c9a8', 0.85),
-  signBlue: lit('loop-sign-blue', '#1f4f9c', 0.6),
-  signWhite: lit('loop-sign-white', '#f4f4f0', 0.6),
-  alarmBase: lit('visual-alarm-base', '#b3201e', 0.55),
+  benchTop: lit('qc-bench-top', '#d8d5ce', 0.52, 0, 'painted', { indoorBounce: 0.85 }),
+  steel: lit('qc-bench-frame', '#3b4148', 0.38, 0.72, 'metal', { indoorBounce: 0.85 }, 0.55),
+  instrument: lit('qc-instrument', '#eaeae6', 0.35, 0, 'painted', { indoorBounce: 0.85 }),
+  tin: lit('qc-sample-tin', '#bcc2c8', 0.25, 0.86, 'metal', { indoorBounce: 0.85 }, 0.55),
+  flour: lit('qc-flour', '#efe7d6', 0.95, 0, 'masonry', { lichen: 0, indoorBounce: 0.85 }),
+  felt: lit('quiet-room-felt', '#3c5c5d', 0.92, 0, 'fabric', { indoorBounce: 0.85 }),
+  frame: lit('quiet-room-frame', '#2e3236', 0.42, 0.55, 'metal', { indoorBounce: 0.85 }, 0.55),
+  upholstery: lit('quiet-room-chair', '#947356', 0.84, 0, 'fabric', { indoorBounce: 0.85 }),
+  stone: lit('town-hall-ramp-stone', TOWN_HALL_RAMP_FINISH.landing, 0.9, 0, 'masonry', {
+    lichen: 0,
+  }),
+  flight: lit('town-hall-ramp-flight', TOWN_HALL_RAMP_FINISH.flight, 0.92, 0, 'masonry', {
+    lichen: 0,
+  }),
+  kerb: lit('town-hall-ramp-kerb', TOWN_HALL_RAMP_FINISH.kerb, 0.85, 0, 'masonry', { lichen: 0 }),
+  rail: lit('town-hall-ramp-rail', '#26292c', 0.45, 0.6, 'metal', undefined, 0.65),
+  tactile: lit('step-hazard-paving', '#d4c9a8', 0.85, 0, 'masonry', { lichen: 0 }),
+  signBlue: lit('loop-sign-blue', '#1f4f9c', 0.6, 0, 'signage'),
+  signWhite: lit('loop-sign-white', '#f4f4f0', 0.6, 0, 'signage'),
+  alarmBase: lit('visual-alarm-base', '#b3201e', 0.55, 0, 'signage'),
 };
 const glass = new THREE.MeshStandardMaterial({
   name: 'quiet-room-glass',
   color: '#cfe3e6',
-  roughness: 0.08,
+  roughness: 0.14,
   metalness: 0.1,
+  envMapIntensity: 0.45,
   transparent: true,
   opacity: 0.28,
   depthWrite: false,
@@ -89,18 +118,21 @@ const glass = new THREE.MeshStandardMaterial({
  * drawn after it (the first capture showed neither the bay nor the pads).
  */
 const paint = (name: string, color: string) =>
-  new THREE.MeshStandardMaterial({
-    name,
-    color,
-    roughness: 0.85,
-    polygonOffset: true,
-    polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
-    polygonOffsetUnits: POLYGON_OFFSET.exteriorOverlay.units,
-  });
+  applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      name,
+      color,
+      roughness: 0.85,
+      polygonOffset: true,
+      polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
+      polygonOffsetUnits: POLYGON_OFFSET.exteriorOverlay.units,
+    }),
+    'signage'
+  );
 const BAY_YELLOW = paint('accessible-bay-yellow', '#e5b521');
 const BAY_WHITE = paint('accessible-bay-white', '#f2f2ee');
 const BLISTER_RED = paint('crossing-blister-red', '#9c3b38');
-const BLISTER_DOME = lit('crossing-blister-dome', '#a3423e', 0.8);
+const BLISTER_DOME = lit('crossing-blister-dome', '#a3423e', 0.8, 0, 'masonry', { lichen: 0 });
 
 /** Light sources: the strobe lens lit and dark, its glow, the lamps. */
 const LENS_DARK = new THREE.MeshStandardMaterial({
@@ -127,11 +159,28 @@ const POD_IN_USE = new THREE.MeshBasicMaterial({ name: 'quiet-room-in-use', colo
 
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
   new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed();
+const rbox = (
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  radius = 0.008,
+  segments = 2
+) => {
+  const g = new RoundedBoxGeometry(w, h, d, segments, radius).translate(x, y, z);
+  return g.index ? g.toNonIndexed() : g;
+};
 const cylinder = (r: number, h: number, x: number, y: number, z: number, segments = 14) =>
   new THREE.CylinderGeometry(r, r, h, segments).translate(x, y, z).toNonIndexed();
 const merge = (parts: THREE.BufferGeometry[]) => {
-  const merged = mergeGeometries(parts)!;
-  parts.forEach((part) => part.dispose());
+  const flat = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+  const merged = mergeGeometries(flat)!;
+  parts.forEach((part, index) => {
+    if (flat[index] !== part) flat[index].dispose();
+    part.dispose();
+  });
   return merged;
 };
 /** A tube between two points. */
@@ -158,66 +207,243 @@ function createQcBench() {
   const frame: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
     const x = side * (width / 2 - 0.16);
-    // A lifting column: outer and inner stage, a foot and the top bearer.
-    frame.push(box(0.09, topHeight - 0.32, 0.07, x, (topHeight - 0.32) / 2 + 0.04, 0.12));
-    frame.push(box(0.075, 0.3, 0.058, x, topHeight - 0.2, 0.12));
-    frame.push(box(0.07, 0.04, depth - 0.05, x, 0.02, 0));
-    frame.push(box(0.05, 0.03, depth - 0.1, x, topHeight - 0.04, 0));
+    // A lifting column: outer and inner stage, chamfered telescopic collar, foot, glides and top bearer.
+    frame.push(
+      rbox(0.09, topHeight - 0.32, 0.07, x, (topHeight - 0.32) / 2 + 0.04, 0.12, 0.008, 1)
+    );
+    frame.push(rbox(0.104, 0.026, 0.084, x, topHeight - 0.282, 0.12, 0.006, 1));
+    frame.push(rbox(0.075, 0.3, 0.058, x, topHeight - 0.2, 0.12, 0.007, 1));
+    frame.push(rbox(0.07, 0.036, depth - 0.05, x, 0.024, 0, 0.006, 1));
+    for (const fz of [-(depth / 2 - 0.08), depth / 2 - 0.08]) {
+      frame.push(cylinder(0.026, 0.012, x, 0.006, fz, 12));
+    }
+    frame.push(rbox(0.05, 0.03, depth - 0.1, x, topHeight - 0.04, 0, 0.005, 1));
   }
   // The cross-member sits at the back, so the knees and footplate pass under.
   frame.push(box(width - 0.4, 0.06, 0.05, 0, topHeight - 0.2, 0.3));
   // Height control paddle under the front right edge.
-  frame.push(box(0.12, 0.03, 0.06, -width / 2 + 0.22, topHeight - 0.045, -depth / 2 + 0.06));
-  const top = box(width, 0.035, depth, 0, topHeight - 0.0175, 0);
+  frame.push(
+    rbox(0.12, 0.03, 0.06, -width / 2 + 0.22, topHeight - 0.045, -depth / 2 + 0.06, 0.006, 1)
+  );
+  const top = rbox(width, 0.035, depth, 0, topHeight - 0.0175, 0, 0.006, 1);
+
+  // Precision analytical balance (x = 0.45) and digital moisture analyzer (x = -0.5).
+  const balanceConsole = new RoundedBoxGeometry(0.22, 0.04, 0.072, 1, 0.006)
+    .rotateX(0.36)
+    .translate(0.45, topHeight + 0.038, -0.095);
+  const moistureReadout = new RoundedBoxGeometry(0.18, 0.038, 0.056, 1, 0.005)
+    .rotateX(0.42)
+    .translate(-0.5, topHeight + 0.05, -0.005);
   const instruments = merge([
-    // A balance, a sieve stack and a moisture meter.
-    box(0.26, 0.08, 0.3, 0.45, topHeight + 0.04, 0.05),
-    cylinder(0.075, 0.012, 0.45, topHeight + 0.086, 0.05, 20),
-    box(0.22, 0.13, 0.2, -0.5, topHeight + 0.065, 0.12),
-    box(0.16, 0.012, 0.11, -0.5, topHeight + 0.136, 0.05),
+    // Analytical balance chamfered housing, leveling feet, console, and draft-shield collar.
+    rbox(0.26, 0.066, 0.28, 0.45, topHeight + 0.042, 0.06, 0.012, 2),
+    ...[-1, 1].flatMap((sx) =>
+      [-1, 1].map((sz) =>
+        cylinder(0.012, 0.01, 0.45 + sx * 0.1, topHeight + 0.005, 0.06 + sz * 0.11, 10)
+      )
+    ),
+    balanceConsole,
+    new THREE.CylinderGeometry(0.088, 0.094, 0.018, 24).translate(0.45, topHeight + 0.082, 0.06),
+    // Moisture analyzer chamfered chassis, hinged heating hood, front lift tab, and sloped readout.
+    rbox(0.23, 0.102, 0.22, -0.5, topHeight + 0.055, 0.12, 0.014, 2),
+    rbox(0.21, 0.032, 0.17, -0.5, topHeight + 0.122, 0.135, 0.008, 2),
+    rbox(0.072, 0.012, 0.022, -0.5, topHeight + 0.124, 0.042, 0.003, 1),
+    moistureReadout,
   ]);
+
+  // Stainless analytical pan, flanged laboratory test sieve stack with clamp posts, and lidded sample tins.
+  const sieveFlanges = [0.006, 0.05, 0.095, 0.136].map((dy) =>
+    new THREE.TorusGeometry(0.122, 0.0045, 6, 24)
+      .rotateX(Math.PI / 2)
+      .translate(0.02, topHeight + dy, 0.15)
+  );
   const tins = merge([
-    cylinder(0.12, 0.05, 0.02, topHeight + 0.025, 0.15, 20),
-    cylinder(0.12, 0.045, 0.02, topHeight + 0.0725, 0.15, 20),
-    cylinder(0.12, 0.04, 0.02, topHeight + 0.115, 0.15, 20),
-    ...[-0.18, -0.08].map((x) => cylinder(0.035, 0.07, x, topHeight + 0.035, -0.2, 12)),
+    // Balance weighing platter and rolled rim.
+    new THREE.CylinderGeometry(0.076, 0.072, 0.009, 24).translate(0.45, topHeight + 0.096, 0.06),
+    new THREE.TorusGeometry(0.076, 0.0035, 6, 24)
+      .rotateX(Math.PI / 2)
+      .translate(0.45, topHeight + 0.1, 0.06),
+    // 3-tier test sieve stack with rolled rims and side clamping rods.
+    cylinder(0.118, 0.048, 0.02, topHeight + 0.026, 0.15, 24),
+    cylinder(0.118, 0.044, 0.02, topHeight + 0.073, 0.15, 24),
+    cylinder(0.118, 0.04, 0.02, topHeight + 0.116, 0.15, 24),
+    ...sieveFlanges,
+    ...[-1, 1].map((side) =>
+      cylinder(0.0055, 0.155, 0.02 + side * 0.136, topHeight + 0.078, 0.15, 10)
+    ),
+    ...[-1, 1].map((side) =>
+      cylinder(0.011, 0.014, 0.02 + side * 0.136, topHeight + 0.158, 0.15, 10)
+    ),
+    // Moisture analyzer calibration rotary dials.
+    ...[-0.43, -0.465].map((dx) =>
+      new THREE.CylinderGeometry(0.009, 0.009, 0.014, 12)
+        .rotateX(Math.PI / 2)
+        .translate(dx, topHeight + 0.06, 0.008)
+    ),
+    // Cylindrical flour sample tins with slip-fit rolled lids and pull-tabs.
+    ...[-0.18, -0.08].flatMap((x) => [
+      cylinder(0.034, 0.066, x, topHeight + 0.033, -0.2, 16),
+      cylinder(0.037, 0.014, x, topHeight + 0.065, -0.2, 16),
+      new THREE.TorusGeometry(0.037, 0.0025, 6, 16)
+        .rotateX(Math.PI / 2)
+        .translate(x, topHeight + 0.071, -0.2),
+    ]),
   ]);
-  const flour = merge([cylinder(0.11, 0.008, 0.02, topHeight + 0.139, 0.15, 20)]);
+  const flour = merge([cylinder(0.112, 0.008, 0.02, topHeight + 0.139, 0.15, 24)]);
   return { frame: merge(frame), top, instruments, tins, flour };
 }
 
 function createBreakTable() {
   const { radius, height } = QC_BREAK_TABLE;
   return {
-    top: cylinder(radius, 0.03, 0, height - 0.015, 0, 28),
-    base: merge([
-      cylinder(0.035, height - 0.03, 0, (height - 0.03) / 2, 0),
-      cylinder(0.26, 0.02, 0, 0.01, 0, 24),
+    top: merge([
+      cylinder(radius - 0.008, 0.03, 0, height - 0.015, 0, 32),
+      new THREE.TorusGeometry(radius - 0.008, 0.015, 8, 32)
+        .rotateX(Math.PI / 2)
+        .translate(0, height - 0.015, 0),
     ]),
-    mug: cylinder(0.04, 0.095, -0.12, height + 0.0475, -0.2, 14),
+    base: merge([
+      // Stepped weighted cast-iron base plate, collar ring, central column, and under-top spider flange.
+      cylinder(0.27, 0.016, 0, 0.008, 0, 28),
+      new THREE.CylinderGeometry(0.135, 0.24, 0.024, 24).translate(0, 0.028, 0),
+      cylinder(0.056, 0.028, 0, 0.052, 0, 18),
+      cylinder(0.036, height - 0.068, 0, (height - 0.068) / 2 + 0.038, 0, 18),
+      box(0.42, 0.018, 0.05, 0, height - 0.04, 0),
+      box(0.05, 0.018, 0.42, 0, height - 0.04, 0),
+      // Cordless electric kettle power dock base resting on the table.
+      cylinder(0.088, 0.016, 0.15, height + 0.008, 0.07, 20),
+    ]),
+    mug: merge([
+      // Primary stoneware mug for the seated technician (front-left) and a second visitor mug.
+      ...(
+        [
+          [-0.14, -0.17, 0],
+          [0.18, -0.15, Math.PI * 0.65],
+        ] as const
+      ).flatMap(([mx, mz, yaw]) => [
+        cylinder(0.038, 0.094, mx, height + 0.047, mz, 18),
+        new THREE.TorusGeometry(0.038, 0.0035, 6, 18)
+          .rotateX(Math.PI / 2)
+          .translate(mx, height + 0.094, mz),
+        new THREE.TorusGeometry(0.025, 0.0055, 8, 14, Math.PI)
+          .rotateZ(-Math.PI / 2)
+          .translate(0.038, 0.052, 0)
+          .rotateY(yaw)
+          .translate(mx, height, mz),
+      ]),
+      // Stoneware biscuit plate with rolled rim and three shortbread biscuits.
+      new THREE.CylinderGeometry(0.102, 0.074, 0.014, 22).translate(-0.08, height + 0.007, 0.16),
+      new THREE.TorusGeometry(0.102, 0.004, 6, 22)
+        .rotateX(Math.PI / 2)
+        .translate(-0.08, height + 0.014, 0.16),
+      cylinder(0.026, 0.012, -0.11, height + 0.02, 0.15, 14),
+      cylinder(0.026, 0.012, -0.055, height + 0.02, 0.18, 14),
+      cylinder(0.026, 0.012, -0.075, height + 0.031, 0.155, 14),
+    ]),
+    kettle: merge([
+      // Brushed stainless cordless tea kettle: tapered body, domed lid, finial knob, curved spout and handle.
+      new THREE.CylinderGeometry(0.066, 0.082, 0.165, 20).translate(0.15, height + 0.098, 0.07),
+      new THREE.CylinderGeometry(0.052, 0.066, 0.026, 18).translate(0.15, height + 0.193, 0.07),
+      cylinder(0.016, 0.018, 0.15, height + 0.214, 0.07, 12),
+      new THREE.TorusGeometry(0.048, 0.009, 7, 14, Math.PI)
+        .rotateZ(-Math.PI / 2)
+        .translate(0.224, height + 0.115, 0.07),
+      box(0.055, 0.022, 0.024, 0, 0, 0)
+        .rotateZ(-0.55)
+        .translate(0.072, height + 0.162, 0.07),
+    ]),
   };
 }
 
-/** The pod's solid felt walls and roof, framed glazing front with an opening for the door. */
+/** The pod's acoustic felt walls and roof, framed glazing front, lounge chair and side table. */
 function createQuietRoom() {
   const { width, depth, height, doorWidth, seatHeight } = QUIET_ROOM;
   const t = 0.07;
+  const wallInset = 0.014;
+  const wallT = t - wallInset;
   const hw = width / 2,
     hd = depth / 2;
+  // Acoustic vertical baffle ribs lining the inner rear wall.
+  const acousticRibs = Array.from({ length: 11 }, (_, i) => {
+    const rx = -hw + 0.24 + (i * (width - 0.48)) / 10;
+    return rbox(0.045, height - 0.34, 0.032, rx, height / 2, hd - t - 0.016, 0.008, 1);
+  });
+  // Modular acoustic wall panels proud of the inset felt backing inside each framed bay.
+  const bayCentres = [-0.82, 0, 0.82] as const;
+  const panelTiers = [
+    [0.56, 0.84],
+    [1.74, 1.24],
+  ] as const;
+  const exteriorPanels = [
+    ...bayCentres.flatMap((cx) =>
+      panelTiers.map(([cy, ph]) => rbox(0.72, ph, 0.008, cx, cy, hd - wallInset + 0.004, 0.004, 1))
+    ),
+    ...[-1, 1].flatMap((s) =>
+      bayCentres.flatMap((cz) =>
+        panelTiers.map(([cy, ph]) =>
+          rbox(0.008, ph, 0.72, s * (hw - wallInset + 0.004), cy, cz, 0.004, 1)
+        )
+      )
+    ),
+  ];
   const felt = merge([
-    box(width, height, t, 0, height / 2, hd - t / 2),
-    box(t, height, depth - t, -hw + t / 2, height / 2, -t / 2),
-    box(t, height, depth - t, hw - t / 2, height / 2, -t / 2),
-    box(width, t, depth, 0, height - t / 2, 0),
+    // Inset opaque felt walls and recessed roof cassette deck (strictly inside 2.6 x 2.6 x 2.5 m).
+    box(
+      width - 2 * wallInset,
+      height - 0.02,
+      wallT,
+      0,
+      (height - 0.02) / 2,
+      hd - wallInset - wallT / 2
+    ),
+    box(wallT, height - 0.02, depth - t, -hw + wallInset + wallT / 2, (height - 0.02) / 2, -t / 2),
+    box(wallT, height - 0.02, depth - t, hw - wallInset - wallT / 2, (height - 0.02) / 2, -t / 2),
+    box(width - 0.08, t - 0.022, depth - 0.08, 0, height - 0.022 - (t - 0.022) / 2, 0),
+    ...acousticRibs,
+    ...exteriorPanels,
   ]);
   const side = (width - doorWidth) / 2;
+  const mullionOffsets = [-0.41, 0.41] as const;
+  const roofLouvres = Array.from({ length: 6 }, (_, i) => {
+    const lz = -0.05 + i * 0.08;
+    return box(0.62, 0.012, 0.032, 0, height - 0.006, lz);
+  });
   const frame = merge([
+    // Front glazed doorway framing (-Z face).
     box(width, 0.06, 0.06, 0, height - t - 0.03, -hd + 0.03),
     box(width, 0.04, 0.06, 0, 0.02, -hd + 0.03),
     ...[-hw + 0.03, -doorWidth / 2 - 0.03, doorWidth / 2 + 0.03, hw - 0.03].map((x) =>
       box(0.06, height - t, 0.06, x, (height - t) / 2, -hd + 0.03)
     ),
     box(doorWidth + 0.12, 0.06, 0.06, 0, 2.1, -hd + 0.03),
+    // Perimeter base kick plinth on +Z, -X, and +X walls (clears -Z front sill).
+    box(width, 0.09, 0.026, 0, 0.045, hd - 0.013),
+    ...[-1, 1].map((s) => box(0.026, 0.09, depth - 0.086, s * (hw - 0.013), 0.045, 0.017)),
+    // Perimeter top roof fascia collar (sits above -Z header and QUIET ROOM sign).
+    rbox(width, 0.09, 0.045, 0, height - 0.045, hd - 0.0225, 0.008, 1),
+    rbox(width, 0.07, 0.045, 0, height - 0.035, -hd + 0.0225, 0.008, 1),
+    ...[-1, 1].map((s) =>
+      rbox(0.045, 0.09, depth - 0.09, s * (hw - 0.0225), height - 0.045, 0, 0.008, 1)
+    ),
+    // Chamfered rear corner stiles (+Z/-X and +Z/+X) between plinth and fascia.
+    ...[-1, 1].map((sx) =>
+      rbox(0.055, height - 0.18, 0.055, sx * (hw - 0.0275), height / 2, hd - 0.0275, 0.008, 1)
+    ),
+    // Modular vertical mullions and mid-rails across +Z, -X, and +X exterior walls.
+    ...mullionOffsets.map((mx) => box(0.036, height - 0.18, 0.022, mx, height / 2, hd - 0.011)),
+    ...[-1, 1].flatMap((s) =>
+      mullionOffsets.map((mz) => box(0.022, height - 0.18, 0.036, s * (hw - 0.011), height / 2, mz))
+    ),
+    box(width - 0.11, 0.05, 0.024, 0, 1.045, hd - 0.012),
+    ...[-1, 1].map((s) => box(0.024, 0.05, depth - 0.115, s * (hw - 0.012), 1.045, 0.0025)),
+    // Roof cassette seam battens and flush silent-ventilation louvre plenum.
+    ...[-0.45, 0.45].map((rx) => box(0.03, 0.012, depth - 0.24, rx, height - 0.016, 0)),
+    rbox(0.76, 0.018, 0.56, 0, height - 0.013, 0.15, 0.005, 1),
+    ...roofLouvres,
+    // Compact side table inside the pod beside the lounge armchair (clear of chair & door).
+    cylinder(0.22, 0.024, 0.62, 0.54, 0.34, 20),
+    cylinder(0.024, 0.52, 0.62, 0.26, 0.34, 12),
+    cylinder(0.15, 0.018, 0.62, 0.009, 0.34, 18),
   ]);
   const panes = merge(
     [-1, 1].map((s) =>
@@ -232,14 +458,38 @@ function createQuietRoom() {
     )
   );
   const door = box(doorWidth - 0.04, 2.06, 0.03, 0, 1.06, 0);
+  // Contoured lounge armchair: plump cushion, reclined winged lumbar backrest, rolled arms, tapered legs.
+  const backCushion = new RoundedBoxGeometry(0.66, 0.54, 0.15, 2, 0.048)
+    .rotateX(-0.14)
+    .translate(0, seatHeight + 0.23, 0.26);
+  const headrest = new RoundedBoxGeometry(0.56, 0.14, 0.11, 2, 0.04)
+    .rotateX(-0.14)
+    .translate(0, seatHeight + 0.48, 0.22);
   const chair = merge([
-    box(0.72, 0.18, 0.62, 0, seatHeight - 0.09, 0.02),
-    box(0.72, 0.5, 0.16, 0, seatHeight + 0.22, 0.3),
-    ...[-1, 1].map((s) => box(0.12, 0.3, 0.62, s * 0.36, seatHeight + 0.05, 0.02)),
-    box(0.7, seatHeight - 0.18, 0.56, 0, (seatHeight - 0.18) / 2, 0.03),
+    // Deep contoured seat cushion (exact top at seatHeight) + upholstered base rail.
+    rbox(0.68, 0.15, 0.6, 0, seatHeight - 0.075, 0.01, 0.045, 2),
+    rbox(0.74, 0.12, 0.64, 0, seatHeight - 0.19, 0.03, 0.025, 2),
+    backCushion,
+    headrest,
+    // Rolled padded side armrests.
+    ...[-1, 1].flatMap((s) => [
+      rbox(0.11, 0.28, 0.62, s * 0.355, seatHeight + 0.02, 0.04, 0.036, 2),
+      new THREE.CylinderGeometry(0.062, 0.062, 0.58, 12)
+        .rotateX(Math.PI / 2)
+        .translate(s * 0.355, seatHeight + 0.145, 0.04),
+    ]),
+    // Four slightly splayed tapered timber legs.
+    ...[-1, 1].flatMap((sx) =>
+      [-1, 1].map((sz) =>
+        new THREE.CylinderGeometry(0.026, 0.018, seatHeight - 0.21, 10)
+          .rotateZ(sx * 0.08)
+          .rotateX(-sz * 0.08)
+          .translate(sx * 0.3, (seatHeight - 0.21) / 2, 0.03 + sz * 0.24)
+      )
+    ),
   ]);
   const light = box(0.9, 0.02, 0.9, 0, height - t - 0.011, 0.3);
-  const signal = box(0.07, 0.07, 0.02, doorWidth / 2 + 0.16, 2.25, -hd - 0.005);
+  const signal = rbox(0.075, 0.075, 0.024, doorWidth / 2 + 0.16, 2.25, -hd - 0.008, 0.008, 1);
   return { felt, frame, panes, door, chair, light, signal };
 }
 
@@ -317,6 +567,7 @@ function HallFittings() {
         <mesh geometry={table.top} material={M.benchTop} castShadow receiveShadow />
         <mesh geometry={table.base} material={M.steel} castShadow />
         <mesh geometry={table.mug} material={M.instrument} />
+        <mesh geometry={table.kettle} material={M.tin} castShadow />
       </group>
       <group name="quiet-room" position={[px, 0, pz]}>
         <mesh geometry={pod.felt} material={M.felt} castShadow receiveShadow />
@@ -361,12 +612,18 @@ function HallFittings() {
 // ---------------------------------------------------------------------------
 
 function createAlarmDevice() {
-  const base = new THREE.CylinderGeometry(0.075, 0.085, 0.07, 18)
-    .rotateX(Math.PI / 2)
-    .translate(0, 0, 0.035);
-  const lens = new THREE.SphereGeometry(0.055, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2)
-    .rotateX(Math.PI / 2)
-    .translate(0, 0, 0.07);
+  const base = merge([
+    // Flanged wall mounting backplate, chamfered sounder drum, and front lens bezel collar.
+    new THREE.CylinderGeometry(0.095, 0.098, 0.016, 22).rotateX(Math.PI / 2).translate(0, 0, 0.008),
+    new THREE.CylinderGeometry(0.076, 0.086, 0.062, 22).rotateX(Math.PI / 2).translate(0, 0, 0.042),
+    new THREE.TorusGeometry(0.062, 0.009, 8, 22).translate(0, 0, 0.074),
+  ]);
+  const lens = merge([
+    new THREE.SphereGeometry(0.056, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2)
+      .rotateX(Math.PI / 2)
+      .translate(0, 0, 0.072),
+    new THREE.TorusGeometry(0.054, 0.0045, 6, 20).translate(0, 0, 0.088),
+  ]);
   const glow = new THREE.SphereGeometry(0.16, 12, 8).translate(0, 0, 0.1);
   return { base, lens, glow };
 }
@@ -375,10 +632,27 @@ function createAlertLamp() {
   const { height } = WORKPOST_ALERT_LAMP;
   return {
     post: merge([
-      cylinder(0.03, height - 0.12, 0, (height - 0.12) / 2, 0),
-      cylinder(0.14, 0.03, 0, 0.015, 0, 20),
+      cylinder(0.03, height - 0.14, 0, (height - 0.14) / 2, 0, 16),
+      // Bolted floor base plate with four anchor bosses and tapered column collar.
+      cylinder(0.145, 0.026, 0, 0.013, 0, 24),
+      new THREE.CylinderGeometry(0.042, 0.065, 0.055, 16).translate(0, 0.05, 0),
+      ...[0, 1, 2, 3].map((i) => {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        return cylinder(0.012, 0.016, Math.cos(a) * 0.105, 0.03, Math.sin(a) * 0.105, 8);
+      }),
+      // Flared lamp head cup beneath the beacon and protective top crown cap.
+      new THREE.CylinderGeometry(0.082, 0.042, 0.045, 20).translate(0, height - 0.145, 0),
+      cylinder(0.076, 0.016, 0, height + 0.016, 0, 20),
     ]),
-    lens: cylinder(0.07, 0.14, 0, height - 0.06, 0, 16),
+    lens: merge([
+      cylinder(0.07, 0.14, 0, height - 0.06, 0, 20),
+      new THREE.TorusGeometry(0.071, 0.0045, 6, 20)
+        .rotateX(Math.PI / 2)
+        .translate(0, height - 0.09, 0),
+      new THREE.TorusGeometry(0.071, 0.0045, 6, 20)
+        .rotateX(Math.PI / 2)
+        .translate(0, height - 0.03, 0),
+    ]),
     glow: new THREE.SphereGeometry(0.22, 12, 8).translate(0, height - 0.06, 0),
   };
 }
@@ -561,8 +835,11 @@ export function createTownHallRamp() {
 
   // Handrails 0.9 m and 0.6 m above the surface along every rail line
   // (TOWN_HALL_RAMP_RAILS, which the walker also stops at): pieces break where
-  // the pitch changes, so each piece is straight; posts about every 1.2 m.
+  // the pitch changes, joined with spherical knuckle elbows; every post seats
+  // in a circular bolted base escutcheon and ends close with vertical returns.
   const rails: THREE.BufferGeometry[] = [];
+  const knuckle = (x: number, y: number, z: number, rad: number) =>
+    new THREE.SphereGeometry(rad, 8, 6).translate(x, y, z).toNonIndexed();
   for (const { from, to } of TOWN_HALL_RAMP_RAILS) {
     const cuts = [0, 1];
     if (from[0] === to[0])
@@ -580,12 +857,29 @@ export function createTownHallRamp() {
         [x1, z1] = at(cuts[i]);
       const y0 = surfaceAt(x0, z0),
         y1 = surfaceAt(x1, z1);
-      for (const h of [r.railHeight, 0.6])
+      for (const h of [r.railHeight, 0.6]) {
         rails.push(rod([x0, y0 + h, z0], [x1, y1 + h, z1], r.railRadius));
+        rails.push(knuckle(x0, y0 + h, z0, r.railRadius * 1.12));
+        rails.push(knuckle(x1, y1 + h, z1, r.railRadius * 1.12));
+      }
+    }
+    // Closed vertical end return joining upper and lower rails at both segment ends.
+    for (const [ex, ez] of [from, to]) {
+      const ey = surfaceAt(ex, ez);
+      rails.push(rod([ex, ey + 0.6, ez], [ex, ey + r.railHeight, ez], r.railRadius * 0.96));
     }
     for (const [x, z] of townHallRailPosts({ from, to })) {
       const y = surfaceAt(x, z);
+      // Circular cast-iron base flange + tapered collar + post + upper rail tee knuckle.
+      rails.push(cylinder(0.048, 0.014, x, y + 0.007, z, 12));
+      rails.push(
+        new THREE.CylinderGeometry(0.025, 0.036, 0.024, 10)
+          .translate(x, y + 0.024, z)
+          .toNonIndexed()
+      );
       rails.push(rod([x, y, z], [x, y + r.railHeight, z], 0.02));
+      rails.push(knuckle(x, y + r.railHeight, z, r.railRadius * 1.16));
+      rails.push(knuckle(x, y + 0.6, z, r.railRadius * 1.12));
     }
   }
   return { landings, flights, kerbs, rails: merge(rails) };
@@ -609,18 +903,30 @@ function createCorduroy() {
 
 function createLoopSign() {
   const s = TOWN_HALL_LOOP_SIGN.size;
-  const plate = box(s, s, 0.012, 0, 0, 0);
-  // The ear: an open ring and a smaller inner curl, the international loop symbol.
+  const plate = rbox(s, s, 0.014, 0, 0, 0, 0.004, 1);
+  // The ear: an open ring and a smaller inner curl, the international loop symbol,
+  // plus four subtle corner screw bosses seated on the bevelled plaque.
   const ear = new THREE.TorusGeometry(s * 0.2, s * 0.035, 6, 24, Math.PI * 1.45)
     .rotateZ(-Math.PI * 0.2)
-    .translate(-s * 0.06, s * 0.06, 0.008);
+    .translate(-s * 0.06, s * 0.06, 0.009);
   const curl = new THREE.TorusGeometry(s * 0.09, s * 0.025, 6, 16, Math.PI * 1.2)
     .rotateZ(-Math.PI * 0.1)
-    .translate(-s * 0.05, s * 0.06, 0.008);
+    .translate(-s * 0.05, s * 0.06, 0.009);
   const lobe = new THREE.CylinderGeometry(s * 0.035, s * 0.035, s * 0.22, 8)
     .rotateZ(0.5)
-    .translate(-s * 0.16, -s * 0.12, 0.008);
-  return { plate, symbol: merge([ear.toNonIndexed(), curl.toNonIndexed(), lobe.toNonIndexed()]) };
+    .translate(-s * 0.16, -s * 0.12, 0.009);
+  const screws = [-1, 1].flatMap((sx) =>
+    [-1, 1].map((sy) =>
+      new THREE.CylinderGeometry(s * 0.022, s * 0.022, 0.006, 8)
+        .rotateX(Math.PI / 2)
+        .translate(sx * s * 0.42, sy * s * 0.42, 0.008)
+        .toNonIndexed()
+    )
+  );
+  return {
+    plate,
+    symbol: merge([ear.toNonIndexed(), curl.toNonIndexed(), lobe.toNonIndexed(), ...screws]),
+  };
 }
 
 function TownHallAccess() {

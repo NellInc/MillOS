@@ -59,6 +59,44 @@ import {
   getTerrainSurfaceMaps,
 } from '../components/terrain/terrainTextures';
 import { getRailwayStationTileMap, getRailwaySteamPuffMap } from '../textures/railwayStationTiles';
+import {
+  generateGravelPathColor,
+  generateGravelPathNormal,
+  generateGravelPathRoughness,
+} from '../textures/gravelPath';
+import {
+  generatePavedPathColor,
+  generatePavedPathNormal,
+  generatePavedPathRoughness,
+} from '../textures/pavedPath';
+import {
+  generateCanalMasonryColor,
+  generateCanalMasonryNormal,
+  generateCanalMasonryRoughness,
+} from '../textures/canalMasonry';
+import {
+  generateRailwayBallastColor,
+  generateRailwayBallastNormal,
+  generateRailwayBallastRoughness,
+  generateSleeperWoodColor,
+  generateSleeperWoodNormal,
+  generateSleeperWoodRoughness,
+} from '../textures/railwayBallast';
+import { generateTarmacNormal } from '../textures/tarmacNormal';
+import {
+  getFacilityAtlas,
+  getFacilityFinish,
+  getFacilityRug,
+} from '../components/facilities/facilityTextures';
+import { generateVesselShellMaps, storageTankShellLayout } from '../textures/vesselShell';
+import {
+  getAllotmentTextures,
+  getFountainWaterTextures,
+  getLockGateTextures,
+  getMarketFruitTextures,
+  getSouvenirFabricTextures,
+  getSouvenirWoodTexture,
+} from '../textures/scenerySurfaceMaps';
 
 /** Listed slowest first (startup profile, main thread under load). */
 export const SCENE_TEXTURE_RECIPES = {
@@ -96,6 +134,46 @@ export const SCENE_TEXTURE_RECIPES = {
   railwayStationTiles: () => getRailwayStationTileMap(),
   // RailwayTrain's steam billboards (`STEAM_MATERIAL`).
   railwaySteamPuff: () => getRailwaySteamPuffMap(),
+  // Exterior landscape paving, gravel, canal ashlar, railway ballast/sleepers, and tarmac normal.
+  gravelPathColor: () => generateGravelPathColor(512),
+  gravelPathNormal: () => generateGravelPathNormal(512),
+  gravelPathRoughness: () => generateGravelPathRoughness(512),
+  pavedPathColor: () => generatePavedPathColor(512),
+  pavedPathNormal: () => generatePavedPathNormal(512),
+  pavedPathRoughness: () => generatePavedPathRoughness(512),
+  canalMasonryColor: () => generateCanalMasonryColor(512),
+  canalMasonryNormal: () => generateCanalMasonryNormal(512),
+  canalMasonryRoughness: () => generateCanalMasonryRoughness(512),
+  railwayBallastColor: () => generateRailwayBallastColor(512),
+  railwayBallastNormal: () => generateRailwayBallastNormal(512),
+  railwayBallastRoughness: () => generateRailwayBallastRoughness(512),
+  sleeperWoodColor: () => generateSleeperWoodColor(256),
+  sleeperWoodNormal: () => generateSleeperWoodNormal(256),
+  sleeperWoodRoughness: () => generateSleeperWoodRoughness(256),
+  tarmacAggregateNormal: () => generateTarmacNormal(512),
+  // Staff facilities pure-CPU RGBA textures (atlas, rug, and 9 tiled finishes).
+  facilityAtlas: () => getFacilityAtlas(),
+  facilityRug: () => getFacilityRug(),
+  facilityBlockwork: () => getFacilityFinish('blockwork'),
+  facilityOakBoards: () => getFacilityFinish('oakBoards'),
+  facilityOakVeneer: () => getFacilityFinish('oakVeneer'),
+  facilityFloorTile: () => getFacilityFinish('floorTile'),
+  facilitySafetyVinyl: () => getFacilityFinish('safetyVinyl'),
+  facilityMetroTile: () => getFacilityFinish('metroTile'),
+  facilityCarpet: () => getFacilityFinish('carpet'),
+  facilityCeilingGrid: () => getFacilityFinish('ceilingGrid'),
+  facilityPaint: () => getFacilityFinish('paint'),
+  // Horizontal utility tank-farm painted-steel shell maps (1024 x 768 RGBA, 2 sizes).
+  storageTankShell_3x10: () => generateVesselShellMaps(storageTankShellLayout(3, 10)),
+  storageTankShell_2_5x8: () => generateVesselShellMaps(storageTankShellLayout(2.5, 8)),
+  // Canal lock gate oak/iron maps (512 x 256 RGBA) and village allotment crop atlas (256 x 256 RGBA).
+  lockGateSurface: () => getLockGateTextures(),
+  allotmentSurface: () => getAllotmentTextures(),
+  // Village square fountain water (4 x 128px), station souvenir fabric/wood (4 x 128px), and market produce atlas (2 x 256px).
+  fountainWater: () => getFountainWaterTextures(),
+  souvenirFabric: () => getSouvenirFabricTextures(),
+  souvenirWood: () => getSouvenirWoodTexture(),
+  marketFruit: () => getMarketFruitTextures(),
 } as const;
 
 export type SceneTextureRecipeName = keyof typeof SCENE_TEXTURE_RECIPES;

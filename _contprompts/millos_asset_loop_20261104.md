@@ -567,3 +567,16 @@ _Updated as the run proceeds._
   - **Open**: rear-axle steering yaws the whole axle, so the rear tyres cut the counterweight
     at full lock (steering code, not the model). `reconcile-farm-models.test.mjs` has a 60 s
     per-test cap that fails under load.
+- **2026-11-28 farm-haybale, change of method (sand3d, D-121).** New authoring script
+  `scripts/blender/authored/haybale-body.py` (sand3d 1.7.0 pinned in
+  `scripts/blender/sand3d_env.py`), prepared source `haybale-sand3d.glb`, byte-reproducible.
+  Six fresh Sonnet rounds: F7, P then F7 on the same bytes, F7, F7, F7 (11/12 views at 8),
+  F7. At the cap, a blind A/B (Sonnet, high confidence) preferred it to the delivered
+  7cbe12 bale, so it is kept as improved (D-031). Integrated via `--only=farm-haybale`;
+  manifest, farm PROVENANCE (`--pack`), and the hay tests in `crafted-assets.test.mjs`
+  moved to the vertex-colour contract. Lessons: judges at the margin disagree by a point
+  on the same bytes (round 2); the flat-on wall views (03, 07, 11) only reached 8 once the
+  grooves were crisp in CLAY (custom normals), not from paint; wound bands swept as
+  separate rings looked like rope and let the core show through. Open: the wall ridging
+  reads a little regular; `refine_civic_props.py` `hay()` is now unreferenced (left for
+  that file's active owner).

@@ -25,6 +25,7 @@ import { RailwayGeometry } from './railwayGeometry';
 import { getRailwaySteamPuffMap } from '../../textures/railwayStationTiles';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { RENDER_ORDER } from '../../constants/renderLayers';
+import { applyWorldSurface } from '../../utils/worldSurface';
 
 /**
  * The train that calls at Riverside: a green tank engine and three maroon and
@@ -116,20 +117,38 @@ export function buildRailwayEngineGeometry() {
   for (const sign of [-1, 1] as const) {
     body.span([-1.32, 0.9, sign > 0 ? 4.85 : -5.0], [1.32, 1.42, sign > 0 ? 5.0 : -4.85], C.red);
     buffers(body, sign * 5.0, sign);
+    // Central drawbar coupling hook & vacuum brake standpipe
+    const hz = sign * 5.08;
+    body.span(
+      [-0.045, 1.02, Math.min(sign * 5.0, hz)],
+      [0.045, 1.18, Math.max(sign * 5.0, hz)],
+      C.steel
+    );
+    body.cylinder(0.028, 0.028, 0.48, [0.34 * sign, 0.96, sign * 5.04], C.black, 8);
   }
-  // Smokebox, chimney and door.
+  // Smokebox, flared brass-capped chimney, hinged door & crossed brass dart handles.
   body.cylinder(0.8, 0.8, 1.25, [0, 2.22, 4.0], C.black, 20, 'z');
   body.cylinder(0.7, 0.7, 0.08, [0, 2.22, 4.66], C.black, 20, 'z');
-  body.sphere(0.06, [0, 2.22, 4.72], C.brass, [1, 1, 1], 0);
-  body.cylinder(0.2, 0.25, 0.75, [0, 3.35, 4.05], C.black, 14);
-  body.cylinder(0.3, 0.27, 0.12, [0, 3.76, 4.05], C.black, 14);
-  // Boiler with brass bands, dome and safety valves.
+  // Twin horizontal forged-iron smokebox door hinge straps & crossed brass dart handles
+  for (const hy of [1.96, 2.48])
+    body.span([-0.62, hy - 0.022, 4.69], [0.48, hy + 0.022, 4.725], C.steel);
+  body.cylinder(0.065, 0.065, 0.05, [0, 2.22, 4.72], C.brass, 10, 'z');
+  body.span([-0.19, 2.2, 4.72], [0.19, 2.24, 4.755], C.brass);
+  body.span([-0.02, 2.04, 4.725], [0.02, 2.4, 4.76], C.brass);
+  body.cylinder(0.26, 0.34, 0.14, [0, 2.98, 4.05], C.black, 14);
+  body.cylinder(0.2, 0.25, 0.72, [0, 3.36, 4.05], C.black, 14);
+  body.cylinder(0.3, 0.27, 0.09, [0, 3.74, 4.05], C.black, 14);
+  body.cylinder(0.32, 0.295, 0.065, [0, 3.81, 4.05], C.brass, 16);
+  // Boiler with brass bands, dome and twin Ross-pop brass safety valves.
   body.cylinder(0.74, 0.74, 4.4, [0, 2.22, 1.15], C.green, 20, 'z');
   for (const z of [-0.6, 0.9, 2.4, 3.3])
     body.cylinder(0.755, 0.755, 0.07, [0, 2.22, z], C.brass, 20, 'z');
   body.cylinder(0.34, 0.38, 0.4, [0, 3.0, 1.7], C.brass, 16);
   body.sphere(0.34, [0, 3.2, 1.7], C.brass, [1, 0.55, 1]);
-  body.cylinder(0.1, 0.12, 0.35, [0, 3.05, -0.6], C.brass, 10);
+  for (const vx of [-0.11, 0.11]) {
+    body.cylinder(0.068, 0.082, 0.32, [vx, 3.05, -0.6], C.brass, 10);
+    body.cylinder(0.082, 0.082, 0.04, [vx, 3.22, -0.6], C.brass, 10);
+  }
   // Side tanks with a black rim.
   for (const side of [-1, 1]) {
     body.span([side * 0.72, 1.4, -0.75], [side * 1.32, 2.7, 3.35], C.green);
@@ -156,9 +175,18 @@ export function buildRailwayEngineGeometry() {
       .translate(0, 3.5, -2.285),
     C.black
   );
-  // Bunker heaped with coal.
+  // Bunker heaped with irregular jagged coal lumps.
   body.span([-1.25, 1.4, -4.85], [1.25, 2.85, -3.75], C.green);
-  body.sphere(1.0, [0, 2.85, -4.3], C.coal, [1.15, 0.32, 0.6]);
+  body.sphere(0.92, [0, 2.84, -4.3], C.coal, [1.14, 0.28, 0.56], 1);
+  for (const [cx, cy, cz, sx, sy, sz] of [
+    [-0.55, 2.94, -4.15, 0.36, 0.18, 0.28],
+    [0.48, 2.96, -4.38, 0.4, 0.2, 0.3],
+    [0.05, 3.05, -4.22, 0.44, 0.22, 0.32],
+    [-0.28, 2.92, -4.52, 0.34, 0.16, 0.24],
+    [0.62, 2.89, -4.08, 0.3, 0.15, 0.22],
+  ] as const) {
+    body.sphere(1, [cx, cy, cz], '#1a1c1e', [sx, sy, sz], 0);
+  }
   // Lamp irons.
   body.span([-0.13, 3.05, 4.62], [0.13, 3.45, 4.82], C.black);
   body.span([-0.13, 1.45, 4.82], [0.13, 1.85, 5.0], C.black);
@@ -179,8 +207,8 @@ export function buildRailwayEngineGeometry() {
     for (const z of [-0.4, 1.0, 3.1])
       body.span([side * 0.41, 2.8, z - 0.015], [side * 0.45, 2.88, z + 0.015], C.steel);
   }
-  body.cylinder(0.04, 0.05, 0.22, [0.28, 3.65, -0.62], C.brass, 8);
-  body.sphere(0.055, [0.28, 3.79, -0.62], C.brass, [1, 1, 1], 0);
+  body.cylinder(0.04, 0.05, 0.22, [0.28, 3.65, -0.62], C.brass, 10);
+  body.sphere(0.055, [0.28, 3.79, -0.62], C.brass, [1, 1, 1], 1);
   body.span([-0.21, 2.55, 4.66], [0.21, 2.69, 4.72], C.brass);
   return { body: body.finish('railway-engine-body'), glass: glass.finish('railway-engine-glass') };
 }
@@ -358,16 +386,25 @@ function buildSignalArm() {
   return arm.finish('railway-signal-arm');
 }
 
-const BODY_MATERIAL = new THREE.MeshStandardMaterial({
-  vertexColors: true,
-  roughness: 0.48,
-  metalness: 0.1,
-});
-const WHEEL_MATERIAL = new THREE.MeshStandardMaterial({
-  vertexColors: true,
-  roughness: 0.5,
-  metalness: 0.35,
-});
+const BODY_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.48,
+    metalness: 0.1,
+  }),
+  'painted',
+  { objectSpace: 1, weatherWet: true }
+);
+const WHEEL_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.5,
+    metalness: 0.35,
+    envMapIntensity: 0.65,
+  }),
+  'painted',
+  { objectSpace: 1, weatherWet: true }
+);
 const ENGINE_LAMPS = new THREE.BoxGeometry(0.2, 0.26, 0.06);
 
 const _pose = createRailwayTrainPose();
@@ -669,7 +706,6 @@ export const RailwayTrain: React.FC = React.memo(() => {
         ref={armsRef}
         args={[signalArm, BODY_MATERIAL, RAILWAY_SIGNALS.length]}
         frustumCulled={false}
-        castShadow
       />
       <group name="railway-train" ref={groupRef} visible={false}>
         <group name="railway-engine" ref={engineRef}>
@@ -704,7 +740,6 @@ export const RailwayTrain: React.FC = React.memo(() => {
           ref={wheelRef}
           args={[wheelset, WHEEL_MATERIAL, WHEELSET_COUNT]}
           frustumCulled={false}
-          castShadow
         />
         <instancedMesh
           name="railway-steam"

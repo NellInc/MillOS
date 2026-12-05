@@ -392,26 +392,41 @@ float millosBankSlab( const in PointLight light, const in vec3 wf, const in vec3
 void millosBankIncident( const in PointLight light, const in vec3 x, const in vec3 n, inout IncidentLight incident ) {
   if ( light.decay > 0.0 ) return;
   vec3 d = viewMatrix[ 0 ].xyz;
-  vec3 up = viewMatrix[ 1 ].xyz;
   vec3 w = light.position - x;
   float b = dot( w, d );
+  float overshoot = max( abs( b ) - ${f(BANK_LINE.halfLength)}, 0.0 );
+  // Outside the row's axial falloff both direct radiance and all three floor
+  // bounce taps multiply by endWindow == 0.0; skip the rest of the integral.
+  if ( overshoot >= ${f(BANK_LINE.endRange)} ) {
+    incident.color = vec3( 0.0 );
+    incident.visible = false;
+    return;
+  }
+  vec3 up = viewMatrix[ 1 ].xyz;
   float c = dot( w, w );
   float perp2 = max( c - b * b, 0.0 );
+  float facingDown = max( -dot( n, up ), 0.0 );
+  float above = dot( x - viewMatrix[ 3 ].xyz, up );
+  bool hasBounce = facingDown > 0.0 && above > ${f(BANK_LINE.bounceMinHeight)};
+  // Beyond the row's perpendicular cutoff with no floor bounce, perpWindow is
+  // exact 0.0 and bounce is 0.0; skip the line integral and deck pass.
+  if ( light.distance > 0.0 && perp2 >= light.distance * light.distance && !hasBounce ) {
+    incident.color = vec3( 0.0 );
+    incident.visible = false;
+    return;
+  }
   float D = max( perp2, ${f(BANK_LINE.minDistance ** 2)} );
   float nw = dot( n, w );
   float nd = dot( n, d );
   // Height of the row above the slab is its view-space offset along world up.
   float height = dot( light.position - ( viewMatrix[ 3 ].xyz ), up ) - ${f(BANK_LINE.floorDrop)};
   float lambda = height * sqrt( ${f(BANK_LINE.halfLength ** 2)} + height * height ) / ${f(2 * BANK_LINE.halfLength)};
-  float overshoot = max( abs( b ) - ${f(BANK_LINE.halfLength)}, 0.0 );
   float endWindow = pow2( saturate( 1.0 - pow4( overshoot / ${f(BANK_LINE.endRange)} ) ) );
   // Floor bounce: the slab under and around the receiver, lit by this row,
   // returned to a down-facing receiver (the roof deck, gantry and platform
   // undersides). Three slab taps across the rows, weighted 1:2:1.
-  float facingDown = max( -dot( n, up ), 0.0 );
-  float above = dot( x - viewMatrix[ 3 ].xyz, up );
   float bounce = 0.0;
-  if ( facingDown > 0.0 && above > ${f(BANK_LINE.bounceMinHeight)} ) {
+  if ( hasBounce ) {
     vec3 across = viewMatrix[ 2 ].xyz * ( ${f(BANK_LINE.bounceSpread)} * above );
     vec3 wf = w + above * up;
     bounce = ${f(BANK_LINE.floorBounce)} * facingDown * (

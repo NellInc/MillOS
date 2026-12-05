@@ -175,7 +175,7 @@ export const WATER_BANK_PROFILE = {
   reedVariation: 0.35,
   reedScale: 9,
   ramp: [0.3, 1.7],
-  shade: 0.45,
+  shade: 0.34,
 } as const;
 
 /** CPU mirror of the bank term on the reflected colour: darker, same hue. */
@@ -320,7 +320,7 @@ export function applyWaterRipples(
         // overlay at opacity 0.3, and at 0.6 a close camera measured nothing.
         waterSlope += millosRainRings(vMillosWaterPosition.xz, millosWaterTime, waterRain).xy * 2.0;
       }
-      roughnessFactor = min(roughnessFactor + ${RAIN_FAR.roughness.toFixed(2)} * waterRainFar, 1.0);
+      roughnessFactor = min(roughnessFactor + length(fwidth(waterSlope)) * 0.5 + ${RAIN_FAR.roughness.toFixed(2)} * waterRainFar, 1.0);
       normal = normalize(normal + mat3(viewMatrix) * vec3(waterSlope.x, 0.0, waterSlope.y));`
     );
   };

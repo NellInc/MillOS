@@ -40,6 +40,14 @@ export const HALL_PROP_SIZE = {
   palletWrapper: { halfX: 0.95, halfZ: 1.35, height: 2.6 },
   /** Two 240 L wheelie bins side by side. */
   wasteBins: { halfX: 0.64, halfZ: 0.42, height: 1.1 },
+  /** Standing steel packing-line manifest lectern with binder shelf. */
+  manifestDesk: { halfX: 0.42, halfZ: 0.36, height: 1.32 },
+  /** Wheeled manual pallet stretch-film dispenser & sack-twine caddy. */
+  wrapDispenser: { halfX: 0.34, halfZ: 0.34, height: 1.48 },
+  /** Five-drawer crimson rolling millwright tool chest with top workmat & gauges. */
+  toolCabinet: { halfX: 0.44, halfZ: 0.28, height: 1.04 },
+  /** Steel milling-floor flour-quality test-sieve & sample-jar cabinet. */
+  sampleStation: { halfX: 0.42, halfZ: 0.32, height: 1.18 },
 } as const;
 
 export type HallPropKind = keyof typeof HALL_PROP_SIZE;
@@ -262,7 +270,7 @@ export const HALL_SACK_STACKS: readonly HallSackStack[] = [
   { id: 'sacks-hold-2', x: -6.1, z: -2.4, rotation: 0, baseY: 0, courses: 5 },
   { id: 'sacks-hold-3', x: -7.6, z: -1, rotation: 0, baseY: 0, courses: 6 },
   { id: 'sacks-hold-4', x: -6.1, z: -1, rotation: 0, baseY: 0, courses: 2 },
-  { id: 'sacks-part-built', x: 1.8, z: -1.6, rotation: 0.12, baseY: 0, courses: 3 },
+  { id: 'sacks-part-built', x: 1.8, z: -1.6, rotation: 0, baseY: 0, courses: 3 },
   // Bran and offal sacks waiting by the gallery's south side.
   { id: 'sacks-bran-1', x: 7.2, z: 10.6, rotation: 0, baseY: 0, courses: 5 },
   { id: 'sacks-bran-2', x: 8.7, z: 10.6, rotation: 0, baseY: 0, courses: 3 },
@@ -274,7 +282,7 @@ export const HALL_SACK_STACKS: readonly HallSackStack[] = [
   { id: 'sacks-lane-3', x: -11.2, z: 3, rotation: 0, baseY: 0, courses: 5 },
   { id: 'sacks-lane-4', x: -14.2, z: 4.4, rotation: 0, baseY: 0, courses: 6 },
   { id: 'sacks-lane-5', x: -12.7, z: 4.4, rotation: 0, baseY: 0, courses: 3 },
-  { id: 'sacks-line-2', x: 0.3, z: 2.9, rotation: -0.06, baseY: 0, courses: 4 },
+  { id: 'sacks-line-2', x: 0.3, z: 2.9, rotation: 0, baseY: 0, courses: 4 },
 ];
 
 /** Empty pallets waiting beside each bay. */
@@ -282,11 +290,11 @@ export const HALL_PALLET_PILES: readonly HallPalletPile[] = [
   { id: 'pallets-west', x: -14.4, z: 9.4, rotation: 0, baseY: 0, count: 6 },
   { id: 'pallets-east', x: 24.6, z: 9.4, rotation: 0, baseY: 0, count: 4 },
   { id: 'pallets-mid', x: 7.6, z: 4.4, rotation: Math.PI / 2, baseY: 0, count: 7 },
-  { id: 'pallets-staged', x: 8.8, z: 0.4, rotation: 0.08, baseY: 0, count: 5 },
-  { id: 'pallets-wrapper', x: 13.6, z: -3.9, rotation: -0.05, baseY: 0, count: 8 },
-  { id: 'pallets-hold', x: -3.8, z: -2.6, rotation: 0.04, baseY: 0, count: 6 },
-  { id: 'pallets-line', x: -1.2, z: 1.2, rotation: -0.1, baseY: 0, count: 3 },
-  { id: 'pallets-lane', x: -9.5, z: 3.4, rotation: 0.06, baseY: 0, count: 5 },
+  { id: 'pallets-staged', x: 8.8, z: 0.4, rotation: 0, baseY: 0, count: 5 },
+  { id: 'pallets-wrapper', x: 13.6, z: -3.9, rotation: 0, baseY: 0, count: 8 },
+  { id: 'pallets-hold', x: -3.8, z: -2.6, rotation: 0, baseY: 0, count: 6 },
+  { id: 'pallets-line', x: 0.3, z: 1.5, rotation: 0, baseY: 0, count: 3 },
+  { id: 'pallets-lane', x: -9.5, z: 3.4, rotation: 0, baseY: 0, count: 5 },
 ];
 
 /**
@@ -298,13 +306,31 @@ export const HALL_PALLET_PILES: readonly HallPalletPile[] = [
 export const HALL_PROPS: readonly HallProp[] = [
   { id: 'pallet-jack-west', kind: 'palletJack', x: -14.4, z: 11.3, rotation: 0, baseY: 0 },
   { id: 'cart-rm101', kind: 'cart', x: -19.6, z: 27.45, rotation: 0, baseY: PT },
+  { id: 'tool-cabinet-rm101', kind: 'toolCabinet', x: -17.6, z: 29.8, rotation: 0, baseY: PT },
+  {
+    id: 'sample-station-rm102',
+    kind: 'sampleStation',
+    x: -13.6,
+    z: 27.6,
+    rotation: 0,
+    baseY: PT,
+  },
   { id: 'cart-rm102', kind: 'cart', x: -5, z: 27.45, rotation: 0, baseY: PT },
+  {
+    id: 'manifest-desk-milling',
+    kind: 'manifestDesk',
+    x: -6.8,
+    z: 31.8,
+    rotation: Math.PI,
+    baseY: PT,
+  },
+  { id: 'tool-cabinet-rm103', kind: 'toolCabinet', x: 0.4, z: 27.6, rotation: 0, baseY: PT },
   { id: 'cart-rm104', kind: 'cart', x: 21.2, z: 27.7, rotation: Math.PI / 2, baseY: PT },
   { id: 'cart-gallery', kind: 'cart', x: -6.4, z: 21.9, rotation: Math.PI, baseY: 0 },
   { id: 'parts-rack', kind: 'partsRack', x: -7, z: 23.55, rotation: 0, baseY: 0 },
   { id: 'parts-rack-west', kind: 'partsRack', x: -25.4, z: 18.6, rotation: Math.PI / 2, baseY: 0 },
-  { id: 'cart-west', kind: 'cart', x: -23.6, z: 16.4, rotation: 0.35, baseY: 0 },
-  { id: 'cart-mid', kind: 'cart', x: 2.6, z: 3.2, rotation: -0.25, baseY: 0 },
+  { id: 'cart-west', kind: 'cart', x: -23.6, z: 16.4, rotation: 0, baseY: 0 },
+  { id: 'cart-mid', kind: 'cart', x: 3.1, z: 4.4, rotation: 0, baseY: 0 },
   { id: 'roll-cradle', kind: 'rollCradle', x: 11, z: 31.8, rotation: 0, baseY: PT },
   { id: 'hose-reel-rm101', kind: 'hoseReel', x: -21.2, z: 32.3, rotation: 0, baseY: PT },
   { id: 'hose-reel-rm103', kind: 'hoseReel', x: 7.4, z: 27.3, rotation: Math.PI, baseY: PT },
@@ -320,15 +346,32 @@ export const HALL_PROPS: readonly HallProp[] = [
     rotation: Math.PI / 2,
     baseY: 0,
   },
-  { id: 'waste-bins-packing', kind: 'wasteBins', x: -2.6, z: 6.6, rotation: 0, baseY: 0 },
-  { id: 'spill-kit-packing', kind: 'spillKit', x: -6, z: 6.8, rotation: 0, baseY: 0 },
-  { id: 'cart-packing', kind: 'cart', x: -9.4, z: 8.4, rotation: 0.3, baseY: 0 },
-  { id: 'pallet-jack-hold', kind: 'palletJack', x: -10.4, z: -1.6, rotation: 0.2, baseY: 0 },
-  // The staging lane's jack, left between loads, and the line's spares rack
+  { id: 'waste-bins-packing', kind: 'wasteBins', x: -14.2, z: 6.4, rotation: 0, baseY: 0 },
+  { id: 'spill-kit-packing', kind: 'spillKit', x: -12.4, z: 6.4, rotation: 0, baseY: 0 },
+  { id: 'cart-packing', kind: 'cart', x: -9.4, z: 8.4, rotation: 0, baseY: 0 },
+  { id: 'pallet-jack-hold', kind: 'palletJack', x: -10.4, z: -1.6, rotation: 0, baseY: 0 },
+  // The staging lane's jack, aligned neatly beside the pallet stack, and the line's spares rack
   // and a cart by the packers' walkway.
-  { id: 'pallet-jack-lane', kind: 'palletJack', x: -6.6, z: 3.2, rotation: 0.5, baseY: 0 },
+  { id: 'pallet-jack-lane', kind: 'palletJack', x: -8.0, z: 3.4, rotation: 0, baseY: 0 },
   { id: 'parts-rack-packing', kind: 'partsRack', x: -16.6, z: -3.4, rotation: 0, baseY: 0 },
-  { id: 'cart-packing-east', kind: 'cart', x: 5.4, z: -3.4, rotation: -0.2, baseY: 0 },
+  {
+    id: 'manifest-desk-packing',
+    kind: 'manifestDesk',
+    x: -13.1,
+    z: -2.1,
+    rotation: 0,
+    baseY: 0,
+  },
+  { id: 'cart-packing-west', kind: 'cart', x: -13.9, z: -0.15, rotation: 0, baseY: 0 },
+  {
+    id: 'wrap-dispenser-lane',
+    kind: 'wrapDispenser',
+    x: -11.4,
+    z: 0.95,
+    rotation: 0,
+    baseY: 0,
+  },
+  { id: 'cart-packing-east', kind: 'cart', x: 5.4, z: -3.4, rotation: 0, baseY: 0 },
   /**
    * Motor-control centres. The milling floor's stands against the gallery's
    * north post row (post faces at z 24.98) between the posts at x -20 and

@@ -99,7 +99,7 @@ PROFILES = {
     'chicken': ('farm', 3, .32, 'Ease feather-lobe triangulation without flattening layered wings or comb'),
     'crow': ('farm', 3, .32, 'Ease breast and wing shading while retaining beak, claws and feather tips'),
     'duck': ('farm', 8, .65, 'Round broad breast and cheeks while retaining wing lobes, bill and webbed toes'),
-    'cat': ('village', 6, .45, 'Ease cheek and shoulder noise while protecting whiskers, ears and tail'),
+    'cat': ('village', 14, .75, 'Fair chest, foreleg and haunch faceting while protecting whiskers, ears and tail'),
     'dino-mascot': ('world', 5, .50, 'Fair subtle sphere triangulation while retaining stitched eyes, tongue and spikes'),
 }
 
@@ -3910,9 +3910,10 @@ COW_HIDE = {
               'colour': (226., 168., 160.), 'deep': (210., 146., 140.), 'deepen': (.206, .232)},
     # Source whiteness: luminance ramp (none, full).
     'whiteLum': (110., 160.),
-    # sRGB targets.
-    'white': (224., 224., 222.), 'black': (31., 29., 30.),
-    'roughness': .78, 'feather': 6, 'dilate': 8,
+    # sRGB targets: warm creamy Holstein ivory (neutral within ptp<8) & rich
+    # charcoal-black (keeps form & crease shading instead of flat void black).
+    'white': (226., 224., 220.), 'black': (40., 38., 39.),
+    'roughness': .85, 'feather': 6, 'dilate': 8,
 }
 
 
@@ -4030,6 +4031,19 @@ def repaint_hide(blob, doc, base, spec, tail=None, head=None):
     gain_k = whiteness * (1 - _smoothstep(*spec['horn'], p[..., 1]) * head)
     gained = src * (1 + gain_k[..., None] * (white / white_src - 1))
     painted = white + patch[..., None] * (black - white)
+    # Seamless 3D short-coat hair variation & gentle dorsal-to-belly shading so
+    # Holstein flanks read as tactile matte hide rather than flat two-tone decals.
+    coat_mod = np.zeros((res, res), dtype='f8')
+    q_coat = np.stack([q[:, 0] * 1.15, q[:, 1] * 1.15, q[:, 2] * 0.75], axis=-1)
+    hair_n = (
+        0.55 * _value_noise(q_coat, .055, 31.4)
+        + 0.45 * _value_noise(q_coat, .021, 67.2)
+    )
+    dorsal = (_smoothstep(.26, .62, q[:, 1]) - 0.5) * 0.055
+    coat_mod[covered] = np.clip(hair_n * 0.036 + dorsal, -0.055, 0.055)
+    # Slightly stronger tonal modulation in dark piebald patches so creases read clearly.
+    coat_scale = 1.0 + coat_mod * (1.0 + 0.55 * patch)
+    painted = np.clip(painted * coat_scale[..., None], 0.0, 255.0)
     deepen = _smoothstep(ud['deepen'][1], ud['deepen'][0], p[..., 1])[..., None]
     udder = np.array(ud['colour']) + deepen * (np.array(ud['deep']) - np.array(ud['colour']))
     painted = painted + pink[..., None] * (udder - painted)
@@ -4074,16 +4088,33 @@ def repaint_hide(blob, doc, base, spec, tail=None, head=None):
     gain_full = np.clip(to_full(gain_k * covered), 0, 1)
     albedo_kept = albedo_src * (1 + gain_full[..., None] * (white / white_src - 1)).astype('f4')
     head_w = np.zeros((h, w), 'f4')
+    head_rough = np.full((h, w), -1.0, 'f4')
     head_report = None
     if head_paint is not None:
-        hy, hx, h_col, h_wt, head_report = _paint_head(albedo_kept, albedo_src, uv, faces, pos, get('NORMAL'),
-                                                       spec['headShape'], head_paint)
+        hy, hx, h_col, h_wt, h_rgh, head_report = _paint_head(
+            albedo_kept, albedo_src, uv, faces, pos, get('NORMAL'), spec['headShape'], head_paint
+        )
         albedo_kept[hy, hx] += (h_wt[:, None] * (h_col - albedo_kept[hy, hx])).astype('f4')
         head_w[hy, hx] = h_wt
+        head_rough[hy, hx] = h_rgh
     albedo = albedo_kept + hide_w[..., None] * (painted_full - albedo_kept)
     normal = normal_src + hide_w[..., None] * (np.array([128., 128., 255.]) - normal_src)
     orm = orm_src.copy()
-    orm[..., 1] += hide_w * (spec['roughness'] * 255 - orm[..., 1])
+    # Unify PBR roughness across the whole cow (eliminate glossy 0.47 Tripo head/legs/hooves):
+    # matte coat everywhere (0.85), satin keratin hooves (0.62), soft damp muzzle (0.52),
+    # satin horns (0.58) & glossy eye corneas (0.14) from _paint_head.
+    hoof_full = np.clip(to_full(hoof * covered), 0, 1)
+    head_full = np.clip(to_full(head * covered), 0, 1)
+    pink_full = np.clip(to_full(pinkness * covered), 0, 1)
+    muzzle_full = head_full * pink_full
+    base_rough = np.full((h, w), spec['roughness'], dtype='f4')
+    base_rough = base_rough + hoof_full * (0.62 - base_rough)
+    base_rough = base_rough + muzzle_full * (0.52 - base_rough)
+    has_hr = head_rough >= 0.0
+    base_rough = np.where(has_hr, head_rough, base_rough)
+    # Preserve hide_w exact target roughness on body core and blend cleanly elsewhere.
+    orm[..., 1] = np.clip(base_rough * 255.0, 0.0, 255.0)
+    orm[..., 1] += hide_w * (spec['roughness'] * 255.0 - orm[..., 1])
     reach = covered.copy()
     for _ in range(2):
         reach[1:] |= reach[:-1]; reach[:-1] |= reach[1:]; reach[:, 1:] |= reach[:, :-1]; reach[:, :-1] |= reach[:, 1:]
@@ -5170,8 +5201,10 @@ def _paint_head(albedo, source, uv, faces, pos, nor, spec, horn):
     raw = source[ys, xs].astype('f8')
     lum, sat = raw.mean(axis=1), raw.max(axis=1) - raw.min(axis=1)
     colour, weight = src.copy(), np.zeros(len(src))
+    rough = np.full(len(src), -1.0, dtype='f4')
     report = {'texels': int(len(src)), 'eyes': []}
-    # Eyes: a radial remap about the sclera ring's centre in its tangent plane.
+    # Eyes: a radial remap about the sclera ring's centre in its tangent plane,
+    # plus glossy cornea roughness (0.14) and a crisp subtle upper catchlight.
     for seed in ps['eyes']:
         near = np.linalg.norm(P - np.array(seed), axis=1) < ps['eyeReach']
         sclera = near & (lum > ps['sclera'][0]) & (sat < ps['sclera'][1])
@@ -5213,9 +5246,19 @@ def _paint_head(albedo, source, uv, faces, pos, nor, spec, horn):
         g1 = np.minimum(g0 + 1, 2 * half)
         f = (g - g0)[..., None]
         target = np.flatnonzero(region)[moving]
-        colour[target] = ((1 - f[:, 1]) * ((1 - f[:, 0]) * grid[g0[:, 1], g0[:, 0]] + f[:, 0] * grid[g0[:, 1], g1[:, 0]])
-                          + f[:, 1] * ((1 - f[:, 0]) * grid[g1[:, 1], g0[:, 0]] + f[:, 0] * grid[g1[:, 1], g1[:, 0]]))
+        eye_col = ((1 - f[:, 1]) * ((1 - f[:, 0]) * grid[g0[:, 1], g0[:, 0]] + f[:, 0] * grid[g0[:, 1], g1[:, 0]])
+                   + f[:, 1] * ((1 - f[:, 0]) * grid[g1[:, 1], g0[:, 0]] + f[:, 0] * grid[g1[:, 1], g1[:, 0]]))
+        # Subtle warm-amber iris lift & pinpoint catchlight on the dark pupil core
+        dm = d[moving]
+        abm = ab[moving]
+        # Catchlight offset toward upper-front of cornea
+        cl_dist = np.hypot(abm[:, 0] - 0.14 * inner, abm[:, 1] - 0.24 * inner)
+        catch = np.exp(-((cl_dist / max(0.16 * inner, 1e-5)) ** 2))
+        eye_col = np.clip(eye_col + catch[:, None] * (np.array([242., 246., 252.]) - eye_col) * 0.78, 0.0, 255.0)
+        colour[target] = eye_col
         weight[target] = 1.
+        cornea = dm < inner * 0.92
+        rough[target[cornea]] = 0.14
         report['eyes'].append({'centre': [round(float(x), 4) for x in c], 'scleraRadius': round(R, 4),
                                'newRadius': round(ps['shrink'] * R, 4), 'texels': int(moving.sum())})
     # Ear interiors: orange re-keyed to skin pink, shading kept.
@@ -5226,17 +5269,28 @@ def _paint_head(albedo, source, uv, faces, pos, nor, spec, horn):
     pink = np.array(ear['pink'])[None] * np.clip(lum / ear['lumRef'], *ear['lumClip'])[:, None]
     colour = colour + orange[:, None] * (pink - colour)
     weight = np.maximum(weight, orange)
+    rough = np.where((orange > 0.3) & (rough < 0.0), 0.76, rough)
     report['earTexels'] = int((orange > .5).sum())
-    # Horn tips: darker toward the point.
+    # Horn tips: darker toward the point with satin keratin roughness (0.58).
     hp = ps['horn']
     toward_tip = 1 - _smoothstep(*hp['ramp'], hs)
     horn_colour = np.array(hp['ivory'])[None] + toward_tip[:, None] * (np.array(hp['tip']) - np.array(hp['ivory']))[None]
     tip = hp['strength'] * hw * (weight < .5)
     colour = colour + tip[:, None] * (horn_colour - colour)
     weight = np.maximum(weight, tip)
+    rough = np.where((tip > 0.25) & (rough < 0.0), 0.58, rough)
     report['hornTexels'] = int((tip > .3).sum())
-    keep = weight > 1e-4
-    return ys[keep], xs[keep], colour[keep], weight[keep], report
+    # Muzzle refinement: soften orange-brown nose toward warm natural rose-taupe
+    # while preserving nostril shading (below eyes: y < 0.535, front z > 0.36).
+    muzzle = (_smoothstep(18., 44., R_ - B_) * _smoothstep(.535, .49, P[:, 1])
+              * _smoothstep(.36, .41, P[:, 2]) * (weight < .5))
+    muzzle_tone = np.array([188., 144., 130.])[None] * np.clip(lum / 128., 0.38, 1.18)[:, None]
+    colour = colour + (muzzle * 0.62)[:, None] * (muzzle_tone - colour)
+    weight = np.maximum(weight, muzzle * 0.62)
+    rough = np.where((muzzle > 0.35) & (rough < 0.0), 0.52, rough)
+    report['muzzleTexels'] = int((muzzle > .35).sum())
+    keep = (weight > 1e-4) | (rough >= 0.0)
+    return ys[keep], xs[keep], colour[keep], weight[keep], rough[keep], report
 
 
 # Duck torso (asset loop rounds 3-5, 2026-11-05). Round 1 moved the generator's
@@ -6175,8 +6229,988 @@ COW_HIDE['preservation'] = (COW_HIDE['preservation']
 COW_HIDE['preservation'] += ('; round 6 then lathed each horn in place on its traced centre line (round section at the traced wide half width or an authored taper, faded into the poll; POSITION and NORMAL only, tips, bounds and the runtime ear and tail regions unchanged) and repainted the head at full atlas size from 3D position: eyes shrunk about their sclera centre by a tangent-plane radial remap of the source texels, ear interiors re-keyed from orange to skin pink with their shading kept, horns ivory darkening to the tip')
 
 
+# Village cat: 3D-projected silver-grey mackerel tabby coat with matte fur ORM
+# and luminous amber-green feline eyes. Replaces the generator's near-black
+# glossy charcoal coat while keeping topology, UVs, 41-joint rig, weights,
+# bounds and animations byte-identical.
+CAT_COAT = {
+    'kind': 'cat_coat',
+    'res': 1024,
+    'furRoughness': .88,
+    'noseRoughness': .48,
+    'eyeRoughness': .16,
+    'headZ': .159,
+    'eyes': (
+        ((.1956, .7772, .0745), (.820, .001, -.429)),
+        ((.1959, .7828, .2419), (.769, -.028, .450)),
+    ),
+    'nose': (.278, .750, .162),
+    'preservation': (
+        'Fairing changed POSITION and NORMAL only (stronger torso/haunch fairing with '
+        'curvature and bound pins protecting ears, whiskers and tail); the cat_coat stage '
+        'then repainted albedo, ORM and normal images from 3D surface position as a matte '
+        'silver-grey mackerel tabby with pale bib/muzzle/paws, pink inner ears/nose and '
+        'glossy amber-green slit-pupil eyes. Topology, UV, 41-joint skin, weights, inverse '
+        'binds, bounds and animations are byte-identical'
+    ),
+}
+
+
+def repaint_cat_coat(blob, doc, base, spec, tail=None, head=None):
+    """Repaint the village cat's maps from 3D position as a matte grey tabby."""
+    import io
+    from PIL import Image
+    prim = doc['meshes'][0]['primitives'][0]
+    get = lambda key: accessor(blob, doc, base, prim['attributes'][key])[0].astype('f8')
+    pos, nor, uv = get('POSITION'), get('NORMAL'), get('TEXCOORD_0')
+    faces = accessor(blob, doc, base, prim['indices'])[0].reshape(-1, 3).astype('i8')
+    albedo_view, albedo_bytes = _image(blob, doc, base, 'baseColorTexture')
+    orm_view, orm_bytes = _image(blob, doc, base, 'metallicRoughnessTexture')
+    normal_view, normal_bytes = _image(blob, doc, base, 'normal')
+    decode = lambda b: np.asarray(Image.open(io.BytesIO(b)).convert('RGB')).astype('f4')
+    albedo_src, orm_src, normal_src = decode(albedo_bytes), decode(orm_bytes), decode(normal_bytes)
+    assert albedo_src.shape == orm_src.shape == normal_src.shape, 'maps must share one layout'
+    res = spec['res']
+    to_res = lambda a: np.stack(
+        [np.asarray(Image.fromarray(a[..., c].astype('f4'), 'F').resize((res, res), Image.BOX))
+         for c in range(a.shape[-1])], axis=-1)
+    src_a = to_res(albedo_src).astype('f8')
+    src_o = to_res(orm_src).astype('f8')
+    src_n = to_res(normal_src).astype('f8')
+    image, dist = _rasterize_dilated(uv, faces, np.hstack([pos, nor]), res, 4)
+    known = dist <= 4
+    p = image[..., :3]
+    n = image[..., 3:6]
+    n_len = np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+    n = n / n_len
+    px, py, pz = p[..., 0], p[..., 1], p[..., 2]
+    nx, ny, nz = n[..., 0], n[..., 1], n[..., 2]
+    q = p[known]
+    # Multi-scale 3D fur noise (seam-free in object space).
+    n_broad = np.zeros((res, res))
+    n_med = np.zeros((res, res))
+    n_fine = np.zeros((res, res))
+    n_broad[known] = _value_noise(q, .085, 4.1)
+    n_med[known] = _value_noise(q, .036, 11.7)
+    n_fine[known] = _value_noise(q, .016, 23.3)
+    # Regions of the seated cat (Tripo frame: +X face/chest, +Y up, head midline z~0.159).
+    hz = spec['headZ']
+    tail_mask = _smoothstep(-.125, -.175, pz) * _smoothstep(.19, .12, py)
+    head_mask = _smoothstep(.58, .66, py)
+    body_mask = (1 - tail_mask) * (1 - head_mask)
+    # Base silver-grey tabby agouti coat with subtle warm-cool ticking & dorsal depth.
+    base_mid = np.array([148., 151., 156.])
+    base_warm = np.array([164., 162., 158.])
+    base_slate = np.array([112., 116., 124.])
+    tick = np.clip(.5 + .35 * n_med + .25 * n_fine, 0, 1)
+    coat = base_mid + (tick - .5)[..., None] * 26. + (n_broad * .5)[..., None] * (base_warm - base_mid)
+    # Deeper dorsal shading along top of back, shoulders and crown.
+    dorsal_zone = (_smoothstep(.08, .55, ny) + _smoothstep(-.15, -.65, nx) * (1 - head_mask)) * (1 - tail_mask)
+    dorsal_zone = np.clip(dorsal_zone, 0, 1)
+    coat = coat + (dorsal_zone * .45)[..., None] * (base_slate - coat)
+    # Classic mackerel tabby stripes (soft feathered charcoal-slate, fine feline width).
+    stripe_col = np.array([72., 76., 82.])
+    turb = .024 * n_broad + .014 * n_med + .006 * n_fine
+    # 1. Spine stripe down the back and nape.
+    spine_z = .04 + .12 * _smoothstep(.25, .68, py)
+    spine_stripe = _smoothstep(.060, .018, np.abs(pz - spine_z + .016 * n_broad)) * _smoothstep(.18, .58, ny + np.maximum(0, -nx)) * (1 - tail_mask) * _smoothstep(.84, .72, py)
+    # 2. Delicate curved mackerel flank ribs wrapping down both sides and thighs.
+    rib_phase = (px * 1.15 + py * .48 + turb) * 46.0
+    rib_wave = _smoothstep(.46, .88, np.cos(rib_phase)) * (.72 + .28 * _smoothstep(-.3, .5, n_fine))
+    flank_weight = body_mask * _smoothstep(.16, .58, np.abs(nz) + np.maximum(0, -nx) * .55) * _smoothstep(.08, .22, py)
+    flank_stripes = rib_wave * flank_weight * .78
+    # 3. Delicate tabby leg rings on upper forelegs and haunches.
+    leg_phase = (py * 1.25 + px * .30 + turb * .7) * 48.0
+    leg_stripes = _smoothstep(.50, .88, np.cos(leg_phase)) * body_mask * _smoothstep(.36, .14, py) * _smoothstep(.065, .115, py) * .52
+    # 4. Ringed tabby tail + dark tail tip.
+    tail_arc = px * 1.0 - pz * .65 + .014 * n_med
+    tail_rings = _smoothstep(.36, .82, np.cos(tail_arc * 44.0)) * tail_mask * .84
+    tail_tip = _smoothstep(.25, .32, px) * tail_mask * .78
+    # 5. Head tabby markings: classic 'M' on forehead, crown streaks, cheek mascara lines.
+    dz_h = pz - hz
+    forehead = head_mask * _smoothstep(.11, .17, px) * _smoothstep(.79, .83, py) * _smoothstep(.91, .86, py) * _smoothstep(.085, .055, np.abs(dz_h))
+    m_lines = _smoothstep(.42, .84, np.cos(dz_h * 98.0 + np.abs(dz_h) * 18.0 - (py - .80) * 16.0)) * forehead * .78
+    crown_stripes = _smoothstep(.44, .86, np.cos(dz_h * 82.0 + turb * 16.0)) * head_mask * _smoothstep(.78, .85, py) * _smoothstep(.16, .06, px) * _smoothstep(.90, .84, py) * .62
+    mascara = (
+        head_mask
+        * _smoothstep(.19, .15, px) * _smoothstep(.06, .12, px)
+        * _smoothstep(.018, .005, np.abs(py - .762 + (px - .16) * .18))
+        * _smoothstep(.065, .095, np.abs(dz_h))
+        * .68
+    )
+    # Slightly darker outer ear tips.
+    ear_tips = _smoothstep(.90, .98, py) * _smoothstep(.25, -.15, nx) * .48
+    stripes = np.clip(
+        np.maximum.reduce([spine_stripe * .80, flank_stripes, leg_stripes, tail_rings, tail_tip, m_lines, crown_stripes, mascara, ear_tips]),
+        0, 1
+    )
+    coat = coat + stripes[..., None] * (stripe_col - coat)
+    # Pale silver-cream tabby markings: bib, muzzle/chin, belly, socks, whiskers.
+    cream = np.array([212., 209., 202.]) + (n_fine * 10.)[..., None]
+    bib = (
+        body_mask
+        * _smoothstep(.01, .09, px)
+        * _smoothstep(.18, .32, py) * _smoothstep(.64, .52, py)
+        * _smoothstep(.13, .05, np.abs(pz - .125))
+        * _smoothstep(.15, .55, nx)
+    )
+    muzzle = (
+        head_mask
+        * _smoothstep(.175, .215, px)
+        * _smoothstep(.63, .67, py) * _smoothstep(.768, .735, py)
+        * _smoothstep(.085, .042, np.abs(dz_h))
+    )
+    chin = head_mask * _smoothstep(.10, .16, px) * _smoothstep(.69, .64, py) * _smoothstep(.09, .04, np.abs(dz_h))
+    socks = (1 - tail_mask) * _smoothstep(.082, .048, py) * _smoothstep(-.16, -.05, pz)
+    whiskers = head_mask * _smoothstep(.64, .68, py) * _smoothstep(.79, .75, py) * (
+        _smoothstep(.01, -.02, pz) + _smoothstep(.30, .33, pz)
+    )
+    pale = np.clip(np.maximum.reduce([bib * .90, muzzle * .92, chin * .85, socks * .88, whiskers * .95]), 0, 1)
+    coat = coat + pale[..., None] * (cream - coat)
+    # Soft ambient crevice shading under chin and between legs for natural depth.
+    under_chin = _smoothstep(.66, .60, py) * _smoothstep(.54, .59, py) * _smoothstep(.08, .15, px) * _smoothstep(-.1, -.55, ny)
+    coat *= (1 - .14 * under_chin)[..., None]
+    # Inner ears: keep the source's warm pink interior regions as soft feline ear pink.
+    src_warm = src_a[..., 0] - src_a[..., 2]
+    src_lum = src_a.mean(axis=-1)
+    inner_ear = _smoothstep(.79, .84, py) * _smoothstep(14., 26., src_warm) * _smoothstep(.05, .35, nx)
+    ear_pink = np.array([196., 148., 146.]) + (n_fine * 8.)[..., None]
+    coat = coat + (inner_ear * .90)[..., None] * (ear_pink - coat)
+    # Nose leather: neat dusty-rose feline nose on snout front.
+    nose_c = np.array(spec['nose'])
+    nose_rel = p - nose_c
+    nose_d = np.sqrt((nose_rel[..., 0] / .028) ** 2 + (nose_rel[..., 1] / .019) ** 2 + (nose_rel[..., 2] / .022) ** 2)
+    nose_m = _smoothstep(1.15, .65, nose_d) * _smoothstep(.25, .60, nx)
+    nose_col = np.array([182., 118., 122.])
+    coat = coat + nose_m[..., None] * (nose_col - coat)
+    # Roughness: soft matte fur everywhere, semi-matte nose, glossy eyes.
+    rough = np.full((res, res), spec['furRoughness'] * 255.0)
+    rough += n_fine * 8.0
+    rough += nose_m * (spec['noseRoughness'] * 255.0 - rough)
+    # Luminous amber-green feline eyes with crisp dark eyeliner, slit pupil and catchlight.
+    eye_total = np.zeros((res, res))
+    for ec_t, en_t in spec['eyes']:
+        ec = np.array(ec_t)
+        en = np.array(en_t)
+        en /= np.linalg.norm(en)
+        up = np.array([0., 1., 0.])
+        up = up - (up @ en) * en
+        up /= np.linalg.norm(up)
+        right = np.cross(up, en)
+        right /= np.linalg.norm(right)
+        rel = p - ec
+        u_e = rel @ right
+        v_e = rel @ up
+        rad_e = np.hypot(u_e / .028, v_e / .024)
+        # Follow the exact authored bright eye texels so lids stay anatomically exact.
+        near_eye = (np.linalg.norm(rel, axis=-1) < .046) & (py > .740) & (py < .816) & (px > .165)
+        eye_src = _smoothstep(78., 112., src_lum) * near_eye
+        eyeliner = _smoothstep(1.38, 1.02, rad_e) * (1 - eye_src) * near_eye * _smoothstep(62., 85., src_lum)
+        coat = coat + (eyeliner * .82)[..., None] * (np.array([34., 36., 40.]) - coat)
+        # Radial iris: warm amber core transitioning to chartreuse-green outer rim.
+        iris_r = np.clip(rad_e, 0, 1.2)
+        iris_col = (
+            np.array([212., 178., 74.]) * (1 - _smoothstep(.25, .95, iris_r))[..., None]
+            + np.array([148., 172., 84.]) * _smoothstep(.25, .95, iris_r)[..., None]
+        )
+        # Subtle dark outer limbal ring.
+        limbal = _smoothstep(.78, 1.06, iris_r)
+        iris_col = iris_col * (1 - .45 * limbal)[..., None]
+        # Vertical feline slit pupil.
+        slit_d = np.hypot(u_e / .0058, v_e / .0155)
+        pupil = _smoothstep(1.15, .72, slit_d)
+        iris_col = iris_col + pupil[..., None] * (np.array([16., 18., 22.]) - iris_col)
+        # Bright specular catchlight slightly up and inward/forward.
+        cl_d = np.hypot((u_e - .0055 * (1 if ec[2] < hz else -1)) / .0048, (v_e - .0065) / .0048)
+        catchlight = _smoothstep(1.1, .45, cl_d)
+        iris_col = iris_col + catchlight[..., None] * (np.array([252., 250., 244.]) - iris_col)
+        coat = coat + eye_src[..., None] * (iris_col - coat)
+        rough += eye_src * (spec['eyeRoughness'] * 255.0 - rough)
+        eye_total = np.maximum(eye_total, eye_src)
+    # Dampen Tripo's lumpy specular normal noise over fur; keep subtle detail on eyes/ears.
+    flat_n = np.array([128., 128., 255.])
+    keep_n = np.clip(.12 + .45 * np.maximum(eye_total, inner_ear), 0, .65)
+    out_n = flat_n + keep_n[..., None] * (src_n - flat_n)
+    out_orm = np.stack([
+        src_o[..., 0],
+        np.clip(rough, 28., 246.),
+        np.zeros((res, res)),
+    ], axis=-1)
+    coat, out_orm, out_n = (_pull_push(a, known) for a in (coat, out_orm, out_n))
+
+    def encode(a):
+        out = io.BytesIO()
+        Image.fromarray(np.clip(np.rint(a), 0, 255).astype('u1'), 'RGB').save(
+            out, 'JPEG', quality=92, subsampling=0, optimize=True)
+        return out.getvalue()
+
+    albedo_out, orm_out, normal_out = encode(coat), encode(out_orm), encode(out_n)
+    albedo_chk, orm_chk, _ = decode(albedo_out), decode(orm_out), decode(normal_out)
+    fur_core = known & (eye_total < .1) & (nose_m < .1)
+    fur_rough = float(np.median(orm_chk[..., 1][fur_core])) / 255.0
+    assert abs(fur_rough - spec['furRoughness']) < .04, f'cat fur roughness median {fur_rough:.3f}'
+    fur_lum = float(np.median(albedo_chk[fur_core].mean(axis=-1)))
+    assert 105. <= fur_lum <= 175., f'cat grey tabby luminance out of band: {fur_lum:.1f}'
+    glb = _repack_images(blob, doc, base, {albedo_view: albedo_out, orm_view: orm_out, normal_view: normal_out})
+    _, doc2, base2 = load_glb_bytes(glb)
+    for vi in range(len(doc['bufferViews'])):
+        if vi in (albedo_view, orm_view, normal_view):
+            continue
+        a0 = base + doc['bufferViews'][vi].get('byteOffset', 0)
+        b0 = base2 + doc2['bufferViews'][vi]['byteOffset']
+        n_b = doc['bufferViews'][vi]['byteLength']
+        assert bytes(blob[a0:a0 + n_b]) == glb[b0:b0 + n_b], f'bufferView {vi} changed'
+    return glb, {
+        'bake': res,
+        'coverage': round(float(known.mean()), 4),
+        'furLuminanceMedian': round(fur_lum, 1),
+        'furRoughnessMedian': round(fur_rough, 3),
+        'eyePixels': int((eye_total > .5).sum()),
+        'stripeFraction': round(float((stripes[fur_core] > .35).mean()), 3),
+        'imageBytes': {'albedo': len(albedo_out), 'orm': len(orm_out), 'normal': len(normal_out)},
+    }
+
+
+REBUILDS['cat'] = CAT_COAT
+
+
+HORSE_COAT = {
+    'res': 1024,
+    'coatRoughness': .82,
+    'hairRoughness': .68,
+    'leatherRoughness': .54,
+    'hoofRoughness': .58,
+    'eyeRoughness': .14,
+    'eyes': (
+        ((.0519, .6265, -.3988), (.952, -.213, -.189)),
+        ((-.0507, .6279, -.4036), (-.948, -.162, -.237)),
+    ),
+}
+
+
+def repaint_horse_coat(glb_bytes, spec, uv_islands):
+    """Repaint the farm horse maps from 3D position as a matte dappled bay-chestnut.
+
+    Preserves every non-image bufferView byte-identically (positions, normals,
+    UVs, 41-joint rig, weights, inverse binds and rebuilt rump/mane/tail/legs).
+    """
+    import io
+    from PIL import Image
+    blob, doc, base = load_glb_bytes(glb_bytes)
+    prim = doc['meshes'][0]['primitives'][0]
+    get = lambda key: accessor(blob, doc, base, prim['attributes'][key])[0].astype('f8')
+    pos, nor, uv = get('POSITION'), get('NORMAL'), get('TEXCOORD_0')
+    faces = accessor(blob, doc, base, prim['indices'])[0].reshape(-1, 3).astype('i8')
+    albedo_view, albedo_bytes = _image(blob, doc, base, 'baseColorTexture')
+    orm_view, orm_bytes = _image(blob, doc, base, 'metallicRoughnessTexture')
+    normal_view, normal_bytes = _image(blob, doc, base, 'normal')
+    decode = lambda b: np.asarray(Image.open(io.BytesIO(b)).convert('RGB')).astype('f4')
+    albedo_src, orm_src, normal_src = decode(albedo_bytes), decode(orm_bytes), decode(normal_bytes)
+    assert albedo_src.shape == orm_src.shape == normal_src.shape, 'horse maps must share one layout'
+    res = spec['res']
+    to_res = lambda a: np.stack(
+        [np.asarray(Image.fromarray(a[..., c].astype('f4'), 'F').resize((res, res), Image.BOX))
+         for c in range(a.shape[-1])], axis=-1)
+    src_a = to_res(albedo_src).astype('f8')
+    src_o = to_res(orm_src).astype('f8')
+    src_n = to_res(normal_src).astype('f8')
+    image, dist = _rasterize_dilated(uv, faces, np.hstack([pos, nor]), res, 4)
+    known = dist <= 4
+    p = image[..., :3]
+    n = image[..., 3:6]
+    n = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+    px, py, pz = p[..., 0], p[..., 1], p[..., 2]
+    nx, ny, nz = n[..., 0], n[..., 1], n[..., 2]
+    q = p[known]
+    # Multi-scale 3D equine coat noise (seam-free in object space).
+    n_broad = np.zeros((res, res))
+    n_med = np.zeros((res, res))
+    n_fine = np.zeros((res, res))
+    n_dapple = np.zeros((res, res))
+    n_broad[known] = _value_noise(q, .11, 5.3)
+    n_med[known] = _value_noise(q, .042, 13.1)
+    n_fine[known] = _value_noise(q, .014, 29.7)
+    n_dapple[known] = _value_noise(q * np.array([1.2, 1.0, .9]), .055, 41.2)
+    src_lum = src_a.mean(axis=-1)
+    # 1. Rich warm bay-chestnut base coat with organic flank/croup dappling.
+    bay_mid = np.array([154., 84., 49.])
+    bay_sun = np.array([180., 108., 64.])
+    bay_deep = np.array([112., 56., 33.])
+    grain = np.clip(.5 + .30 * n_med + .24 * n_fine, 0, 1)
+    coat = bay_mid + (grain - .5)[..., None] * 24. + (n_broad * .45)[..., None] * (bay_sun - bay_mid)
+    # Soft equine dapples across barrel, shoulder and hindquarters.
+    dapple_zone = (
+        _smoothstep(-.18, .02, pz) * _smoothstep(.44, .32, pz)
+        * _smoothstep(.26, .40, py) * _smoothstep(.58, .48, py)
+        * _smoothstep(.25, .75, np.abs(nx))
+    )
+    dapple_spots = _smoothstep(.22, .68, n_dapple) * (1 - _smoothstep(.72, .95, n_dapple) * .35) * dapple_zone
+    coat = coat + (dapple_spots * .36)[..., None] * (bay_sun - coat)
+    # Subtle anatomical contour depth: warm dorsal crest sheen & deeper underside.
+    dorsal = _smoothstep(.35, .85, ny) * _smoothstep(.36, .52, py)
+    belly = _smoothstep(-.15, -.75, ny) * _smoothstep(.42, .22, py)
+    coat = coat * (1.0 + .07 * dorsal - .18 * belly)[..., None]
+    # Soft warm-umber depth down the spine/withers midline.
+    spine = _smoothstep(.045, .012, np.abs(px)) * _smoothstep(.45, .85, ny) * _smoothstep(-.22, .05, pz) * _smoothstep(.45, .34, pz)
+    coat = coat + (spine * .28)[..., None] * (bay_deep - coat)
+    # 2. Classic bay "dark points": deep mahogany-espresso stockings on lower legs.
+    point_col = np.array([62., 36., 25.]) + (n_fine * 8.)[..., None]
+    leg_points = _smoothstep(.27, .12, py) * _smoothstep(.052, .085, py) * (1 - _smoothstep(.44, .47, pz))
+    # Rear white pastern socks cleanly banded above the hind hooves.
+    white_mark = np.array([232., 224., 210.]) + (n_fine * 8.)[..., None]
+    rear_socks = _smoothstep(.24, .32, pz) * _smoothstep(.125, .088, py) * _smoothstep(.048, .064, py) * (.85 + .15 * _smoothstep(-.3, .5, n_fine))
+    coat = coat + (leg_points * .86)[..., None] * (point_col - coat)
+    coat = coat + (rear_socks * .90)[..., None] * (white_mark - coat)
+    # Soft velvety dark muzzle, nostrils and outer ear tips.
+    muzzle = _smoothstep(-.435, -.475, pz) * _smoothstep(.585, .525, py)
+    muzzle_col = np.array([68., 47., 39.]) + (n_fine * 6.)[..., None]
+    coat = coat + (muzzle * .88)[..., None] * (muzzle_col - coat)
+    ear_outer = _smoothstep(.695, .735, py) * _smoothstep(-.22, -.34, pz) * _smoothstep(.15, -.25, nz)
+    coat = coat + (ear_outer * .55)[..., None] * (point_col - coat)
+    inner_ear = _smoothstep(.675, .705, py) * _smoothstep(-.25, -.36, pz) * _smoothstep(-.20, -.65, nz) * _smoothstep(100., 130., src_lum)
+    ear_cream = np.array([186., 146., 118.]) + (n_fine * 8.)[..., None]
+    coat = coat + (inner_ear * .72)[..., None] * (ear_cream - coat)
+    # 3. Crisp ivory-cream forehead star & tapering nasal blaze down bridge of nose.
+    head_zone = _smoothstep(-.24, -.32, pz) * _smoothstep(.46, .51, py)
+    # Forehead star at y ~ 0.64..0.68, z ~ -0.36..-0.42; tapering blaze down to y ~ 0.545.
+    blaze_w = .012 + .011 * _smoothstep(.58, .66, py) * _smoothstep(.70, .65, py)
+    blaze_lat = _smoothstep(blaze_w + .005, blaze_w * .35, np.abs(px + .002 * n_med))
+    blaze_v = _smoothstep(.535, .565, py) * _smoothstep(.695, .665, py)
+    blaze_front = _smoothstep(-.25, -.58, nz) * _smoothstep(.05, .45, ny) * _smoothstep(-.34, -.38, pz)
+    # Stay strictly off the dark leather halter straps (src_lum > 110).
+    blaze = head_zone * blaze_lat * blaze_v * blaze_front * _smoothstep(108., 130., src_lum)
+    coat = coat + (blaze * .92)[..., None] * (white_mark - coat)
+    # 4. Satin-matte charcoal-black hooves with fine vertical horn striations.
+    hoof_m = _smoothstep(.060, .042, py)
+    hoof_stripe = np.sin((px * 380. + pz * 380.) + n_fine * 2.4) * .5 + .5
+    hoof_col = np.array([42., 39., 37.]) + (hoof_stripe * 14. + n_fine * 6.)[..., None]
+    coat = coat + hoof_m[..., None] * (hoof_col - coat)
+    # 5. Authored dark hair (mane/tail) and saddle-brown leather halter with brass fittings.
+    src_dark = _smoothstep(112., 82., src_lum)
+    hair_zone = np.clip(
+        np.maximum(
+            _smoothstep(.35, .40, pz) * _smoothstep(.56, .48, py),  # tail
+            _smoothstep(.06, -.02, pz) * _smoothstep(-.38, -.31, pz) * _smoothstep(.54, .59, py) * _smoothstep(.075, .045, np.abs(px)),  # mane
+        ), 0, 1)
+    hair_m = src_dark * hair_zone
+    strand = np.sin((py * 190. + pz * 85. + n_med * 3.5)) * .5 + .5
+    hair_col = np.array([44., 29., 21.]) + (strand * 22. + n_fine * 8.)[..., None]
+    coat = coat + hair_m[..., None] * (hair_col - coat)
+    # Saddle-brown leather halter straps on head (dark source texels on head outside eyes/muzzle/mane).
+    halter_m = src_dark * head_zone * (1 - hair_m) * (1 - muzzle * .7) * _smoothstep(.685, .645, py)
+    leather_col = np.array([86., 52., 32.]) + (n_fine * 12. + n_med * 8.)[..., None]
+    coat = coat + halter_m[..., None] * (leather_col - coat)
+    # Gleaming brass cheek rings at the lateral halter strap junctions.
+    brass_l = np.hypot((px - .046) / .013, np.hypot((py - .565) / .013, (pz + .402) / .013))
+    brass_r = np.hypot((px + .046) / .013, np.hypot((py - .565) / .013, (pz + .402) / .013))
+    brass_m = np.maximum(_smoothstep(1.2, .65, brass_l), _smoothstep(1.2, .65, brass_r)) * halter_m
+    brass_col = np.array([204., 168., 84.])
+    coat = coat + brass_m[..., None] * (brass_col - coat)
+    # 6. Roughness & metalness maps.
+    rough = np.full((res, res), spec['coatRoughness'] * 255.0)
+    rough += n_fine * 10.0 - dorsal * 10.0
+    rough += hair_m * (spec['hairRoughness'] * 255.0 - rough)
+    rough += halter_m * (spec['leatherRoughness'] * 255.0 - rough)
+    rough += hoof_m * (spec['hoofRoughness'] * 255.0 - rough)
+    rough += brass_m * (.28 * 255.0 - rough)
+    metal = np.clip(brass_m * .85 * 255.0, 0., 255.)
+    # 7. Expressive glossy equine eyes (warm amber-brown iris, dark pupil, bright catchlight).
+    eye_total = np.zeros((res, res))
+    for ec_t, en_t in spec['eyes']:
+        ec = np.array(ec_t)
+        en = np.array(en_t)
+        en /= np.linalg.norm(en)
+        up = np.array([0., 1., 0.])
+        up = up - (up @ en) * en
+        up /= np.linalg.norm(up)
+        right = np.cross(up, en)
+        right /= np.linalg.norm(right)
+        rel = p - ec
+        u_e = rel @ right
+        v_e = rel @ up
+        rad_e = np.hypot(u_e / .0145, v_e / .0135)
+        near_eye = (np.linalg.norm(rel, axis=-1) < .024) & (py > .600) & (py < .652) & (pz < -.375)
+        eye_ball = _smoothstep(1.12, .78, rad_e) * near_eye
+        eyelid = _smoothstep(1.42, 1.05, rad_e) * (1 - eye_ball) * near_eye
+        coat = coat + (eyelid * .75)[..., None] * (np.array([48., 30., 22.]) - coat)
+        # Warm dark chestnut-brown equine iris with dark horizontal pupil & crisp catchlight.
+        iris_col = np.array([96., 58., 30.]) * (1 - .45 * _smoothstep(.75, 1.05, rad_e))[..., None]
+        pupil_d = np.hypot(u_e / .0085, v_e / .0062)
+        pupil = _smoothstep(1.1, .65, pupil_d)
+        iris_col = iris_col + pupil[..., None] * (np.array([16., 14., 14.]) - iris_col)
+        # Catchlight slightly up and forward (-Z).
+        cl_d = np.hypot((u_e - .0038 * (1 if ec[0] > 0 else -1)) / .0032, (v_e - .0042) / .0032)
+        cl = _smoothstep(1.1, .45, cl_d)
+        iris_col = iris_col + cl[..., None] * (np.array([252., 249., 242.]) - iris_col)
+        coat = coat + eye_ball[..., None] * (iris_col - coat)
+        rough += eye_ball * (spec['eyeRoughness'] * 255.0 - rough)
+        eye_total = np.maximum(eye_total, eye_ball)
+    # 8. Dampen Tripo's lumpy clay normal noise on smooth coat; keep crisp detail on halter/eyes.
+    flat_n = np.array([128., 128., 255.])
+    keep_n = np.clip(.18 + .40 * np.maximum(halter_m, eye_total) + .22 * hair_m, 0, .65)
+    out_n = flat_n + keep_n[..., None] * (src_n - flat_n)
+    # 9. Explicitly paint the two shared rebuilt UV islands so grafted mane/tail locks and
+    #    rump fill never suffer UV collisions and carry crisp hair-strand & coat grain.
+    yy_px, xx_px = np.mgrid[0:res, 0:res]
+    u_px = (xx_px + .5) / res
+    v_px = (yy_px + .5) / res
+    # Tail & mane hair island: rich espresso horsehair with fine longitudinal strand texture.
+    (tu, tv), tr = uv_islands['tail']
+    in_tail = (np.abs(u_px - tu) <= tr + .006) & (np.abs(v_px - tv) <= tr + .006)
+    s_t = (u_px - (tu - tr)) / max(2 * tr, 1e-6)
+    t_t = (v_px - (tv - tr)) / max(2 * tr, 1e-6)
+    strand_uv = (
+        np.sin(s_t * 145. + np.sin(t_t * 18.) * 1.4) * .5
+        + np.sin(s_t * 290. + t_t * 14.) * .3
+        + np.cos(t_t * 26. + s_t * 42.) * .2
+    )
+    tail_rgb = np.array([46., 30., 22.]) + strand_uv[..., None] * np.array([18., 13., 9.])
+    coat[in_tail] = tail_rgb[in_tail]
+    rough[in_tail] = np.clip((spec['hairRoughness'] * 255.0) - strand_uv[in_tail] * 14.0, 140., 210.)
+    metal[in_tail] = 0.0
+    out_n[in_tail, 0] = np.clip(128. + np.cos(s_t[in_tail] * 145.) * 14., 96., 160.)
+    out_n[in_tail, 1] = 128.
+    out_n[in_tail, 2] = 252.
+    # Rump fill island: seamless dappled warm bay-chestnut coat matching adjacent flanks.
+    (fu, fv), fr = uv_islands['fill']
+    in_fill = (np.abs(u_px - fu) <= fr + .006) & (np.abs(v_px - fv) <= fr + .006)
+    sf = (u_px - (fu - fr)) / max(2 * fr, 1e-6)
+    tf = (v_px - (fv - fr)) / max(2 * fr, 1e-6)
+    fill_var = np.sin(sf * 34. + tf * 19.) * np.cos(tf * 41. - sf * 17.) * .5 + np.sin(sf * 88. - tf * 62.) * .25
+    fill_rgb = np.array([158., 88., 52.]) + fill_var[..., None] * np.array([12., 8., 5.])
+    coat[in_fill] = fill_rgb[in_fill]
+    rough[in_fill] = spec['coatRoughness'] * 255.0
+    metal[in_fill] = 0.0
+    out_n[in_fill] = flat_n
+    out_orm = np.stack([
+        src_o[..., 0],
+        np.clip(rough, 28., 246.),
+        metal,
+    ], axis=-1)
+    coat, out_orm, out_n = (_pull_push(a, known | in_tail | in_fill) for a in (coat, out_orm, out_n))
+
+    def encode(a):
+        out = io.BytesIO()
+        Image.fromarray(np.clip(np.rint(a), 0, 255).astype('u1'), 'RGB').save(
+            out, 'JPEG', quality=92, subsampling=0, optimize=True)
+        return out.getvalue()
+
+    albedo_out, orm_out, normal_out = encode(coat), encode(out_orm), encode(out_n)
+    albedo_chk, orm_chk, _ = decode(albedo_out), decode(orm_out), decode(normal_out)
+    coat_core = known & (hair_m < .1) & (halter_m < .1) & (hoof_m < .1) & (eye_total < .1) & (~in_tail)
+    coat_rough = float(np.median(orm_chk[..., 1][coat_core])) / 255.0
+    assert abs(coat_rough - spec['coatRoughness']) < .05, f'horse coat roughness median {coat_rough:.3f}'
+    glb = _repack_images(blob, doc, base, {albedo_view: albedo_out, orm_view: orm_out, normal_view: normal_out})
+    _, doc2, base2 = load_glb_bytes(glb)
+    for vi in range(len(doc['bufferViews'])):
+        if vi in (albedo_view, orm_view, normal_view):
+            continue
+        a0 = base + doc['bufferViews'][vi].get('byteOffset', 0)
+        b0 = base2 + doc2['bufferViews'][vi]['byteOffset']
+        n_b = doc['bufferViews'][vi]['byteLength']
+        assert bytes(blob[a0:a0 + n_b]) == glb[b0:b0 + n_b], f'horse bufferView {vi} changed'
+    return glb, {
+        'bake': res,
+        'coverage': round(float(known.mean()), 4),
+        'coatRoughnessMedian': round(coat_rough, 3),
+        'eyePixels': int((eye_total > .5).sum()),
+        'blazePixels': int((blaze > .5).sum()),
+        'brassPixels': int((brass_m > .5).sum()),
+        'imageBytes': {'albedo': len(albedo_out), 'orm': len(orm_out), 'normal': len(normal_out)},
+    }
+
+
 HORSE_HINDQUARTERS['haunch'] = HORSE_HAUNCH
-HORSE_HINDQUARTERS['preservation'] += '; round 6 then posed the hind limb by its joints (each hind leg drawn toward the midline below the stifle, so the hock stands under the point of buttock and the cannon drops plumb to the hoof), faired the rump-thigh-leg seams, united tapered-capsule thigh masses (lateral thigh to the stifle, the thigh front edge, gaskin, inner thigh, hamstring, cannon) with the body along each vertex normal, drew the croup in behind the hip and re-laid the joint band diagonals by dihedral-reducing edge flips; vertex and triangle counts, UV, joint and weight bytes unchanged'
+HORSE_HINDQUARTERS['coat'] = HORSE_COAT
+HORSE_HINDQUARTERS['preservation'] += '; round 6 then posed the hind limb by its joints (each hind leg drawn toward the midline below the stifle, so the hock stands under the point of buttock and the cannon drops plumb to the hoof), faired the rump-thigh-leg seams, united tapered-capsule thigh masses (lateral thigh to the stifle, the thigh front edge, gaskin, inner thigh, hamstring, cannon) with the body along each vertex normal, drew the croup in behind the hip and re-laid the joint band diagonals by dihedral-reducing edge flips; vertex and triangle counts, UV, joint and weight bytes unchanged; coat stage then repainted albedo, ORM and normal maps from 3D surface position as a matte dappled chestnut-bay with dark bay points, white star/blaze and rear socks, striated hooves, leather/brass halter, glossy eyes and strand-textured mane/tail while preserving every non-image bufferView byte-identically'
+
+
+def _paint_eye_pair(coat, rough, out_n, known, p, n, eyes, iris_col, pupil_r, iris_r, lid_r,
+                    eye_rough, lid_col, horizontal_pupil=False):
+    """Paint a symmetric pair of realistic 3D eyes with eyelid crease, iris, pupil and catchlight."""
+    eye_total = np.zeros(p.shape[:2])
+    flat_n = np.array([128., 128., 255.])
+    for ec, en in eyes:
+        ec_v = np.array(ec, 'f8')
+        en_v = np.array(en, 'f8')
+        en_v /= np.linalg.norm(en_v)
+        up_ref = np.array([0., 1., 0.])
+        right_v = np.cross(up_ref, en_v)
+        right_v /= np.linalg.norm(right_v) + 1e-12
+        up_v = np.cross(en_v, right_v)
+        rel = p - ec_v
+        facing = _smoothstep(.08, .48, (n * en_v).sum(axis=-1))
+        du = (rel * right_v).sum(axis=-1)
+        dv = (rel * up_v).sum(axis=-1)
+        dn = (rel * en_v).sum(axis=-1)
+        dist = np.sqrt(du * du + dv * dv + (dn * .42) ** 2)
+        lid = _smoothstep(lid_r, iris_r * .92, dist) * facing * known
+        iris = _smoothstep(iris_r, iris_r * .78, dist) * facing * known
+        if horizontal_pupil:
+            p_dist = np.sqrt((du / 1.45) ** 2 + (dv / .72) ** 2 + (dn * .45) ** 2)
+        else:
+            p_dist = np.sqrt(du * du + dv * dv + (dn * .45) ** 2)
+        pupil = _smoothstep(pupil_r, pupil_r * .72, p_dist) * iris
+        glint_d = np.hypot(du - iris_r * .22 * np.sign(en_v[0] if abs(en_v[0]) > .2 else en_v[2]), dv - iris_r * .26)
+        glint = _smoothstep(iris_r * .26, iris_r * .09, glint_d) * iris
+        limbal = _smoothstep(iris_r * .65, iris_r * .98, dist) * iris
+        eye_rgb = iris_col * (1.0 - .48 * limbal)[..., None]
+        eye_rgb = eye_rgb + pupil[..., None] * (np.array([14., 13., 14.]) - eye_rgb)
+        eye_rgb = np.clip(eye_rgb + glint[..., None] * np.array([235., 238., 242.]), 0., 255.)
+        coat[:] = coat + (lid * (1. - iris) * .72)[..., None] * (lid_col - coat)
+        coat[:] = coat + iris[..., None] * (eye_rgb - coat)
+        rough[:] = rough + iris * (eye_rough * 255.0 - rough)
+        out_n[:] = out_n + iris[..., None] * (flat_n - out_n)
+        eye_total = np.maximum(eye_total, iris)
+    return eye_total
+
+
+def _encode_creature_jpeg(arr, quality=92):
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.fromarray(np.clip(np.rint(arr), 0, 255).astype('u1'), 'RGB').save(
+        out, 'JPEG', quality=quality, subsampling=0, optimize=True)
+    return out.getvalue()
+
+
+def _verify_image_only_repack(blob, doc, base, glb, skip_views, label):
+    _, doc2, base2 = load_glb_bytes(glb)
+    for vi in range(len(doc['bufferViews'])):
+        if vi in skip_views:
+            continue
+        a0 = base + doc['bufferViews'][vi].get('byteOffset', 0)
+        b0 = base2 + doc2['bufferViews'][vi]['byteOffset']
+        n_b = doc['bufferViews'][vi]['byteLength']
+        assert bytes(blob[a0:a0 + n_b]) == glb[b0:b0 + n_b], f'{label} bufferView {vi} changed'
+
+
+SHEEP_COAT = {
+    'kind': 'sheep_coat',
+    'res': 1024,
+    'woolRoughness': .91,
+    'faceRoughness': .84,
+    'hoofRoughness': .58,
+    'eyeRoughness': .14,
+    'eyes': (
+        ((.3994, .6848, -.0588), (.499, .349, -.793)),
+        ((.3968, .6793, .0635), (.537, .309, .785)),
+    ),
+    'preservation': 'Fairing changed POSITION and NORMAL only; sheep_coat then repainted albedo, ORM and normal maps from 3D surface position as matte creamy-ivory Suffolk wool with warm charcoal-brown face/ears/legs, golden-amber horizontal-pupil eyes and matte charcoal hooves while preserving JSON, topology, positions, normals, UV, skin, weights, joints, inverse binds, nodes, materials and animations byte-identically',
+}
+
+
+def repaint_sheep_coat(blob, doc, base, spec, tail=None, head=None):
+    """Repaint the farm sheep maps from 3D position as matte Suffolk fleece and dark velvety face."""
+    import io
+    from PIL import Image
+    prim = doc['meshes'][0]['primitives'][0]
+    get = lambda key: accessor(blob, doc, base, prim['attributes'][key])[0].astype('f8')
+    pos, nor, uv = get('POSITION'), get('NORMAL'), get('TEXCOORD_0')
+    faces = accessor(blob, doc, base, prim['indices'])[0].reshape(-1, 3).astype('i8')
+    albedo_view, albedo_bytes = _image(blob, doc, base, 'baseColorTexture')
+    orm_view, orm_bytes = _image(blob, doc, base, 'metallicRoughnessTexture')
+    normal_view, normal_bytes = _image(blob, doc, base, 'normal')
+    decode = lambda b: np.asarray(Image.open(io.BytesIO(b)).convert('RGB')).astype('f4')
+    albedo_src, orm_src, normal_src = decode(albedo_bytes), decode(orm_bytes), decode(normal_bytes)
+    res = spec['res']
+    to_res = lambda a: np.stack(
+        [np.asarray(Image.fromarray(a[..., c].astype('f4'), 'F').resize((res, res), Image.BOX))
+         for c in range(a.shape[-1])], axis=-1)
+    src_a, src_o, src_n = to_res(albedo_src).astype('f8'), to_res(orm_src).astype('f8'), to_res(normal_src).astype('f8')
+    image, dist = _rasterize_dilated(uv, faces, np.hstack([pos, nor]), res, 4)
+    known = dist <= 4
+    p, n = image[..., :3], image[..., 3:6]
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+    px, py, pz = p[..., 0], p[..., 1], p[..., 2]
+    nx, ny, nz = n[..., 0], n[..., 1], n[..., 2]
+    q = p[known]
+    n_broad = np.zeros((res, res))
+    n_curl = np.zeros((res, res))
+    n_fine = np.zeros((res, res))
+    n_broad[known] = _value_noise(q, .11, 3.7)
+    n_curl[known] = _value_noise(q, .036, 11.9)
+    n_fine[known] = _value_noise(q, .013, 27.4)
+    src_lum = src_a.mean(axis=-1)
+    # 1. Warm creamy-ivory wool fleece with curly lock variation and soft warm-taupe crevices.
+    wool_hi = np.array([232., 227., 216.])
+    wool_mid = np.array([214., 207., 195.])
+    wool_shade = np.array([172., 163., 151.])
+    curl = np.clip(.5 + .36 * n_curl + .26 * n_fine, 0, 1)
+    coat = wool_mid + (curl - .5)[..., None] * 34. + (n_broad * .35)[..., None] * (wool_hi - wool_mid)
+    # Gently echo sculpted fleece lobe crevices from source luminance without muddy darks.
+    lobe_ao = _smoothstep(140., 215., src_lum)
+    coat = wool_shade + (.22 + .78 * lobe_ao)[..., None] * (coat - wool_shade)
+    belly = _smoothstep(-.15, -.75, ny) * _smoothstep(.42, .22, py)
+    coat = coat * (1.0 - .14 * belly + .04 * _smoothstep(.35, .85, ny))[..., None]
+    # 2. Suffolk velvety warm charcoal-brown face, ears and lower legs (replacing purple tint).
+    head_zone = _smoothstep(.23, .29, px) * _smoothstep(.47, .53, py)
+    # Include the old bright polygon eye patches inside the face mask so white triangles vanish!
+    old_eye_patch = head_zone * _smoothstep(.34, .37, px) * _smoothstep(.58, .62, py) * _smoothstep(.74, .71, py) * _smoothstep(.12, .09, np.abs(pz))
+    dark_src = _smoothstep(128., 96., src_lum)
+    face_m = np.clip(np.maximum(head_zone * dark_src, old_eye_patch), 0, 1)
+    # Keep wool forehead cap crisp above y=0.715 unless dark_src says ear.
+    forehead_wool = _smoothstep(.705, .745, py) * _smoothstep(.09, .05, np.abs(pz)) * (1 - dark_src)
+    face_m = np.clip(face_m * (1 - forehead_wool), 0, 1)
+    face_col = np.array([94., 84., 78.]) + (n_fine * 12. + n_curl * 10.)[..., None]
+    # Soft warm-taupe nose bridge & velvety muzzle highlight.
+    muzzle = _smoothstep(.41, .475, px) * _smoothstep(.66, .56, py) * _smoothstep(.07, .02, np.abs(pz))
+    muzzle_col = np.array([124., 112., 104.]) + (n_fine * 7.)[..., None]
+    face_col = face_col + (muzzle * .68)[..., None] * (muzzle_col - face_col)
+    # Soft nostril pits near snout tip.
+    for side in (-1, 1):
+        nostril = _smoothstep(.019, .008, np.hypot(px - .482, np.hypot((py - .588) * 1.1, pz - side * .022))) * face_m
+        face_col = face_col + nostril[..., None] * (np.array([34., 29., 27.]) - face_col)
+    # Warm rosy-taupe inner ears on downward/forward facing ear undersides.
+    ear_inner = head_zone * _smoothstep(.085, .135, np.abs(pz)) * _smoothstep(.15, .65, nx) * dark_src
+    face_col = face_col + (ear_inner * .62)[..., None] * (np.array([142., 114., 102.]) - face_col)
+    coat = coat + face_m[..., None] * (face_col - coat)
+    # 3. Legs and cloven charcoal hooves.
+    leg_m = _smoothstep(.27, .22, py) * dark_src
+    leg_col = np.array([86., 77., 72.]) + (n_fine * 10.)[..., None]
+    coat = coat + leg_m[..., None] * (leg_col - coat)
+    hoof_m = _smoothstep(.068, .046, py)
+    hoof_col = np.array([52., 48., 46.]) + (n_fine * 8.)[..., None]
+    coat = coat + hoof_m[..., None] * (hoof_col - coat)
+    # 4. Roughness & gentle micro-normal map.
+    rough = np.full((res, res), spec['woolRoughness'] * 255.0) - n_curl * 10.0 - n_fine * 6.0
+    rough = rough + face_m * (spec['faceRoughness'] * 255.0 - rough)
+    rough = rough + leg_m * (spec['faceRoughness'] * 255.0 - rough)
+    rough = rough + hoof_m * (spec['hoofRoughness'] * 255.0 - rough)
+    flat_n = np.array([128., 128., 255.])
+    out_n = flat_n + .28 * (src_n - flat_n)
+    # 5. Expressive warm golden-amber Suffolk sheep eyes with horizontal-oval dark pupils.
+    eye_total = _paint_eye_pair(
+        coat, rough, out_n, known, p, n, spec['eyes'],
+        iris_col=np.array([212., 164., 72.]),
+        pupil_r=.0105, iris_r=.0195, lid_r=.025,
+        eye_rough=spec['eyeRoughness'],
+        lid_col=np.array([46., 39., 36.]),
+        horizontal_pupil=True,
+    )
+    out_orm = np.stack([src_o[..., 0], np.clip(rough, 28., 248.), np.zeros((res, res))], axis=-1)
+    coat, out_orm, out_n = (_pull_push(a, known) for a in (coat, out_orm, out_n))
+    albedo_out, orm_out, normal_out = (_encode_creature_jpeg(a) for a in (coat, out_orm, out_n))
+    orm_chk = decode(orm_out)
+    wool_core = known & (face_m < .1) & (leg_m < .1) & (hoof_m < .1) & (eye_total < .1)
+    wool_r = float(np.median(orm_chk[..., 1][wool_core])) / 255.0
+    assert abs(wool_r - spec['woolRoughness']) < .05, f'sheep wool roughness {wool_r:.3f}'
+    glb = _repack_images(blob, doc, base, {albedo_view: albedo_out, orm_view: orm_out, normal_view: normal_out})
+    _verify_image_only_repack(blob, doc, base, glb, (albedo_view, orm_view, normal_view), 'sheep')
+    return glb, {'bake': res, 'woolRoughnessMedian': round(wool_r, 3), 'eyePixels': int((eye_total > .5).sum()),
+                 'imageBytes': {'albedo': len(albedo_out), 'orm': len(orm_out), 'normal': len(normal_out)}}
+
+
+CHICKEN_COAT = {
+    'kind': 'chicken_coat',
+    'res': 1024,
+    'featherRoughness': .86,
+    'combRoughness': .64,
+    'beakRoughness': .56,
+    'legRoughness': .72,
+    'eyeRoughness': .14,
+    'eyes': (
+        ((.4125, .8280, -.0540), (.83, .21, -.52)),
+        ((.4120, .8300, .0460), (.82, .24, .52)),
+    ),
+    'preservation': 'Fairing changed POSITION and NORMAL only; chicken_coat then repainted albedo, ORM and normal maps from 3D surface position as matte heritage Rhode Island Red layered plumage with natural golden-amber eyes, textured crimson comb/wattle, horn beak and scaly legs while preserving JSON, topology, positions, normals, UV, skin, weights, joints, inverse binds, nodes, materials and animations byte-identically',
+}
+
+
+def repaint_chicken_coat(blob, doc, base, spec, tail=None, head=None):
+    """Repaint the farm chicken maps from 3D position with matte layered plumage and natural eyes."""
+    import io
+    from PIL import Image
+    prim = doc['meshes'][0]['primitives'][0]
+    get = lambda key: accessor(blob, doc, base, prim['attributes'][key])[0].astype('f8')
+    pos, nor, uv = get('POSITION'), get('NORMAL'), get('TEXCOORD_0')
+    faces = accessor(blob, doc, base, prim['indices'])[0].reshape(-1, 3).astype('i8')
+    albedo_view, albedo_bytes = _image(blob, doc, base, 'baseColorTexture')
+    orm_view, orm_bytes = _image(blob, doc, base, 'metallicRoughnessTexture')
+    normal_view, normal_bytes = _image(blob, doc, base, 'normal')
+    decode = lambda b: np.asarray(Image.open(io.BytesIO(b)).convert('RGB')).astype('f4')
+    albedo_src, orm_src, normal_src = decode(albedo_bytes), decode(orm_bytes), decode(normal_bytes)
+    res = spec['res']
+    to_res = lambda a: np.stack(
+        [np.asarray(Image.fromarray(a[..., c].astype('f4'), 'F').resize((res, res), Image.BOX))
+         for c in range(a.shape[-1])], axis=-1)
+    src_a, src_o, src_n = to_res(albedo_src).astype('f8'), to_res(orm_src).astype('f8'), to_res(normal_src).astype('f8')
+    image, dist = _rasterize_dilated(uv, faces, np.hstack([pos, nor]), res, 4)
+    known = dist <= 4
+    p, n = image[..., :3], image[..., 3:6]
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+    px, py, pz = p[..., 0], p[..., 1], p[..., 2]
+    nx, ny, nz = n[..., 0], n[..., 1], n[..., 2]
+    q = p[known]
+    n_broad = np.zeros((res, res))
+    n_med = np.zeros((res, res))
+    n_fine = np.zeros((res, res))
+    n_broad[known] = _value_noise(q, .10, 4.3)
+    n_med[known] = _value_noise(q, .036, 15.7)
+    n_fine[known] = _value_noise(q, .012, 31.1)
+    # 1. Layered heritage Rhode Island Red / speckled chestnut-auburn hen plumage.
+    chestnut = np.array([154., 74., 32.])
+    russet = np.array([186., 106., 46.])
+    mahogany = np.array([102., 44., 22.])
+    tail_dark = np.array([56., 33., 23.])
+    # Scalloped overlapping feather rows flowing down and back along the body.
+    row_phase = py * 58. + px * 26. + n_med * 2.2
+    col_phase = pz * 68. + np.floor(row_phase / np.pi) * 1.57 + n_med * 1.6
+    scallop = (np.sin(row_phase) * .5 + .5) * (.65 + .35 * np.cos(col_phase))
+    barb = np.sin(px * 220. - py * 140. + n_fine * 3.0) * .5 + .5
+    coat = chestnut + (scallop - .5)[..., None] * 34. + (barb - .5)[..., None] * 14. + (n_broad * .35)[..., None] * (russet - chestnut)
+    # Warm golden-russet neck hackles & head crown.
+    neck = _smoothstep(.10, .28, px) * _smoothstep(.54, .70, py)
+    hackle = np.sin(pz * 140. + px * 90. + n_med * 3.0) * .5 + .5
+    hackle_col = russet * (.88 + .20 * hackle)[..., None]
+    coat = coat + (neck * .72)[..., None] * (hackle_col - coat)
+    # Deep mahogany folded wing tips and rich dark bronze tail feathers.
+    wing_low = _smoothstep(.16, .24, np.abs(pz)) * _smoothstep(.60, .42, py) * _smoothstep(.12, -.15, px)
+    coat = coat + (wing_low * .58)[..., None] * (mahogany - coat)
+    tail_m = _smoothstep(-.18, -.34, px) * _smoothstep(.44, .64, py)
+    tail_col = tail_dark + (barb * 16.)[..., None] + np.array([4., 8., 6.]) * np.clip(ny, 0, 1)[..., None]
+    coat = coat + (tail_m * .85)[..., None] * (tail_col - coat)
+    # Warm buff-ochre breast & soft underside shadow.
+    breast = _smoothstep(.15, .36, px) * _smoothstep(.62, .38, py) * _smoothstep(.20, .75, nx)
+    coat = coat + (breast * .35)[..., None] * (np.array([196., 130., 68.]) - coat)
+    belly = _smoothstep(-.15, -.75, ny) * _smoothstep(.45, .24, py)
+    coat = coat * (1.0 - .18 * belly)[..., None]
+    # 2. Organic crimson-scarlet comb & wattle (strictly on red head regions).
+    src_red = _smoothstep(95., 145., src_a[..., 0]) * _smoothstep(72., 48., src_a[..., 1]) * _smoothstep(65., 45., src_a[..., 2])
+    comb_m = src_red * _smoothstep(.23, .28, px) * _smoothstep(.60, .66, py)
+    comb_col = np.array([182., 38., 28.]) + (n_fine * 22. + n_med * 14.)[..., None]
+    coat = coat + comb_m[..., None] * (comb_col - coat)
+    # 3. Horn-ochre beak (front tip of face, yellow-orange source).
+    src_yell = _smoothstep(130., 165., src_a[..., 0]) * _smoothstep(85., 118., src_a[..., 1]) * _smoothstep(85., 58., src_a[..., 2])
+    beak_m = np.clip(src_yell * _smoothstep(.41, .44, px) * _smoothstep(.755, .775, py) * _smoothstep(.845, .825, py), 0, 1)
+    beak_col = np.array([216., 158., 62.]) + (n_fine * 12.)[..., None] - (_smoothstep(.3, .8, ny) * 18.)[..., None]
+    coat = coat + beak_m[..., None] * (beak_col - coat)
+    # 4. Scaly ochre-amber legs and toes.
+    leg_m = _smoothstep(.25, .20, py)
+    scute = np.sin(py * 240. + n_fine * 2.0) * .5 + .5
+    leg_col = np.array([192., 126., 52.]) + (scute * 22. + n_fine * 8.)[..., None]
+    coat = coat + leg_m[..., None] * (leg_col - coat)
+    # 5. Matte feather ORM and gentle sculpted normal relief.
+    rough = np.full((res, res), spec['featherRoughness'] * 255.0) - scallop * 10.0 - n_fine * 5.0
+    rough = rough + comb_m * (spec['combRoughness'] * 255.0 - rough)
+    rough = rough + beak_m * (spec['beakRoughness'] * 255.0 - rough)
+    rough = rough + leg_m * (spec['legRoughness'] * 255.0 - rough)
+    flat_n = np.array([128., 128., 255.])
+    out_n = flat_n + .24 * (src_n - flat_n)
+    # 6. Refined natural golden-amber avian eyes (replacing giant white googly rings!).
+    eye_total = _paint_eye_pair(
+        coat, rough, out_n, known, p, n, spec['eyes'],
+        iris_col=np.array([210., 148., 44.]),
+        pupil_r=.0092, iris_r=.0152, lid_r=.021,
+        eye_rough=spec['eyeRoughness'],
+        lid_col=np.array([76., 42., 24.]),
+    )
+    out_orm = np.stack([src_o[..., 0], np.clip(rough, 28., 246.), np.zeros((res, res))], axis=-1)
+    coat, out_orm, out_n = (_pull_push(a, known) for a in (coat, out_orm, out_n))
+    albedo_out, orm_out, normal_out = (_encode_creature_jpeg(a) for a in (coat, out_orm, out_n))
+    orm_chk = decode(orm_out)
+    plumage_core = known & (comb_m < .1) & (beak_m < .1) & (leg_m < .1) & (eye_total < .1)
+    plumage_r = float(np.median(orm_chk[..., 1][plumage_core])) / 255.0
+    assert abs(plumage_r - spec['featherRoughness']) < .05, f'chicken feather roughness {plumage_r:.3f}'
+    glb = _repack_images(blob, doc, base, {albedo_view: albedo_out, orm_view: orm_out, normal_view: normal_out})
+    _verify_image_only_repack(blob, doc, base, glb, (albedo_view, orm_view, normal_view), 'chicken')
+    return glb, {'bake': res, 'featherRoughnessMedian': round(plumage_r, 3), 'eyePixels': int((eye_total > .5).sum()),
+                 'imageBytes': {'albedo': len(albedo_out), 'orm': len(orm_out), 'normal': len(normal_out)}}
+
+
+CROW_COAT = {
+    'kind': 'crow_coat',
+    'res': 1024,
+    'featherRoughness': .78,
+    'beakRoughness': .56,
+    'legRoughness': .74,
+    'eyeRoughness': .14,
+    'eyes': (
+        ((-.0725, .5630, .2903), (-.786, -.073, .614)),
+        ((.0726, .5592, .2906), (.778, -.061, .625)),
+    ),
+    'preservation': 'Fairing changed POSITION and NORMAL only; crow_coat then repainted albedo, ORM and normal maps from 3D surface position as satin-matte charcoal-obsidian corvid plumage with subtle blue-teal wing iridescence, matte charcoal beak and legs and glossy dark eyes while preserving JSON, topology, positions, normals, UV, skin, weights, joints, inverse binds, nodes, materials and animations byte-identically',
+}
+
+
+def repaint_crow_coat(blob, doc, base, spec, tail=None, head=None):
+    """Repaint the farm crow maps from 3D position as matte-satin charcoal-obsidian plumage."""
+    import io
+    from PIL import Image
+    prim = doc['meshes'][0]['primitives'][0]
+    get = lambda key: accessor(blob, doc, base, prim['attributes'][key])[0].astype('f8')
+    pos, nor, uv = get('POSITION'), get('NORMAL'), get('TEXCOORD_0')
+    faces = accessor(blob, doc, base, prim['indices'])[0].reshape(-1, 3).astype('i8')
+    albedo_view, albedo_bytes = _image(blob, doc, base, 'baseColorTexture')
+    orm_view, orm_bytes = _image(blob, doc, base, 'metallicRoughnessTexture')
+    normal_view, normal_bytes = _image(blob, doc, base, 'normal')
+    decode = lambda b: np.asarray(Image.open(io.BytesIO(b)).convert('RGB')).astype('f4')
+    albedo_src, orm_src, normal_src = decode(albedo_bytes), decode(orm_bytes), decode(normal_bytes)
+    res = spec['res']
+    to_res = lambda a: np.stack(
+        [np.asarray(Image.fromarray(a[..., c].astype('f4'), 'F').resize((res, res), Image.BOX))
+         for c in range(a.shape[-1])], axis=-1)
+    src_a, src_o, src_n = to_res(albedo_src).astype('f8'), to_res(orm_src).astype('f8'), to_res(normal_src).astype('f8')
+    image, dist = _rasterize_dilated(uv, faces, np.hstack([pos, nor]), res, 4)
+    known = dist <= 4
+    p, n = image[..., :3], image[..., 3:6]
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+    px, py, pz = p[..., 0], p[..., 1], p[..., 2]
+    nx, ny, nz = n[..., 0], n[..., 1], n[..., 2]
+    q = p[known]
+    n_broad = np.zeros((res, res))
+    n_med = np.zeros((res, res))
+    n_fine = np.zeros((res, res))
+    n_broad[known] = _value_noise(q, .10, 6.1)
+    n_med[known] = _value_noise(q, .034, 19.3)
+    n_fine[known] = _value_noise(q, .011, 37.9)
+    # 1. Deep charcoal-obsidian plumage with subtle iridescent blue-teal wing covert sheen.
+    charcoal = np.array([48., 51., 58.])
+    irid_wing = np.array([58., 72., 88.])
+    row_phase = py * 65. - pz * 32. + n_med * 2.0
+    scallop = np.sin(row_phase) * .5 + .5
+    barb = np.sin(pz * 240. + py * 120. + n_fine * 3.0) * .5 + .5
+    wing_zone = _smoothstep(.08, .15, np.abs(px)) * _smoothstep(.18, .42, py) * _smoothstep(.15, -.25, pz)
+    dorsal = _smoothstep(.15, .75, ny)
+    coat = charcoal + (scallop * 12. + barb * 8. + n_broad * 8.)[..., None]
+    coat = coat + (wing_zone * (.45 + .55 * dorsal) * .80)[..., None] * (irid_wing - coat)
+    # Soft matte charcoal breast feathers with subtle warm slate-grey edge highlights.
+    breast = _smoothstep(.08, .22, pz) * _smoothstep(.48, .24, py) * _smoothstep(.2, .75, nz)
+    coat = coat + (breast * .42)[..., None] * (np.array([66., 69., 74.]) - coat)
+    # 2. Matte-satin charcoal-slate beak (forward tip +Z) and scaly feet.
+    beak_m = _smoothstep(.315, .365, pz) * _smoothstep(.455, .495, py)
+    beak_col = np.array([80., 82., 88.]) + (n_fine * 10.)[..., None]
+    coat = coat + beak_m[..., None] * (beak_col - coat)
+    leg_m = _smoothstep(.155, .115, py)
+    scute = np.sin(py * 260. + n_fine * 2.0) * .5 + .5
+    leg_col = np.array([64., 64., 68.]) + (scute * 14.)[..., None]
+    coat = coat + leg_m[..., None] * (leg_col - coat)
+    # 3. Satin-matte plumage roughness (eliminating wet-plastic 0.42 specular streaks!).
+    rough = np.full((res, res), spec['featherRoughness'] * 255.0) - wing_zone * 22.0 - scallop * 8.0
+    rough = rough + beak_m * (spec['beakRoughness'] * 255.0 - rough)
+    rough = rough + leg_m * (spec['legRoughness'] * 255.0 - rough)
+    flat_n = np.array([128., 128., 255.])
+    out_n = flat_n + .25 * (src_n - flat_n)
+    # 4. Expressive glossy dark corvid eyes with sharp catchlights.
+    eye_total = _paint_eye_pair(
+        coat, rough, out_n, known, p, n, spec['eyes'],
+        iris_col=np.array([72., 62., 56.]),
+        pupil_r=.0095, iris_r=.0165, lid_r=.022,
+        eye_rough=spec['eyeRoughness'],
+        lid_col=np.array([32., 35., 40.]),
+    )
+    out_orm = np.stack([src_o[..., 0], np.clip(rough, 28., 246.), np.zeros((res, res))], axis=-1)
+    coat, out_orm, out_n = (_pull_push(a, known) for a in (coat, out_orm, out_n))
+    albedo_out, orm_out, normal_out = (_encode_creature_jpeg(a) for a in (coat, out_orm, out_n))
+    orm_chk = decode(orm_out)
+    plumage_core = known & (beak_m < .1) & (leg_m < .1) & (eye_total < .1) & (wing_zone < .2)
+    plumage_r = float(np.median(orm_chk[..., 1][plumage_core])) / 255.0
+    assert abs(plumage_r - spec['featherRoughness']) < .06, f'crow feather roughness {plumage_r:.3f}'
+    glb = _repack_images(blob, doc, base, {albedo_view: albedo_out, orm_view: orm_out, normal_view: normal_out})
+    _verify_image_only_repack(blob, doc, base, glb, (albedo_view, orm_view, normal_view), 'crow')
+    return glb, {'bake': res, 'featherRoughnessMedian': round(plumage_r, 3), 'eyePixels': int((eye_total > .5).sum()),
+                 'imageBytes': {'albedo': len(albedo_out), 'orm': len(orm_out), 'normal': len(normal_out)}}
+
+
+DUCK_COAT = {
+    'res': 1024,
+    'plumageRoughness': .85,
+    'billRoughness': .52,
+    'footRoughness': .74,
+    'eyeRoughness': .14,
+    'eyes': (
+        ((-.0025, .8376, .3374), (-.916, .289, .279)),
+        ((.1432, .8228, .3262), (.993, .016, .119)),
+    ),
+}
+
+
+def repaint_duck_coat(glb_bytes, spec):
+    """Repaint the rebuilt farm duck maps from 3D position as matte warm-ivory waterfowl plumage."""
+    import io
+    from PIL import Image
+    blob, doc, base = load_glb_bytes(glb_bytes)
+    prim = doc['meshes'][0]['primitives'][0]
+    get = lambda key: accessor(blob, doc, base, prim['attributes'][key])[0].astype('f8')
+    pos, nor, uv = get('POSITION'), get('NORMAL'), get('TEXCOORD_0')
+    faces = accessor(blob, doc, base, prim['indices'])[0].reshape(-1, 3).astype('i8')
+    albedo_view, albedo_bytes = _image(blob, doc, base, 'baseColorTexture')
+    orm_view, orm_bytes = _image(blob, doc, base, 'metallicRoughnessTexture')
+    normal_view, normal_bytes = _image(blob, doc, base, 'normal')
+    decode = lambda b: np.asarray(Image.open(io.BytesIO(b)).convert('RGB')).astype('f4')
+    albedo_src, orm_src, normal_src = decode(albedo_bytes), decode(orm_bytes), decode(normal_bytes)
+    res = spec['res']
+    to_res = lambda a: np.stack(
+        [np.asarray(Image.fromarray(a[..., c].astype('f4'), 'F').resize((res, res), Image.BOX))
+         for c in range(a.shape[-1])], axis=-1)
+    src_a, src_o, src_n = to_res(albedo_src).astype('f8'), to_res(orm_src).astype('f8'), to_res(normal_src).astype('f8')
+    image, dist = _rasterize_dilated(uv, faces, np.hstack([pos, nor]), res, 4)
+    known = dist <= 4
+    p, n = image[..., :3], image[..., 3:6]
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+    px, py, pz = p[..., 0], p[..., 1], p[..., 2]
+    nx, ny, nz = n[..., 0], n[..., 1], n[..., 2]
+    q = p[known]
+    n_broad = np.zeros((res, res))
+    n_med = np.zeros((res, res))
+    n_fine = np.zeros((res, res))
+    n_broad[known] = _value_noise(q, .11, 8.3)
+    n_med[known] = _value_noise(q, .038, 21.7)
+    n_fine[known] = _value_noise(q, .014, 43.1)
+    # 1. Clean matte warm-ivory waterfowl plumage with subtle scalloped wing-feather layering.
+    ivory = np.array([224., 221., 214.])
+    cream_shadow = np.array([194., 189., 180.])
+    wing_zone = _smoothstep(.12, .20, np.abs(px - .05)) * _smoothstep(.28, .42, py) * _smoothstep(.64, .52, py) * _smoothstep(.16, -.10, pz)
+    scallop = np.sin(pz * 52. - py * 36. + n_med * 2.0) * .5 + .5
+    down_var = np.clip(.5 + .30 * n_med + .24 * n_fine, 0, 1)
+    coat = ivory + (down_var - .5)[..., None] * 14. + (n_broad * 6.)[..., None]
+    coat = coat + (wing_zone * (1. - scallop) * .42)[..., None] * (cream_shadow - coat)
+    belly = _smoothstep(-.15, -.75, ny) * _smoothstep(.40, .20, py)
+    coat = coat * (1.0 - .10 * belly)[..., None]
+    # 2. Warm tangerine-ochre bill with darker bill nail at tip & subtle nostril accents.
+    src_orange = _smoothstep(45., 85., src_a[..., 0] - src_a[..., 2]) * _smoothstep(125., 165., src_a[..., 0])
+    bill_m = np.clip(src_orange * _smoothstep(.64, .69, py) * _smoothstep(.33, .37, pz), 0, 1)
+    bill_col = np.array([218., 118., 32.]) + (n_fine * 10. + n_med * 8.)[..., None]
+    bill_nail = _smoothstep(.465, .492, pz) * _smoothstep(.04, .012, np.abs(px - .068)) * bill_m
+    bill_col = bill_col + (bill_nail * .45)[..., None] * (np.array([154., 74., 24.]) - bill_col)
+    coat = coat + bill_m[..., None] * (bill_col - coat)
+    # 3. Matte warm-orange webbed feet & lower legs.
+    foot_m = np.clip(np.maximum(_smoothstep(.205, .175, py), src_orange * _smoothstep(.26, .21, py)), 0, 1)
+    foot_col = np.array([212., 106., 28.]) + (n_fine * 12. + n_med * 10.)[..., None]
+    coat = coat + foot_m[..., None] * (foot_col - coat)
+    # 4. Matte waterfowl plumage roughness (0.85 vs porcelain 0.43!) and smooth subtle normal map.
+    rough = np.full((res, res), spec['plumageRoughness'] * 255.0) - wing_zone * scallop * 10.0 - n_fine * 5.0
+    rough = rough + bill_m * (spec['billRoughness'] * 255.0 - rough)
+    rough = rough + foot_m * (spec['footRoughness'] * 255.0 - rough)
+    flat_n = np.array([128., 128., 255.])
+    out_n = flat_n + .20 * (src_n - flat_n)
+    # 5. Expressive glossy dark duck eyes with warm espresso iris rim & bright catchlight.
+    eye_total = _paint_eye_pair(
+        coat, rough, out_n, known, p, n, spec['eyes'],
+        iris_col=np.array([48., 34., 26.]),
+        pupil_r=.012, iris_r=.0195, lid_r=.024,
+        eye_rough=spec['eyeRoughness'],
+        lid_col=np.array([164., 158., 148.]),
+    )
+    out_orm = np.stack([src_o[..., 0], np.clip(rough, 28., 246.), np.zeros((res, res))], axis=-1)
+    coat, out_orm, out_n = (_pull_push(a, known) for a in (coat, out_orm, out_n))
+    albedo_out, orm_out, normal_out = (_encode_creature_jpeg(a) for a in (coat, out_orm, out_n))
+    orm_chk = decode(orm_out)
+    plumage_core = known & (bill_m < .1) & (foot_m < .1) & (eye_total < .1)
+    plumage_r = float(np.median(orm_chk[..., 1][plumage_core])) / 255.0
+    assert abs(plumage_r - spec['plumageRoughness']) < .05, f'duck plumage roughness {plumage_r:.3f}'
+    # Ensure JPEG mimeType on baseColorTexture in case source image was PNG.
+    for img_obj in doc.get('images', []):
+        img_obj['mimeType'] = 'image/jpeg'
+    glb = _repack_images(blob, doc, base, {albedo_view: albedo_out, orm_view: orm_out, normal_view: normal_out})
+    _verify_image_only_repack(blob, doc, base, glb, (albedo_view, orm_view, normal_view), 'duck')
+    return glb, {'bake': res, 'plumageRoughnessMedian': round(plumage_r, 3), 'eyePixels': int((eye_total > .5).sum()),
+                 'imageBytes': {'albedo': len(albedo_out), 'orm': len(orm_out), 'normal': len(normal_out)}}
+
+
+REBUILDS['sheep'] = SHEEP_COAT
+REBUILDS['chicken'] = CHICKEN_COAT
+REBUILDS['crow'] = CROW_COAT
 
 
 # The dino mascot, rebuilt whole (asset loop 2026-11-05, rounds 3 and 4). Rounds
@@ -7106,6 +8140,8 @@ def main():
             output_bytes, torso = rebuild_duck_torso(output_bytes, DUCK_TORSO)
             # Then each leg below the ankle cut, lathed afresh (see DUCK_FEET).
             output_bytes, torso['feet'] = rebuild_duck_feet(output_bytes, DUCK_FEET)
+            # Matte warm-ivory plumage, sculpted wing scalloping, expressive eyes and satin bill.
+            output_bytes, torso['coat'] = repaint_duck_coat(output_bytes, DUCK_COAT)
         # Dino mascot: rebuilt whole from its authored solid (see DINO_MASCOT);
         # mesh, UVs and the three images change, the document structure does not.
         dino = None
@@ -7113,7 +8149,14 @@ def main():
             output_bytes, dino = build_dino_mascot(output_bytes, DINO_MASCOT)
         if slug in REBUILDS:
             kind = REBUILDS[slug].get('kind')
-            rebuilder = {'hindquarters': rebuild_hindquarters, 'hide': repaint_hide}.get(kind, rebuild_rear)
+            rebuilder = {
+                'hindquarters': rebuild_hindquarters,
+                'hide': repaint_hide,
+                'cat_coat': repaint_cat_coat,
+                'sheep_coat': repaint_sheep_coat,
+                'chicken_coat': repaint_chicken_coat,
+                'crow_coat': repaint_crow_coat,
+            }.get(kind, rebuild_rear)
             output_bytes, rebuild = rebuilder(blob, doc, base, REBUILDS[slug], **({'tail': tail_paint} if tail_paint else {}),
                                               **({'head': head_paint} if head_paint else {}))
             if torso:
@@ -7132,6 +8175,9 @@ def main():
             if REBUILDS[slug].get('haunch'):
                 output_bytes, rebuild['haunch'] = rebuild_haunch(output_bytes, REBUILDS[slug]['haunch'],
                                                                  REBUILDS[slug]['uvIslands']['tail'])
+            if REBUILDS[slug].get('coat'):
+                output_bytes, rebuild['coat'] = repaint_horse_coat(output_bytes, REBUILDS[slug]['coat'],
+                                                                   REBUILDS[slug]['uvIslands'])
         target.write_bytes(output_bytes)
         reports.append({'id': f'{area}-{slug}', 'source': str(source.relative_to(ROOT)),
             'derivative': str(target.relative_to(ROOT)), 'purpose': purpose, 'iterations': iterations, 'mobility': mobility,

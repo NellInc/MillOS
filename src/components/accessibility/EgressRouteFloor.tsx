@@ -34,6 +34,13 @@ const CLEAR_COLOR = new THREE.Color('#22c55e');
 const BLOCKED_COLOR = new THREE.Color('#ef4444');
 const ROUTE_WIDTH = 0.6;
 const ROUTE_OPACITY = 0.55;
+const ROUTE_SEGMENT_UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
+const EGRESS_TARGET_RING_GEO = new THREE.RingGeometry(0.7, 1.0, 32);
+const FORKLIFT_FOOTPRINT_RING_GEO = new THREE.RingGeometry(
+  FORKLIFT_FOOTPRINT_RADIUS,
+  FORKLIFT_FOOTPRINT_RADIUS + 0.35,
+  40
+);
 
 type MutableFootprint = { -readonly [K in keyof VehicleFootprint]: VehicleFootprint[K] };
 
@@ -134,10 +141,11 @@ const EgressRouteOverlay: React.FC = () => {
             >
               <mesh
                 rotation={[-Math.PI / 2, 0, 0]}
+                scale={[segment.length, ROUTE_WIDTH, 1]}
                 material={zoneMaterials[zone]}
                 renderOrder={RENDER_ORDER.dynamicOverlay}
               >
-                <planeGeometry args={[segment.length, ROUTE_WIDTH]} />
+                <primitive object={ROUTE_SEGMENT_UNIT_PLANE} attach="geometry" dispose={null} />
               </mesh>
             </group>
           ))}
@@ -147,7 +155,7 @@ const EgressRouteOverlay: React.FC = () => {
             material={zoneMaterials[zone]}
             renderOrder={RENDER_ORDER.dynamicOverlay}
           >
-            <ringGeometry args={[0.7, 1.0, 32]} />
+            <primitive object={EGRESS_TARGET_RING_GEO} attach="geometry" dispose={null} />
           </mesh>
         </group>
       ))}
@@ -162,7 +170,7 @@ const EgressRouteOverlay: React.FC = () => {
           material={forkliftMaterial}
           renderOrder={RENDER_ORDER.dynamicOverlay}
         >
-          <ringGeometry args={[FORKLIFT_FOOTPRINT_RADIUS, FORKLIFT_FOOTPRINT_RADIUS + 0.35, 40]} />
+          <primitive object={FORKLIFT_FOOTPRINT_RING_GEO} attach="geometry" dispose={null} />
         </mesh>
       ))}
     </group>

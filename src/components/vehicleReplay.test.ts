@@ -9,6 +9,8 @@ const harness = vi.hoisted(() => ({
   participants: new Map<string, { capture: () => any; restore: (state: any) => void }>(),
   restoring: false,
   reducedMotion: false,
+  /** A pinned render clock, in seconds; null runs it on the wall. */
+  clockSeconds: null as number | null,
 }));
 
 // Invoke the live component functions with deterministic hooks. JSX remains
@@ -48,7 +50,18 @@ vi.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => harness.re
 vi.mock('zustand/react/shallow', () => ({ useShallow: (selector: unknown) => selector }));
 vi.mock('@react-three/fiber', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@react-three/fiber')>()),
-  useFrame: (frame: (typeof harness.frames)[number]) => harness.frames.push(frame),
+  // R3F hands every frame its clock; a running one tracks the wall, which is
+  // what the crew heartbeats read (forkliftCrewNow).
+  useFrame: (frame: (typeof harness.frames)[number]) =>
+    harness.frames.push((state, delta) =>
+      frame(
+        {
+          clock: { elapsedTime: harness.clockSeconds ?? performance.now() / 1000 },
+          ...state,
+        } as typeof state,
+        delta
+      )
+    ),
 }));
 vi.mock('../simulation/workplaceReplayRuntime', () => ({
   isWorkplaceReplayRestoring: () => harness.restoring,
@@ -75,6 +88,7 @@ import {
 import { TruckBay } from './TruckBay';
 import { TRUCK_WHEEL_RADIUS } from './truckbay/OptimizedTruckBay';
 import { ForkliftSystem } from './ForkliftSystem';
+import { forkliftCrewLive } from '../stores/forkliftCrewStore';
 import { useProductionStore } from '../stores/productionStore';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { STANDARD_GAME_SPEED } from '../simulation/pace';
@@ -112,6 +126,7 @@ beforeEach(() => {
   harness.participants.clear();
   harness.restoring = false;
   harness.reducedMotion = false;
+  harness.clockSeconds = null;
   useProductionStore.setState({ productionSpeed: 0 });
   useGameSimulationStore.setState({ gameSpeed: 0, isTabVisible: true });
 });
@@ -498,6 +513,47 @@ it('carries a remounted forklift on from where it stood, with its load and work'
   expect(resumed.motionStateRef.routeDistance).toBe(9);
   expect(resumed.motionStateRef.x).toBe(-7);
   expect(resumed.hasCargoRef).toBe(true);
+});
+
+// A held frame pins the render clock while wall time runs on. Stamped on the
+// wall, each loop read the other as stopped between two held redraws and the
+// operator stepped off and on the cab (D-122). Working if both loops stamp
+// their heartbeat from the frame's clock, whatever performance.now() says.
+it('stamps both crew heartbeats from the render clock, not the wall', () => {
+  useGameSimulationStore.setState({
+    gameTime: 12,
+    gameDay: 1,
+    gameSpeed: 180,
+    isTabVisible: true,
+    emergencyActive: false,
+    emergencyDrillMode: false,
+  });
+  vi.spyOn(performance, 'now').mockReturnValue(987_654);
+  harness.clockSeconds = 42;
+  const crew = forkliftCrewLive('forklift-1');
+  crew.heartbeat = -Infinity;
+  crew.vehicleHeartbeat = -Infinity;
+
+  const forklifts = ForkliftSystem({}) as React.ReactElement<{ children: any[] }>;
+  for (const element of forklifts.props.children[1]) element.type(element.props);
+  flushEffects();
+  for (const frame of harness.frames.splice(0)) frame({ camera }, 1 / 60);
+  expect(crew.vehicleHeartbeat).toBe(42_000);
+
+  const tree = CommunityLife();
+  const nodes = tree.props.children[0].props.children;
+  const scene = new THREE.Scene();
+  nodes.forEach((node: any) => {
+    const root = new THREE.Group();
+    root.name = node.props.name;
+    root.position.fromArray(node.props.position);
+    root.rotation.y = node.props.rotation[1];
+    node.props.ref(root);
+    scene.add(root);
+  });
+  flushEffects();
+  (harness.frames[0] as (state: any, delta: number) => void)({ camera, scene }, 1 / 60);
+  expect(crew.heartbeat).toBe(42_000);
 });
 
 it('interpolates live personnel safely and restores the captured presentation cursor repeatedly', () => {

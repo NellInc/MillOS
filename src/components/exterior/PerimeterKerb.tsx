@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import { buildPerimeterKerbRuns, kerbRunBoxes } from './perimeterKerbLayout';
 
 /**
@@ -14,16 +15,24 @@ import { buildPerimeterKerbRuns, kerbRunBoxes } from './perimeterKerbLayout';
  * materials are module-level and shared, so nothing is disposed on unmount.
  */
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
-const CHANNEL_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#918f8a',
-  roughness: 0.9,
-  metalness: 0,
-});
-const KERB_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#b0ada5',
-  roughness: 0.86,
-  metalness: 0,
-});
+const CHANNEL_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#918f8a',
+    roughness: 0.9,
+    metalness: 0,
+  }),
+  'masonry',
+  { lichen: 0, weatherWet: true }
+);
+const KERB_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#b0ada5',
+    roughness: 0.86,
+    metalness: 0,
+  }),
+  'masonry',
+  { lichen: 0, weatherWet: true }
+);
 
 const _matrix = new THREE.Matrix4();
 const _position = new THREE.Vector3();
@@ -62,7 +71,6 @@ export function PerimeterKerb() {
         ref={kerbRef}
         args={[UNIT_BOX, KERB_MATERIAL, boxes.length]}
         name="perimeter-kerb-upstand"
-        castShadow
         receiveShadow
       />
     </group>

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
+import { applyWorldSurface } from '../../utils/worldSurface';
 
 type Point = [number, number, number];
 export const POND_LILY_SITES: ReadonlyArray<{
@@ -199,12 +200,15 @@ export function createPondLilyGeometry(index: number): THREE.BufferGeometry {
 export const POND_LILY_GEOMETRIES = POND_LILY_SITES.map((_, index) =>
   createPondLilyGeometry(index)
 );
-export const POND_LILY_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'pond-lily-wet-leaf-and-petals',
-  vertexColors: true,
-  roughness: 0.57,
-  metalness: 0,
-});
+export const POND_LILY_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'pond-lily-wet-leaf-and-petals',
+    vertexColors: true,
+    roughness: 0.57,
+    metalness: 0,
+  }),
+  'vegetation'
+);
 
 /** Shared static planting, in the original three footprints. No animation,
  * textures or shadows. The group follows the delivered or fallback water datum.

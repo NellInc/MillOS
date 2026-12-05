@@ -133,7 +133,7 @@
         3.525,
         14.47
       ],
-      "intensity": 19,
+      "intensity": 9.5,
       "distance": 9,
       "reference": [
         0.29,
@@ -149,7 +149,7 @@
         3.525,
         14.47
       ],
-      "intensity": 19,
+      "intensity": 9.5,
       "distance": 9,
       "reference": [
         0.407,
@@ -573,7 +573,7 @@
   "objects": [
     {
       "name": "static-merge:community-authored-static:0:0",
-      "vertices": 21525,
+      "vertices": 23073,
       "instances": 1
     },
     {
@@ -593,12 +593,12 @@
     },
     {
       "name": "world-public-realm-joinery",
-      "vertices": 18588,
+      "vertices": 19236,
       "instances": 1
     },
     {
-      "name": "static-batch:authored-factory-exterior:0:56",
-      "vertices": 1618,
+      "name": "static-batch:authored-factory-exterior:0:62",
+      "vertices": 1622,
       "instances": 1
     },
     {
@@ -623,7 +623,7 @@
     },
     {
       "name": "SchoolBody",
-      "vertices": 9504,
+      "vertices": 9624,
       "instances": 1
     },
     {
@@ -748,7 +748,7 @@
     },
     {
       "name": "static-merge:authored-village:0:13",
-      "vertices": 67722,
+      "vertices": 67866,
       "instances": 1
     },
     {
@@ -778,7 +778,7 @@
     },
     {
       "name": "town-hall-ramp-rails",
-      "vertices": 8400,
+      "vertices": 54528,
       "instances": 1
     }
   ],
@@ -786,12 +786,12 @@
     "alphaOrMoving": 60
   },
   "dynamicLocalShadows": false,
-  "inputSha256": "44fcd54ac1912dbc299bb46eeabb7377bc665d892a5e42b5befbb88564967aa1",
-  "atlasSha256": "075b5a94fa441b57ce7ab4682c76c0565cce2b0c10bb13ede381544d94d8a0b2",
+  "inputSha256": "39bb48d0a6327a3947d5631ab68eddaa143c59490900b6009cddbb1bb81844ad",
+  "atlasSha256": "a30ebc5cd389d6a3ee6519d353de264f6443623aad6fea8fa8630c953ddaec09",
   "bakerSha256": "e4a1187f642e15650def16479000b54b52c562a1e7af3e1894d40db3aabe7973",
-  "vertices": 458995,
-  "triangles": 203614,
-  "elapsedSeconds": 11.23,
+  "vertices": 507587,
+  "triangles": 219830,
+  "elapsedSeconds": 10.73,
   "sourceReceipts": [
     {
       "id": "hall-west",
@@ -810,7 +810,7 @@
     },
     {
       "id": "post-left",
-      "blockedRays": 62391,
+      "blockedRays": 62425,
       "rays": 98304
     },
     {
@@ -820,12 +820,12 @@
     },
     {
       "id": "post-garden",
-      "blockedRays": 55110,
+      "blockedRays": 55111,
       "rays": 98304
     },
     {
       "id": "post-right",
-      "blockedRays": 56866,
+      "blockedRays": 56865,
       "rays": 98304
     },
     {
@@ -835,7 +835,7 @@
     },
     {
       "id": "hall-verge",
-      "blockedRays": 88627,
+      "blockedRays": 88631,
       "rays": 98304
     },
     {
@@ -850,12 +850,12 @@
     },
     {
       "id": "hall-side-near",
-      "blockedRays": 95338,
+      "blockedRays": 95342,
       "rays": 98304
     },
     {
       "id": "hall-side-far",
-      "blockedRays": 84244,
+      "blockedRays": 84248,
       "rays": 98304
     },
     {
@@ -910,7 +910,7 @@
     },
     {
       "id": "hall-front-window-4.3",
-      "blockedRays": 54950,
+      "blockedRays": 54952,
       "rays": 98304
     },
     {
@@ -925,19 +925,19 @@
     },
     {
       "id": "hall-side-window-23.2",
-      "blockedRays": 51032,
+      "blockedRays": 51033,
       "rays": 98304
     }
   ],
   "casterPins": {
     "glb": {
-      "public/models/village/fountain.glb": "2ab7febbdcb8a85774f8a5cd6d2750f8a0c4d8dc1fc092d8f4633348657635fc",
-      "public/models/village/postbox.glb": "a9d444ddb857dab168a66fc14d8e09b35b0eeac0d5526846e1d1e503a7e38f95",
-      "public/models/village/pub.glb": "ff5dcc83bb0ca2d623565ce3d340b0e9d122ec5d82a63af792f5e66eecb94b9c",
-      "public/models/village/school.glb": "3ad085fb33ddc882135a0fbf157427eba824aaab5e94e179c0d59f7021226b3a",
-      "public/models/village/shop.glb": "8c522966752b267548fd9a43bcce49560ffab77f05ca95156518908ba5b529da",
-      "public/models/village/townhall.glb": "a95143729787777c6119af26690298ed4537c1f6938ed67de38ca175c016746b",
-      "public/models/village/wishingwell.glb": "689c1c7fa9b0538c8f631340ebe0e20dfd860ec4cb7adebe24e018c2591b6b41"
+      "public/models/village/fountain.glb": "fa7ae573accd8c102007e86662a787be8f30ac64971db189cea8eadda10d37bc",
+      "public/models/village/postbox.glb": "ac9e7fddafe4149bbf67a5874785818145921439d3e4b65896d252d945a7952c",
+      "public/models/village/pub.glb": "264503aa7bedbc7f97bac7bfbfdb7dac37318521242ce550555e42d1a1496cdc",
+      "public/models/village/school.glb": "25800bdb52961af6af800f349c2cbb58dd5f443da5f2d9f9f49e968900b4c468",
+      "public/models/village/shop.glb": "b848a6891f417f62d36b6c051897e3196618139a4c005931d72930d0eaa4a4e4",
+      "public/models/village/townhall.glb": "1ee31130f14d3366795f7cd6f719976be6ae54c5a2fea7a934b055ec87dd8cd8",
+      "public/models/village/wishingwell.glb": "ec3e3e54ecfe0d2ba7b74f95e9dc7724a3f15c90e769ff29c2dbed966c933240"
     },
     "villageGardenPositions": [
       "cfce6fd22b6eb0248051372e02a1f36610a96bb82d10a0d7e309f217685bc115",

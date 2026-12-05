@@ -34,6 +34,14 @@ import {
   createMotorFanGuardGeometry,
   createSiloHardwareGeometry,
   MACHINE_FINISH_GEOMETRY,
+  SILO_BASE_ANCHORS,
+  MILL_CONCEPT_TRIM,
+  MILL_PLINTH_HAZARD_GEOMETRY,
+  SIFTER_CONCEPT_TRIM,
+  PACKER_CONCEPT_TRIM,
+  PACKER_CONTROL_CABINET_GEOMETRY,
+  PACKER_FLOOR_MAT_GEOMETRY,
+  PACKER_GUARD_POST_GEOMETRY,
   MILL_CONTROL_FACE,
   MILL_DRIVE_Z,
   PACKER_SACK_GEOMETRY,
@@ -718,13 +726,32 @@ type MachineSubset = {
   readonly packers: MachineData[];
 };
 
+const ZERO_ROTATION: readonly [number, number, number] = [0, 0, 0];
+const UNIT_SCALE: readonly [number, number, number] = [1, 1, 1];
+const MILL_BODY_SCALE: readonly [number, number, number] = [4.8, 4.7, 3.8];
+const MILL_SCREEN_SCALE: readonly [number, number, number] = [0.78, 0.52, 0.09];
+const MILL_SCREEN_ROT: readonly [number, number, number] = [MILL_CONTROL_FACE.rotationX, 0, 0];
+const MILL_VENT_SCALE: readonly [number, number, number] = [MILL_LOUVRE_THICKNESS, 0.18, 1.35];
+const MILL_ROLLER_SCALE: readonly [number, number, number] = [0.48, 3.25, 0.48];
+const SIFTER_BODY_SCALE: readonly [number, number, number] = [6.5, SIFTER_LAYOUT.bodyHeight, 5.65];
+const SIFTER_SCREEN_SCALE: readonly [number, number, number] = [0.82, 0.5, 0.08];
+const SIFTER_TRAY_SCALE: readonly [number, number, number] = [6.8, 0.13, 5.95];
+const _animPos: [number, number, number] = [0, 0, 0];
+const _animScale: [number, number, number] = [1, 1, 1];
+const _animRot: [number, number, number] = [0, 0, 0];
+const _animOrigin: [number, number, number] = [0, 0, 0];
+const _animFrame: { origin: Vec3Tuple; scale: Vec3Tuple } = {
+  origin: _animOrigin,
+  scale: [1, 1, 1],
+};
+
 export const setInstanceMatrix = (
   mesh: THREE.InstancedMesh | null,
   index: number,
   object: THREE.Object3D,
   position: readonly [number, number, number],
   scale: readonly [number, number, number],
-  rotation: readonly [number, number, number] = [0, 0, 0],
+  rotation: readonly [number, number, number] = ZERO_ROTATION,
   frame?: { origin: Vec3Tuple; scale: Vec3Tuple }
 ) => {
   if (!mesh) return;
@@ -983,6 +1010,7 @@ function CompactMachineSet({
   const siloLadderRungRef = useRef<THREE.InstancedMesh>(null);
   const siloHatchRef = useRef<THREE.InstancedMesh>(null);
   const siloHardwareRef = useRef<THREE.InstancedMesh>(null);
+  const siloBaseAnchorRef = useRef<THREE.InstancedMesh>(null);
   const millBodyRef = useRef<THREE.InstancedMesh>(null);
   const millHopperRef = useRef<THREE.InstancedMesh>(null);
   const millRollerRef = useRef<THREE.InstancedMesh>(null);
@@ -996,6 +1024,8 @@ function CompactMachineSet({
   const millAccentRef = useRef<THREE.InstancedMesh>(null);
   const millGuardRef = useRef<THREE.InstancedMesh>(null);
   const millHardwareRef = useRef<THREE.InstancedMesh>(null);
+  const millConceptTrimRef = useRef<THREE.InstancedMesh>(null);
+  const millPlinthHazardRef = useRef<THREE.InstancedMesh>(null);
   const sifterBodyRef = useRef<THREE.InstancedMesh>(null);
   const sifterTrayRef = useRef<THREE.InstancedMesh>(null);
   const sifterGantryRef = useRef<THREE.InstancedMesh>(null);
@@ -1009,6 +1039,7 @@ function CompactMachineSet({
   const sifterServicePanelRef = useRef<THREE.InstancedMesh>(null);
   const sifterAccentRef = useRef<THREE.InstancedMesh>(null);
   const sifterHardwareRef = useRef<THREE.InstancedMesh>(null);
+  const sifterConceptTrimRef = useRef<THREE.InstancedMesh>(null);
   const packerBodyRef = useRef<THREE.InstancedMesh>(null);
   const packerHopperRef = useRef<THREE.InstancedMesh>(null);
   const packerHeadRef = useRef<THREE.InstancedMesh>(null);
@@ -1020,13 +1051,16 @@ function CompactMachineSet({
   const packerAccentRef = useRef<THREE.InstancedMesh>(null);
   const packerCoversRef = useRef<THREE.InstancedMesh>(null);
   const packerHardwareRef = useRef<THREE.InstancedMesh>(null);
+  const packerConceptTrimRef = useRef<THREE.InstancedMesh>(null);
+  const packerControlCabinetRef = useRef<THREE.InstancedMesh>(null);
+  const packerFloorMatRef = useRef<THREE.InstancedMesh>(null);
   const bagRef = useRef<THREE.InstancedMesh>(null);
   const bagPrintRef = useRef<THREE.InstancedMesh>(null);
   const bagPrint = useTexture(BUSINESS_BRANDS.mill.primary);
   const bagPrintMaterial = useMemo(() => createPackerPrintMaterial(bagPrint), [bagPrint]);
   useLayoutEffect(() => {
     bagPrint.colorSpace = THREE.SRGBColorSpace;
-    bagPrint.anisotropy = 4;
+    bagPrint.anisotropy = 8;
     bagPrint.needsUpdate = true;
   }, [bagPrint]);
   // Texture belongs to useTexture's shared cache, material belongs to this set.
@@ -1093,9 +1127,15 @@ function CompactMachineSet({
       fi = select(subsets.sifters),
       pi = select(subsets.packers);
     if (si >= 0)
-      [siloBodyRef, siloRoofRef, siloFillRef, siloOutletRef, siloHatchRef, siloHardwareRef].forEach(
-        (ref) => hide(ref, [si])
-      );
+      [
+        siloBodyRef,
+        siloRoofRef,
+        siloFillRef,
+        siloOutletRef,
+        siloHatchRef,
+        siloHardwareRef,
+        siloBaseAnchorRef,
+      ].forEach((ref) => hide(ref, [si]));
     if (mi >= 0) {
       [
         millBodyRef,
@@ -1105,6 +1145,7 @@ function CompactMachineSet({
         millScreenRef,
         millGuardRef,
         millHardwareRef,
+        millConceptTrimRef,
         millAccentRef,
       ].forEach((ref) => hide(ref, [mi]));
       hide(millRollerRef, [mi * 2, mi * 2 + 1]);
@@ -1117,6 +1158,7 @@ function CompactMachineSet({
         sifterScreenRef,
         sifterAccentRef,
         sifterHardwareRef,
+        sifterConceptTrimRef,
       ].forEach((ref) => hide(ref, [fi]));
       hide(
         sifterTrayRef,
@@ -1132,6 +1174,7 @@ function CompactMachineSet({
         packerAccentRef,
         packerCoversRef,
         packerHardwareRef,
+        packerConceptTrimRef,
       ].forEach((ref) => hide(ref, [pi]));
     // The status lens/base sit on the removed cover. Hide that selected pair
     // with its mount rather than leaving an unsupported beacon over the nip.
@@ -1169,6 +1212,15 @@ function CompactMachineSet({
       const siloFrame = { origin: machine.position, scale: getSiloAssemblyScale(machine.size) };
       setInstanceMatrix(
         siloHardwareRef.current,
+        index,
+        object,
+        [x, y, z],
+        [1, 1, 1],
+        undefined,
+        siloFrame
+      );
+      setInstanceMatrix(
+        siloBaseAnchorRef.current,
         index,
         object,
         [x, y, z],
@@ -1308,6 +1360,15 @@ function CompactMachineSet({
         frame
       );
       setInstanceMatrix(
+        millPlinthHazardRef.current,
+        index,
+        object,
+        [x, y, z],
+        [1, 1, 1],
+        undefined,
+        frame
+      );
+      setInstanceMatrix(
         millBodyRef.current,
         index,
         object,
@@ -1327,6 +1388,15 @@ function CompactMachineSet({
       );
       setInstanceMatrix(
         millHardwareRef.current,
+        index,
+        object,
+        [x, y, z],
+        [1, 1, 1],
+        undefined,
+        frame
+      );
+      setInstanceMatrix(
+        millConceptTrimRef.current,
         index,
         object,
         [x, y, z],
@@ -1470,6 +1540,15 @@ function CompactMachineSet({
         frame
       );
       setInstanceMatrix(
+        sifterConceptTrimRef.current,
+        index,
+        object,
+        [x, y, z],
+        [1, 1, 1],
+        undefined,
+        frame
+      );
+      setInstanceMatrix(
         sifterCapRef.current,
         index,
         object,
@@ -1569,6 +1648,15 @@ function CompactMachineSet({
         frame
       );
       setInstanceMatrix(
+        packerConceptTrimRef.current,
+        index,
+        object,
+        [x, y, z],
+        [1, 1, 1],
+        undefined,
+        frame
+      );
+      setInstanceMatrix(
         packerBaseRef.current,
         index,
         object,
@@ -1641,15 +1729,29 @@ function CompactMachineSet({
           PACKER_SACK_LAYOUT.guideSize
         );
       });
-      [-1.34, 1.34].forEach((offsetX, guardIndex) => {
+      [-1.42, 1.42].forEach((offsetX, guardIndex) => {
         setInstanceMatrix(
           packerGuardRef.current,
           index * 2 + guardIndex,
           object,
-          [x + offsetX, y + 1.05, z + station + 2.62],
-          [0.08, 1.9, 0.08]
+          [x + offsetX, y + 0.706, z + station + 2.08],
+          [0.105, 0.96, 0.105]
         );
       });
+      setInstanceMatrix(
+        packerControlCabinetRef.current,
+        index,
+        object,
+        [x + 1.88, y, z + station + 0.9],
+        [1, 1, 1]
+      );
+      setInstanceMatrix(
+        packerFloorMatRef.current,
+        index,
+        object,
+        [x + 0.34, y, z + 0.32],
+        [1, 1, 1]
+      );
       setInstanceMatrix(
         packerAccentRef.current,
         index,
@@ -1726,6 +1828,7 @@ function CompactMachineSet({
       siloLadderRungRef,
       siloHatchRef,
       siloHardwareRef,
+      siloBaseAnchorRef,
       millBodyRef,
       millHopperRef,
       millRollerRef,
@@ -1739,6 +1842,8 @@ function CompactMachineSet({
       millAccentRef,
       millGuardRef,
       millHardwareRef,
+      millConceptTrimRef,
+      millPlinthHazardRef,
       sifterBodyRef,
       sifterTrayRef,
       sifterGantryRef,
@@ -1752,6 +1857,7 @@ function CompactMachineSet({
       sifterServicePanelRef,
       sifterAccentRef,
       sifterHardwareRef,
+      sifterConceptTrimRef,
       packerBodyRef,
       packerHopperRef,
       packerHeadRef,
@@ -1763,6 +1869,9 @@ function CompactMachineSet({
       packerAccentRef,
       packerCoversRef,
       packerHardwareRef,
+      packerConceptTrimRef,
+      packerControlCabinetRef,
+      packerFloorMatRef,
       bagRef,
       bagPrintRef,
       beaconRef,
@@ -1821,6 +1930,7 @@ function CompactMachineSet({
       millBodyRef,
       millGuardRef,
       millHardwareRef,
+      millConceptTrimRef,
       millRecessRef,
       millScreenRef,
       millVentRef,
@@ -1896,8 +2006,11 @@ function CompactMachineSet({
 
     const shouldUpdateAnimatedMatrices = anyMoving || lastAnimatedMovingRef.current;
     if (shouldUpdateAnimatedMatrices) {
-      subsets.mills.forEach((machine, index) => {
-        const [x, y, z] = machine.position;
+      for (let index = 0; index < subsets.mills.length; index += 1) {
+        const machine = subsets.mills[index];
+        const x = machine.position[0];
+        const y = machine.position[1];
+        const z = machine.position[2];
         const phase = millPhases[index];
         const vibration = phase === null ? 0 : Math.sin(phase * 28 + index) * 0.012;
         if (machine.id === inspectionId) {
@@ -1907,97 +2020,135 @@ function CompactMachineSet({
           inspectionPose.current.offset[2] = 0;
         }
         // Installed about the vibrating anchor, so the shake keeps its real amplitude.
-        const frame = {
-          origin: [x, y + vibration, z] as Vec3Tuple,
-          scale: getMachineAssemblyScale(machine),
-        };
+        _animOrigin[0] = x;
+        _animOrigin[1] = y + vibration;
+        _animOrigin[2] = z;
+        _animFrame.scale = getMachineAssemblyScale(machine);
+
+        _animPos[0] = x;
+        _animPos[1] = y + 2.7 + vibration;
+        _animPos[2] = z;
         setInstanceMatrix(
           millBodyRef.current,
           index,
           object,
-          [x, y + 2.7 + vibration, z],
-          [4.8, 4.7, 3.8],
+          _animPos,
+          MILL_BODY_SCALE,
           undefined,
-          frame
+          _animFrame
         );
+        _animPos[1] = y + vibration;
         setInstanceMatrix(
           millGuardRef.current,
           index,
           object,
-          [x, y + vibration, z],
-          [1, 1, 1],
+          _animPos,
+          UNIT_SCALE,
           undefined,
-          frame
+          _animFrame
         );
         setInstanceMatrix(
           millRecessRef.current,
           index,
           object,
-          [x, y + vibration, z],
-          [1, 1, 1],
+          _animPos,
+          UNIT_SCALE,
           undefined,
-          frame
+          _animFrame
         );
         setInstanceMatrix(
           millHardwareRef.current,
           index,
           object,
-          [x, y + vibration, z],
-          [1, 1, 1],
+          _animPos,
+          UNIT_SCALE,
           undefined,
-          frame
+          _animFrame
+        );
+        setInstanceMatrix(
+          millConceptTrimRef.current,
+          index,
+          object,
+          _animPos,
+          UNIT_SCALE,
+          undefined,
+          _animFrame
         );
         if (enableMachineDetail) {
           const machineDecals = millLoadDecalsByMachine.get(machine.id);
           if (machineDecals) {
             for (let d = 0; d < machineDecals.length; d += 1) {
               const { decal, index: decalIndex } = machineDecals[d];
+              _animPos[0] = decal.position[0];
+              _animPos[1] = decal.position[1] + vibration;
+              _animPos[2] = decal.position[2];
+              _animScale[0] = decal.size[0];
+              _animScale[1] = decal.size[1];
+              _animScale[2] = 1;
+              _animRot[0] = 0;
+              _animRot[1] = decal.rotationY ?? 0;
+              _animRot[2] = 0;
               setInstanceMatrix(
                 decalRef.current,
                 decalIndex,
                 object,
-                [decal.position[0], decal.position[1] + vibration, decal.position[2]],
-                [decal.size[0], decal.size[1], 1],
-                [0, decal.rotationY ?? 0, 0]
+                _animPos,
+                _animScale,
+                _animRot
               );
             }
           }
         }
+        _animPos[0] = x;
+        _animPos[1] = y + vibration + MILL_CONTROL_FACE.position[1];
+        _animPos[2] = z + MILL_CONTROL_FACE.position[2];
         setInstanceMatrix(
           millScreenRef.current,
           index,
           object,
-          [x, y + vibration + MILL_CONTROL_FACE.position[1], z + MILL_CONTROL_FACE.position[2]],
-          [0.78, 0.52, 0.09],
-          [MILL_CONTROL_FACE.rotationX, 0, 0],
-          frame
+          _animPos,
+          MILL_SCREEN_SCALE,
+          MILL_SCREEN_ROT,
+          _animFrame
         );
-        for (let ventIndex = 0; ventIndex < 4; ventIndex++) {
+        _animPos[0] = x + MILL_LOUVRE_FACE_X;
+        _animPos[2] = z - 0.5;
+        for (let ventIndex = 0; ventIndex < 4; ventIndex += 1) {
+          _animPos[1] = y + vibration + 2.25 + ventIndex * 0.38;
           setInstanceMatrix(
             millVentRef.current,
             index * 4 + ventIndex,
             object,
-            [x + MILL_LOUVRE_FACE_X, y + vibration + 2.25 + ventIndex * 0.38, z - 0.5],
-            [MILL_LOUVRE_THICKNESS, 0.18, 1.35],
+            _animPos,
+            MILL_VENT_SCALE,
             undefined,
-            frame
+            _animFrame
           );
         }
+        _animPos[0] = x;
+        _animPos[2] = z + 2.05;
+        _animRot[1] = 0;
+        _animRot[2] = Math.PI / 2;
         for (let rollerIndex = 0; rollerIndex < 2; rollerIndex += 1) {
+          _animPos[1] = y + 2.25 + rollerIndex * 1.1;
+          _animRot[0] = millRollerSpin(phase ?? 0, rollerIndex);
           setInstanceMatrix(
             millRollerRef.current,
             index * 2 + rollerIndex,
             object,
-            [x, y + 2.25 + rollerIndex * 1.1, z + 2.05],
-            [0.48, 3.25, 0.48],
-            getMillRollerRotation(millRollerSpin(phase ?? 0, rollerIndex)),
-            frame
+            _animPos,
+            MILL_ROLLER_SCALE,
+            _animRot,
+            _animFrame
           );
         }
-      });
+      }
 
-      subsets.sifters.forEach((machine, index) => {
-        const [x, y, z] = machine.position;
+      for (let index = 0; index < subsets.sifters.length; index += 1) {
+        const machine = subsets.sifters[index];
+        const x = machine.position[0];
+        const y = machine.position[1];
+        const z = machine.position[2];
         const phase = sifterPhases[index];
         const offsetX = phase === null ? 0 : Math.sin(phase * 10 + index * 1.7) * 0.055;
         const offsetZ = phase === null ? 0 : Math.cos(phase * 10 + index * 1.7) * 0.055;
@@ -2008,10 +2159,10 @@ function CompactMachineSet({
           inspectionPose.current.offset[2] = offsetZ;
         }
         // Installed about the orbiting anchor, so the gyration keeps its real radius.
-        const frame = {
-          origin: [x + offsetX, y, z + offsetZ] as Vec3Tuple,
-          scale: getMachineAssemblyScale(machine),
-        };
+        _animOrigin[0] = x + offsetX;
+        _animOrigin[1] = y;
+        _animOrigin[2] = z + offsetZ;
+        _animFrame.scale = getMachineAssemblyScale(machine);
         writeSifterSockInstance(
           sifterSockRef.current,
           index,
@@ -2019,7 +2170,7 @@ function CompactMachineSet({
           machine,
           offsetX,
           offsetZ,
-          frame.scale
+          _animFrame.scale
         );
         writeSifterHangers(
           sifterBracketRef.current,
@@ -2030,50 +2181,56 @@ function CompactMachineSet({
           offsetX,
           offsetZ
         );
+        _animPos[0] = x + offsetX;
+        _animPos[1] = y + SIFTER_LAYOUT.bodyCentreY;
+        _animPos[2] = z + offsetZ;
         setInstanceMatrix(
           sifterBodyRef.current,
           index,
           object,
-          [x + offsetX, y + SIFTER_LAYOUT.bodyCentreY, z + offsetZ],
-          [6.5, SIFTER_LAYOUT.bodyHeight, 5.65],
+          _animPos,
+          SIFTER_BODY_SCALE,
           undefined,
-          frame
+          _animFrame
         );
+        _animPos[1] = y;
         setInstanceMatrix(
           sifterHardwareRef.current,
           index,
           object,
-          [x + offsetX, y, z + offsetZ],
-          [1, 1, 1],
+          _animPos,
+          UNIT_SCALE,
           undefined,
-          frame
+          _animFrame
         );
         setInstanceMatrix(
           sifterAccentRef.current,
           index,
           object,
-          [x + offsetX, y, z + offsetZ],
-          [1, 1, 1],
+          _animPos,
+          UNIT_SCALE,
           undefined,
-          frame
+          _animFrame
         );
         setInstanceMatrix(
           sifterServicePanelRef.current,
           index,
           object,
-          [x + offsetX, y, z + offsetZ],
-          [1, 1, 1],
+          _animPos,
+          UNIT_SCALE,
           undefined,
-          frame
+          _animFrame
         );
+        _animPos[1] = y + 2.2;
+        _animPos[2] = z + offsetZ + 3.145;
         setInstanceMatrix(
           sifterScreenRef.current,
           index,
           object,
-          [x + offsetX, y + 2.2, z + offsetZ + 3.145],
-          [0.82, 0.5, 0.08],
+          _animPos,
+          SIFTER_SCREEN_SCALE,
           undefined,
-          frame
+          _animFrame
         );
         if (enableMachineDetail) {
           // The placards travel with their own casing, using the existing atlas batch.
@@ -2082,31 +2239,44 @@ function CompactMachineSet({
           if (machineDecals) {
             for (let d = 0; d < machineDecals.length; d += 1) {
               const { decal, index: decalIndex } = machineDecals[d];
+              _animPos[0] = decal.position[0] + offsetX;
+              _animPos[1] = decal.position[1];
+              _animPos[2] = decal.position[2] + offsetZ;
+              _animScale[0] = decal.size[0];
+              _animScale[1] = decal.size[1];
+              _animScale[2] = 1;
+              _animRot[0] = 0;
+              _animRot[1] = decal.rotationY ?? 0;
+              _animRot[2] = 0;
               setInstanceMatrix(
                 decalRef.current,
                 decalIndex,
                 object,
-                [decal.position[0] + offsetX, decal.position[1], decal.position[2] + offsetZ],
-                [decal.size[0], decal.size[1], 1],
-                [0, decal.rotationY ?? 0, 0]
+                _animPos,
+                _animScale,
+                _animRot
               );
             }
           }
         }
+        _animPos[0] = x + offsetX;
+        _animPos[2] = z + offsetZ;
         for (let tray = 0; tray < SIFTER_LAYOUT.trayCount; tray += 1) {
+          _animPos[1] = y + 0.62 + tray * SIFTER_LAYOUT.trayPitch;
           setInstanceMatrix(
             sifterTrayRef.current,
             index * SIFTER_LAYOUT.trayCount + tray,
             object,
-            [x + offsetX, y + 0.62 + tray * SIFTER_LAYOUT.trayPitch, z + offsetZ],
-            [6.8, 0.13, 5.95],
+            _animPos,
+            SIFTER_TRAY_SCALE,
             undefined,
-            frame
+            _animFrame
           );
         }
-      });
+      }
 
-      subsets.packers.forEach((machine, index) => {
+      for (let index = 0; index < subsets.packers.length; index += 1) {
+        const machine = subsets.packers[index];
         const phase = packerPhases[index];
         const cycle = phase === null ? 0 : (Math.sin(phase * 3.2 + index) + 1) * 0.5;
         if (machine.id === inspectionId) {
@@ -2119,7 +2289,7 @@ function CompactMachineSet({
           index,
           object,
           getPackerHeadPosition(machine.position, cycle, PACKER_STATION_SHIFT_Z),
-          [1, 1, 1]
+          UNIT_SCALE
         );
         setInstanceMatrix(
           bagRef.current,
@@ -2129,7 +2299,7 @@ function CompactMachineSet({
           PACKER_SACK_LAYOUT.scale
         );
         bagPrintRef.current?.setMatrixAt(index, object.matrix);
-      });
+      }
 
       for (let i = 0; i < animatedMeshRefs.length; i += 1) {
         finishMatrixUpdate(animatedMeshRefs[i].current);
@@ -2140,9 +2310,14 @@ function CompactMachineSet({
     if (inspected) {
       const buffer = flowState.machineBuffers.get(inspected.id);
       inspectionPose.current.state = getMachineOperationalState(inspected.status, buffer);
+      let inspectedKg = 0;
+      if (buffer) {
+        for (let i = 0; i < buffer.outputBuffer.length; i++) {
+          inspectedKg += buffer.outputBuffer[i].amount;
+        }
+      }
       inspectionPose.current.fill = THREE.MathUtils.clamp(
-        (buffer?.outputBuffer.reduce((sum, material) => sum + material.amount, 0) ?? 0) /
-          Math.max(1, buffer?.outputCapacity ?? 50000),
+        inspectedKg / Math.max(1, buffer?.outputCapacity ?? 50000),
         0,
         1
       );
@@ -2153,20 +2328,27 @@ function CompactMachineSet({
     }
     flowVisualFrameRef.current += 1;
     if (flowVisualFrameRef.current % 12 === 0) {
-      subsets.silos.forEach((machine, index) => {
+      const silos = subsets.silos;
+      for (let index = 0; index < silos.length; index++) {
+        const machine = silos[index];
         const buffer = flowState.machineBuffers.get(machine.id);
-        const storedKg =
-          buffer?.outputBuffer.reduce((sum, material) => sum + material.amount, 0) ?? 0;
+        let storedKg = 0;
+        if (buffer) {
+          for (let j = 0; j < buffer.outputBuffer.length; j++) {
+            storedKg += buffer.outputBuffer[j].amount;
+          }
+        }
         const fill = THREE.MathUtils.clamp(
           storedKg / Math.max(1, buffer?.outputCapacity ?? 50000),
           0.02,
           1
         );
         writeSiloFillInstance(siloFillRef.current, index, object, machine, fill);
-      });
+      }
       finishMatrixUpdate(siloFillRef.current);
 
-      allMachines.forEach((machine, index) => {
+      for (let index = 0; index < allMachines.length; index++) {
+        const machine = allMachines[index];
         const buffer = flowState.machineBuffers.get(machine.id);
         const operationalState = getMachineOperationalState(machine.status, buffer);
         const colour =
@@ -2176,7 +2358,7 @@ function CompactMachineSet({
               ? STARVED_COLOUR
               : STATUS_COLOUR.set(getMachineStatusColor(machine.status));
         beaconRef.current?.setColorAt(index, colour);
-      });
+      }
       if (beaconRef.current?.instanceColor) {
         beaconRef.current.instanceColor.needsUpdate = true;
       }
@@ -2256,12 +2438,20 @@ function CompactMachineSet({
       />
 
       {enableMachineFinish && (
-        <instancedMesh
-          name="silo-sheet-joints-and-anchors"
-          ref={siloHardwareRef}
-          args={[SILO_HARDWARE, MATERIALS.hardware, subsets.silos.length]}
-          receiveShadow
-        />
+        <>
+          <instancedMesh
+            name="silo-sheet-joints-and-anchors"
+            ref={siloHardwareRef}
+            args={[SILO_HARDWARE, MATERIALS.hardware, subsets.silos.length]}
+            receiveShadow
+          />
+          <instancedMesh
+            name="silo-base-anchor-collar"
+            ref={siloBaseAnchorRef}
+            args={[SILO_BASE_ANCHORS, MATERIALS.hardware, subsets.silos.length]}
+            receiveShadow
+          />
+        </>
       )}
 
       <InteractiveInstances
@@ -2290,12 +2480,20 @@ function CompactMachineSet({
         />
       )}
       {enableMachineFinish && (
-        <instancedMesh
-          name="mill-machined-fittings"
-          ref={millHardwareRef}
-          args={[MACHINE_FINISH_GEOMETRY.millHardware, MATERIALS.hardware, subsets.mills.length]}
-          receiveShadow
-        />
+        <>
+          <instancedMesh
+            name="mill-machined-fittings"
+            ref={millHardwareRef}
+            args={[MACHINE_FINISH_GEOMETRY.millHardware, MATERIALS.hardware, subsets.mills.length]}
+            receiveShadow
+          />
+          <instancedMesh
+            name="mill-concept-chrome-trim"
+            ref={millConceptTrimRef}
+            args={[MILL_CONCEPT_TRIM, MATERIALS.roller, subsets.mills.length]}
+            receiveShadow
+          />
+        </>
       )}
       <instancedMesh
         ref={millRollerRef}
@@ -2306,7 +2504,12 @@ function CompactMachineSet({
       <instancedMesh
         ref={millBaseRef}
         args={[THIN_PLATE, MATERIALS.millTrim, subsets.mills.length]}
-        castShadow
+        receiveShadow
+      />
+      <instancedMesh
+        name="mill-plinth-hazard-plates"
+        ref={millPlinthHazardRef}
+        args={[MILL_PLINTH_HAZARD_GEOMETRY, MATERIALS.packerGuardPost, subsets.mills.length]}
         receiveShadow
       />
       <instancedMesh
@@ -2362,12 +2565,20 @@ function CompactMachineSet({
         receiveShadow
       />
       {enableMachineFinish && (
-        <instancedMesh
-          name="plansifter-frame-clamps"
-          ref={sifterHardwareRef}
-          args={[MACHINE_FINISH_GEOMETRY.sifterHardware, MATERIALS.motor, subsets.sifters.length]}
-          receiveShadow
-        />
+        <>
+          <instancedMesh
+            name="plansifter-frame-clamps"
+            ref={sifterHardwareRef}
+            args={[MACHINE_FINISH_GEOMETRY.sifterHardware, MATERIALS.motor, subsets.sifters.length]}
+            receiveShadow
+          />
+          <instancedMesh
+            name="plansifter-concept-flange-trim"
+            ref={sifterConceptTrimRef}
+            args={[SIFTER_CONCEPT_TRIM, MATERIALS.hardware, subsets.sifters.length]}
+            receiveShadow
+          />
+        </>
       )}
       <instancedMesh
         name="plansifter-suspension-gantries"
@@ -2475,6 +2686,12 @@ function CompactMachineSet({
             ]}
             receiveShadow
           />
+          <instancedMesh
+            name="packer-concept-hopper-trim"
+            ref={packerConceptTrimRef}
+            args={[PACKER_CONCEPT_TRIM, MATERIALS.hardware, subsets.packers.length]}
+            receiveShadow
+          />
         </>
       )}
       <instancedMesh
@@ -2505,7 +2722,6 @@ function CompactMachineSet({
       <instancedMesh
         ref={packerBaseRef}
         args={[THIN_PLATE, MATERIALS.packerTrim, subsets.packers.length]}
-        castShadow
         receiveShadow
       />
       <instancedMesh
@@ -2524,7 +2740,21 @@ function CompactMachineSet({
       />
       <instancedMesh
         ref={packerGuardRef}
-        args={[UNIT_BOX, MATERIALS.maintenancePlate, subsets.packers.length * 2]}
+        args={[PACKER_GUARD_POST_GEOMETRY, MATERIALS.packerGuardPost, subsets.packers.length * 2]}
+        castShadow
+        receiveShadow
+      />
+      <instancedMesh
+        name="packer-control-cabinets"
+        ref={packerControlCabinetRef}
+        args={[PACKER_CONTROL_CABINET_GEOMETRY, MATERIALS.packerGuardPost, subsets.packers.length]}
+        castShadow
+        receiveShadow
+      />
+      <instancedMesh
+        name="packer-floor-mats"
+        ref={packerFloorMatRef}
+        args={[PACKER_FLOOR_MAT_GEOMETRY, MATERIALS.packerGuardPost, subsets.packers.length]}
         receiveShadow
       />
       <instancedMesh

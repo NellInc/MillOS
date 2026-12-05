@@ -193,18 +193,22 @@ export const DataFlowLine: React.FC<DataFlowLineProps> = ({
     );
   }, [geometry, material]);
 
-  const lastStateRef = useRef({ time: Number.NaN, active: false });
+  const lastStateRef = useRef({
+    time: Number.NaN,
+    active: false,
+    mat: null as THREE.ShaderMaterial | null,
+  });
 
   // Animate time uniform only when the simulation clock or active state changes
   useFrame(() => {
     const mat = materialRef.current;
     if (!mat?.uniforms) return;
     const simulationTime = useMaterialFlowStore.getState().simulationTime;
-    if (lastStateRef.current.time === simulationTime && lastStateRef.current.active === active) {
-      return;
-    }
-    lastStateRef.current.time = simulationTime;
-    lastStateRef.current.active = active;
+    const last = lastStateRef.current;
+    if (last.time === simulationTime && last.active === active && last.mat === mat) return;
+    last.time = simulationTime;
+    last.active = active;
+    last.mat = mat;
     updateDataFlowUniforms(mat, active, simulationTime);
   });
 

@@ -81,11 +81,13 @@ const finish = (
   source: THREE.Material,
   name: string,
   profile: WorldSurfaceProfileName,
-  overrides: WorldSurfaceOverrides = {}
+  overrides: WorldSurfaceOverrides = {},
+  envMapIntensity?: number
 ): THREE.MeshStandardMaterial => {
   const clone = source.clone() as THREE.MeshStandardMaterial;
   clone.name = name;
-  return applyWorldSurface(clone, profile, overrides);
+  if (envMapIntensity !== undefined) clone.envMapIntensity = envMapIntensity;
+  return applyWorldSurface(clone, profile, { indoorBounce: 0.85, ...overrides });
 };
 
 /**
@@ -141,7 +143,7 @@ export const CONVEYOR_MATERIALS = {
    * and the edge term instead - which is also what makes a metal silhouette
    * read at the `interior` camera's distance.
    */
-  brass: finish(METAL_MATERIALS.brass, 'conveyor-fitting-brass', 'metal'),
+  brass: finish(METAL_MATERIALS.brass, 'conveyor-fitting-brass', 'metal', {}, 0.55),
   /**
    * The drive shaft takes `metal` too, but for a different reason: it is
    * authored at metalness 0 as an OILED/BLUED shaft rather than bare bright
@@ -169,13 +171,13 @@ export const CONVEYOR_MATERIALS = {
   roller: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       name: 'conveyor-roller',
-      color: '#c8ccd0',
-      metalness: 0.85,
-      roughness: 0.28,
-      envMapIntensity: 1.15,
+      color: '#9aa4a8',
+      metalness: 0.82,
+      roughness: 0.42,
+      envMapIntensity: 0.55,
     }),
     'metal',
-    { objectSpace: 1 }
+    { objectSpace: 1, indoorBounce: 0.85 }
   ),
 } as const;
 
@@ -217,5 +219,5 @@ export const createBeltMaterial = (maps: {
       envMapIntensity: 0.55,
     }),
     'painted',
-    { ...CONVEYOR_GRIME, mesoFadeMetres: 30, meso: 0.09, reliefMetres: 0.01 }
+    { ...CONVEYOR_GRIME, indoorBounce: 0.85, mesoFadeMetres: 30, meso: 0.09, reliefMetres: 0.01 }
   );

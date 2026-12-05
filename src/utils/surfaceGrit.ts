@@ -39,8 +39,10 @@ float millosGrit( vec2 metres, float cell ) {
   float fineCell = cell / 2.37;
   float coarseFade = 1.0 - smoothstep( cell * 0.45, cell * 1.4, footprint );
   float fineFade = 1.0 - smoothstep( fineCell * 0.45, fineCell * 1.4, footprint );
+  if ( coarseFade <= 0.0 ) return 0.0;
   vec2 p = metres / cell;
   float coarse = millosGritNoise( p );
+  if ( fineFade <= 0.0 ) return ( coarse * 2.0 - 1.0 ) * 0.55 * coarseFade;
   float fine = millosGritNoise( mat2( 0.8, -0.6, 0.6, 0.8 ) * p * 2.37 + 17.0 );
   float speck = smoothstep( 0.8, 0.9, fine ) - 0.7 * smoothstep( 0.82, 0.92, 1.0 - fine );
   return ( coarse * 2.0 - 1.0 ) * 0.55 * coarseFade

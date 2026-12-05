@@ -22,15 +22,20 @@ import {
  */
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
-const PIPE = new THREE.CylinderGeometry(1, 1, 1, 12);
-const WHEEL = new THREE.TorusGeometry(1, 0.12, 6, 18);
+const PIPE = new THREE.CylinderGeometry(1, 1, 1, 16);
+const WHEEL = new THREE.TorusGeometry(1, 0.13, 10, 24);
 
 const PIPE_PAINT = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#8c8f5a', roughness: 0.55, metalness: 0.2 }),
+  new THREE.MeshStandardMaterial({ color: '#8c8f5a', roughness: 0.48, metalness: 0.04 }),
   'painted'
 );
 const GALVANISED = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#8a9396', roughness: 0.5, metalness: 0.6 }),
+  new THREE.MeshStandardMaterial({
+    color: '#8a9396',
+    roughness: 0.38,
+    metalness: 0.76,
+    envMapIntensity: 0.65,
+  }),
   'metal'
 );
 /**
@@ -41,7 +46,8 @@ const GALVANISED = applyWorldSurface(
  */
 export const YARD_GRATING_STEEL = applyWorldSurface(
   new THREE.MeshStandardMaterial({ color: '#7e7e7c', roughness: 0.68, metalness: 0.25 }),
-  'metal'
+  'metal',
+  { weatherWet: true }
 );
 /**
  * The drain covers: darker and duller than the grating, so the slot reads as a
@@ -49,7 +55,8 @@ export const YARD_GRATING_STEEL = applyWorldSurface(
  */
 export const YARD_DRAIN_COVER_STEEL = applyWorldSurface(
   new THREE.MeshStandardMaterial({ color: '#4f4f4e', roughness: 0.82, metalness: 0.12 }),
-  'metal'
+  'metal',
+  { weatherWet: true }
 );
 /**
  * Concrete kerb cast either side of each drain channel, at the apron's value.
@@ -58,17 +65,24 @@ export const YARD_DRAIN_COVER_STEEL = applyWorldSurface(
  * hardstanding takes cavity AO on its indirect light and this does not. The
  * exterior's 0.72 environment response, and the apron's albedo.
  */
-export const YARD_KERB_CONCRETE = new THREE.MeshStandardMaterial({
-  color: '#7f7c75',
-  roughness: 0.92,
-  metalness: 0,
-  envMapIntensity: 0.72,
-});
-const HANDWHEEL = new THREE.MeshStandardMaterial({
-  color: '#a3322a',
-  roughness: 0.5,
-  metalness: 0.2,
-});
+export const YARD_KERB_CONCRETE = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#7f7c75',
+    roughness: 0.92,
+    metalness: 0,
+    envMapIntensity: 0.72,
+  }),
+  'masonry',
+  { lichen: 0, weatherWet: true }
+);
+const HANDWHEEL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#b02e26',
+    roughness: 0.38,
+    metalness: 0.04,
+  }),
+  'painted'
+);
 /** Oil film in a drip tray and the dark of a pit or drain under its cover. */
 const DARK = new THREE.MeshStandardMaterial({ color: '#16181a', roughness: 0.9, metalness: 0 });
 const overlay = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
@@ -206,14 +220,27 @@ export const TankFarmManifold: React.FC<{ tanks: readonly ManifoldTank[] }> = ({
               to={[header.x, header.y, tank.z]}
               radius={branch.radius}
             />
-            {/* Gate valve: body, bonnet and stem, handwheel. */}
-            <mesh
-              geometry={BOX}
+            {/* Gate valve: flanged cylindrical body, twin pipe flanges, bonnet collar, stem, handwheel. */}
+            <Pipe
+              from={[valve.x - valve.body * 0.35, header.y, tank.z]}
+              to={[valve.x + valve.body * 0.35, header.y, tank.z]}
+              radius={valve.body * 0.46}
               material={PIPE_PAINT}
-              position={[valve.x, header.y, tank.z]}
-              scale={[valve.body * 0.7, valve.body, valve.body]}
-              castShadow
-              receiveShadow
+            />
+            {[-1, 1].map((side) => (
+              <Pipe
+                key={side}
+                from={[valve.x + side * (valve.body * 0.32 - 0.025), header.y, tank.z]}
+                to={[valve.x + side * (valve.body * 0.32 + 0.025), header.y, tank.z]}
+                radius={valve.body * 0.52}
+                material={GALVANISED}
+              />
+            ))}
+            <Pipe
+              from={[valve.x, header.y + valve.body * 0.38, tank.z]}
+              to={[valve.x, header.y + valve.body * 0.56, tank.z]}
+              radius={0.075}
+              material={GALVANISED}
             />
             <Pipe
               from={[valve.x, header.y + valve.body / 2, tank.z]}
@@ -227,7 +254,6 @@ export const TankFarmManifold: React.FC<{ tanks: readonly ManifoldTank[] }> = ({
               position={[valve.x, header.y + valve.stem, tank.z]}
               rotation={[Math.PI / 2, 0, 0]}
               scale={[valve.wheel, valve.wheel, valve.wheel]}
-              castShadow
             />
             {/* Drip tray on the pad under the valve: floor, four walls, oil film. */}
             <group position={[valve.x, TANK_FARM_PAD_TOP, tank.z]}>
@@ -245,7 +271,6 @@ export const TankFarmManifold: React.FC<{ tanks: readonly ManifoldTank[] }> = ({
                     material={GALVANISED}
                     position={[(side * (tray.width - tray.wall)) / 2, tray.height / 2, 0]}
                     scale={[tray.wall, tray.height, tray.depth]}
-                    castShadow
                     receiveShadow
                   />
                   <mesh
@@ -253,7 +278,6 @@ export const TankFarmManifold: React.FC<{ tanks: readonly ManifoldTank[] }> = ({
                     material={GALVANISED}
                     position={[0, tray.height / 2, (side * (tray.depth - tray.wall)) / 2]}
                     scale={[tray.width - 2 * tray.wall, tray.height, tray.wall]}
-                    castShadow
                     receiveShadow
                   />
                 </React.Fragment>
@@ -372,6 +396,8 @@ const DRAIN_KERBS = YARD_DRAINS.flatMap((drain) =>
   }))
 );
 
+const YARD_UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
+
 /** World metres; mounted with the continuous exterior. */
 export const YardIntake: React.FC = () => {
   const { border } = YARD_INTAKE;
@@ -380,17 +406,19 @@ export const YardIntake: React.FC = () => {
     <group name="yard-intake">
       {/* The pit's dark under the grating. */}
       <mesh
+        geometry={YARD_UNIT_PLANE}
         material={PIT}
         position={[grate.x, EXTERIOR_LAYERS.groundOverlay, grate.z]}
         rotation={[-Math.PI / 2, 0, 0]}
+        scale={[grate.width, grate.length, 1]}
         renderOrder={RENDER_ORDER.floorMarkings}
-      >
-        <planeGeometry args={[grate.width, grate.length]} />
-      </mesh>
+        dispose={null}
+      />
       {/* Hazard band round the frame, as four painted strips. */}
       {[-1, 1].map((side) => (
         <React.Fragment key={side}>
           <mesh
+            geometry={YARD_UNIT_PLANE}
             material={HAZARD_PAINT}
             position={[
               grate.x + (side * (grate.width + border)) / 2,
@@ -398,11 +426,12 @@ export const YardIntake: React.FC = () => {
               grate.z,
             ]}
             rotation={[-Math.PI / 2, 0, 0]}
+            scale={[border, outerL, 1]}
             renderOrder={RENDER_ORDER.floorMarkings}
-          >
-            <planeGeometry args={[border, outerL]} />
-          </mesh>
+            dispose={null}
+          />
           <mesh
+            geometry={YARD_UNIT_PLANE}
             material={HAZARD_PAINT}
             position={[
               grate.x,
@@ -410,10 +439,10 @@ export const YardIntake: React.FC = () => {
               grate.z + (side * (grate.length + border)) / 2,
             ]}
             rotation={[-Math.PI / 2, 0, 0]}
+            scale={[grate.width, border, 1]}
             renderOrder={RENDER_ORDER.floorMarkings}
-          >
-            <planeGeometry args={[grate.width, border]} />
-          </mesh>
+            dispose={null}
+          />
         </React.Fragment>
       ))}
       <BoxSet parts={GRATE_STEEL} material={YARD_GRATING_STEEL} />
@@ -426,6 +455,7 @@ export const YardIntake: React.FC = () => {
         return (
           <mesh
             key={drain.id}
+            geometry={YARD_UNIT_PLANE}
             material={PIT}
             position={[
               (drain.from[0] + drain.to[0]) / 2,
@@ -433,12 +463,10 @@ export const YardIntake: React.FC = () => {
               (drain.from[1] + drain.to[1]) / 2,
             ]}
             rotation={[-Math.PI / 2, 0, 0]}
+            scale={alongX ? [length, YARD_DRAIN.width, 1] : [YARD_DRAIN.width, length, 1]}
             renderOrder={RENDER_ORDER.floorMarkings}
-          >
-            <planeGeometry
-              args={alongX ? [length, YARD_DRAIN.width] : [YARD_DRAIN.width, length]}
-            />
-          </mesh>
+            dispose={null}
+          />
         );
       })}
       <BoxSet parts={DRAIN_PLATES} material={YARD_DRAIN_COVER_STEEL} />

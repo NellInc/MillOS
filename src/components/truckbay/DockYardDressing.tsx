@@ -20,19 +20,42 @@ import {
 
 const KERB = applyWorldSurface(
   new THREE.MeshStandardMaterial({ color: '#c9a43a', roughness: 0.8, metalness: 0 }),
-  'masonry'
+  'masonry',
+  { lichen: 0, weatherWet: true }
 );
 const SLAB = applyWorldSurface(
   new THREE.MeshStandardMaterial({ color: '#9c968b', roughness: 0.92, metalness: 0 }),
-  'masonry'
+  'masonry',
+  { lichen: 0, weatherWet: true }
 );
 const BOLLARD = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#d6a51f', roughness: 0.55, metalness: 0.2 }),
-  'painted'
+  new THREE.MeshStandardMaterial({ color: '#d6a51f', roughness: 0.54, metalness: 0 }),
+  'painted',
+  { weatherWet: true }
 );
-const BOLLARD_CAP = new THREE.MeshStandardMaterial({ color: '#25292c', roughness: 0.6 });
-const BOLLARD_POST = new THREE.CylinderGeometry(0.11, 0.11, 1.1, 14);
-const BOLLARD_TOP = new THREE.CylinderGeometry(0.115, 0.115, 0.08, 14);
+const BOLLARD_CAP = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#25292c',
+    roughness: 0.35,
+    metalness: 0.65,
+    envMapIntensity: 0.6,
+  }),
+  'metal',
+  { weatherWet: true }
+);
+const BOLLARD_BAND = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#eef0ec',
+    roughness: 0.42,
+    metalness: 0.02,
+  }),
+  'signage',
+  { weatherWet: true }
+);
+const BOLLARD_POST = new THREE.CylinderGeometry(0.11, 0.11, 1.06, 18);
+const BOLLARD_FLANGE = new THREE.CylinderGeometry(0.16, 0.165, 0.028, 16);
+const BOLLARD_COLLAR = new THREE.CylinderGeometry(0.114, 0.114, 0.075, 18);
+const BOLLARD_DOME = new THREE.SphereGeometry(0.11, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2);
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
 const DressingItem: React.FC<{ item: DockDressingItem; y: number }> = ({ item, y }) => {
@@ -106,8 +129,11 @@ export const DockYardDressing: React.FC = () => {
       ))}
       {DOCK_ISLAND_BOLLARDS.map(([x, z]) => (
         <group key={`${x}-${z}`} position={[x, island.kerbHeight, z]}>
-          <mesh geometry={BOLLARD_POST} material={BOLLARD} position={[0, 0.55, 0]} castShadow />
-          <mesh geometry={BOLLARD_TOP} material={BOLLARD_CAP} position={[0, 1.12, 0]} />
+          <mesh geometry={BOLLARD_FLANGE} material={BOLLARD_CAP} position={[0, 0.014, 0]} />
+          <mesh geometry={BOLLARD_POST} material={BOLLARD} position={[0, 0.53, 0]} castShadow />
+          <mesh geometry={BOLLARD_COLLAR} material={BOLLARD_CAP} position={[0, 0.88, 0]} />
+          <mesh geometry={BOLLARD_COLLAR} material={BOLLARD_BAND} position={[0, 0.74, 0]} />
+          <mesh geometry={BOLLARD_DOME} material={BOLLARD_CAP} position={[0, 1.06, 0]} />
         </group>
       ))}
       {DOCK_ISLAND_ITEMS.map((item) => (

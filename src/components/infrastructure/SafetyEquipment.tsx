@@ -4,6 +4,7 @@ import { Instances, Instance } from '@react-three/drei';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { PROCEDURAL_TEXTURES } from '../../utils/sharedMaterials';
 import { POLYGON_OFFSET } from '../../constants/renderLayers';
+import { applyWorldSurface } from '../../utils/worldSurface';
 
 interface SafetyEquipmentProps {
   floorWidth: number;
@@ -21,12 +22,36 @@ const PALLET_GEOMETRIES = {
 };
 
 const PALLET_MATERIALS = {
-  wood: new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.9 }),
-  woodDark: new THREE.MeshStandardMaterial({ color: '#6b4423', roughness: 0.9 }),
-  woodMedium: new THREE.MeshStandardMaterial({ color: '#7a4c2a', roughness: 0.9 }),
-  crateWood: new THREE.MeshStandardMaterial({ color: '#d4a574', roughness: 0.8 }),
-  crateSlatWood: new THREE.MeshStandardMaterial({ color: '#b8956e', roughness: 0.85 }),
-  sack: new THREE.MeshStandardMaterial({ color: '#e8dcc8', roughness: 0.95 }),
+  wood: applyWorldSurface(
+    new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.9 }),
+    'masonry',
+    { grime: 0.12, edge: 0, lichen: 0, indoorBounce: 0.85 }
+  ),
+  woodDark: applyWorldSurface(
+    new THREE.MeshStandardMaterial({ color: '#6b4423', roughness: 0.9 }),
+    'masonry',
+    { grime: 0.12, edge: 0, lichen: 0, indoorBounce: 0.85 }
+  ),
+  woodMedium: applyWorldSurface(
+    new THREE.MeshStandardMaterial({ color: '#7a4c2a', roughness: 0.9 }),
+    'masonry',
+    { grime: 0.12, edge: 0, lichen: 0, indoorBounce: 0.85 }
+  ),
+  crateWood: applyWorldSurface(
+    new THREE.MeshStandardMaterial({ color: '#d4a574', roughness: 0.8 }),
+    'masonry',
+    { grime: 0.12, edge: 0, lichen: 0, indoorBounce: 0.85 }
+  ),
+  crateSlatWood: applyWorldSurface(
+    new THREE.MeshStandardMaterial({ color: '#b8956e', roughness: 0.85 }),
+    'masonry',
+    { grime: 0.12, edge: 0, lichen: 0, indoorBounce: 0.85 }
+  ),
+  sack: applyWorldSurface(
+    new THREE.MeshStandardMaterial({ color: '#e8dcc8', roughness: 0.95 }),
+    'fabric',
+    { indoorBounce: 0.85 }
+  ),
 };
 
 // Warning signage component
@@ -471,6 +496,7 @@ const PerimeterFence: React.FC<{
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(length / 2, height / 2);
+    tex.anisotropy = 8;
     return tex;
   }, [length, height]);
 

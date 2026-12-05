@@ -69,6 +69,7 @@ function buildPanelMap(): THREE.DataTexture {
   }
   const texture = createColorDataTexture(data, 4, MAP_ROWS);
   texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.anisotropy = 8;
   return texture;
 }
 
@@ -90,5 +91,5 @@ export const SECTIONAL_DOOR_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'painted',
-  { objectSpace: 1 }
+  { objectSpace: 1, weatherWet: true }
 );

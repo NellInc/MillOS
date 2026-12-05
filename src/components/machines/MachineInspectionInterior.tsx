@@ -126,7 +126,15 @@ export function MachineInspectionInterior({
       useCameraStore.getState().releaseFocus(owned);
     };
   }, [kind, stage, px, py, pz, sx, sy, sz]);
-  const lastParticleStateRef = useRef({ phase: Number.NaN, stage: -1, kind: '' });
+  // The key carries the mesh and the scale vector too: either can be rebuilt
+  // while the clock is still.
+  const lastParticleStateRef = useRef({
+    phase: Number.NaN,
+    stage: -1,
+    kind: '',
+    mesh: null as THREE.InstancedMesh | null,
+    scale: null as THREE.Vector3 | null,
+  });
   useFrame(() => {
     const p = pose.current;
     if (!p || !root.current) return;
@@ -154,10 +162,19 @@ export function MachineInspectionInterior({
       const showParticles = p.phase !== null && kind !== 'silo';
       particles.current.visible = showParticles;
       const last = lastParticleStateRef.current;
-      if (showParticles && (t !== last.phase || stage !== last.stage || kind !== last.kind)) {
+      if (
+        showParticles &&
+        (t !== last.phase ||
+          stage !== last.stage ||
+          kind !== last.kind ||
+          particles.current !== last.mesh ||
+          scratch.scale !== last.scale)
+      ) {
         last.phase = t;
         last.stage = stage;
         last.kind = kind;
+        last.mesh = particles.current;
+        last.scale = scratch.scale;
         for (let i = 0; i < 18; i++) {
           sampleMachineInspectionGrain(
             kind,

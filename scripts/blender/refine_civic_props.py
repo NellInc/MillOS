@@ -123,9 +123,10 @@ def hay_atlas(size):
   sub=L[ix];sub[shadow]-=.30;sub[inside]=.55+.1*rb.normal();L[ix]=sub
   sub=C[ix];sub[inside]=rb.uniform(-.9,.2);C[ix]=sub
  S=L-L.mean();C=np.clip(C,-1.1,1.1)
- # Golden mid; C<0 runs to pale yellow straw, C>0 to orange-tan, all at the
- # same channel mean and with R-G >= 20 so no bundle turns olive.
- mid=np.array((210,174,92),dtype=float);pale=np.array((-8,6,2),dtype=float);tan=np.array((10,-8,-2),dtype=float)
+ # Sun-cured golden-wheat straw mid; C<0 runs to bleached oat straw, C>0 to
+ # warm amber-tan, all at the same channel mean and strictly R>G>B so no bundle
+ # turns olive or acidic canary-yellow.
+ mid=np.array((192,164,114),dtype=float);pale=np.array((-7,4,3),dtype=float);tan=np.array((10,-6,-4),dtype=float)
  vv=((np.arange(size)/size-.02)/.96*H).astype(int)%H
  cv_=C[vv,:][:,:,None];hue_rgb=mid[None,None,:]+np.maximum(cv_,0)*tan[None,None,:]-np.minimum(cv_,0)*pale[None,None,:]
  def barrel(k):
@@ -170,7 +171,7 @@ def hay_atlas(size):
  fine=np.sin(math.tau*4*phase+np.sin(angle*5+radius*31))
  fade=np.clip((.6-radius)/.05,0,1)
  end_signal=fade*(-.09*depth-.08*foot+.06*lip+.025*fine)+.012*np.sin(angle*11+radius*170)+.01*np.cos(xx*.024+yy*.017)
- end=np.array((183,151,93))[None,None,:]*(1+end_signal[:,:,None])
+ end=np.array((174,148,104))[None,None,:]*(1+end_signal[:,:,None])
  for i in range(4400):
   a=rng.uniform(0,math.tau);r=math.sqrt(rng.uniform(0,.98))*half*.47;length=int(rng.integers(2,10));theta=a+np.linspace(-.5,.5,length)*length/max(r,10)
   cols=np.clip(np.rint(half/2+r*np.cos(theta)).astype(int),0,half-1);rows=np.clip(np.rint(half/2+r*np.sin(theta)).astype(int),0,half-1)
@@ -189,7 +190,7 @@ def hay_atlas(size):
  ply=np.sin(math.pi*g)**.6
  hair=.05*np.sin(xx*1.9+yy*.23)*np.sin(yy*.71-xx*.4)+.03*np.sin(xx*.09+yy*.05)
  cord=.60+.48*ply+hair
- rgb[:half,half:,:3]=np.clip(np.array((178,166,134))[None,None,:]*cord[:,:,None],0,255).astype(np.uint8)
+ rgb[:half,half:,:3]=np.clip(np.array((156,138,106))[None,None,:]*cord[:,:,None],0,255).astype(np.uint8)
  return rgb,orm
 
 def well_stone_chart(rgb,orm):
@@ -269,11 +270,11 @@ def well_roof_chart(rgb,orm):
   rgb[y0:y0+chh,x0:x0+cw,:3]=np.clip(col,0,255).astype(np.uint8)
   orm[y0:y0+chh,x0:x0+cw,1]=np.clip(204+22*joint,0,255).astype(np.uint8)
 
-def material(folder,hay_only=False,well_only=False):
+def material(folder,hay_only=False,well_only=False,metallic_pbr=False,postbox_only=False):
  global MAT
  size=768;tile=128;yy,xx=np.mgrid[0:tile,0:tile]/tile
  rgb=np.zeros((size,size,4),dtype=np.uint8);orm=rgb.copy()
- for i,(_,colour,rough,kind) in enumerate(PALETTE):
+ for i,(name,colour,rough,kind) in enumerate(PALETTE):
   fine=np.sin(xx*37+yy*19)*np.sin(yy*29-xx*13)
   if kind=='wood':signal=.045*np.sin(yy*43+1.8*np.sin(xx*5))+.025*np.sin(yy*91+xx*9)+.012*fine
   elif kind=='end':signal=.055*np.sin(np.sqrt((xx-.45)**2+(yy-.55)**2)*72)+.014*fine
@@ -282,12 +283,33 @@ def material(folder,hay_only=False,well_only=False):
   elif kind=='stone':signal=.04*np.sin(xx*19+yy*7)*np.sin(yy*23-xx*9)+.012*fine
   elif kind=='leaf':signal=.035*np.sin(xx*15+yy*17)+.015*fine
   else:signal=.012*fine
+  col=colour;r=rough;met=0.0
+  if metallic_pbr:
+   if name=='steel':met,r=.84,.28
+   elif name=='brass':met,r=.88,.26
+   elif name=='iron':met,r=.72,.38
+   elif name=='black':met,r=.65,.42
+   elif name=='red':col=(162,36,28);met,r=.02,.26
+   elif name=='green':met,r=.22,.38
+   elif name=='water':met,r=.04,.10
+   elif name=='lens':met,r=.02,.22
+   elif name in ('oak','oak-light','oak-dark'):r=min(.88,rough+.08)
+   elif name in ('weathered','wood-end'):r=min(.92,rough+.06)
   x=(i%6)*tile;y=(i//6)*tile
-  rgb[y:y+tile,x:x+tile,:3]=np.clip(np.array(colour)[None,None,:]*(1+signal[:,:,None]),0,255).astype(np.uint8)
+  rgb[y:y+tile,x:x+tile,:3]=np.clip(np.array(col)[None,None,:]*(1+signal[:,:,None]),0,255).astype(np.uint8)
   rgb[y:y+tile,x:x+tile,3]=255
-  orm[y:y+tile,x:x+tile]=np.stack([np.full_like(xx,255),np.clip((rough+signal*.3)*255,0,255),np.zeros_like(xx),np.full_like(xx,255)],axis=2).astype(np.uint8)
+  orm[y:y+tile,x:x+tile]=np.stack([np.full_like(xx,255),np.clip((r+signal*.25)*255,0,255),np.full_like(xx,met*255),np.full_like(xx,255)],axis=2).astype(np.uint8)
  if hay_only:rgb,orm=hay_atlas(size)
  if well_only:well_stone_chart(rgb,orm);well_roof_chart(rgb,orm)
+ if postbox_only:
+  # Eliminate yellow mipmap bleed from unused adjacent 'straw' (col 3, row 2)
+  # and 'oak' tiles into the black cast-iron plinth (col 3, row 1) and crimson
+  # pillar body (col 2, row 1) in this postbox-only atlas.
+  for unused,fill_name in [('straw','black'),('water','red'),('soil','red'),('oak-dark','red'),('weathered','black'),('iron','black'),('stone','black')]:
+   ui=TILES[unused];fi=TILES[fill_name]
+   ux,uy=(ui%6)*tile,(ui//6)*tile;fx,fy=(fi%6)*tile,(fi//6)*tile
+   rgb[uy:uy+tile,ux:ux+tile]=rgb[fy:fy+tile,fx:fx+tile]
+   orm[uy:uy+tile,ux:ux+tile]=orm[fy:fy+tile,fx:fx+tile]
  folder.mkdir(parents=True,exist_ok=True)
  for name,data in [('albedo',rgb),('orm',orm)]:png(folder/(name+'.png'),data[::-1])
  MAT=bpy.data.materials.new('Crafted prop atlas');MAT.use_nodes=True
@@ -299,7 +321,8 @@ def material(folder,hay_only=False,well_only=False):
   if name=='albedo':links.new(tex.outputs['Color'],shader.inputs['Base Color']);nodes.active=tex
   else:
    sep=nodes.new('ShaderNodeSeparateColor');links.new(tex.outputs['Color'],sep.inputs[0]);links.new(sep.outputs['Green'],shader.inputs['Roughness'])
- shader.inputs['Metallic'].default_value=0
+   if metallic_pbr:links.new(sep.outputs['Blue'],shader.inputs['Metallic'])
+ if not metallic_pbr:shader.inputs['Metallic'].default_value=0
 
 
 def finish(o,key,bevel=0,smooth=False,bevel_segments=1):
@@ -746,7 +769,7 @@ def lamp(modern):
  cylinder('Flanged plinth',(0,0,.045),.18,.09,'iron',12)
  cylinder('Tapered base',(0,0,.27),.135,.40,'iron',12,radius2=.085)
  cylinder('Tapered column',(0,0,2.025),.078,3.3,'iron',12,radius2=.048)
- for z,r in [(.48,.089),(3.62,.076)]:torus('Turned collar',(0,0,z),r,.012,'iron',16)
+ for z,r in [(.48,.089),(3.62,.076)]:torus('Turned collar',(0,0,z),r,.012,'brass' if (not modern and z>3) else 'iron',16)
  for a in range(4):
   angle=math.tau*a/4;cylinder('Anchor head',(.125*math.cos(angle),.125*math.sin(angle),.097),.017,.014,'iron',6)
  if modern:
@@ -762,7 +785,7 @@ def lamp(modern):
    for y in [-.162,.162]:beam('Lantern mullion',(x,y,3.94),(x*1.08,y*1.08,4.28),.024,'iron')
   box('Lantern roof eave',(0,0,4.28),(.59,.49,.045),'iron',.006)
   cylinder('Pyramidal cap',(0,0,4.35),.335,.115,'iron',4,radius2=.1,rot=(0,0,math.pi/4))
-  cylinder('Finial',(0,0,4.421),.025,.058,'iron',10,radius2=.012)
+  cylinder('Finial',(0,0,4.421),.025,.058,'brass',10,radius2=.012)
 
 def sign():
  # The folded iron edges cap the enamel face: it stops 8 mm inside their top
@@ -1425,29 +1448,91 @@ def fountain():
   im=imgs['crafted-prop-'+name].image;a=np.empty(len(im.pixels),dtype=np.float32);im.pixels.foreach_get(a)
   return np.rint(a.reshape(im.size[1],im.size[0],4)*255).astype(np.uint8)
  rgb=readback('albedo');orm=readback('orm')
- # The mortar core alone samples stone-dark here: darken that tile (keeping its
- # grain) to about half the stone face value, so every joint reads as a cut.
- mortar=np.array(PALETTE[TILES['stone-dark']][1],dtype=float)*.68
+ # The mortar core alone samples stone-dark here: deep recessed weathered mortar
+ # so every carved ashlar joint reads cleanly in both sun and shadow.
+ mortar=np.array(PALETTE[TILES['stone-dark']][1],dtype=float)*.56
+ # Clear unused palette tiles in this fountain-only atlas so JPEG budget goes
+ # wholly into the carved limestone blocks, coping, pedestal, tazza and water.
+ used_tiles={TILES['stone'],TILES['stone-light'],TILES['stone-dark'],TILES['water']}
+ for ti in range(len(PALETTE)):
+  if ti not in used_tiles:
+   ux=(ti%6)*128;uy=(ti//6)*128
+   rgb[uy:uy+128,ux:ux+128,:3]=mortar.astype(np.uint8)
+   orm[uy:uy+128,ux:ux+128]=(255,int(.90*255),0,255)
  t=TILES['stone-dark'];x=(t%6)*128;y=(t//6)*128
- rgb[y:y+128,x:x+128,:3]=np.clip(rgb[y:y+128,x:x+128,:3]*.68,0,255).astype(np.uint8)
+ rgb[y:y+128,x:x+128,:3]=np.clip(mortar,0,255).astype(np.uint8)
+ orm[y:y+128,x:x+128,1]=242
+ # Enrich the fountain's private stone & stone-light tiles (plinth, coping,
+ # fluted pedestal, gadrooned tazza, spouts & finial) with weathered European
+ # limestone mottle and warm/cool mineral drift (clamped single-atlas fields).
+ frng=np.random.default_rng(61423)
+ def fblur(h_px,w_px,s):
+  fy=np.fft.fftfreq(h_px)[:,None];fx=np.fft.fftfreq(w_px)[None,:]
+  out=np.real(np.fft.ifft2(np.fft.fft2(frng.normal(0,1,(h_px,w_px)))*np.exp(-2*math.pi**2*((fy*s)**2+(fx*s)**2))))
+  out-=out.mean()
+  return np.clip(out/max(out.std(),1e-6),-1.6,1.6)
+ mottle_atlas=fblur(768,768,14)
+ warm_atlas=fblur(768,768,18)
+ lic_atlas=fblur(768,768,10)
+ for key,base_col,rough_val in [
+  ('stone',(149,147,133),.88),
+  ('stone-light',(172,169,151),.84),
+ ]:
+  ti=TILES[key];tx=(ti%6)*128;ty=(ti//6)*128
+  mottle=.046*mottle_atlas[ty:ty+128,tx:tx+128]
+  warm=.036*warm_atlas[ty:ty+128,tx:tx+128]
+  col_t=np.array(base_col,dtype=float)[None,None,:]*(1+mottle[:,:,None])
+  col_t+=warm[:,:,None]*np.array((7,3,-6))[None,None,:]
+  lic=np.clip(lic_atlas[ty:ty+128,tx:tx+128]-1.05,0,1)*.18
+  col_t=col_t*(1-lic[:,:,None])+np.array((148,150,114))[None,None,:]*lic[:,:,None]
+  rgb[ty:ty+128,tx:tx+128,:3]=np.clip(col_t,0,255).astype(np.uint8)
+  orm[ty:ty+128,tx:tx+128,1]=int(rough_val*255)
  for (x0,x1,y0,y1) in REGIONS:
-  rgb[y0:y1,x0:x1,:3]=mortar.astype(np.uint8);orm[y0:y1,x0:x1]=(255,int(.88*255),0,255)
- mid=np.array((154,155,141),dtype=float)
- for st in stones:
-  R,lo,hi=st['R'],st['lo'],st['hi'];L=(st['a1']-st['a0'])*R;Hs=hi-lo;X,Y=st['px'];p=st['ph']
+  rgb[y0:y1,x0:x1,:3]=mortar.astype(np.uint8);orm[y0:y1,x0:x1]=(255,int(.89*255),0,255)
+ # Warm/cool European carved limestone palette across the 72 ashlar blocks:
+ # per-block tonal & ochre/dove-grey mineral spread, smooth quarry mottle,
+ # worn sunlit arris highlights, rising damp at the plinth and subtle mossy
+ # water-splash patina beneath the coping drip overhang.
+ block_bases=[
+  (156,153,137),(165,158,137),(141,143,134),(171,168,151),
+  (136,138,125),(159,151,130),(147,149,140),(164,162,145),
+ ]
+ for bi,st in enumerate(stones):
+  R,lo,hi=st['R'],st['lo'],st['hi'];L=(st['a1']-st['a0'])*R;Hs=hi-lo;X,Y=st['px']
   w=math.ceil(L*D)+4;h=math.ceil(Hs*D)+4
   yy,xx=np.mgrid[Y-2:Y-2+h,X-2:X-2+w]
   s=(xx+.5-X)/D;z=(yy+.5-Y)/D
   inside=(s>-.5/D)&(s<L+.5/D)&(z>-.5/D)&(z<Hs+.5/D)
   edge=np.minimum(np.minimum(s,L-s),np.minimum(z,Hs-z))
-  # Tight per-stone value (+/-3%), no warm/cool cast, a quiet tooled grain,
-  # one texel of arris shade, and splash grime only at the plinth seat.
-  shade=1+.03*st['tone']+.016*np.sin(math.tau*(s/.13+p[0]))*np.sin(math.tau*(z/.09+p[1]))+.01*np.sin(math.tau*(s/.37+z/.21+p[2]))
-  shade-=.07*np.clip(1-edge/(1.5/D),0,1)
-  if st['k']==0:shade-=.06*np.clip(1-(lo+z-SEAT)/.05,0,1)
-  col=np.clip(mid[None,None,:]*shade[:,:,None],0,255)
+  m_lo=.042*mottle_atlas[Y-2:Y-2+h,X-2:X-2+w]
+  w_shift=.036*warm_atlas[Y-2:Y-2+h,X-2:X-2+w]
+  arris_wear=.032*np.clip(1-np.abs(edge-.022)/.022,0,1)
+  cut_shade=-.042*np.clip(1-edge/(2.4/D),0,1)
+  base_b=np.array(block_bases[(bi*5+st['k']*3)%len(block_bases)],dtype=float)
+  shade=1+.042*st['tone']+m_lo+arris_wear+cut_shade
+  damp=np.zeros_like(z)
+  if st['k']==0:
+   damp=np.clip(1-(lo+z-SEAT)/.09,0,1)
+   shade-=.10*damp
+  drip=np.zeros_like(z)
+  if st['k']==NC-1:
+   drip=np.clip(1-(hi-lo-z)/.075,0,1)*(.55+.45*np.clip(lic_atlas[Y-2:Y-2+h,X-2:X-2+w]*.4+.5,0,1))
+   shade-=.080*drip
+  col=base_b[None,None,:]*shade[:,:,None]+w_shift[:,:,None]*np.array((7,3,-6))[None,None,:]
+  moss=np.clip(damp*.55+drip*.65,0,1)
+  col=col*(1-moss[:,:,None]*.22)+np.array((98,112,84))[None,None,:]*(moss[:,:,None]*.22)
+  if (bi*7+st['k'])%4==0:
+   ly,lx=frng.uniform(.24*Hs,.76*Hs),frng.uniform(.22*L,.78*L);lr=frng.uniform(.036,.056)
+   spot=np.clip(1.2-np.hypot(z-ly,(s-lx)*.85)/lr,0,1)*.20
+   col=col*(1-spot[:,:,None])+np.array((162,160,118))[None,None,:]*spot[:,:,None]
   tgt=rgb[Y-2:Y-2+h,X-2:X-2+w,:3]
-  tgt[inside]=col[inside].astype(np.uint8)
+  tgt[inside]=np.clip(col[inside],0,255).astype(np.uint8)
+  # Smooth per-block roughness: matte limestone (0.89), slicker in damp splash zone (0.76).
+  r_blk=np.clip((.89-moss*.13)*255,190,232)
+  rtgt=orm[Y-2:Y-2+h,X-2:X-2+w,1]
+  rtgt[inside]=r_blk[inside].astype(np.uint8)
+ wt=TILES['water'];wx=(wt%6)*128;wy=(wt//6)*128
+ orm[wy:wy+128,wx:wx+128]=(255,int(.10*255),int(.04*255),255)
  folder=REPORT.parent/'fountain-atlas';folder.mkdir(parents=True,exist_ok=True)
  for name,data in [('albedo',rgb),('orm',orm)]:
   png(folder/(name+'.png'),data[::-1]);node=imgs['crafted-prop-'+name];old=node.image;old.name='superseded-'+name
@@ -1547,13 +1632,13 @@ def pond(source):
  # true arcs, retaining the 11 x 10.956 m footprint and .80 m water datum.
  # Working if delivery rays find level coping, flat water and outward faces.
  old_palette=list(PALETTE)
- overrides={'water':((36,75,168),.24,'water'),
-            'clay':((157,91,65),.88,'stone'),
-            'rust':((139,77,57),.9,'stone'),
-            'stone-light':((182,174,151),.86,'stone')}
+ overrides={'water':((32,74,152),.10,'water'),
+            'clay':((157,91,65),.90,'stone'),
+            'rust':((139,77,57),.92,'stone'),
+            'stone-light':((182,174,151),.88,'stone')}
  for i,(key,colour,rough,kind) in enumerate(PALETTE):
   if key in overrides:PALETTE[i]=(key,*overrides[key])
- material(REPORT.parent/'pond-atlas');PALETTE[:]=old_palette
+ material(REPORT.parent/'pond-atlas',metallic_pbr=True);PALETTE[:]=old_palette
  MAT.name='Authored brick pond mineral and reed atlas';MAT.use_backface_culling=True
  lathe('Pond gravel foundation',[(5.13,0),(5.5,0),(5.5,.45),(5.37,.54),(5.13,.545),(5.13,0)],'gravel',64,continuous_uv=True)
  # Recessed mortar remains behind every open vertical/horizontal brick joint.
@@ -1616,7 +1701,8 @@ for asset,extent in ENVELOPES.items():
  bpy.ops.wm.read_factory_settings(use_empty=True);PARTS=[];details={}
  if slug=='duckpond':details=pond(source)
  else:
-  material(REPORT.parent/'civic-atlas',hay_only=slug=='haybale',well_only=slug=='wishingwell');BUILDERS[slug]()
+  met_pbr=slug in ('wishingwell','postbox','marketstall','bus-shelter','park-bench','picnic-table','waste-bin','path-lamp-victorian','watertrough','gardenbed','fence','fountain')
+  material(REPORT.parent/'civic-atlas',hay_only=slug=='haybale',well_only=slug=='wishingwell',metallic_pbr=met_pbr,postbox_only=slug=='postbox');BUILDERS[slug]()
  details['components']={}
  for o in PARTS:
   name=o.name.rsplit('.',1)[0] if o.name.rsplit('.',1)[-1].isdigit() else o.name

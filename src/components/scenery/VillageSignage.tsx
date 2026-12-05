@@ -242,14 +242,14 @@ export function VillageShopSign({ trade }: { trade?: string }) {
 export function FlourAndBarrelSign() {
   return (
     <group name="flour-and-barrel-hanging-sign" position={[4.02, 4.52, 1.2]}>
-      <mesh position={[0.73, 0, 0]} castShadow>
+      <mesh position={[0.73, 0, 0]}>
         <boxGeometry args={[1.56, 0.07, 0.07]} />
-        <meshStandardMaterial color="#303531" roughness={0.65} metalness={0.5} />
+        <meshStandardMaterial color="#303531" roughness={0.6} metalness={0.08} />
       </mesh>
       {[-1, 1].map((side) => (
         <mesh key={side} position={[0.93 + side * 0.46, -0.18, 0]}>
           <boxGeometry args={[0.026, 0.36, 0.026]} />
-          <meshStandardMaterial color="#b99b61" roughness={0.5} metalness={0.5} />
+          <meshStandardMaterial color="#b99b61" roughness={0.34} metalness={0.82} />
         </mesh>
       ))}
       {[0, Math.PI].map((yaw) => (
@@ -291,8 +291,8 @@ export const PUB_SIGN_LAMPS = [
 export const PUB_DOOR_LAMPS = [-1, 1].map((side) => ({
   id: side < 0 ? 'left' : 'right',
   position: [side * 0.98, 2.62, 3.48] as [number, number, number],
-  intensity: 16,
-  distance: 4.1,
+  intensity: 9.0,
+  distance: 4.6,
 }));
 
 export function PubSignLighting() {
@@ -318,9 +318,9 @@ export function PubSignLighting() {
         ))}
       {PUB_SIGN_LAMPS.map((lamp) => (
         <group key={lamp.id} position={[...lamp.position]}>
-          <mesh position={[0, 0.06, 0]} castShadow receiveShadow>
+          <mesh position={[0, 0.06, 0]} receiveShadow>
             <boxGeometry args={[lamp.width, 0.085, 0.22]} />
-            <meshStandardMaterial color="#34453e" roughness={0.56} metalness={0.4} />
+            <meshStandardMaterial color="#34453e" roughness={0.54} metalness={0.06} />
           </mesh>
           <mesh position={[0, 0.008, 0]} material={EXTERIOR_LAMP_LENS_MATERIAL}>
             <boxGeometry args={[lamp.width * 0.85, 0.012, 0.12]} />
@@ -331,10 +331,9 @@ export function PubSignLighting() {
               0.11,
               lamp.id === 'hanging-back' ? 0.25 : lamp.id === 'fascia' ? -0.35 : -0.25,
             ]}
-            castShadow
           >
             <boxGeometry args={[0.055, 0.07, lamp.id === 'fascia' ? 0.7 : 0.5]} />
-            <meshStandardMaterial color="#34453e" roughness={0.56} metalness={0.4} />
+            <meshStandardMaterial color="#34453e" roughness={0.54} metalness={0.06} />
           </mesh>
           <ExteriorDownlight
             name={`pub-sign-lamp:${lamp.id}`}
@@ -357,15 +356,15 @@ export const CIVIC_ENTRY_LAMPS = {
   church: [-1, 1].map((side) => ({
     id: side < 0 ? 'left' : 'right',
     mount: [side * 1.45, 2.75, 6.075] as [number, number, number],
-    intensity: 18,
-    distance: 4.1,
+    intensity: 6.5,
+    distance: 5.0,
   })),
   school: [
     {
       id: 'door',
       mount: [0, 3.35, 3.5] as [number, number, number],
-      intensity: 24,
-      distance: 4.4,
+      intensity: 5.8,
+      distance: 5.0,
     },
   ],
 };
@@ -387,8 +386,8 @@ civicLanternParts.forEach((part) => part.dispose());
 const CIVIC_ENTRY_GLASS_GEOMETRY = new THREE.BoxGeometry(0.24, 0.42, 0.24).translate(0, 0, 0.385);
 const CIVIC_ENTRY_IRON = new THREE.MeshStandardMaterial({
   color: '#293c38',
-  roughness: 0.64,
-  metalness: 0.35,
+  roughness: 0.6,
+  metalness: 0.08,
 });
 
 export function CivicEntryLighting({ building }: { building: keyof typeof CIVIC_ENTRY_LAMPS }) {

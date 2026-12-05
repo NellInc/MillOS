@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import type { WindmillLearningStage } from '../../stores/windmillLearningStore';
 import { EXTERIOR_LAMP_LEVEL, EXTERIOR_LAMP_LENS_MATERIAL } from '../exterior/ExteriorLighting';
-import { composeWorldSurface } from '../../utils/worldSurface';
+import { composeWorldSurface, type WorldSurfaceOverrides } from '../../utils/worldSurface';
 import { angularRatios, gearContacts, sampleGrainPath, grainPhase } from './windmillMechanism';
 
 export interface WindmillTaskLight {
@@ -25,9 +25,15 @@ export function taskLitMaterial(
   color: string,
   profile: 'painted' | 'masonry' | 'metal' | 'fabric',
   light: WindmillTaskLight,
-  metalness = 0
+  metalness = 0,
+  overrides?: WorldSurfaceOverrides
 ) {
-  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness });
+  const material = new THREE.MeshStandardMaterial({
+    color,
+    roughness: 0.82,
+    metalness,
+    envMapIntensity: metalness >= 0.5 ? 0.55 : 1,
+  });
   material.userData.windmillTaskLight = light;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -71,7 +77,7 @@ export function taskLitMaterial(
   };
   return composeWorldSurface(material, profile, {
     cacheKey: 'windmill_task_lamp_v1',
-    overrides: { objectSpace: 1 },
+    overrides: { objectSpace: 1, ...overrides },
   });
 }
 
@@ -347,13 +353,14 @@ export function WindmillInterior({ angle, stage, modelScale, modelOrigin }: Wind
     const make = (
       color: string,
       profile: 'painted' | 'masonry' | 'metal' | 'fabric',
-      metalness = 0
-    ) => taskLitMaterial(color, profile, light, metalness);
+      metalness = 0,
+      overrides?: WorldSurfaceOverrides
+    ) => taskLitMaterial(color, profile, light, metalness, overrides);
     return {
       wood: make('#8b613b', 'painted'),
-      stone: make('#8b8980', 'masonry'),
+      stone: make('#8b8980', 'masonry', 0, { lichen: 0 }),
       iron: make('#45484a', 'metal', 0.65),
-      cream: make('#c1b7a1', 'masonry'),
+      cream: make('#c1b7a1', 'masonry', 0, { lichen: 0 }),
       cloth: make('#c7b889', 'fabric'),
       grain: make('#d6ae5e', 'painted'),
     };
@@ -374,7 +381,14 @@ export function WindmillInterior({ angle, stage, modelScale, modelOrigin }: Wind
     [geometry, kernelGeometry]
   );
   useEffect(() => () => Object.values(materials).forEach((item) => item.dispose()), [materials]);
-  const lastGrainStateRef = useRef({ angle: Number.NaN, stage: '' });
+  // The key carries the mesh and scale too: a rebuilt mesh with the clock still
+  // would otherwise keep identity matrices.
+  const lastGrainStateRef = useRef({
+    angle: Number.NaN,
+    stage: '',
+    mesh: null as THREE.InstancedMesh | null,
+    scale: Number.NaN,
+  });
   useFrame(() => {
     if (root.current) {
       light.position.value.set(0.09 * modelScale, -0.05 * modelScale, 0.11 * modelScale);
@@ -389,14 +403,19 @@ export function WindmillInterior({ angle, stage, modelScale, modelOrigin }: Wind
     const showGrain = stage !== 'power';
     grain.current.visible = showGrain;
     if (!showGrain) return;
+    const last = lastGrainStateRef.current;
     if (
-      angle.value === lastGrainStateRef.current.angle &&
-      stage === lastGrainStateRef.current.stage
+      angle.value === last.angle &&
+      stage === last.stage &&
+      grain.current === last.mesh &&
+      modelScale === last.scale
     ) {
       return;
     }
-    lastGrainStateRef.current.angle = angle.value;
-    lastGrainStateRef.current.stage = stage;
+    last.angle = angle.value;
+    last.stage = stage;
+    last.mesh = grain.current;
+    last.scale = modelScale;
     for (let i = 0; i < 24; i++) {
       const phase = grainPhase(angle.value, i);
       sampleGrainPath(stage, phase, scratch.position).multiplyScalar(modelScale);

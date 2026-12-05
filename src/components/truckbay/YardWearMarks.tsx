@@ -84,7 +84,9 @@ const generateTreadMask = (): THREE.DataTexture => {
       writeMask(data, (y * width + x) * 4, edge * rib * patch * streak * grain);
     }
   }
-  return createLinearDataTexture(data, width, height);
+  const texture = createLinearDataTexture(data, width, height);
+  texture.anisotropy = 8;
+  return texture;
 };
 
 /** Lane cross-profile: soft-shouldered, densest under the wheels, no tread. */
@@ -102,7 +104,9 @@ const generateLaneMask = (): THREE.DataTexture => {
       writeMask(data, (y * width + x) * 4, profile * patch);
     }
   }
-  return createLinearDataTexture(data, width, height);
+  const texture = createLinearDataTexture(data, width, height);
+  texture.anisotropy = 8;
+  return texture;
 };
 
 /** One irregular drip: a darker core, a faint tide-mark rim, a ragged edge. */
@@ -128,6 +132,7 @@ const generateOilMask = (): THREE.DataTexture => {
   const texture = createLinearDataTexture(data, size, size);
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.anisotropy = 8;
   return texture;
 };
 

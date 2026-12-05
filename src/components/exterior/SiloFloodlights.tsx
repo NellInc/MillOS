@@ -1,7 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import {
   SILO_FLOOD_HEAD_ANGLES,
@@ -132,14 +135,111 @@ export function writeSiloFloodLight(level: number): THREE.Vector4 {
   );
 }
 
-const HEAD_GEOMETRY = new THREE.BoxGeometry(0.7, 0.42, 0.5);
+const SILO_FLOOD_TILT = -0.6;
+
+/**
+ * Single merged architectural LED ground floodlight assembly:
+ * bolted ground baseplate and U-trunnion yoke (counter-rotated by +0.6 rad so
+ * they sit level on the concrete apron after the instance matrix applies -0.6
+ * tilt), side lock bolts, chamfered die-cast housing with rear cooling fins,
+ * recessed front bezel framing the lens without occluding it, and a top glare
+ * visor hood. Keeps all 30 fixtures in one instanced draw call.
+ */
+function createSiloFloodHeadGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const push = (g: THREE.BufferGeometry) => {
+    const clean = g.index ? g.toNonIndexed() : g;
+    if (clean !== g) g.dispose();
+    if (!clean.getAttribute('normal')) clean.computeVertexNormals();
+    if (!clean.getAttribute('uv')) {
+      const count = clean.getAttribute('position').count;
+      clean.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    parts.push(clean);
+  };
+  const pushLevel = (g: THREE.BufferGeometry) => {
+    g.rotateX(-SILO_FLOOD_TILT);
+    push(g);
+  };
+
+  // Lens centre in the head's tilted frame: world delta (0, +0.04, +0.26)
+  // rotated by +0.6 rad about X gives y = -0.1138, z = +0.2372.
+  const lensY = -0.114;
+  const lensZ = 0.237;
+
+  // Chamfered die-cast aluminum body recessed behind the lens plane.
+  push(new RoundedBoxGeometry(0.68, 0.37, 0.22, 2, 0.022).translate(0, lensY, lensZ - 0.132));
+  // Rear heat-dissipation cooling fins (7 vertical ribs).
+  for (let i = -3; i <= 3; i++) {
+    push(new THREE.BoxGeometry(0.022, 0.31, 0.068).translate(i * 0.086, lensY, lensZ - 0.27));
+  }
+  // Recessed perimeter bezel frame surrounding the 0.58 x 0.32 lens cleanly.
+  push(new THREE.BoxGeometry(0.69, 0.036, 0.145).translate(0, lensY + 0.178, lensZ + 0.032));
+  push(new THREE.BoxGeometry(0.69, 0.034, 0.068).translate(0, lensY - 0.178, lensZ - 0.004));
+  for (const side of [-1, 1]) {
+    push(new THREE.BoxGeometry(0.052, 0.324, 0.088).translate(side * 0.318, lensY, lensZ + 0.004));
+    // Cast trunnion pivot boss on each flank of the body.
+    push(
+      new THREE.CylinderGeometry(0.046, 0.046, 0.034, 12)
+        .rotateZ(Math.PI / 2)
+        .translate(side * 0.355, lensY, lensZ - 0.145)
+    );
+  }
+
+  // Level apron-seated mounting baseplate, anchor bolts, junction box and U-yoke.
+  // Pivot (0, -0.114, +0.092) rotated by -0.6 rad about X lands at level (y=-0.042, z=+0.140).
+  const yokeZ = 0.14;
+  const pivotY = -0.042;
+  const baseY = -0.32;
+  // Bolted steel foot plate resting flush on y = 0.
+  pushLevel(new THREE.BoxGeometry(0.56, 0.028, 0.34).translate(0, baseY + 0.014, yokeZ));
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      pushLevel(
+        new THREE.CylinderGeometry(0.018, 0.018, 0.018, 6).translate(
+          sx * 0.22,
+          baseY + 0.037,
+          yokeZ + sz * 0.11
+        )
+      );
+    }
+  }
+  // U-yoke crossbar and upright arms rising to the housing pivot bolts.
+  pushLevel(new THREE.BoxGeometry(0.76, 0.038, 0.082).translate(0, baseY + 0.047, yokeZ));
+  for (const side of [-1, 1]) {
+    pushLevel(
+      new THREE.BoxGeometry(0.042, pivotY - baseY - 0.02, 0.078).translate(
+        side * 0.382,
+        (pivotY + baseY + 0.04) / 2,
+        yokeZ
+      )
+    );
+    // Exterior hex locking bolt head on the yoke cheek.
+    pushLevel(
+      new THREE.CylinderGeometry(0.028, 0.028, 0.024, 6)
+        .rotateZ(Math.PI / 2)
+        .translate(side * 0.415, pivotY, yokeZ)
+    );
+  }
+  // Rear weatherproof conduit junction box behind the yoke on the baseplate.
+  pushLevel(new THREE.BoxGeometry(0.15, 0.095, 0.105).translate(0, baseY + 0.074, yokeZ - 0.11));
+
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+const HEAD_GEOMETRY = createSiloFloodHeadGeometry();
 const LENS_GEOMETRY = new THREE.PlaneGeometry(0.58, 0.32);
-const HEAD_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'silo-flood-housing',
-  color: '#3a4044',
-  roughness: 0.5,
-  metalness: 0.3,
-});
+const HEAD_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'silo-flood-housing',
+    color: '#343b40',
+    roughness: 0.52,
+    metalness: 0.04,
+  }),
+  'painted'
+);
 
 const _matrix = new THREE.Matrix4();
 const _quaternion = new THREE.Quaternion();

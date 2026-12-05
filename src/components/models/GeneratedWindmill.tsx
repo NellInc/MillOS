@@ -283,6 +283,7 @@ const WINDMILL_HUB_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#4a4d4f',
   roughness: 0.5,
   metalness: 0.5,
+  envMapIntensity: 0.65,
 });
 
 /**
@@ -309,7 +310,6 @@ const WindmillHub: React.FC<{
         geometry={WINDMILL_HUB_GEOMETRY}
         material={WINDMILL_HUB_MATERIAL}
         position={[0, SAIL_HUB_Y, SAIL_HUB_Z]}
-        castShadow
         receiveShadow
       />
     </group>

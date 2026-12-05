@@ -82,14 +82,26 @@ const _windAtmosphere = createAtmosphereState();
 /** Mount anywhere vegetation is rendered. Mounting several is harmless. */
 export const WindDriver: React.FC = () => {
   const reducedMotion = useReducedMotion();
+  const lastWindKeyRef = React.useRef({
+    gameDay: Number.NaN,
+    gameTime: Number.NaN,
+    weather: '',
+    wind: 0.2,
+  });
   useFrame((state, delta) => {
     // Only the driver that advanced the clock this frame eases the strength,
     // so several mounted drivers do not double-step the damp.
     if (!advanceWind(state.clock.elapsedTime, delta, reducedMotion)) return;
     const { gameDay, gameTime, weather } = useGameSimulationStore.getState();
-    const { wind } = sampleAtmosphere(gameDay, gameTime, weather, _windAtmosphere);
+    const last = lastWindKeyRef.current;
+    if (last.gameDay !== gameDay || last.gameTime !== gameTime || last.weather !== weather) {
+      last.wind = sampleAtmosphere(gameDay, gameTime, weather, _windAtmosphere).wind;
+      last.gameDay = gameDay;
+      last.gameTime = gameTime;
+      last.weather = weather;
+    }
     // Clear 0.2 -> exactly 0.16, storm 0.92 -> ~0.33.
-    const target = WIND_BASE_STRENGTH * (0.7 + 1.5 * wind);
+    const target = WIND_BASE_STRENGTH * (0.7 + 1.5 * last.wind);
     WIND_UNIFORMS.uWindStrength.value = THREE.MathUtils.damp(
       WIND_UNIFORMS.uWindStrength.value,
       target,

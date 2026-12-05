@@ -478,3 +478,76 @@ function linearToSrgb(value: number): number {
   const v = clamp01(value);
   return v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
 }
+
+/** 2:1 semi-ellipsoidal head depth as a fraction of vessel radius. */
+export const VESSEL_HEAD_DEPTH = 0.5;
+/** Straight flange between the head's tangent line and the seam, x radius. */
+export const VESSEL_FLANGE = 0.04;
+/** Head-to-shell weld bead: width and height proud of the shell, x radius. */
+export const VESSEL_BEAD = { width: 0.035, height: 0.012 } as const;
+const VESSEL_HEAD_STEPS = 12;
+
+/** Axial distance of each head-to-shell seam from the vessel's centre. */
+export function vesselSeamOffset(radius: number, length: number): number {
+  return length / 2 + radius - VESSEL_HEAD_DEPTH * radius - VESSEL_FLANGE * radius;
+}
+
+/** Lathe profile, pole to pole along +y, as (radius, y). */
+export function vesselProfile(radius: number, length: number): THREE.Vector2[] {
+  const half = length / 2 + radius;
+  const depth = VESSEL_HEAD_DEPTH * radius;
+  const seam = vesselSeamOffset(radius, length);
+  const bead = VESSEL_BEAD.width * radius;
+  const proud = radius * (1 + VESSEL_BEAD.height);
+  const points: THREE.Vector2[] = [];
+  for (let i = 0; i <= VESSEL_HEAD_STEPS; i += 1) {
+    const t = (i / VESSEL_HEAD_STEPS) * (Math.PI / 2);
+    points.push(new THREE.Vector2(radius * Math.sin(t), -half + depth * (1 - Math.cos(t))));
+  }
+  const beadAt = (y: number) => {
+    points.push(new THREE.Vector2(radius, y - bead / 2));
+    points.push(new THREE.Vector2(proud, y - bead / 4));
+    points.push(new THREE.Vector2(proud, y + bead / 4));
+    points.push(new THREE.Vector2(radius, y + bead / 2));
+  };
+  beadAt(-seam);
+  beadAt(seam);
+  for (let i = VESSEL_HEAD_STEPS; i >= 0; i -= 1) {
+    const t = (i / VESSEL_HEAD_STEPS) * (Math.PI / 2);
+    points.push(new THREE.Vector2(radius * Math.sin(t), half - depth * (1 - Math.cos(t))));
+  }
+  return points;
+}
+
+/**
+ * Pure-TS storage-tank shell layout in lathe coordinates so startup texture
+ * bake workers can pre-bake the 1024 x 768 tank-farm shell maps off-thread.
+ * Matches `utilityTankNozzles`, `VESSEL_SADDLE`, and `utilityLadderLayout`
+ * in `src/components/exterior/utilityVesselDetails.tsx`.
+ */
+export function storageTankShellLayout(radius: number, length: number): VesselShellLayout {
+  const ladderMountFractions = [-0.6, 0, 0.6] as const;
+  return {
+    radius,
+    profile: vesselProfile(radius, length),
+    seamOffset: vesselSeamOffset(radius, length),
+    nozzles: [
+      { y: 1, radius: 0.39 },
+      { y: -length / 4, radius: 0.23 },
+    ],
+    saddles: {
+      ys: [-length / 3, length / 3],
+      width: 0.62,
+      halfAngle: Math.PI / 3 + 0.1,
+    },
+    flankFittings: ladderMountFractions.map((t) => {
+      const dy = radius * t;
+      const dz = -radius * Math.sqrt(Math.max(0.04, 1 - t * t));
+      return {
+        y: 0,
+        u: (Math.atan2(dy, dz) / (2 * Math.PI) + 1) % 1,
+        span: 0.3,
+      };
+    }),
+  };
+}

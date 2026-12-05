@@ -158,14 +158,14 @@ function makeTravelStop() {
     tint(valance, cream);
     valance.rotateY(Math.PI / 2).translate(-7.687, 3.366, z);
     opaque.push(valance);
-    for (const dz of [-1.12, 1.12])
-      metal.push(box([0.287, 0.025, 0.025], [-7.835, 3.398, z + dz], green));
+    for (const dz of [-1.12, 1.12]) b([0.287, 0.025, 0.025], [-7.835, 3.398, z + dz], green);
   }
-  // Clear, outward numbered mast plates on the existing pump pair caps.
+  // Clear, double-sided numbered mast plates on the existing pump pair caps (legible from both lanes).
   for (const { x, side, number } of TRAVEL_PUMP_FACES) {
     metal.push(box([0.023, 0.28, 0.025], [x, 2.04, side * 0.9], brass));
     b([0.31, 0.31, 0.028], [x, 2.324, side * 0.9], green, 0.008);
     prints.push(plaque(0.279, [x, 2.324, side * 0.915], 14, side === 1 ? 0 : Math.PI, number - 1));
+    prints.push(plaque(0.279, [x, 2.324, side * 0.885], 14, side === 1 ? Math.PI : 0, number - 1));
   }
   // Useful windscreen caddies remain wholly on the island ends, outside hoses.
   for (const x of [-4.3, 4.3]) {
@@ -203,16 +203,18 @@ function makeTravelStop() {
   b([0.53, 0.53, 0.027], [-10.79, 1.56, 5.014], green);
   prints.push(plaque(0.491, [-10.79, 1.56, 5.029], 15));
   // Built-in-looking slatted bench at the quiet side, clear of the 1.2m door.
+  // Painted green cast-iron legs stay dielectric in `opaque`; bare steel anchor
+  // footplates and bolts remain metallic in `metal` grounded at `floor`.
   for (const x of [-15.03, -13.67])
     for (const z of [6.94, 7.33]) {
-      metal.push(box([0.07, 0.455, 0.065], [x, floor + 0.2275, z], green));
-      metal.push(box([0.12, 0.014, 0.1], [x, floor + 0.007, z], green));
+      b([0.07, 0.455, 0.065], [x, floor + 0.2275, z], green, 0.006);
+      metal.push(box([0.12, 0.014, 0.1], [x, floor + 0.007, z], '#7f878b'));
     }
   for (const z of [6.94, 7.04, 7.14, 7.24, 7.34])
-    b([1.94, 0.036, 0.083], [-14.35, 0.448, z], '#b99363');
-  for (const x of [-15.03, -13.67]) metal.push(box([0.045, 0.66, 0.04], [x, 0.663, 6.94], green));
-  for (const y of [0.62, 0.765, 0.91]) b([1.94, 0.116, 0.03], [-14.35, y, 6.959], '#b99363');
-  for (const x of [-15.03, -13.67]) metal.push(box([0.07, 0.035, 0.45], [x, 0.66, 7.16], green));
+    b([1.94, 0.036, 0.083], [-14.35, 0.448, z], '#b99363', 0.006);
+  for (const x of [-15.03, -13.67]) b([0.045, 0.66, 0.04], [x, 0.663, 6.94], green, 0.006);
+  for (const y of [0.62, 0.765, 0.91]) b([1.94, 0.116, 0.03], [-14.35, y, 6.959], '#b99363', 0.006);
+  for (const x of [-15.03, -13.67]) b([0.07, 0.035, 0.45], [x, 0.648, 7.16], green, 0.008);
   // Lidded shop litter bin has a real recessed mouth, out of the pump lanes.
   b([0.38, 0.64, 0.34], [-7.31, floor + 0.32, -5.23], green, 0.011);
   b([0.43, 0.025, 0.39], [-7.31, 0.6325, -5.23], brass);
@@ -238,15 +240,16 @@ const OPAQUE = new THREE.MeshStandardMaterial({
 });
 const METAL = new THREE.MeshStandardMaterial({
   vertexColors: true,
-  roughness: 0.4,
-  metalness: 0.55,
+  roughness: 0.32,
+  metalness: 0.8,
+  envMapIntensity: 0.65,
 });
 const STATUE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.67 });
 export const StationTravelStop = React.memo(() => {
   const texture = useTexture(STATION_RETAIL_ART);
   useLayoutEffect(() => {
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 4;
+    texture.anisotropy = 8;
     texture.needsUpdate = true;
   }, [texture]);
   const material = useMemo(

@@ -83,14 +83,14 @@ const WINDOWS = [
 const DOOR_W = 0.132,
   DOOR_H = 0.292;
 const PALETTE = [
-  ['plaster', [216, 216, 202], 226],
-  ['stone', [134, 128, 112], 230],
-  ['copper', [139, 78, 42], 150],
-  ['wood', [109, 77, 44], 188],
-  ['door', [116, 80, 48], 199],
-  ['iron', [65, 68, 61], 163],
-  ['mortar', [70, 72, 66], 240],
-  ['limestone', [168, 160, 138], 224],
+  ['plaster', [222, 215, 198], 234],
+  ['stone', [138, 132, 116], 238],
+  ['copper', [124, 72, 46], 208],
+  ['wood', [114, 80, 46], 216],
+  ['door', [118, 82, 48], 218],
+  ['iron', [58, 62, 58], 178],
+  ['mortar', [82, 82, 74], 244],
+  ['limestone', [172, 163, 140], 234],
 ];
 const tileIndex = (name) => PALETTE.findIndex(([key]) => key === name);
 
@@ -120,7 +120,8 @@ async function atlas() {
   const size = 512,
     colour = Buffer.alloc(size * size * 3),
     normal = Buffer.alloc(colour.length),
-    orm = Buffer.alloc(colour.length);
+    orm = Buffer.alloc(colour.length),
+    heightField = new Float32Array(size * size);
   // Rain streaks: one run from under each window sill, and a ragged row from under the
   // curb where the cap sheds water. Each is [c, width, top h, length in h, darkness].
   const sillStreaks = WINDOWS.map(([k, phi, y0]) => [
@@ -150,65 +151,93 @@ async function atlas() {
         warm = 0,
         yellow = 0,
         green = 0,
-        rough = roughness;
+        rough = roughness,
+        elev = 0;
       if (name === 'plaster') {
         // Tile u runs once around the tower, v from the foot (top row) to the cap.
         const c = THREE.MathUtils.clamp((u - 3) / 122, 0, 1),
           h = THREE.MathUtils.clamp((v - 3) / 250, 0, 1);
-        // Patchy lime-wash: whole patches of an older, greyer and creamier coat
-        // between fresher white ones, with a little trowel mottle inside each.
-        const coat = THREE.MathUtils.smoothstep(noise(c * 6, h * 3.2, 14, 6), 0.42, 0.62);
-        shade -= 0.055 * coat;
-        yellow += 0.022 * coat;
-        shade -= 0.02 * (noise(c * 7, h * 4, 11, 7) - 0.5) * 2;
-        shade -= 0.014 * (noise(c * 31, h * 18, 12, 31) - 0.5) * 2;
-        rough += Math.round(18 * coat - 10 * (noise(c * 23, h * 13, 15, 23) - 0.5));
+        // Layered Cotswold lime-wash with broad trowel patches, faint underlying
+        // masonry courses, and warm ochre mineral variation.
+        const coat = THREE.MathUtils.smoothstep(noise(c * 6, h * 3.2, 14, 6), 0.36, 0.66);
+        const trowel = (noise(c * 14, h * 9, 19, 14) - 0.5) * 2;
+        const fineGrain = (noise(c * 31, h * 18, 12, 31) - 0.5) * 2;
+        const stoneCourse = Math.sin(h * Math.PI * 26 + trowel * 0.45) * 0.5 + 0.5;
+        shade -= 0.095 * coat;
+        yellow += 0.042 * coat;
+        shade -= 0.042 * (noise(c * 7, h * 4, 11, 7) - 0.5) * 2;
+        shade -= 0.026 * trowel + 0.018 * fineGrain;
+        shade -= 0.022 * (1 - stoneCourse);
+        rough += Math.round(14 * coat - 8 * (noise(c * 23, h * 13, 15, 23) - 0.5));
+        elev = 0.5 * trowel + 0.35 * fineGrain + 0.25 * stoneCourse;
         for (const [sc, width, top, length, dark] of streaks) {
           const dc = Math.min(Math.abs(c - sc), 1 - Math.abs(c - sc));
           const wobble = width * (0.75 + 0.5 * noise(c * 90, h * 9, 16, 90));
           if (dc < wobble && h < top && h > top - length) {
             const fall = 1 - (top - h) / length;
-            shade -= dark * fall * Math.pow(1 - dc / wobble, 0.7);
-            yellow += 0.15 * dark * fall;
+            shade -= dark * 1.15 * fall * Math.pow(1 - dc / wobble, 0.7);
+            yellow += 0.18 * dark * fall;
           }
         }
         // Shadowed, sooty band under the drip ring.
-        if (h > 0.9) shade -= 0.09 * Math.pow((h - 0.9) / 0.1, 1.4);
-        // Rising damp above the plinth: a darker green-grey band with a ragged top.
-        const damp = 0.16 + 0.05 * noise(c * 24, 0, 17, 24);
+        if (h > 0.88) shade -= 0.11 * Math.pow((h - 0.88) / 0.12, 1.35);
+        // Rising damp above the plinth: a darker mossy-ochre band with a ragged top.
+        const damp = 0.17 + 0.055 * noise(c * 24, 0, 17, 24);
         if (h < damp) {
           const wet = Math.pow(1 - h / damp, 0.9);
-          shade -= 0.15 * wet;
-          green += 0.035 * wet;
-          rough -= Math.round(22 * wet);
+          shade -= 0.17 * wet;
+          green += 0.042 * wet;
+          rough -= Math.round(14 * wet);
         }
-        shade += hash * 0.014;
+        shade += hash * 0.018;
       } else if (name === 'stone' || name === 'limestone') {
         // Each block samples its own window of this tile, so the low-frequency tint
         // field gives every block its own warm buff or cool blue-grey cast.
-        const amount = name === 'stone' ? 1 : 0.6;
-        shade +=
-          amount *
-          ((noise(u / 18, v / 18, 21) - 0.5) * 0.34 +
-            (noise(u / 6, v / 6, 22) - 0.5) * 0.1 +
-            hash * 0.04);
-        warm = amount * (noise(u / 20, v / 20, 23) - 0.5) * 0.24;
-        rough += Math.round((noise(u / 9, v / 9, 24) - 0.5) * 30);
+        const amount = name === 'stone' ? 1 : 0.65;
+        const n1 = noise(u / 18, v / 18, 21) - 0.5;
+        const n2 = noise(u / 6, v / 6, 22) - 0.5;
+        shade += amount * (n1 * 0.38 + n2 * 0.13 + hash * 0.045);
+        warm = amount * (noise(u / 20, v / 20, 23) - 0.5) * 0.26;
+        rough += Math.round((noise(u / 9, v / 9, 24) - 0.5) * 24);
+        elev = amount * (n1 * 1.1 + n2 * 0.65);
       } else if (name === 'mortar') {
-        shade += (noise(u / 5, v / 5, 31) - 0.5) * 0.08 + hash * 0.04;
+        const nm = noise(u / 5, v / 5, 31) - 0.5;
+        shade += nm * 0.1 + hash * 0.045;
+        elev = nm * 0.5;
       } else if (name === 'wood' || name === 'door') {
+        const grain = Math.sin(u * 0.72 + Math.sin(v * 0.033) * 0.65);
+        const fine = Math.sin(u * 1.8);
+        const knot = noise(u / 16, v / 40, 41) - 0.5;
+        shade += hash * 0.025 + 0.052 * grain + 0.024 * fine + knot * 0.09;
+        elev = 0.55 * grain + 0.25 * fine;
+      } else if (name === 'copper') {
+        // Weathered patinated cedar-bronze shingled dome cap: subtle overlapping
+        // shingle rows, standing-seam weathering, and muted verdigris-taupe patina
+        // eliminating smooth plastic dome specular glare.
+        const row = (v % 20) / 20;
+        const rowIdx = Math.floor(v / 20);
+        const shingleEdge = Math.exp(-Math.pow((row - 0.92) / 0.08, 2));
+        const col = ((u + (rowIdx % 2) * 8) % 16) / 16;
+        const seam = Math.exp(-Math.pow((col - 0.04) / 0.05, 2));
+        const pat = noise(u / 14, v / 20, 51);
+        const fine = noise(u / 5, v / 7, 53) - 0.5;
+        const crownFade = THREE.MathUtils.smoothstep(v, 50, 230);
         shade +=
           hash * 0.025 +
-          0.035 * Math.sin(u * 0.72 + Math.sin(v * 0.033) * 0.65) +
-          0.018 * Math.sin(u * 1.8) +
-          (noise(u / 16, v / 40, 41) - 0.5) * 0.06;
-      } else if (name === 'copper') {
-        shade += hash * 0.025 + 0.025 * Math.sin(u * 0.15) + 0.008 * Math.sin(v * 0.2);
-        shade += (noise(u / 14, v / 24, 51) - 0.5) * 0.05;
+          (pat - 0.5) * 0.14 +
+          fine * 0.05 +
+          0.045 * (1 - row) -
+          0.11 * shingleEdge -
+          0.06 * seam;
+        // Gentle weathered taupe-verdigris wash (muted copper oxidation)
+        green += (0.045 + 0.065 * pat) * (0.45 + 0.55 * crownFade);
+        warm -= 0.08 * pat * crownFade;
+        rough += Math.round((pat - 0.5) * 26 + 10 * shingleEdge);
+        elev = 0.75 * (1 - row) - 0.35 * seam + 0.3 * fine;
       } else shade += hash * 0.025;
       const at = (y * size + x) * 3;
       const tint = [0.55, 0.7, 0.95];
-      // yellow takes blue (an ageing cream coat); green takes red and blue (algae).
+      // yellow takes blue (an ageing cream coat); green takes red and blue (algae/patina).
       const extra = [green, 0, yellow + 0.6 * green];
       for (let k = 0; k < 3; k++)
         colour[at + k] = THREE.MathUtils.clamp(
@@ -216,12 +245,34 @@ async function atlas() {
           0,
           255
         );
-      normal[at] = 128;
-      normal[at + 1] = 128;
-      normal[at + 2] = 255;
+      heightField[y * size + x] = elev;
       orm[at] = 255;
       orm[at + 1] = THREE.MathUtils.clamp(rough, 0, 255);
       orm[at + 2] = 0;
+    }
+  // Bake subtle tangent-space normal relief inside each tile margin (never crossing tile edges).
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const u = x % 128,
+        v = y % 256,
+        tile = Math.floor(x / 128) + 4 * Math.floor(y / 256),
+        name = PALETTE[tile][0];
+      const at = (y * size + x) * 3;
+      if (u <= 3 || u >= 124 || v <= 3 || v >= 252) {
+        normal[at] = 128;
+        normal[at + 1] = 128;
+        normal[at + 2] = 255;
+        continue;
+      }
+      const strength =
+        name === 'copper' ? 1.15 : name === 'stone' || name === 'limestone' ? 1.05 : 0.7;
+      const gx = (heightField[y * size + x + 1] - heightField[y * size + x - 1]) * 0.5 * strength;
+      const gy =
+        (heightField[(y + 1) * size + x] - heightField[(y - 1) * size + x]) * 0.5 * strength;
+      const inv = 1 / Math.hypot(gx, gy, 1);
+      normal[at] = THREE.MathUtils.clamp(Math.round((-gx * inv * 0.5 + 0.5) * 255), 0, 255);
+      normal[at + 1] = THREE.MathUtils.clamp(Math.round((-gy * inv * 0.5 + 0.5) * 255), 0, 255);
+      normal[at + 2] = THREE.MathUtils.clamp(Math.round((inv * 0.5 + 0.5) * 255), 128, 255);
     }
   const encode = (data) =>
     sharp(data, { raw: { width: size, height: size, channels: 3 } })

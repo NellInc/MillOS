@@ -193,23 +193,23 @@ export const DustAnimationManager: React.FC<{ children: React.ReactNode }> = ({ 
     const gameSpeed = useGameSimulationStore.getState().gameSpeed;
     const plantScale = plantTimeScale(gameSpeed);
 
-    entriesRef.current.forEach((entry) => {
+    for (const entry of entriesRef.current.values()) {
       switch (entry.type) {
         case 'dustParticles':
-          if (!shouldRunThisFrame(entry.throttleLevel)) return;
+          if (!shouldRunThisFrame(entry.throttleLevel)) continue;
           animateDustParticles(entry, dustTicks(entry.throttleLevel, delta));
           break;
         case 'grainFlow':
-          if (!shouldRunThisFrame(entry.throttleLevel)) return;
+          if (!shouldRunThisFrame(entry.throttleLevel)) continue;
           animateGrainFlow(entry, delta, gameSpeed);
           break;
         case 'machineSteam':
-          if (plantScale <= 0 || !shouldRunThisFrame(3)) return;
+          if (plantScale <= 0 || !shouldRunThisFrame(3)) continue;
           // Capped so a 4x step stays a stable integration step for the puffs.
           animateMachineSteam(entry, Math.min(delta * 3 * plantScale, 0.2));
           break;
       }
-    });
+    }
   });
 
   const contextValue = React.useMemo(() => ({ register, unregister }), [register, unregister]);
@@ -658,6 +658,9 @@ const createDustMoteMaterial = (): THREE.MeshBasicMaterial => {
   return material;
 };
 
+// Hidden matrix for inactive particles (scaled to 0)
+const HIDDEN_MOTE_MATRIX = new THREE.Matrix4().makeScale(0, 0, 0);
+
 export const DustParticles: React.FC<DustParticlesProps> = ({ count }) => {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const idRef = useRef(`dustParticles-${Math.random().toString(36).slice(2, 9)}`);
@@ -696,13 +699,6 @@ export const DustParticles: React.FC<DustParticlesProps> = ({ count }) => {
   const material = useMemo(() => createDustMoteMaterial(), []);
   useEffect(() => () => material.dispose(), [material]);
 
-  // Hidden matrix for inactive particles (scaled to 0)
-  const hiddenMatrix = useMemo(() => {
-    const m = new THREE.Matrix4();
-    m.makeScale(0, 0, 0);
-    return m;
-  }, []);
-
   // Check if dust particles are enabled (after all hooks)
   const isEnabled = enableDustParticles;
 
@@ -729,7 +725,7 @@ export const DustParticles: React.FC<DustParticlesProps> = ({ count }) => {
         pool,
         colorArray,
         colorAttr,
-        hiddenMatrix,
+        hiddenMatrix: HIDDEN_MOTE_MATRIX,
         count,
         isDaytime,
         throttleLevel,
@@ -739,7 +735,7 @@ export const DustParticles: React.FC<DustParticlesProps> = ({ count }) => {
 
     // Particles fill the factory hall below MOTE_MAX_Y.
     instanced.boundingSphere = MOTE_BOUNDING_SPHERE.clone();
-  }, [count, effectiveCount, pool, colorArray, hiddenMatrix, isDaytime, throttleLevel]);
+  }, [count, effectiveCount, pool, colorArray, isDaytime, throttleLevel]);
 
   // Register with manager if available
   useEffect(() => {
@@ -750,14 +746,14 @@ export const DustParticles: React.FC<DustParticlesProps> = ({ count }) => {
         pool,
         colorArray,
         colorAttr,
-        hiddenMatrix,
+        hiddenMatrix: HIDDEN_MOTE_MATRIX,
         count,
         isDaytime,
         throttleLevel,
       });
       return () => context.unregister(idRef.current);
     }
-  }, [context, isEnabled, pool, colorArray, hiddenMatrix, count, isDaytime, throttleLevel]);
+  }, [context, isEnabled, pool, colorArray, count, isDaytime, throttleLevel]);
 
   // Fallback useFrame when not in manager context
   useFrame((_, delta) => {
@@ -771,7 +767,7 @@ export const DustParticles: React.FC<DustParticlesProps> = ({ count }) => {
         pool,
         colorArray,
         colorAttr,
-        hiddenMatrix,
+        hiddenMatrix: HIDDEN_MOTE_MATRIX,
         count,
         isDaytime,
         throttleLevel,
@@ -1010,6 +1006,10 @@ export const GrainFlow: React.FC = () => {
   );
 };
 
+const HAZE_BOX_MAIN = new THREE.BoxGeometry(100, 30, 80);
+const HAZE_BOX_LOWER = new THREE.BoxGeometry(100, 8, 80);
+const HAZE_BOX_WARM = new THREE.BoxGeometry(60, 12, 20);
+
 // Atmospheric haze for depth and industrial atmosphere
 export const AtmosphericHaze: React.FC = () => {
   const enableAtmosphericHaze = useGraphicsStore((state) => state.graphics.enableAtmosphericHaze);
@@ -1055,17 +1055,17 @@ export const AtmosphericHaze: React.FC = () => {
     <group>
       {/* Main atmospheric volume - subtle golden industrial haze */}
       <mesh position={[0, 15, 0]} material={materials.main}>
-        <boxGeometry args={[100, 30, 80]} />
+        <primitive object={HAZE_BOX_MAIN} attach="geometry" dispose={null} />
       </mesh>
 
       {/* Lower haze layer - denser near floor */}
       <mesh position={[0, 4, 0]} material={materials.lower}>
-        <boxGeometry args={[100, 8, 80]} />
+        <primitive object={HAZE_BOX_LOWER} attach="geometry" dispose={null} />
       </mesh>
 
       {/* Accent haze near machinery zones */}
       <mesh position={[0, 8, -15]} material={materials.accent}>
-        <boxGeometry args={[60, 12, 20]} />
+        <primitive object={HAZE_BOX_WARM} attach="geometry" dispose={null} />
       </mesh>
     </group>
   );

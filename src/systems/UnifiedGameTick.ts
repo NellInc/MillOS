@@ -211,37 +211,27 @@ export const calculatePackerThroughputBagsPerHour = (
 
 function sumMaterialInventory(flow: MaterialFlowState, materialType: MaterialType): number {
   let total = 0;
-  flow.machineBuffers.forEach((buffer) => {
-    total += buffer.inputBuffer.reduce(
-      (sum, material) =>
-        sum +
-        (material.type === materialType && Number.isFinite(material.amount) && material.amount > 0
-          ? material.amount
-          : 0),
-      0
-    );
-    total += buffer.outputBuffer.reduce(
-      (sum, material) =>
-        sum +
-        (material.type === materialType && Number.isFinite(material.amount) && material.amount > 0
-          ? material.amount
-          : 0),
-      0
-    );
-  });
-  total += flow.network.segments.reduce(
-    (sum, segment) =>
-      sum +
-      segment.inTransit.reduce(
-        (segmentSum, material) =>
-          segmentSum +
-          (material.type === materialType && Number.isFinite(material.amount) && material.amount > 0
-            ? material.amount
-            : 0),
-        0
-      ),
-    0
-  );
+  for (const buffer of flow.machineBuffers.values()) {
+    for (let i = 0; i < buffer.inputBuffer.length; i++) {
+      const material = buffer.inputBuffer[i];
+      if (material.type === materialType && Number.isFinite(material.amount) && material.amount > 0)
+        total += material.amount;
+    }
+    for (let i = 0; i < buffer.outputBuffer.length; i++) {
+      const material = buffer.outputBuffer[i];
+      if (material.type === materialType && Number.isFinite(material.amount) && material.amount > 0)
+        total += material.amount;
+    }
+  }
+  const segments = flow.network.segments;
+  for (let s = 0; s < segments.length; s++) {
+    const inTransit = segments[s].inTransit;
+    for (let i = 0; i < inTransit.length; i++) {
+      const material = inTransit[i];
+      if (material.type === materialType && Number.isFinite(material.amount) && material.amount > 0)
+        total += material.amount;
+    }
+  }
   return total;
 }
 
@@ -354,12 +344,16 @@ export function lineWheatContributions(
     if (!isWheatPath(material.type)) return;
     for (const source of material.sourceContributions ?? []) out.push(source);
   };
-  flow.machineBuffers.forEach((buffer) => {
-    if (buffer.machineType === 'silo') return;
-    buffer.inputBuffer.forEach(take);
-    buffer.outputBuffer.forEach(take);
-  });
-  for (const segment of flow.network.segments) segment.inTransit.forEach(take);
+  for (const buffer of flow.machineBuffers.values()) {
+    if (buffer.machineType === 'silo') continue;
+    for (let i = 0; i < buffer.inputBuffer.length; i++) take(buffer.inputBuffer[i]);
+    for (let i = 0; i < buffer.outputBuffer.length; i++) take(buffer.outputBuffer[i]);
+  }
+  const segments = flow.network.segments;
+  for (let s = 0; s < segments.length; s++) {
+    const inTransit = segments[s].inTransit;
+    for (let i = 0; i < inTransit.length; i++) take(inTransit[i]);
+  }
   return out;
 }
 export type SourceContributionLike = { lotId: string; amount: number };
@@ -367,14 +361,22 @@ export type SourceContributionLike = { lotId: string; amount: number };
 /** Each wheat silo's grain, by lot (silos holding none are left out). */
 export function wheatSiloContributions(flow: MaterialFlowState): SourceContributionLike[][] {
   const silos: SourceContributionLike[][] = [];
-  flow.machineBuffers.forEach((buffer) => {
-    if (buffer.machineType !== 'silo') return;
-    const wheat = buffer.outputBuffer.filter(
-      (material) => material.type === 'wheat_grain' && material.amount > 1e-6
-    );
-    if (wheat.length > 0)
-      silos.push(wheat.flatMap((material) => material.sourceContributions ?? []));
-  });
+  for (const buffer of flow.machineBuffers.values()) {
+    if (buffer.machineType !== 'silo') continue;
+    let hasWheat = false;
+    const sources: SourceContributionLike[] = [];
+    for (let i = 0; i < buffer.outputBuffer.length; i++) {
+      const material = buffer.outputBuffer[i];
+      if (material.type !== 'wheat_grain' || material.amount <= 1e-6) continue;
+      hasWheat = true;
+      if (material.sourceContributions) {
+        for (let j = 0; j < material.sourceContributions.length; j++) {
+          sources.push(material.sourceContributions[j]);
+        }
+      }
+    }
+    if (hasWheat) silos.push(sources);
+  }
   return silos;
 }
 
@@ -728,23 +730,21 @@ function announceClosedShift(lastReportBefore: string | undefined): void {
 function getStorageUtilization(): number {
   let occupiedKg = 0;
   let capacityKg = 0;
-  useMaterialFlowStore.getState().machineBuffers.forEach((buffer) => {
-    occupiedKg += buffer.inputBuffer.reduce(
-      (sum, material) =>
-        sum + (Number.isFinite(material.amount) && material.amount > 0 ? material.amount : 0),
-      0
-    );
-    occupiedKg += buffer.outputBuffer.reduce(
-      (sum, material) =>
-        sum + (Number.isFinite(material.amount) && material.amount > 0 ? material.amount : 0),
-      0
-    );
+  for (const buffer of useMaterialFlowStore.getState().machineBuffers.values()) {
+    for (let i = 0; i < buffer.inputBuffer.length; i++) {
+      const amount = buffer.inputBuffer[i].amount;
+      if (Number.isFinite(amount) && amount > 0) occupiedKg += amount;
+    }
+    for (let i = 0; i < buffer.outputBuffer.length; i++) {
+      const amount = buffer.outputBuffer[i].amount;
+      if (Number.isFinite(amount) && amount > 0) occupiedKg += amount;
+    }
     const inputCap = Number.isFinite(buffer.inputCapacity) ? Math.max(0, buffer.inputCapacity) : 0;
     const outputCap = Number.isFinite(buffer.outputCapacity)
       ? Math.max(0, buffer.outputCapacity)
       : 0;
     capacityKg += inputCap + outputCap;
-  });
+  }
   return capacityKg > 0 ? occupiedKg / capacityKg : 0;
 }
 

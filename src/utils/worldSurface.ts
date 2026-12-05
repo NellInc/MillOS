@@ -848,7 +848,10 @@ export const WORLD_SURFACE_PROFILES = {
 export type WorldSurfaceProfileName = keyof typeof WORLD_SURFACE_PROFILES;
 
 /** Per-profile overrides, for the sites whose floor is not world zero. */
-export type WorldSurfaceOverrides = Partial<WorldSurfaceProfile>;
+export type WorldSurfaceOverrides = Partial<WorldSurfaceProfile> & {
+  /** Opt an outdoor surface into rain darkening and sheen (`SURFACE_WETNESS`). */
+  readonly weatherWet?: boolean;
+};
 
 /** Independent same-page isolation of the opted-in wet finish. */
 export const WORLD_SURFACE_WEATHER_STRENGTH = { value: 1 };
@@ -1290,10 +1293,11 @@ function buildWorldSurfaceUniforms(
   overrides: WorldSurfaceOverrides
 ): WorldSurfaceUniforms {
   const settings: WorldSurfaceProfile = { ...WORLD_SURFACE_PROFILES[profile], ...overrides };
+  const weatherWet =
+    profile === 'exteriorSlab' || (overrides.weatherWet === true && settings.indoorBounce === 0);
   return {
-    uSurfWeatherWetness: profile === 'exteriorSlab' ? SURFACE_WETNESS : DRY_SURFACE_WEATHER,
-    uSurfWeatherStrength:
-      profile === 'exteriorSlab' ? WORLD_SURFACE_WEATHER_STRENGTH : DRY_SURFACE_WEATHER,
+    uSurfWeatherWetness: weatherWet ? SURFACE_WETNESS : DRY_SURFACE_WEATHER,
+    uSurfWeatherStrength: weatherWet ? WORLD_SURFACE_WEATHER_STRENGTH : DRY_SURFACE_WEATHER,
     uSurfStrength: WORLD_SURFACE_STRENGTH,
     uSurfMask: {
       value: new THREE.Vector4(settings.grime, settings.dust, settings.edge, settings.macro),

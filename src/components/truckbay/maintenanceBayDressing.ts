@@ -85,19 +85,37 @@ export function maintenanceBayDressing(): { boxes: BayBox[]; pipes: BayPipe[] } 
       position: [side * gutterX, gutterY, 0],
       scale: [d.gutter.width, d.gutter.height, roofLength + 0.06],
     });
-    // Downpipes from the gutter to the ground, standing off the wall.
+    // Downpipes swan-neck back from the eave gutter to run tight against the
+    // wall with steel saddle brackets, terminating in a grounded discharge shoe.
+    const pipeX = s.wallX + 0.08;
+    const elbowY = gutterY - 0.56;
     for (const z of d.downpipe.zs) {
+      // Upper swan-neck offset from gutter underside back to wall face
       pipes.push({
         from: [side * gutterX, gutterY - d.gutter.height / 2, z],
-        to: [side * gutterX, 0.6, z],
+        to: [side * pipeX, elbowY, z],
         radius: d.downpipe.radius,
       });
-      // The shoe kicks back toward the wall's foot and out over the apron.
+      // Main vertical wall-hugged downpipe stack
       pipes.push({
-        from: [side * gutterX, 0.6, z],
-        to: [side * (gutterX + 0.2), 0.08, z],
+        from: [side * pipeX, elbowY, z],
+        to: [side * pipeX, 0.22, z],
         radius: d.downpipe.radius,
       });
+      // Grounded discharge shoe kicking outward over the concrete apron
+      pipes.push({
+        from: [side * pipeX, 0.22, z],
+        to: [side * (pipeX + 0.18), 0.02, z],
+        radius: d.downpipe.radius,
+      });
+      // Twin steel pipe-strap wall clips anchoring the stack to the corrugated wall
+      for (const cy of [1.65, 3.25]) {
+        boxes.push({
+          kind: 'steel',
+          position: [side * (s.wallX + 0.07), cy, z],
+          scale: [0.16, 0.06, 0.15],
+        });
+      }
     }
   }
 

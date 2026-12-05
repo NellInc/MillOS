@@ -561,7 +561,11 @@ const ForkliftPath: React.FC<{
           <group key={`waypoint-${i}-${point[0]}-${point[2]}`} position={[point[0], 0.1, point[2]]}>
             {/* Circle marker */}
             <mesh rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={isStop ? [0.55, 0.8, 24] : [0.3, 0.5, 16]} />
+              <primitive
+                object={isStop ? WAYPOINT_STOP_RING_GEO : WAYPOINT_PATH_RING_GEO}
+                attach="geometry"
+                dispose={null}
+              />
               <meshBasicMaterial
                 color={color}
                 transparent
@@ -577,7 +581,7 @@ const ForkliftPath: React.FC<{
               rotation={[-Math.PI / 2, 0, Math.atan2(next[0] - point[0], next[2] - point[2])]}
               position={[0, 0.05, 0]}
             >
-              <coneGeometry args={[0.2, 0.4, 3]} />
+              <primitive object={WAYPOINT_ARROW_GEO} attach="geometry" dispose={null} />
               <meshBasicMaterial
                 color={color}
                 transparent
@@ -594,6 +598,12 @@ const ForkliftPath: React.FC<{
     </group>
   );
 };
+
+const WAYPOINT_STOP_RING_GEO = new THREE.RingGeometry(0.55, 0.8, 24);
+const WAYPOINT_PATH_RING_GEO = new THREE.RingGeometry(0.3, 0.5, 16);
+const WAYPOINT_ARROW_GEO = new THREE.ConeGeometry(0.2, 0.4, 3);
+const CROSSING_UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
+const EXCLUSION_CIRCLE_UNIT_GEO = new THREE.CircleGeometry(1, 48);
 
 /** Turn rate of the beacon's reflector, in radians per second. */
 const BEACON_SWEEP_RATE = 4;
@@ -623,6 +633,7 @@ const BEACON_GLOW_TEXTURE = (() => {
   const texture = createLinearDataTexture(data, size, size);
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.anisotropy = 8;
   return texture;
 })();
 
@@ -728,24 +739,30 @@ const WarningLight = React.memo<{
   return (
     <group position={[0, height, FORKLIFT_BEACON.mountZ]}>
       <group visible={showGeometry}>
-        <mesh position={[0, (base.bottom + base.top) / 2, 0]} material={BEACON_BASE_MATERIAL}>
-          <cylinderGeometry args={[base.radius, base.radius, base.top - base.bottom, 16]} />
-        </mesh>
+        <mesh
+          position={[0, (base.bottom + base.top) / 2, 0]}
+          geometry={BEACON_GEOMETRIES.base}
+          material={BEACON_BASE_MATERIAL}
+          dispose={null}
+        />
         {/* Lens and dome share the flashing emissive material. */}
-        <mesh position={[0, lensCentre, 0]} material={lensMaterial}>
-          <cylinderGeometry args={[lens.radius, lens.radius, lens.top - lens.bottom, 16]} />
-        </mesh>
+        <mesh
+          position={[0, lensCentre, 0]}
+          geometry={BEACON_GEOMETRIES.lens}
+          material={lensMaterial}
+          dispose={null}
+        />
         <mesh
           position={[0, dome.bottom, 0]}
           scale={[1, (dome.top - dome.bottom) / dome.radius, 1]}
+          geometry={BEACON_GEOMETRIES.dome}
           material={lensMaterial}
-        >
-          <sphereGeometry args={[dome.radius, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        </mesh>
+          dispose={null}
+        />
         {/* The reflector's hot spot, turning round the lens face. */}
         <group ref={sweepRef} position={[0, reflector.y, 0]}>
           <mesh position={[0, 0, reflector.radius + reflector.depth / 2]}>
-            <boxGeometry args={[reflector.width, reflector.height, reflector.depth]} />
+            <primitive object={BEACON_GEOMETRIES.reflector} attach="geometry" dispose={null} />
             <meshBasicMaterial color={color} />
           </mesh>
         </group>
@@ -825,7 +842,12 @@ const BILLBOARD_MATERIALS = {
     'vehicle'
   ),
   steel: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#374151', roughness: 0.4, metalness: 0.85 }),
+    new THREE.MeshStandardMaterial({
+      color: '#374151',
+      roughness: 0.4,
+      metalness: 0.85,
+      envMapIntensity: 0.65,
+    }),
     'metal'
   ),
   // The near model paints its overhead guard and mast in the dielectric
@@ -836,6 +858,65 @@ const BILLBOARD_MATERIALS = {
     'vehicle'
   ),
 };
+
+const BEACON_GEOMETRIES = {
+  base: new THREE.CylinderGeometry(
+    FORKLIFT_BEACON.base.radius,
+    FORKLIFT_BEACON.base.radius,
+    FORKLIFT_BEACON.base.top - FORKLIFT_BEACON.base.bottom,
+    16
+  ),
+  lens: new THREE.CylinderGeometry(
+    FORKLIFT_BEACON.lens.radius,
+    FORKLIFT_BEACON.lens.radius,
+    FORKLIFT_BEACON.lens.top - FORKLIFT_BEACON.lens.bottom,
+    16
+  ),
+  dome: new THREE.SphereGeometry(
+    FORKLIFT_BEACON.dome.radius,
+    16,
+    6,
+    0,
+    Math.PI * 2,
+    0,
+    Math.PI / 2
+  ),
+  reflector: new THREE.BoxGeometry(
+    FORKLIFT_BEACON.reflector.width,
+    FORKLIFT_BEACON.reflector.height,
+    FORKLIFT_BEACON.reflector.depth
+  ),
+} as const;
+
+const BILLBOARD_GEOMETRIES = {
+  body: new THREE.BoxGeometry(1.5, 1.2, 1.8),
+  cabin: new THREE.BoxGeometry(1.2, 0.8, 1),
+  canopy: new THREE.BoxGeometry(1.42, 0.08, 1.22),
+  ropsPillar: new THREE.BoxGeometry(0.09, 0.9, 0.09),
+  beacon: new THREE.CylinderGeometry(0.09, 0.09, 0.14, 8),
+  mast: new THREE.BoxGeometry(0.8, 2, 0.15),
+  cargo: new THREE.BoxGeometry(0.9, 1.2, 0.8),
+} as const;
+
+const BILLBOARD_BEACON_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#4a3200',
+  emissive: '#ff8c00',
+  emissiveIntensity: 1.1,
+  roughness: 0.35,
+  metalness: 0,
+  toneMapped: true,
+});
+
+const CROSSING_STRIPE_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#fbbf24',
+  transparent: true,
+  opacity: 0.6,
+  depthWrite: false,
+  polygonOffset: true,
+  polygonOffsetFactor: POLYGON_OFFSET.standard.factor,
+  polygonOffsetUnits: POLYGON_OFFSET.standard.units,
+  roughness: 0.85,
+});
 
 const ForkliftBillboard: React.FC<{
   cargoPresenceRef: React.MutableRefObject<number>;
@@ -860,45 +941,61 @@ const ForkliftBillboard: React.FC<{
           `painted-safety-amber` (0.694, 0.323, 0.024). The old `#f59e0b` was a
           different hue, so the LOD swap popped in colour as well as
           silhouette; matching it leaves only the silhouette delta. */}
-      <mesh position={[0, 0.7, -0.35]} castShadow receiveShadow>
-        <boxGeometry args={[1.5, 1.2, 1.8]} />
-        <primitive object={BILLBOARD_MATERIALS.body} attach="material" />
-      </mesh>
+      <mesh
+        position={[0, 0.7, -0.35]}
+        geometry={BILLBOARD_GEOMETRIES.body}
+        material={BILLBOARD_MATERIALS.body}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
       {/* Cabin */}
-      <mesh position={[0, 1.5, -0.3]} castShadow receiveShadow>
-        <boxGeometry args={[1.2, 0.8, 1]} />
-        <primitive object={BILLBOARD_MATERIALS.cabin} attach="material" />
-      </mesh>
+      <mesh
+        position={[0, 1.5, -0.3]}
+        geometry={BILLBOARD_GEOMETRIES.cabin}
+        material={BILLBOARD_MATERIALS.cabin}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
       {/* ROPS canopy and pillars. The near model is 2.3 m tall with an overhead
           guard; without these the far tier is a 1.2 m box and the swap reads as
           a different vehicle rather than a different level of detail. */}
-      <mesh position={[0, 2.05, -0.35]} castShadow receiveShadow>
-        <boxGeometry args={[1.42, 0.08, 1.22]} />
-        <primitive object={BILLBOARD_MATERIALS.structural} attach="material" />
-      </mesh>
+      <mesh
+        position={[0, 2.05, -0.35]}
+        geometry={BILLBOARD_GEOMETRIES.canopy}
+        material={BILLBOARD_MATERIALS.structural}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
       {[-0.6, 0.6].map((x) => (
-        <mesh key={`rops-${x}`} position={[x, 1.6, -0.85]} castShadow receiveShadow>
-          <boxGeometry args={[0.09, 0.9, 0.09]} />
-          <primitive object={BILLBOARD_MATERIALS.steel} attach="material" />
-        </mesh>
+        <mesh
+          key={`rops-${x}`}
+          position={[x, 1.6, -0.85]}
+          geometry={BILLBOARD_GEOMETRIES.ropsPillar}
+          material={BILLBOARD_MATERIALS.steel}
+          castShadow
+          receiveShadow
+          dispose={null}
+        />
       ))}
       {/* Beacon, so the far silhouette has the same topmost feature. */}
-      <mesh position={[0, 2.16, -0.35]}>
-        <cylinderGeometry args={[0.09, 0.09, 0.14, 8]} />
-        <meshStandardMaterial
-          color="#4a3200"
-          emissive="#ff8c00"
-          emissiveIntensity={1.1}
-          roughness={0.35}
-          metalness={0}
-          toneMapped
-        />
-      </mesh>
+      <mesh
+        position={[0, 2.16, -0.35]}
+        geometry={BILLBOARD_GEOMETRIES.beacon}
+        material={BILLBOARD_BEACON_MATERIAL}
+        dispose={null}
+      />
       {/* Mast */}
-      <mesh position={[0, 1.2, 0.66]} castShadow receiveShadow>
-        <boxGeometry args={[0.8, 2, 0.15]} />
-        <primitive object={BILLBOARD_MATERIALS.structural} attach="material" />
-      </mesh>
+      <mesh
+        position={[0, 1.2, 0.66]}
+        geometry={BILLBOARD_GEOMETRIES.mast}
+        material={BILLBOARD_MATERIALS.structural}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
       {/* Cargo - always mounted, opacity from the shared presence. The near
           tiers' travelling load: pallet underside at the 0.32 m travel fork
           height, six courses to 1.52 m, 0.9 x 0.8 m in plan. */}
@@ -909,7 +1006,7 @@ const ForkliftBillboard: React.FC<{
         receiveShadow
         visible={cargoPresenceRef.current > 0.01}
       >
-        <boxGeometry args={[0.9, 1.2, 0.8]} />
+        <primitive object={BILLBOARD_GEOMETRIES.cargo} attach="geometry" dispose={null} />
         {/* Sacking on a pallet, in OBJECT rest space - the forklift drives, and
             a world-space field would slide the weave across the load. */}
         <meshStandardMaterial
@@ -1027,68 +1124,36 @@ const CrossingZoneMarkers: React.FC = () => {
             <mesh
               position={[(zone.xMin + zone.xMax) / 2, 0.08, zone.zMin]}
               rotation={[-Math.PI / 2, 0, 0]}
-            >
-              <planeGeometry args={[xWidth, 0.3]} />
-              <meshStandardMaterial
-                color="#fbbf24"
-                transparent
-                opacity={0.6}
-                depthWrite={false}
-                polygonOffset
-                polygonOffsetFactor={POLYGON_OFFSET.standard.factor}
-                polygonOffsetUnits={POLYGON_OFFSET.standard.units}
-                roughness={0.85}
-              />
-            </mesh>
+              scale={[xWidth, 0.3, 1]}
+              geometry={CROSSING_UNIT_PLANE}
+              material={CROSSING_STRIPE_MATERIAL}
+              dispose={null}
+            />
             <mesh
               position={[(zone.xMin + zone.xMax) / 2, 0.08, zone.zMax]}
               rotation={[-Math.PI / 2, 0, 0]}
-            >
-              <planeGeometry args={[xWidth, 0.3]} />
-              <meshStandardMaterial
-                color="#fbbf24"
-                transparent
-                opacity={0.6}
-                depthWrite={false}
-                polygonOffset
-                polygonOffsetFactor={POLYGON_OFFSET.standard.factor}
-                polygonOffsetUnits={POLYGON_OFFSET.standard.units}
-                roughness={0.85}
-              />
-            </mesh>
+              scale={[xWidth, 0.3, 1]}
+              geometry={CROSSING_UNIT_PLANE}
+              material={CROSSING_STRIPE_MATERIAL}
+              dispose={null}
+            />
             {/* Side markers */}
             <mesh
               position={[zone.xMin, 0.08, (zone.zMin + zone.zMax) / 2]}
               rotation={[-Math.PI / 2, 0, 0]}
-            >
-              <planeGeometry args={[0.3, zHeight]} />
-              <meshStandardMaterial
-                color="#fbbf24"
-                transparent
-                opacity={0.6}
-                depthWrite={false}
-                polygonOffset
-                polygonOffsetFactor={POLYGON_OFFSET.standard.factor}
-                polygonOffsetUnits={POLYGON_OFFSET.standard.units}
-                roughness={0.85}
-              />
-            </mesh>
+              scale={[0.3, zHeight, 1]}
+              geometry={CROSSING_UNIT_PLANE}
+              material={CROSSING_STRIPE_MATERIAL}
+              dispose={null}
+            />
             <mesh
               position={[zone.xMax, 0.08, (zone.zMin + zone.zMax) / 2]}
               rotation={[-Math.PI / 2, 0, 0]}
-            >
-              <planeGeometry args={[0.3, zHeight]} />
-              <meshStandardMaterial
-                color="#fbbf24"
-                transparent
-                opacity={0.6}
-                depthWrite={false}
-                polygonOffset
-                polygonOffsetFactor={POLYGON_OFFSET.standard.factor}
-                polygonOffsetUnits={POLYGON_OFFSET.standard.units}
-                roughness={0.85}
-              />
-            </mesh>
+              scale={[0.3, zHeight, 1]}
+              geometry={CROSSING_UNIT_PLANE}
+              material={CROSSING_STRIPE_MATERIAL}
+              dispose={null}
+            />
             {/* Warning text */}
             <Text
               surface="painted"
@@ -1139,9 +1204,10 @@ const SpeedZoneOverlays: React.FC = () => {
             <mesh
               position={[zone.x, FLOOR_LAYERS.grid, zone.z]}
               rotation={SPEED_ZONE_FLOOR_ROTATION}
+              scale={[radius, radius, 1]}
               renderOrder={RENDER_ORDER.floorMarkings}
             >
-              <circleGeometry args={[radius, 48]} />
+              <primitive object={EXCLUSION_CIRCLE_UNIT_GEO} attach="geometry" dispose={null} />
               <meshBasicMaterial
                 color="#38bdf8"
                 transparent
@@ -1574,9 +1640,9 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
       // A forklift that unmounts under its driver puts the player back on foot.
       if (useForkliftDriveStore.getState().drivenId === data.id)
         useForkliftDriveStore.getState().exit();
-      crossingReservations.forEach((owner, crossingId) => {
+      for (const [crossingId, owner] of crossingReservations) {
         if (owner === data.id) crossingReservations.delete(crossingId);
-      });
+      }
     };
   }, [data.id]);
 
@@ -1887,9 +1953,9 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
       manualHeadingRef.current = vehicle.rotation.y;
       rejoinBlendRef.current = null;
       actionCommittedRef.current = false;
-      crossingReservations.forEach((owner, crossingId) => {
+      for (const [crossingId, owner] of crossingReservations) {
         if (owner === data.id) crossingReservations.delete(crossingId);
-      });
+      }
     } else if (!drivenHere && manualModeRef.current === 'driven') {
       manualModeRef.current = 'lane';
       laneReturnRef.current = createLaneReturnState();
@@ -2249,9 +2315,9 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
         if (crossingClear) crossingReservations.set(activeCrossing.id, data.id);
       }
     } else {
-      crossingReservations.forEach((owner, crossingId) => {
+      for (const [crossingId, owner] of crossingReservations) {
         if (owner === data.id) crossingReservations.delete(crossingId);
-      });
+      }
       crossingTimerRef.current = 0;
     }
     const inCrossing = activeCrossing !== null;

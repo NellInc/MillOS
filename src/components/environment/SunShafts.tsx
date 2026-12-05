@@ -31,7 +31,7 @@
  *
  * Everything moves on the render clock (D-122), so the frame hold pins it.
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BlendFunction, Effect, EffectAttribute } from 'postprocessing';
 import * as THREE from 'three';
@@ -205,7 +205,11 @@ export function SunShafts() {
   // The dust drift's phase: render seconds, held by reduced motion and by a
   // `holdFrame` (delta 0), clamped so a long frame cannot jump it.
   const drift = useMemo(() => ({ time: 0 }), []);
+  const lightRef = useRef<THREE.DirectionalLight | null>(null);
 
+  useEffect(() => {
+    lightRef.current = null;
+  }, [scene]);
   useEffect(() => {
     SUN_SHAFT_STRENGTH.value = disabled ? 0 : 1;
   }, [disabled]);
@@ -218,9 +222,15 @@ export function SunShafts() {
   );
 
   useFrame((_, delta) => {
+    if (SUN_SHAFT_STRENGTH.value === 0) return;
     const u = effect.uniforms;
     if (!reducedMotion && delta > 0) drift.time += Math.min(delta, 0.1);
-    const light = scene.getObjectByName(SUN_LIGHT_NAME) as THREE.DirectionalLight | undefined;
+    let light = lightRef.current;
+    if (!light || !light.parent) {
+      const found = scene.getObjectByName(SUN_LIGHT_NAME);
+      light = found instanceof THREE.DirectionalLight ? found : null;
+      lightRef.current = light;
+    }
     const depthTexture = light?.shadow?.map?.depthTexture ?? null;
     const radiance = u.get('uSunRadiance')!.value as THREE.Vector3;
     // No light, no map yet, or a compare-less map: draw nothing.

@@ -127,7 +127,9 @@ export const generateProceduralNormal = (
       }
     }
 
-    return createLinearDataTexture(data, size, size);
+    const texture = createLinearDataTexture(data, size, size);
+    texture.anisotropy = 8;
+    return texture;
   });
 };
 

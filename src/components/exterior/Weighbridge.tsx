@@ -51,9 +51,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { SOUTH_ROAD_LANES } from '../../constants/siteLayout';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/renderLayers';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import { positionRegistry } from '../../utils/positionRegistry';
 import { SceneText as Text } from '../shared/SceneText';
 import {
@@ -132,7 +134,7 @@ const C = {
   dark: '#2a2e30',
   desk: '#6b5a47',
   screen: '#15191c',
-  signBoard: '#f2f0e8',
+  signBoard: '#e2ddd0',
   bollard: '#e0b21f',
 } as const;
 
@@ -325,25 +327,34 @@ export function createWeighbridgeCoverGeometry() {
   return geometry;
 }
 
-const DECK_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#ffffff',
-  vertexColors: true,
-  roughness: 0.72,
-  metalness: 0.18,
-  polygonOffset: true,
-  polygonOffsetFactor: POLYGON_OFFSET.carriagewayMarking.factor,
-  polygonOffsetUnits: POLYGON_OFFSET.carriagewayMarking.units,
-});
-const COVER_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#ffffff',
-  vertexColors: true,
-  roughness: 0.6,
-  metalness: 0.3,
-  depthWrite: false,
-  polygonOffset: true,
-  polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
-  polygonOffsetUnits: POLYGON_OFFSET.exteriorOverlay.units,
-});
+const DECK_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.78,
+    metalness: 0.05,
+    polygonOffset: true,
+    polygonOffsetFactor: POLYGON_OFFSET.carriagewayMarking.factor,
+    polygonOffsetUnits: POLYGON_OFFSET.carriagewayMarking.units,
+  }),
+  'masonry',
+  { lichen: 0, weatherWet: true }
+);
+const COVER_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.46,
+    metalness: 0.75,
+    envMapIntensity: 0.65,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
+    polygonOffsetUnits: POLYGON_OFFSET.exteriorOverlay.units,
+  }),
+  'metal',
+  { weatherWet: true }
+);
 
 // ---------------------------------------------------------------------------
 // The office, its island, bollards, display and signs (office-local metres).
@@ -434,17 +445,33 @@ function windowFrame(
 function bollard(g: PlotGeometry, x: number, z: number, base: number) {
   const r = 0.085;
   const h = 1.05;
-  g.add(new THREE.CylinderGeometry(r, r, h, 10).translate(x, base + h / 2, z), C.bollard);
+  // Bolted steel floor flange with four anchor bosses.
   g.add(
-    new THREE.CylinderGeometry(r + 0.004, r + 0.004, 0.08, 10).translate(x, base + 0.82, z),
+    new THREE.CylinderGeometry(r + 0.055, r + 0.06, 0.02, 14).translate(x, base + 0.01, z),
+    C.dark
+  );
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    g.add(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.014, 6).translate(
+        x + Math.cos(a) * (r + 0.036),
+        base + 0.026,
+        z + Math.sin(a) * (r + 0.036)
+      ),
+      C.steel
+    );
+  }
+  g.add(new THREE.CylinderGeometry(r, r, h, 14).translate(x, base + h / 2, z), C.bollard);
+  g.add(
+    new THREE.CylinderGeometry(r + 0.004, r + 0.004, 0.08, 14).translate(x, base + 0.82, z),
     C.black
   );
   g.add(
-    new THREE.CylinderGeometry(r + 0.004, r + 0.004, 0.06, 10).translate(x, base + 0.68, z),
+    new THREE.CylinderGeometry(r + 0.004, r + 0.004, 0.06, 14).translate(x, base + 0.68, z),
     C.frame
   );
   g.add(
-    new THREE.SphereGeometry(r, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(x, base + h, z),
+    new THREE.SphereGeometry(r, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).translate(x, base + h, z),
     C.bollard
   );
 }
@@ -614,10 +641,25 @@ export function createWeighbridgeOfficeGeometry() {
     [DOOR.maxX - 0.04, floor + 0.25, doorFace - 0.035],
     C.steel
   );
+  // Stainless escutcheon backplate and lever handle.
   block(
     g,
-    [DOOR.maxX - 0.14, 1.5, doorFace - 0.05],
-    [DOOR.maxX - 0.08, 1.56, doorFace + 0.03],
+    [DOOR.maxX - 0.145, 1.44, doorFace - 0.05],
+    [DOOR.maxX - 0.075, 1.62, doorFace - 0.036],
+    C.steel
+  );
+  g.add(
+    new THREE.CylinderGeometry(0.014, 0.014, 0.055, 8)
+      .rotateX(Math.PI / 2)
+      .translate(DOOR.maxX - 0.11, 1.54, doorFace - 0.01),
+    C.steel
+  );
+  g.add(
+    new RoundedBoxGeometry(0.115, 0.022, 0.018, 1, 0.005).translate(
+      DOOR.maxX - 0.155,
+      1.54,
+      doorFace + 0.018
+    ),
     C.steel
   );
 
@@ -713,27 +755,223 @@ export function createWeighbridgeOfficeGeometry() {
     C.steel
   );
 
-  // Air conditioner on the east wall.
-  block(g, [halfX, 2.0, -0.9], [halfX + 0.3, 2.55, 0.1], C.frame);
-  block(g, [halfX + 0.3, 2.08, -0.8], [halfX + 0.31, 2.47, 0.0], C.dark);
-  g.beam([halfX + 0.1, 2.0, -0.4], [halfX + 0.1, floor, -0.4], 0.035, C.frame);
-
-  // Interior seen through the glass: desk under the ticket window, monitor
-  // and printer, chair, filing cabinet. The room's lining is WeighbridgeRoom.
-  const inX = -halfX + wall;
-  block(g, [inX, floor, -1.5], [inX + 0.62, floor + 0.76, 1.1], C.desk);
-  block(g, [inX + 0.22, floor + 0.76, -0.55], [inX + 0.27, floor + 1.12, -0.05], C.screen);
-  block(g, [inX + 0.27, floor + 0.76, -0.33], [inX + 0.4, floor + 0.8, -0.27], C.dark);
-  block(g, [inX + 0.15, floor + 0.76, 0.35], [inX + 0.45, floor + 0.9, 0.75], C.frame);
-  block(g, [inX + 0.85, floor + 0.42, -0.5], [inX + 1.3, floor + 0.5, -0.05], C.dark);
-  block(g, [inX + 1.25, floor + 0.5, -0.5], [inX + 1.32, floor + 1.05, -0.05], C.dark);
-  block(g, [inX + 1.0, floor, -0.32], [inX + 1.1, floor + 0.42, -0.22], C.steel);
-  block(
-    g,
-    [halfX - wall - 0.5, floor, -halfZ + wall],
-    [halfX - wall, floor + 1.3, -halfZ + wall + 0.65],
+  // Air conditioner condenser on the east wall: chamfered cabinet, circular fan grille, and drip line.
+  g.add(
+    new RoundedBoxGeometry(0.3, 0.55, 1.0, 1, 0.02).translate(halfX + 0.15, 2.275, -0.4),
+    C.frame
+  );
+  block(g, [halfX + 0.295, 2.08, -0.82], [halfX + 0.308, 2.47, -0.26], C.dark);
+  g.add(
+    new THREE.TorusGeometry(0.16, 0.012, 6, 18)
+      .rotateY(Math.PI / 2)
+      .translate(halfX + 0.312, 2.275, -0.54),
     C.steel
   );
+  for (let i = 0; i < 4; i++)
+    block(
+      g,
+      [halfX + 0.298, 2.13 + i * 0.095, -0.2],
+      [halfX + 0.31, 2.16 + i * 0.095, 0.02],
+      C.dark
+    );
+  g.beam([halfX + 0.1, 2.0, -0.4], [halfX + 0.1, floor, -0.4], 0.035, C.frame);
+
+  // East-wall load-cell electrical junction cabinet, isolator handle, vertical conduit & red
+  // emergency extinguisher box (kept strictly inside WEIGHBRIDGE_OFFICE_ENVELOPE x <= ROOF.halfX).
+  block(g, [halfX, 1.15, 0.62], [halfX + 0.2, 1.72, 1.08], C.steel);
+  block(g, [halfX + 0.195, 1.21, 0.68], [halfX + 0.21, 1.66, 1.02], C.frame);
+  block(g, [halfX + 0.205, 1.38, 0.94], [halfX + 0.235, 1.5, 0.98], '#b82824');
+  g.beam([halfX + 0.06, floor, 0.85], [halfX + 0.06, ROOF.bottom, 0.85], 0.036, C.steel);
+  // Wall-mounted red dry-chemical fire-extinguisher cabinet beside east corner
+  block(g, [halfX, 0.92, 1.24], [halfX + 0.22, 1.62, 1.6], '#b82824');
+  block(g, [halfX + 0.215, 1.38, 1.32], [halfX + 0.228, 1.54, 1.52], C.signBoard);
+  // South-wall driver weigh-ticket drop box beneath the south window (clear of door steps)
+  block(g, [-0.72, 1.18, halfZ], [-0.28, 1.64, halfZ + 0.18], C.trim);
+  block(g, [-0.66, 1.5, halfZ + 0.175], [-0.34, 1.55, halfZ + 0.195], C.dark);
+  // South-wall framed driver safety & weigh-procedure notice plaque beside drop box
+  block(g, [-1.34, 1.16, halfZ], [-0.84, 1.44, halfZ + 0.04], C.trim);
+  block(g, [-1.3, 1.2, halfZ + 0.035], [-0.88, 1.4, halfZ + 0.05], C.signBoard);
+  block(g, [-1.26, 1.33, halfZ + 0.048], [-0.92, 1.37, halfZ + 0.056], '#b82824');
+
+  // West-wall cantilevered brushed-stainless driver weigh-ticket pass-through shelf & knee brackets
+  block(g, [-halfX - 0.34, 1.45, -1.25], [-halfX, 1.5, 0.95], C.steel);
+  for (const sz of [-1.05, -0.15, 0.75] as const) {
+    g.beam([-halfX, 1.22, sz], [-halfX - 0.3, 1.46, sz], 0.032, C.dark);
+  }
+  // West-wall driver speaker intercom & weigh-ticket printer dispenser beside ticket window
+  block(g, [-halfX - 0.18, 1.28, 1.18], [-halfX, 1.72, 1.56], C.trim);
+  block(g, [-halfX - 0.19, 1.46, 1.24], [-halfX - 0.175, 1.66, 1.5], C.dark);
+  block(g, [-halfX - 0.195, 1.34, 1.32], [-halfX - 0.175, 1.4, 1.42], '#22c55e');
+  // Under-canopy hooded west driver-check-in bulkhead lamp housing (lens in WeighbridgeRoom)
+  block(
+    g,
+    [-halfX - 0.42, westWindow.head + 0.06, -0.26],
+    [-halfX - 0.24, westWindow.head + 0.17, -0.04],
+    C.dark
+  );
+
+  // South-west corner galvanized rainwater downpipe with wall brackets & angled shoe
+  g.beam(
+    [-halfX - 0.06, ISLAND.top + 0.08, halfZ + 0.06],
+    [-halfX - 0.06, ROOF.bottom, halfZ + 0.06],
+    0.045,
+    C.steel
+  );
+  for (const by of [1.1, 2.2] as const) {
+    block(g, [-halfX - 0.09, by, halfZ], [-halfX - 0.01, by + 0.05, halfZ + 0.09], C.dark);
+  }
+  g.beam(
+    [-halfX - 0.06, ISLAND.top + 0.12, halfZ + 0.06],
+    [-halfX - 0.18, ISLAND.top + 0.04, halfZ + 0.16],
+    0.045,
+    C.steel
+  );
+
+  // Island apron craft strictly inside WEIGHBRIDGE_ISLAND & clear of door steps/bollards/signs:
+  // 1. Yellow-and-charcoal truck wheel-chock rack with twin ribbed rubber wheel chocks (`x = -1.05, z = 2.65`)
+  block(g, [-1.42, ISLAND.top, 2.48], [-0.68, ISLAND.top + 0.045, 2.86], C.yellow);
+  for (const cx of [-1.24, -0.86] as const) {
+    g.box([0.24, 0.18, 0.28], [cx, ISLAND.top + 0.13, 2.67], C.dark);
+    g.box([0.24, 0.06, 0.06], [cx, ISLAND.top + 0.22, 2.75], C.yellow);
+  }
+  // 2. Heritage-green hooded weighbridge litter bin on south-east island corner (`x = 1.54, z = 3.68`)
+  block(g, [1.32, ISLAND.top, 3.46], [1.76, ISLAND.top + 0.72, 3.9], C.trim);
+  block(g, [1.28, ISLAND.top + 0.72, 3.42], [1.8, ISLAND.top + 0.94, 3.94], C.dark);
+  block(g, [1.36, ISLAND.top + 0.76, 3.41], [1.72, ISLAND.top + 0.88, 3.46], '#111618');
+  // 3. Pair of reflective orange/white highway safety cones stowed at north-west island corner (`x = -2.25, z = -3.4/-3.9`)
+  for (const cz of [-3.4, -3.92] as const) {
+    block(g, [-2.43, ISLAND.top, cz - 0.18], [-2.07, ISLAND.top + 0.045, cz + 0.18], C.dark);
+    g.add(
+      new THREE.ConeGeometry(0.14, 0.56, 10).translate(-2.25, ISLAND.top + 0.32, cz),
+      '#ea580c'
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.065, 0.095, 0.14, 10).translate(-2.25, ISLAND.top + 0.36, cz),
+      C.signBoard
+    );
+  }
+
+  // Roof-corner VHF weight-telemetry whip antenna, low-profile amber strobe beacon,
+  // & twin gooseneck floodlamps illuminating the WEIGHBRIDGE roof signboard at dusk
+  for (const lz of [-0.75, 0.55] as const) {
+    g.beam(
+      [-halfX - 0.08, ROOF.top + 0.72, lz],
+      [-halfX - 0.44, ROOF.top + 0.82, lz],
+      0.026,
+      C.dark
+    );
+    g.add(
+      new THREE.ConeGeometry(0.095, 0.08, 8).translate(-halfX - 0.46, ROOF.top + 0.78, lz),
+      C.dark
+    );
+  }
+  g.add(
+    new THREE.CylinderGeometry(0.06, 0.08, 0.1, 10).translate(1.32, ROOF.top + 0.05, -1.45),
+    C.dark
+  );
+  g.add(
+    new THREE.CylinderGeometry(0.016, 0.022, 1.35, 8).translate(1.32, ROOF.top + 0.75, -1.45),
+    C.steel
+  );
+  g.add(
+    new THREE.CylinderGeometry(0.075, 0.085, 0.14, 12).translate(1.32, ROOF.top + 0.07, 1.42),
+    C.dark
+  );
+  g.add(
+    new THREE.CylinderGeometry(0.062, 0.068, 0.14, 12).translate(1.32, ROOF.top + 0.2, 1.42),
+    '#e69b1a'
+  );
+
+  // Interior seen through the glass: desk under the ticket window, angled weigh-terminal
+  // monitor and ticket printer, contoured swivel chair, and 4-drawer filing cabinet.
+  const inX = -halfX + wall;
+  // Worktop + right drawer pedestal + rear modesty panel (leaves knee space clear).
+  block(g, [inX, floor + 0.72, -1.5], [inX + 0.62, floor + 0.76, 1.1], C.desk);
+  block(g, [inX + 0.04, floor, 0.52], [inX + 0.58, floor + 0.72, 1.06], '#574839');
+  block(g, [inX + 0.04, floor, -1.46], [inX + 0.1, floor + 0.72, -1.4], C.dark);
+  block(g, [inX + 0.52, floor, -1.46], [inX + 0.58, floor + 0.72, -1.4], C.dark);
+  // Weigh-terminal widescreen monitor on angled neck stand + keyboard + ticket printer.
+  g.add(
+    new RoundedBoxGeometry(0.036, 0.34, 0.54, 1, 0.01).translate(inX + 0.24, floor + 1.0, -0.3),
+    C.dark
+  );
+  block(g, [inX + 0.258, floor + 0.86, -0.54], [inX + 0.264, floor + 1.14, -0.06], C.screen);
+  g.add(
+    new THREE.CylinderGeometry(0.024, 0.028, 0.18, 8).translate(inX + 0.22, floor + 0.85, -0.3),
+    C.steel
+  );
+  g.add(
+    new RoundedBoxGeometry(0.18, 0.016, 0.24, 1, 0.004).translate(inX + 0.24, floor + 0.768, -0.3),
+    C.dark
+  );
+  g.add(
+    new RoundedBoxGeometry(0.14, 0.02, 0.38, 1, 0.005).translate(inX + 0.44, floor + 0.77, -0.28),
+    C.dark
+  );
+  g.add(
+    new RoundedBoxGeometry(0.3, 0.14, 0.36, 1, 0.015).translate(inX + 0.3, floor + 0.83, 0.56),
+    C.frame
+  );
+  block(g, [inX + 0.22, floor + 0.9, 0.44], [inX + 0.36, floor + 0.915, 0.68], C.dark);
+  // Contoured swivel office chair: 5-star caster base, gas lift, padded seat, lumbar backrest & arms.
+  const chX = inX + 1.06;
+  const chZ = -0.28;
+  for (let i = 0; i < 5; i++) {
+    const a = (i * Math.PI * 2) / 5;
+    g.beam(
+      [chX, floor + 0.06, chZ],
+      [chX + Math.cos(a) * 0.28, floor + 0.035, chZ + Math.sin(a) * 0.28],
+      0.028,
+      C.steel
+    );
+  }
+  g.add(
+    new THREE.CylinderGeometry(0.028, 0.032, 0.38, 10).translate(chX, floor + 0.23, chZ),
+    C.steel
+  );
+  g.add(
+    new RoundedBoxGeometry(0.46, 0.08, 0.46, 2, 0.025).translate(chX, floor + 0.46, chZ),
+    C.dark
+  );
+  g.add(
+    new RoundedBoxGeometry(0.08, 0.52, 0.42, 2, 0.025).translate(chX + 0.21, floor + 0.76, chZ),
+    C.dark
+  );
+  for (const side of [-1, 1]) {
+    g.beam(
+      [chX, floor + 0.46, chZ + side * 0.24],
+      [chX, floor + 0.66, chZ + side * 0.24],
+      0.024,
+      C.steel
+    );
+    g.add(
+      new RoundedBoxGeometry(0.32, 0.032, 0.055, 1, 0.01).translate(
+        chX + 0.02,
+        floor + 0.675,
+        chZ + side * 0.24
+      ),
+      C.dark
+    );
+  }
+  // 4-drawer steel filing cabinet with recessed drawer seams and bar pulls.
+  const cabMinX = halfX - wall - 0.5;
+  const cabMinZ = -halfZ + wall;
+  block(g, [cabMinX, floor, cabMinZ], [halfX - wall, floor + 1.3, cabMinZ + 0.65], C.steel);
+  for (let d = 0; d < 4; d++) {
+    const dy = floor + 0.17 + d * 0.31;
+    block(
+      g,
+      [cabMinX - 0.012, dy - 0.13, cabMinZ + 0.04],
+      [cabMinX, dy + 0.13, cabMinZ + 0.61],
+      '#6d7477'
+    );
+    block(
+      g,
+      [cabMinX - 0.026, dy + 0.04, cabMinZ + 0.24],
+      [cabMinX - 0.012, dy + 0.065, cabMinZ + 0.41],
+      C.frame
+    );
+  }
 
   // Roof sign facing the deck and the lane, on two posts.
   const signX = -halfX - 0.1;
@@ -746,17 +984,36 @@ export function createWeighbridgeOfficeGeometry() {
     [signX + 0.005, ROOF.top + 0.74, 1.31],
     C.signBoard
   );
+  // Mirrored east-facing cream signboard panel so the roof sign reads cleanly from both sides.
+  block(
+    g,
+    [signX + 0.055, ROOF.top + 0.24, -1.51],
+    [signX + 0.065, ROOF.top + 0.74, 1.31],
+    C.signBoard
+  );
 
   // Bollards between the hard shoulder and the hut.
   for (const z of [-1.5, 0.2, 1.9, 3.6]) bollard(g, ISLAND.minX + 0.4, z, ISLAND.top);
 
-  // Weight display on its post: housing, hood, and a dark LED face.
+  // Weight display on its post: cast footing, mounting gussets, chamfered housing, hood, and dark LED face.
   {
     const post = new PlotGeometry();
     // It stands on the yard, off the island: a cast footing seats it.
     post.box([0.5, 0.12, 0.5], [0, 0.06, 0], C.concrete);
+    post.add(new THREE.CylinderGeometry(0.13, 0.14, 0.03, 12).translate(0, 0.135, 0), C.dark);
     post.beam([0, 0, 0], [0, DISPLAY.height + 0.45, 0], 0.11, C.steel);
-    post.box([1.45, 0.62, 0.16], [0, DISPLAY.height + 0.3, 0.1], C.dark);
+    for (const side of [-1, 1]) {
+      post.beam(
+        [0, DISPLAY.height - 0.36, 0.02],
+        [side * 0.42, DISPLAY.height + 0.02, 0.08],
+        0.04,
+        C.steel
+      );
+    }
+    post.add(
+      new RoundedBoxGeometry(1.45, 0.62, 0.16, 1, 0.02).translate(0, DISPLAY.height + 0.3, 0.1),
+      C.dark
+    );
     post.box([1.55, 0.05, 0.3], [0, DISPLAY.height + 0.64, 0.14], C.dark);
     post.box([1.3, 0.48, 0.01], [0, DISPLAY.height + 0.3, 0.185], '#090a0b');
     post.box([1.3, 0.12, 0.01], [0, DISPLAY.height - 0.08, 0.1], C.signBoard);
@@ -776,6 +1033,82 @@ export function createWeighbridgeOfficeGeometry() {
     g.parts.push(merged.rotateY(APPROACH_SIGN.yaw).translate(APPROACH_SIGN.x, 0, APPROACH_SIGN.z));
   }
 
+  // Exterior Operational Weighbridge Craft (strictly inside WEIGHBRIDGE_ISLAND & WEIGHBRIDGE_OFFICE_ENVELOPE):
+  // 1. Brushed-steel driver weigh-ticket handover counter shelf & voice intercom beneath west ticket window
+  block(g, [-halfX - 0.24, floor + 0.88, -0.92], [-halfX, floor + 0.94, 0.56], C.steel);
+  for (const bz of [-0.72, 0.36] as const) {
+    g.beam([-halfX, floor + 0.64, bz], [-halfX - 0.2, floor + 0.88, bz], 0.032, C.dark);
+  }
+  block(g, [-halfX - 0.09, floor + 1.06, 0.66], [-halfX, floor + 1.32, 0.88], C.dark);
+  block(g, [-halfX - 0.1, floor + 1.12, 0.71], [-halfX - 0.088, floor + 1.26, 0.83], C.steel);
+
+  // 2. Galvanized eave rainwater gutter & corner downpipe draining south-west roof eave into plinth
+  block(
+    g,
+    [-ROOF.halfX - 0.04, ROOF.bottom - 0.05, -ROOF.halfZ],
+    [-ROOF.halfX + 0.04, ROOF.bottom + 0.03, ROOF.halfZ],
+    C.steel
+  );
+  g.add(
+    new THREE.CylinderGeometry(0.036, 0.036, ROOF.bottom - ISLAND.top, 8).translate(
+      -halfX - 0.06,
+      (ROOF.bottom + ISLAND.top) / 2,
+      halfZ - 0.06
+    ),
+    C.steel
+  );
+
+  // 3. Compact Driver Self-Service Weigh-Ticket Printer Pedestal on SW island apron (`[-2.18, ISLAND.top, 2.75]`)
+  const px = -2.18;
+  const pz = 2.75;
+  block(g, [px - 0.22, ISLAND.top, pz - 0.22], [px + 0.22, ISLAND.top + 0.05, pz + 0.22], C.dark);
+  block(
+    g,
+    [px - 0.08, ISLAND.top + 0.05, pz - 0.08],
+    [px + 0.08, ISLAND.top + 1.04, pz + 0.08],
+    C.trim
+  );
+  block(
+    g,
+    [px - 0.2, ISLAND.top + 1.04, pz - 0.16],
+    [px + 0.2, ISLAND.top + 1.48, pz + 0.16],
+    C.trim
+  );
+  block(
+    g,
+    [px - 0.23, ISLAND.top + 1.48, pz - 0.19],
+    [px + 0.23, ISLAND.top + 1.53, pz + 0.19],
+    C.dark
+  );
+  block(
+    g,
+    [px - 0.215, ISLAND.top + 1.22, pz - 0.11],
+    [px - 0.198, ISLAND.top + 1.38, pz + 0.11],
+    C.screen
+  );
+  block(
+    g,
+    [px - 0.215, ISLAND.top + 1.12, pz - 0.08],
+    [px - 0.198, ISLAND.top + 1.17, pz + 0.08],
+    '#eab308'
+  );
+
+  // 4. Wall-mounted Red Fire-Extinguisher Cabinet & Rubber Wheel Chock tucked flush on south hut plinth cheek
+  block(g, [-1.18, floor + 0.24, halfZ], [-0.74, floor + 0.88, halfZ + 0.18], '#c4231f');
+  block(g, [-1.1, floor + 0.56, halfZ + 0.175], [-0.82, floor + 0.78, halfZ + 0.192], C.dark);
+  block(
+    g,
+    [-1.12, ISLAND.top, PLINTH.maxZ + 0.06],
+    [-0.82, ISLAND.top + 0.18, PLINTH.maxZ + 0.34],
+    C.dark
+  );
+  block(
+    g,
+    [-1.13, ISLAND.top + 0.13, PLINTH.maxZ + 0.09],
+    [-0.81, ISLAND.top + 0.17, PLINTH.maxZ + 0.31],
+    '#eab308'
+  );
+
   const body = g.finish();
   body.name = 'weighbridge-office';
   const mergedGlass = new PlotGeometry();
@@ -785,19 +1118,23 @@ export function createWeighbridgeOfficeGeometry() {
   return { body, glass: glassGeometry };
 }
 
-const OFFICE_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#ffffff',
-  vertexColors: true,
-  roughness: 0.7,
-  metalness: 0.08,
-});
+const OFFICE_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.7,
+    metalness: 0.08,
+  }),
+  'painted',
+  { weatherWet: true }
+);
 /** Clear float glass: low tint, low roughness, the room behind it shows. */
 const GLASS_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#7f95a3',
   transparent: true,
   opacity: 0.42,
   roughness: 0.04,
-  metalness: 0.5,
+  metalness: 0.1,
   depthWrite: false,
   side: THREE.DoubleSide,
 });
@@ -824,6 +1161,13 @@ function createRoomGeometry() {
 const DYNAMIC = { noStaticBatch: true } as const;
 
 /** Room lining and ceiling panel, brightened by the lamp clock. */
+const WEIGHBRIDGE_LENS_GEOS = {
+  ceilingPanel: new THREE.PlaneGeometry(0.6, 1.2),
+  doorLamp: new THREE.PlaneGeometry(0.18, 0.1),
+  ticketLamp: new THREE.PlaneGeometry(0.16, 0.18),
+  signLamp: new THREE.SphereGeometry(0.048, 8, 6),
+};
+
 const WeighbridgeRoom: React.FC = () => {
   const geometry = useMemo(createRoomGeometry, []);
   const material = useMemo(
@@ -859,22 +1203,43 @@ const WeighbridgeRoom: React.FC = () => {
         name="weighbridge-ceiling-panel"
         position={[0.1, HUT.eaves - 0.03, 0]}
         rotation={[Math.PI / 2, 0, 0]}
+        geometry={WEIGHBRIDGE_LENS_GEOS.ceilingPanel}
         material={EXTERIOR_LAMP_LENS_MATERIAL}
-      >
-        <planeGeometry args={[0.6, 1.2]} />
-      </mesh>
+        dispose={null}
+      />
       {/* Door lamp lens, under the housing in the static body. */}
       <mesh
         name="weighbridge-door-lamp"
         position={[0.88, DOOR.head + 0.015, HUT.halfZ + 0.06]}
         rotation={[Math.PI / 2, 0, 0]}
+        geometry={WEIGHBRIDGE_LENS_GEOS.doorLamp}
         material={EXTERIOR_LAMP_LENS_MATERIAL}
-      >
-        <planeGeometry args={[0.18, 0.1]} />
-      </mesh>
+        dispose={null}
+      />
       <group position={[0.88, ISLAND.top, PLINTH.maxZ + 0.55]}>
         <ExteriorLampPool radius={1.7} />
       </group>
+      {/* West ticket-window under-canopy driver check-in lamp & roof sign gooseneck lenses */}
+      <mesh
+        name="weighbridge-ticket-lamp"
+        position={[-HUT.halfX - 0.33, 2.655, -0.15]}
+        rotation={[Math.PI / 2, 0, 0]}
+        geometry={WEIGHBRIDGE_LENS_GEOS.ticketLamp}
+        material={EXTERIOR_LAMP_LENS_MATERIAL}
+        dispose={null}
+      />
+      <group position={[-HUT.halfX - 0.72, ISLAND.top, -0.15]}>
+        <ExteriorLampPool radius={2.4} />
+      </group>
+      {[-0.75, 0.55].map((lz) => (
+        <mesh
+          key={`weighbridge-sign-lamp-${lz}`}
+          position={[-HUT.halfX - 0.46, ROOF.top + 0.73, lz]}
+          geometry={WEIGHBRIDGE_LENS_GEOS.signLamp}
+          material={EXTERIOR_LAMP_LENS_MATERIAL}
+          dispose={null}
+        />
+      ))}
     </group>
   );
 };
@@ -1001,6 +1366,18 @@ export const Weighbridge: React.FC = () => {
         <Text
           position={[-HUT.halfX - 0.11, ROOF.top + 0.49, -0.1]}
           rotation={[0, -Math.PI / 2, 0]}
+          fontSize={0.34}
+          color="#1f3b35"
+          anchorX="center"
+          anchorY="middle"
+          letterSpacing={0.04}
+          surface="painted"
+        >
+          WEIGHBRIDGE
+        </Text>
+        <Text
+          position={[-HUT.halfX - 0.03, ROOF.top + 0.49, -0.1]}
+          rotation={[0, Math.PI / 2, 0]}
           fontSize={0.34}
           color="#1f3b35"
           anchorX="center"

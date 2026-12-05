@@ -521,14 +521,106 @@ def dir_to_blender(n):
     return (n[0], -n[2], n[1])
 
 
-def planar_uv(p, n):
-    """Box projection on the normal's dominant axis, normalised by the envelope
-    (no texture uses it; it is a layout for a later atlas pass)."""
+def band_uv(p, n, cname):
+    """Map each part into one of four clean material bands along U so one
+    packed metallicRoughnessTexture + normalTexture separates glossy powder-coat
+    red cylinder, satin painted steel board, matte rubber hose/foot, bare metallic
+    valve/lever/bracket, and matte paper label without exceeding maxTextures=2."""
     ax = max(range(3), key=lambda i: abs(n[i]))
     lo = (-HALF_W, 0.0, Z_BACK)
     span = (2 * HALF_W, TOP, Z_FRONT_LIMIT - Z_BACK)
     a, b = {0: (2, 1), 1: (0, 2), 2: (0, 1)}[ax]
-    return ((p[a] - lo[a]) / span[a], (p[b] - lo[b]) / span[b])
+    lu = max(0.0, min(1.0, (p[a] - lo[a]) / span[a]))
+    lv = max(0.0, min(1.0, (p[b] - lo[b]) / span[b]))
+    # Four non-overlapping U strips:
+    #   0: [0.02..0.23] red powder-coat cylinder & enamel board (r=0.40, m=0.00)
+    #   1: [0.27..0.48] matte vulcanized rubber hose, nozzle & base foot (r=0.84, m=0.00)
+    #   2: [0.52..0.73] bare brushed steel/brass valve, lever, handle & steel bracket (r=0.30, m=0.84)
+    #   3: [0.77..0.98] matte printed safety label & gauge face (r=0.68, m=0.00)
+    if cname in ('hose', 'foot', 'nozzle'):
+        u0, u1 = 0.27, 0.48
+    elif cname in ('valve', 'lever', 'steel'):
+        u0, u1 = 0.52, 0.73
+    elif cname in ('label', 'gauge'):
+        u0, u1 = 0.77, 0.98
+    else:
+        u0, u1 = 0.02, 0.23
+    return (u0 + lu * (u1 - u0), 0.04 + lv * 0.92)
+
+
+def _hash2(ix, iy, seed):
+    n = (ix * 374761393 + iy * 668265263 + seed * 1442695041) & 0xFFFFFFFF
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+    return ((n ^ (n >> 16)) & 0xFFFF) / 65535.0
+
+
+def _build_pbr_images():
+    """Generate deterministic 128x128 packed ORM and tangent-space normal maps."""
+    size = 128
+    mr_img = bpy.data.images.new('extinguisher_mr', width=size, height=size, alpha=False)
+    mr_img.colorspace_settings.name = 'Non-Color'
+    nrm_img = bpy.data.images.new('extinguisher_nrm', width=size, height=size, alpha=False)
+    nrm_img.colorspace_settings.name = 'Non-Color'
+
+    # Deterministic banded roughness/metalness + micro-relief heights
+    heights = [[0.0] * size for _ in range(size)]
+    mr_px = [0.0] * (size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            u = (x + 0.5) / size
+            n1 = _hash2(x >> 2, y >> 2, 71) - 0.5
+            n2 = _hash2(x >> 1, y >> 1, 137) - 0.5
+            if u < 0.25:
+                # Satin powder-coat red steel board & glossy cylinder
+                r = 0.42 + n1 * 0.045
+                m = 0.0
+                h = n1 * 0.12 + n2 * 0.06
+            elif u < 0.50:
+                # Matte vulcanized black rubber hose, horn & rolled foot
+                r = 0.85 + n1 * 0.05
+                m = 0.0
+                h = n1 * 0.26 + n2 * 0.14 + 0.14 * math.sin(y * 0.42)
+            elif u < 0.75:
+                # Brushed metallic steel valve, lever, carry handle & bracket
+                nb = _hash2(x >> 3, y >> 1, 211) - 0.5
+                r = 0.30 + nb * 0.05
+                m = 0.82 - abs(nb) * 0.06
+                h = nb * 0.22
+            else:
+                # Matte paper safety instruction label & pressure gauge dial
+                r = 0.70 + n1 * 0.04
+                m = 0.0
+                h = n1 * 0.08
+            heights[y][x] = h
+            idx = (y * size + x) * 4
+            mr_px[idx] = 1.0
+            mr_px[idx + 1] = max(0.08, min(0.96, r))
+            mr_px[idx + 2] = max(0.0, min(0.92, m))
+            mr_px[idx + 3] = 1.0
+
+    nrm_px = [0.0] * (size * size * 4)
+    strength = 1.85
+    for y in range(size):
+        ym = (y - 1) % size
+        yp = (y + 1) % size
+        for x in range(size):
+            xm = (x - 1) % size
+            xp = (x + 1) % size
+            dx = (heights[y][xp] - heights[y][xm]) * 0.5 * strength
+            dy = (heights[yp][x] - heights[ym][x]) * 0.5 * strength
+            nx, ny, nz = -dx, dy, 1.0
+            inv = 1.0 / math.sqrt(nx * nx + ny * ny + nz * nz)
+            idx = (y * size + x) * 4
+            nrm_px[idx] = nx * inv * 0.5 + 0.5
+            nrm_px[idx + 1] = ny * inv * 0.5 + 0.5
+            nrm_px[idx + 2] = nz * inv * 0.5 + 0.5
+            nrm_px[idx + 3] = 1.0
+
+    mr_img.pixels.foreach_set(mr_px)
+    nrm_img.pixels.foreach_set(nrm_px)
+    mr_img.pack()
+    nrm_img.pack()
+    return mr_img, nrm_img
 
 
 def check_bounds(bld):
@@ -583,7 +675,7 @@ def build_mesh(bld, mat):
         poly.use_smooth = True
         c = colour(cname)
         for k, li in enumerate(poly.loop_indices):
-            uv_layer.data[li].uv = planar_uv(pts[k], nrm[k])
+            uv_layer.data[li].uv = band_uv(pts[k], nrm[k], cname)
             col.data[li].color = c
             loop_normals[li] = dir_to_blender(nrm[k])
     mesh.color_attributes.active_color = col
@@ -599,11 +691,26 @@ def make_material():
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     bsdf = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
     bsdf.inputs['Base Color'].default_value = (1, 1, 1, 1)
-    bsdf.inputs['Metallic'].default_value = METALNESS
-    bsdf.inputs['Roughness'].default_value = ROUGHNESS
+    bsdf.inputs['Metallic'].default_value = 1.0
+    bsdf.inputs['Roughness'].default_value = 1.0
     attr = nodes.new('ShaderNodeVertexColor')
     attr.layer_name = 'Color'
     links.new(attr.outputs['Color'], bsdf.inputs['Base Color'])
+
+    mr_img, nrm_img = _build_pbr_images()
+    mr_tex = nodes.new('ShaderNodeTexImage')
+    mr_tex.image = mr_img
+    sep = nodes.new('ShaderNodeSeparateColor')
+    links.new(mr_tex.outputs['Color'], sep.inputs['Color'])
+    links.new(sep.outputs['Green'], bsdf.inputs['Roughness'])
+    links.new(sep.outputs['Blue'], bsdf.inputs['Metallic'])
+
+    nrm_tex = nodes.new('ShaderNodeTexImage')
+    nrm_tex.image = nrm_img
+    nrm_map = nodes.new('ShaderNodeNormalMap')
+    nrm_map.inputs['Strength'].default_value = 0.48
+    links.new(nrm_tex.outputs['Color'], nrm_map.inputs['Color'])
+    links.new(nrm_map.outputs['Normal'], bsdf.inputs['Normal'])
     return mat
 
 

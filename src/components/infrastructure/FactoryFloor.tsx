@@ -166,6 +166,7 @@ const useHazardStripeTexture = (type: 'walkway' | 'danger') => {
     const texture = new THREE.CanvasTexture(canvas);
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 8;
 
     return texture;
   }, [type]);
@@ -365,6 +366,7 @@ const WornFootpath: React.FC<{
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 8;
     return tex;
   }, []);
 
@@ -504,6 +506,7 @@ export const FactoryFloor: React.FC<FactoryFloorProps> = React.memo(
       texture.wrapS = THREE.RepeatWrapping;
       texture.wrapT = THREE.RepeatWrapping;
       texture.repeat.set(actualWidth / 5, actualDepth / 5);
+      texture.anisotropy = 8;
       return texture;
     }, [actualWidth, actualDepth]);
 

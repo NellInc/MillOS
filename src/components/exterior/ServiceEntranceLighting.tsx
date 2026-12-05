@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useGraphicsStore } from '../../stores/graphicsStore';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import {
   ExteriorDownlight,
   ExteriorLampPool,
@@ -32,8 +33,8 @@ export const SERVICE_ENTRANCE_LIGHTS: readonly ServiceEntranceLight[] = [
     style: 'gooseneck',
     mount: [0, 4.4, 4.01],
     yaw: 0,
-    intensity: 80,
-    distance: 7,
+    intensity: 30,
+    distance: 8.2,
     pool: [0, 0, 5.3],
     poolRadius: 2.3,
   },
@@ -43,8 +44,8 @@ export const SERVICE_ENTRANCE_LIGHTS: readonly ServiceEntranceLight[] = [
     style: 'hood',
     mount: [0, 3.87, 2.01],
     yaw: 0,
-    intensity: 38,
-    distance: 5.4,
+    intensity: 24,
+    distance: 6.4,
     pool: [0, 0, 3.4],
     poolRadius: 1.7,
   },
@@ -54,8 +55,8 @@ export const SERVICE_ENTRANCE_LIGHTS: readonly ServiceEntranceLight[] = [
     style: 'hood',
     mount: [2.51, 3.05, 0],
     yaw: Math.PI / 2,
-    intensity: 26,
-    distance: 3.8,
+    intensity: 16,
+    distance: 4.6,
     pool: [3.25, 0, 0],
     poolRadius: 1.3,
   },
@@ -112,7 +113,25 @@ export function createServiceLampHardware(style: Style) {
     steel = '#52625d',
     brass = '#ae8d50';
   if (style === 'gooseneck') {
-    box([0.18, 0.36, 0.055], [0, 0, 0.015], enamel);
+    // Bevelled cast wall backplate with circular conduit rosette and flanged lock nut.
+    box([0.2, 0.38, 0.045], [0, 0, 0.012], enamel);
+    box([0.15, 0.32, 0.026], [0, 0, 0.036], steel);
+    parts.push(
+      paint(
+        new THREE.CylinderGeometry(0.062, 0.072, 0.038, 12)
+          .rotateX(Math.PI / 2)
+          .translate(0, 0, 0.056),
+        enamel
+      )
+    );
+    parts.push(
+      paint(
+        new THREE.CylinderGeometry(0.044, 0.048, 0.024, 8)
+          .rotateX(Math.PI / 2)
+          .translate(0, 0, 0.082),
+        brass
+      )
+    );
     const curve = new THREE.CubicBezierCurve3(
       new THREE.Vector3(0, 0, 0.04),
       new THREE.Vector3(0, 0.4, 0.08),
@@ -120,6 +139,16 @@ export function createServiceLampHardware(style: Style) {
       new THREE.Vector3(0, 0.12, 0.6)
     );
     parts.push(paint(new THREE.TubeGeometry(curve, 16, 0.035, 8, false), steel));
+    // Stepped brass lamp-holder neck & collar between arm and enamel dome.
+    parts.push(
+      paint(new THREE.CylinderGeometry(0.052, 0.064, 0.065, 12).translate(0, 0.295, 0.6), brass)
+    );
+    parts.push(
+      paint(
+        new THREE.TorusGeometry(0.072, 0.01, 6, 16).rotateX(Math.PI / 2).translate(0, 0.275, 0.6),
+        brass
+      )
+    );
     const profile = [
       [0.07, 0.18],
       [0.12, 0.16],
@@ -147,14 +176,25 @@ export function createServiceLampHardware(style: Style) {
     for (const y of [-0.125, 0.125])
       parts.push(
         paint(
-          new THREE.CylinderGeometry(0.022, 0.022, 0.025, 8)
+          new THREE.CylinderGeometry(0.022, 0.022, 0.025, 6)
             .rotateX(Math.PI / 2)
-            .translate(0, y, 0.055),
+            .translate(0, y, 0.058),
           brass
         )
       );
   } else {
-    box([0.28, 0.18, 0.055], [0, 0, 0.015], enamel);
+    box([0.32, 0.2, 0.045], [0, 0, 0.012], enamel);
+    box([0.26, 0.15, 0.026], [0, 0, 0.036], steel);
+    for (const sx of [-0.12, 0.12])
+      for (const sy of [-0.06, 0.06])
+        parts.push(
+          paint(
+            new THREE.CylinderGeometry(0.014, 0.014, 0.02, 6)
+              .rotateX(Math.PI / 2)
+              .translate(sx, sy, 0.052),
+            brass
+          )
+        );
     const shape = new THREE.Shape(),
       x = 0.24,
       z = 0.3,
@@ -176,6 +216,8 @@ export function createServiceLampHardware(style: Style) {
         enamel
       )
     );
+    // Cast top cooling ribs on the bulkhead canopy hood.
+    for (const rx of [-0.12, 0, 0.12]) box([0.022, 0.024, 0.44], [rx, 0.132, 0.32], steel);
     box([0.44, 0.024, 0.56], [0, -0.012, 0.32], brass);
   }
   const result = join(parts);
@@ -194,11 +236,14 @@ const HARDWARE = {
   hood: createServiceLampHardware('hood'),
 };
 export const SERVICE_LAMP_LENSES = { gooseneck: lens('gooseneck'), hood: lens('hood') };
-const METAL = new THREE.MeshStandardMaterial({
-  vertexColors: true,
-  roughness: 0.56,
-  metalness: 0.32,
-});
+const METAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.52,
+    metalness: 0.08,
+  }),
+  'painted'
+);
 const FITTING_DATA = new Map(
   SERVICE_ENTRANCE_LIGHTS.map((l) => [
     l.id,

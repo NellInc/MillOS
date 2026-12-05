@@ -11,7 +11,15 @@ import {
   trackOffset,
   type RailwayTrack as RailwayTrackId,
 } from '../../constants/railwayLayout';
-import { PROCEDURAL_TEXTURES } from '../../utils/sharedMaterials';
+import {
+  generateRailwayBallastColor,
+  generateRailwayBallastNormal,
+  generateRailwayBallastRoughness,
+  generateSleeperWoodColor,
+  generateSleeperWoodNormal,
+  generateSleeperWoodRoughness,
+} from '../../textures/railwayBallast';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import { metreTiled } from './railwayGeometry';
 
 /**
@@ -129,35 +137,59 @@ export function railwaySleeperPlacements(): { x: number; z: number; yaw: number 
   return placements;
 }
 
-// Ballast: crushed grey stone. The cobble map is a field of rounded stones,
-// which at a 3.2 m tile reads as 5 cm aggregate; the tint greys its warm hue.
-const ballastMap = metreTiled(PROCEDURAL_TEXTURES.cobblestoneColor, 3.2);
-const ballastNormal = metreTiled(PROCEDURAL_TEXTURES.cobblestoneNormal, 3.2);
-const BALLAST_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#d4d0ca',
-  map: ballastMap,
-  normalMap: ballastNormal,
-  normalScale: new THREE.Vector2(1, 1),
-  roughness: 0.96,
-  metalness: 0,
-});
-// Creosoted timber.
-const SLEEPER_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#4a3a2c',
-  roughness: 0.92,
-  metalness: 0,
-});
+// Ballast: angular crushed British granite aggregate with dielectric mineral roughness (2.4 m tile).
+const ballastMap = metreTiled(generateRailwayBallastColor(512), 2.4);
+const ballastNormal = metreTiled(generateRailwayBallastNormal(512), 2.4);
+const ballastRoughness = metreTiled(generateRailwayBallastRoughness(512), 2.4);
+const BALLAST_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: ballastMap,
+    normalMap: ballastNormal,
+    normalScale: new THREE.Vector2(0.56, 0.56),
+    roughnessMap: ballastRoughness,
+    roughness: 0.94,
+    metalness: 0,
+  }),
+  'paving',
+  { lichen: 0.04, weatherWet: true }
+);
+// Weathered creosoted oak timber sleepers (zero extra draw calls; 1 InstancedMesh).
+const sleeperMap = generateSleeperWoodColor(256).clone();
+const sleeperNormal = generateSleeperWoodNormal(256).clone();
+const sleeperRoughness = generateSleeperWoodRoughness(256).clone();
+for (const texture of [sleeperMap, sleeperNormal, sleeperRoughness]) {
+  texture.anisotropy = Math.max(texture.anisotropy, 8);
+}
+const SLEEPER_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: sleeperMap,
+    normalMap: sleeperNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: sleeperRoughness,
+    roughness: 0.92,
+    metalness: 0,
+  }),
+  'paving',
+  { weatherWet: true }
+);
 const SLEEPER_GEOMETRY = new THREE.BoxGeometry(2.6, 0.16, 0.25).translate(
   0,
   RAILWAY_LEVELS.sleeperTop - 0.08,
   0
 );
 // Rusty web and foot, polished running head, from vertex colour.
-const RAIL_MATERIAL = new THREE.MeshStandardMaterial({
-  vertexColors: true,
-  roughness: 0.42,
-  metalness: 0.55,
-});
+const RAIL_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.34,
+    metalness: 0.82,
+    envMapIntensity: 0.72,
+  }),
+  'metal',
+  { weatherWet: true }
+);
 
 export const RailwayTrack: React.FC = React.memo(() => {
   const ballast = useMemo(createBallastGeometry, []);
@@ -198,16 +230,9 @@ export const RailwayTrack: React.FC = React.memo(() => {
         name="railway-sleepers"
         ref={sleeperRef}
         args={[SLEEPER_GEOMETRY, SLEEPER_MATERIAL, sleepers.length]}
-        castShadow
         receiveShadow
       />
-      <mesh
-        name="railway-rails"
-        geometry={rails}
-        material={RAIL_MATERIAL}
-        castShadow
-        receiveShadow
-      />
+      <mesh name="railway-rails" geometry={rails} material={RAIL_MATERIAL} receiveShadow />
     </group>
   );
 });

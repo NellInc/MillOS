@@ -6,6 +6,7 @@ import { isPostProcessingActive, useGraphicsStore } from '../../stores/graphicsS
 import { RENDER_ORDER, SHADOW_CONFIG } from '../../constants/renderLayers';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import {
+  createAtmosphereState,
   createCelestialState,
   getOvercastDeck,
   getOvercastWeight,
@@ -160,7 +161,14 @@ export const OVERCAST_SKY = {
   cloudShadow: new THREE.Color('#6f7780'),
 } as const;
 const OVERCAST_NIGHT = new THREE.Color('#0d1014');
+// Brooding moonlit storm-indigo night sky deck (applied only when overcastDeck
+// is closed and visualDaylight < 0.15 so blendSkyOvercast daytime/clear pins stay exact).
+const NIGHT_STORM_TOP = new THREE.Color('#111926');
+const NIGHT_STORM_HORIZON = new THREE.Color('#1d2a3d');
+const NIGHT_STORM_CLOUD = new THREE.Color('#27364c');
+const NIGHT_STORM_CLOUD_SHADOW = new THREE.Color('#101722');
 const _overcastScratch = new THREE.Color();
+const _overcastRidgeScratch = new THREE.Color();
 
 /**
  * Pull one sky band toward a neutral overcast deck. Weather used to reach the
@@ -661,6 +669,14 @@ export const RIDGE_ALPINE_PROFILE = {
    */
   lowBandRamp: [-2.4, -0.4],
   /**
+   * Macro alpine crag & strata relief on upper rock slopes, metres across
+   * ~40-65 m ridge facets. Survives 550 m view distance without aliasing so
+   * high granite faces shade as crisp sunlit ridges and shadowed cirques
+   * instead of smooth sinusoidal cones.
+   */
+  cragMetres: 5.5,
+  strataMetres: 2.4,
+  /**
    * Run out from the ring's foot, as a fraction of its slope depth, over which
    * the crest rows keep their full haze: they are the horizon silhouette.
    */
@@ -767,10 +783,10 @@ void main() {
       ridgeNoise(p.xz * 0.012 + vec2(23.0, 1.0))) - 0.5;
     vec2 grove = p.xz + drift * 9.0;
     float stand = ridgeFbm(grove * 0.027 + vec2(17.2, 3.4));
-    vec2 canopy = ridgeCanopy(grove * 0.27);
-    float needles = ridgeNoise(grove * 0.71 + p.y * 0.07);
     float footprint = max(length(dFdx(p.xz)), length(dFdy(p.xz)));
     float crownVisibility = 1.0 - smoothstep(0.45, 1.8, footprint);
+    vec2 canopy = crownVisibility > 0.0 ? ridgeCanopy(grove * 0.27) : vec2(0.5, 0.5);
+    float needles = ridgeNoise(grove * 0.71 + p.y * 0.07);
     float crown = mix(0.5, canopy.x * (0.75 + needles * 0.5),
       crownVisibility);
     float gentleSlope = smoothstep(0.70, 0.97, abs(normal.y));
@@ -783,8 +799,10 @@ void main() {
     // texture rather than reading as one flat dark oval.
     float clumpVisibility = 1.0 - smoothstep(${RIDGE_FIELD_PROFILE.clumpFootprint[0].toFixed(2)},
       ${RIDGE_FIELD_PROFILE.clumpFootprint[1].toFixed(2)}, footprint);
-    float clump = mix(0.5, ridgeNoise(grove * ${RIDGE_FIELD_PROFILE.clumpScale[0].toFixed(3)} + vec2(4.1, 7.3)) * 0.6
-      + ridgeNoise(grove * ${RIDGE_FIELD_PROFILE.clumpScale[1].toFixed(3)} + vec2(1.3, 2.9)) * 0.4, clumpVisibility);
+    float clump = clumpVisibility > 0.0
+      ? mix(0.5, ridgeNoise(grove * ${RIDGE_FIELD_PROFILE.clumpScale[0].toFixed(3)} + vec2(4.1, 7.3)) * 0.6
+        + ridgeNoise(grove * ${RIDGE_FIELD_PROFILE.clumpScale[1].toFixed(3)} + vec2(1.3, 2.9)) * 0.4, clumpVisibility)
+      : 0.5;
     detailedAlbedo = woodland * (${RIDGE_FIELD_PROFILE.crownTone[0].toFixed(2)}
       + crown * ${RIDGE_FIELD_PROFILE.crownTone[1].toFixed(2)}) * speciesTone
       * (${(1 - RIDGE_FIELD_PROFILE.clump).toFixed(2)} + clump * ${(RIDGE_FIELD_PROFILE.clump * 2).toFixed(2)});
@@ -1005,9 +1023,27 @@ void main() {
       ${glslVec3(RIDGE_ALPINE_PROFILE.lowland[1])},
       smoothstep(0.3, 0.74, scrub * 0.55 + spur * 0.45))
       * (0.9 + ridgeNoise(p.xz * 0.07) * 0.2);
+    // Smooth rounded alpine crags and planar strata ledges evaluated on
+    // non-sheared slope projections so distant peaks catch natural rock planes
+    // without diagonal C0 crease stair-stepping on snow caps.
+    float cragRawA = mix(ridgeNoise(p.xy * vec2(0.017, 0.013)),
+      ridgeNoise(p.zy * vec2(0.017, 0.013)), faceWeight) * 2.0 - 1.0;
+    float cragRawB = mix(ridgeNoise(p.xy * vec2(0.036, 0.028) + vec2(9.1, 4.7)),
+      ridgeNoise(p.zy * vec2(0.036, 0.028) + vec2(9.1, 4.7)), faceWeight) * 2.0 - 1.0;
+    float cragRawC = mix(ridgeNoise(p.xy * vec2(0.068, 0.052) - vec2(4.3, 8.2)),
+      ridgeNoise(p.zy * vec2(0.068, 0.052) - vec2(4.3, 8.2)), faceWeight) * 2.0 - 1.0;
+    float cragA = 1.0 - sqrt(cragRawA * cragRawA + 0.08);
+    float cragB = 1.0 - sqrt(cragRawB * cragRawB + 0.08);
+    float cragC = 1.0 - sqrt(cragRawC * cragRawC + 0.08);
+    float cragDetail = 1.0 - smoothstep(2.8, 5.8, footprint);
+    float crag = cragA * 0.52 + cragB * cragB * 0.32 + cragC * cragC * 0.16 * cragDetail;
+    float strataDip = p.y * 0.056 + (cragA - 0.5) * 0.85;
+    float strataLedge = mix(ridgeNoise(vec2(strataDip * 1.55, p.x * 0.014)),
+      ridgeNoise(vec2(strataDip * 1.55, p.z * 0.014)), faceWeight);
     vec3 mineral = vRidgeColor * mix(${RIDGE_ALPINE_PROFILE.mineralShade[0].toFixed(2)},
       ${RIDGE_ALPINE_PROFILE.mineralShade[1].toFixed(2)}, 0.42 + veins * 0.28 + strata * 0.18)
       * (0.93 + scree * 0.12);
+    mineral *= 0.72 + crag * 0.36 + (strataLedge - 0.5) * 0.28;
     float outcrop = smoothstep(${RIDGE_ALPINE_PROFILE.outcrop[0].toFixed(2)},
       ${RIDGE_ALPINE_PROFILE.outcrop[1].toFixed(2)}, veins + (scree - 0.5) * 0.3)
       * (1.0 - smoothstep(0.78, 0.95, normal.y)) * 0.85;
@@ -1045,24 +1081,30 @@ void main() {
     detailedAlbedo = mix(detailedAlbedo, ${glslVec3(RIDGE_ALPINE_PROFILE.ribAlbedo)}
       * (0.88 + scree * 0.24), rib * 0.8);
     detailedAlbedo = mix(detailedAlbedo, ${glslVec3(RIDGE_ALPINE_PROFILE.lowland[0])}, runnel * 0.7);
+    // Wind-scoured granite arêtes shed snow; sheltered couloirs & bowls trap it.
+    float couloir = (0.50 - crag) * 0.85 + (strataLedge - 0.5) * 0.30;
     float snowPotential = smoothstep(0.35, 0.65,
-      snowAltitude + snowBreak) * uSnowStrength;
+      snowAltitude + snowBreak + couloir) * uSnowStrength;
     float shoulder = smoothstep(0.35, 0.72, max(0.0, normal.y));
     float pocket = smoothstep(0.48, 0.76, veins) * smoothstep(0.04, 0.32, normal.y);
     float accumulation = clamp(${RIDGE_ALPINE_PROFILE.steepSnow.toFixed(2)}
       + shoulder * ${RIDGE_ALPINE_PROFILE.shoulderSnow.toFixed(2)}
-      + pocket * ${RIDGE_ALPINE_PROFILE.gullySnow.toFixed(2)}, 0.0, 1.0);
+      + pocket * ${RIDGE_ALPINE_PROFILE.gullySnow.toFixed(2)}
+      + smoothstep(0.52, 0.20, crag) * 0.34, 0.0, 1.0);
     // Keep recognizable upper caps even where a sharp summit normal is steep.
     // The original potential still excludes all lower ground from snow.
     float summit = smoothstep(0.76, 0.91, vRidgeHeight + (veins - 0.5) * 0.08) * 0.40;
     float snow = snowPotential * max(accumulation, summit);
-    vec3 settledSnow = mix(vec3(0.70, 0.78, 0.86), vec3(0.84, 0.88, 0.92),
-      0.55 + veins * 0.22);
+    vec3 settledSnow = mix(vec3(0.68, 0.77, 0.86), vec3(0.88, 0.91, 0.95),
+      0.52 + veins * 0.18 + (1.0 - crag) * 0.22);
     detailedAlbedo = mix(detailedAlbedo, settledSnow, snow);
+    float upperRock = max(rock, substrate);
     relief = (veins * ${RIDGE_ALPINE_PROFILE.reliefMetres.toFixed(2)}
       + strata * 0.08 + scree * 0.025 * fineVisibility
-      + (spur - 0.5) * ${RIDGE_ALPINE_PROFILE.spurMetres.toFixed(2)} * lowBand)
-      * uDetailStrength * (1.0 - snow * 0.85);
+      + (spur - 0.5) * ${RIDGE_ALPINE_PROFILE.spurMetres.toFixed(2)} * lowBand
+      + ((crag - 0.5) * ${RIDGE_ALPINE_PROFILE.cragMetres.toFixed(2)}
+        + (strataLedge - 0.5) * ${RIDGE_ALPINE_PROFILE.strataMetres.toFixed(2)}) * upperRock)
+      * uDetailStrength * (1.0 - snow * 0.82);
   } else {
     // Retain the far range's geology/snow exactly. The private woodland control
     // also admits the previous wooded finish for a same-page paired comparison.
@@ -1154,6 +1196,7 @@ void main() {
   gl_FragColor = vec4(lit, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  #include <dithering_fragment>
 }
 `;
 
@@ -1418,9 +1461,9 @@ export const MOUNTAIN_RIDGE_ROWS = 17;
  * `peakShare` keeps the tallest summit where it was.
  */
 export const FAR_RIDGE_CREST = {
-  apexRounding: [0.22, 0.26],
-  shoulders: 0.045,
-  notches: 0.025,
+  apexRounding: [0.14, 0.17],
+  shoulders: 0.068,
+  notches: 0.042,
   gate: [0.12, 0.52],
   peakShare: 0.825,
 } as const;
@@ -1488,8 +1531,8 @@ export function createMountainRidgeGeometry({
       Math.sin(angle * 47 - seed * 1.9) * 0.33 +
       Math.sin(angle * 67 + seed * 4.3) * 0.22;
     const notches =
-      Math.pow(1 - Math.abs(Math.sin(angle * 41 + seed * 2.7)), 8) -
-      Math.pow(1 - Math.abs(Math.sin(angle * 53 - seed * 0.6)), 10);
+      Math.pow(1 - Math.abs(Math.sin(angle * 41 + seed * 2.7)), 7) -
+      Math.pow(1 - Math.abs(Math.sin(angle * 53 - seed * 0.6)), 9);
     const gate = THREE.MathUtils.smoothstep(base, FAR_RIDGE_CREST.gate[0], FAR_RIDGE_CREST.gate[1]);
     return (
       base + (shoulders * FAR_RIDGE_CREST.shoulders + notches * FAR_RIDGE_CREST.notches) * gate
@@ -1564,7 +1607,8 @@ export function createMountainRidgeGeometry({
   }
 
   for (let index = 0; index <= segments; index += 1) {
-    const { angle, profile, height, baseRadius, facetTint } = columns[index % segments];
+    const { angle, profile, height, buttressHeight, baseRadius, facetTint } =
+      columns[index % segments];
     for (let row = 0; row < rows; row += 1) {
       const risingRatio = Math.min(row, MOUNTAIN_RIDGE_ROWS - 1) / (MOUNTAIN_RIDGE_ROWS - 1);
       const descent = Math.max(0, row - MOUNTAIN_RIDGE_ROWS + 1) / Math.max(1, backRows);
@@ -1593,12 +1637,23 @@ export function createMountainRidgeGeometry({
           0.6 *
           THREE.MathUtils.smoothstep(heightRatio, 0.72, 1)
         : 0;
+      // Blend high-frequency skyline notches onto broad massif slopes only near
+      // the crest so alpine faces read as broad rock planes instead of vertical
+      // accordion pleats while preserving row 0 and the exact summit skyline.
+      const faceHeight = rollingHills
+        ? height
+        : THREE.MathUtils.lerp(
+            buttressHeight,
+            height,
+            THREE.MathUtils.smoothstep(heightRatio, 0.65, 1)
+          );
+      const gullyWeight = rollingHills ? 0.055 : 0.012;
       const originalHeight =
         baseY +
         canopy +
-        height * (heightRatio * 0.16 + Math.pow(heightRatio, 1.24) * 0.84) -
-        ((1 - Math.cos(angle * 17 + seed)) * 0.028 + gully * 0.055) *
-          height *
+        faceHeight * (heightRatio * 0.16 + Math.pow(heightRatio, 1.24) * 0.84) -
+        ((1 - Math.cos(angle * 17 + seed)) * 0.028 + gully * gullyWeight) *
+          faceHeight *
           Math.sin(heightRatio * Math.PI);
       let basin = 0;
       if (peaks.length && row > 0 && row < MOUNTAIN_RIDGE_ROWS - 1) {
@@ -1918,9 +1973,9 @@ export function OptimizedSkySystem() {
   const starsMaterialRef = useRef<THREE.PointsMaterial>(null);
   const brightStarsMaterialRef = useRef<THREE.PointsMaterial>(null);
   const sunLightRef = useRef<THREE.DirectionalLight>(null);
-  const moonLightRef = useRef<THREE.DirectionalLight>(null);
   const ambientLightRef = useRef<THREE.AmbientLight>(null);
   const backgroundColorRef = useRef(dayTop.clone());
+  const atmosphereStateRef = useRef(createAtmosphereState());
   const celestialStateRef = useRef(createCelestialState());
 
   const skyMaterial = useMemo(() => {
@@ -2003,10 +2058,18 @@ export function OptimizedSkySystem() {
   // under a composer it writes HalfFloat and the screen pass dithers instead.
   // A tier change recompiles the dome once.
   useEffect(() => {
-    if (skyMaterial.dithering === !composerActive) return;
-    skyMaterial.dithering = !composerActive;
-    skyMaterial.needsUpdate = true;
-  }, [skyMaterial, composerActive]);
+    const wantDither = !composerActive;
+    if (skyMaterial.dithering !== wantDither) {
+      skyMaterial.dithering = wantDither;
+      skyMaterial.needsUpdate = true;
+    }
+    for (const material of ridgeMaterials.all) {
+      if (material.dithering !== wantDither) {
+        material.dithering = wantDither;
+        material.needsUpdate = true;
+      }
+    }
+  }, [skyMaterial, ridgeMaterials, composerActive]);
 
   // `DirectionalLightShadow` allocates its depth target once and never resizes
   // it, so changing `shadow.mapSize` on a light that has already rendered is a
@@ -2063,12 +2126,17 @@ export function OptimizedSkySystem() {
       horizonGroupRef.current.position.x = state.camera.position.x;
       horizonGroupRef.current.position.z = state.camera.position.z;
     }
-    if (!useGameSimulationStore.getState().isTabVisible) return;
-    const { gameDay, gameTime, gameSpeed, weather, timeOfDayHeld } =
+    const { isTabVisible, gameDay, gameTime, gameSpeed, weather, timeOfDayHeld } =
       useGameSimulationStore.getState();
+    if (!isTabVisible) return;
     // A held clock (capture mode) is not extrapolated ahead of the store.
     const smoothedGameTime = getSmoothedGameTime(gameTime, delta, timeOfDayHeld ? 0 : gameSpeed);
-    const atmosphere = sampleAtmosphere(gameDay, smoothedGameTime, weather);
+    const atmosphere = sampleAtmosphere(
+      gameDay,
+      smoothedGameTime,
+      weather,
+      atmosphereStateRef.current
+    );
     const celestial = sampleCelestial(atmosphere, celestialStateRef.current);
     const visualDaylight = atmosphere.daylight * atmosphere.lightMultiplier;
     const response = 3.2;
@@ -2130,6 +2198,14 @@ export function OptimizedSkySystem() {
     blendSkyOvercast(targetGroundScratch, 'ground', visualDaylight, cover);
     blendSkyOvercast(targetCloudScratch, 'cloud', visualDaylight, cover);
     blendSkyOvercast(targetCloudShadowScratch, 'cloudShadow', visualDaylight, cover);
+    const nightStorm =
+      getOvercastDeck(cover) * (1 - THREE.MathUtils.clamp(visualDaylight / 0.15, 0, 1));
+    if (nightStorm > 0) {
+      targetTopScratch.lerp(NIGHT_STORM_TOP, nightStorm);
+      targetHorizonScratch.lerp(NIGHT_STORM_HORIZON, nightStorm);
+      targetCloudScratch.lerp(NIGHT_STORM_CLOUD, nightStorm);
+      targetCloudShadowScratch.lerp(NIGHT_STORM_CLOUD_SHADOW, nightStorm);
+    }
     const colourAlpha = 1 - Math.exp(-response * delta);
     skyMaterial.uniforms.topColor.value.lerp(targetTopScratch, colourAlpha);
     skyMaterial.uniforms.horizonColor.value.lerp(targetHorizonScratch, colourAlpha);
@@ -2236,15 +2312,6 @@ export function OptimizedSkySystem() {
       // weight that moves the key into fill. A uniform, never a recompile.
       sunLightRef.current.shadow.radius = overcastShadowRadius(atmosphere.cloudCoverage);
     }
-    if (moonLightRef.current) {
-      moonLightRef.current.position.set(
-        moonDirectionScratch.x * 110,
-        Math.max(12, moonDirectionScratch.y * 110),
-        moonDirectionScratch.z * 110
-      );
-      // Moon energy lives in the single shadowed key, never in both sources.
-      moonLightRef.current.intensity = 0;
-    }
     if (ambientLightRef.current) {
       ambientLightRef.current.intensity = THREE.MathUtils.damp(
         ambientLightRef.current.intensity,
@@ -2288,8 +2355,13 @@ export function OptimizedSkySystem() {
       .copy(skyMaterial.uniforms.horizonColor.value)
       .lerp(targetSunHaloScratch, inscatterMie);
 
+    const ridgeOvercastDeck = getOvercastDeck(atmosphere.cloudCoverage);
+    const ridgeOvercastWeight = getOvercastWeight(atmosphere.cloudCoverage);
     const mountainTwilight =
-      getSkyTwilightWeight(atmosphere.solarElevation, atmosphere.twilight) * 0.8;
+      getSkyTwilightWeight(atmosphere.solarElevation, atmosphere.twilight) *
+      0.8 *
+      (1 - ridgeOvercastDeck) *
+      (1 - 0.65 * ridgeOvercastWeight);
     ridgeSunScratch
       .copy(ridgeSunNight)
       .lerp(ridgeSunDay, visualDaylight)
@@ -2298,6 +2370,10 @@ export function OptimizedSkySystem() {
       .copy(ridgeShadowNight)
       .lerp(ridgeShadowDay, visualDaylight)
       .lerp(ridgeShadowBlueHour, blueHour);
+    if (ridgeOvercastDeck > 0) {
+      _overcastRidgeScratch.copy(ridgeShadowScratch).multiplyScalar(1.18);
+      ridgeSunScratch.lerp(_overcastRidgeScratch, ridgeOvercastDeck * 0.72);
+    }
     const fieldDaylight = getRidgeFieldDaylight(atmosphere.daylight);
     const fieldTone = getRidgeFieldTone(atmosphere.daylight);
     const clearAir = getRidgeClearAir(atmosphere.cloudCoverage);
@@ -2325,7 +2401,9 @@ export function OptimizedSkySystem() {
     const fog = state.scene.fog;
     if (fog instanceof THREE.FogExp2) {
       fog.color.lerp(inscatterScratch, colourAlpha);
-      fog.density = THREE.MathUtils.damp(fog.density, atmosphere.fogDensity, response, delta);
+      const targetFogDensity =
+        atmosphere.fogDensity * (1 + 0.28 * atmosphere.twilight * (1 - ridgeOvercastDeck));
+      fog.density = THREE.MathUtils.damp(fog.density, targetFogDensity, response, delta);
     }
   });
 
@@ -2467,13 +2545,15 @@ export function OptimizedSkySystem() {
         shadow-bias={SHADOW_CONFIG.bias}
         shadow-normalBias={SHADOW_CONFIG.normalBias}
       />
+      {/* Moon energy lives in sun-key-light above. Keeping this light hidden
+          drops NUM_DIR_LIGHTS from 2 to 1 across every lit shader program. */}
       <directionalLight
-        ref={moonLightRef}
         name="moon-fill-light"
         position={[-70, 80, 55]}
         intensity={0}
         color="#9bbce5"
         castShadow={false}
+        visible={false}
       />
     </>
   );

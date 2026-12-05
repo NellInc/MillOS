@@ -9,8 +9,16 @@ import { generateClayTiles } from './roofTiles';
  * (`sceneTextureRecipes.ts`) and `RailwayStation` land on the same
  * `getTexture` key and the station never generates it on the main thread.
  */
-export const getRailwayStationTileMap = (): THREE.DataTexture =>
-  generateClayTiles(256, { tileWidth: 20, tileHeight: 28, baseColor: '#9b5440', variation: 0.2 });
+export const getRailwayStationTileMap = (): THREE.DataTexture => {
+  const texture = generateClayTiles(256, {
+    tileWidth: 20,
+    tileHeight: 28,
+    baseColor: '#9b5440',
+    variation: 0.2,
+  });
+  texture.anisotropy = 8;
+  return texture;
+};
 
 /**
  * One soft steam puff for the engine's camera-facing billboards: white, its

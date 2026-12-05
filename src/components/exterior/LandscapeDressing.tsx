@@ -34,6 +34,7 @@ import {
 } from '../scenery/InstancedFoliage';
 import { HEDGE_CROWN_GEOMETRY, hedgeCrownTransforms } from './HedgeFoliage';
 import { treeSeed } from '../scenery/treeForms';
+import { applyWorldSurface } from '../../utils/worldSurface';
 
 type Point = readonly [number, number];
 export interface LandscapeHedge {
@@ -360,10 +361,14 @@ function meadowStoneGeometry() {
   return geometry;
 }
 export const MEADOW_STONE_GEOMETRY = meadowStoneGeometry();
-const MEADOW_STONE_MATERIAL = new THREE.MeshStandardMaterial({
-  vertexColors: true,
-  roughness: 0.98,
-});
+const MEADOW_STONE_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.98,
+  }),
+  'masonry',
+  { lichen: 0.14, weatherWet: true }
+);
 
 /** All garden and field leaves share one instanced draw and the existing atlas.
  * Working if their roots follow both terrain tiers and every gate stays open.

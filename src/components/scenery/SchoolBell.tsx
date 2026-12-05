@@ -59,6 +59,7 @@ export const SchoolBell: React.FC = React.memo(() => {
       color: '#a8843f',
       roughness: 0.38,
       metalness: 0.6,
+      envMapIntensity: 0.65,
       emissive: HOVER_EMISSIVE,
       emissiveIntensity: 0,
     });

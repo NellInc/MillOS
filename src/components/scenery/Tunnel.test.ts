@@ -219,7 +219,8 @@ describe('rounded road tunnel hill', () => {
         expect(hit!.normal!.y).toBeGreaterThan(0.8);
       }
     }
-    expect(geometry.index!.count).toBe(3165);
+    // 16-row main hill + 6-row smooth S-curve tail (1295 triangles, within < 1500 cap).
+    expect(geometry.index!.count).toBe(3885);
     geometry.dispose();
     material.dispose();
   });

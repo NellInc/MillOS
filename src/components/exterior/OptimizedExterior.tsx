@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/renderLayers';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
-import { sampleAtmosphere } from '../../simulation/atmosphere';
+import { createAtmosphereState, sampleAtmosphere } from '../../simulation/atmosphere';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
@@ -358,15 +358,30 @@ function WaterNetwork() {
     [materials]
   );
 
+  const atmosphereRef = useRef(createAtmosphereState());
+  const lastAtmoKeyRef = useRef({ gameDay: Number.NaN, gameTime: Number.NaN, weather: '' });
+
   useFrame(() => {
     const { gameDay, gameTime, weather, isTabVisible } = useGameSimulationStore.getState();
     if (!isTabVisible) return;
-    const atmosphere = sampleAtmosphere(gameDay, gameTime, weather);
-    Object.values(materials).forEach((material) => {
-      material.uniforms.uTime.value = atmosphere.simulationMinutes * 0.42;
-      material.uniforms.uWetness.value = atmosphere.wetness;
-      material.uniforms.uDaylight.value = atmosphere.daylight * atmosphere.lightMultiplier;
-    });
+    const last = lastAtmoKeyRef.current;
+    if (last.gameDay === gameDay && last.gameTime === gameTime && last.weather === weather) return;
+    last.gameDay = gameDay;
+    last.gameTime = gameTime;
+    last.weather = weather;
+    const atmosphere = sampleAtmosphere(gameDay, gameTime, weather, atmosphereRef.current);
+    const time = atmosphere.simulationMinutes * 0.42;
+    const wetness = atmosphere.wetness;
+    const daylight = atmosphere.daylight * atmosphere.lightMultiplier;
+    materials.canal.uniforms.uTime.value = time;
+    materials.canal.uniforms.uWetness.value = wetness;
+    materials.canal.uniforms.uDaylight.value = daylight;
+    materials.river.uniforms.uTime.value = time;
+    materials.river.uniforms.uWetness.value = wetness;
+    materials.river.uniforms.uDaylight.value = daylight;
+    materials.lake.uniforms.uTime.value = time;
+    materials.lake.uniforms.uWetness.value = wetness;
+    materials.lake.uniforms.uDaylight.value = daylight;
   });
 
   return (

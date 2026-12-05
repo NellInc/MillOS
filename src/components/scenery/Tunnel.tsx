@@ -23,10 +23,18 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TUNNEL_MATERIALS, PROCEDURAL_TEXTURES } from '../../utils/sharedMaterials';
+import { generateGravelPathNormal } from '../../textures/gravelPath';
+import { generateTarmacNormal } from '../../textures/tarmacNormal';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { createAtmosphereState, sampleAtmosphere } from '../../simulation/atmosphere';
 import { getCulvertWaterHeight } from '../../simulation/ambientWorld';
-import { EXTERIOR_LAMP_LENS_MATERIAL, ExteriorLampPool } from '../exterior/ExteriorLighting';
+import {
+  EXTERIOR_LAMP_LENS_MATERIAL,
+  EXTERIOR_LAMP_LEVEL,
+  ExteriorLampPool,
+} from '../exterior/ExteriorLighting';
+import { SceneText } from '../shared/SceneText';
 
 interface TunnelProps {
   position: [number, number, number];
@@ -330,11 +338,15 @@ function createCulvertBankGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 export const CULVERT_BANK = createCulvertBankGeometry();
-export const CULVERT_BANK_MATERIAL = new THREE.MeshStandardMaterial({
-  vertexColors: true,
-  roughness: 1,
-  metalness: 0,
-});
+export const CULVERT_BANK_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 1,
+    metalness: 0,
+  }),
+  'masonry',
+  { lichen: 0 }
+);
 const CORRUGATED_CULVERT = createCorrugatedCulvertGeometry();
 const BRICK_ARCH = createBrickArchGeometry();
 const _culvertAtmosphere = createAtmosphereState();
@@ -365,11 +377,15 @@ const CULVERT_BORE_MATERIAL = new THREE.MeshStandardMaterial({
   metalness: 0,
   side: THREE.BackSide,
 });
-const CULVERT_RIPRAP_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#77766e',
-  roughness: 0.98,
-  metalness: 0,
-});
+const CULVERT_RIPRAP_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#77766e',
+    roughness: 0.98,
+    metalness: 0,
+  }),
+  'masonry',
+  { lichen: 0.16, weatherWet: true }
+);
 
 const CULVERT_RIPRAP_OFFSETS = [
   [-0.56, -0.7, -1.28, 0.22],
@@ -493,59 +509,91 @@ function roadTunnelHillOutline(): THREE.Vector2[] {
   });
 }
 
+const ROAD_HILL_GRASS_TINT = new THREE.Color('#95ad77');
+const ROAD_HILL_MEADOW_TINT = new THREE.Color('#78915d');
+const ROAD_HILL_SOIL_TINT = new THREE.Color('#5e6d4b');
+const _hillTintScratch = new THREE.Color();
+
+function sampleRoadHillColor(
+  x: number,
+  y: number,
+  z: number,
+  cuttingWeight: number,
+  target: number[]
+): void {
+  const undulation = 0.5 + 0.5 * Math.sin(x * 0.17 + z * 0.055) * Math.cos(z * 0.09 - x * 0.11);
+  const toeWeight = THREE.MathUtils.smoothstep(1.2 - y, 0, 1.5) * 0.24;
+  const earthMix = Math.min(0.42, cuttingWeight * 0.34 + toeWeight);
+  _hillTintScratch
+    .copy(ROAD_HILL_GRASS_TINT)
+    .lerp(ROAD_HILL_MEADOW_TINT, undulation * 0.65)
+    .lerp(ROAD_HILL_SOIL_TINT, earthMix)
+    .multiplyScalar(0.95 + 0.05 * Math.sin(x * 0.31 - z * 0.08));
+  target.push(_hillTintScratch.r, _hillTintScratch.g, _hillTintScratch.b);
+}
+
 function createRoadTunnelTailGeometry(start: number): THREE.BufferGeometry {
   const { length, endTop, endWidth } = ROAD_TUNNEL_TAIL;
   const front = roadTunnelHillOutline();
   const base = front[0].y;
   const top = front.reduce((max, point) => Math.max(max, point.y), -Infinity);
-  const heightScale = (endTop - base) / (top - base);
-  const back = front.map(
-    (point) => new THREE.Vector2(point.x * endWidth, base + (point.y - base) * heightScale)
-  );
+  const endScale = (endTop - base) / (top - base);
   const zFront = -start;
   const zBack = -start - length;
+  const tailRows = 6;
+  const cols = front.length;
   const positions: number[] = [];
+  const colours: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  const quad = (corners: THREE.Vector3[], cornerUvs: [number, number][]) => {
-    const first = positions.length / 3;
-    corners.forEach((corner, i) => {
-      positions.push(corner.x, corner.y, corner.z);
-      uvs.push(...cornerUvs[i]);
-    });
-    indices.push(first, first + 2, first + 1, first, first + 3, first + 2);
-  };
+  const arc = [0];
+  for (let i = 1; i < cols; i += 1) arc.push(arc[i - 1] + front[i].distanceTo(front[i - 1]));
 
-  // Sides and top: one flat quad per outline edge, U along the outline and V
-  // along the spur, both in metres like `createMetricBox`.
-  let u = 0;
-  for (let i = 0; i < front.length - 1; i += 1) {
-    const edge = front[i].distanceTo(front[i + 1]);
-    quad(
-      [
-        new THREE.Vector3(front[i].x, front[i].y, zFront),
-        new THREE.Vector3(back[i].x, back[i].y, zBack),
-        new THREE.Vector3(back[i + 1].x, back[i + 1].y, zBack),
-        new THREE.Vector3(front[i + 1].x, front[i + 1].y, zFront),
-      ],
-      [
-        [u, zFront],
-        [u, zBack],
-        [u + edge, zBack],
-        [u + edge, zFront],
-      ]
-    );
-    u += edge;
+  // Smooth S-curve taper (zero slope at zFront so the tail merges tangentially
+  // into the hill crown with no crease, and drops deep into the foothills).
+  for (let row = 0; row <= tailRows; row += 1) {
+    const t = row / tailRows;
+    const z = THREE.MathUtils.lerp(zFront, zBack, t);
+    const smoothDrop = 1 - t * t * (3 - 2 * t);
+    const heightScale = THREE.MathUtils.lerp(endScale, 1, smoothDrop);
+    const widthScale = THREE.MathUtils.lerp(1, endWidth, t * t * (2 - t));
+    const organic = Math.sin(t * Math.PI);
+    for (let col = 0; col < cols; col += 1) {
+      const point = front[col];
+      const x = point.x * widthScale;
+      const yBase = base + (point.y - base) * heightScale;
+      const y =
+        yBase +
+        organic *
+          Math.max(0, (yBase - base) / Math.max(1, top - base)) *
+          0.35 *
+          Math.sin(point.x * 0.19 + z * 0.06);
+      positions.push(x, y, z);
+      uvs.push(arc[col], -z);
+      sampleRoadHillColor(x, y, z, 0, colours);
+    }
+  }
+  for (let row = 0; row < tailRows; row += 1) {
+    for (let col = 0; col < cols - 1; col += 1) {
+      const a = row * cols + col;
+      const b = a + cols;
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
+    }
   }
   // Rear cap, fanned from its centre. It is buried, but a closed solid keeps
   // a low grazing view from ever seeing into the spur.
+  const back = front.map(
+    (point) => new THREE.Vector2(point.x * endWidth, base + (point.y - base) * endScale)
+  );
   const capCentre = positions.length / 3;
   const centreY = (base + endTop) / 2;
   positions.push(0, centreY, zBack);
   uvs.push(0, centreY);
+  sampleRoadHillColor(0, centreY, zBack, 0, colours);
   back.forEach((point) => {
     positions.push(point.x, point.y, zBack);
     uvs.push(point.x, point.y);
+    sampleRoadHillColor(point.x, point.y, zBack, 0, colours);
   });
   for (let i = 0; i < back.length - 1; i += 1)
     indices.push(capCentre, capCentre + 1 + i, capCentre + 2 + i);
@@ -553,6 +601,7 @@ function createRoadTunnelTailGeometry(start: number): THREE.BufferGeometry {
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
@@ -586,6 +635,7 @@ export function createRoadTunnelHillGeometry(depth = 90): THREE.BufferGeometry {
     Math.max(0, Math.abs(point.x) - coreInner) * 0.65;
   const count = section.length;
   const positions: number[] = [];
+  const colours: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
   const arc = [0];
@@ -600,12 +650,12 @@ export function createRoadTunnelHillGeometry(depth = 90): THREE.BufferGeometry {
       const crestDrift = top
         ? 0.35 * envelope * (0.6 + 0.4 * Math.sin(point.x * 0.23 + z * 0.045))
         : 0;
-      positions.push(
-        point.x + widthDrift * (point.x / 21),
-        point.y - crestDrift * ((point.y + 0.5) / 15.5),
-        z - (top ? entranceRetreat(point) * entranceBlend : 0)
-      );
+      const vx = point.x + widthDrift * (point.x / 21);
+      const vy = point.y - crestDrift * ((point.y + 0.5) / 15.5);
+      const vz = z - (top ? entranceRetreat(point) * entranceBlend : 0);
+      positions.push(vx, vy, vz);
       uvs.push(arc[column], -z);
+      sampleRoadHillColor(vx, vy, vz, entranceBlend * 0.65, colours);
     });
   }
   // The buried underside must not contribute its downward normal to the
@@ -617,6 +667,7 @@ export function createRoadTunnelHillGeometry(depth = 90): THREE.BufferGeometry {
     for (const column of [0, crown.length - 1]) {
       const vertex = row * count + column;
       positions.push(...positions.slice(vertex * 3, vertex * 3 + 3));
+      colours.push(...colours.slice(vertex * 3, vertex * 3 + 3));
       uvs.push(...uvs.slice(vertex * 2, vertex * 2 + 2));
     }
   }
@@ -641,8 +692,11 @@ export function createRoadTunnelHillGeometry(depth = 90): THREE.BufferGeometry {
     const offset = positions.length / 3;
     section.forEach((point, column) => {
       const retreat = z === 0 && column < crown.length ? entranceRetreat(point) : 0;
-      positions.push(point.x, point.y, z - retreat);
+      const vz = z - retreat;
+      positions.push(point.x, point.y, vz);
       uvs.push(point.x, point.y);
+      // Front portal cutting slopes into warm earth/soil around the concrete wing walls.
+      sampleRoadHillColor(point.x, point.y, vz, z === 0 ? 0.85 : 0, colours);
     });
     for (const [a, b, c] of triangles) {
       const ab = section[b].clone().sub(section[a]);
@@ -657,6 +711,7 @@ export function createRoadTunnelHillGeometry(depth = 90): THREE.BufferGeometry {
   }
   const hill = new THREE.BufferGeometry();
   hill.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  hill.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
   hill.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   hill.setIndex(indices);
   hill.computeVertexNormals();
@@ -678,15 +733,38 @@ export const ROAD_TUNNEL_HILL = createRoadTunnelHillGeometry(ROAD_TUNNEL_DEPTH);
 // Dedicated sampler transforms retain the same image and an 8 m feature period.
 const roadTunnelGrass = PROCEDURAL_TEXTURES.grassColor.clone();
 const roadTunnelRoughness = PROCEDURAL_TEXTURES.grassRoughness.clone();
+const roadTunnelNormal = generateGravelPathNormal(512).clone();
 roadTunnelGrass.repeat.set(1 / 8, 1 / 8);
 roadTunnelRoughness.repeat.set(1 / 8, 1 / 8);
-export const ROAD_TUNNEL_EARTH_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#ffffff',
-  map: roadTunnelGrass,
-  roughnessMap: roadTunnelRoughness,
-  roughness: 1,
-  metalness: 0,
-});
+roadTunnelGrass.anisotropy = Math.max(roadTunnelGrass.anisotropy, 8);
+roadTunnelRoughness.anisotropy = Math.max(roadTunnelRoughness.anisotropy, 8);
+roadTunnelNormal.wrapS = THREE.RepeatWrapping;
+roadTunnelNormal.wrapT = THREE.RepeatWrapping;
+roadTunnelNormal.repeat.set(1 / 4, 1 / 4);
+roadTunnelNormal.anisotropy = Math.max(roadTunnelNormal.anisotropy, 8);
+export const ROAD_TUNNEL_EARTH_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    map: roadTunnelGrass,
+    normalMap: roadTunnelNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: roadTunnelRoughness,
+    roughness: 1,
+    metalness: 0,
+  }),
+  'vegetation',
+  {
+    macroPeriod: 12,
+    macro: 0.24,
+    mesoPeriod: 0.65,
+    meso: 0.16,
+    reliefMetres: 0.014,
+    grime: 0,
+    dust: 0,
+    edge: 0,
+  }
+);
 // Root the compact oak stand on the actual hill mesh. It uses the existing
 // instanced foliage pipeline, two draws for all thirteen trees per hill.
 export const ROAD_TUNNEL_TREES: readonly TreeInstance[] = (() => {
@@ -726,17 +804,37 @@ export const ROAD_TUNNEL_TREES: readonly TreeInstance[] = (() => {
 const ROAD_TUNNEL_ROAD_LENGTH = ROAD_TUNNEL_DEPTH + 20;
 const roadTunnelTarmac = PROCEDURAL_TEXTURES.tarmacColor.clone();
 const roadTunnelTarmacRoughness = PROCEDURAL_TEXTURES.tarmacRoughness.clone();
-for (const texture of [roadTunnelTarmac, roadTunnelTarmacRoughness]) {
+const roadTunnelTarmacNormal = generateTarmacNormal(512).clone();
+for (const texture of [roadTunnelTarmac, roadTunnelTarmacRoughness, roadTunnelTarmacNormal]) {
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(10 / 2.5, ROAD_TUNNEL_ROAD_LENGTH / (120 / 28));
+  texture.anisotropy = Math.max(texture.anisotropy, 8);
 }
-export const ROAD_TUNNEL_ROAD_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#ffffff',
-  map: roadTunnelTarmac,
-  roughnessMap: roadTunnelTarmacRoughness,
-  roughness: 1,
-  metalness: 0,
-});
+export const ROAD_TUNNEL_ROAD_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: roadTunnelTarmac,
+    normalMap: roadTunnelTarmacNormal,
+    normalScale: new THREE.Vector2(0.4, 0.4),
+    roughnessMap: roadTunnelTarmacRoughness,
+    roughness: 1,
+    metalness: 0,
+  }),
+  'paving',
+  { lichen: 0, weatherWet: true }
+);
 const ROAD_TUNNEL_VOID_MATERIAL = new THREE.MeshBasicMaterial({ color: '#030405' });
+const ROAD_TUNNEL_DRAIN_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ color: '#596064', roughness: 0.82, metalness: 0.08 }),
+  'masonry',
+  { lichen: 0, weatherWet: true }
+);
+const METAL_CULVERT_RUST_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#ffffff',
+  map: PROCEDURAL_TEXTURES.rust,
+  transparent: true,
+  opacity: 0.6,
+});
 // Road paint is lit (see FactoryExterior's ROAD PAINT block): an unlit line
 // would glow down the dark bore at night. Matches ROAD_PAINT_YELLOW.
 const ROAD_TUNNEL_LINE_MATERIAL = new THREE.MeshStandardMaterial({
@@ -751,11 +849,15 @@ const ROAD_TUNNEL_LINE_MATERIAL = new THREE.MeshStandardMaterial({
   polygonOffsetUnits: POLYGON_OFFSET.moderate.units,
 });
 // Soot-darkened lining. Lit, because it is matter; only the far void is unlit.
-const ROAD_TUNNEL_LINING_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#34383b',
-  roughness: 0.96,
-  metalness: 0,
-});
+const ROAD_TUNNEL_LINING_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#34383b',
+    roughness: 0.96,
+    metalness: 0,
+  }),
+  'masonry',
+  { lichen: 0 }
+);
 const ROAD_TUNNEL_LINING_WALL = new THREE.BoxGeometry(
   0.3,
   ROAD_TUNNEL_BORE.height,
@@ -775,15 +877,190 @@ for (const texture of [roadTunnelConcrete, roadTunnelConcreteRoughness]) {
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(1 / 3, 1 / 3);
 }
-const ROAD_TUNNEL_PORTAL_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#c9ccc6',
-  map: roadTunnelConcrete,
-  roughnessMap: roadTunnelConcreteRoughness,
-  roughness: 0.94,
-  metalness: 0,
+const ROAD_TUNNEL_PORTAL_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#dfe1d9',
+    map: roadTunnelConcrete,
+    roughnessMap: roadTunnelConcreteRoughness,
+    roughness: 0.9,
+    metalness: 0,
+  }),
+  'masonry',
+  { lichen: 0.14, grime: 0.3, grimeHeight: 1.0, weatherWet: true }
+);
+const ROAD_TUNNEL_COPING_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#eaeae2',
+    map: roadTunnelConcrete,
+    roughnessMap: roadTunnelConcreteRoughness,
+    roughness: 0.86,
+    metalness: 0,
+  }),
+  'masonry',
+  { lichen: 0, weatherWet: true }
+);
+const ROAD_TUNNEL_STEEL_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#2b3238',
+  roughness: 0.54,
+  metalness: 0.08,
 });
+const ROAD_TUNNEL_BOLT_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#8f98a0',
+  roughness: 0.38,
+  metalness: 0.78,
+  envMapIntensity: 0.65,
+});
+
+function createRoadTunnelHazardTexture(horizontal: boolean): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = horizontal ? 512 : 128;
+  canvas.height = horizontal ? 64 : 512;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#d9a520';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#1d2226';
+  const step = horizontal ? 48 : 56;
+  ctx.beginPath();
+  for (let i = -canvas.height; i < canvas.width + canvas.height; i += step * 2) {
+    if (horizontal) {
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + step, 0);
+      ctx.lineTo(i + step - canvas.height, canvas.height);
+      ctx.lineTo(i - canvas.height, canvas.height);
+    } else {
+      ctx.moveTo(0, i);
+      ctx.lineTo(canvas.width, i - canvas.width * 0.65);
+      ctx.lineTo(canvas.width, i - canvas.width * 0.65 + step);
+      ctx.lineTo(0, i + step);
+    }
+    ctx.closePath();
+  }
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(20, 24, 28, 0.45)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function createRoadTunnelHeadroomTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 144;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#e8e5d8';
+  ctx.fillRect(0, 0, 512, 144);
+  ctx.fillStyle = '#d9a520';
+  ctx.fillRect(8, 8, 496, 128);
+  ctx.fillStyle = '#1b2024';
+  ctx.fillRect(18, 18, 476, 108);
+  ctx.fillStyle = '#e8e5d8';
+  ctx.fillRect(26, 26, 460, 92);
+  ctx.fillStyle = '#171c20';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 28px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText('MAX HEADROOM', 256, 52);
+  ctx.font = '800 44px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText('4.8 m', 256, 95);
+  // Upward/downward UK clearance triangles on left and right
+  for (const cx of [68, 444]) {
+    ctx.beginPath();
+    ctx.moveTo(cx, 38);
+    ctx.lineTo(cx - 18, 66);
+    ctx.lineTo(cx + 18, 66);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx, 106);
+    ctx.lineTo(cx - 18, 78);
+    ctx.lineTo(cx + 18, 78);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+const ROAD_TUNNEL_CHEVRON_H_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#ffffff',
+  map: createRoadTunnelHazardTexture(true),
+  roughness: 0.62,
+  metalness: 0.04,
+});
+const ROAD_TUNNEL_CHEVRON_V_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#ffffff',
+  map: createRoadTunnelHazardTexture(false),
+  roughness: 0.62,
+  metalness: 0.04,
+});
+const ROAD_TUNNEL_SIGN_TEXTURE = createRoadTunnelHeadroomTexture();
+const ROAD_TUNNEL_SIGN_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#ffffff',
+  map: ROAD_TUNNEL_SIGN_TEXTURE,
+  emissive: '#f5ecd2',
+  emissiveMap: ROAD_TUNNEL_SIGN_TEXTURE,
+  emissiveIntensity: 0,
+  roughness: 0.58,
+  metalness: 0.04,
+});
+const ROAD_TUNNEL_SIGN_HOOD = new THREE.BoxGeometry(3.2, 0.12, 0.24);
+const ROAD_TUNNEL_SIGN_LAMP_STRIP = new THREE.BoxGeometry(2.9, 0.03, 0.08);
+const ROAD_TUNNEL_UNBATCHED = { noStaticBatch: true } as const;
+
 const ROAD_TUNNEL_POST = createMetricBox(3, ROAD_TUNNEL_BORE.height, 3);
+const ROAD_TUNNEL_PLINTH = createMetricBox(3.26, 0.54, 3.26);
 const ROAD_TUNNEL_HEADWALL = createMetricBox(18, 2.6, 3);
+const ROAD_TUNNEL_CORNICE = createMetricBox(18.42, 0.24, 3.32);
+const ROAD_TUNNEL_COPING = createMetricBox(18.8, 0.48, 3.55);
+const ROAD_TUNNEL_REVEAL = createMetricBox(12.6, 0.36, 0.42);
+const ROAD_TUNNEL_WING_CAP = createMetricBox(6.82, 0.24, 1.54);
+const ROAD_TUNNEL_CRASH_KERB = createMetricBox(0.42, 0.34, 5.2);
+const ROAD_TUNNEL_GANTRY_BEAM = new THREE.BoxGeometry(12.8, 0.32, 0.24);
+const ROAD_TUNNEL_GANTRY_CHEVRON = new THREE.PlaneGeometry(12.1, 0.26);
+const ROAD_TUNNEL_GANTRY_BRACKET = new THREE.BoxGeometry(0.42, 0.72, 0.28);
+const ROAD_TUNNEL_SIGN_BACK = new THREE.BoxGeometry(3.72, 1.04, 0.09);
+const ROAD_TUNNEL_SIGN_FACE = new THREE.PlaneGeometry(3.6, 0.94);
+const ROAD_TUNNEL_PIER_BACK = new THREE.BoxGeometry(0.5, 2.04, 0.08);
+const ROAD_TUNNEL_PIER_CHEVRON = new THREE.PlaneGeometry(0.44, 1.96);
+const ROAD_TUNNEL_LUMINAIRE_HOOD = new THREE.BoxGeometry(1.28, 0.16, 0.34);
+const ROAD_TUNNEL_LUMINAIRE_VISOR = new THREE.BoxGeometry(1.28, 0.18, 0.04);
+const ROAD_TUNNEL_BEACON_HOUSING = new THREE.BoxGeometry(0.44, 0.44, 0.26);
+const ROAD_TUNNEL_BEACON_VISOR = new THREE.BoxGeometry(0.48, 0.06, 0.34);
+const ROAD_TUNNEL_BEACON_LENS = new THREE.BoxGeometry(0.32, 0.28, 0.05);
+const ROAD_TUNNEL_BOLT_GEO = new THREE.CylinderGeometry(0.032, 0.032, 0.05, 6);
+/** Battered concrete wing-wall stepping down from portal shoulder into the earth cutting. */
+function createRoadTunnelWingWallGeometry(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.5);
+  shape.lineTo(4.6, -0.5);
+  shape.lineTo(4.6, 1.4);
+  shape.lineTo(0, 6.2);
+  shape.closePath();
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: 1.35,
+    steps: 1,
+    bevelEnabled: true,
+    bevelSize: 0.08,
+    bevelThickness: 0.08,
+    bevelSegments: 1,
+  });
+  geometry.translate(0, 0, -0.675);
+  const uv = geometry.getAttribute('uv');
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) / 3, uv.getY(i) / 3);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+const ROAD_TUNNEL_WING_WALL = createRoadTunnelWingWallGeometry();
 const ROAD_TUNNEL_LENS_GEOMETRY = new THREE.BoxGeometry(1.1, 0.22, 0.18);
 
 /**
@@ -798,7 +1075,12 @@ const ROAD_TUNNEL_LENS_GEOMETRY = new THREE.BoxGeometry(1.1, 0.22, 0.18);
  * The barrel's local +y end lands at world -x once rotated, so the two end
  * rings are mirrored about Z to face their own mouths.
  */
-export const DrainageCulvert: React.FC<TunnelProps> = React.memo(
+export const TUNNEL_SHARED_GEOS = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  plane: new THREE.PlaneGeometry(1, 1),
+};
+
+const DrainageCulvert: React.FC<TunnelProps> = React.memo(
   ({ position, rotation = 0, length = 5, radius = 0.8 }) => {
     const waterRef = useRef<THREE.Mesh>(null);
     const targetWaterHeightRef = useRef(-radius * 0.52);
@@ -868,7 +1150,7 @@ export const DrainageCulvert: React.FC<TunnelProps> = React.memo(
           rotation={[0, 0, Math.PI / 2]}
           scale={[radius, radius, radius]}
         >
-          <primitive object={TUNNEL_MATERIALS.concrete} attach="material" />
+          <primitive object={TUNNEL_MATERIALS.concrete} attach="material" dispose={null} />
         </mesh>
         <mesh
           geometry={CULVERT_END_RING}
@@ -876,7 +1158,7 @@ export const DrainageCulvert: React.FC<TunnelProps> = React.memo(
           rotation={[0, 0, -Math.PI / 2]}
           scale={[radius, radius, radius]}
         >
-          <primitive object={TUNNEL_MATERIALS.concrete} attach="material" />
+          <primitive object={TUNNEL_MATERIALS.concrete} attach="material" dispose={null} />
         </mesh>
 
         {/* Cast headwalls, angled wing walls, and splash aprons give each mouth
@@ -889,7 +1171,7 @@ export const DrainageCulvert: React.FC<TunnelProps> = React.memo(
               castShadow
               receiveShadow
             >
-              <primitive object={TUNNEL_MATERIALS.concrete} attach="material" />
+              <primitive object={TUNNEL_MATERIALS.concrete} attach="material" dispose={null} />
             </mesh>
             {[-1, 1].map((side) => (
               <mesh
@@ -898,14 +1180,19 @@ export const DrainageCulvert: React.FC<TunnelProps> = React.memo(
                 rotation={[0, side * end * 0.28, 0]}
                 castShadow
                 receiveShadow
+                scale={[radius * 0.18, radius * 1.25, radius * 0.75]}
               >
-                <boxGeometry args={[radius * 0.18, radius * 1.25, radius * 0.75]} />
-                <primitive object={TUNNEL_MATERIALS.concrete} attach="material" />
+                <primitive object={TUNNEL_SHARED_GEOS.box} attach="geometry" dispose={null} />
+                <primitive object={TUNNEL_MATERIALS.concrete} attach="material" dispose={null} />
               </mesh>
             ))}
-            <mesh position={[end * radius * 0.58, -radius * 0.69, 0]} receiveShadow>
-              <boxGeometry args={[radius * 1.2, radius * 0.1, radius * 2.55]} />
-              <primitive object={TUNNEL_MATERIALS.concrete} attach="material" />
+            <mesh
+              position={[end * radius * 0.58, -radius * 0.69, 0]}
+              receiveShadow
+              scale={[radius * 1.2, radius * 0.1, radius * 2.55]}
+            >
+              <primitive object={TUNNEL_SHARED_GEOS.box} attach="geometry" dispose={null} />
+              <primitive object={TUNNEL_MATERIALS.concrete} attach="material" dispose={null} />
             </mesh>
             {CULVERT_RIPRAP_OFFSETS.map(([x, y, z, scale], index) => (
               <mesh
@@ -930,7 +1217,7 @@ export const DrainageCulvert: React.FC<TunnelProps> = React.memo(
           scale={[length, getCulvertWaterWidth(radius, -radius * 0.52), 1]}
           userData={{ noStaticBatch: true, dynamic: true }}
         >
-          <primitive object={TUNNEL_MATERIALS.water} attach="material" />
+          <primitive object={TUNNEL_MATERIALS.water} attach="material" dispose={null} />
         </mesh>
       </group>
     );
@@ -971,7 +1258,7 @@ export const BrickTunnel: React.FC<TunnelProps & { width?: number; height?: numb
           castShadow
           receiveShadow
         >
-          <primitive object={TUNNEL_MATERIALS.brick} attach="material" />
+          <primitive object={TUNNEL_MATERIALS.brick} attach="material" dispose={null} />
         </mesh>
 
         {/* Side walls - inner face on the intrados, outer on the archivolt */}
@@ -981,9 +1268,10 @@ export const BrickTunnel: React.FC<TunnelProps & { width?: number; height?: numb
             position={[side * half * 0.91667, height * 0.25, 0]}
             castShadow
             receiveShadow
+            scale={[wallThickness, height * 0.5, length]}
           >
-            <boxGeometry args={[wallThickness, height * 0.5, length]} />
-            <primitive object={TUNNEL_MATERIALS.brick} attach="material" />
+            <primitive object={TUNNEL_SHARED_GEOS.box} attach="geometry" dispose={null} />
+            <primitive object={TUNNEL_MATERIALS.brick} attach="material" dispose={null} />
           </mesh>
         ))}
 
@@ -992,9 +1280,10 @@ export const BrickTunnel: React.FC<TunnelProps & { width?: number; height?: numb
           <mesh
             key={`keystone-${side}`}
             position={[0, soffitCrown + keyH / 2, side * (length / 2 + length * 0.0175 - keyD / 2)]}
+            scale={[keyW, keyH, keyD]}
           >
-            <boxGeometry args={[keyW, keyH, keyD]} />
-            <primitive object={TUNNEL_MATERIALS.brick} attach="material" />
+            <primitive object={TUNNEL_SHARED_GEOS.box} attach="geometry" dispose={null} />
+            <primitive object={TUNNEL_MATERIALS.brick} attach="material" dispose={null} />
           </mesh>
         ))}
       </group>
@@ -1002,6 +1291,392 @@ export const BrickTunnel: React.FC<TunnelProps & { width?: number; height?: numb
   }
 );
 BrickTunnel.displayName = 'BrickTunnel';
+
+const ROAD_TUNNEL_PORTAL_CRAFT_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'road-tunnel-portal-craft',
+    vertexColors: true,
+    roughness: 0.56,
+    metalness: 0,
+  }),
+  'painted'
+);
+
+const ROAD_TUNNEL_LANE_GREEN_MATERIAL = new THREE.MeshBasicMaterial({
+  name: 'road-tunnel-lane-green',
+  color: '#2be06c',
+});
+
+function createRoadTunnelPortalCraftGeometries(): {
+  craft: THREE.BufferGeometry;
+  laneArrows: THREE.BufferGeometry;
+  approachLenses: THREE.BufferGeometry;
+} {
+  const craftParts: THREE.BufferGeometry[] = [];
+  const arrowParts: THREE.BufferGeometry[] = [];
+  const lensParts: THREE.BufferGeometry[] = [];
+  const pushTinted = (geom: THREE.BufferGeometry, hex: string) => {
+    const normalized = geom.index ? geom.toNonIndexed() : geom;
+    if (normalized !== geom) geom.dispose();
+    const c = new THREE.Color(hex);
+    const pos = normalized.getAttribute('position');
+    const arr = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      arr[i * 3] = c.r;
+      arr[i * 3 + 1] = c.g;
+      arr[i * 3 + 2] = c.b;
+    }
+    normalized.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    craftParts.push(normalized);
+  };
+  const addBox = (pos: [number, number, number], size: [number, number, number], hex: string) => {
+    pushTinted(new THREE.BoxGeometry(...size).translate(...pos), hex);
+  };
+
+  const galvRail = '#9ba5ad';
+  const postSteel = '#525c64';
+  const darkHousing = '#1e252b';
+  const sosOrange = '#d4581e';
+  const sosFrame = '#2c343a';
+  const sosGlass = '#c8d6df';
+  const delineatorWhite = '#e8ecef';
+  const delineatorRed = '#c6362b';
+  const concretePad = '#7d8387';
+  const kerbStone = '#6f7579';
+  const grateIron = '#252b30';
+  const signBlue = '#1c4d7a';
+  const signAmber = '#d49a24';
+  const shrubDark = '#344928';
+  const shrubMid = '#445b31';
+  const shrubDeep = '#293b20';
+
+  const { halfWidth, height } = ROAD_TUNNEL_BORE;
+  const roadHalf = ROAD_TUNNEL_ROAD.width / 2;
+
+  // Twin galvanized W-beam highway approach guardrails flanking both verges (z = 1.8..13.2).
+  for (const side of [-1, 1]) {
+    const gx = side * (roadHalf + 0.72);
+    // Upper and lower W-beam ribs + recessed center channel for authentic corrugated profile.
+    addBox([gx, 0.72, 7.5], [0.09, 0.11, 11.4], galvRail);
+    addBox([gx, 0.54, 7.5], [0.09, 0.11, 11.4], galvRail);
+    addBox([gx + side * 0.02, 0.63, 7.5], [0.06, 0.09, 11.4], '#7c868e');
+    // Flared terminal fish-tail nose at outer end (z = 13.35).
+    addBox([gx + side * 0.06, 0.63, 13.35], [0.14, 0.3, 0.32], galvRail);
+    // Six bolted steel I-posts + retro-reflective road delineator markers.
+    for (const pz of [2.4, 4.6, 6.8, 9.0, 11.2, 13.0]) {
+      addBox([gx + side * 0.07, 0.44, pz], [0.1, 0.88, 0.1], postSteel);
+      addBox([gx + side * 0.07, 0.03, pz], [0.22, 0.06, 0.22], postSteel);
+      addBox(
+        [gx - side * 0.01, 0.84, pz],
+        [0.05, 0.12, 0.09],
+        side > 0 ? delineatorRed : delineatorWhite
+      );
+    }
+
+    // Precast concrete approach kerbs & cast-iron storm-drain catch-basin grates along road shoulder.
+    addBox([side * (roadHalf + 0.18), 0.1, 8.6], [0.28, 0.16, 13.8], kerbStone);
+    for (const gz of [4.2, 8.6, 13.0]) {
+      addBox([side * (roadHalf - 0.18), 0.082, gz], [0.36, 0.03, 0.72], grateIron);
+      for (let slot = -2; slot <= 2; slot += 1) {
+        addBox([side * (roadHalf - 0.18), 0.098, gz + slot * 0.12], [0.3, 0.014, 0.035], postSteel);
+      }
+    }
+
+    // Twin high-mast highway approach streetlamps with curved dark-steel outreach arms (z = 16.4).
+    const lx = side * 8.45;
+    const lz = 16.4;
+    const lampColumn = '#434c54';
+    addBox([lx, 0.16, lz], [0.46, 0.32, 0.46], kerbStone);
+    pushTinted(new THREE.CylinderGeometry(0.08, 0.13, 5.85, 8).translate(lx, 3.22, lz), lampColumn);
+    // Inspection door plate on lower column.
+    addBox([lx - side * 0.11, 1.08, lz], [0.04, 0.56, 0.16], darkHousing);
+    // Swept outreach bracket arm reaching inward toward the carriageway shoulder.
+    const armMidX = lx - side * 0.92;
+    const armTipX = lx - side * 1.82;
+    pushTinted(
+      new THREE.CylinderGeometry(0.048, 0.064, 1.94, 8)
+        .rotateZ(side * 1.38)
+        .translate(armMidX, 6.26, lz),
+      lampColumn
+    );
+    // Aerodynamic dark-slate LED cobra luminaire head & dusk lens.
+    addBox([armTipX, 6.42, lz], [0.76, 0.14, 0.32], darkHousing);
+    addBox([armTipX - side * 0.08, 6.48, lz], [0.56, 0.06, 0.24], postSteel);
+    lensParts.push(new THREE.BoxGeometry(0.56, 0.045, 0.22).translate(armTipX, 6.34, lz));
+
+    // Roadside verge delineator chevron posts guiding traffic beyond guardrail (z = 15.2..20.4).
+    for (const dz of [15.2, 17.8, 20.4]) {
+      const dx = side * 6.55;
+      addBox([dx, 0.48, dz], [0.1, 0.96, 0.07], '#cfd6db');
+      addBox([dx, 0.78, dz + 0.04], [0.1, 0.18, 0.02], darkHousing);
+      addBox([dx, 0.78, dz + 0.052], [0.065, 0.1, 0.015], side > 0 ? delineatorRed : signAmber);
+    }
+
+    // Layered faceted roadside embankment gorse/scrub clusters & weathered verge boulders
+    // softening the earth cutting skirt without smooth spheres.
+    for (const [ox, oz, sc] of [
+      [10.4, 6.6, 1.05],
+      [11.4, 8.8, 0.94],
+      [9.9, 10.9, 0.88],
+      [10.9, 13.9, 0.98],
+      [10.1, 16.5, 0.85],
+    ] as const) {
+      pushTinted(
+        new THREE.DodecahedronGeometry(0.46 * sc, 0)
+          .scale(1.25, 0.74, 1.12)
+          .translate(side * ox, 0.28 * sc, oz),
+        shrubDark
+      );
+      pushTinted(
+        new THREE.DodecahedronGeometry(0.36 * sc, 0)
+          .scale(1.15, 0.82, 1.05)
+          .translate(side * (ox + 0.32), 0.32 * sc, oz - 0.22),
+        shrubMid
+      );
+      pushTinted(
+        new THREE.DodecahedronGeometry(0.3 * sc, 0)
+          .scale(1.1, 0.68, 1.0)
+          .translate(side * (ox - 0.34), 0.22 * sc, oz + 0.28),
+        shrubDeep
+      );
+      // Weathered stone drainage boulder tucked into the embankment toe
+      pushTinted(
+        new THREE.DodecahedronGeometry(0.24 * sc, 0)
+          .scale(1.2, 0.62, 0.95)
+          .translate(side * (ox - 0.56), 0.12 * sc, oz - 0.14),
+        kerbStone
+      );
+    }
+  }
+
+  // Tunnel Ventilation & SCADA Control Cabinet Layby on the outer right verge (local -X, z = 6.2).
+  const vx = -8.95;
+  const vz = 6.2;
+  addBox([vx, 0.07, vz], [2.45, 0.14, 1.75], concretePad);
+  addBox([vx, 1.0, vz - 0.12], [1.52, 1.72, 0.74], '#535d65');
+  addBox([vx, 1.9, vz - 0.08], [1.66, 0.1, 0.88], darkHousing);
+  // Twin recessed switchgear doors, dark ventilation louvers & high-voltage warning badge.
+  for (const dx of [-0.36, 0.36] as const) {
+    addBox([vx + dx, 1.02, vz + 0.26], [0.64, 1.48, 0.03], '#677179');
+    for (let lv = 0; lv < 4; lv += 1) {
+      addBox([vx + dx, 0.56 + lv * 0.1, vz + 0.28], [0.46, 0.04, 0.02], darkHousing);
+    }
+    addBox([vx + dx + (dx < 0 ? 0.24 : -0.24), 1.05, vz + 0.29], [0.04, 0.18, 0.04], darkHousing);
+  }
+  addBox([vx - 0.36, 1.44, vz + 0.285], [0.22, 0.2, 0.015], signAmber);
+  // Galvanized feeder duct riser entering concrete layby pad & corner safety bollards.
+  pushTinted(
+    new THREE.CylinderGeometry(0.055, 0.055, 1.35, 8).translate(vx + 0.92, 0.82, vz - 0.25),
+    postSteel
+  );
+  for (const bx of [-0.95, 0.95] as const) {
+    pushTinted(
+      new THREE.CylinderGeometry(0.075, 0.085, 0.86, 8).translate(vx + bx, 0.57, vz + 0.64),
+      signAmber
+    );
+    pushTinted(
+      new THREE.CylinderGeometry(0.078, 0.078, 0.16, 8).translate(vx + bx, 0.82, vz + 0.64),
+      darkHousing
+    );
+  }
+
+  // Twin UK Highway Regulatory Portal Approach Signposts (speed limit + tunnel lights-on & exit board).
+  // Inbound verge (-X, z = 15.8): red-ringed 40 circular sign + rectangular TUNNEL LIGHTS ON plate.
+  const s1x = -7.65;
+  const s1z = 15.8;
+  addBox([s1x, 0.07, s1z], [0.36, 0.14, 0.36], kerbStone);
+  pushTinted(
+    new THREE.CylinderGeometry(0.048, 0.052, 2.78, 8).translate(s1x, 1.52, s1z),
+    darkHousing
+  );
+  pushTinted(
+    new THREE.CylinderGeometry(0.46, 0.46, 0.04, 20)
+      .rotateX(Math.PI / 2)
+      .translate(s1x, 2.52, s1z + 0.055),
+    delineatorRed
+  );
+  pushTinted(
+    new THREE.CylinderGeometry(0.35, 0.35, 0.048, 20)
+      .rotateX(Math.PI / 2)
+      .translate(s1x, 2.52, s1z + 0.06),
+    delineatorWhite
+  );
+  addBox([s1x, 1.72, s1z + 0.055], [0.96, 0.54, 0.04], signBlue);
+  addBox([s1x, 1.72, s1z + 0.078], [0.84, 0.42, 0.015], delineatorWhite);
+
+  // Opposite verge (+X, z = 19.6, set cleanly onto the sunlit grass shoulder clear of bore silhouette).
+  const s2x = 8.15;
+  const s2z = 19.6;
+  for (const dx of [-0.52, 0.52] as const) {
+    addBox([s2x + dx, 0.07, s2z], [0.3, 0.14, 0.3], kerbStone);
+    pushTinted(
+      new THREE.CylinderGeometry(0.045, 0.048, 2.46, 8).translate(s2x + dx, 1.36, s2z),
+      darkHousing
+    );
+  }
+  addBox([s2x, 2.08, s2z + 0.05], [1.46, 0.86, 0.05], signBlue);
+  addBox([s2x, 2.08, s2z + 0.08], [1.34, 0.74, 0.016], '#dce2e6');
+
+  // Twin overhead hooded LED lane-control portal signal housings flanking MAX HEADROOM sign.
+  for (const side of [-1, 1]) {
+    const sx = side * 2.85;
+    const sy = height + 1.15;
+    const sz = 1.62;
+    addBox([sx, sy, sz], [0.76, 0.76, 0.28], darkHousing);
+    addBox([sx, sy + 0.39, sz + 0.12], [0.8, 0.06, 0.38], postSteel);
+    addBox([sx - 0.39, sy + 0.06, sz + 0.09], [0.05, 0.62, 0.32], postSteel);
+    addBox([sx + 0.39, sy + 0.06, sz + 0.09], [0.05, 0.62, 0.32], postSteel);
+    // Glowing green downward open-lane arrow (shaft + V-head) proud of housing face.
+    arrowParts.push(new THREE.BoxGeometry(0.11, 0.34, 0.025).translate(sx, sy + 0.06, sz + 0.15));
+    arrowParts.push(
+      new THREE.BoxGeometry(0.11, 0.24, 0.025)
+        .rotateZ(0.75)
+        .translate(sx - 0.08, sy - 0.11, sz + 0.15)
+    );
+    arrowParts.push(
+      new THREE.BoxGeometry(0.11, 0.24, 0.025)
+        .rotateZ(-0.75)
+        .translate(sx + 0.08, sy - 0.11, sz + 0.15)
+    );
+  }
+
+  // High-visibility safety-orange roadside SOS emergency telephone cabinet on right concrete pier.
+  const ex = halfWidth + 1.58;
+  const ez = 1.64;
+  addBox([ex, 1.14, ez], [0.58, 1.12, 0.34], sosOrange);
+  addBox([ex, 1.72, ez + 0.04], [0.64, 0.07, 0.42], sosFrame);
+  addBox([ex, 1.32, ez + 0.178], [0.42, 0.44, 0.02], sosFrame);
+  addBox([ex, 1.32, ez + 0.192], [0.35, 0.37, 0.012], sosGlass);
+  addBox([ex, 0.86, ez + 0.175], [0.42, 0.26, 0.02], '#b54614');
+  // Galvanized conduit riser running from cabinet top to portal pier.
+  pushTinted(
+    new THREE.CylinderGeometry(0.028, 0.028, 1.15, 8).translate(ex + 0.14, 2.3, ez - 0.04),
+    galvRail
+  );
+
+  // Wave CA Portal Safety & Embankment Craft:
+  // 1. Red Emergency Dry-Riser Fire-Hydrant & Hose-Reel Cabinet with protective yellow crash hoop (`+X`, clear of SOS phone)
+  const fhx = halfWidth + 3.05;
+  const fhz = 2.68;
+  addBox([fhx, 0.06, fhz], [1.45, 0.12, 1.1], concretePad);
+  addBox([fhx - 0.18, 0.72, fhz - 0.1], [0.68, 1.2, 0.44], delineatorRed);
+  addBox([fhx - 0.18, 1.35, fhz - 0.08], [0.74, 0.06, 0.5], darkHousing);
+  addBox([fhx - 0.18, 0.86, fhz + 0.13], [0.46, 0.44, 0.02], delineatorWhite);
+  addBox([fhx - 0.18, 0.94, fhz + 0.145], [0.34, 0.1, 0.015], delineatorRed);
+  // Galvanized dry-riser standpipe & brass hydrant valve beside hose cabinet
+  pushTinted(
+    new THREE.CylinderGeometry(0.07, 0.08, 0.92, 10).translate(fhx + 0.42, 0.58, fhz - 0.08),
+    delineatorRed
+  );
+  pushTinted(
+    new THREE.CylinderGeometry(0.09, 0.09, 0.08, 10).translate(fhx + 0.42, 1.06, fhz - 0.08),
+    signAmber
+  );
+  // Protective safety-yellow tubular crash hoop guarding the fire point
+  for (const dx of [-0.58, 0.58] as const) {
+    pushTinted(
+      new THREE.CylinderGeometry(0.045, 0.048, 0.72, 8).translate(fhx + dx, 0.44, fhz + 0.42),
+      signAmber
+    );
+  }
+  addBox([fhx, 0.78, fhz + 0.42], [1.22, 0.08, 0.08], signAmber);
+
+  // 2. Twin Overhead Portal-Cornice Dusk Floodlight Projectors illuminating the headroom gantry & approach tarmac
+  for (const side of [-1, 1] as const) {
+    const flx = side * (halfWidth - 0.55);
+    const fly = height + 2.26;
+    const flz = 1.66;
+    addBox([flx, fly, flz - 0.08], [0.16, 0.16, 0.24], darkHousing);
+    addBox([flx, fly - 0.06, flz + 0.14], [0.68, 0.2, 0.26], darkHousing);
+    addBox([flx, fly + 0.05, flz + 0.18], [0.72, 0.04, 0.3], postSteel);
+    lensParts.push(new THREE.BoxGeometry(0.56, 0.08, 0.16).translate(flx, fly - 0.16, flz + 0.16));
+  }
+
+  // 3. Lush Layered Hillside Embankment Gorse, Heather, Ferns & Mossy Fieldstones anchoring both wing-wall slopes
+  const gorseGold = '#d8a628';
+  const heatherViolet = '#7b5f9e';
+  const fernMid = '#4c6e34';
+  for (const side of [-1, 1] as const) {
+    // All embankment gorse/heather/boulder clusters seat solidly on the ground plane (y = 0.22..0.34, zero floating shrubs)
+    const slopeBeds: readonly [number, number, number, number][] = [
+      [halfWidth + 4.4, 0.28, 3.2, 1.08],
+      [halfWidth + 5.7, 0.26, 4.6, 1.04],
+      [halfWidth + 6.9, 0.26, 5.8, 1.12],
+      [halfWidth + 5.0, 0.26, 7.6, 1.06],
+      [halfWidth + 6.5, 0.24, 8.8, 1.02],
+      [halfWidth + 7.8, 0.24, 7.4, 1.08],
+      [halfWidth + 4.8, 0.24, 11.4, 0.96],
+      [halfWidth + 6.3, 0.24, 12.2, 1.02],
+    ];
+    slopeBeds.forEach(([ox, oy, oz, sc], bi) => {
+      pushTinted(
+        new THREE.DodecahedronGeometry(0.52 * sc, 0)
+          .scale(1.28, 0.72, 1.15)
+          .rotateY(bi * 0.9 + side)
+          .translate(side * ox, oy, oz),
+        bi % 3 === 0 ? shrubDark : bi % 3 === 1 ? shrubMid : fernMid
+      );
+      pushTinted(
+        new THREE.DodecahedronGeometry(0.36 * sc, 0)
+          .scale(1.18, 0.82, 1.05)
+          .rotateY(bi * 1.3)
+          .translate(side * (ox + 0.42), oy + 0.22 * sc, oz - 0.24),
+        bi % 2 === 0 ? shrubMid : shrubDeep
+      );
+      // Golden gorse blossom or violet hillside heather tufts
+      if (bi % 2 === 0) {
+        pushTinted(
+          new THREE.DodecahedronGeometry(0.14 * sc, 0).translate(
+            side * (ox - 0.14),
+            oy + 0.36 * sc,
+            oz + 0.16
+          ),
+          gorseGold
+        );
+      } else {
+        pushTinted(
+          new THREE.ConeGeometry(0.08 * sc, 0.38 * sc, 5).translate(
+            side * (ox + 0.18),
+            oy + 0.42 * sc,
+            oz + 0.1
+          ),
+          heatherViolet
+        );
+      }
+      // Mossy embankment fieldstone anchoring the shrub cluster
+      if (bi % 2 === 0) {
+        pushTinted(
+          new THREE.DodecahedronGeometry(0.32 * sc, 0)
+            .scale(1.3, 0.62, 1.02)
+            .translate(side * (ox - 0.52), Math.max(0.14, oy - 0.16), oz + 0.34),
+          kerbStone
+        );
+      }
+    });
+  }
+
+  const craft = mergeGeometries(craftParts, false);
+  craftParts.forEach((p) => p.dispose());
+  const laneArrows = mergeGeometries(arrowParts, false);
+  arrowParts.forEach((p) => p.dispose());
+  const approachLenses = mergeGeometries(lensParts, false);
+  lensParts.forEach((p) => p.dispose());
+  if (!craft || !laneArrows || !approachLenses) {
+    throw new Error('Cannot assemble road-tunnel-portal-craft');
+  }
+  craft.name = 'road-tunnel-portal-craft';
+  craft.computeBoundingBox();
+  craft.computeBoundingSphere();
+  laneArrows.name = 'road-tunnel-lane-arrows';
+  laneArrows.computeBoundingBox();
+  laneArrows.computeBoundingSphere();
+  approachLenses.name = 'road-tunnel-approach-lenses';
+  approachLenses.computeBoundingBox();
+  approachLenses.computeBoundingSphere();
+  return { craft, laneArrows, approachLenses };
+}
+
+const ROAD_TUNNEL_PORTAL_CRAFT = createRoadTunnelPortalCraftGeometries();
 
 /**
  * Truck road tunnel, after the v0.30 design: a blocky earth hill with a square
@@ -1015,6 +1690,13 @@ export const RoadTunnel: React.FC<{
   const roadWidth = ROAD_TUNNEL_ROAD.width;
   const roadLength = ROAD_TUNNEL_ROAD_LENGTH;
   const { halfWidth, height } = ROAD_TUNNEL_BORE;
+
+  useFrame(() => {
+    const target = 0.34 * THREE.MathUtils.clamp(EXTERIOR_LAMP_LEVEL.value, 0, 1);
+    if (Math.abs(ROAD_TUNNEL_SIGN_MATERIAL.emissiveIntensity - target) > 0.002) {
+      ROAD_TUNNEL_SIGN_MATERIAL.emissiveIntensity = target;
+    }
+  });
 
   return (
     <group
@@ -1035,14 +1717,29 @@ export const RoadTunnel: React.FC<{
 
       {/* Portal */}
       {[-1, 1].map((side) => (
-        <mesh
-          key={`road-tunnel-post-${side}`}
-          geometry={ROAD_TUNNEL_POST}
-          material={ROAD_TUNNEL_PORTAL_MATERIAL}
-          position={[side * (halfWidth + 1.5), height / 2, 0]}
-          castShadow
-          receiveShadow
-        />
+        <group key={`road-tunnel-post-${side}`}>
+          <mesh
+            geometry={ROAD_TUNNEL_POST}
+            material={ROAD_TUNNEL_PORTAL_MATERIAL}
+            position={[side * (halfWidth + 1.5), height / 2, 0]}
+            castShadow
+            receiveShadow
+          />
+          <mesh
+            geometry={ROAD_TUNNEL_PLINTH}
+            material={ROAD_TUNNEL_COPING_MATERIAL}
+            position={[side * (halfWidth + 1.5), 0.27, 0.04]}
+            castShadow
+            receiveShadow
+          />
+          <mesh
+            geometry={ROAD_TUNNEL_CRASH_KERB}
+            material={ROAD_TUNNEL_COPING_MATERIAL}
+            position={[side * (halfWidth - 0.24), 0.17, -1.0]}
+            castShadow
+            receiveShadow
+          />
+        </group>
       ))}
       <mesh
         geometry={ROAD_TUNNEL_HEADWALL}
@@ -1051,9 +1748,155 @@ export const RoadTunnel: React.FC<{
         castShadow
         receiveShadow
       />
+      <mesh
+        geometry={ROAD_TUNNEL_CORNICE}
+        material={ROAD_TUNNEL_COPING_MATERIAL}
+        position={[0, height + 2.46, 0.03]}
+        castShadow
+        receiveShadow
+      />
+      <mesh
+        geometry={ROAD_TUNNEL_COPING}
+        material={ROAD_TUNNEL_COPING_MATERIAL}
+        position={[0, height + 2.78, 0.06]}
+        castShadow
+        receiveShadow
+      />
+      <mesh
+        geometry={ROAD_TUNNEL_REVEAL}
+        material={ROAD_TUNNEL_COPING_MATERIAL}
+        position={[0, height + 0.14, 1.56]}
+        castShadow
+        receiveShadow
+      />
+      {/* Overhead bolted steel clearance gantry, hazard bar & headroom sign */}
+      <group name="road-tunnel-clearance-gantry">
+        <mesh
+          geometry={ROAD_TUNNEL_GANTRY_BEAM}
+          material={ROAD_TUNNEL_STEEL_MATERIAL}
+          position={[0, height - 0.16, 1.62]}
+          castShadow
+          receiveShadow
+        />
+        <mesh
+          geometry={ROAD_TUNNEL_GANTRY_CHEVRON}
+          material={ROAD_TUNNEL_CHEVRON_H_MATERIAL}
+          position={[0, height - 0.16, 1.746]}
+        />
+        {[-1, 1].map((side) => (
+          <group key={`gantry-bracket-${side}`}>
+            <mesh
+              geometry={ROAD_TUNNEL_GANTRY_BRACKET}
+              material={ROAD_TUNNEL_STEEL_MATERIAL}
+              position={[side * (halfWidth + 0.42), height - 0.12, 1.6]}
+              castShadow
+              receiveShadow
+            />
+            {[-0.22, 0.22].map((dy) => (
+              <mesh
+                key={dy}
+                geometry={ROAD_TUNNEL_BOLT_GEO}
+                material={ROAD_TUNNEL_BOLT_MATERIAL}
+                position={[side * (halfWidth + 0.42), height - 0.12 + dy, 1.75]}
+                rotation={[Math.PI / 2, 0, 0]}
+              />
+            ))}
+          </group>
+        ))}
+        <mesh
+          geometry={ROAD_TUNNEL_SIGN_BACK}
+          material={ROAD_TUNNEL_STEEL_MATERIAL}
+          position={[0, height + 1.15, 1.56]}
+          castShadow
+          receiveShadow
+        />
+        <mesh
+          geometry={ROAD_TUNNEL_SIGN_FACE}
+          material={ROAD_TUNNEL_SIGN_MATERIAL}
+          position={[0, height + 1.15, 1.612]}
+          userData={ROAD_TUNNEL_UNBATCHED}
+        />
+        <mesh
+          geometry={ROAD_TUNNEL_SIGN_HOOD}
+          material={ROAD_TUNNEL_STEEL_MATERIAL}
+          position={[0, height + 1.72, 1.66]}
+          castShadow
+        />
+        <mesh
+          geometry={ROAD_TUNNEL_SIGN_LAMP_STRIP}
+          material={EXTERIOR_LAMP_LENS_MATERIAL}
+          position={[0, height + 1.655, 1.68]}
+        />
+      </group>
+      {[-1, 1].map((side) => (
+        <group key={`road-tunnel-wing-${side}`}>
+          <group
+            position={[side * (halfWidth + 2.8), 0, -0.35]}
+            rotation={[0, side > 0 ? -0.42 : Math.PI + 0.42, 0]}
+          >
+            <mesh
+              geometry={ROAD_TUNNEL_WING_WALL}
+              material={ROAD_TUNNEL_PORTAL_MATERIAL}
+              castShadow
+              receiveShadow
+            />
+            <mesh
+              geometry={ROAD_TUNNEL_WING_CAP}
+              material={ROAD_TUNNEL_COPING_MATERIAL}
+              position={[2.39, 3.88, 0]}
+              rotation={[0, 0, -0.8067]}
+              castShadow
+              receiveShadow
+            />
+          </group>
+          <mesh
+            geometry={ROAD_TUNNEL_PIER_BACK}
+            material={ROAD_TUNNEL_STEEL_MATERIAL}
+            position={[side * (halfWidth + 0.55), 1.55, 1.54]}
+            castShadow
+            receiveShadow
+          />
+          <mesh
+            geometry={ROAD_TUNNEL_PIER_CHEVRON}
+            material={ROAD_TUNNEL_CHEVRON_V_MATERIAL}
+            position={[side * (halfWidth + 0.55), 1.55, 1.586]}
+          />
+          {/* Hooded portal shoulder clearance beacon */}
+          <group position={[side * (halfWidth + 1.05), height + 1.12, 1.62]}>
+            <mesh
+              geometry={ROAD_TUNNEL_BEACON_HOUSING}
+              material={ROAD_TUNNEL_STEEL_MATERIAL}
+              castShadow
+              receiveShadow
+            />
+            <mesh
+              geometry={ROAD_TUNNEL_BEACON_VISOR}
+              material={ROAD_TUNNEL_STEEL_MATERIAL}
+              position={[0, 0.22, 0.06]}
+              castShadow
+            />
+            <mesh
+              geometry={ROAD_TUNNEL_BEACON_LENS}
+              material={EXTERIOR_LAMP_LENS_MATERIAL}
+              position={[0, -0.02, 0.13]}
+            />
+          </group>
+        </group>
+      ))}
       {[-1, 1].map((side) => (
         <group key={`road-tunnel-lamp-${side}`} position={[side * roadWidth * 0.3, 0, 1.4]}>
           <ExteriorLampPool radius={6.5} />
+          <mesh
+            geometry={ROAD_TUNNEL_LUMINAIRE_HOOD}
+            material={ROAD_TUNNEL_STEEL_MATERIAL}
+            position={[0, height - 0.08, -0.3]}
+            castShadow
+          />
+          <mesh
+            geometry={ROAD_TUNNEL_LUMINAIRE_VISOR}
+            material={ROAD_TUNNEL_STEEL_MATERIAL}
+            position={[0, height - 0.16, -0.14]}
+          />
           <mesh
             geometry={ROAD_TUNNEL_LENS_GEOMETRY}
             material={EXTERIOR_LAMP_LENS_MATERIAL}
@@ -1061,6 +1904,69 @@ export const RoadTunnel: React.FC<{
           />
         </group>
       ))}
+
+      {/* Highway portal craft: guardrails, approach streetlamps, SCADA layby, UK signs & SOS cabinet */}
+      <mesh
+        name="road-tunnel-portal-craft"
+        geometry={ROAD_TUNNEL_PORTAL_CRAFT.craft}
+        material={ROAD_TUNNEL_PORTAL_CRAFT_MATERIAL}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
+      <mesh
+        name="road-tunnel-lane-arrows"
+        geometry={ROAD_TUNNEL_PORTAL_CRAFT.laneArrows}
+        material={ROAD_TUNNEL_LANE_GREEN_MATERIAL}
+        dispose={null}
+      />
+      <mesh
+        name="road-tunnel-approach-lenses"
+        geometry={ROAD_TUNNEL_PORTAL_CRAFT.approachLenses}
+        material={EXTERIOR_LAMP_LENS_MATERIAL}
+        userData={{ noStaticBatch: true }}
+        dispose={null}
+      />
+      {[-1, 1].map((side) => (
+        <group key={`road-tunnel-approach-pool-${side}`} position={[side * 5.75, 0.04, 16.4]}>
+          <ExteriorLampPool radius={6.0} />
+        </group>
+      ))}
+      <SceneText
+        position={[-7.65, 2.52, 15.896]}
+        fontSize={0.34}
+        color="#111827"
+        anchorX="center"
+        anchorY="middle"
+        fontWeight="bold"
+        surface="painted"
+      >
+        20
+      </SceneText>
+      <SceneText
+        position={[-7.65, 1.72, 15.898]}
+        fontSize={0.135}
+        color="#111827"
+        anchorX="center"
+        anchorY="middle"
+        textAlign="center"
+        fontWeight="bold"
+        surface="painted"
+      >
+        {'TUNNEL\nLIGHTS ON'}
+      </SceneText>
+      <SceneText
+        position={[8.15, 2.08, 19.702]}
+        fontSize={0.145}
+        color="#111827"
+        anchorX="center"
+        anchorY="middle"
+        textAlign="center"
+        fontWeight="bold"
+        surface="painted"
+      >
+        {'TUNNEL AHEAD\nSWITCH ON LIGHTS'}
+      </SceneText>
 
       {/* Lined bore */}
       {[-1, 1].map((side) => (
@@ -1101,10 +2007,11 @@ export const RoadTunnel: React.FC<{
         <mesh
           key={`drain-${side}`}
           position={[side * (roadWidth / 2 - 0.22), 0.1, -ROAD_TUNNEL_DEPTH / 2]}
-        >
-          <boxGeometry args={[0.3, 0.12, ROAD_TUNNEL_DEPTH]} />
-          <meshStandardMaterial color="#596064" roughness={0.82} metalness={0.08} />
-        </mesh>
+          material={ROAD_TUNNEL_DRAIN_MATERIAL}
+          dispose={null}
+          scale={[0.3, 0.12, ROAD_TUNNEL_DEPTH]}
+          geometry={TUNNEL_SHARED_GEOS.box}
+        />
       ))}
 
       {/* A recessed end cap preserves depth while hiding the vehicle reset. */}
@@ -1134,19 +2041,18 @@ export const MetalCulvert: React.FC<TunnelProps> = React.memo(
           castShadow
           receiveShadow
         >
-          <primitive object={TUNNEL_MATERIALS.metal} attach="material" />
+          <primitive object={TUNNEL_MATERIALS.metal} attach="material" dispose={null} />
         </mesh>
 
         {/* Rust stains at bottom */}
-        <mesh position={[0, -radius * 0.7, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[length * 0.8, radius * 0.3]} />
-          <meshStandardMaterial
-            color="#8b4513"
-            map={PROCEDURAL_TEXTURES.rust}
-            transparent
-            opacity={0.6}
-          />
-        </mesh>
+        <mesh
+          position={[0, -radius * 0.7, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          material={METAL_CULVERT_RUST_MATERIAL}
+          dispose={null}
+          scale={[length * 0.8, radius * 0.3, 1]}
+          geometry={TUNNEL_SHARED_GEOS.plane}
+        />
       </group>
     );
   }

@@ -24,7 +24,18 @@ import { useGraphicsStore } from '../../stores/graphicsStore';
 
 type Ground = (x: number, z: number) => number;
 const flat: Ground = () => EXTERIOR_LAYERS.ground;
-const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 });
+const material = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }),
+  'masonry',
+  {
+    lichen: 0,
+    macroPeriod: 3.2,
+    macro: 0.16,
+    mesoPeriod: 0.28,
+    meso: 0.18,
+    reliefMetres: 0.012,
+  }
+);
 export const REALM_PAVING_MATERIAL = new THREE.MeshStandardMaterial({
   vertexColors: true,
   roughness: 0.94,
@@ -49,13 +60,15 @@ export const WORLD_REALM_PAVING_MATERIAL = applyWorldSurface(
   'masonry',
   {
     macroPeriod: 5,
-    macro: 0.16,
+    macro: 0.22,
     mesoPeriod: 0.3,
-    meso: 0.14,
-    reliefMetres: 0.006,
+    meso: 0.22,
+    reliefMetres: 0.011,
     grime: 0,
     dust: 0,
     edge: 0,
+    lichen: 0,
+    weatherWet: true,
   }
 );
 
@@ -78,7 +91,15 @@ export const FARM_SOIL_MATERIAL = applyWorldSurface(
     polygonOffsetUnits: POLYGON_OFFSET.strong.units,
   }),
   'masonry',
-  { grime: 0, dust: 0, edge: 0, ribPeriod: FARM_FURROW_PITCH, ribDepth: 0.07, ribAxis: 0 }
+  {
+    grime: 0,
+    dust: 0,
+    edge: 0,
+    lichen: 0,
+    ribPeriod: FARM_FURROW_PITCH,
+    ribDepth: 0.07,
+    ribAxis: 0,
+  }
 );
 
 /** Coordinate-seeded tones within the original palettes. Working if adjacent
@@ -378,15 +399,19 @@ function planter(
 }
 function bench(b: PlotGeometry, x: number, z: number, yaw = 0, ground: Ground = flat) {
   const start = b.parts.length;
-  // Open timber slats share the same seat/resting datums and iron supports.
-  for (const z of [-0.18, 0, 0.18]) b.box([1.8, 0.1, 0.14], [0, 0.49, z], P.oak);
-  for (const y of [0.64, 0.81, 0.98]) b.box([1.8, 0.12, 0.075], [0, y, -0.24], P.oak);
+  // Open timber slats with cast-iron A-frame end standards, armrests and cross-stretcher.
+  for (const sz of [-0.18, 0, 0.18]) b.box([1.8, 0.092, 0.135], [0, 0.494, sz], P.oak);
+  for (const sy of [0.64, 0.81, 0.98]) b.box([1.8, 0.115, 0.07], [0, sy, -0.24], P.oak);
   for (const side of [-1, 1]) {
-    b.box([0.075, 0.6, 0.075], [side * 0.66, 0.72, -0.25], P.iron);
-    b.box([0.08, 0.075, 0.5], [side * 0.82, 0.73, 0], P.iron);
-    b.box([0.075, 0.24, 0.075], [side * 0.82, 0.61, 0.16], P.iron);
+    const lx = side * 0.72;
+    // Continuous cast-iron front standard, rear backrest standard, lower tie-bar and armrest
+    b.box([0.055, 0.72, 0.055], [lx, 0.36, 0.18], P.iron);
+    b.box([0.06, 1.02, 0.06], [lx, 0.51, -0.24], P.iron);
+    b.box([0.045, 0.045, 0.4], [lx, 0.16, -0.03], P.iron);
+    b.box([0.068, 0.052, 0.48], [lx, 0.725, -0.02], P.iron);
   }
-  for (const side of [-1, 1]) b.box([0.11, 0.46, 0.44], [side * 0.66, 0.23, 0], P.iron);
+  // Under-seat iron cross-stretcher linking both cast frames
+  b.box([1.4, 0.045, 0.045], [0, 0.34, -0.05], P.iron);
   b.parts.slice(start).forEach((g) => g.rotateY(yaw).translate(x, ground(x, z), z));
 }
 function drain(
@@ -832,10 +857,18 @@ function Realm({
   );
 }
 export const VillagePublicRealm = React.memo(() => (
-  <Realm name="village-public-realm" geometry={VILLAGE_REALM_GEOMETRY} />
+  <Realm
+    name="village-public-realm"
+    geometry={VILLAGE_REALM_GEOMETRY}
+    pavingMaterial={WORLD_REALM_PAVING_MATERIAL}
+  />
 ));
 export const FarmPublicRealm = React.memo(() => (
-  <Realm name="farm-public-realm" geometry={FARM_REALM_GEOMETRY} />
+  <Realm
+    name="farm-public-realm"
+    geometry={FARM_REALM_GEOMETRY}
+    pavingMaterial={WORLD_REALM_PAVING_MATERIAL}
+  />
 ));
 export function WorldPublicRealm() {
   const quality = useGraphicsStore((s) => s.graphics.quality);

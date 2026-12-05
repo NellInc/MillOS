@@ -16,6 +16,7 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { PROCEDURAL_TEXTURES } from '../../utils/sharedMaterials';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import { useFrame } from '@react-three/fiber';
 import { ExteriorLampPool, EXTERIOR_LAMP_LENS_MATERIAL } from '../exterior/ExteriorLighting';
 import {
@@ -222,22 +223,42 @@ const stallAwningGeometry = new THREE.BoxGeometry(0.4, 0.05, 2.2);
 
 const blackMetalMaterial = new THREE.MeshStandardMaterial({
   color: '#1a1a1a',
-  roughness: 0.5,
-  normalMap: PROCEDURAL_TEXTURES.brushedMetal,
-  normalScale: new THREE.Vector2(0.1, 0.1),
+  roughness: 0.56,
+  metalness: 0.08,
 });
 
-const timberMaterial = new THREE.MeshStandardMaterial({
-  color: '#3d2d1d',
-  roughness: 0.8,
-  normalMap: PROCEDURAL_TEXTURES.panelNormal,
-  normalScale: new THREE.Vector2(0.15, 0.15),
-});
+const timberMaterial = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#3d2d1d',
+    roughness: 0.8,
+    normalMap: PROCEDURAL_TEXTURES.panelNormal,
+    normalScale: new THREE.Vector2(0.15, 0.15),
+  }),
+  'painted',
+  { grime: 0.12, weatherWet: true }
+);
 
-const whiteMaterial = new THREE.MeshStandardMaterial({
-  color: '#e8e8e8',
-  roughness: 0.75,
-});
+const whiteMaterial = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#e8e8e8',
+    roughness: 0.82,
+  }),
+  'masonry',
+  { lichen: 0 }
+);
+
+const STALL_AWNING_MATERIALS = new Map<string, THREE.MeshStandardMaterial>();
+function getStallAwningMaterial(color: string): THREE.MeshStandardMaterial {
+  let mat = STALL_AWNING_MATERIALS.get(color);
+  if (!mat) {
+    mat = applyWorldSurface(
+      new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0 }),
+      'fabric'
+    );
+    STALL_AWNING_MATERIALS.set(color, mat);
+  }
+  return mat;
+}
 
 const smokeMaterial = new THREE.MeshBasicMaterial({
   color: '#9ca3af',
@@ -354,7 +375,7 @@ export const InstancedLamps: React.FC = React.memo(() => {
           flip, making R3F tear down and rebuild the InstancedMesh. The stable
           child material keeps populated instance matrices and shader programs. */}
       <instancedMesh ref={glassRef} args={[lampGlassGeometry, undefined, count]}>
-        <primitive object={lampGlassMaterial} attach="material" />
+        <primitive object={lampGlassMaterial} attach="material" dispose={null} />
       </instancedMesh>
       {LAMP_POSITIONS.map(([x, z]) => (
         <group key={`lamp-pool-${x}-${z}`} position={[x, 0, z]}>
@@ -495,9 +516,13 @@ export const InstancedMarketStalls: React.FC = React.memo(() => {
     return STALL_DATA.map(({ position: [x, y, z], rotation, color1, color2 }, stallIdx) => (
       <group key={stallIdx} position={[x, y + 2.4, z + 0.2]} rotation={[0.4, rotation, 0]}>
         {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-          <mesh key={i} position={[-1.4 + i * 0.4, 0, 0]}>
-            <primitive object={stallAwningGeometry} attach="geometry" />
-            <meshStandardMaterial color={i % 2 === 0 ? color1 : color2} roughness={0.9} />
+          <mesh
+            key={i}
+            position={[-1.4 + i * 0.4, 0, 0]}
+            material={getStallAwningMaterial(i % 2 === 0 ? color1 : color2)}
+            dispose={null}
+          >
+            <primitive object={stallAwningGeometry} attach="geometry" dispose={null} />
           </mesh>
         ))}
       </group>

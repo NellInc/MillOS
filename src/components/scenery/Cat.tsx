@@ -35,51 +35,97 @@ interface CatProps {
  * selects a coat on the sleeping cat and on this fallback, but the generated
  * sitting cat is one grey tabby wherever it appears.
  */
+const CAT_PRIMITIVE_GEOS = {
+  body: new THREE.CylinderGeometry(0.3, 0.4, 1.2, 12),
+  head: new THREE.SphereGeometry(0.35, 12, 12),
+  ear: new THREE.ConeGeometry(0.08, 0.25, 8),
+  tail: new THREE.TorusGeometry(0.4, 0.08, 6, 12, 2.5),
+  eye: new THREE.SphereGeometry(0.04, 8, 8),
+};
+
+const CAT_EYE_CALM_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#fbbf24',
+  emissive: '#fbbf24',
+  emissiveIntensity: 0.5,
+});
+
+const CAT_EYE_EXCITED_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#ef4444',
+  emissive: '#ef4444',
+  emissiveIntensity: 0.5,
+});
+
+const catCoatMaterialCache = new Map<string, THREE.MeshStandardMaterial>();
+function getCatCoatMaterial(color: string): THREE.MeshStandardMaterial {
+  let mat = catCoatMaterialCache.get(color);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({ color });
+    catCoatMaterialCache.set(color, mat);
+  }
+  return mat;
+}
+
 const CatSittingPrimitive: React.FC<{ color: string; isExcited: boolean }> = ({
   color,
   isExcited,
-}) => (
-  // The 0.4 lived on the Cat's own group until the generated cat arrived, where
-  // it shrank a 0.5 m asset to 0.2 m. It belongs to the primitive, whose parts
-  // are authored at 2.5x life size.
-  <group scale={0.4}>
-    <group>
-      {/* Body (Sitting) */}
-      <mesh position={[0, 0.6, 0]} castShadow>
-        <cylinderGeometry args={[0.3, 0.4, 1.2, 12]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-      {/* Head */}
-      <mesh position={[0, 1.4, 0.2]} castShadow>
-        <sphereGeometry args={[0.35, 12, 12]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-      {/* Ears */}
-      {[-0.15, 0.15].map((x, i) => (
-        <mesh key={i} position={[x, 1.7, 0.2]} rotation={[0, 0, i === 0 ? 0.2 : -0.2]}>
-          <coneGeometry args={[0.08, 0.25, 8]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
-      ))}
-      {/* Tail (Curled around) */}
-      <mesh position={[0.4, 0.2, 0.2]} rotation={[0, 0, -0.5]}>
-        <torusGeometry args={[0.4, 0.08, 6, 12, 2.5]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-      {/* Eyes (Glowing/Open) */}
-      {[-0.12, 0.12].map((x, i) => (
-        <mesh key={i} position={[x, 1.5, 0.48]}>
-          <sphereGeometry args={[0.04, 8, 8]} />
-          <meshStandardMaterial
-            color={isExcited ? '#ef4444' : '#fbbf24'}
-            emissive={isExcited ? '#ef4444' : '#fbbf24'}
-            emissiveIntensity={0.5}
+}) => {
+  const coatMaterial = getCatCoatMaterial(color);
+  const eyeMaterial = isExcited ? CAT_EYE_EXCITED_MATERIAL : CAT_EYE_CALM_MATERIAL;
+  return (
+    // The 0.4 lived on the Cat's own group until the generated cat arrived, where
+    // it shrank a 0.5 m asset to 0.2 m. It belongs to the primitive, whose parts
+    // are authored at 2.5x life size.
+    <group scale={0.4}>
+      <group>
+        {/* Body (Sitting) */}
+        <mesh
+          position={[0, 0.6, 0]}
+          geometry={CAT_PRIMITIVE_GEOS.body}
+          material={coatMaterial}
+          castShadow
+          dispose={null}
+        />
+        {/* Head */}
+        <mesh
+          position={[0, 1.4, 0.2]}
+          geometry={CAT_PRIMITIVE_GEOS.head}
+          material={coatMaterial}
+          castShadow
+          dispose={null}
+        />
+        {/* Ears */}
+        {[-0.15, 0.15].map((x, i) => (
+          <mesh
+            key={i}
+            position={[x, 1.7, 0.2]}
+            rotation={[0, 0, i === 0 ? 0.2 : -0.2]}
+            geometry={CAT_PRIMITIVE_GEOS.ear}
+            material={coatMaterial}
+            dispose={null}
           />
-        </mesh>
-      ))}
+        ))}
+        {/* Tail (Curled around) */}
+        <mesh
+          position={[0.4, 0.2, 0.2]}
+          rotation={[0, 0, -0.5]}
+          geometry={CAT_PRIMITIVE_GEOS.tail}
+          material={coatMaterial}
+          dispose={null}
+        />
+        {/* Eyes (Glowing/Open) */}
+        {[-0.12, 0.12].map((x, i) => (
+          <mesh
+            key={i}
+            position={[x, 1.5, 0.48]}
+            geometry={CAT_PRIMITIVE_GEOS.eye}
+            material={eyeMaterial}
+            dispose={null}
+          />
+        ))}
+      </group>
     </group>
-  </group>
-);
+  );
+};
 CatSittingPrimitive.displayName = 'CatSittingPrimitive';
 
 export const Cat = React.memo<CatProps>(

@@ -608,6 +608,7 @@ export const createFoliageMaterial = (
     roughnessMap: leafRoughness,
     roughness: 1.0,
     metalness: 0,
+    envMapIntensity: 0.55,
     alphaTest: FOLIAGE_ALPHA_TEST,
     side: THREE.FrontSide,
     // Both windings are already in the geometry, so FrontSide culling leaves

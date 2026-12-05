@@ -264,6 +264,10 @@ uniform vec4 uSurfAgeSpan;
 vec2 surfStreak( float u, float y, float pitch, float lane ) {
   float fw = max( fwidth( u ), 1e-4 );
   float fwy = max( fwidth( y ), 1e-4 );
+  // Under ~4 px a column the pattern aliases; hand over to its exact mean.
+  // Both fwidth() calls have already run in uniform control flow above.
+  float far = smoothstep( ${f(STREAK_FAR_FADE.from, 2)}, ${f(STREAK_FAR_FADE.to, 2)}, fw / pitch );
+  if ( far >= 1.0 ) return vec2( ${f(STREAK_MEAN_COVERAGE, 5)}, 0.0 );
   float storey = pitch * ${f(S.storeyPitches, 1)};
   float row = floor( y / storey );
   float yIn = y - row * storey;
@@ -274,6 +278,7 @@ vec2 surfStreak( float u, float y, float pitch, float lane ) {
     float col = base + float( k );
     vec3 id = vec3( col, row, lane );
     float live = step( ${f(S.liveThreshold)}, surfHash( id + vec3( 3.1, 0.0, 0.0 ) ) );
+    if ( live <= 0.0 ) continue;
     float seed = 6.2832 * surfHash( id );
     float centre = ( col + 0.5 + 0.6 * ( surfHash( id + vec3( 0.0, 7.7, 0.0 ) ) - 0.5 ) ) * pitch;
     float top = storey * ( ${f(S.top[0])} + ${f(S.top[1])} * surfHash( id + vec3( 1.3, 2.9, 0.0 ) ) );
@@ -297,8 +302,6 @@ vec2 surfStreak( float u, float y, float pitch, float lane ) {
     tail = max( tail, live * exp( -( d * d ) / ( 2.2 * fp * fp ) ) * ( w / fp )
       * exp( -( ty * ty ) / ( tp * tp ) ) * ( ${f(S.tailMetres)} / tp ) );
   }
-  // Under ~4 px a column the pattern aliases; hand over to its exact mean.
-  float far = smoothstep( ${f(STREAK_FAR_FADE.from, 2)}, ${f(STREAK_FAR_FADE.to, 2)}, fw / pitch );
   return vec2( mix( cover, ${f(STREAK_MEAN_COVERAGE, 5)}, far ), tail * ( 1.0 - far ) );
 }
 
@@ -448,7 +451,9 @@ export const AGEING_BODY_GLSL = /* glsl */ `
       // Areoles 4 cm across: drawn only while a cell spans ~6 px, then their mean.
       vec2 surfAreoleP = surfAgeP.xz / 0.04;
       float surfAreoleFade = 1.0 - smoothstep( 0.08, 0.18, max( fwidth( surfAreoleP.x ), fwidth( surfAreoleP.y ) ) );
-      vec2 surfCell = surfAreole( surfAreoleP );
+      vec2 surfCell = ( surfAreoleFade > 0.0 && surfThallus * surfLichenAmt > 0.0 )
+        ? surfAreole( surfAreoleP )
+        : vec2( 0.0, 0.5 );
       float surfCrack = mix( 0.85, smoothstep( 0.03, 0.14, surfCell.x ), surfAreoleFade );
       vec3 surfPlate = mix( ${linearVec3(AGEING_COLOURS.lichen)}, ${linearVec3(AGEING_COLOURS.lichenOrange)},
         step( 0.7, surfHash( floor( vec3( surfLp * 1.5, 2.0 ) ) ) ) );

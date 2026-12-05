@@ -36,11 +36,15 @@ const IRON = '#394844';
 const OAK = '#98744e';
 const PAINT = applyVehicleSurface(
   new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 }),
-  { grime: 0.12, grimeFloor: 0.1, grimeCeiling: 1.2, ribPitch: 0 }
+  { grime: 0.12, grimeFloor: 0.1, grimeCeiling: 1.2, ribPitch: 0, weatherWet: true }
 );
 const RUBBER = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+const DAY_BUS_GLASS = new THREE.Color('#8ca2a0');
+const NIGHT_BUS_GLASS = new THREE.Color('#f5dfa8');
 const GLASS = new THREE.MeshStandardMaterial({
   color: '#8ca2a0',
+  emissive: '#ffba5a',
+  emissiveIntensity: 0,
   roughness: 0.24,
   metalness: 0,
   transparent: true,
@@ -75,6 +79,9 @@ export function setCommunityBusLampLevel(level: number) {
   const night = Number.isFinite(level) ? THREE.MathUtils.clamp(level, 0, 1) : 0;
   HEADLAMP.emissiveIntensity = 0.04 + night * 2.1;
   REAR_LAMP.emissiveIntensity = 0.025 + night * 1.2;
+  GLASS.color.copy(DAY_BUS_GLASS).lerp(NIGHT_BUS_GLASS, night);
+  GLASS.emissiveIntensity = night * 0.62;
+  GLASS.opacity = 0.36 + night * 0.24;
 }
 
 function busOptics(front: boolean) {
@@ -168,13 +175,17 @@ function busBody() {
     b.beam([side * 0.62, 1.65, 3.976], [side * 0.4, 2.05, 3.976], 0.018, IRON);
     b.box([0.022, 0.4, 0.018], [side * 0.4, 2.13, 3.978], IRON);
   }
-  // Rear grille and panel joints sit within the unchanged end/side envelope;
-  // the joints stand 3 mm proud of the recessed green panel.
+  // Rear grille, heritage front radiator grille, and proud front bumper over-riders
+  // stay strictly inside the 2.2 x 3.0 x 8.0 m bus envelope without coplanar overlaps.
   b.box([0.88, 0.31, 0.008], [0, 1.04, -4.004], IRON);
   for (let i = 0; i < 5; i++) b.box([0.82, 0.016, 0.006], [0, 0.93 + i * 0.055, -4.011], '#788176');
-  for (const side of [-1, 1])
+  b.box([0.86, 0.3, 0.006], [0, 0.97, 4.005], '#203831');
+  for (let i = 0; i < 2; i++) b.box([0.78, 0.022, 0.005], [0, 0.91 + i * 0.12, 4.0115], '#c9c2a6');
+  for (const side of [-1, 1]) {
+    b.box([0.07, 0.16, 0.014], [side * 0.54, 0.59, 4.009], '#2c3633');
     for (const z of [-3.2, -1.9, -0.6, 0.7])
       b.box([0.006, 0.61, 0.009], [side * 1.097, 1.02, z], '#2b493f');
+  }
   return b.finish();
 }
 function busWindows() {
@@ -337,11 +348,13 @@ function RollingWheels({
     lastMovementRef.current = movement.current;
     const s = scratch.current;
     s.rotation.setFromAxisAngle(X_AXIS, movement.current / radius);
-    positions.forEach((p, i) => {
-      s.position.set(...p);
-      wheels.current!.setMatrixAt(i, s.matrix.compose(s.position, s.rotation, SCALE));
-    });
-    wheels.current.instanceMatrix.needsUpdate = true;
+    const wheelMesh = wheels.current;
+    for (let i = 0; i < positions.length; i++) {
+      const p = positions[i];
+      s.position.set(p[0], p[1], p[2]);
+      wheelMesh.setMatrixAt(i, s.matrix.compose(s.position, s.rotation, SCALE));
+    }
+    wheelMesh.instanceMatrix.needsUpdate = true;
   });
   return (
     <instancedMesh
@@ -532,7 +545,14 @@ function bicycleFrame() {
     b.beam([side * 0.065, 0.34, -0.58], [side * 0.1, 0.76, -0.46], 0.012, IRON);
   }
   b.beam(seat, [0, 0.85, -0.1], 0.024, '#aaa998');
-  b.box([0.2, 0.045, 0.28], [0, 0.8375, -0.1], '#714b34');
+  // Sculpted touring leather saddle (exact top y = 0.86 at [0, -0.1]) with twin rear coil springs
+  b.add(new RoundedBoxGeometry(0.185, 0.044, 0.16, 1, 0.014).translate(0, 0.838, -0.12), '#714b34');
+  b.box([0.088, 0.036, 0.135], [0, 0.841, 0.005], '#714b34');
+  for (const side of [-1, 1])
+    b.add(
+      new THREE.CylinderGeometry(0.015, 0.017, 0.044, 6).translate(side * 0.052, 0.8, -0.17),
+      '#aaa998'
+    );
   b.beam(head, [0, 1.04, 0.54], 0.025, '#aaa998');
   for (const side of [-1, 1]) {
     b.beam([0, 1.04, 0.54], [side * 0.23, 1.08, 0.57], 0.022, '#aaa998');
@@ -542,9 +562,34 @@ function bicycleFrame() {
         .translate(side * 0.23, 1.08, 0.57),
       '#714b34'
     );
+    // Swept chrome brake lever tucked neatly ahead of each grip
+    b.beam([side * 0.16, 1.055, 0.575], [side * 0.24, 1.042, 0.605], 0.009, '#b8bab0');
+  }
+  // Classic brass handlebar bell and chrome round front headlamp
+  b.add(new THREE.CylinderGeometry(0.022, 0.026, 0.02, 8).translate(-0.12, 1.095, 0.56), '#c9a64c');
+  b.add(
+    new THREE.CylinderGeometry(0.036, 0.028, 0.075, 10)
+      .rotateX(Math.PI / 2)
+      .translate(0, 0.84, 0.56),
+    '#b8bab0'
+  );
+  b.add(
+    new THREE.CylinderGeometry(0.033, 0.033, 0.012, 10)
+      .rotateX(Math.PI / 2)
+      .translate(0, 0.84, 0.6),
+    '#fff4d2'
+  );
+  // Woven wicker commuter front basket strapped to the handlebar stem (|x| <= 0.135)
+  b.box([0.26, 0.165, 0.18], [0, 0.96, 0.68], '#b88e56');
+  b.box([0.275, 0.024, 0.195], [0, 1.042, 0.68], '#9c7340');
+  b.box([0.22, 0.035, 0.14], [0, 1.03, 0.68], '#6e512e');
+  for (const side of [-1, 1]) {
+    b.box([0.022, 0.055, 0.04], [side * 0.085, 1.03, 0.575], '#5c3c28');
+    b.beam([side * 0.065, 0.34, 0.63], [side * 0.04, 0.67, 0.42], 0.008, '#aaa998');
+    b.beam([side * 0.065, 0.34, -0.58], [side * 0.04, 0.55, -0.88], 0.008, '#aaa998');
   }
   // Practical chain guard, mudguards and rear luggage rack distinguish the town bicycle.
-  b.beam([0.09, 0.36, 0.04], [0.09, 0.34, -0.58], 0.11, GREEN);
+  b.beam([0.09, 0.36, 0.04], [0.09, 0.34, -0.58], 0.105, GREEN);
   b.add(
     new THREE.CylinderGeometry(0.105, 0.105, 0.035, 16)
       .rotateZ(Math.PI / 2)
@@ -557,14 +602,15 @@ function bicycleFrame() {
   );
   for (const z of [-0.58, 0.63])
     b.add(
-      new THREE.TorusGeometry(0.37, 0.016, 5, 18, Math.PI)
+      new THREE.TorusGeometry(0.37, 0.016, 6, 20, Math.PI)
         .rotateY(Math.PI / 2)
         .translate(0, 0.34, z),
       CREAM
     );
   for (const x of [-0.1, 0, 0.1]) b.box([0.016, 0.02, 0.36], [x, 0.765, -0.51], IRON);
   for (const z of [-0.68, -0.34]) b.box([0.22, 0.02, 0.016], [0, 0.765, z], IRON);
-  b.box([0.045, 0.07, 0.025], [0, 0.71, -0.94], '#aa4d3a');
+  // Seated rear tail reflector mounted directly onto the rear rack rail (fixes floating offset)
+  b.box([0.05, 0.042, 0.022], [0, 0.765, -0.698], '#c43b2b');
   return b.finish();
 }
 function bicycleWheel() {
@@ -645,16 +691,19 @@ export function CommunityBicycle({ pose }: { pose: CommunityBicyclePose }) {
     lastPhaseRef.current = phase;
     const targets = communityBicyclePedals(phase);
     const s = scratch.current;
-    targets.forEach((target, index) => {
+    const crankMesh = cranks.current;
+    const pedalMesh = pedals.current;
+    for (let index = 0; index < targets.length; index++) {
+      const target = targets[index];
       s.position.set(index === 0 ? 0.16 : -0.16, 0.36, 0.04);
       s.rotation.setFromAxisAngle(X_AXIS, phase + index * Math.PI);
-      cranks.current?.setMatrixAt(index, s.matrix.compose(s.position, s.rotation, SCALE));
+      crankMesh?.setMatrixAt(index, s.matrix.compose(s.position, s.rotation, SCALE));
       s.position.set(target[0], target[1], target[2]);
       s.rotation.identity();
-      pedals.current?.setMatrixAt(index, s.matrix.compose(s.position, s.rotation, SCALE));
-    });
-    if (cranks.current) cranks.current.instanceMatrix.needsUpdate = true;
-    if (pedals.current) pedals.current.instanceMatrix.needsUpdate = true;
+      pedalMesh?.setMatrixAt(index, s.matrix.compose(s.position, s.rotation, SCALE));
+    }
+    if (crankMesh) crankMesh.instanceMatrix.needsUpdate = true;
+    if (pedalMesh) pedalMesh.instanceMatrix.needsUpdate = true;
   });
   return (
     <group
@@ -674,13 +723,11 @@ export function CommunityBicycle({ pose }: { pose: CommunityBicyclePose }) {
       <instancedMesh
         ref={cranks}
         args={[COMMUNITY_BICYCLE_GEOMETRY.crank, PAINT, 2]}
-        castShadow
         frustumCulled={false}
       />
       <instancedMesh
         ref={pedals}
         args={[COMMUNITY_BICYCLE_GEOMETRY.pedal, RUBBER, 2]}
-        castShadow
         frustumCulled={false}
       />
     </group>

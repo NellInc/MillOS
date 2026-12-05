@@ -158,6 +158,9 @@ const WireframeController: React.FC = () => {
   return null;
 };
 
+const HEAT_CIRCLE_UNIT_GEO = new THREE.CircleGeometry(1, 32);
+const HEAT_COLUMN_UNIT_GEO = new THREE.CylinderGeometry(0.3, 0.5, 1, 16);
+
 // Single heat map point with ref-based animation (throttled to reduce CPU load)
 // Memoized to prevent re-renders when parent updates
 const HeatMapPoint = React.memo<{
@@ -229,8 +232,8 @@ const HeatMapPoint = React.memo<{
   return (
     <group position={groupPosition} renderOrder={RENDER_ORDER.heatMap}>
       {/* Heat circle on floor */}
-      <mesh rotation={floorRotation}>
-        <circleGeometry args={[radius, 32]} />
+      <mesh rotation={floorRotation} scale={[radius, radius, 1]}>
+        <primitive object={HEAT_CIRCLE_UNIT_GEO} attach="geometry" dispose={null} />
         <meshBasicMaterial
           ref={circleMaterialRef}
           color={color}
@@ -255,8 +258,8 @@ const HeatMapPoint = React.memo<{
       </mesh>
       {/* Rising column for high-intensity spots */}
       {intensity > 0.5 && (
-        <mesh position={columnPosition}>
-          <cylinderGeometry args={[0.3, 0.5, intensity * 4, 16]} />
+        <mesh position={columnPosition} scale={[1, intensity * 4, 1]}>
+          <primitive object={HEAT_COLUMN_UNIT_GEO} attach="geometry" dispose={null} />
           <meshBasicMaterial ref={columnMaterialRef} color={color} transparent opacity={0.2} />
         </mesh>
       )}
@@ -317,7 +320,7 @@ const IncidentHeatMap: React.FC = () => {
     // convey severity.
     const pulse = reducedMotion ? 1 : Math.sin(state.clock.elapsedTime * 2) * 0.3 + 0.7;
 
-    animatedRefs.current.forEach((refs) => {
+    for (const refs of animatedRefs.current.values()) {
       // Use the ref value for intensity
       const circle = refs.circle.current;
       const ring = refs.ring.current;
@@ -328,7 +331,7 @@ const IncidentHeatMap: React.FC = () => {
       if (circle && circle.opacity !== targetCircleOpacity) circle.opacity = targetCircleOpacity;
       if (ring && ring.opacity !== targetRingOpacity) ring.opacity = targetRingOpacity;
       if (column && column.opacity !== targetColumnOpacity) column.opacity = targetColumnOpacity;
-    });
+    }
   });
 
   if (!showIncidentHeatMap || incidentHeatMap.length === 0) return null;
@@ -351,6 +354,9 @@ const IncidentHeatMap: React.FC = () => {
 const EGRESS_PENDING_COLOR = '#f59e0b';
 const EGRESS_VERIFIED_COLOR = '#22c55e';
 const EGRESS_RING_REST = { emissiveIntensity: 1.5, opacity: 0.8 } as const;
+const EGRESS_RING_GEO = new THREE.RingGeometry(2, 3.5, 32);
+const EGRESS_CIRCLE_GEO = new THREE.CircleGeometry(2, 32);
+const EGRESS_ARROW_GEO = new THREE.ConeGeometry(0.5, 1, 8);
 
 // Automated egress verification markers. A pending egress point pulses amber;
 // once the sequencer verifies it, the marker turns steady green and its label
@@ -384,8 +390,10 @@ const ServiceEgressMarkers = React.memo(() => {
   useFrame((state) => {
     if (!emergencyDrillMode || !useGameSimulationStore.getState().isTabVisible) return;
     const pulse = Math.sin(state.clock.elapsedTime * 4) * 0.3 + 0.7;
-    materialRefs.current.forEach((mat, i) => {
-      if (!mat) return;
+    const mats = materialRefs.current;
+    for (let i = 0; i < mats.length; i++) {
+      const mat = mats[i];
+      if (!mat) continue;
       if (reducedMotion || verified[i]) {
         if (mat.emissiveIntensity !== EGRESS_RING_REST.emissiveIntensity) {
           mat.emissiveIntensity = EGRESS_RING_REST.emissiveIntensity;
@@ -393,11 +401,11 @@ const ServiceEgressMarkers = React.memo(() => {
         if (mat.opacity !== EGRESS_RING_REST.opacity) {
           mat.opacity = EGRESS_RING_REST.opacity;
         }
-        return;
+        continue;
       }
       mat.emissiveIntensity = pulse * 2;
       mat.opacity = 0.6 + pulse * 0.4;
-    });
+    }
   });
 
   // Only show during an active egress test.
@@ -415,7 +423,7 @@ const ServiceEgressMarkers = React.memo(() => {
           >
             {/* Glowing circle on floor */}
             <mesh rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[2, 3.5, 32]} />
+              <primitive object={EGRESS_RING_GEO} attach="geometry" dispose={null} />
               <meshStandardMaterial
                 ref={(el) => {
                   materialRefs.current[i] = el;
@@ -434,7 +442,7 @@ const ServiceEgressMarkers = React.memo(() => {
             </mesh>
             {/* Inner solid circle - raised slightly for z-separation */}
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-              <circleGeometry args={[2, 32]} />
+              <primitive object={EGRESS_CIRCLE_GEO} attach="geometry" dispose={null} />
               <meshStandardMaterial
                 color={color}
                 emissive={color}
@@ -463,7 +471,7 @@ const ServiceEgressMarkers = React.memo(() => {
             </Text>
             {/* Pointing arrow above */}
             <mesh position={[0, 3.5, 0]} rotation={[0, 0, Math.PI]}>
-              <coneGeometry args={[0.5, 1, 8]} />
+              <primitive object={EGRESS_ARROW_GEO} attach="geometry" dispose={null} />
               <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1} />
             </mesh>
           </group>

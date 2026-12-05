@@ -68,7 +68,7 @@ function HenhouseInterior({
     () => ({
       wood: taskLitMaterial('#946d45', 'painted', light),
       straw: taskLitMaterial('#baa06a', 'fabric', light),
-      egg: taskLitMaterial('#e0d2af', 'masonry', light),
+      egg: taskLitMaterial('#e0d2af', 'masonry', light, 0, { lichen: 0 }),
       metal: taskLitMaterial('#696967', 'metal', light, 0.5),
       water: taskLitMaterial('#788b86', 'metal', light, 0.2),
     }),
@@ -90,7 +90,12 @@ function HenhouseInterior({
     },
     [materials, kernel]
   );
-  const lastGrainTimeRef = useRef(Number.NaN);
+  // Keyed on the mesh and scale too, so a rebuilt mesh is written while paused.
+  const lastGrainRef = useRef({
+    t: Number.NaN,
+    mesh: null as THREE.InstancedMesh | null,
+    scale: Number.NaN,
+  });
   useFrame(() => {
     const simulation = useGameSimulationStore.getState();
     const running = !reducedMotion && simulation.isTabVisible && simulation.gameSpeed > 0;
@@ -115,8 +120,14 @@ function HenhouseInterior({
     if (grains.current) {
       const showGrains = stage === 1;
       grains.current.visible = showGrains;
-      if (showGrains && t !== lastGrainTimeRef.current) {
-        lastGrainTimeRef.current = t;
+      const last = lastGrainRef.current;
+      if (
+        showGrains &&
+        (t !== last.t || grains.current !== last.mesh || placement.scale !== last.scale)
+      ) {
+        last.t = t;
+        last.mesh = grains.current;
+        last.scale = placement.scale;
         for (let i = 0; i < 12; i++) {
           sampleHenhouseGrain(t * 0.1 + i / 12, scratch.point).multiplyScalar(placement.scale);
           scratch.matrix.makeTranslation(scratch.point);

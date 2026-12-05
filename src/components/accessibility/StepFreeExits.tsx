@@ -19,29 +19,46 @@
  */
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   PERSONNEL_DOOR,
   PERSONNEL_DOORS,
   REAR_CROSS_PATH,
 } from '../../constants/accessibilityLayout';
+import {
+  applyWorldSurface,
+  type WorldSurfaceOverrides,
+  type WorldSurfaceProfileName,
+} from '../../utils/worldSurface';
 
 type Door = (typeof PERSONNEL_DOORS)[number];
 
-const lit = (name: string, color: string, roughness = 0.7, metalness = 0) =>
-  new THREE.MeshStandardMaterial({ name, color, roughness, metalness });
+const lit = (
+  name: string,
+  color: string,
+  roughness = 0.7,
+  metalness = 0,
+  profile?: WorldSurfaceProfileName,
+  overrides?: WorldSurfaceOverrides
+) =>
+  applyWorldSurface(
+    new THREE.MeshStandardMaterial({ name, color, roughness, metalness }),
+    profile ?? (metalness >= 0.55 ? 'metal' : roughness >= 0.8 ? 'masonry' : 'painted'),
+    overrides
+  );
 
 const M = {
-  frame: lit('exit-door-frame', '#4a5056', 0.5, 0.5),
-  leaf: lit('exit-door-leaf', '#3d5a4c', 0.55, 0.2),
+  frame: lit('exit-door-frame', '#4a5056', 0.48, 0.25),
+  leaf: lit('exit-door-leaf', '#3d5a4c', 0.54, 0.06),
   steel: lit('exit-door-hardware', '#b7bcc1', 0.3, 0.85),
-  concrete: lit('exit-landing-concrete', '#a7a49c', 0.92),
-  barrier: lit('exit-walk-barrier', '#e0b21a', 0.55, 0.2),
-  housing: lit('exit-sign-housing', '#e9e9e6', 0.5),
-  post: lit('exit-sign-post', '#3b4148', 0.45, 0.6),
-  signBack: lit('assembly-sign-back', '#1d7a46', 0.6),
-  walkFill: lit('exit-walk-green', '#2f7d4a', 0.85),
-  walkLine: lit('exit-walk-white', '#f2f2ee', 0.85),
+  concrete: lit('exit-landing-concrete', '#a7a49c', 0.92, 0, 'masonry', { lichen: 0 }),
+  barrier: lit('exit-walk-barrier', '#e0b21a', 0.5, 0.06, 'signage'),
+  housing: lit('exit-sign-housing', '#e9e9e6', 0.46),
+  post: lit('exit-sign-post', '#3b4148', 0.45, 0.55),
+  signBack: lit('assembly-sign-back', '#1d7a46', 0.58, 0, 'signage'),
+  walkFill: lit('exit-walk-green', '#2f7d4a', 0.85, 0, 'signage'),
+  walkLine: lit('exit-walk-white', '#f2f2ee', 0.85, 0, 'signage'),
 };
 /** The bulkhead's diffuser is a light source: unlit. */
 const LAMP = new THREE.MeshBasicMaterial({ name: 'exit-bulkhead-diffuser', color: '#fff1d6' });
@@ -57,11 +74,28 @@ const GLASS = new THREE.MeshStandardMaterial({
 
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
   new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed();
-const cylinder = (r: number, h: number, x: number, y: number, z: number) =>
-  new THREE.CylinderGeometry(r, r, h, 12).translate(x, y, z).toNonIndexed();
+const rbox = (
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  radius = 0.008,
+  segments = 1
+) => {
+  const g = new RoundedBoxGeometry(w, h, d, segments, radius).translate(x, y, z);
+  return g.index ? g.toNonIndexed() : g;
+};
+const cylinder = (r: number, h: number, x: number, y: number, z: number, segments = 14) =>
+  new THREE.CylinderGeometry(r, r, h, segments).translate(x, y, z).toNonIndexed();
 const merge = (parts: THREE.BufferGeometry[]) => {
-  const merged = mergeGeometries(parts)!;
-  parts.forEach((part) => part.dispose());
+  const flat = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+  const merged = mergeGeometries(flat)!;
+  parts.forEach((part, index) => {
+    if (flat[index] !== part) flat[index].dispose();
+    part.dispose();
+  });
   return merged;
 };
 /**
@@ -98,7 +132,7 @@ function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingC
   draw(context);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return texture;
 }
 
@@ -185,13 +219,18 @@ function drawExitSign(c: CanvasRenderingContext2D, arrow: boolean) {
 
 /** E007-style assembly point: four people drawn together by four arrows, and the words. */
 function drawAssemblySign(c: CanvasRenderingContext2D) {
-  const { width: w, height: h } = c.canvas;
+  const bw = 256;
+  const bh = 352;
+  c.save();
+  c.scale(c.canvas.width / bw, c.canvas.height / bh);
   c.fillStyle = SAFE_GREEN;
-  c.fillRect(0, 0, w, h);
-  c.fillStyle = '#ffffff';
+  c.fillRect(0, 0, bw, bh);
   c.strokeStyle = '#ffffff';
-  const cx = w / 2,
-    cy = w / 2;
+  c.lineWidth = 6;
+  c.strokeRect(7, 7, bw - 14, bh - 14);
+  c.fillStyle = '#ffffff';
+  const cx = bw / 2,
+    cy = bw / 2;
   for (const [dx, dy] of [
     [-1, -1],
     [1, -1],
@@ -211,10 +250,10 @@ function drawAssemblySign(c: CanvasRenderingContext2D) {
     c.closePath();
     c.fill();
     // An arrow from the corner toward them.
-    const ax = cx + dx * 100,
-      ay = cy + dy * 100,
-      bx = cx + dx * 62,
-      by = cy + dy * 62;
+    const ax = cx + dx * 96,
+      ay = cy + dy * 96,
+      bx = cx + dx * 60,
+      by = cy + dy * 60;
     c.lineWidth = 10;
     c.lineCap = 'round';
     c.beginPath();
@@ -228,14 +267,15 @@ function drawAssemblySign(c: CanvasRenderingContext2D) {
     c.closePath();
     c.fill();
   }
-  // The words, white on green, under the pictogram.
+  // The words, high-contrast white on green, under the pictogram.
   c.fillStyle = '#ffffff';
-  c.fillRect(0, w, w, 4);
-  c.font = `bold ${Math.round(w * 0.12)}px sans-serif`;
+  c.fillRect(10, bw - 4, bw - 20, 5);
+  c.font = '800 34px "Helvetica Neue", Arial, sans-serif';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.fillText('ASSEMBLY', w / 2, w + (h - w) * 0.33);
-  c.fillText('POINT', w / 2, w + (h - w) * 0.72);
+  c.fillText('ASSEMBLY', bw / 2, bw + (bh - bw) * 0.31);
+  c.fillText('POINT', bw / 2, bw + (bh - bw) * 0.7);
+  c.restore();
 }
 
 // ---------------------------------------------------------------------------
@@ -296,57 +336,123 @@ function doorGeometry(door: Door) {
   ];
   const visionMid = leafFrom + D.clearWidth * 0.62;
   const glass = [box(D.leafThickness + 0.01, 0.7, 0.22, leafX, 1.5, out(door, visionMid))];
-  // Threshold plate, flush (6 mm), and the push bar on the leaf's inner face.
-  const barX = hingeX - 0.035;
+  // Beveled steel trim collar around the door's vision panel.
+  frame.push(
+    rbox(D.leafThickness + 0.022, 0.032, 0.27, leafX, 1.86, out(door, visionMid), 0.006, 1),
+    rbox(D.leafThickness + 0.022, 0.032, 0.27, leafX, 1.14, out(door, visionMid), 0.006, 1),
+    rbox(D.leafThickness + 0.022, 0.72, 0.03, leafX, 1.5, out(door, visionMid - 0.12), 0.006, 1),
+    rbox(D.leafThickness + 0.022, 0.72, 0.03, leafX, 1.5, out(door, visionMid + 0.12), 0.006, 1)
+  );
+  // Threshold plate (6 mm), rounded panic crash-bar with end mounts, kickplate, 3 butt hinges, and overhead closer.
+  const barX = hingeX - 0.038;
   const hardware = [
     box(D.clearWidth, 0.006, D.depth, x, 0.003, door.wallZ),
-    box(0.035, 0.045, 0.78, barX, 1.0, out(door, leafMid)),
+    // Cylindrical brushed-stainless panic push bar + rounded bracket housings.
+    new THREE.CylinderGeometry(0.016, 0.016, 0.76, 12)
+      .rotateX(Math.PI / 2)
+      .translate(barX, 1.0, out(door, leafMid)),
     ...[-0.36, 0.36].map((dz) =>
-      box(0.03, 0.03, 0.03, hingeX - 0.005, 1.0, out(door, leafMid + dz))
+      rbox(0.044, 0.068, 0.048, hingeX - 0.008, 1.0, out(door, leafMid + dz), 0.008, 1)
     ),
+    // Stainless kickplate along the lower leaf edge (both faces proud 3 mm).
+    box(D.leafThickness + 0.006, 0.24, D.clearWidth - 0.06, leafX, 0.14, out(door, leafMid)),
+    // Three stainless barrel hinges seated along the east jamb line.
+    ...[0.35, 1.15, 1.92].map((hy) =>
+      cylinder(0.012, 0.085, hingeX + 0.008, hy, out(door, leafFrom), 10)
+    ),
+    // Overhead hydraulic door-closer body and arm near the top of the leaf.
+    rbox(
+      0.042,
+      0.056,
+      0.22,
+      hingeX - 0.014,
+      D.clearHeight - 0.08,
+      out(door, leafFrom + 0.18),
+      0.008,
+      1
+    ),
+    box(0.018, 0.018, 0.22, hingeX - 0.018, D.clearHeight - 0.035, out(door, leafFrom + 0.08)),
   ];
-  // Outside: the level landing and its corner bollards.
+  // Outside: the level landing and its domed corner bollards with steel base flanges.
   const landing = [
     box(D.landing.width, 0.08, LANDING_TO - 0.28, x, -0.04, out(door, (0.28 + LANDING_TO) / 2)),
   ];
-  const bollards = [-1, 1].map((side) =>
-    cylinder(0.1, 1.0, x + side * (D.landing.width / 2 - 0.1), 0.5, out(door, LANDING_TO - 0.1))
-  );
-  // Inside: the barrier on the walkway's west edge, rails at 0.55 and 1.05 m.
+  const bollards = [-1, 1].flatMap((side) => {
+    const bx = x + side * (D.landing.width / 2 - 0.1);
+    const bz = out(door, LANDING_TO - 0.1);
+    return [
+      cylinder(0.145, 0.024, bx, 0.012, bz, 16),
+      cylinder(0.1, 0.94, bx, 0.47, bz, 16),
+      new THREE.SphereGeometry(0.1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(bx, 0.94, bz),
+    ];
+  });
+  // Inside: the barrier on the walkway's west edge, rails at 0.55 and 1.05 m, with base flanges and dome caps.
   const barrierZ = [door.outward * BARRIER_FROM, door.outward * BARRIER_TO];
   const posts = 5;
   const barrier = [
-    ...Array.from({ length: posts }, (_, i) =>
-      cylinder(
-        0.04,
-        1.1,
+    ...Array.from({ length: posts }, (_, i) => {
+      const pz = barrierZ[0] + ((barrierZ[1] - barrierZ[0]) * i) / (posts - 1);
+      return [
+        cylinder(0.085, 0.02, BARRIER_X, 0.01, pz, 12),
+        cylinder(0.04, 1.08, BARRIER_X, 0.54, pz, 12),
+        new THREE.SphereGeometry(0.04, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(
+          BARRIER_X,
+          1.08,
+          pz
+        ),
+      ];
+    }).flat(),
+    ...[0.55, 1.05].map((y) =>
+      rbox(
+        0.05,
+        0.05,
+        BARRIER_TO - BARRIER_FROM,
         BARRIER_X,
-        0.55,
-        barrierZ[0] + ((barrierZ[1] - barrierZ[0]) * i) / (posts - 1)
+        y,
+        (barrierZ[0] + barrierZ[1]) / 2,
+        0.01,
+        1
       )
     ),
-    ...[0.55, 1.05].map((y) =>
-      box(0.05, 0.05, BARRIER_TO - BARRIER_FROM, BARRIER_X, y, (barrierZ[0] + barrierZ[1]) / 2)
-    ),
   ];
-  // The exit sign over the door (housing, bracket down to the head) and the
-  // directional sign's post and arm where the barrier begins.
+  // The exit sign over the door (housing, bracket down to the head), the
+  // directional sign's post and arm where the barrier begins, and high-visibility
+  // white reflective bands around the yellow landing bollards.
   const signZ = out(door, -0.26);
   const postZ = out(door, SIGN_POST.d);
+  const bollardBands = [-1, 1].map((side) => {
+    const bx = x + side * (D.landing.width / 2 - 0.1);
+    const bz = out(door, LANDING_TO - 0.1);
+    return cylinder(0.103, 0.085, bx, 0.78, bz, 16);
+  });
   const signs = [
-    box(0.64, 0.34, 0.08, x, 2.78, signZ),
+    rbox(0.64, 0.34, 0.08, x, 2.78, signZ, 0.012, 1),
     box(0.04, 2.61 - HEAD_TOP, 0.04, x, (HEAD_TOP + 2.61) / 2, signZ),
-    box(0.64, 0.34, 0.08, SIGN_POST.x - 0.35, 2.35, postZ),
+    rbox(0.64, 0.34, 0.08, SIGN_POST.x - 0.35, 2.35, postZ, 0.012, 1),
+    ...bollardBands,
   ];
   const signPosts = [
-    cylinder(0.04, 2.6, SIGN_POST.x, 1.3, postZ),
-    box(0.08, 0.04, 0.04, SIGN_POST.x - 0.04, 2.55, postZ),
+    cylinder(0.095, 0.022, SIGN_POST.x, 0.011, postZ, 12),
+    cylinder(0.04, 2.6, SIGN_POST.x, 1.3, postZ, 12),
+    new THREE.SphereGeometry(0.04, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2)
+      .translate(SIGN_POST.x, 2.6, postZ)
+      .toNonIndexed(),
+    rbox(0.08, 0.04, 0.04, SIGN_POST.x - 0.04, 2.55, postZ, 0.008, 1),
   ];
-  // The assembly point sign on its post at the far side of the square.
+  // The assembly point sign on its post at the far side of the square, with twin U-clamp collars.
   const [ax, az] = door.assembly;
   const signFar = az + door.outward * (ASSEMBLY_HALF + 0.3);
-  signPosts.push(cylinder(0.05, 2.5, ax, 1.25, signFar + door.outward * 0.05));
-  const assemblyBack = [box(0.62, 0.84, 0.03, ax, 2.0, signFar)];
+  const postFar = signFar + door.outward * 0.05;
+  signPosts.push(
+    cylinder(0.11, 0.024, ax, 0.012, postFar, 12),
+    cylinder(0.05, 2.5, ax, 1.25, postFar, 14),
+    new THREE.SphereGeometry(0.05, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2)
+      .translate(ax, 2.5, postFar)
+      .toNonIndexed(),
+    cylinder(0.062, 0.045, ax, 1.76, postFar, 14),
+    cylinder(0.062, 0.045, ax, 2.24, postFar, 14)
+  );
+  const assemblyBack = [rbox(0.62, 0.84, 0.032, ax, 2.0, signFar, 0.008, 1)];
   // Ground paint: the walk from the landing to the square, its edge lines,
   // and the square with its border.
   const walkFrom = LANDING_TO,
@@ -395,10 +501,25 @@ function doorGeometry(door: Door) {
     ground(s0 - lip, s0 + border, t0 + border, t1 - border, PAINT_TOP.line),
     ground(s1 - border, s1 + lip, t0 + border, t1 - border, PAINT_TOP.line),
   ];
-  // An emergency bulkhead over the door outside, lighting the landing: its
-  // body against the glazing's rail (5 mm into it), its diffuser underneath.
-  const bulkhead = [box(0.34, 0.12, 0.17, x, 2.53, out(door, 0.385 + 0.085))];
-  const lamp = [box(0.3, 0.02, 0.13, x, 2.46, out(door, 0.385 + 0.095))];
+  // Die-cast ribbed emergency bulkhead over the door outside: bevelled backplate,
+  // chamfered ribbed body, stainless corner screws, and moulded bevelled prism diffuser.
+  const bulkZ = out(door, 0.385 + 0.082);
+  const bulkhead = [
+    rbox(0.37, 0.135, 0.024, x, 2.53, out(door, 0.385 + 0.012), 0.006, 1),
+    rbox(0.34, 0.115, 0.165, x, 2.53, bulkZ, 0.018, 2),
+    ...[-0.095, 0, 0.095].map((rx) => rbox(0.016, 0.014, 0.14, x + rx, 2.592, bulkZ, 0.004, 1)),
+  ];
+  hardware.push(
+    ...[-0.145, 0.145].flatMap((sx) =>
+      [2.495, 2.565].map((sy) =>
+        new THREE.CylinderGeometry(0.007, 0.007, 0.012, 8)
+          .rotateX(Math.PI / 2)
+          .translate(x + sx, sy, out(door, 0.385 + 0.166))
+          .toNonIndexed()
+      )
+    )
+  );
+  const lamp = [rbox(0.295, 0.028, 0.125, x, 2.466, out(door, 0.385 + 0.092), 0.008, 1)];
   return {
     frame: [...frame, ...bulkhead],
     leaf,
@@ -461,7 +582,7 @@ export function StepFreeExits() {
   const materials = useMemo(() => {
     const exitMap = canvasTexture(256, 128, (c) => drawExitSign(c, false));
     const directionalMap = canvasTexture(256, 128, (c) => drawExitSign(c, true));
-    const assemblyMap = canvasTexture(256, 352, drawAssemblySign);
+    const assemblyMap = canvasTexture(512, 704, drawAssemblySign);
     return {
       // Illuminated exit signs are light sources: unlit.
       exit: new THREE.MeshBasicMaterial({

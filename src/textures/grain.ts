@@ -297,9 +297,12 @@ export const getFlourSackMaps = (): GrainMapSet => {
           data[i + 3] = 255;
         }
       }
-      return channel === 'map'
-        ? createColorDataTexture(data, size, size)
-        : createLinearDataTexture(data, size, size);
+      const texture =
+        channel === 'map'
+          ? createColorDataTexture(data, size, size)
+          : createLinearDataTexture(data, size, size);
+      texture.anisotropy = 8;
+      return texture;
     });
   return { map: make('map'), normal: make('normal'), roughness: make('roughness') };
 };
@@ -326,5 +329,6 @@ export const getFlourSackPrint = (): THREE.DataTexture =>
     }
     const texture = createColorDataTexture(data, size, size);
     texture.name = 'millos-product-neutral-sack-ink';
+    texture.anisotropy = 8;
     return texture;
   });

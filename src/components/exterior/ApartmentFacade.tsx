@@ -7,21 +7,31 @@ import { apartmentFacadeLayout, type ApartmentFloors } from './apartmentFacadeLa
 
 const SLAB = applyWorldSurface(
   new THREE.MeshStandardMaterial({ color: '#a29d93', roughness: 0.9, metalness: 0 }),
-  'masonry'
+  'masonry',
+  { lichen: 0 }
 );
 const RENDER = applyWorldSurface(
   new THREE.MeshStandardMaterial({ color: '#b9a98f', roughness: 0.88, metalness: 0 }),
-  'masonry'
+  'masonry',
+  { lichen: 0 }
 );
-const COPING = new THREE.MeshStandardMaterial({ color: '#6f7377', roughness: 0.7, metalness: 0.2 });
+const COPING = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#6f7377',
+    roughness: 0.74,
+    metalness: 0.04,
+  }),
+  'masonry',
+  { lichen: 0.12 }
+);
 const RAIL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#2b3236', roughness: 0.5, metalness: 0.5 }),
+  new THREE.MeshStandardMaterial({ color: '#2b3236', roughness: 0.54, metalness: 0.08 }),
   'painted'
 );
-// Galvanised, not the facade's dark navy: in the shipping frame the dark panels
-// merged with the shaded wall into three solid bands (final-med-12).
+// Powder-coated slate-silver balcony infill panels: matte dielectric so they
+// hold their separation from the shaded wall without catching sky washout.
 const PANEL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#8a9397', roughness: 0.55, metalness: 0.4 }),
+  new THREE.MeshStandardMaterial({ color: '#8a9397', roughness: 0.6, metalness: 0.08 }),
   'painted'
 );
 /**

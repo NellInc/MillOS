@@ -14,6 +14,7 @@ interface FirefliesProps {
 
 /** FIXED literal, never a timestamp (CLAUDE.md, shader cache key bug). */
 const FIREFLY_CACHE_KEY = 'millos-firefly-v1';
+const FIREFLY_QUAD_GEO = new THREE.PlaneGeometry(0.08, 0.08);
 
 /**
  * Camera-facing additive glow.
@@ -65,8 +66,13 @@ const Fireflies: React.FC<FirefliesProps> = ({ count = 50, bounds, color = '#ccf
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const quality = useGraphicsStore((state) => state.graphics.quality);
 
-  // Selector optimization: Only re-render when night status CHANGES
-  const isNight = useGameSimulationStore((state) => state.gameTime >= 20 || state.gameTime < 6);
+  // Selector optimization: Only re-render when calm night visibility CHANGES
+  const isNight = useGameSimulationStore(
+    (state) =>
+      (state.gameTime >= 20 || state.gameTime < 6) &&
+      state.weather !== 'rain' &&
+      state.weather !== 'storm'
+  );
   const reducedMotion = useReducedMotion();
 
   // Callers pass `bounds` as an inline literal, so everything below keys on its
@@ -147,7 +153,9 @@ const Fireflies: React.FC<FirefliesProps> = ({ count = 50, bounds, color = '#ccf
     // Compensate for skipped frames; cap to avoid jumps on tab refocus
     const cappedDelta = Math.min(delta * throttle, 0.1);
 
-    particles.forEach((p, i) => {
+    const mesh = meshRef.current;
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
       p.time += cappedDelta * p.speed;
 
       // Gentle wandering motion
@@ -162,10 +170,10 @@ const Fireflies: React.FC<FirefliesProps> = ({ count = 50, bounds, color = '#ccf
       dummy.scale.setScalar(scale);
       dummy.updateMatrix();
 
-      meshRef.current!.setMatrixAt(i, dummy.matrix);
-    });
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
 
-    meshRef.current.instanceMatrix.needsUpdate = true;
+    mesh.instanceMatrix.needsUpdate = true;
   });
 
   // If not night or low quality, don't render. (The old `&& !meshRef.current`
@@ -181,7 +189,7 @@ const Fireflies: React.FC<FirefliesProps> = ({ count = 50, bounds, color = '#ccf
       material={material}
       frustumCulled={true}
     >
-      <planeGeometry args={[0.08, 0.08]} />
+      <primitive object={FIREFLY_QUAD_GEO} attach="geometry" dispose={null} />
     </instancedMesh>
   );
 };

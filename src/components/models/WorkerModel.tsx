@@ -12,6 +12,7 @@ import { createPortal, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { useDracoGLTF } from '../../utils/dracoLoader';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import { WORKER_ASSET_PATHS } from '../../constants/worldAssetUrls';
 import type { WorkerAppearance, WorkerBodyType, WorkerWorkAction } from '../workers/workerTypes';
 import { ToolAccessory, createWorkerHandheldMount } from '../workers/WorkerTools';
@@ -369,10 +370,23 @@ export function createWorkerFaceColours(
         ((point.z - 0.005) / 0.045) ** 2
       )
     );
-    const warmth = Math.min(1, cheek + ear * 0.6);
-    const jaw = Math.exp(-(((point.y + 0.015) / 0.055) ** 2)) * front * 0.025;
+    const nose =
+      Math.exp(-((point.x / 0.018) ** 2 + ((point.y - (cheekY + 0.016)) / 0.028) ** 2)) *
+      THREE.MathUtils.smoothstep(point.z, 0.075, 0.112);
+    const warmth = Math.min(1, cheek + ear * 0.6 + nose * 0.35);
+    const jaw = Math.exp(-(((point.y + 0.015) / 0.055) ** 2)) * front * 0.024;
+    const browShadow =
+      Math.exp(-(((point.y - (cheekY + 0.058)) / 0.016) ** 2)) *
+      THREE.MathUtils.smoothstep(0.068 - Math.abs(point.x), 0, 0.025) *
+      front *
+      0.018;
+    const shadeDrop = Math.min(0.024, jaw + browShadow);
     colours.set(
-      [1 + warmth * 0.045 - jaw, 1 - warmth * 0.05 - jaw, 1 - warmth * 0.065 - jaw],
+      [
+        1 + warmth * 0.045 - shadeDrop,
+        1 - warmth * 0.048 - shadeDrop,
+        1 - warmth * 0.064 - shadeDrop * 0.9,
+      ],
       i * 3
     );
   }
@@ -387,7 +401,8 @@ export function dressWorkerHands(
   geometry: THREE.BufferGeometry,
   skeleton: THREE.Skeleton,
   skinColour: THREE.Color,
-  gloveColour: THREE.Color
+  gloveColour: THREE.Color,
+  highCuff = false
 ) {
   const joints = geometry.getAttribute('skinIndex'),
     weights = geometry.getAttribute('skinWeight'),
@@ -410,7 +425,9 @@ export function dressWorkerHands(
     for (let c = 0; c < 4; c++) {
       if (handBones.has(joints.getComponent(i, c))) influence += weights.getComponent(i, c);
     }
-    const glove = THREE.MathUtils.smoothstep(influence, 0.2, 0.95);
+    const glove = highCuff
+      ? THREE.MathUtils.smoothstep(influence, 0.52, 0.86)
+      : THREE.MathUtils.smoothstep(influence, 0.72, 0.96);
     for (let c = 0; c < 3; c++) colours[i * 3 + c] = THREE.MathUtils.lerp(1, tint[c], glove);
   }
   const dressed = geometry.clone();
@@ -504,19 +521,33 @@ export function selectWorkerLocomotion(speed: number, walkSpeed: number, previou
  * Working if pace 120 shows a fast-cadence walk, never a run, and gaitScale 1
  * (or a missing value from an older save) is the previous behaviour exactly.
  */
+export interface WorkerGaitRates {
+  clip: 'worker-walk' | 'worker-run';
+  walk: number;
+  run: number;
+}
+
+const _gaitScratch: WorkerGaitRates = { clip: 'worker-walk', walk: 0, run: 0 };
+
 export function workerGaitRates(
   speed: number,
   walkSpeed: number,
   runSpeed: number,
   gaitScale?: number,
-  previous?: string
-): { clip: 'worker-walk' | 'worker-run'; walk: number; run: number } {
+  previous?: string,
+  out?: WorkerGaitRates
+): WorkerGaitRates {
   const scale = Number.isFinite(gaitScale) && gaitScale! > 0 ? gaitScale! : 1;
-  return {
-    clip: selectWorkerLocomotion(speed / scale, walkSpeed, previous),
-    walk: THREE.MathUtils.clamp(speed / walkSpeed, 0, 1.9 * scale),
-    run: THREE.MathUtils.clamp(speed / runSpeed, 0, 2.4 * scale),
-  };
+  const clip = selectWorkerLocomotion(speed / scale, walkSpeed, previous);
+  const walk = THREE.MathUtils.clamp(speed / walkSpeed, 0, 1.9 * scale);
+  const run = THREE.MathUtils.clamp(speed / runSpeed, 0, 2.4 * scale);
+  if (out) {
+    out.clip = clip;
+    out.walk = walk;
+    out.run = run;
+    return out;
+  }
+  return { clip, walk, run };
 }
 
 /** Empty-handed standing listeners use the authored neutral stance. Seat cues
@@ -537,8 +568,49 @@ function standingBriefing(motion: WorkerMotionState, moving: boolean): boolean {
 }
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
-const SUPERVISOR_CABLE = new THREE.TorusGeometry(0.065, 0.005, 6, 18, Math.PI * 1.25);
-const SUPERVISOR_RADIO_KNOB = new THREE.CylinderGeometry(0.009, 0.009, 0.012, 10);
+const SUPERVISOR_CABLE = new THREE.TorusGeometry(0.062, 0.0042, 6, 18, Math.PI * 1.15);
+const SUPERVISOR_RADIO_KNOB = new THREE.CylinderGeometry(0.0085, 0.0085, 0.012, 10);
+const SUPERVISOR_ANTENNA = new THREE.CylinderGeometry(0.0022, 0.0044, 0.076, 8);
+const SUPERVISOR_LANYARD_STRAP = new THREE.CylinderGeometry(0.0032, 0.0032, 0.085, 6);
+/** Contoured hard-hat crown crest hugging the exact skinned Head-bone-local
+ * helmet dome measured via inverseBindMatrices (masculine crown peak y=0.275
+ * at z=0.00..0.046, rear slope y=0.233 at z=-0.098, front brow y=0.202 at
+ * z=0.118, brim plane y=0.160). Inner curve embeds 9 mm inside the dome shell
+ * so zero gap or forehead protrusion occurs from any camera angle.
+ */
+const SUPERVISOR_HELMET_CREST = (() => {
+  const outer: [number, number][] = [
+    [-0.092, 0.24],
+    [-0.052, 0.269],
+    [-0.004, 0.279],
+    [0.046, 0.276],
+    [0.092, 0.25],
+    [0.116, 0.214],
+    [0.124, 0.184],
+  ];
+  const inner: [number, number][] = [
+    [0.114, 0.182],
+    [0.105, 0.209],
+    [0.083, 0.241],
+    [0.043, 0.266],
+    [-0.004, 0.269],
+    [-0.048, 0.259],
+    [-0.085, 0.231],
+  ];
+  const shape = new THREE.Shape();
+  shape.moveTo(outer[0][0], outer[0][1]);
+  for (let i = 1; i < outer.length; i++) shape.lineTo(outer[i][0], outer[i][1]);
+  for (let i = 0; i < inner.length; i++) shape.lineTo(inner[i][0], inner[i][1]);
+  shape.closePath();
+  // Shape lies in (z, y); rotateY(-Math.PI/2) maps shape.x -> +z, extruding width along X.
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.022, bevelEnabled: false })
+    .rotateY(-Math.PI / 2)
+    .translate(0.011, 0, 0);
+  g.computeVertexNormals();
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+})();
 
 type WorkerAccessoryPairKind = 'glasses-temples' | 'hearing-cups' | 'vest-strips' | 'eye-pupils';
 const ACCESSORY_PAIRS: Record<
@@ -861,38 +933,38 @@ interface SurfaceProfile {
 const SURFACE_PROFILES: Record<WorkerSurface, SurfaceProfile> = {
   skin: {
     physical: true,
-    roughness: 0.44,
+    roughness: 0.58,
     metalness: 0,
-    envMapIntensity: 1.4,
-    sheen: 0.22,
+    envMapIntensity: 0.85,
+    sheen: 0.18,
     sheenColor: '#ff9d7d',
-    sheenRoughness: 0.65,
+    sheenRoughness: 0.72,
   },
   hardHat: {
     physical: true,
-    roughness: 0.3,
+    roughness: 0.28,
     metalness: 0,
-    envMapIntensity: 1.2,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.22,
+    envMapIntensity: 0.9,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.26,
   },
   hiVisStrap: {
     physical: true,
     roughness: 0.48,
-    metalness: 0,
-    envMapIntensity: 1.6,
-    sheen: 0.3,
+    metalness: 0.04,
+    envMapIntensity: 1.75,
+    sheen: 0.85,
     sheenColor: '#ffffff',
-    sheenRoughness: 0.5,
+    sheenRoughness: 0.24,
   },
   hiVis: {
     physical: true,
     roughness: 0.6,
     metalness: 0,
-    envMapIntensity: 1.8,
-    sheen: 0.35,
-    sheenColor: '#ffffff',
-    sheenRoughness: 0.55,
+    envMapIntensity: 1.15,
+    sheen: 0.24,
+    sheenColor: '#f5f2e6',
+    sheenRoughness: 0.65,
   },
   shirt: {
     physical: false,
@@ -904,13 +976,13 @@ const SURFACE_PROFILES: Record<WorkerSurface, SurfaceProfile> = {
     physical: false,
     roughness: 0.9,
     metalness: 0,
-    envMapIntensity: 0.8,
+    envMapIntensity: 0.85,
   },
   denimDark: {
     physical: false,
     roughness: 0.88,
     metalness: 0,
-    envMapIntensity: 0.8,
+    envMapIntensity: 0.85,
   },
   bootUpper: { physical: false, roughness: 0.62, metalness: 0.02, envMapIntensity: 1 },
   bootSole: { physical: false, roughness: 0.88, metalness: 0, envMapIntensity: 0.7 },
@@ -956,7 +1028,7 @@ function surfaceColor(surface: WorkerSurface, appearance: WorkerAppearance): THR
     case 'denim':
       return new THREE.Color(appearance.pantsColor);
     case 'denimDark':
-      return shade(appearance.pantsColor, 0.72);
+      return shade(appearance.pantsColor, 0.86);
     case 'bootUpper':
       return new THREE.Color('#313b43');
     case 'bootSole':
@@ -966,6 +1038,65 @@ function surfaceColor(surface: WorkerSurface, appearance: WorkerAppearance): THR
       return new THREE.Color('#232b33');
   }
 }
+
+function applyWorkerEyeShader(material: THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMaterial {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute vec2 aWorkerEyeUv;
+varying vec2 vWorkerEyeUv;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vWorkerEyeUv = aWorkerEyeUv;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec2 vWorkerEyeUv;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+if (dot(vWorkerEyeUv, vWorkerEyeUv) > 0.0001) {
+  vec2 eyeD = vWorkerEyeUv - vec2(0.5);
+  float eyeR = length(eyeD * vec2(0.92, 1.06));
+  float eyeAngle = atan(eyeD.y, eyeD.x);
+  float irisMask = 1.0 - smoothstep(0.41, 0.48, eyeR);
+  float limbal = smoothstep(0.35, 0.44, eyeR);
+  float fibers = 0.88 + 0.16 * sin(eyeAngle * 18.0 + eyeR * 8.0) * smoothstep(0.14, 0.39, eyeR);
+  vec3 irisBase = mix(
+    diffuseColor.rgb * 1.48 + vec3(0.055, 0.042, 0.03),
+    diffuseColor.rgb * 1.06,
+    smoothstep(0.20, 0.38, eyeR)
+  );
+  vec3 irisCol = irisBase * fibers * (1.0 - 0.50 * limbal);
+  float upperLid = mix(0.68, 1.0, smoothstep(0.95, 0.46, vWorkerEyeUv.y));
+  float cornerShade = 1.0 - 0.18 * smoothstep(0.30, 0.52, abs(eyeD.x));
+  vec3 scleraCol = vec3(0.89, 0.87, 0.83) * upperLid * cornerShade;
+  vec3 eyeCol = mix(scleraCol, irisCol * mix(0.82, 1.0, upperLid), irisMask);
+  float glint = 1.0 - smoothstep(0.035, 0.095, length(vWorkerEyeUv - vec2(0.37, 0.64)));
+  diffuseColor.rgb = eyeCol + vec3(0.86, 0.89, 0.92) * glint * 0.68;
+}`
+      );
+  };
+  material.customProgramCacheKey = () => 'millos-worker-eye-v1';
+  return material;
+}
+
+const FABRIC_SURFACES = new Set<WorkerSurface>([
+  'shirt',
+  'hiVis',
+  'hiVisStrap',
+  'denim',
+  'denimDark',
+  'bootUpper',
+  'boot',
+]);
 
 /**
  * Build the runtime material for one primitive.
@@ -997,7 +1128,10 @@ function createSurfaceMaterial(
     flatShading: false,
   };
 
-  if (!profile.physical) return new THREE.MeshStandardMaterial(base);
+  if (!profile.physical) {
+    const standard = new THREE.MeshStandardMaterial(base);
+    return FABRIC_SURFACES.has(surface) ? applyWorldSurface(standard, 'fabric') : standard;
+  }
 
   const physical = new THREE.MeshPhysicalMaterial(base);
   if (profile.sheen !== undefined) {
@@ -1014,6 +1148,9 @@ function createSurfaceMaterial(
     physical.clearcoat = profile.clearcoat;
     physical.clearcoatRoughness = profile.clearcoatRoughness ?? 0.1;
   }
+  if (surface === 'skin') return applyWorldSurface(physical, 'skin');
+  if (surface === 'eye') return applyWorkerEyeShader(physical);
+  if (FABRIC_SURFACES.has(surface)) return applyWorldSurface(physical, 'fabric');
   return physical;
 }
 
@@ -1109,14 +1246,17 @@ export function retainWorkerBrows(mesh: THREE.Mesh, head: THREE.Object3D, preser
  * Working if cut vertices are coloured, nonmetallic and softly lit, not polished.
  */
 export function createWorkerHairMaterial(hairColor: string) {
-  return new THREE.MeshStandardMaterial({
-    name: 'worker-authored-hair-material',
-    color: hairColor,
-    vertexColors: true,
-    roughness: 0.84,
-    metalness: 0,
-    envMapIntensity: 0.8,
-  });
+  return applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      name: 'worker-authored-hair-material',
+      color: hairColor,
+      vertexColors: true,
+      roughness: 0.84,
+      metalness: 0,
+      envMapIntensity: 0.8,
+    }),
+    'fabric'
+  );
 }
 
 /** A root-mounted prop's base point in the scaled actor's own units: the mount
@@ -1243,7 +1383,15 @@ const WorkerAccessories: React.FC<{
       )}
 
       {(appearance.hasHardHat || appearance.hasVest || appearance.hasLabCoat) && (
-        <BoneMount bone={chest} name="worker-identity-badge" position={[0.105, 0.018, 0.142]}>
+        <BoneMount
+          bone={chest}
+          name="worker-identity-badge"
+          position={
+            appearance.bodyType === 'feminine'
+              ? [0.074, 0.026, appearance.hasLabCoat ? 0.142 : 0.13]
+              : [0.123, 0.022, appearance.hasLabCoat ? 0.134 : 0.124]
+          }
+        >
           <mesh geometry={SHARED_WORKER_GEOMETRY.identityBadge} material={materials.badge} />
           <mesh
             position={[0, 0.033, 0.006]}
@@ -1284,24 +1432,19 @@ const WorkerAccessories: React.FC<{
 
       {isSupervisor && (
         <>
-          <BoneMount bone={head} name="supervisor-hard-hat-identity-stripe">
-            <mesh
-              position={[0, 0.17, 0.125]}
-              geometry={UNIT_BOX}
-              material={materials.badge}
-              scale={[0.025, 0.11, 0.008]}
-            />
-            <mesh
-              position={[0, 0.222, 0.045]}
-              geometry={UNIT_BOX}
-              material={materials.badge}
-              scale={[0.025, 0.008, 0.15]}
-            />
+          <BoneMount
+            bone={head}
+            name="supervisor-hard-hat-identity-stripe"
+            position={appearance.bodyType === 'feminine' ? [0, -0.004, 0.006] : [0, 0, 0]}
+          >
+            <mesh geometry={SUPERVISOR_HELMET_CREST} material={materials.badge} />
           </BoneMount>
           <BoneMount
             bone={chest}
             name="supervisor-radio-and-lanyard"
-            position={[-0.13, 0.055, 0.14]}
+            position={
+              appearance.bodyType === 'feminine' ? [-0.095, 0.048, 0.132] : [-0.122, 0.05, 0.122]
+            }
           >
             <mesh geometry={SHARED_WORKER_GEOMETRY.chestRadio} material={materials.dark} />
             <mesh
@@ -1313,22 +1456,20 @@ const WorkerAccessories: React.FC<{
             <mesh
               position={[-0.021, 0.083, 0]}
               rotation={[0, 0, -0.14]}
-              geometry={UNIT_BOX}
+              geometry={SUPERVISOR_ANTENNA}
               material={materials.dark}
-              scale={[0.006, 0.075, 0.006]}
             />
             <mesh
-              position={[0.08, -0.035, -0.002]}
-              rotation={[Math.PI / 2, 0, -0.55]}
+              position={[0.072, -0.032, -0.006]}
+              rotation={[Math.PI / 2, 0, -0.52]}
               geometry={SUPERVISOR_CABLE}
               material={materials.dark}
             />
             <mesh
-              position={[0.18, -0.045, 0.004]}
-              rotation={[0, 0, -0.18]}
-              geometry={UNIT_BOX}
-              material={materials.accent}
-              scale={[0.008, 0.12, 0.007]}
+              position={[0.205, 0.018, -0.012]}
+              rotation={[0, 0, 0.28]}
+              geometry={SUPERVISOR_LANYARD_STRAP}
+              material={materials.dark}
             />
           </BoneMount>
         </>
@@ -1336,14 +1477,22 @@ const WorkerAccessories: React.FC<{
 
       {appearance.hasVest && (
         <>
-          <BoneMount bone={chest} name="worker-reflective-vest-chest" position={[0, 0.008, 0.128]}>
+          <BoneMount
+            bone={chest}
+            name="worker-reflective-vest-chest"
+            position={[0, 0.018, appearance.bodyType === 'feminine' ? 0.11 : 0.098]}
+          >
             <WorkerAccessoryPair kind="vest-strips" material={materials.reflective} />
           </BoneMount>
-          <BoneMount bone={hips} name="worker-reflective-vest-waist" position={[0, 0.12, 0.122]}>
+          <BoneMount
+            bone={hips}
+            name="worker-reflective-vest-waist"
+            position={[0, 0.146, appearance.bodyType === 'feminine' ? 0.1 : 0.106]}
+          >
             <mesh
               geometry={UNIT_BOX}
               material={materials.reflective}
-              scale={[0.245, 0.019, 0.008]}
+              scale={[appearance.bodyType === 'feminine' ? 0.152 : 0.148, 0.018, 0.008]}
             />
           </BoneMount>
         </>
@@ -1408,15 +1557,18 @@ export function createBakerApron(model: THREE.Object3D) {
   if (!source) return null;
   const geometry = createWorkerApronGeometry(source);
   if (!geometry) return null;
-  const material = new THREE.MeshStandardMaterial({
-    name: 'baker-linen-apron',
-    color: '#ffffff',
-    vertexColors: true,
-    roughness: 0.94,
-    metalness: 0,
-    envMapIntensity: 0.8,
-    side: (Array.isArray(source.material) ? source.material[0] : source.material).side,
-  });
+  const material = applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      name: 'baker-linen-apron',
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.94,
+      metalness: 0,
+      envMapIntensity: 0.8,
+      side: (Array.isArray(source.material) ? source.material[0] : source.material).side,
+    }),
+    'fabric'
+  );
   const mesh = new THREE.SkinnedMesh(geometry, material);
   mesh.name = 'baker-authored-apron';
   mesh.position.copy(source.position);
@@ -1443,15 +1595,18 @@ export function createWorkerLabCoat(model: THREE.Object3D) {
   if (!source) return null;
   const geometry = createWorkerLabCoatGeometry(source);
   if (!geometry) return null;
-  const material = new THREE.MeshStandardMaterial({
-    name: 'quality-ivory-lab-coat',
-    color: '#eef0e7',
-    vertexColors: true,
-    roughness: 0.94,
-    metalness: 0,
-    envMapIntensity: 0.8,
-    side: (Array.isArray(source.material) ? source.material[0] : source.material).side,
-  });
+  const material = applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      name: 'quality-ivory-lab-coat',
+      color: '#eef0e7',
+      vertexColors: true,
+      roughness: 0.94,
+      metalness: 0,
+      envMapIntensity: 0.8,
+      side: (Array.isArray(source.material) ? source.material[0] : source.material).side,
+    }),
+    'fabric'
+  );
   const mesh = new THREE.SkinnedMesh(geometry, material);
   mesh.name = 'quality-authored-lab-coat';
   mesh.position.copy(source.position);
@@ -1600,22 +1755,92 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({ appearance, motion }) 
         clothSources.push({ mesh: mesh as THREE.SkinnedMesh, region });
       if (
         region &&
-        ['skin', 'shirt', 'hiVis', 'hiVisStrap', 'denim', 'denimDark'].includes(region)
+        ([
+          'skin',
+          'shirt',
+          'hiVis',
+          'hiVisStrap',
+          'denim',
+          'denimDark',
+          'hardHat',
+          'boot',
+          'bootUpper',
+        ].includes(region) ||
+          (region === 'hair' && appearance.hasHardHat))
       ) {
-        const armJoints: number[] = [];
-        if (
+        const tubeJoints: number[] = [];
+        const isArmSkin =
           region === 'skin' &&
           nodeName === 'Worker_Body' &&
-          (mesh as THREE.SkinnedMesh).isSkinnedMesh
-        )
+          (mesh as THREE.SkinnedMesh).isSkinnedMesh;
+        const isTrouserLeg =
+          (region === 'denim' || region === 'denimDark') &&
+          nodeName === 'Worker_Legs' &&
+          (mesh as THREE.SkinnedMesh).isSkinnedMesh;
+        const isHardHatShell =
+          region === 'hardHat' &&
+          nodeName.includes('Worker_Head') &&
+          (mesh as THREE.SkinnedMesh).isSkinnedMesh;
+        const isHelmetHair =
+          region === 'hair' &&
+          appearance.hasHardHat &&
+          nodeName.includes('Worker_Head') &&
+          (mesh as THREE.SkinnedMesh).isSkinnedMesh;
+        const isFootwear =
+          (region === 'boot' || region === 'bootUpper') &&
+          nodeName === 'Worker_Feet' &&
+          (mesh as THREE.SkinnedMesh).isSkinnedMesh;
+        const isHeadSkin =
+          region === 'skin' &&
+          nodeName.includes('Worker_Head') &&
+          (mesh as THREE.SkinnedMesh).isSkinnedMesh;
+        const isAnkleSkin =
+          region === 'skin' &&
+          nodeName === 'Worker_Feet' &&
+          (mesh as THREE.SkinnedMesh).isSkinnedMesh;
+        const isTorsoCloth =
+          (region === 'shirt' || region === 'hiVis' || region === 'hiVisStrap') &&
+          nodeName === 'Worker_Body' &&
+          (mesh as THREE.SkinnedMesh).isSkinnedMesh;
+        if (isArmSkin)
           (mesh as THREE.SkinnedMesh).skeleton.bones.forEach((bone, index) => {
-            if (/^(UpperArm|LowerArm)[LR]$/.test(bone.name)) armJoints.push(index);
+            if (
+              /^(Chest|Neck|(Shoulder|UpperArm|LowerArm|Wrist|Hand|Thumb|Index|Middle|Ring|Pinky)\d*[.]?[LR])$/.test(
+                bone.name
+              )
+            )
+              tubeJoints.push(index);
           });
-        const softened = softenSharedWorkerGeometry(mesh.geometry, armJoints);
+        else if (isTrouserLeg)
+          (mesh as THREE.SkinnedMesh).skeleton.bones.forEach((bone, index) => {
+            if (/^(Body|Hips|Abdomen|(UpperLeg|LowerLeg)[.]?[LR])$/.test(bone.name))
+              tubeJoints.push(index);
+          });
+        else if (isHardHatShell || isHelmetHair)
+          (mesh as THREE.SkinnedMesh).skeleton.bones.forEach((bone, index) => {
+            if (/^(Head|Neck)$/.test(bone.name)) tubeJoints.push(index);
+          });
+        else if (isHeadSkin)
+          (mesh as THREE.SkinnedMesh).skeleton.bones.forEach((bone, index) => {
+            if (/^(Head|Neck|Chest)$/.test(bone.name)) tubeJoints.push(index);
+          });
+        else if (isAnkleSkin || isFootwear)
+          (mesh as THREE.SkinnedMesh).skeleton.bones.forEach((bone, index) => {
+            if (/^(LowerLeg|Foot)[.]?[LR]$/.test(bone.name)) tubeJoints.push(index);
+          });
+        else if (isTorsoCloth)
+          (mesh as THREE.SkinnedMesh).skeleton.bones.forEach((bone, index) => {
+            if (
+              /^(Body|Hips|Abdomen|Torso|Chest|Neck|(Shoulder|UpperArm)[.]?[LR])$/.test(bone.name)
+            )
+              tubeJoints.push(index);
+          });
+        const softened = softenSharedWorkerGeometry(mesh.geometry, tubeJoints);
         if (softened) {
           mesh.geometry = softened;
           ownedGeometry.push(softened);
-          if (armJoints.length) mesh.userData.workerSoftArms = true;
+          if (isArmSkin && tubeJoints.length) mesh.userData.workerSoftArms = true;
+          if (isTrouserLeg && tubeJoints.length) mesh.userData.workerSoftLegs = true;
           if (nodeName.includes('Worker_Head') && region === 'skin') {
             mesh.userData.workerSoftFace = true;
             const head = model.getObjectByName('Head');
@@ -1688,7 +1913,8 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({ appearance, motion }) 
         source.geometry,
         source.skeleton,
         material.color,
-        new THREE.Color(appearance.hasLabCoat ? '#e6e8df' : '#435365')
+        new THREE.Color(appearance.hasLabCoat ? '#e6e8df' : '#435365'),
+        appearance.hasLabCoat
       );
       if (!dressed) continue;
       source.geometry = dressed;
@@ -1987,7 +2213,8 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({ appearance, motion }) 
       clipSpeed.walk * scale,
       clipSpeed.run * scale,
       motion.gaitScale,
-      previousLocomotion
+      previousLocomotion,
+      _gaitScratch
     );
     const activeClip: WorkerClipName = moving
       ? !motion.enabled && previousLocomotion

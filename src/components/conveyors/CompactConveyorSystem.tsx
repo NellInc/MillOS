@@ -3,31 +3,40 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useMaterialFlowStore } from '../../stores/materialFlowStore';
+import { applyWorldSurface } from '../../utils/worldSurface';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const ROLLER = new THREE.CylinderGeometry(1, 1, 1, 10);
 const ROLLER_POSITIONS = [-13.5, -10.5, -7.5, -4.5, -1.5, 1.5, 4.5, 7.5, 10.5, 13.5];
 
-const FRAME_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#394952',
-  roughness: 0.45,
-  metalness: 0.62,
-});
+const FRAME_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#394952',
+    roughness: 0.52,
+    metalness: 0.08,
+  }),
+  'painted',
+  { indoorBounce: 0.85 }
+);
 const RAIL_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#71828b',
-  roughness: 0.42,
-  metalness: 0.58,
+  color: '#8898a1',
+  roughness: 0.34,
+  metalness: 0.82,
 });
 const ROLLER_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#aebbc0',
-  roughness: 0.3,
-  metalness: 0.76,
+  roughness: 0.28,
+  metalness: 0.86,
 });
-const BAG_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#d9ca9f',
-  roughness: 0.94,
-  metalness: 0,
-});
+const BAG_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#d9ca9f',
+    roughness: 0.94,
+    metalness: 0,
+  }),
+  'fabric',
+  { indoorBounce: 0.85 }
+);
 
 interface BoxInstance {
   readonly position: readonly [number, number, number];

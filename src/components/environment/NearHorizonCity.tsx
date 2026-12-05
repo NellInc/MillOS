@@ -9,6 +9,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getExteriorLampLevel } from '../exterior/ExteriorLighting';
 import { sampleAtmosphere } from '../../simulation/atmosphere';
 import { sampleFoothillGroundHeight } from './foothillGround';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import {
   RIDGE_ALPINE_PROFILE,
   RIDGE_ANCHORED_AERIAL,
@@ -204,24 +205,33 @@ const CITY_BODY_MATERIAL = new THREE.MeshStandardMaterial({
 // '#857d70' was 0.23 linear, four times the pasture and woodland around it, so
 // every plinth drew a pale rule along the hill under its building (receiving,
 // runtime-triage-20261106). Weathered, earth-stained stone sits in the slope.
-const CITY_PLINTH_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#6c6858',
-  roughness: 0.95,
-  metalness: 0,
-});
+const CITY_PLINTH_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#6c6858',
+    roughness: 0.95,
+    metalness: 0,
+  }),
+  'masonry'
+);
 /** Plinth margin beyond the walls, and how far it runs into the ground. */
 const PLINTH_MARGIN = 0.35;
 const PLINTH_BURY = 1;
-const CITY_ROOF_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#666d6c',
-  roughness: 0.82,
-  metalness: 0.08,
-});
-const CITY_PITCHED_ROOF_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#ffffff',
-  roughness: 0.9,
-  metalness: 0.03,
-});
+const CITY_ROOF_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#666d6c',
+    roughness: 0.82,
+    metalness: 0.08,
+  }),
+  'masonry'
+);
+const CITY_PITCHED_ROOF_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.9,
+    metalness: 0.03,
+  }),
+  'masonry'
+);
 // Slate, terracotta, brown tile and dark slate. Two greys read as one roof.
 const CITY_PITCHED_ROOF_COLOURS = [
   new THREE.Color('#566875'),
@@ -732,14 +742,25 @@ export const NearHorizonCity: React.FC = () => {
     });
   }, []);
 
+  const lastEmissiveRef = useRef(Number.NaN);
+
   useFrame((_, delta) => {
-    lightLevelRef.current = THREE.MathUtils.damp(
-      lightLevelRef.current,
-      lightTargetRef.current,
-      3.2,
-      Math.min(Math.max(delta, 0), 0.1)
-    );
-    CITY_WINDOW_MATERIAL.emissiveIntensity = lightLevelRef.current * 3.4;
+    const target = lightTargetRef.current;
+    if (Math.abs(lightLevelRef.current - target) < 1e-4) {
+      lightLevelRef.current = target;
+    } else {
+      lightLevelRef.current = THREE.MathUtils.damp(
+        lightLevelRef.current,
+        target,
+        3.2,
+        Math.min(Math.max(delta, 0), 0.1)
+      );
+    }
+    const nextEmissive = lightLevelRef.current * 3.4;
+    if (nextEmissive !== lastEmissiveRef.current) {
+      lastEmissiveRef.current = nextEmissive;
+      CITY_WINDOW_MATERIAL.emissiveIntensity = nextEmissive;
+    }
   });
 
   return (

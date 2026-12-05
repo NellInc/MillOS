@@ -7,7 +7,7 @@
  *
  *   npm run playtest:surfaces -- --base-url=http://127.0.0.1:4173/v0.40/ \
  *     [--out=test-results/playtest-surfaces] [--only=hud,dock] [--lang=en|pt-BR|all] \
- *     [--viewport=desktop|phone|all] [--gl=llvmpipe|swiftshader] [--full-scene]
+ *     [--viewport=desktop|phone|all] [--gl=llvmpipe|swiftshader|native] [--full-scene]
  *
  * It takes the repository's capture lock (scripts/lib/capture-lock.mjs) for the
  * whole run, so it never renders beside another capture or benchmark.
@@ -1702,7 +1702,11 @@ const browser = await chromium.launch({
     ...(arg('cdp-port') ? [`--remote-debugging-port=${arg('cdp-port')}`] : []),
     ...(gl === 'llvmpipe'
       ? ['--use-gl=angle', '--use-angle=gl-egl']
-      : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
+      : gl === 'native'
+        ? process.platform === 'darwin'
+          ? ['--use-gl=angle', '--use-angle=metal']
+          : []
+        : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
   ],
 });
 const renderer = await (async () => {

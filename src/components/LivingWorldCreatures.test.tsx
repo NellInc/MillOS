@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useFrame } from '@react-three/fiber';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
+import { SITE_LAYOUT } from '../constants/siteLayout';
+import { sampleLakeBankHeight, sampleLakeBasinHeight } from './terrain/lakeBasin';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import * as THREE from 'three';
@@ -765,6 +767,10 @@ it('keeps actual farm tuft cards and storm sway clear of the swept yard and trou
       expect(Object.values(p).every(Number.isFinite)).toBe(true);
       expect(p.y).toBeCloseTo(-0.025);
       expect(FARM_CLUTTER.accepts!(p.x, p.z)).toBe(true);
+      const wx = SITE_LAYOUT.landmarks.farm.position[0] - p.x;
+      const wz = SITE_LAYOUT.landmarks.farm.position[2] - p.z;
+      expect(sampleLakeBasinHeight(wx, wz)).toBeUndefined();
+      expect(sampleLakeBankHeight(wx, wz)).toBeUndefined();
     }
     expect(intruders.map((p) => [p.x, p.z])).toEqual([]);
   }

@@ -657,7 +657,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Vertical bark fissures with broken cross-grain relief; existing colour/bark maps retained. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.52,
       doubleSided: false,
     },
     pipeline: [
@@ -681,7 +681,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Authored palette, corner normals and shadow flags restored with Tripo normal/roughness. 16 provider-omitted exact reverse leaf faces restored from their retained counterparts; original alpha maps and wind remain live. Runtime material layers, original maps, transforms and dynamic nodes remain live.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.45,
       doubleSided: false,
     },
     pipeline: [
@@ -705,7 +705,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Authored palette, corner normals and shadow flags restored with Tripo normal/roughness. 16 provider-omitted exact reverse leaf faces restored from their retained counterparts; original alpha maps and wind remain live. Runtime material layers, original maps, transforms and dynamic nodes remain live.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.45,
       doubleSided: false,
     },
     pipeline: [
@@ -729,7 +729,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Authored palette, corner normals and shadow flags restored with Tripo normal/roughness. 16 provider-omitted exact reverse leaf faces restored from their retained counterparts; original alpha maps and wind remain live. Runtime material layers, original maps, transforms and dynamic nodes remain live.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.45,
       doubleSided: false,
     },
     pipeline: [
@@ -753,7 +753,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Vertical bark fissures with broken cross-grain relief; existing colour/bark maps retained. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.52,
       doubleSided: false,
     },
     pipeline: [
@@ -777,7 +777,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Authored palette, corner normals and shadow flags restored with Tripo normal/roughness. 16 provider-omitted exact reverse leaf faces restored from their retained counterparts; original alpha maps and wind remain live. Runtime material layers, original maps, transforms and dynamic nodes remain live.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.45,
       doubleSided: false,
     },
     pipeline: [
@@ -801,7 +801,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Vertical bark fissures with broken cross-grain relief; existing colour/bark maps retained. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.52,
       doubleSided: false,
     },
     pipeline: [
@@ -825,7 +825,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Authored palette, corner normals and shadow flags restored with Tripo normal/roughness. 16 provider-omitted exact reverse leaf faces restored from their retained counterparts; original alpha maps and wind remain live. Runtime material layers, original maps, transforms and dynamic nodes remain live.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.45,
       doubleSided: false,
     },
     pipeline: [
@@ -849,7 +849,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Vertical bark fissures with broken cross-grain relief; existing colour/bark maps retained. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.52,
       doubleSided: false,
     },
     pipeline: [
@@ -873,7 +873,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Authored palette, corner normals and shadow flags restored with Tripo normal/roughness. 16 provider-omitted exact reverse leaf faces restored from their retained counterparts; original alpha maps and wind remain live. Runtime material layers, original maps, transforms and dynamic nodes remain live.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.45,
       doubleSided: false,
     },
     pipeline: [
@@ -897,7 +897,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'The same 84 authored triangles reshaped to the current lay-flat sack and smooth corner normals. Existing Tripo atlas UVs, texture bytes, palette and shadow flags retained by exact triangle correspondence. Runtime attachment still verifies the current authored topology.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.55,
       doubleSided: false,
     },
     pipeline: [
@@ -921,8 +921,9 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Directional fine industrial machining with subdued crossing polish. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.52,
       doubleSided: false,
+      metalness: 1,
     },
     pipeline: [
       'Blender authored atlas',
@@ -945,7 +946,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.48,
       doubleSided: false,
     },
     pipeline: [
@@ -969,7 +970,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.48,
       doubleSided: false,
     },
     pipeline: [
@@ -1028,7 +1029,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.48,
       doubleSided: false,
     },
     pipeline: [
@@ -1052,7 +1053,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.5,
       doubleSided: false,
     },
     pipeline: [
@@ -1102,7 +1103,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Irregular mineral face relief; existing mortar and architectural detail remain authored. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.54,
       doubleSided: false,
     },
     pipeline: [
@@ -1174,7 +1175,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Lengthwise wood fibre with irregular growth bands, without changing authored timber palette. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.48,
       doubleSided: false,
     },
     pipeline: [
@@ -1198,7 +1199,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Lengthwise wood fibre with irregular growth bands, without changing authored timber palette. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.48,
       doubleSided: false,
     },
     pipeline: [
@@ -1246,7 +1247,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.5,
       doubleSided: false,
     },
     pipeline: [
@@ -1270,7 +1271,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Non-directional mineral aggregate instead of broad planar bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.5,
       doubleSided: false,
     },
     pipeline: [
@@ -1294,7 +1295,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.48,
       doubleSided: false,
     },
     pipeline: [
@@ -1318,7 +1319,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Exact source triangles, palette, corner normals and per-part shadow flags retained with Tripo normal/roughness; dynamic nodes, glass, light faces and text remain live.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.55,
       doubleSided: false,
     },
     pipeline: [
@@ -1342,7 +1343,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Exact source triangles, palette, corner normals and per-part shadow flags retained with Tripo normal/roughness; dynamic nodes, glass, light faces and text remain live.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.5,
       doubleSided: false,
     },
     pipeline: [
@@ -1366,7 +1367,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.48,
       doubleSided: false,
     },
     pipeline: [
@@ -1390,7 +1391,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.48,
       doubleSided: false,
     },
     pipeline: [
@@ -1414,7 +1415,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Exact source triangles, palette, corner normals and per-part shadow flags retained with Tripo normal/roughness; dynamic nodes, glass, light faces and text remain live.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.5,
       doubleSided: false,
     },
     pipeline: [
@@ -1438,7 +1439,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.48,
       doubleSided: false,
     },
     pipeline: [
@@ -1462,8 +1463,9 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Directional fine industrial machining with subdued crossing polish. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.55,
       doubleSided: false,
+      metalness: 1,
     },
     pipeline: [
       'Blender authored atlas',
@@ -1487,7 +1489,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.48,
       doubleSided: false,
     },
     pipeline: [
@@ -1512,7 +1514,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.48,
       doubleSided: false,
     },
     pipeline: [
@@ -1536,7 +1538,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.48,
       doubleSided: false,
     },
     pipeline: [
@@ -1560,8 +1562,9 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Directional fine industrial machining with subdued crossing polish. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.58,
       doubleSided: false,
+      metalness: 1,
     },
     pipeline: [
       'Blender authored atlas',
@@ -1581,6 +1584,7 @@ export const GENERATED_ASSETS = [
     axis: 'y',
     texture: 512,
     authoredTextures: true,
+    surface: { roughness: 0.34, metalness: 0.8 },
     yaw: 0,
     preparedSource: 'dock-leveler-lip-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/dock-leveler-lip.py',
@@ -1629,6 +1633,7 @@ export const GENERATED_ASSETS = [
     axis: 'y',
     texture: 1024,
     authoredTextures: true,
+    surface: { roughness: 0.52, metalness: 0 },
     yaw: 0,
     preparedSource: 'dock-door-frame-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/dock-door-frame.py',
@@ -1656,7 +1661,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Exact source triangles, palette, corner normals and per-part shadow flags retained with Tripo normal/roughness; dynamic nodes, glass, light faces and text remain live.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.52,
       doubleSided: false,
     },
     pipeline: [
@@ -1680,7 +1685,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Exact source triangles, palette, corner normals and per-part shadow flags retained with Tripo normal/roughness; dynamic nodes, glass, light faces and text remain live.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.52,
       doubleSided: false,
     },
     pipeline: [
@@ -1704,7 +1709,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.5,
       doubleSided: false,
     },
     pipeline: [
@@ -1728,7 +1733,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Lengthwise wood fibre with irregular growth bands, without changing authored timber palette. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.55,
       doubleSided: false,
     },
     pipeline: [
@@ -1749,6 +1754,7 @@ export const GENERATED_ASSETS = [
     axis: 'y',
     texture: 512,
     authoredTextures: true,
+    surface: { roughness: 0.78, metalness: 0 },
     yaw: 0,
     preparedSource: 'wheel-chock-body-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/wheel-chock-body.py',
@@ -1776,7 +1782,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Moulded elastomer grain; preserve the existing tyre tread geometry and rubber identity. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.54,
       doubleSided: false,
     },
     pipeline: [
@@ -1845,6 +1851,7 @@ export const GENERATED_ASSETS = [
     axis: 'y',
     texture: 512,
     authoredTextures: true,
+    surface: { roughness: 0.56, metalness: 0 },
     yaw: 0,
     preparedSource: 'yard-access-node-body-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/yard-access-node-body.py',
@@ -1892,7 +1899,7 @@ export const GENERATED_ASSETS = [
     preparationScript: 'scripts/refine-authored-surfaces.mjs',
     preparationMethod:
       'Moulded elastomer grain; preserve the existing tyre tread geometry and rubber identity. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
-    surface: { doubleSided: false, normalScale: 0.2 },
+    surface: { doubleSided: false, normalScale: 0.55 },
     pipeline: [
       'Blender authored atlas',
       'texture v3.0-20250812, pbr:true, bake:false',
@@ -1911,6 +1918,7 @@ export const GENERATED_ASSETS = [
     axis: 'y',
     texture: 576,
     authoredTextures: true,
+    surface: { roughness: 0.52, metalness: 0 },
     yaw: 0,
     preparedSource: 'yard-compactor-body-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/yard-compactor-body.py',
@@ -1935,6 +1943,7 @@ export const GENERATED_ASSETS = [
     axis: 'y',
     texture: 512,
     authoredTextures: true,
+    surface: { roughness: 0.5, metalness: 0 },
     yaw: 0,
     preparedSource: 'yard-crane-body-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/yard-crane-body.py',
@@ -1980,6 +1989,7 @@ export const GENERATED_ASSETS = [
     axis: 'y',
     texture: 1024,
     authoredTextures: true,
+    surface: { roughness: 0.54, metalness: 0 },
     yaw: 0,
     preparedSource: 'yard-dumpster-body-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/yard-dumpster-body.py',
@@ -2004,10 +2014,11 @@ export const GENERATED_ASSETS = [
     axis: 'y',
     texture: 512,
     authoredTextures: true,
+    surface: { normalScale: 0.48, roughness: 1, metalness: 1 },
     yaw: 0,
     preparedSource: 'yard-extinguisher-body-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/yard-extinguisher-body.py',
-    runtimeLicense: AUTHORED_UNTEXTURED_RUNTIME_LICENSE,
+    runtimeLicense: AUTHORED_RUNTIME_LICENSE,
     runtimeAttribution: AUTHORED_RUNTIME_ATTRIBUTION,
     preparationMethod:
       'Asset-loop 2026-11-06: new geometry and vertex colours built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture.',
@@ -2028,6 +2039,7 @@ export const GENERATED_ASSETS = [
     axis: 'y',
     texture: 512,
     authoredTextures: true,
+    surface: { roughness: 0.52, metalness: 0 },
     yaw: 0,
     preparedSource: 'yard-fuel-island-body-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/yard-fuel-island-body.py',
@@ -2128,6 +2140,7 @@ export const GENERATED_ASSETS = [
     runtimeAttribution: AUTHORED_RUNTIME_ATTRIBUTION,
     preparationMethod:
       'Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture.',
+    surface: { metalness: 1 },
     pipeline: [
       'Original Tripo model retained as historical source only',
       'Independent authored replacement: scripts/blender/authored/yard-maintenance-body.py',
@@ -2145,6 +2158,7 @@ export const GENERATED_ASSETS = [
     axis: 'y',
     texture: 512,
     authoredTextures: true,
+    surface: { roughness: 0.58, metalness: 0 },
     yaw: 0,
     preparedSource: 'yard-manifest-body-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/yard-manifest-body.py',
@@ -2176,6 +2190,7 @@ export const GENERATED_ASSETS = [
     runtimeAttribution: AUTHORED_RUNTIME_ATTRIBUTION,
     preparationMethod:
       'Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture.',
+    surface: { metalness: 1 },
     pipeline: [
       'Original Tripo model retained as historical source only',
       'Independent authored replacement: scripts/blender/authored/yard-pallet-charger-body.py',
@@ -2195,7 +2210,7 @@ export const GENERATED_ASSETS = [
     preparationScript: 'scripts/refine-authored-surfaces.mjs',
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
-    surface: { doubleSided: false, normalScale: 0.2 },
+    surface: { doubleSided: false, normalScale: 0.5 },
     pipeline: [
       'Blender authored atlas',
       'texture v3.0-20250812, pbr:true, bake:false',
@@ -2353,7 +2368,8 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Directional fine industrial machining with subdued crossing polish. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.55,
+      metalness: 1,
     },
     pipeline: [
       'Blender authored atlas',
@@ -2376,7 +2392,8 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Directional fine industrial machining with subdued crossing polish. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.55,
+      metalness: 1,
     },
     pipeline: [
       'Blender authored atlas',
@@ -2399,7 +2416,7 @@ export const GENERATED_ASSETS = [
     preparationMethod:
       'Satin coating with restrained broad manufacturing undulation; remove false triangular bulges. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
     surface: {
-      normalScale: 0.2,
+      normalScale: 0.52,
     },
     pipeline: [
       'Blender authored atlas',
@@ -2558,8 +2575,8 @@ export const GENERATED_ASSETS = [
     runtimeAttribution: AUTHORED_RUNTIME_ATTRIBUTION,
     preparationMethod:
       'Asset-loop 2026-11-06: new geometry and atlas built from scratch at delivered scale by the authoring script within the D-036 index budget (kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture.',
-    // The authored satin paint's metalness, as judged; the default would zero it.
-    surface: { metalness: 0.06 },
+    // Powder-coated industrial steel bollard with metallic specular highlights.
+    surface: { roughness: 0.36, metalness: 0.72 },
     pipeline: [
       'Original Tripo model retained as historical source only',
       'Independent authored replacement: scripts/blender/authored/metal-bollard.py',
@@ -2624,6 +2641,7 @@ export const GENERATED_ASSETS = [
     axis: 'y',
     texture: 512,
     authoredTextures: true,
+    surface: { roughness: 0.56, metalness: 0 },
     yaw: 0,
     preparedSource: 'dock-canopy-structure-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/dock-canopy-structure.py',
@@ -2674,6 +2692,7 @@ export const GENERATED_ASSETS = [
     preparationScript: 'scripts/refine-retail-shells.mjs',
     preparationMethod:
       'Retained low register envelope with an operator-sloped deck; original customer face, 36-vertex budget, palette and surface maps preserved.',
+    surface: { metalness: 1 },
     pipeline: [
       'Blender authored atlas',
       'texture v3.0-20250812, pbr:true, bake:false',
@@ -2758,6 +2777,7 @@ export const GENERATED_ASSETS = [
     preparationScript: 'scripts/refine-retail-shells.mjs',
     preparationMethod:
       'Folded top and recessed dispensing bay replace the plain cabinet and solid baked cup; live dressing owns the open cup and functional hardware. Satin graphite enamel improves housing readability; existing 180-vertex ceiling and maps retained.',
+    surface: { metalness: 1 },
     pipeline: [
       'Blender authored atlas',
       'texture v3.0-20250812, pbr:true, bake:false',
@@ -2798,6 +2818,9 @@ export const GENERATED_ASSETS = [
     preparationScript: 'scripts/refine-authored-surfaces.mjs',
     preparationMethod:
       'Directional fine industrial machining with subdued crossing polish. Metre-aware normal-atlas refinement only; authored geometry, UVs, palettes, rig and other textures preserved exactly.',
+    surface: {
+      metalness: 1,
+    },
     pipeline: [
       'Blender authored atlas',
       'texture v3.0-20250812, pbr:true, bake:false',
@@ -2837,6 +2860,7 @@ export const GENERATED_ASSETS = [
     axis: 'y',
     texture: 256,
     authoredTextures: true,
+    surface: { metalness: 1 },
     yaw: 0,
     preparedSource: 'fuel-pump-shell-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/fuel-pump-shell.py',
@@ -2881,6 +2905,7 @@ export const GENERATED_ASSETS = [
     axis: 'x',
     texture: 512,
     authoredTextures: true,
+    surface: { metalness: 1 },
     yaw: 0,
     preparedSource: 'checkpoint-booth-authored-v2.glb',
     preparationScript: 'scripts/blender/authored/checkpoint-booth.py',
@@ -2903,6 +2928,7 @@ export const GENERATED_ASSETS = [
     axis: 'x',
     texture: 1024,
     yaw: 0,
+    surface: { metalness: 1 },
     preparedSource: 'brick-carport-crafted.glb',
     preparationScript: 'scripts/blender/refine_architecture_assets.py',
     preparationMethod:
@@ -2924,7 +2950,8 @@ export const GENERATED_ASSETS = [
     area: 'world',
     target: 4.45,
     axis: 'y',
-    texture: 256,
+    texture: 512,
+    surface: { metalness: 1 },
     yaw: 0,
     preparedSource: 'path-lamp-victorian-crafted.glb',
     pipeline: [
@@ -2980,10 +3007,11 @@ export const GENERATED_ASSETS = [
     axis: 'x',
     texture: 512,
     yaw: 0,
+    surface: { metalness: 1 },
     preparedSource: 'cute-car-hatchback-crafted.glb',
     preparationScript: 'scripts/blender/refine_vehicle_assets.py',
     preparationMethod:
-      'Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas.',
+      'Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas, with PBR automotive glass/alloy/rubber/enamel texture remaster.',
     pipeline: [
       'image_to_model v3.1-20260211, smart_low_poly:true, texture:true, pbr:true',
       'Blender weighted normals and rear-lamp vertex tint',
@@ -2999,10 +3027,11 @@ export const GENERATED_ASSETS = [
     axis: 'x',
     texture: 512,
     yaw: 0,
+    surface: { metalness: 1 },
     preparedSource: 'cute-car-pickup-crafted.glb',
     preparationScript: 'scripts/blender/refine_vehicle_assets.py',
     preparationMethod:
-      'Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas.',
+      'Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas, with PBR automotive glass/alloy/rubber/enamel texture remaster.',
     pipeline: [
       'image_to_model v3.1-20260211, smart_low_poly:true, texture:true, pbr:true',
       'Blender weighted normals, rear lamps and upper-body proportion correction',
@@ -3019,10 +3048,11 @@ export const GENERATED_ASSETS = [
     axis: 'z',
     texture: 512,
     yaw: Math.PI,
+    surface: { metalness: 1 },
     preparedSource: 'food-truck-crafted.glb',
     preparationScript: 'scripts/blender/refine_vehicle_assets.py',
     preparationMethod:
-      'Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas.',
+      'Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas, with PBR automotive glass/stainless/rubber/enamel remaster.',
     pipeline: [
       'image_to_model v3.1-20260211, smart_low_poly:true, texture:true, pbr:true',
       'Blender upper-body proportion correction and area-weighted normals',
@@ -3038,6 +3068,7 @@ export const GENERATED_ASSETS = [
     axis: 'x',
     texture: 1024,
     yaw: -Math.PI / 2,
+    surface: { metalness: 1 },
     fitDimensions: [16.5, 12.6, 15],
     preparedSource: 'office-apartment-three-crafted.glb',
     preparationScript: 'scripts/blender/refine_architecture_assets.py',
@@ -3063,6 +3094,7 @@ export const GENERATED_ASSETS = [
     target: 12.95,
     axis: 'z',
     texture: 512,
+    surface: { metalness: 1 },
     preparedSource: 'canal-boat-crafted.glb',
     pipeline: [
       'image_to_model v3.1-20260211, smart_low_poly:true, texture:true, pbr:true',
@@ -3073,7 +3105,7 @@ export const GENERATED_ASSETS = [
   },
   {
     preparationMethod:
-      'Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas.',
+      'Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas, with PBR automotive glass/alloy/rubber/enamel texture remaster.',
     preparationScript: 'scripts/blender/refine_vehicle_assets.py',
     id: 'world-cute-car-suv',
     slug: 'cute-car-suv',
@@ -3082,6 +3114,7 @@ export const GENERATED_ASSETS = [
     axis: 'x',
     texture: 512,
     yaw: 0,
+    surface: { metalness: 1 },
     fitDimensions: [3.72, 1.705, 1.96],
     preparedSource: 'cute-car-suv-crafted.glb',
     pipeline: [
@@ -3101,6 +3134,7 @@ export const GENERATED_ASSETS = [
     target: 5.6,
     axis: 'x',
     texture: 512,
+    surface: { metalness: 1 },
     yaw: -Math.PI / 2,
     preparedSource: 'kiosk-cafe-crafted.glb',
     pipeline: [
@@ -3121,6 +3155,7 @@ export const GENERATED_ASSETS = [
     axis: 'x',
     texture: 1024,
     yaw: -Math.PI / 2,
+    surface: { metalness: 1 },
     fitDimensions: [16.5, 16.1, 15],
     preparedSource: 'office-apartment-crafted.glb',
     pipeline: [
@@ -3133,7 +3168,7 @@ export const GENERATED_ASSETS = [
 
   {
     preparationMethod:
-      'Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas.',
+      'Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas, with PBR automotive glass/alloy/rubber/enamel texture remaster.',
     preparationScript: 'scripts/blender/refine_vehicle_assets.py',
     id: 'world-cute-car-sedan',
     slug: 'cute-car-sedan',
@@ -3141,6 +3176,7 @@ export const GENERATED_ASSETS = [
     target: 3.52,
     axis: 'x',
     texture: 512,
+    surface: { metalness: 1 },
     preparedSource: 'cute-car-sedan-crafted.glb',
     pipeline: [
       'image_to_model v3.1-20260211, smart_low_poly:true, texture:true, pbr:true',
@@ -3159,6 +3195,7 @@ export const GENERATED_ASSETS = [
     target: 14.5,
     axis: 'x',
     texture: 1024,
+    surface: { metalness: 1 },
     fitDimensions: [14.5, 8.22, 10.5],
     preparedSource: 'small-office-crafted.glb',
     pipeline: [
@@ -3170,7 +3207,7 @@ export const GENERATED_ASSETS = [
   },
   {
     preparationMethod:
-      'Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas.',
+      'Original silhouette, corner colours and protected lower geometry retained; local panel regularization and fitted authored hardware in the existing atlas, with PBR caravan enamel/canvas/alloy/glass texture remaster.',
     preparationScript: 'scripts/blender/refine_vehicle_assets.py',
     id: 'world-caravan',
     slug: 'caravan',
@@ -3178,6 +3215,7 @@ export const GENERATED_ASSETS = [
     target: 6.455,
     axis: 'z',
     texture: 512,
+    surface: { metalness: 1 },
     preparedSource: 'caravan-crafted.glb',
     pipeline: [
       'image_to_model v3.1-20260211, smart_low_poly:true, texture:true, pbr:true',
@@ -3198,6 +3236,7 @@ export const GENERATED_ASSETS = [
     target: 0.8,
     axis: 'y',
     texture: 256,
+    surface: { metalness: 1 },
     fitDimensions: [0.56, 0.8, 0.56],
     pipeline: ['image_to_model v3.1-20260211, smart_low_poly:true, texture:true, pbr:true'],
     taskId: '1f3a23d9-67d1-4d82-ba7e-ef465f02de42',
@@ -3215,6 +3254,7 @@ export const GENERATED_ASSETS = [
     target: 1.8,
     axis: 'x',
     texture: 512,
+    surface: { metalness: 1 },
     pipeline: ['image_to_model v3.1-20260211, smart_low_poly:true, texture:true, pbr:true'],
     taskId: '41922669-dd09-4d8c-9d66-e49c1fcac9f2',
     retrievedAt: '2026-09-07',
@@ -3231,6 +3271,7 @@ export const GENERATED_ASSETS = [
     axis: 'x',
     yaw: Math.PI / 2,
     texture: 1024,
+    surface: { metalness: 1 },
     fitDimensions: [5.2, 2.5, 12.4],
     simplifyRatio: 0.65,
     pipeline: ['image_to_model v3.1-20260211, smart_low_poly:true, texture:true, pbr:true'],
@@ -3249,6 +3290,7 @@ export const GENERATED_ASSETS = [
     axis: 'x',
     yaw: 0,
     texture: 512,
+    surface: { metalness: 1 },
     pipeline: ['image_to_model v3.1-20260211, smart_low_poly:true, texture:true, pbr:true'],
     taskId: 'bc6438f9-16aa-452e-80ef-c835629d88c1',
     retrievedAt: '2026-09-07',
@@ -3265,6 +3307,7 @@ export const GENERATED_ASSETS = [
     axis: 'x',
     yaw: 0,
     texture: 512,
+    surface: { metalness: 1 },
     fitDimensions: [4.4, 2.99, 2.3],
     pipeline: ['image_to_model v3.1-20260211, smart_low_poly:true, texture:true, pbr:true'],
     taskId: 'ea364612-95ec-42f3-a771-36dbecbd0bb9',
@@ -3283,6 +3326,7 @@ export const GENERATED_ASSETS = [
     axis: 'x',
     yaw: -Math.PI / 2,
     texture: 512,
+    surface: { metalness: 1 },
     pipeline: ['image_to_model v3.1-20260211, smart_low_poly:true, texture:true, pbr:true'],
     taskId: '09017288-088f-4811-85e4-fefc3660fc71',
     retrievedAt: '2026-09-07',
@@ -3323,6 +3367,7 @@ export const GENERATED_ASSETS = [
     area: 'farm',
     target: 1.25,
     axis: 'max',
+    surface: { metalness: 1 },
     rigged: true,
   },
   {
@@ -3335,6 +3380,7 @@ export const GENERATED_ASSETS = [
     area: 'farm',
     target: 2.35,
     axis: 'max',
+    surface: { metalness: 1 },
     rigged: true,
   },
   {
@@ -3452,10 +3498,15 @@ export const GENERATED_ASSETS = [
   },
   {
     yaw: 0,
+    // Built at delivered scale (1.5 m long, the max axis: scale 1) by its sand3d
+    // authoring script; one material, vertex colour, no textures (D-121).
+    authoredTextures: true,
+    runtimeLicense: AUTHORED_UNTEXTURED_RUNTIME_LICENSE,
+    runtimeAttribution: AUTHORED_RUNTIME_ATTRIBUTION,
     preparationMethod:
-      'Hand-authored component rebuild in the retained runtime metre envelope, with separated construction details and one sRGB colour/linear roughness atlas; original provider source preserved.',
-    preparationScript: 'scripts/blender/refine_civic_props.py',
-    preparedSource: 'haybale-crafted.glb',
+      'Asset-loop 2026-11-28: new geometry and vertex colours built from scratch at delivered scale in sand3d 1.7.0 by the authoring script (change of method after the six-round cap; kept as improved: preferred to the previous delivery in a blind A/B, D-031); no provider geometry or texture.',
+    preparationScript: 'scripts/blender/authored/haybale-body.py',
+    preparedSource: 'haybale-sand3d.glb',
     id: 'farm-haybale',
     slug: 'haybale',
     area: 'farm',
@@ -3474,6 +3525,7 @@ export const GENERATED_ASSETS = [
     area: 'farm',
     target: 1.5,
     axis: 'max',
+    surface: { metalness: 1 },
     yaw: 0,
   },
   {
@@ -3486,6 +3538,7 @@ export const GENERATED_ASSETS = [
     area: 'farm',
     target: 3,
     axis: 'max',
+    surface: { metalness: 1 },
     yaw: 0,
   },
   // One panel, sized by HEIGHT. The generated panel is 1 x 0.64 x 0.12, so a
@@ -3503,6 +3556,7 @@ export const GENERATED_ASSETS = [
     area: 'farm',
     target: 1.05,
     axis: 'y',
+    surface: { metalness: 1 },
   },
 
   // Village structures and props.
@@ -3517,6 +3571,7 @@ export const GENERATED_ASSETS = [
     area: 'village',
     target: 5,
     axis: 'max',
+    surface: { metalness: 1 },
   },
   {
     yaw: 0,
@@ -3529,6 +3584,7 @@ export const GENERATED_ASSETS = [
     area: 'village',
     target: 6,
     axis: 'max',
+    surface: { metalness: 1 },
   },
   {
     yaw: 0,
@@ -3541,6 +3597,7 @@ export const GENERATED_ASSETS = [
     area: 'village',
     target: 13.65,
     axis: 'z',
+    surface: { metalness: 1 },
   },
   {
     yaw: 0,
@@ -3557,6 +3614,7 @@ export const GENERATED_ASSETS = [
     target: 14.61,
     axis: 'z',
     texture: 1024,
+    surface: { metalness: 1 },
   },
   {
     yaw: 0,
@@ -3569,6 +3627,7 @@ export const GENERATED_ASSETS = [
     area: 'village',
     target: 9.24,
     axis: 'x',
+    surface: { metalness: 1 },
   },
   {
     yaw: 0,
@@ -3581,6 +3640,7 @@ export const GENERATED_ASSETS = [
     area: 'village',
     target: 11.24,
     axis: 'x',
+    surface: { metalness: 1 },
   },
   {
     yaw: 0,
@@ -3593,6 +3653,7 @@ export const GENERATED_ASSETS = [
     area: 'village',
     target: 7,
     axis: 'max',
+    surface: { metalness: 1 },
   },
   {
     yaw: 0,
@@ -3603,7 +3664,7 @@ export const GENERATED_ASSETS = [
     // Single-sided: every visible face of this prop has its own front face (no
     // back face is visible from outside), so DoubleSide only made coincident
     // opposite faces draw through each other. Same for the stall and postbox.
-    surface: { doubleSided: false },
+    surface: { doubleSided: false, metalness: 1 },
     id: 'village-wishingwell',
     slug: 'wishingwell',
     area: 'village',
@@ -3616,7 +3677,7 @@ export const GENERATED_ASSETS = [
       'Hand-authored component rebuild in the retained runtime metre envelope, with separated construction details and one sRGB colour/linear roughness atlas; original provider source preserved.',
     preparationScript: 'scripts/blender/refine_civic_props.py',
     preparedSource: 'marketstall-crafted.glb',
-    surface: { doubleSided: false },
+    surface: { doubleSided: false, metalness: 1 },
     id: 'village-marketstall',
     slug: 'marketstall',
     area: 'village',
@@ -3630,7 +3691,7 @@ export const GENERATED_ASSETS = [
       'Reference-concept refinement: real recessed letter throat and returned hood, curved door/reveal, knuckle hinges, card screws, lock escutcheon, cast envelope emblem and restrained moulding beads. Single atlas/material and original envelope preserved.',
     preparationScript: 'scripts/blender/refine_civic_props.py',
     preparedSource: 'postbox-crafted.glb',
-    surface: { doubleSided: false },
+    surface: { doubleSided: false, metalness: 1 },
     id: 'village-postbox',
     slug: 'postbox',
     area: 'village',
@@ -3653,6 +3714,7 @@ export const GENERATED_ASSETS = [
     area: 'village',
     target: 3.32,
     axis: 'y',
+    surface: { metalness: 1 },
   },
   {
     yaw: 0,
@@ -3673,6 +3735,7 @@ export const GENERATED_ASSETS = [
     target: 11,
     axis: 'max',
     texture: 1024,
+    surface: { metalness: 1 },
   },
   // Placed through SITE_LAYOUT at scale 1.5, so the asset carries 1/1.5 of the
   // in-engine footprint.
@@ -3688,13 +3751,14 @@ export const GENERATED_ASSETS = [
       'Original Tripo model retained as historical source only',
       'Independent authored replacement: scripts/blender/build_neuschwanstein_castle.py',
     ],
-    surface: { roughness: 0.88, metalness: 0 },
+    surface: { roughness: 1, metalness: 0 },
     id: 'village-castle',
     slug: 'castle',
     area: 'village',
     target: 38.7,
     axis: 'max',
     texture: 1024,
+    compressAlbedoOnly: true,
   },
 ];
 
@@ -3964,6 +4028,15 @@ export async function normalizeGeneratedAsset(io, spec, precisionCandidate) {
       if (!size || size[0] > textureSize || size[1] > textureSize)
         throw new Error(`${spec.id}: authored texture exceeds ${textureSize} px`);
     }
+  } else if (spec.compressAlbedoOnly) {
+    // Compress only the baseColor atlas to JPEG while preserving compact authored PBR ORM/normal maps byte-exact.
+    await document.transform(
+      textureCompress({
+        targetFormat: 'jpeg',
+        resize: [textureSize, textureSize],
+        slots: /^(baseColorTexture)$/,
+      })
+    );
   } else {
     await document.transform(
       textureCompress({ targetFormat: 'jpeg', resize: [textureSize, textureSize] })

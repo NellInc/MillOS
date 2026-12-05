@@ -580,6 +580,462 @@ export function createSiloHardwareGeometry(shell: THREE.BufferGeometry): THREE.B
   return finish(parts, 'silo-sheet-joints-and-anchor-shoes');
 }
 
+/**
+ * Continuous galvanised base flange collar + 16 gusseted anchor-bolt brackets
+ * around the silo concrete plinth, plus a bolted shell-to-plinth ring at the
+ * corrugated skirt transition (concept art 03-silos-receiving.png detail inset).
+ * Drawn in one shared instanced mesh across all silos, clear of the +Z ladder
+ * and hatch strip.
+ */
+export function createSiloBaseAnchorsGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  // Continuous rolled steel base curb angle ring resting on the concrete pad.
+  const baseFlange = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(2.22, 0.0),
+      new THREE.Vector2(2.35, 0.0),
+      new THREE.Vector2(2.35, 0.032),
+      new THREE.Vector2(2.26, 0.032),
+      new THREE.Vector2(2.26, 0.095),
+      new THREE.Vector2(2.22, 0.095),
+    ],
+    32
+  );
+  baseFlange.normalizeNormals();
+  parts.push(baseFlange);
+
+  // Upper skirt-to-drum bolted transition collar at y = 2.50 (top of concrete plinth).
+  const skirtRing = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(2.22, 2.47),
+      new THREE.Vector2(2.31, 2.47),
+      new THREE.Vector2(2.31, 2.525),
+      new THREE.Vector2(2.22, 2.525),
+    ],
+    32
+  );
+  skirtRing.normalizeNormals();
+  parts.push(skirtRing);
+
+  // Gusseted anchor-bolt chairs with dual cheek ribs and hex anchor nuts around the base.
+  // Skip the +Z ladder/hatch strip (angle near 0) and the four corner leg/anchor shoes (45 + 90k deg).
+  const bracketCount = 16;
+  for (let i = 0; i < bracketCount; i++) {
+    const angle = (i / bracketCount) * Math.PI * 2;
+    const norm = Math.atan2(Math.sin(angle), Math.cos(angle));
+    if (Math.abs(norm) < 0.28 || Math.abs(Math.cos(angle * 2)) < 0.15) continue;
+    const chair: THREE.BufferGeometry[] = [];
+    // Sole plate + vertical web + twin side gusset ribs + hex anchor bolt & washer.
+    box(chair, [0, 0.04, 2.305], [0.16, 0.035, 0.14]);
+    for (const side of [-0.058, 0.058]) {
+      box(chair, [side, 0.165, 2.275], [0.024, 0.23, 0.11]);
+    }
+    box(chair, [0, 0.145, 2.248], [0.14, 0.19, 0.03]);
+    cylinder(chair, [0, 0.072, 2.325], 0.028, 0.032, 'y', 6);
+    cylinder(chair, [0, 0.096, 2.325], 0.015, 0.022, 'y', 6);
+    parts.push(finish(chair, 'silo-anchor-chair').rotateY(angle));
+  }
+
+  return finish(parts, 'silo-base-anchor-collar');
+}
+
+export const SILO_BASE_ANCHORS = createSiloBaseAnchorsGeometry();
+
+/**
+ * Concept-art brushed-chrome horizontal door trim slats and countersunk hinge
+ * fasteners for the roller mills (01-machinery.png hero & close-up inset).
+ * Every horizontal bar sits strictly on the solid cast steel bands BETWEEN
+ * the four open inspection slots (y = 2.25, 2.615, 2.985, 3.35) so every
+ * chill-roll sightline remains 100% open.
+ */
+export function createMillConceptTrimGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  // Four rounded brushed-chrome horizontal trim bars across the service door.
+  for (const y of [2.04, 2.4325, 2.8, 3.1675]) {
+    cylinder(parts, [0, y, 2.648], 0.032, 2.28, 'x', 10);
+    for (const side of [-1, 1]) {
+      parts.push(new THREE.SphereGeometry(0.032, 8, 6).translate(side * 1.14, y, 2.648));
+    }
+  }
+  // Countersunk stainless hex/socket screws above and below each front hinge plate.
+  for (const x of [-2.04, 2.04]) {
+    for (const y of [1.82, 2.28, 3.22, 3.68]) {
+      cylinder(parts, [x, y, 2.712], 0.034, 0.022, 'z', 8);
+    }
+  }
+  // Machined chrome bezel rim around the west-side upper and lower inspection gauges.
+  for (const [gx, gy, gz] of MILL_INSPECTION_COVERS) {
+    parts.push(
+      new THREE.TorusGeometry(0.305, 0.024, 6, 20)
+        .rotateY(Math.PI / 2)
+        .translate(gx - 0.062, gy, gz)
+    );
+  }
+  // Four machined steel hold-down anchor brackets & hex nuts along the front plinth corners
+  // matching 01-machinery.png.
+  for (const x of [-2.18, -1.15, 1.15, 2.18]) {
+    box(parts, [x, 0.14, 2.68], [0.16, 0.12, 0.16]);
+    cylinder(parts, [x, 0.225, 2.69], 0.038, 0.05, 'y', 6);
+  }
+  return finish(parts, 'mill-concept-chrome-trim');
+}
+
+export const MILL_CONCEPT_TRIM = createMillConceptTrimGeometry();
+
+/**
+ * Concept-art bolted steel flanges for the plansifter east-side drive cylinder
+ * and top spouting inlet drum (01-machinery.png top-right inset). Rendered as a
+ * stationary sibling instanced mesh aligned to sifterDriveRef and sifterInletRef
+ * so the 1788-triangle sifter finish pin stays untouched.
+ */
+export function createSifterConceptTrimGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  // East-side drive drum casing flange collar + 8 hex bolts (sifterDriveRef sits
+  // at [3.68, 2.2, 0] with radius 0.62 and length 1.15 along X: x = 3.105..4.255).
+  parts.push(
+    new THREE.TorusGeometry(0.64, 0.072, 8, 24).rotateY(Math.PI / 2).translate(3.16, 2.2, 0)
+  );
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    cylinder(parts, [3.22, 2.2 + Math.sin(a) * 0.65, Math.cos(a) * 0.65], 0.036, 0.045, 'x', 6);
+  }
+  // Machined outer end-cap rim, central inspection boss, and 6 radial hex bolts.
+  parts.push(
+    new THREE.TorusGeometry(0.58, 0.042, 8, 24).rotateY(Math.PI / 2).translate(4.255, 2.2, 0)
+  );
+  cylinder(parts, [4.265, 2.2, 0], 0.19, 0.06, 'x', 12);
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    cylinder(parts, [4.268, 2.2 + Math.sin(a) * 0.44, Math.cos(a) * 0.44], 0.034, 0.04, 'x', 6);
+  }
+  // Twin bolted circular spouting flange collars clamping the top inlet drum.
+  const inletBot = SIFTER_LAYOUT.inletCentreY - SIFTER_LAYOUT.inletHeight * 0.42;
+  const inletTop = SIFTER_LAYOUT.inletCentreY + SIFTER_LAYOUT.inletHeight * 0.44;
+  for (const fy of [inletBot, inletTop]) {
+    parts.push(
+      new THREE.TorusGeometry(0.75, 0.055, 8, 24).rotateX(Math.PI / 2).translate(0, fy, 0)
+    );
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      cylinder(parts, [Math.cos(a) * 0.76, fy + 0.045, Math.sin(a) * 0.76], 0.034, 0.045, 'y', 6);
+    }
+  }
+  return finish(parts, 'sifter-concept-flange-trim');
+}
+
+export const SIFTER_CONCEPT_TRIM = createSifterConceptTrimGeometry();
+
+/**
+ * Grounded safety guard post geometry for packerGuardRef (scaled by [0.08, 1.9, 0.08]
+ * at y + 1.05). Extends the flared bolted floor baseplate down to unit y = -0.5526
+ * (world y = 0.00) with four corner anchor bolts and a bevelled top safety cap.
+ */
+export function createPackerGuardPostGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const tint = (geom: THREE.BufferGeometry, hex: string) => {
+    const count = geom.getAttribute('position').count;
+    const c = new THREE.Color(hex);
+    const arr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      arr[i * 3] = c.r;
+      arr[i * 3 + 1] = c.g;
+      arr[i * 3 + 2] = c.b;
+    }
+    geom.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    return geom;
+  };
+  const addBox = (pos: [number, number, number], size: [number, number, number], hex: string) => {
+    parts.push(tint(new THREE.BoxGeometry(...size).translate(...pos), hex));
+  };
+  const addCyl = (pos: [number, number, number], r: number, h: number, hex: string, segs = 8) => {
+    parts.push(tint(new THREE.CylinderGeometry(r, r, h, segs).translate(...pos), hex));
+  };
+
+  const yellow = '#c6a748';
+  const darkSteel = '#242d33';
+  const boltMetal = '#9aa6ae';
+
+  // Main safety-yellow steel guard post shaft (unit X/Z +-0.5 -> 8 cm; Y -0.535..0.482 -> 0.03..1.96 m).
+  addBox([0, -0.0265, 0], [1.0, 1.017, 1.0], yellow);
+  // Twin dark-charcoal safety hazard contrast bands wrapping upper & lower shaft zones.
+  addBox([0, 0.34, 0], [1.06, 0.095, 1.06], darkSteel);
+  addBox([0, -0.34, 0], [1.06, 0.095, 1.06], darkSteel);
+  // Floor-seated heavy dark-steel bolted baseplate flange (24 cm square) + 4 hex anchor bolts.
+  addBox([0, -0.5426, 0], [3.0, 0.022, 3.0], darkSteel);
+  addBox([0, -0.515, 0], [1.55, 0.035, 1.55], darkSteel);
+  for (const bx of [-1.1, 1.1]) {
+    for (const bz of [-1.1, 1.1]) {
+      addCyl([bx, -0.522, bz], 0.18, 0.02, boltMetal, 6);
+    }
+  }
+  // Stepped bevelled dark-steel safety collar & domed top cap.
+  addBox([0, 0.491, 0], [1.28, 0.022, 1.28], darkSteel);
+  addBox([0, 0.506, 0], [0.92, 0.012, 0.92], darkSteel);
+  return finish(parts, 'packer-grounded-guard-post');
+}
+
+export const PACKER_GUARD_POST_GEOMETRY = createPackerGuardPostGeometry();
+
+/**
+ * Shared vertex-color helper for concept-art machine safety plates, control cabinets,
+ * and operator floor mats using `MATERIALS.packerGuardPost`.
+ */
+function tintMachinePart(geom: THREE.BufferGeometry, hex: string): THREE.BufferGeometry {
+  const normalized = geom.index ? geom.toNonIndexed() : geom;
+  if (normalized !== geom) geom.dispose();
+  const c = new THREE.Color(hex);
+  const pos = normalized.getAttribute('position');
+  const arr = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    arr[i * 3] = c.r;
+    arr[i * 3 + 1] = c.g;
+    arr[i * 3 + 2] = c.b;
+  }
+  normalized.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return normalized;
+}
+
+/**
+ * Concept-art diagonal yellow-and-black safety hazard kick-plate bolted across
+ * the front vertical face (+Z = 2.20 in authored metres) of every Roller Mill
+ * base plinth (`01-machinery.png`, RM101-104).
+ */
+function createMillPlinthHazardGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const addBox = (pos: [number, number, number], size: [number, number, number], hex: string) => {
+    parts.push(tintMachinePart(new THREE.BoxGeometry(...size).translate(...pos), hex));
+  };
+  const addCyl = (pos: [number, number, number], r: number, h: number, hex: string, segs = 6) => {
+    parts.push(
+      tintMachinePart(
+        new THREE.CylinderGeometry(r, r, h, segs).rotateX(Math.PI / 2).translate(...pos),
+        hex
+      )
+    );
+  };
+
+  const darkSteel = '#1c2228';
+  const lipSteel = '#2c353d';
+  const hazardYellow = '#d9a520';
+  const hazardBlack = '#171c21';
+  const boltMetal = '#9aa6ae';
+
+  // Recessed dark-steel backing plate seated cleanly proud of mill plinth front face (z = 2.20),
+  // positioned above the 0.16 m milling process pad (authored y = 0.40..0.64 -> world 0.16..0.256 m).
+  addBox([0, 0.52, 2.222], [3.2, 0.21, 0.036], darkSteel);
+  // Top and bottom bevelled retaining lip bars + 4 corner hex mounting bolts.
+  addBox([0, 0.622, 2.238], [3.22, 0.022, 0.044], lipSteel);
+  addBox([0, 0.418, 2.238], [3.22, 0.022, 0.044], lipSteel);
+  for (const bx of [-1.48, 1.48]) {
+    for (const by of [0.418, 0.622]) {
+      addCyl([bx, by, 2.264], 0.022, 0.018, boltMetal, 6);
+    }
+  }
+
+  // Diagonal 45-degree yellow/black safety chevron stripes clipped inside x = -1.50..1.50, y = 0.432..0.608.
+  const y0 = 0.432;
+  const y1 = 0.608;
+  const h = y1 - y0;
+  const xMin = -1.5;
+  const xMax = 1.5;
+  const zBack = 2.238;
+  const zFront = 2.256;
+  const pitch = 0.22;
+  for (let idx = -9; idx <= 10; idx++) {
+    const base = idx * pitch;
+    const isYellow = ((idx % 2) + 2) % 2 === 0;
+    const color = isYellow ? hazardYellow : hazardBlack;
+    // Build clipped parallelogram vertices in XY (slanted +45 deg from bottom-left to top-right).
+    const shape = new THREE.Shape();
+    const xBL = base;
+    const xBR = base + pitch;
+    const xTR = xBR + h;
+    const xTL = xBL + h;
+    // Clip polygon to [xMin, xMax] using Sutherland-Hodgman on the 4 corners.
+    const poly: [number, number][] = [
+      [xBL, y0],
+      [xBR, y0],
+      [xTR, y1],
+      [xTL, y1],
+    ];
+    const clipX = (pts: [number, number][], limit: number, keepGreater: boolean) => {
+      const out: [number, number][] = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        const aIn = keepGreater ? a[0] >= limit : a[0] <= limit;
+        const bIn = keepGreater ? b[0] >= limit : b[0] <= limit;
+        if (aIn) out.push(a);
+        if (aIn !== bIn) {
+          const t = (limit - a[0]) / (b[0] - a[0]);
+          out.push([limit, a[1] + t * (b[1] - a[1])]);
+        }
+      }
+      return out;
+    };
+    const clipped = clipX(clipX(poly, xMin, true), xMax, false);
+    if (clipped.length < 3) continue;
+    shape.moveTo(clipped[0][0], clipped[0][1]);
+    for (let i = 1; i < clipped.length; i++) shape.lineTo(clipped[i][0], clipped[i][1]);
+    shape.closePath();
+    const stripe = new THREE.ExtrudeGeometry(shape, {
+      depth: zFront - zBack,
+      bevelEnabled: false,
+      curveSegments: 1,
+    });
+    stripe.translate(0, 0, zBack);
+    parts.push(tintMachinePart(stripe, color));
+  }
+
+  return finish(parts, 'mill-plinth-hazard-plate');
+}
+
+export const MILL_PLINTH_HAZARD_GEOMETRY = createMillPlinthHazardGeometry();
+
+/**
+ * Concept-art floor-mounted cream/ivory NEMA electrical control cabinet beside
+ * each flour packer (`02-packing-logistics.png`), seated cleanly on the rubber
+ * packing station mat (`y = 0.011 m`).
+ */
+function createPackerControlCabinetGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const addBox = (pos: [number, number, number], size: [number, number, number], hex: string) => {
+    parts.push(tintMachinePart(new THREE.BoxGeometry(...size).translate(...pos), hex));
+  };
+  const addCyl = (
+    pos: [number, number, number],
+    r: number,
+    h: number,
+    hex: string,
+    axis: 'x' | 'y' | 'z' = 'y',
+    segs = 8
+  ) => {
+    const g = new THREE.CylinderGeometry(r, r, h, segs);
+    if (axis === 'x') g.rotateZ(Math.PI / 2);
+    if (axis === 'z') g.rotateX(Math.PI / 2);
+    parts.push(tintMachinePart(g.translate(...pos), hex));
+  };
+
+  const plinthSteel = '#232b31';
+  const ivoryBody = '#d8d0be';
+  const ivoryHood = '#cbc2ad';
+  const ivoryDoor = '#e3dbca';
+  const gasketDark = '#1a2026';
+  const latchMetal = '#9aa6ae';
+  const hazardYellow = '#d9a520';
+  const stopRed = '#b83228';
+  const conduitDark = '#303a42';
+
+  const baseY = 0.174;
+  // Dark steel floor plinth seated cleanly on the 0.1735 m rubber packing mat above the 0.16 m process pad.
+  addBox([0, baseY + 0.04, 0], [0.64, 0.08, 0.46], plinthSteel);
+  // Main satin ivory NEMA enclosure.
+  addBox([0, baseY + 0.54, 0], [0.6, 0.92, 0.42], ivoryBody);
+  // Overhanging sloped-feel drip cap.
+  addBox([0, baseY + 1.016, 0.01], [0.635, 0.032, 0.455], ivoryHood);
+  // Recessed dark door-gasket frame & raised chamfered front door panel.
+  addBox([0, baseY + 0.54, 0.214], [0.51, 0.8, 0.008], gasketDark);
+  addBox([0, baseY + 0.54, 0.223], [0.48, 0.77, 0.012], ivoryDoor);
+  // Twin brushed-steel quarter-turn cam latches on left edge of door.
+  for (const ly of [0.35, 0.72]) {
+    addCyl([-0.195, baseY + ly, 0.234], 0.018, 0.014, latchMetal, 'z', 8);
+    addBox([-0.195, baseY + ly, 0.243], [0.012, 0.044, 0.008], plinthSteel);
+  }
+  // Upper-right yellow/red rotary E-stop isolator switch + brushed aluminum nameplate.
+  addBox([0.135, baseY + 0.78, 0.236], [0.092, 0.092, 0.016], hazardYellow);
+  addBox([0.135, baseY + 0.78, 0.25], [0.056, 0.02, 0.018], stopRed);
+  addBox([-0.06, baseY + 0.81, 0.233], [0.16, 0.044, 0.008], latchMetal);
+  // Left-side steel gland collar & horizontal armored flex conduit leading toward packer body.
+  addCyl([-0.312, baseY + 0.68, -0.02], 0.036, 0.03, latchMetal, 'x', 8);
+  addCyl([-0.47, baseY + 0.68, -0.02], 0.022, 0.3, conduitDark, 'x', 8);
+
+  return finish(parts, 'packer-control-cabinet');
+}
+
+export const PACKER_CONTROL_CABINET_GEOMETRY = createPackerControlCabinetGeometry();
+
+/**
+ * Concept-art dark-slate bevelled anti-fatigue rubber packing station floor mat
+ * seated cleanly beneath each packer, its control cabinet, and guard bollards
+ * (`02-packing-logistics.png`).
+ */
+function createPackerFloorMatGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const addBox = (pos: [number, number, number], size: [number, number, number], hex: string) => {
+    parts.push(tintMachinePart(new THREE.BoxGeometry(...size).translate(...pos), hex));
+  };
+
+  const outerRubber = '#2f353b';
+  const innerDeck = '#3d444b';
+  const trimStripe = '#9c833a';
+
+  // Stepped bevelled outer rubber perimeter pad seated cleanly on top of the 0.160 m concrete packing process pad.
+  addBox([0, 0.1645, 0], [4.95, 0.008, 4.05], outerRubber);
+  // Slightly raised textured inner mat field (y = 0.1685..0.1735 m).
+  addBox([0, 0.171, 0], [4.72, 0.005, 3.82], innerDeck);
+  // Subtle muted-ochre safety edge marker strips along front (+Z) and back (-Z) bevels.
+  addBox([0, 0.1705, 1.97], [4.76, 0.004, 0.055], trimStripe);
+  addBox([0, 0.1705, -1.97], [4.76, 0.004, 0.055], trimStripe);
+
+  return finish(parts, 'packer-floor-mat');
+}
+
+export const PACKER_FLOOR_MAT_GEOMETRY = createPackerFloorMatGeometry();
+
+/**
+ * Concept-art eight-bracket bolted conical hopper collar, stepped cone stiffening
+ * band, and upper safety-bumper end brackets for the flour packers
+ * (02-packing-logistics.png close-up inset). Adds the four cardinal U-clamp
+ * brackets between the existing 45-degree lugs so all eight clamps read crisply.
+ */
+export function createPackerConceptTrimGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const bottom = PACKER_HOPPER_LAYOUT.centreY - PACKER_HOPPER_LAYOUT.scale[1] / 2;
+  const radiusAt = (y: number) =>
+    PACKER_HOPPER_LAYOUT.scale[0] * (1 - (0.55 * (y - bottom)) / PACKER_HOPPER_LAYOUT.scale[1]);
+  const low = bottom + 0.025;
+  const high = bottom + 0.13;
+  const midY = (low + high) / 2;
+  const midR = radiusAt(midY);
+
+  // Four cardinal bolted U-clamp brackets (completing the 8-clamp ring).
+  for (let index = 0; index < 4; index++) {
+    const angle = (index * Math.PI) / 2;
+    const clamp: THREE.BufferGeometry[] = [];
+    box(clamp, [0, midY, midR + 0.028], [0.135, 0.175, 0.088]);
+    for (const dy of [-0.042, 0.042]) {
+      cylinder(clamp, [0, midY + dy, midR + 0.082], 0.024, 0.024, 'z', 6);
+    }
+    parts.push(finish(clamp, 'packer-cardinal-hopper-clamp').rotateY(angle));
+  }
+
+  // Secondary stepped stiffening collar halfway up the dark conical hopper.
+  const upperY0 = bottom + 0.52;
+  const upperY1 = bottom + 0.585;
+  const upperBand = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(radiusAt(upperY0) - 0.004, upperY0),
+      new THREE.Vector2(radiusAt(upperY0) + 0.022, upperY0),
+      new THREE.Vector2(radiusAt(upperY1) + 0.022, upperY1),
+      new THREE.Vector2(radiusAt(upperY1) - 0.004, upperY1),
+    ],
+    24
+  );
+  upperBand.normalizeNormals();
+  parts.push(upperBand);
+
+  // Machined steel retainer end-brackets wrapping the yellow upper front bumper bar
+  // (packerAccentRef sits at [0, 4.82, 1.77] with scale [3.05, 0.2, 0.12]).
+  for (const side of [-1, 1]) {
+    box(parts, [side * 1.525, 4.82, 1.77], [0.09, 0.225, 0.14]);
+    cylinder(parts, [side * 1.525, 4.82, 1.848], 0.022, 0.022, 'z', 6);
+  }
+
+  return finish(parts, 'packer-concept-hopper-trim');
+}
+
+export const PACKER_CONCEPT_TRIM = createPackerConceptTrimGeometry();
+
 export const MACHINE_FINISH_GEOMETRY = {
   millGuard: millGuard(),
   millHardware: millHardware(),

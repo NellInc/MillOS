@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { NodeIO, getBounds } from '@gltf-transform/core';
 import { refine as refineCoop } from './refine-coop-gable-candidate.mjs';
-import { refine as refineFarmhouse } from './restore-farmhouse-walls.mjs';
+import { refine as refineFarmhouse, repaintFarmhouseTextures } from './restore-farmhouse-walls.mjs';
 
 export const BASELINE_COMMIT = '4853755ab449155105198b1ef0109cad9e767067';
 export const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -31,7 +31,8 @@ export const RECONCILED_FARM_MODELS = Object.freeze({
     preparedSHA256: '38b423981f82f9591dc6fed298c828755300a5c0af5a6c00d62f8f96455074f3',
     scaleFactor: 6.00116,
     manifestSHA256: '5ad25e20050d2f410fd2a9554695083410af4ef08ca5dbf5d9a7360ba8ef215b',
-    outputSHA256: '4af020ee2dc1dde581df62e211b198facc79e1b6a911cbf7c1d39e82851771ae',
+    previousOutputSHA256: '4af020ee2dc1dde581df62e211b198facc79e1b6a911cbf7c1d39e82851771ae',
+    outputSHA256: 'f6663a9b143302c51c715739faf27d3c6d32ed468f3709393c97bea9ff2f7da1',
   }),
 });
 
@@ -90,6 +91,7 @@ export async function deriveFarmModel(
       ? refineFarmhouse(doc, source, hash(baselineBytes), hash(sourceBytes))
       : refineCoop(doc, source, hash(baselineBytes), hash(sourceBytes)),
   ];
+  if (id === 'farm-farmhouse') await repaintFarmhouseTextures(doc);
   // Reproduce the accepted historical artifact, including its original label.
   // Current toolkit versions belong in execution evidence, not this old receipt.
   // Working if the entire replay still matches outputSHA256 after a tool upgrade.
@@ -117,7 +119,9 @@ export function assertFarmCurrentOutput(id, currentBytes) {
   const spec = RECONCILED_FARM_MODELS[id];
   assert(spec, 'Unknown reconciled farm model');
   assert(
-    [spec.inputSHA256, spec.outputSHA256].includes(hash(currentBytes)),
+    [spec.inputSHA256, spec.previousOutputSHA256, spec.outputSHA256]
+      .filter(Boolean)
+      .includes(hash(currentBytes)),
     `${id}: refusing to replace an unknown current runtime asset`
   );
 }

@@ -19,10 +19,10 @@ export const SHIPPING_TASK_LIGHT = {
     STAGING_LAYOUT.shippingOrigin[2] - ((STAGING_LAYOUT.rows - 1) * STAGING_LAYOUT.pitchZ) / 2,
   ] as const,
   sourceOffset: -0.085,
-  intensity: 6000,
+  intensity: 2600,
   distance: 50,
   angle: 0.42,
-  penumbra: 0.18,
+  penumbra: 0.65,
   colour: '#ffe5b9',
 } as const;
 

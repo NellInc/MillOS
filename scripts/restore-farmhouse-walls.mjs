@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile, realpath, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
+import sharp from 'sharp';
 export const INPUT = 'public/models/farm/farmhouse.glb';
 export const SOURCE = 'assets/source/models/farm/farmhouse-tripo-original.glb';
 export const INPUT_SHA256 = '3915c901a1cbcfadb6b2997b89d622c38c4b2745dd265c4ff410d66bea615c6a';
@@ -2056,6 +2057,311 @@ const normalRaw = (pts) => {
     b = pts[2].map((v, k) => v - pts[0][k]);
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 };
+
+/** Deterministic 3D-position PBR atlas remaster for farm-farmhouse.
+ * Re-keys neon green plastic shutters to Cotswold sage-olive weathered wood,
+ * upgrades flat glossy stucco to textured matte limewash plaster, enriches clay
+ * roof tiles and stone plinth, and removes provider 0.35-0.59 plastic sheen
+ * while keeping every vertex, face, normal, UV, and exact bound untouched.
+ */
+export async function repaintFarmhouseTextures(document) {
+  const p = primitive(document);
+  const mat = document.getRoot().listMaterials()[0];
+  const albTex = mat.getBaseColorTexture();
+  const ormTex = mat.getMetallicRoughnessTexture();
+  const nrmTex = mat.getNormalTexture();
+  const [albRaw, ormRaw, nrmRaw] = await Promise.all(
+    [albTex, ormTex, nrmTex].map((tex) =>
+      sharp(Buffer.from(tex.getImage())).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    )
+  );
+  const w = albRaw.info.width,
+    h = albRaw.info.height;
+  assert.equal(ormRaw.info.width, w);
+  assert.equal(nrmRaw.info.width, w);
+
+  // Rasterize 3D vertex positions and UV multiplicity at 512x512 so 3D noise and
+  // elevation masks are seamless across UV cuts while flat swatch patches stay clean.
+  const R = 512;
+  const posX = new Float32Array(R * R),
+    posY = new Float32Array(R * R),
+    posZ = new Float32Array(R * R),
+    hits = new Int32Array(R * R);
+  const P = p.getAttribute('POSITION'),
+    UV = p.getAttribute('TEXCOORD_0'),
+    idx = p.getIndices().getArray();
+  const p0 = [0, 0, 0],
+    p1 = [0, 0, 0],
+    p2 = [0, 0, 0],
+    u0 = [0, 0],
+    u1 = [0, 0],
+    u2 = [0, 0];
+  for (let f = 0; f < idx.length; f += 3) {
+    const i0 = idx[f],
+      i1 = idx[f + 1],
+      i2 = idx[f + 2];
+    P.getElement(i0, p0);
+    P.getElement(i1, p1);
+    P.getElement(i2, p2);
+    UV.getElement(i0, u0);
+    UV.getElement(i1, u1);
+    UV.getElement(i2, u2);
+    const ax = u0[0] * (R - 1),
+      ay = u0[1] * (R - 1),
+      bx = u1[0] * (R - 1),
+      by = u1[1] * (R - 1),
+      cx = u2[0] * (R - 1),
+      cy = u2[1] * (R - 1);
+    const v0x = bx - ax,
+      v0y = by - ay,
+      v1x = cx - ax,
+      v1y = cy - ay;
+    const denom = v0x * v1y - v1x * v0y;
+    if (Math.abs(denom) < 1e-6) {
+      const mx = Math.max(0, Math.min(R - 1, Math.round((ax + bx + cx) / 3)));
+      const my = Math.max(0, Math.min(R - 1, Math.round((ay + by + cy) / 3)));
+      const cell = my * R + mx;
+      hits[cell] += 1;
+      if (hits[cell] === 1) {
+        posX[cell] = (p0[0] + p1[0] + p2[0]) / 3;
+        posY[cell] = (p0[1] + p1[1] + p2[1]) / 3;
+        posZ[cell] = (p0[2] + p1[2] + p2[2]) / 3;
+      }
+      continue;
+    }
+    const invD = 1 / denom;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))),
+      x1 = Math.min(R - 1, Math.ceil(Math.max(ax, bx, cx)));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy))),
+      y1 = Math.min(R - 1, Math.ceil(Math.max(ay, by, cy)));
+    for (let gy = y0; gy <= y1; gy++) {
+      const dy = gy - ay;
+      for (let gx = x0; gx <= x1; gx++) {
+        const dx = gx - ax;
+        const w1 = (dx * v1y - dy * v1x) * invD;
+        const w2 = (v0x * dy - v0y * dx) * invD;
+        const w0 = 1 - w1 - w2;
+        if (w0 >= -1e-3 && w1 >= -1e-3 && w2 >= -1e-3) {
+          const cell = gy * R + gx;
+          hits[cell] += 1;
+          posX[cell] = w0 * p0[0] + w1 * p1[0] + w2 * p2[0];
+          posY[cell] = w0 * p0[1] + w1 * p1[1] + w2 * p2[1];
+          posZ[cell] = w0 * p0[2] + w1 * p1[2] + w2 * p2[2];
+        }
+      }
+    }
+  }
+  // Dilate 3D positions into UV gutter pixels so bilinear border samples stay accurate.
+  const filled = new Uint8Array(R * R);
+  for (let i = 0; i < R * R; i++) filled[i] = hits[i] > 0 ? 1 : 0;
+  for (let step = 0; step < 8; step++) {
+    const next = filled.slice();
+    for (let y = 1; y < R - 1; y++)
+      for (let x = 1; x < R - 1; x++) {
+        const i = y * R + x;
+        if (filled[i]) continue;
+        let sx = 0,
+          sy = 0,
+          sz = 0,
+          cnt = 0;
+        for (const j of [i - 1, i + 1, i - R, i + R]) {
+          if (filled[j]) {
+            sx += posX[j];
+            sy += posY[j];
+            sz += posZ[j];
+            cnt++;
+          }
+        }
+        if (cnt > 0) {
+          posX[i] = sx / cnt;
+          posY[i] = sy / cnt;
+          posZ[i] = sz / cnt;
+          next[i] = 1;
+        }
+      }
+    filled.set(next);
+  }
+
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const smoothstep = (a, b, x) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const h3 = (ix, iy, iz) => {
+    let n = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(iz, 2147483647)) >>> 0;
+    n = Math.imul(n ^ (n >>> 13), 1274126177) >>> 0;
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  };
+  const noise3 = (x, y, z, period, seed) => {
+    const qx = x / period + seed,
+      qy = y / period + seed,
+      qz = z / period + seed;
+    const x0 = Math.floor(qx),
+      y0 = Math.floor(qy),
+      z0 = Math.floor(qz);
+    const fx = qx - x0,
+      fy = qy - y0,
+      fz = qz - z0;
+    const ux = fx * fx * (3 - 2 * fx),
+      uy = fy * fy * (3 - 2 * fy),
+      uz = fz * fz * (3 - 2 * fz);
+    const c00 = h3(x0, y0, z0) * (1 - ux) + h3(x0 + 1, y0, z0) * ux;
+    const c10 = h3(x0, y0 + 1, z0) * (1 - ux) + h3(x0 + 1, y0 + 1, z0) * ux;
+    const c01 = h3(x0, y0, z0 + 1) * (1 - ux) + h3(x0 + 1, y0, z0 + 1) * ux;
+    const c11 = h3(x0, y0 + 1, z0 + 1) * (1 - ux) + h3(x0 + 1, y0 + 1, z0 + 1) * ux;
+    const c0 = c00 * (1 - uy) + c10 * uy,
+      c1 = c01 * (1 - uy) + c11 * uy;
+    return (c0 * (1 - uz) + c1 * uz) * 2 - 1;
+  };
+
+  const alb = Buffer.from(albRaw.data),
+    orm = Buffer.from(ormRaw.data),
+    nrm = Buffer.from(nrmRaw.data);
+  const relief = new Float32Array(w * h);
+  const reliefWeight = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const ry = Math.min(R - 1, Math.floor((y * R) / h));
+    for (let x = 0; x < w; x++) {
+      const rx = Math.min(R - 1, Math.floor((x * R) / w));
+      const rCell = ry * R + rx;
+      const px = posX[rCell],
+        py = posY[rCell],
+        pz = posZ[rCell];
+      const uniqueW = hits[rCell] > 2 ? 0 : 1;
+      const at = (y * w + x) * 3;
+      const R0 = alb[at],
+        G0 = alb[at + 1],
+        B0 = alb[at + 2];
+      const lum = (R0 + G0 + B0) / 3;
+      const mx = Math.max(R0, G0, B0),
+        mn = Math.min(R0, G0, B0);
+      const sat = (mx - mn) / Math.max(mx, 1);
+
+      const nBroad =
+        0.52 * noise3(px, py, pz, 0.26, 11.7) +
+        0.32 * noise3(px, py, pz, 0.1, 31.1) +
+        0.16 * noise3(px, py, pz, 0.042, 50.4);
+      const nFine = 0.6 * noise3(px, py, pz, 0.034, 43.2) + 0.4 * noise3(px, py, pz, 0.016, 62.6);
+      const nGrain = noise3(px * 3.5, py * 0.55, pz * 3.5, 0.032, 81.4);
+
+      // 1. Neon green shutters -> heritage Cotswold sage-olive weathered wood
+      const greenW = smoothstep(8, 26, G0 - R0) * smoothstep(10, 28, G0 - B0);
+      // 2. Flat mustard stucco walls -> warm Cotswold cream-ochre limewash plaster
+      const wallW =
+        smoothstep(125, 160, R0) *
+        smoothstep(105, 140, G0) *
+        smoothstep(14, 32, R0 - B0) *
+        (1 - smoothstep(28, 52, R0 - G0)) *
+        (1 - greenW);
+      // 3. Terracotta roof tiles / chimney vs low timber door
+      const warmRedW =
+        smoothstep(22, 44, R0 - G0) * smoothstep(30, 56, R0 - B0) * (1 - wallW) * (1 - greenW);
+      const roofW = warmRedW * smoothstep(-0.1, 0.02, py);
+      const doorW = warmRedW * (1 - smoothstep(-0.1, 0.02, py));
+      // 4. Limestone plinth & doorstep at base
+      const plinthW =
+        (1 - smoothstep(0.14, 0.26, sat)) * smoothstep(-0.22, -0.32, py) * smoothstep(55, 95, lum);
+      // 5. Recessed window glass
+      const glassW =
+        (1 - smoothstep(38, 62, lum)) *
+        (1 - smoothstep(0.22, 0.35, sat)) *
+        smoothstep(-0.3, -0.22, py) *
+        (1 - smoothstep(-0.04, 0.04, py));
+
+      let rOut = R0,
+        gOut = G0,
+        bOut = B0;
+      if (greenW > 1e-4) {
+        const sShade =
+          clamp(lum / 72, 0.45, 1.32) * (1 + (0.07 * nBroad + 0.055 * nGrain) * uniqueW);
+        rOut += greenW * (102 * sShade - rOut);
+        gOut += greenW * (120 * sShade - gOut);
+        bOut += greenW * (92 * sShade - bOut);
+      }
+      if (wallW > 1e-4) {
+        const damp = smoothstep(-0.26, -0.37, py) * uniqueW;
+        const eaveAo = smoothstep(-0.1, -0.02, py) * smoothstep(0.08, 0.01, py) * uniqueW;
+        const wLum =
+          clamp(lum / 168, 0.65, 1.18) *
+          (1 + (0.07 * nBroad + 0.036 * nFine) * uniqueW) *
+          (1 - 0.14 * damp - 0.06 * eaveAo);
+        const pr = 220 * wLum + 5 * nBroad * uniqueW;
+        const pg = 207 * wLum + 2 * nBroad * uniqueW;
+        const pb = 178 * wLum - 4 * nBroad * uniqueW;
+        rOut += wallW * (pr - rOut);
+        gOut += wallW * (pg - gOut);
+        bOut += wallW * (pb - bOut);
+      }
+      if (roofW > 1e-4) {
+        const rf = 1 + (0.07 * nBroad + 0.03 * nFine) * uniqueW;
+        rOut += roofW * ((R0 * 1.13 + 7) * rf - rOut);
+        gOut += roofW * ((G0 * 1.09 + 4) * rf - gOut);
+        bOut += roofW * ((B0 * 1.02 + 2) * rf - bOut);
+      }
+      if (doorW > 1e-4) {
+        const df = 1 + (0.095 * nGrain + 0.05 * nBroad) * uniqueW;
+        rOut += doorW * ((R0 * 1.07 + 6) * df - rOut);
+        gOut += doorW * ((G0 * 1.08 + 5) * df - gOut);
+        bOut += doorW * ((B0 * 1.02 + 3) * df - bOut);
+      }
+      if (plinthW > 1e-4) {
+        const pf = 1 + (0.11 * nBroad + 0.06 * nFine) * uniqueW;
+        rOut += plinthW * ((R0 * 1.06 + 5) * pf - rOut);
+        gOut += plinthW * ((G0 * 1.04 + 4) * pf - gOut);
+        bOut += plinthW * (B0 * 0.97 * pf - bOut);
+      }
+      alb[at] = clamp(Math.round(rOut), 0, 255);
+      alb[at + 1] = clamp(Math.round(gOut), 0, 255);
+      alb[at + 2] = clamp(Math.round(bOut), 0, 255);
+
+      let rough = 0.85;
+      rough += wallW * (0.91 - rough);
+      rough += greenW * (0.86 - rough);
+      rough += roofW * (0.84 - rough);
+      rough += doorW * (0.83 - rough);
+      rough += plinthW * (0.93 - rough);
+      rough += glassW * (0.24 - rough);
+      rough = clamp(rough + 0.035 * nBroad * uniqueW * (1 - glassW), 0.2, 0.97);
+      orm[at + 1] = clamp(Math.round(rough * 255), 0, 255);
+      orm[at + 2] = Math.min(orm[at + 2], glassW > 0.5 ? 25 : 10);
+
+      const cell = y * w + x;
+      relief[cell] =
+        (0.55 * nFine + 0.45 * nBroad) * (wallW * 0.5 + plinthW * 0.95) +
+        nGrain * (greenW * 0.55 + doorW * 0.65);
+      reliefWeight[cell] = uniqueW * (1 - glassW);
+    }
+  }
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const cell = y * w + x,
+        wt = reliefWeight[cell];
+      if (wt < 0.05) continue;
+      const gx = (relief[cell + 1] - relief[cell - 1]) * 0.5 * 0.9 * wt;
+      const gy = (relief[cell + w] - relief[cell - w]) * 0.5 * 0.9 * wt;
+      const at = cell * 3;
+      const nx = (nrm[at] / 255) * 2 - 1 - gx;
+      const ny = (nrm[at + 1] / 255) * 2 - 1 - gy;
+      const nz = Math.max(0.25, (nrm[at + 2] / 255) * 2 - 1);
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      nrm[at] = clamp(Math.round((nx * inv * 0.5 + 0.5) * 255), 0, 255);
+      nrm[at + 1] = clamp(Math.round((ny * inv * 0.5 + 0.5) * 255), 0, 255);
+      nrm[at + 2] = clamp(Math.round((nz * inv * 0.5 + 0.5) * 255), 0, 255);
+    }
+
+  const encode = (buf, quality) =>
+    sharp(buf, { raw: { width: w, height: h, channels: 3 } })
+      .jpeg({ quality, chromaSubsampling: '4:2:0', mozjpeg: false })
+      .toBuffer();
+  const [albJpg, ormJpg, nrmJpg] = await Promise.all([
+    encode(alb, 82),
+    encode(orm, 72),
+    encode(nrm, 68),
+  ]);
+  albTex.setImage(albJpg).setMimeType('image/jpeg');
+  ormTex.setImage(ormJpg).setMimeType('image/jpeg');
+  nrmTex.setImage(nrmJpg).setMimeType('image/jpeg');
+}
 export async function safeOutput(requested) {
   const output = path.resolve(requested),
     protectedRoots = await Promise.all(['public', 'assets'].map((p) => realpath(p)));

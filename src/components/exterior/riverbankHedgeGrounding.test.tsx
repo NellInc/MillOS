@@ -752,8 +752,10 @@ const unchangedSourceHashes = {
   'src/components/TruckBay.tsx': 'ace11e369df765a7f185ecf129c75648dfd03355842d5d78bb83b9784a3a1ff5',
   'public/models/world/hedge-unit.glb':
     '808a45bf2a900a731887ef2605cec8a8de691b6c15e8440a3f82d64b0d8cf81b',
+  // 2026-11-28, reviewed (Round 7 polish): metallic PBR cast-iron ends/bolts
+  // texture upgrade; footprint, seating height and grounding unchanged.
   'public/models/world/park-bench.glb':
-    'ac5f84601b036ad719f8c0797c5e1a6ca8512f664b48ddb6b42cdb0a8d72d0a0',
+    'd9da379683966f4df8b617715295e7908751dd7a0c966f59ed1783805365d4da',
   'public/models/world/info-sign.glb':
     'fca53f890aaf168c2e931b368a3cdb4a0e492449d7ee7eaa3674d833a607fb99',
 };
@@ -775,7 +777,10 @@ it('preserves shared foliage, atlas, terrain, bridge, navigation, receiving-road
     river.slice(0, start) +
     '  /* Reviewed headwall facing; see masonryRecovery.test.ts. */\n\n' +
     river.slice(end);
+  // 2026-11-28, reviewed: fitRiverCulvertBank supplies graded meadow/grass/soil
+  // vertex colors matching ROAD_TUNNEL_EARTH_MATERIAL (vertexColors: true); all
+  // ring, earth, water, shore, footbridge and navigation geometry stays identical.
   expect(createHash('sha256').update(retained).digest('hex')).toBe(
-    '2afde6d7c46a8372ece8c1c8cda201f5e7a240ac4737fbfd8acbe169c2aa0ec1'
+    '4865a6e3cb752e84a23ef895a82aae94822b29faf32fbb72f1ef5b9eea2afe3c'
   );
 });

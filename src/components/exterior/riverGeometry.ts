@@ -634,6 +634,11 @@ export function createRiverCulvertGeometries(): Record<
   return geometries;
 }
 
+const CULVERT_GRASS_TINT = new THREE.Color('#c8d4b7');
+const CULVERT_MEADOW_TINT = new THREE.Color('#aab996');
+const CULVERT_SOIL_TINT = new THREE.Color('#7f8a68');
+const _culvertColorScratch = new THREE.Color();
+
 /** Match the far turf edge to the actual canyon triangles, rather than the
  * zero-height plateau. The tail and lateral feet blend into it; the central entrance stays open.
  */
@@ -647,23 +652,39 @@ export function fitRiverCulvertBank(
 ) {
   const geometry = source.clone();
   const p = geometry.getAttribute('position');
+  const colours = new Float32Array(p.count * 3);
   const cos = Math.cos(rotation),
     sin = Math.sin(rotation);
   for (let i = 0; i < p.count; i++) {
     const roofWeight = THREE.MathUtils.clamp((p.getY(i) + 5) / 4.92, 0, 1);
     const x = p.getX(i),
       z = p.getZ(i);
-    const ground =
-      datum +
-      sampleTerrainGroundHeight(worldX + x * cos + z * sin, worldZ - x * sin + z * cos, segments);
+    const wx = worldX + x * cos + z * sin;
+    const wz = worldZ - x * sin + z * cos;
+    const ground = datum + sampleTerrainGroundHeight(wx, wz, segments);
     const rearWeight = THREE.MathUtils.smoothstep(z, 4, 26.8);
     const sideWeight = THREE.MathUtils.smoothstep(Math.abs(x), 18, 27);
     // The lateral feet meet the same sloping canyon as the tail. Keep the
     // central entrance untouched, and bury the perimeter by eight centimetres.
     const groundOffset =
       ground * Math.max(rearWeight, sideWeight) - 0.08 * sideWeight * (1 - rearWeight);
-    p.setY(i, p.getY(i) + groundOffset * roofWeight);
+    const wy = p.getY(i) + groundOffset * roofWeight;
+    p.setY(i, wy);
+    // Provide graded meadow/grass/soil vertex colors matching ROAD_TUNNEL_EARTH_MATERIAL
+    // (which enables vertexColors: true; without a color attribute WebGL renders black).
+    const undulation =
+      0.5 + 0.5 * Math.sin(wx * 0.17 + wz * 0.055) * Math.cos(wz * 0.09 - wx * 0.11);
+    const toeWeight = THREE.MathUtils.smoothstep(1.2 - wy, 0, 1.8) * 0.28;
+    _culvertColorScratch
+      .copy(CULVERT_GRASS_TINT)
+      .lerp(CULVERT_MEADOW_TINT, undulation * 0.65)
+      .lerp(CULVERT_SOIL_TINT, toeWeight)
+      .multiplyScalar(0.95 + 0.05 * Math.sin(wx * 0.31 - wz * 0.08));
+    colours[i * 3] = _culvertColorScratch.r;
+    colours[i * 3 + 1] = _culvertColorScratch.g;
+    colours[i * 3 + 2] = _culvertColorScratch.b;
   }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();

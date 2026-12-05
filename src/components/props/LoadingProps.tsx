@@ -64,19 +64,27 @@ export const LOADING_PROP_HEIGHT = {
 /** Top of an `EmptyPalletStack` of `count` pallets. */
 export const palletStackHeight = (count: number) => PALLET_LIFT + (count - 0.5) * PALLET_HEIGHT;
 
-const TIMBER = new THREE.MeshStandardMaterial({
-  name: 'loading-prop-pallet-timber',
-  color: '#8d6d48',
-  roughness: 0.88,
-  // The pallet's timbers carry their own tone as a vertex colour.
-  vertexColors: true,
-});
-const TIMBER_WEATHERED = new THREE.MeshStandardMaterial({
-  name: 'loading-prop-pallet-timber-weathered',
-  color: '#7c6a55',
-  roughness: 0.92,
-  vertexColors: true,
-});
+const TIMBER = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'loading-prop-pallet-timber',
+    color: '#8d6d48',
+    roughness: 0.88,
+    // The pallet's timbers carry their own tone as a vertex colour.
+    vertexColors: true,
+  }),
+  'masonry',
+  { grime: 0.12, edge: 0, lichen: 0 }
+);
+const TIMBER_WEATHERED = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    name: 'loading-prop-pallet-timber-weathered',
+    color: '#7c6a55',
+    roughness: 0.92,
+    vertexColors: true,
+  }),
+  'masonry',
+  { grime: 0.12, edge: 0, lichen: 0 }
+);
 const INK = FLOUR_STRIPE_MATERIAL.clone();
 INK.name = 'loading-prop-flour-ink';
 INK.color.set('#39352d');
@@ -102,24 +110,52 @@ export const STRETCH_FILM_MATERIAL = new THREE.MeshStandardMaterial({
   depthWrite: false,
 });
 const JACK_PAINT = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#d9a520', roughness: 0.55, metalness: 0.2 }),
+  new THREE.MeshStandardMaterial({ color: '#d9a520', roughness: 0.48, metalness: 0.05 }),
   'painted'
 );
 const STEEL_DARK = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#30363b', roughness: 0.5, metalness: 0.55 }),
+  new THREE.MeshStandardMaterial({
+    color: '#30363b',
+    roughness: 0.42,
+    metalness: 0.78,
+    envMapIntensity: 0.6,
+  }),
   'metal'
 );
-const RUBBER = new THREE.MeshStandardMaterial({ color: '#1d1f21', roughness: 0.92 });
-const CHOCK_PAINT = new THREE.MeshStandardMaterial({ color: '#c99a1f', roughness: 0.7 });
+const RUBBER = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ color: '#1d1f21', roughness: 0.92 }),
+  'masonry',
+  { lichen: 0, weatherWet: true }
+);
+const CHOCK_PAINT = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ color: '#c99a1f', roughness: 0.7 }),
+  'painted',
+  { weatherWet: true }
+);
 const ALUMINIUM = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#8f979b', roughness: 0.48, metalness: 0.8 }),
-  'metal'
+  new THREE.MeshStandardMaterial({
+    color: '#8f979b',
+    roughness: 0.48,
+    metalness: 0.8,
+    envMapIntensity: 0.6,
+  }),
+  'metal',
+  { weatherWet: true }
 );
 const BIN_PAINT = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#d4a12a', roughness: 0.6, metalness: 0 }),
+  new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.68,
+    metalness: 0.04,
+  }),
+  'painted',
+  { weatherWet: true }
+);
+const BIN_LID = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ color: '#2f3a40', roughness: 0.72 }),
   'painted'
 );
-const BIN_LID = new THREE.MeshStandardMaterial({ color: '#2f3a40', roughness: 0.6 });
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const WHEEL = new THREE.CylinderGeometry(0.085, 0.085, 0.07, 14).rotateZ(Math.PI / 2);
@@ -285,14 +321,21 @@ const DOCK_BOARD_CRAFT = (() => {
   grip.name = 'dock-board-seated-open-grip';
   return { deck, curb, cleat, grip };
 })();
-/** Chock wedge: right-triangle prism, 0.26 m long, 0.16 m tall, 0.2 m wide. */
+/** Chock wedge: ribbed tyre-grip prism, 0.26 m long, 0.16 m tall, 0.2 m wide. */
 const CHOCK = (() => {
   const shape = new THREE.Shape();
   shape.moveTo(-0.13, 0);
   shape.lineTo(0.13, 0);
-  shape.lineTo(0.13, 0.04);
-  shape.lineTo(-0.02, 0.16);
-  shape.lineTo(-0.13, 0.16);
+  shape.lineTo(0.13, 0.032);
+  shape.lineTo(0.088, 0.068);
+  shape.lineTo(0.08, 0.062);
+  shape.lineTo(0.044, 0.098);
+  shape.lineTo(0.036, 0.092);
+  shape.lineTo(0.0, 0.13);
+  shape.lineTo(-0.008, 0.124);
+  shape.lineTo(-0.025, 0.16);
+  shape.lineTo(-0.122, 0.16);
+  shape.lineTo(-0.13, 0.148);
   shape.closePath();
   const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.2, bevelEnabled: false });
   geometry.translate(0, 0, -0.1);
@@ -338,13 +381,13 @@ const [BIN, BIN_LID_DISC] = (() => {
       curveSegments: 1,
     }).translate(0, 0, z - depth / 2);
   };
-  const shell = new THREE.CylinderGeometry(0.36, 0.32, 0.9, 18, 7);
+  const shell = new THREE.CylinderGeometry(0.36, 0.32, 0.9, 16, 9);
   const p = shell.getAttribute('position');
-  const heights = [0.45, 0.425, 0.39, 0.2, 0.15, -0.4, -0.43, -0.45];
-  const radii = [0.36, 0.36, 0.35, 0.342, 0.34, 0.322, 0.321, 0.32];
+  const heights = [0.45, 0.425, 0.39, 0.2, 0.15, 0.04, -0.02, -0.08, -0.42, -0.45];
+  const radii = [0.36, 0.36, 0.35, 0.342, 0.34, 0.338, 0.36, 0.335, 0.324, 0.32];
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i),
-      row = Math.round(((0.45 - y) / 0.9) * 7);
+      row = Math.round(((0.45 - y) / 0.9) * 9);
     const radius = Math.hypot(p.getX(i), p.getZ(i));
     const r = radius > 0.001 ? radii[row] / radius : 1;
     let z = p.getZ(i) * r;
@@ -354,15 +397,67 @@ const [BIN, BIN_LID_DISC] = (() => {
     p.setXYZ(i, p.getX(i) * r, heights[row], z);
   }
   shell.computeVertexNormals();
-  const feet = [-0.125, 0.125].map((x) =>
-    new THREE.BoxGeometry(0.03, 0.028, 0.13).translate(x, 0.245, -0.285)
+  const colorGeo = (geom: THREE.BufferGeometry, hex: string) => {
+    const count = geom.getAttribute('position').count;
+    const c = new THREE.Color(hex);
+    const arr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      arr[i * 3] = c.r;
+      arr[i * 3 + 1] = c.g;
+      arr[i * 3 + 2] = c.b;
+    }
+    geom.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    return geom;
+  };
+  // Paint the drum shell with industrial safety yellow, dark locking neck rim,
+  // and a contrasting mid-body dark charcoal hazard belt on the ribbed band.
+  const sp = shell.getAttribute('position');
+  const sc = new Float32Array(sp.count * 3);
+  const cYellow = new THREE.Color('#d4a12a');
+  const cRib = new THREE.Color('#b6861c');
+  const cDark = new THREE.Color('#273137');
+  for (let i = 0; i < sp.count; i += 1) {
+    const sy = sp.getY(i);
+    const sz = sp.getZ(i);
+    const col =
+      sy > 0.41 || sy < -0.415
+        ? cDark
+        : sy > -0.09 && sy < 0.05 && sz > -0.18
+          ? cDark
+          : sy > 0.14 && sy < 0.21
+            ? cRib
+            : cYellow;
+    sc[i * 3] = col.r;
+    sc[i * 3 + 1] = col.g;
+    sc[i * 3 + 2] = col.b;
+  }
+  shell.setAttribute('color', new THREE.BufferAttribute(sc, 3));
+  // Front-facing industrial safety placard frame & dark header stripe (within <= 500 tri budget).
+  const frontPlacard = colorGeo(
+    new THREE.BoxGeometry(0.24, 0.14, 0.016).translate(0, 0.24, 0.342),
+    '#e8e4d8'
   );
-  const body = merge([shell, loop(0.28, 0.23, 0.38, 0.025, 0.03, -0.355), ...feet]);
-  // A closed shallow dished cover leaves room for a raised integral lift loop.
+  const frontPlacardStripe = colorGeo(
+    new THREE.BoxGeometry(0.21, 0.036, 0.012).translate(0, 0.28, 0.347),
+    '#1f272c'
+  );
+  const feet = [-0.125, 0.125].map((x) =>
+    colorGeo(new THREE.BoxGeometry(0.03, 0.028, 0.13).translate(x, 0.245, -0.285), '#273137')
+  );
+  const body = merge([
+    shell,
+    frontPlacard,
+    frontPlacardStripe,
+    colorGeo(loop(0.28, 0.23, 0.38, 0.025, 0.03, -0.355), '#273137'),
+    ...feet,
+  ]);
+  // A closed shallow dished cover leaves room for a raised integral lift loop and twin bung caps.
   const lid = merge([
     new THREE.CylinderGeometry(0.365, 0.38, 0.015, 18).translate(0, -0.0225, 0),
     new THREE.CylinderGeometry(0.35, 0.365, 0.003, 18).translate(0, -0.0135, 0),
     loop(0.24, -0.02, 0.03, 0.012, 0.035, 0),
+    new THREE.CylinderGeometry(0.036, 0.038, 0.012, 6).translate(-0.19, -0.011, 0.13),
+    new THREE.CylinderGeometry(0.024, 0.026, 0.012, 6).translate(0.19, -0.011, 0.13),
   ]);
   return [body, lid];
 })();
@@ -428,58 +523,126 @@ export const EmptyPalletStack: React.FC<PropProps & { count: number; weathered?:
   );
 };
 
+/** Sculpted shared hand pallet-jack profiles (tapered entry forks, cast pump
+ * housing, hydraulic cylinder & ergonomic closed D-loop tiller), strictly
+ * preserving LOADING_PROP_FOOTPRINT.palletJack and LOADING_PROP_HEIGHT.palletJack.
+ */
+const PALLET_JACK_CRAFT = (() => {
+  const merge = (parts: THREE.BufferGeometry[]) => {
+    const plain = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+    const geometry = mergeGeometries(plain)!;
+    new Set([...parts, ...plain]).forEach((part) => part.dispose());
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    return geometry;
+  };
+  // Tapered fork with sloped entry nose at -z and boxed heel gusset at +z.
+  const forkSide = new THREE.Shape([
+    new THREE.Vector2(-0.575, -0.025),
+    new THREE.Vector2(0.575, -0.025),
+    new THREE.Vector2(0.575, 0.025),
+    new THREE.Vector2(-0.46, 0.025),
+    new THREE.Vector2(-0.575, -0.002),
+  ]);
+  const fork = new THREE.ExtrudeGeometry(forkSide, { depth: 0.16, bevelEnabled: false })
+    .rotateY(-Math.PI / 2)
+    .translate(0.08, 0, 0);
+  fork.computeBoundingBox();
+  fork.computeBoundingSphere();
+
+  // Chamfered steel pump apron & heel crossbeam (replaces raw box at [0,0.2,0.42]).
+  const apronProf = new THREE.Shape([
+    new THREE.Vector2(-0.33, -0.12),
+    new THREE.Vector2(0.33, -0.12),
+    new THREE.Vector2(0.33, 0.07),
+    new THREE.Vector2(0.25, 0.12),
+    new THREE.Vector2(-0.25, 0.12),
+    new THREE.Vector2(-0.33, 0.07),
+  ]);
+  const apron = new THREE.ExtrudeGeometry(apronProf, {
+    depth: 0.24,
+    bevelEnabled: false,
+  }).translate(0, 0, -0.12);
+  apron.computeBoundingBox();
+  apron.computeBoundingSphere();
+
+  // Cast hydraulic cylinder barrel & steering yoke.
+  const pump = merge([
+    new THREE.CylinderGeometry(0.056, 0.062, 0.22, 12),
+    new THREE.CylinderGeometry(0.032, 0.036, 0.09, 10).translate(0, 0.145, 0),
+    new THREE.BoxGeometry(0.11, 0.08, 0.11).translate(0, -0.08, 0.02),
+  ]);
+
+  // Tubular tiller column & forked D-loop steel frame (height matched to y=1.05).
+  const dLoopShape = new THREE.Shape([
+    new THREE.Vector2(-0.155, 0.84),
+    new THREE.Vector2(0.155, 0.84),
+    new THREE.Vector2(0.175, 0.99),
+    new THREE.Vector2(0.135, 1.045),
+    new THREE.Vector2(-0.135, 1.045),
+    new THREE.Vector2(-0.175, 0.99),
+  ]);
+  const dLoopHole = new THREE.Path([
+    new THREE.Vector2(-0.115, 0.885),
+    new THREE.Vector2(-0.13, 0.975),
+    new THREE.Vector2(-0.105, 1.005),
+    new THREE.Vector2(0.105, 1.005),
+    new THREE.Vector2(0.13, 0.975),
+    new THREE.Vector2(0.115, 0.885),
+  ]);
+  dLoopShape.holes.push(dLoopHole);
+  const tiller = merge([
+    new THREE.CylinderGeometry(0.022, 0.028, 0.86, 10).translate(0, 0.43, 0),
+    new THREE.ExtrudeGeometry(dLoopShape, { depth: 0.032, bevelEnabled: false }).translate(
+      0,
+      0,
+      -0.016
+    ),
+  ]);
+  const grip = merge([
+    new THREE.CylinderGeometry(0.024, 0.024, 0.26, 10).rotateZ(Math.PI / 2).translate(0, 1.022, 0),
+    new THREE.BoxGeometry(0.075, 0.018, 0.016).translate(0, 0.955, 0.014),
+  ]);
+  return { fork, apron, pump, tiller, grip };
+})();
+
 /** Hand pallet jack, forks along -z, handle up at +z. */
 export const PalletJack: React.FC<PropProps> = ({ position, rotation = 0 }) => (
   <group position={position} rotation={[0, rotation, 0]}>
-    {/* Two forks with load rollers under their tips. */}
+    {/* Two tapered forks with load rollers under their entry tips. */}
     {[-0.27, 0.27].map((x) => (
       <group key={x}>
         <mesh
-          geometry={UNIT_BOX}
+          geometry={PALLET_JACK_CRAFT.fork}
           material={JACK_PAINT}
           position={[x, 0.085, -0.25]}
-          scale={[0.16, 0.05, 1.15]}
           castShadow
           receiveShadow
         />
         <mesh geometry={WHEEL} material={RUBBER} position={[x, 0.045, -0.75]} scale={0.55} />
       </group>
     ))}
-    {/* Pump body and steer wheels. */}
+    {/* Chamfered pump apron, hydraulic cylinder body, and dual steer wheels. */}
     <mesh
-      geometry={UNIT_BOX}
+      geometry={PALLET_JACK_CRAFT.apron}
       material={JACK_PAINT}
       position={[0, 0.2, 0.42]}
-      scale={[0.66, 0.24, 0.26]}
       castShadow
       receiveShadow
     />
     <mesh
-      geometry={UNIT_BOX}
+      geometry={PALLET_JACK_CRAFT.pump}
       material={STEEL_DARK}
       position={[0, 0.36, 0.48]}
-      scale={[0.12, 0.2, 0.12]}
       castShadow
     />
     {[-0.12, 0.12].map((x) => (
       <mesh key={x} geometry={WHEEL} material={RUBBER} position={[x, 0.085, 0.5]} />
     ))}
-    {/* Tiller, leaning back toward its handle. */}
+    {/* Tubular tiller leaning back toward its ergonomic D-loop handle and trigger. */}
     <group position={[0, 0.44, 0.5]} rotation={[0.38, 0, 0]}>
-      <mesh
-        geometry={UNIT_BOX}
-        material={STEEL_DARK}
-        position={[0, 0.5, 0]}
-        scale={[0.05, 1, 0.05]}
-        castShadow
-      />
-      <mesh
-        geometry={UNIT_BOX}
-        material={RUBBER}
-        position={[0, 1.02, 0]}
-        scale={[0.32, 0.06, 0.06]}
-        castShadow
-      />
+      <mesh geometry={PALLET_JACK_CRAFT.tiller} material={STEEL_DARK} castShadow />
+      <mesh geometry={PALLET_JACK_CRAFT.grip} material={RUBBER} />
     </group>
   </group>
 );
@@ -554,7 +717,6 @@ export const DockBoard: React.FC<PropProps & { lean?: number }> = ({
             material={STEEL_DARK}
             position={[x, -0.045, 0.85]}
             scale={[0.18, 0.07, 0.04]}
-            castShadow
           />
         ))}
         <mesh

@@ -252,8 +252,8 @@ export const TruckAnimationManager: React.FC = () => {
     // Structural motion must remain smooth at every preset. Throttling a dock
     // leveler or door to 20 Hz made its transform visibly step even when the
     // renderer itself sustained 60 Hz. Decorative loops remain throttled.
-    animationRegistry.forEach((anim) => {
-      if (anim.type !== 'lerp') return;
+    for (const anim of animationRegistry.values()) {
+      if (anim.type !== 'lerp') continue;
       const mesh = anim.mesh as THREE.Object3D;
       const {
         target,
@@ -263,7 +263,7 @@ export const TruckAnimationManager: React.FC = () => {
         autoHide,
         hideThreshold,
       } = anim.data as LerpAnimData;
-      if (!mesh) return;
+      if (!mesh) continue;
 
       const currVal = mesh[property][axis];
       const settled = Math.abs(currVal - target) <= 0.001;
@@ -276,14 +276,14 @@ export const TruckAnimationManager: React.FC = () => {
       if (autoHide && property === 'position') {
         mesh.visible = newVal < (hideThreshold ?? Infinity);
       }
-    });
+    }
 
     if (shouldRunThisFrame(throttle)) {
       const adjustDelta = delta * throttle;
       const equipmentDelta = equipmentRunning ? adjustDelta : 0;
 
-      animationRegistry.forEach((anim) => {
-        if (anim.type === 'lerp') return;
+      for (const anim of animationRegistry.values()) {
+        if (anim.type === 'lerp') continue;
         // 1. Rotation Animation
         if (anim.type === 'rotation') {
           const mesh = anim.mesh as THREE.Object3D;
@@ -326,14 +326,14 @@ export const TruckAnimationManager: React.FC = () => {
         else if (anim.type === 'custom' && anim.callback) {
           anim.callback(equipmentTime, equipmentDelta, anim.mesh, anim.data);
         }
-      });
+      }
     }
 
     // --- 2. Process Particle Systems (throttled to 30fps) ---
     if (shouldRunThisFrame(2)) {
       const particleDelta = delta * 2;
-      particleRegistry.forEach((system) => {
-        if (!system.ref.current || !system.isRunning) return;
+      for (const system of particleRegistry.values()) {
+        if (!system.ref.current || !system.isRunning) continue;
 
         const posAttr = system.ref.current.geometry.attributes.position;
         const posArray = posAttr.array as Float32Array;
@@ -363,11 +363,11 @@ export const TruckAnimationManager: React.FC = () => {
         }
 
         posAttr.needsUpdate = true;
-      });
+      }
     }
 
     // --- 3. Process Truck Component Animations (no throttle, needs smooth updates) ---
-    truckComponentsRegistry.forEach((truck) => {
+    for (const truck of truckComponentsRegistry.values()) {
       const truckState = truck.getTruckState();
 
       // Rotate wheels
@@ -378,15 +378,19 @@ export const TruckAnimationManager: React.FC = () => {
         truck.frontRightWheelRef.current.rotation.x = truck.wheelRotation.current;
       }
       if (truck.rearWheelsRef.current) {
-        truck.rearWheelsRef.current.children.forEach((child) => {
+        const rearChildren = truck.rearWheelsRef.current.children;
+        for (let i = 0; i < rearChildren.length; i++) {
+          const child = rearChildren[i];
           if (child instanceof THREE.Group) {
-            child.children.forEach((wheel) => {
+            const wheelChildren = child.children;
+            for (let j = 0; j < wheelChildren.length; j++) {
+              const wheel = wheelChildren[j];
               if (wheel instanceof THREE.Mesh) {
                 wheel.rotation.x = truck.wheelRotation.current;
               }
-            });
+            }
           }
-        });
+        }
       }
 
       // Trailer articulation
@@ -434,11 +438,13 @@ export const TruckAnimationManager: React.FC = () => {
       }
 
       // Marker lights pulsing when engine running
-      truck.markerLightsRef.current.forEach((mat) => {
+      const markerLights = truck.markerLightsRef.current;
+      for (let i = 0; i < markerLights.length; i++) {
+        const mat = markerLights[i];
         if (mat) {
           mat.emissiveIntensity = truckMarkerLightIntensity(time, reduced);
         }
-      });
+      }
 
       // Apply Cab Physics (Suspension)
       if (truck.cabBodyRef.current) {
@@ -469,7 +475,7 @@ export const TruckAnimationManager: React.FC = () => {
           getAnimationDampingAlpha(0.2, delta)
         );
       }
-    });
+    }
   });
 
   return null;

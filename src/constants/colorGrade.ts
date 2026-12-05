@@ -324,10 +324,10 @@ export function vignetteDarknessFor(trebleLevel: number, audioReactive: boolean)
  */
 export const BLOOM = {
   intensity: 0.8,
-  radius: 0.72,
+  radius: 0.78,
   levels: 7,
   luminanceThreshold: 1.0,
-  luminanceSmoothing: 0.12,
+  luminanceSmoothing: 0.18,
 } as const;
 
 // === AMBIENT OCCLUSION (N8AO) ===
@@ -340,9 +340,9 @@ export const BLOOM = {
  * which is sub-pixel and invisible even when switched on.
  */
 export const AMBIENT_OCCLUSION = {
-  aoRadius: 1.2,
+  aoRadius: 1.35,
   distanceFalloff: 0.6,
-  intensity: 2.2,
+  intensity: 2.55,
 } as const;
 
 /**

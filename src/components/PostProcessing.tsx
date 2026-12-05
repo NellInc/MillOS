@@ -209,15 +209,38 @@ export const PostProcessing: React.FC = () => {
   // exactly 0 from dawn to dusk, so the day image is the stock image.
   // Restored on unmount: the uniform outlives this component.
   const { displayToe } = graphics;
+  const lastToeKeyRef = useRef({
+    gameDay: Number.NaN,
+    gameTime: Number.NaN,
+    weather: '',
+    displayToe: false,
+  });
   useFrame(() => {
+    const passes = composerRef.current?.passes;
+    const screenPass = passes?.[passes.length - 1];
+    if (screenPass instanceof EffectPass && !screenPass.dithering) screenPass.dithering = true;
+
+    const last = lastToeKeyRef.current;
     if (!displayToe) {
-      DISPLAY_TOE_STRENGTH.value = 0;
+      if (DISPLAY_TOE_STRENGTH.value !== 0) DISPLAY_TOE_STRENGTH.value = 0;
+      last.displayToe = false;
       return;
     }
     const { gameDay, gameTime, weather } = useGameSimulationStore.getState();
-    DISPLAY_TOE_STRENGTH.value = nightToeStrength(
-      sampleAtmosphere(gameDay, gameTime, weather, _toeAtmosphere).daylight
-    );
+    if (
+      last.displayToe &&
+      last.gameDay === gameDay &&
+      last.gameTime === gameTime &&
+      last.weather === weather
+    ) {
+      return;
+    }
+    last.displayToe = true;
+    last.gameDay = gameDay;
+    last.gameTime = gameTime;
+    last.weather = weather;
+    const toeAtmos = sampleAtmosphere(gameDay, gameTime, weather, _toeAtmosphere);
+    DISPLAY_TOE_STRENGTH.value = nightToeStrength(toeAtmos.daylight * toeAtmos.lightMultiplier);
   });
   useEffect(
     () => () => {
@@ -225,27 +248,6 @@ export const PostProcessing: React.FC = () => {
     },
     []
   );
-
-  // --- Output dither ------------------------------------------------------
-  // The composer works in a HalfFloat target, so the only quantisation in the
-  // frame is the final write to the 8-bit canvas. Without dither, that write
-  // turns every smooth gradient into contour rings: the noon `sun` capture
-  // steps one level at a time with flat runs up to 30 px wide around the solar
-  // glare. `EffectPass.dithering` adds three's +-0.5 LSB per-pixel offset AFTER
-  // the colour-space encode, i.e. in the domain where the rounding happens,
-  // inside the pass that already runs: no extra pass, a handful of ALU.
-  // The offset is a pure function of `gl_FragCoord`, so it is identical on
-  // every frame and paired controls (`measure:surfaces`) still read 0.
-  // R3F's composer rebuilds its EffectPasses whenever its children change and
-  // has no prop for this, so the last pass is checked every frame (priority 0,
-  // before the composer's priority-1 render). The tone-mapping pass is always
-  // present, so the screen pass is always an EffectPass.
-  // Working if a sky gradient shows no contour rings at 8 bits.
-  useFrame(() => {
-    const passes = composerRef.current?.passes;
-    const screenPass = passes?.[passes.length - 1];
-    if (screenPass instanceof EffectPass && !screenPass.dithering) screenPass.dithering = true;
-  });
 
   // --- Anti-aliasing ------------------------------------------------------
   // MSAA resolves geometric edges whatever their brightness, including thin

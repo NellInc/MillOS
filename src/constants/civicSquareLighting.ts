@@ -5,7 +5,7 @@ type Point = [number, number, number];
 // Version both requests together so stale-cache recovery cannot mix revisions.
 export const CIVIC_SHADOW_BAKE_READY = true;
 export const CIVIC_SHADOW_ASSET_VERSION =
-  '14ffdb8f63085448f4d2166f1face014628945c528c012798591ca1892c1d03e';
+  '99c04e2f742f452b4b7e03dc119b31f3253bab3e85bb441ae694944c1bac19b5';
 // One spelling for the loader hook and the startup preload, so both share a cache entry.
 export const CIVIC_SHADOW_DEPTH_URL = `${import.meta.env.BASE_URL}textures/civic-square-lamp-depth.png?v=${CIVIC_SHADOW_ASSET_VERSION}`;
 export const CIVIC_SHADOW_METADATA_URL = `${import.meta.env.BASE_URL}textures/civic-square-lamp-depth.json?v=${CIVIC_SHADOW_ASSET_VERSION}`;
@@ -53,7 +53,7 @@ export const CIVIC_LAMPS: readonly CivicLamp[] = [
     id: 'hall-west',
     kind: 'wall',
     position: [1.85, 3.525, 14.47],
-    intensity: 19,
+    intensity: 9.5,
     distance: 9,
     reference: [0.29, 0.375],
   },
@@ -61,7 +61,7 @@ export const CIVIC_LAMPS: readonly CivicLamp[] = [
     id: 'hall-east',
     kind: 'wall',
     position: [-1.85, 3.525, 14.47],
-    intensity: 19,
+    intensity: 9.5,
     distance: 9,
     reference: [0.407, 0.375],
   },

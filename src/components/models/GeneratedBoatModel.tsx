@@ -30,7 +30,7 @@ export function applyBoatPortholes(material: THREE.MeshStandardMaterial, night: 
     shader.uniforms.boatLinen = { value: new THREE.Color('#e8dbc0') };
     shader.uniforms.boatWall = { value: new THREE.Color('#ba946b') };
     shader.uniforms.boatTimber = { value: new THREE.Color('#62432f') };
-    shader.uniforms.boatRoomLight = { value: new THREE.Color('#ffdbab').multiplyScalar(0.85) };
+    shader.uniforms.boatRoomLight = { value: new THREE.Color('#ffca7a').multiplyScalar(1.55) };
     shader.vertexShader = `varying vec3 vBoatPosition;
       varying vec2 vBoatUV;
       varying vec3 vBoatAxisX;

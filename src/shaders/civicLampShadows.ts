@@ -23,6 +23,10 @@ const sourceBounds = [0, 2].map((axis) => ({
   min: Math.min(...CIVIC_WORLD_LIGHTS.map((l) => l.position[axis])) - 0.05,
   max: Math.max(...CIVIC_WORLD_LIGHTS.map((l) => l.position[axis])) + 0.05,
 }));
+const postSourceExpr =
+  CIVIC_WORLD_LIGHTS.map((l, idx) => (l.kind === 'post' ? `i == ${idx}` : null))
+    .filter(Boolean)
+    .join(' || ') || 'false';
 type Hook = THREE.Material['onBeforeCompile'];
 type Key = THREE.Material['customProgramCacheKey'];
 const hooks = new WeakMap<
@@ -79,10 +83,12 @@ uniform vec4 civicSources[${CIVIC_WORLD_LIGHTS.length}];
 vec3 civicToWorld(vec3 v) {
   return vec3(dot(viewMatrix[0].xyz, v), dot(viewMatrix[1].xyz, v), dot(viewMatrix[2].xyz, v));
 }
-float civicDepthPass(vec2 uv, float receiver, float range, float bias) {
+float civicAtlasDepth(vec2 uv, float range) {
   vec2 rg = texture2D(civicDepthAtlas, uv).rg;
-  float depth = (rg.r * 65280.0 + rg.g * 255.0) / 65535.0 * range;
-  return step(receiver - bias, depth);
+  return (rg.r * 65280.0 + rg.g * 255.0) / 65535.0 * range;
+}
+float civicDepthPass(vec2 uv, float receiver, float range, float bias) {
+  return step(receiver - bias, civicAtlasDepth(uv, range));
 }
 vec3 civicFaceDirection(float face, vec2 p) {
   ${CIVIC_CUBE_FACE_BASES.map((axes, i) => `if (face < ${i + 0.5}) return vec3(${axes[0].map((v) => `${v}.0`).join(',')}) + p.x * vec3(${axes[1].map((v) => `${v}.0`).join(',')}) + p.y * vec3(${axes[2].map((v) => `${v}.0`).join(',')});`).join('\n  ')}
@@ -103,6 +109,11 @@ void civicProject(vec3 direction, out float face, out vec2 p) {
 }
 float civicVisibility(vec3 lightView, vec3 receiverView, vec3 receiverNormalView) {
   if (civicShadowStrength < 0.001) return 1.0;
+  // Back-facing fragments receive zero direct light from this source; skip the
+  // world transform, atlas slot lookup, and 5-tap cube-face PCF loop early.
+  // A 0.25 grazing margin preserves normal-mapped edges near the terminator.
+  vec3 viewDelta = receiverView - lightView;
+  if (dot(viewDelta, receiverNormalView) > 0.25 * length(viewDelta)) return 1.0;
   vec3 source = civicToWorld(lightView) + cameraPosition;
   // Distant unrelated sources take no atlas samples. Matched positions are
   // derived from the actual landmark transform, not a duplicate world offset.
@@ -127,6 +138,7 @@ float civicVisibility(vec3 lightView, vec3 receiverView, vec3 receiverNormalView
   civicProject(direction, face, p);
   // Reproject edge-crossing PCF taps into the neighboring cube face.
   // Half-texel bounds then prevent sampling another lamp's atlas row.
+  bool isPost = ${postSourceExpr};
   float visibility = 0.0;
   for (int tap = 0; tap < 5; tap++) {
     vec2 offset = tap == 1 ? vec2(1.0, 0.0) : tap == 2 ? vec2(-1.0, 0.0)
@@ -152,7 +164,14 @@ float civicVisibility(vec3 lightView, vec3 receiverView, vec3 receiverNormalView
       if (projected > 0.0 && projected <= civicSources[i].w) tapReceiver = projected;
     }
     vec2 uv = (origin + cell + 0.5) / size;
-    visibility += civicDepthPass(uv, tapReceiver, civicSources[i].w, bias);
+    if (isPost) {
+      // Ignore the post lamp's own 8-sided lantern base plate and cap (< 0.45 m)
+      // while preserving all real building, stall, fountain, and wall shadows.
+      float d = civicAtlasDepth(uv, civicSources[i].w);
+      visibility += d < 0.45 ? 1.0 : step(tapReceiver - bias, d);
+    } else {
+      visibility += civicDepthPass(uv, tapReceiver, civicSources[i].w, bias);
+    }
   }
   return mix(1.0, visibility * 0.2, civicShadowStrength);
 }

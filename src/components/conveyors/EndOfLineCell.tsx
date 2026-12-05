@@ -1,5 +1,6 @@
 import React from 'react';
 import * as THREE from 'three';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import {
   FLOUR_SACK_PRINT_GEOMETRY,
   FLOUR_STRIPE_MATERIAL,
@@ -20,11 +21,15 @@ import {
 import { END_OF_LINE_CRAFT, END_OF_LINE_MATERIALS } from './endOfLineCraft';
 
 // The pallet's timbers carry their own tone as a vertex colour.
-const TIMBER = new THREE.MeshStandardMaterial({
-  color: '#8d6d48',
-  roughness: 0.88,
-  vertexColors: true,
-});
+const TIMBER = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#8d6d48',
+    roughness: 0.88,
+    vertexColors: true,
+  }),
+  'masonry',
+  { grime: 0.12, edge: 0, indoorBounce: 0.85, lichen: 0 }
+);
 const INK = FLOUR_STRIPE_MATERIAL.clone();
 INK.color.set('#39352d');
 INK.alphaTest = PALLET_PRINT_ALPHA_TEST;
