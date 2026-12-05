@@ -17842,7 +17842,7 @@ export const CONVEYOR_BRIDGE_GEOS = {
   box: new THREE.BoxGeometry(1, 1, 1),
 };
 
-const ConveyorBridge: React.FC<{
+export const ConveyorBridge: React.FC<{
   start: [number, number, number];
   end: [number, number, number];
 }> = ({ start, end }) => {

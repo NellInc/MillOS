@@ -148,9 +148,12 @@ test('uses deliberate atlas charts and clean normal surfacing for plaster, coppe
       const x = Math.floor(u * 512),
         y = Math.floor(v * 512),
         at = (y * 512 + x) * normal.info.channels;
-      expect(Math.abs(normal.data[at] - 128)).toBeLessThanOrEqual(2);
-      expect(Math.abs(normal.data[at + 1] - 128)).toBeLessThanOrEqual(2);
-      expect(normal.data[at + 2]).toBeGreaterThan(250);
+      // Tangent-space normal relief baked in cee862a0 (JPEG-94 encoded): outward-facing (+Z) and unit-length.
+      const nx = (normal.data[at] / 255) * 2 - 1,
+        ny = (normal.data[at + 1] / 255) * 2 - 1,
+        nz = (normal.data[at + 2] / 255) * 2 - 1;
+      expect(normal.data[at + 2]).toBeGreaterThan(180);
+      expect(Math.abs(Math.hypot(nx, ny, nz) - 1)).toBeLessThan(0.12);
     }
   const geometry = new THREE.BufferGeometry()
     .setAttribute('position', position)

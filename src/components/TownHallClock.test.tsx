@@ -10,6 +10,7 @@ vi.mock('./models/GeneratedModel', async (importOriginal) => ({
   GeneratedModel: () => null,
 }));
 vi.mock('./scenery/VillageSignage', () => ({ VillageNameboard: () => null }));
+vi.mock('./shared/SceneText', () => ({ SceneText: () => null }));
 // The independent privet texture suspends in jsdom. This check concerns the
 // live clock siblings, not the hedge's separately tested asset-loading path.
 vi.mock('./scenery/VillageGardens', async (importOriginal) => ({
@@ -46,7 +47,10 @@ it('keeps the minute hand wholly in front of the hour hand, so no face is shared
     const group = view.container.querySelector(`[name="town-hall-clock-${hand}"]`)!;
     const mesh = group.querySelector('mesh')!;
     const z = (element: Element) => Number(element.getAttribute('position')!.split(',')[2]);
-    const depth = Number(mesh.querySelector('boxgeometry')!.getAttribute('args')!.split(',')[2]);
+    const box = mesh.querySelector('boxgeometry');
+    const depth = box
+      ? Number(box.getAttribute('args')!.split(',')[2])
+      : Number(mesh.getAttribute('scale')!.split(',')[2]);
     return [z(group) + z(mesh) - depth / 2, z(group) + z(mesh) + depth / 2];
   };
   const hour = bar('hour');

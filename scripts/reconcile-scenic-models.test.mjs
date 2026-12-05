@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import React from 'react';
 import ts from 'typescript';
+import * as THREE from 'three';
 import { CapsuleGeometry, Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -24,18 +25,31 @@ const ast = ts.createSourceFile(
 const GeneratedBoundary = () => null;
 const GeneratedModel = () => null;
 const LockGateJoinery = () => null;
+const LockGateWalkwayCraft = () => null;
 const LockGateLighting = () => null;
 
-function component(name) {
+function declaration(name) {
   const statement = ast.statements.find(
     (node) =>
       ts.isVariableStatement(node) &&
-      node.declarationList.declarations.some(
-        (declaration) => declaration.name.getText(ast) === name
-      )
+      node.declarationList.declarations.some((decl) => decl.name.getText(ast) === name)
   );
   expect(statement, `Missing live ${name} declaration`).toBeDefined();
-  const compiled = ts.transpileModule(`${statement.getText(ast)}\nreturn ${name};`, {
+  return statement.getText(ast);
+}
+
+function evalGeoTable(name) {
+  const compiled = ts.transpileModule(`${declaration(name)}\nreturn ${name};`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  return new Function('THREE', compiled)(THREE);
+}
+
+const CUPID_STATUE_GEOS = evalGeoTable('CUPID_STATUE_GEOS');
+const LOCK_GATE_GEOS = evalGeoTable('LOCK_GATE_GEOS');
+
+function component(name) {
+  const compiled = ts.transpileModule(`${declaration(name)}\nreturn ${name};`, {
     compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   return new Function(
@@ -44,9 +58,40 @@ function component(name) {
     'GeneratedBoundary',
     'GeneratedModel',
     'LockGateJoinery',
+    'LockGateWalkwayCraft',
     'LockGateLighting',
+    'CUPID_PEDESTAL_DARK_MATERIAL',
+    'CUPID_PEDESTAL_MID_MATERIAL',
+    'CUPID_PEDESTAL_TOP_MATERIAL',
+    'CUPID_MARBLE_MATERIAL',
+    'CUPID_HEAD_MATERIAL',
+    'CUPID_HAIR_MATERIAL',
+    'CUPID_WING_MATERIAL',
+    'CUPID_BOW_MATERIAL',
+    'CUPID_STATUE_GEOS',
+    'LOCK_GATE_MATERIALS',
+    'LOCK_GATE_GEOS',
     compiled
-  )(React, { DoubleSide: 2 }, GeneratedBoundary, GeneratedModel, LockGateJoinery, LockGateLighting);
+  )(
+    React,
+    THREE,
+    GeneratedBoundary,
+    GeneratedModel,
+    LockGateJoinery,
+    LockGateWalkwayCraft,
+    LockGateLighting,
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    CUPID_STATUE_GEOS,
+    { wall: {}, gate: {}, beam: {} },
+    LOCK_GATE_GEOS
+  );
 }
 
 function elements(tree) {
@@ -167,7 +212,8 @@ it('keeps the live Cupid fallback legs in contact with the unchanged pedestal', 
   );
   expect(legs).toHaveLength(2);
   for (const leg of legs) {
-    const geometry = new CapsuleGeometry(...leg.props.children[0].props.args);
+    const legGeo = React.Children.toArray(leg.props.children)[0];
+    const geometry = new CapsuleGeometry(...legGeo.props.args);
     try {
       geometry.applyMatrix4(new Matrix4().makeRotationZ(leg.props.rotation[2]));
       geometry.computeBoundingBox();

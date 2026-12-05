@@ -203,9 +203,13 @@ describe('colour-aware coplanar sweep fixes', () => {
 
   it('ends the conveyor side rails inside the frame ends', () => {
     const source = readFileSync('src/components/ConveyorSystem.tsx', 'utf8');
-    const frame = /<boxGeometry args=\{\[([\d.]+), 0\.2, 2\.5\]\} \/>/.exec(source)!;
-    const rails = [...source.matchAll(/<boxGeometry args=\{\[([\d.]+), 0\.35, 0\.1\]\} \/>/g)];
-    expect(rails).toHaveLength(2);
-    for (const rail of rails) expect(Number(frame[1]) - Number(rail[1])).toBeGreaterThan(0.0199);
+    const frame = /const ROLLER_BED_GEO = new THREE\.BoxGeometry\(([\d.]+), 0\.2, 2\.5\);/.exec(
+      source
+    )!;
+    const railGeo =
+      /const ROLLER_SIDE_RAIL_GEO = new THREE\.BoxGeometry\(([\d.]+), 0\.35, 0\.1\);/.exec(source)!;
+    const railMeshes = [...source.matchAll(/geometry=\{ROLLER_SIDE_RAIL_GEO\}/g)];
+    expect(railMeshes).toHaveLength(2);
+    expect(Number(frame[1]) - Number(railGeo[1])).toBeGreaterThan(0.0199);
   });
 });

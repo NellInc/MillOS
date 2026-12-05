@@ -266,13 +266,17 @@ describe('the speed-zone view draws the speed zones', () => {
     hostElements(element.props?.children, out);
     return out;
   };
+  const isCircleGeo = (child: React.ReactElement<any>) =>
+    child.type === 'circleGeometry' ||
+    (child.type === 'primitive' &&
+      child.props?.attach === 'geometry' &&
+      child.props?.object?.type === 'CircleGeometry');
   const zoneDiscs = (showSpeedZones: boolean) => {
     const tree = ForkliftSystem({ showSpeedZones }) as React.ReactElement<{ children: any[] }>;
     // The overlays sit with the crossing markers; the forklifts are not walked.
     return hostElements(tree.props.children[0]).filter(
       (element) =>
-        hostElements(element.props?.children).some((child) => child.type === 'circleGeometry') &&
-        element.type === 'mesh'
+        hostElements(element.props?.children).some(isCircleGeo) && element.type === 'mesh'
     );
   };
 
@@ -289,10 +293,12 @@ describe('the speed-zone view draws the speed zones', () => {
     expect(discs).toHaveLength(2);
     const placed = discs.map((disc) => {
       const [x, , z] = disc.props.position as [number, number, number];
-      const geometry = hostElements(disc.props.children).find(
-        (child) => child.type === 'circleGeometry'
-      )!;
-      return { x, z, radius: geometry.props.args[0] };
+      const geometry = hostElements(disc.props.children).find(isCircleGeo)!;
+      const radius =
+        geometry.type === 'circleGeometry'
+          ? geometry.props.args[0]
+          : (disc.props.scale as [number, number, number])[0];
+      return { x, z, radius };
     });
     expect(placed).toEqual([
       { x: -31, z: -32, radius: 6 },

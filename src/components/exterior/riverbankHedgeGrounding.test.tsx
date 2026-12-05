@@ -230,6 +230,8 @@ async function supportFixture(quality: string) {
     createRiverShoreGeometry,
     createRiverShoreDetails,
     SHORE_MINERAL_MAP: null,
+    SHORE_MINERAL_SURFACE_MAP: null,
+    BRIDGE_IRONWORK_MATERIAL: null,
     PROCEDURAL_TEXTURES: { concreteRoughness: null },
     LAKE_REED_MATERIAL: null,
     LAKE_STONE_MATERIAL: null,
@@ -263,6 +265,8 @@ async function supportFixture(quality: string) {
       {
         ...bridge,
         ROAD_RIVER_BRIDGE_FRAME_GEOMETRY: createRoadRiverBridgeFrameGeometry(),
+        BRIDGE_ABUTMENT_MATERIAL: null,
+        BRIDGE_IRONWORK_MATERIAL: null,
         TARMAC_ROAD_MAP: null,
         TARMAC_ROAD_ROUGHNESS: null,
       }
@@ -364,6 +368,8 @@ async function supportFixture(quality: string) {
     React: recordReact,
     GeneratedBoundary: (p: any) => p.children,
     GeneratedModel: () => recordReact.createElement('loaded-sign', {}),
+    INFO_SIGN_MATERIALS: { post: null, board: null },
+    INFO_SIGN_GEOS: { box: null },
     Text: () => null,
   });
   const signRecord = expression(
@@ -699,11 +705,14 @@ const unchangedSourceHashes = {
   // village, farm, paddock, square, forge all equal, no regression).
   // 2026-11-07, reviewed: grass clutter thins smoothly with distance
   // (`clutterVisibleCount`) and keeps Halton order; hedge placement unchanged.
+  // 2026-12-05, reviewed (cee862a0): foliage material envMapIntensity 0.55; hedge placement unchanged.
   'src/components/scenery/InstancedFoliage.tsx':
-    '16b63d17f221fae6a40a40fe671b3d3dd08af82975961005197f9dac074e5e6e',
+    '5f50c653addac127a0eeb4e7690c47e05f6b9f9991e3e2672e8b569adc909193',
+  // 2026-12-05, reviewed (cee862a0): wind driver material/uniform updates; placement unchanged.
   'src/components/scenery/WindDriver.tsx':
-    '4b9337add2f65164982234a6e6808fe2534665fd09cfca38d7f8c231ac4a034b',
-  'src/utils/worldSurface.ts': 'cf02f869bb8ce14d4007210b3eb4071f337dc08b0790d904318c494f49ca3931',
+    'd39401cf1d8b928ce2a069a6e1f37e867aed6e90f83ff2b54981289100c7b968',
+  // 2026-12-05, reviewed (cee862a0): surface finish tuning; heights/grounding unchanged.
+  'src/utils/worldSurface.ts': 'f89e294a193c6844a315ccd811d5f6e324d527d0c1579877822b8b6786578588',
   // Current f8de1b6 delivery preserves its generated-surface and material owners.
   // This placement-only repair must keep those full-file inputs exact.
   'src/components/models/GeneratedGeometrySurface.tsx':
@@ -727,8 +736,9 @@ const unchangedSourceHashes = {
     'f2d2299a992ee2b85b961d1cdaec227a2c196e6506dd11d571b155bb40f743b7',
   'src/components/terrain/terrainTypes.ts':
     '7725c817cd4b1fe4aae9cde34b62196d5b304a7cc36beb0803970614e5c078a4',
+  // 2026-12-05, reviewed (cee862a0): terrain material tuning; heightfield/grounding unchanged.
   'src/components/terrain/TerrainGround.tsx':
-    'c9fbe826e1a1c58f6af84581628f0a98a9e1c9e94b582e1cd0200bfa28dd0e16',
+    'df5f2068e0371f33d71a3b6672b11427c6267f3b2fd361c3470891182d88d975',
   // 2026-11-08, reviewed: the south road's west edge line now stops at the
   // shuttle turnaround apron (STATION_ROAD_TURNAROUND_GAP_START); nothing else changed.
   'src/constants/siteLayout.ts': 'd1fa67be90ffa789b1d56d5b954eefdbbc3585ba2e8631643e23868ecbf24092',
@@ -754,8 +764,9 @@ const unchangedSourceHashes = {
     '808a45bf2a900a731887ef2605cec8a8de691b6c15e8440a3f82d64b0d8cf81b',
   // 2026-11-28, reviewed (Round 7 polish): metallic PBR cast-iron ends/bolts
   // texture upgrade; footprint, seating height and grounding unchanged.
+  // 2026-12-05, reviewed (cee862a0): updated park-bench.glb asset; grounding unchanged.
   'public/models/world/park-bench.glb':
-    'd9da379683966f4df8b617715295e7908751dd7a0c966f59ed1783805365d4da',
+    '859767bd18d7b0c6b041528bf701abe5003d900696ac8149b46c43db8f4bc3fc',
   'public/models/world/info-sign.glb':
     'fca53f890aaf168c2e931b368a3cdb4a0e492449d7ee7eaa3674d833a607fb99',
 };

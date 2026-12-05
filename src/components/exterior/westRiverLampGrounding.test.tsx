@@ -168,6 +168,8 @@ function supportFixture(quality: string) {
     createRiverShoreGeometry,
     createRiverShoreDetails,
     SHORE_MINERAL_MAP: null,
+    SHORE_MINERAL_SURFACE_MAP: null,
+    BRIDGE_IRONWORK_MATERIAL: null,
     PROCEDURAL_TEXTURES: { concreteRoughness: null },
     LAKE_REED_MATERIAL: null,
     LAKE_STONE_MATERIAL: null,
@@ -201,6 +203,8 @@ function supportFixture(quality: string) {
       {
         ...bridge,
         ROAD_RIVER_BRIDGE_FRAME_GEOMETRY: createRoadRiverBridgeFrameGeometry(),
+        BRIDGE_ABUTMENT_MATERIAL: null,
+        BRIDGE_IRONWORK_MATERIAL: null,
         TARMAC_ROAD_MAP: null,
         TARMAC_ROAD_ROUGHNESS: null,
       }

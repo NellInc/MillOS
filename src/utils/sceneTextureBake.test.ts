@@ -50,7 +50,8 @@ const GOLDEN_4DD77779: Record<string, string> = {
   broadleafNormal: '384x384::27125166e3b2812f',
   needleAtlas: '256x256:srgb:b8ebdfbce4e10fef:mips9:35ad66e7f3d75cb2',
   needleNormal: '256x256::8c079fc272f8d3b6',
-  leafRoughness: '256x256::6cf70185b7ea8482',
+  // Re-pinned in cee862a0 for matte leaf roughness [0.8, 0.98] (textures/foliage.ts).
+  leafRoughness: '256x256::22bc10cb16d80146',
   grassBlades: '256x256:srgb:96b6c508ee86a2e0',
   mulch: '128x128:srgb:4b1b74ed6c008f1f',
   // The authored 256px raster replaced the old 128px stencil in 9dc5447e.
