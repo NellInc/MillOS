@@ -1403,7 +1403,7 @@ it('hazes fixed foothills behind the far crest like the range in front, without 
   material.dispose();
 });
 
-describe('8-bit output of the dome and the solar disc', () => {
+describe('8-bit sky output', () => {
   it('dithers the dome only under DITHERING, after the colour-space encode', () => {
     const encode = OPTIMIZED_SKY_FRAGMENT_SHADER.indexOf('#include <colorspace_fragment>');
     const dither = OPTIMIZED_SKY_FRAGMENT_SHADER.indexOf('#ifdef DITHERING');
@@ -1414,6 +1414,23 @@ describe('8-bit output of the dome and the solar disc', () => {
     expect(OPTIMIZED_SKY_FRAGMENT_SHADER).toMatch(
       /vec3\(\s*0\.25,\s*-0\.25,\s*0\.25\s*\)\s*\/\s*255\.0/
     );
+  });
+
+  it('declares the ridge dithering helper before the direct-canvas pass calls it', () => {
+    const material = createRidgeMaterial(0.32, 'ridge-output-dither');
+    try {
+      const shader = material.fragmentShader;
+      const common = shader.indexOf('#include <common>');
+      const helper = shader.indexOf('#include <dithering_pars_fragment>');
+      const encode = shader.indexOf('#include <colorspace_fragment>');
+      expect(common).toBeGreaterThanOrEqual(0);
+      expect(helper).toBeGreaterThan(common);
+      expect(helper).toBeLessThan(shader.indexOf('void main()'));
+      expect(encode).toBeGreaterThan(helper);
+      expect(shader.indexOf('#include <dithering_fragment>')).toBeGreaterThan(encode);
+    } finally {
+      material.dispose();
+    }
   });
 
   it('keeps the disc scene-referred above the display ceiling, brightest at noon', () => {

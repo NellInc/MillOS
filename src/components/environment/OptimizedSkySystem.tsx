@@ -685,6 +685,7 @@ export const RIDGE_ALPINE_PROFILE = {
 
 const ridgeFragmentShader = `
 #include <common>
+#include <dithering_pars_fragment>
 #include <logdepthbuf_pars_fragment>
 uniform vec3 uSunDirection;
 uniform vec3 uSunColor;
