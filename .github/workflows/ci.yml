@@ -16,7 +16,8 @@ permissions:
 jobs:
   lint:
     name: Lint
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -53,9 +54,14 @@ jobs:
       - name: Generate and check agent manifest
         run: npm run agent:manifest && npm run agent:manifest:check
 
-  test:
-    name: Test
-    runs-on: ubuntu-latest
+  test-shard:
+    name: Test (shard ${{ matrix.shard }}/4)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -69,8 +75,36 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run tests
-        run: npm test -- --coverage --reporter=verbose
+      - name: Run tests (shard ${{ matrix.shard }}/4)
+        env:
+          VITEST_MAX_WORKERS: '2'
+        run: npm test -- --coverage --coverage.reporter=lcov --shard=${{ matrix.shard }}/4
+
+      - name: Upload shard coverage
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lcov-shard-${{ matrix.shard }}
+          path: coverage/lcov.info
+          if-no-files-found: ignore
+          retention-days: 1
+
+  test:
+    name: Test
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    needs: [test-shard]
+    timeout-minutes: 10
+    steps:
+      - name: Download shard coverage
+        uses: actions/download-artifact@v8
+        with:
+          pattern: lcov-shard-*
+          path: coverage-shards
+
+      - name: Merge LCOV coverage
+        run: |
+          mkdir -p coverage
+          find coverage-shards -name 'lcov.info' -print | sort | xargs -r cat > coverage/lcov.info
 
       - name: Upload coverage
         uses: codecov/codecov-action@v6
@@ -82,7 +116,8 @@ jobs:
 
   build-assembly:
     name: Build Assembly
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
     needs: [lint, test]
     outputs:
       dist-sha256: ${{ steps.dist-checksum.outputs.sha256 }}
@@ -174,7 +209,15 @@ jobs:
           console.log(`Verified Linux-built assembly: ${digest}`);
           NODE
 
+      - name: Cache pinned Chromium for Jev UI acceptance
+        id: playwright-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-chromium-${{ hashFiles('package-lock.json') }}
+
       - name: Install pinned Chromium for Jev UI acceptance
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         # Playwright's pinned full Chromium, as on main. Stable Chrome 157 on this
         # hosted Metal path failed the startup frame gate that main passes (PR #64).
         # Working if the artifact records Playwright's Chromium and the gate passes.
@@ -222,7 +265,8 @@ jobs:
 
   build-proxy:
     name: Build SCADA Proxy
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: scada-proxy

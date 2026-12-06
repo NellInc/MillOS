@@ -2,16 +2,21 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react-swc';
 import { resolve } from 'path';
 
+const maxWorkers = Math.max(
+  1,
+  Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '1', 10) || 1
+);
+
 export default defineConfig({
   plugins: [react() as any],
   test: {
     globals: true,
     environment: 'jsdom',
-    // The suite imports Three.js + large app modules; running many workers in
-    // parallel can exceed Node's heap limit on some machines.
+    // The suite imports Three.js + large app modules; keep local defaults at 1
+    // worker for heap safety while allowing CI shards to opt into VITEST_MAX_WORKERS.
     pool: 'forks',
-    fileParallelism: false,
-    maxWorkers: 1,
+    fileParallelism: maxWorkers > 1,
+    maxWorkers,
     // Node 25+ installs its own global `localStorage`, which shadows jsdom's:
     // under Node 26 the storage tests read stale values and storage spies see
     // no writes, while Node 24 passes. The flag is accepted by both (Node 24
