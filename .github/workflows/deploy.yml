@@ -1,7 +1,9 @@
 name: Deploy to GitHub Pages
 
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -16,10 +18,15 @@ concurrency:
 
 jobs:
   build:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
       - name: Setup Node
@@ -31,17 +38,26 @@ jobs:
       - name: Install dependencies
         run: npm ci --force
 
-      - name: Validate release source
-        run: |
-          npm run typecheck
-          npm run lint
-          npm run format:check
-          npm test
-          npm run validate:releases
+      - name: Validate release metadata
+        run: npm run validate:releases
 
-      - name: Rebuild the deployed v0.30 release for preservation
+      - name: Resolve v0.30 archive commit
+        id: v030
         run: |
           V030_SOURCE_SHA=$(node -e "const m=require('./release-matrix.json'); process.stdout.write(m.releases.find((r) => r.version === 'v0.30').sourceCommit)")
+          echo "sha=$V030_SOURCE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Cache preserved v0.30 release build
+        id: v030-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/millos-v030/dist
+          key: millos-v030-dist-${{ steps.v030.outputs.sha }}
+
+      - name: Rebuild the deployed v0.30 release for preservation
+        if: steps.v030-cache.outputs.cache-hit != 'true'
+        run: |
+          V030_SOURCE_SHA="${{ steps.v030.outputs.sha }}"
           git worktree add --detach "$RUNNER_TEMP/millos-v030" "$V030_SOURCE_SHA"
           npm ci --force --ignore-scripts --prefix "$RUNNER_TEMP/millos-v030"
           VERSION=v0.30 npm run build --prefix "$RUNNER_TEMP/millos-v030"
