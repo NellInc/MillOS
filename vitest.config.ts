@@ -2,10 +2,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react-swc';
 import { resolve } from 'path';
 
-const maxWorkers = Math.max(
-  1,
-  Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '1', 10) || 1
-);
+const maxWorkers = Math.max(1, Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '1', 10) || 1);
 
 export default defineConfig({
   plugins: [react() as any],
