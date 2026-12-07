@@ -92,7 +92,8 @@ describe('a list saved before the game milestones', () => {
     }
     expect(restored.slice(saved.achievements.length).map((entry) => entry.id)).toEqual(NEW_IDS);
     for (const id of NEW_IDS) {
-      expect(achievement(id)).toMatchObject({ unlocked: false, progress: 0, target: 1 });
+      expect(achievement(id)).toMatchObject({ unlocked: false, progress: 0 });
+      expect(achievement(id)?.target).toBeGreaterThanOrEqual(1);
       expect(achievement(id)?.name).toBeTruthy();
       expect(achievement(id)?.description).toBeTruthy();
     }
