@@ -8,7 +8,11 @@ import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import type { BoxGeometry, Group, Mesh, MeshStandardMaterial, WebGLRenderer } from 'three';
 import ErrorBoundary from '../ErrorBoundary';
-import { SURFACE_WETNESS, WET_GROUND_GLSL } from '../../shaders/surfaceWetness';
+import {
+  SURFACE_WETNESS,
+  WET_GROUND_GLSL,
+  WET_PUDDLE_REFLECTION_GLSL,
+} from '../../shaders/surfaceWetness';
 import { SHELTER_GLSL } from '../../simulation/rainShelters';
 import { CONCRETE_SLAB_GLSL, SLAB_JOINT_PITCH, SLAB_JOINT_WIDTH } from '../../utils/concreteSlab';
 import { AGEING_BODY_GLSL, AGEING_PARS_GLSL } from '../../utils/surfaceAgeing';
@@ -72,6 +76,7 @@ const surfaces = evaluate(
     THREE,
     SURFACE_WETNESS,
     WET_GROUND_GLSL,
+    WET_PUDDLE_REFLECTION_GLSL,
     SHELTER_GLSL,
     CONCRETE_SLAB_GLSL,
     SLAB_JOINT_PITCH,

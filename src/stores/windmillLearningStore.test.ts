@@ -65,7 +65,10 @@ describe('windmill lesson state', () => {
   });
   it('has no persistence or operational store dependency', async () => {
     const source = await import('./windmillLearningStore.ts?raw');
-    expect(source.default.match(/^import .*$/gm)).toEqual(["import { create } from 'zustand';"]);
+    expect(source.default.match(/^import .*$/gm)).toEqual([
+      "import { create } from 'zustand';",
+      "import { chronicleChance } from '../chronicle/rng';",
+    ]);
     expect(source.default).not.toMatch(/localStorage|persist\(/);
   });
 });

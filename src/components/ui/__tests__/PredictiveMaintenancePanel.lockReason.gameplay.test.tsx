@@ -25,8 +25,7 @@ const worn: MachineData = {
 };
 
 const card = () =>
-  screen.getByRole('button', { name: 'Start maintenance on Lock mill' }).closest('div.flex')!
-    .parentElement!;
+  screen.getByRole('button', { name: 'Start maintenance on Lock mill' }).closest('.millos-well')!;
 
 describe('PredictiveMaintenancePanel names why a booked Complete is locked', () => {
   const machines = useProductionStore.getState().machines;

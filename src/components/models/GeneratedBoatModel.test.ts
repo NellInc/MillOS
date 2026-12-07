@@ -31,7 +31,7 @@ describe('retained narrowboat glazing', () => {
     expect(shader.fragmentShader).toContain('max(abs(pane.x), abs(pane.y)), endPane');
     expect(shader.fragmentShader).toContain('abs(paintSlot - 6.0)');
     expect(shader.fragmentShader).toContain(
-      'roughnessFactor, 0.18, boatGlass * clamp(boatGlazingStrength, 0.0, 1.0)'
+      'roughnessFactor, 0.09, boatGlass * clamp(boatGlazingStrength, 0.0, 1.0)'
     );
     expect(shader.fragmentShader).toContain('totalEmissiveRadiance += boatRoomLight');
     expect(material.customProgramCacheKey()).toBe('millos-authored-boat-portholes-v7');

@@ -377,7 +377,7 @@ export const Dock: React.FC<DockProps> = ({
           aria-haspopup="menu"
           aria-expanded={moreOpen}
           className={`relative min-h-[44px] min-w-[44px] rounded-xl p-2 text-slate-300 transition-colors motion-reduce:transition-none hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-inset ${
-            moreActive ? 'bg-cyan-400/15 text-cyan-200' : ''
+            moreActive ? 'bg-cyan-400/15 text-cyan-300' : ''
           }`}
         >
           <MoreHorizontal size={24} aria-hidden="true" />

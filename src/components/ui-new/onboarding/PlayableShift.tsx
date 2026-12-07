@@ -1832,7 +1832,10 @@ export function ShiftDebrief() {
       currentShiftKey: s.currentShiftKey,
       currentShiftLabel: s.currentShiftLabel,
       shiftStartedAtMinute: s.shiftStartedAtMinute,
-      elapsedMinutes: quantizeElapsedMinute(s.elapsedMinutes),
+      elapsedMinutes:
+        s.elapsedMinutes <= s.shiftStartedAtMinute
+          ? s.shiftStartedAtMinute
+          : quantizeElapsedMinute(s.elapsedMinutes),
       shiftMetrics: s.shiftMetrics,
       orders: s.orders,
       logbook: s.logbook,

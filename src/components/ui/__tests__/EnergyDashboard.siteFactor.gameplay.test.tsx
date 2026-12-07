@@ -71,7 +71,7 @@ describe('EnergyDashboard: the parts reconcile with the billed headline', () => 
     const parts = kw('Lighting') + kw('HVAC') + kw('Other');
     expect(parts).toBeCloseTo(68, 5);
     expect(headline()).toBeCloseTo(47.6, 5);
-    const factor = screen.getByText('Site conditions').closest('div.rounded-lg');
+    const factor = screen.getByText('Site conditions').closest('div.rounded-xl');
     expect(factor?.textContent).toContain('×0.70');
     expect(parts * 0.7).toBeCloseTo(headline(), 5);
   });

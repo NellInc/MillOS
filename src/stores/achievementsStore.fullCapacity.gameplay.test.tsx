@@ -30,6 +30,11 @@ const NEW_IDS = [
   'first-hold-resolved',
   'first-season',
   'charter-signed',
+  'cutaway-explorer',
+  'mill-scholar',
+  'batch-detective',
+  'independent-judgement',
+  'master-miller',
 ];
 
 /** A save written by the deployed build of 4 October (Full Capacity's target 90). */

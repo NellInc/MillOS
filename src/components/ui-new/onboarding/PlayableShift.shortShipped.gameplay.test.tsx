@@ -61,8 +61,9 @@ it('the shift card never reads an open order as fully dispatched', () => {
   const full = `${kg(second.requiredKg)} / ${kg(second.requiredKg)} kg dispatched`;
   expect(screen.queryByText(new RegExp(full))).toBeNull();
   expect(
-    screen.getByText(new RegExp(`${kg(second.requiredKg - 1)} / ${kg(second.requiredKg)} kg`))
-  ).toBeInTheDocument();
+    screen.getAllByText(new RegExp(`${kg(second.requiredKg - 1)} / ${kg(second.requiredKg)} kg`))
+      .length
+  ).toBeGreaterThan(0);
 });
 
 it('the fulfilled guide card names the current order one kilogram short, not complete', () => {

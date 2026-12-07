@@ -75,7 +75,7 @@ const GOLDEN_0DBB4ED6: Record<string, string> = {
   terrainGrass: '1024x1024:srgb:ed64817d13f0b01d',
   'flourSackCloth.map': '256x256:srgb:37ea388885e8abd3',
   // Re-pinned 2026-12-06 (Wave IJ): enriched burlap weave/crease/hem relief.
-  'flourSackCloth.normal': '256x256::ff917f4c43fb1bf5',
+  'flourSackCloth.normal': '256x256::36eecf5819f73586',
   'flourSackCloth.roughness': '256x256::062a86015853c761',
   spoutDetailNormal: '256x256::df4517730e743a02',
   // Riverside station's roof (textures/railwayStationTiles.ts), added 2026-10-31.

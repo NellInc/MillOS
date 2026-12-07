@@ -326,6 +326,7 @@ async function supportFixture(quality: string) {
     RENDER_ORDER,
     TARMAC_PATH_MAP: null,
     TARMAC_PATH_ROUGHNESS: null,
+    GRAVEL_PATH_TINT: new THREE.Color(1.52, 1.47, 1.34),
     GroundPathGeometry: (p: Record<string, number>) =>
       recordReact.createElement('primitive', {
         attach: 'geometry',
@@ -748,7 +749,7 @@ const unchangedSourceHashes = {
   // reviewed in test-results/art-review/maps-ab-1 (picnic-shelter): the only
   // change is the brickCarport canopy ground-bounce branch (canopyBounce.ts).
   'src/components/models/GeneratedModel.tsx':
-    '9ac2dcc472743ca42ef9d4bd15683a31d89ad46e86de9c01126eb35c19c6c470',
+    '12a31b7a41e5c6c821daace45921fda5d51a11d4086e0bdfb27d4693928f531a',
   // Re-baselined 2026-11-06 under Nell's 'FIX EVERYTHING USE YOUR BEST JUDGMENT';
   // reviewed by blind A/B test-results/art-review/fx-ab1 (forge, fx-b0-noon vs
   // fx-b2-noon): the parkland leader covers the bole's flat top. Branches only;
