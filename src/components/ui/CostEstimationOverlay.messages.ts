@@ -15,6 +15,7 @@ const PT_AI_MODES: Record<string, string> = {
 export const costEstimationOverlayMessages = defineMessages({
   en: {
     title: 'BYOK API Usage',
+    close: 'Close API usage overlay',
     connected: 'Connected',
     disconnected: 'Disconnected',
     aiMode: (p: { mode: string }) => EN_AI_MODES[p.mode] ?? p.mode,
@@ -28,6 +29,8 @@ export const costEstimationOverlayMessages = defineMessages({
     outputTokens: 'Output Tokens',
     noCap: 'No session cap',
     cap: 'Cap ${amount}',
+    capUsed: '{pct}% of cap',
+    openAi: 'AI settings',
     inFlight: ' · ${amount} in flight or uncertain',
     onDevice: 'On-device inference has no API charge.',
     chatgptNote: 'ChatGPT plan usage is separate from BYOK API billing and this dollar cap.',
@@ -36,6 +39,7 @@ export const costEstimationOverlayMessages = defineMessages({
   },
   'pt-BR': {
     title: 'Uso da API (BYOK)',
+    close: 'Fechar sobreposição de uso da API',
     connected: 'Conectado',
     disconnected: 'Desconectado',
     aiMode: (p: { mode: string }) => upperFirst(PT_AI_MODES[p.mode] ?? p.mode),
@@ -49,6 +53,8 @@ export const costEstimationOverlayMessages = defineMessages({
     outputTokens: 'Tokens de saída',
     noCap: 'Sem limite na sessão',
     cap: 'Limite US$ {amount}',
+    capUsed: '{pct}% do limite',
+    openAi: 'Ajustes de IA',
     inFlight: ' · US$ {amount} em andamento ou incerto',
     onDevice: 'A inferência no dispositivo não tem cobrança de API.',
     chatgptNote:

@@ -239,10 +239,12 @@ export const SERVICE_LAMP_LENSES = { gooseneck: lens('gooseneck'), hood: lens('h
 const METAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.52,
+    roughness: 0.4,
     metalness: 0.08,
+    envMapIntensity: 1.05,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 const FITTING_DATA = new Map(
   SERVICE_ENTRANCE_LIGHTS.map((l) => [
@@ -270,13 +272,7 @@ export function ServiceEntranceLighting({ site }: { site: Site }) {
         rotation={[0, l.yaw, 0]}
         userData={FITTING_DATA.get(l.id)}
       >
-        <mesh
-          geometry={HARDWARE[l.style]}
-          material={METAL}
-          castShadow
-          receiveShadow
-          dispose={null}
-        />
+        <mesh geometry={HARDWARE[l.style]} material={METAL} receiveShadow dispose={null} />
         <mesh
           name={`service-entry-lens-${l.id}`}
           geometry={SERVICE_LAMP_LENSES[l.style]}

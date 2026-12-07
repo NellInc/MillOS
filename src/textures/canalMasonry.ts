@@ -65,11 +65,11 @@ const tileFbm = (u: number, v: number, cells: number, octaves: number): number =
 
 // Weathered British canal ashlar stone palette (sRGB 0..1)
 const ASHLAR_PALETTE: readonly [number, number, number][] = [
-  [0.64, 0.61, 0.54], // warm buff Cotswold limestone
-  [0.57, 0.56, 0.51], // weathered river-grey Yorkstone
-  [0.68, 0.63, 0.55], // honey dressed sandstone
-  [0.53, 0.53, 0.49], // damp slate-grey ashlar
-  [0.61, 0.58, 0.51], // ochre-toned engineering stone
+  [0.66, 0.61, 0.52], // warm buff Cotswold limestone
+  [0.56, 0.55, 0.5], // weathered river-grey Yorkstone
+  [0.71, 0.64, 0.53], // honey dressed sandstone
+  [0.51, 0.51, 0.47], // damp slate-grey ashlar
+  [0.63, 0.58, 0.49], // ochre-toned engineering stone
 ];
 
 interface AshlarSample {

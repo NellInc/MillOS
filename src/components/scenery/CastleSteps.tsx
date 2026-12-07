@@ -24,6 +24,9 @@ import {
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { applyWorldSurface } from '../../utils/worldSurface';
 
+/** Keeps the stair-top lantern warm without clipping the adjacent limestone pier. */
+const CASTLE_GATE_LIGHT_GAIN = { value: 0.36 };
+
 /** Closed stone support with a top triangulated identically to walking. */
 export function createCastleApproachGeometry(segments: number): THREE.BufferGeometry {
   const a = CASTLE_APPROACH,
@@ -127,9 +130,9 @@ export function createCastleStepsGeometry(segments = 128): THREE.BufferGeometry 
   return merged;
 }
 const MATERIAL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#dce5e9', roughness: 0.94 }),
+  new THREE.MeshStandardMaterial({ color: '#dce5e9', roughness: 0.8 }),
   'masonry',
-  { lichen: 0.08 }
+  { lichen: 0.08, weatherWet: true }
 );
 
 const LANTERN_GEOMETRY = (() => {
@@ -201,10 +204,12 @@ const LANTERN_GEOMETRY = (() => {
 const LANTERN_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.64,
+    roughness: 0.44,
     metalness: 0.06,
+    envMapIntensity: 1.05,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 const LENS_GEOMETRY = new THREE.BoxGeometry(0.34, 0.42, 0.34);
 
@@ -923,11 +928,11 @@ function createCastleApproachLensGeometry(segments = 128): THREE.BufferGeometry 
 export const CASTLE_STAIR_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.78,
+    roughness: 0.72,
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0.08 }
+  { lichen: 0.08, weatherWet: true }
 );
 
 export function CastleSteps() {
@@ -1020,6 +1025,8 @@ export function CastleSteps() {
             position={[...CASTLE_ACCESS_LIGHT.position]}
             intensity={CASTLE_ACCESS_LIGHT.intensity}
             distance={CASTLE_ACCESS_LIGHT.distance}
+            gain={CASTLE_GATE_LIGHT_GAIN}
+            color="#ffc272"
           />
         )}
       </group>

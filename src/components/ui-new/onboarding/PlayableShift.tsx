@@ -4,6 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { Minimize2, X } from 'lucide-react';
 import { useUIStore } from '../../../stores/uiStore';
 import { useMobileControlStore } from '../../../stores/mobileControlStore';
+import { dispatchOpenWorkspace } from '../../../utils/millosNavigation';
+import { quantizeElapsedMinute } from '../../../utils/timeFormatting';
 import {
   NOTICE_HOLDERS,
   selectChosenPace,
@@ -73,25 +75,31 @@ import {
   nothingDueYet,
   shiftGradeReasons,
   shiftHeadline,
+  shiftMargin,
   shiftRiskLabels,
   shiftWindowName,
 } from '../../../simulation/shiftReview';
 import { playableShiftMessages } from './PlayableShift.messages';
 import { openRepairWorkspace } from '../openRepairWorkspace';
 import { useProductionStore } from '../../../stores/productionStore';
+import { useMaterialFlowStore } from '../../../stores/materialFlowStore';
+import { productPathQuality } from '../../../systems/UnifiedGameTick';
+import { qualityMargins } from '../../../chronicle/margins';
+import { grainPenalties } from '../../../chronicle/grainStamp';
+import { meetsMinimum } from '../../../simulation/shipmentPlan';
 import { focusDockItem } from '../dock/focusDockItem';
 import { customerDisplayName } from '../../../stores/customerNames';
 
 const BUTTON =
-  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-cyan-400/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/10 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300';
-const CARD = 'rounded-xl border border-cyan-400/20 bg-slate-900/90 p-3 text-sm text-slate-200';
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-cyan-300/30 bg-cyan-400/[0.08] px-3 py-2 text-xs font-semibold text-cyan-100 transition-colors motion-reduce:transition-none hover:border-cyan-300/45 hover:bg-cyan-400/18 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300';
+const CARD = 'millos-card rounded-xl p-3.5 text-sm text-slate-200';
 // Short, wide screens put the lesson beside the soundtrack and above the dock.
 // Working if compact pace remains visible at 844x390 without covering either.
 // While the compact layout shows the Inspector (the context sidebar), the card
 // is hidden but stays mounted, so the inspection still records: on a phone it
 // sat over the Inspector's title and Close, and its own X was what got tapped.
 const JOURNEY_FRAME =
-  'pointer-events-auto fixed bottom-[11.5rem] left-3 right-3 z-40 max-h-[calc(100dvh-23.5rem)] overflow-y-auto overscroll-contain rounded-xl border border-cyan-400/40 bg-slate-950/95 shadow-xl sm:left-5 sm:right-auto sm:w-[360px] [@media(min-width:640px)_and_(max-height:500px)]:left-auto [@media(min-width:640px)_and_(max-height:500px)]:right-4 [@media(min-width:640px)_and_(max-height:500px)]:bottom-24 [@media(min-width:640px)_and_(max-height:500px)]:w-[320px] [@media(min-width:640px)_and_(max-height:500px)]:max-h-[calc(100dvh-10rem)] [[data-compact-layout][data-sidebar-visible=true]_&]:hidden';
+  'pointer-events-auto fixed bottom-[11.5rem] left-3 right-3 z-40 max-h-[calc(100dvh-23.5rem)] overflow-y-auto overscroll-contain rounded-2xl border-cyan-300/30 millos-glass millos-glass-thick shadow-2xl sm:left-5 sm:right-auto sm:w-[360px] [@media(min-width:640px)_and_(max-height:500px)]:left-auto [@media(min-width:640px)_and_(max-height:500px)]:right-4 [@media(min-width:640px)_and_(max-height:500px)]:bottom-24 [@media(min-width:640px)_and_(max-height:500px)]:w-[320px] [@media(min-width:640px)_and_(max-height:500px)]:max-h-[calc(100dvh-10rem)] [[data-compact-layout][data-sidebar-visible=true]_&]:hidden';
 
 /**
  * The player's "Compact delivery guide" choice, outside the card: the host
@@ -230,7 +238,7 @@ export function TeachingPace({ releases }: { releases?: 'workplace' } = {}) {
             if (value > 0 && value !== before)
               recordOperatorAction({ kind: 'pace', gameSpeed: value });
           }}
-          className="min-h-11 rounded bg-slate-800 px-2 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="min-h-11 rounded-lg border border-cyan-200/15 bg-[#040e17]/90 px-2.5 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {PACE_GAME_SPEEDS.map((value) => (
             <option key={value} value={value}>
@@ -262,11 +270,7 @@ function NextLayerButtons({ layers }: { layers: readonly NextLayer[] }) {
           className={BUTTON}
           onClick={() => {
             if (layer === 'chronicle') noteCharterOfferOpened();
-            window.dispatchEvent(
-              new CustomEvent('millos:open-operations-workspace', {
-                detail: nextLayerWorkspace(layer),
-              })
-            );
+            dispatchOpenWorkspace(nextLayerWorkspace(layer));
           }}
         >
           {playT(layer === 'season' ? 'layerSeasonLabel' : 'layerCharterLabel')}
@@ -322,7 +326,7 @@ export function FirstDeliveryJourney({
       activeOrderId: s.activeOrderId,
       constraints: s.constraints,
       incidents: s.incidents,
-      elapsedMinutes: s.elapsedMinutes,
+      elapsedMinutes: quantizeElapsedMinute(s.elapsedMinutes),
       activeChallenge: s.activeChallenge,
       challengeHistory: s.challengeHistory,
     }))
@@ -498,9 +502,7 @@ export function FirstDeliveryJourney({
   // A Chronicle-raised incident is restored in the Chronicle workspace.
   const openWorkspace = (mode: 'scada' | 'overview' | 'chronicle') => {
     if (mode === 'chronicle') {
-      window.dispatchEvent(
-        new CustomEvent('millos:open-operations-workspace', { detail: 'chronicle' })
-      );
+      dispatchOpenWorkspace('chronicle');
       return;
     }
     if (
@@ -583,7 +585,7 @@ export function FirstDeliveryJourney({
             the detail. Pinned with that button, like the first delivery's
             actions: above the bar, the line went wholly under it in Portuguese
             at 1280x720 (pace label and select on two rows). */}
-        <div className="sticky bottom-[-1rem] -mx-4 mt-3 flex flex-wrap gap-2 border-t border-slate-800 bg-slate-950 px-4 pt-3 pb-7 [@media(max-height:500px)]:static [@media(max-height:500px)]:mt-2 [@media(max-height:500px)]:pb-2">
+        <div className="sticky bottom-[-1rem] -mx-4 mt-3 flex flex-wrap gap-2 border-t border-cyan-200/15 bg-slate-950 px-4 pt-3 pb-7 [@media(max-height:500px)]:static [@media(max-height:500px)]:mt-2 [@media(max-height:500px)]:pb-2">
           <p className="w-full text-sm font-semibold text-cyan-100" aria-live="polite">
             {play.nextAction.kind === 'programme' ? t('programmeComplete') : play.nextAction.label}
           </p>
@@ -798,7 +800,7 @@ export function FirstDeliveryJourney({
           scrolls half-visible beneath the buttons. Working if Show/Open stay
           visible at 1280x657 without scrolling the card, with no text under them. */}
       {(guide.view || guide.workspace) && (
-        <div className="sticky bottom-[-1rem] -mx-4 mt-3 flex flex-wrap gap-2 border-t border-slate-800 bg-slate-950 px-4 pt-3 pb-7 [@media(max-height:500px)]:static [@media(max-height:500px)]:mt-2 [@media(max-height:500px)]:pb-2">
+        <div className="sticky bottom-[-1rem] -mx-4 mt-3 flex flex-wrap gap-2 border-t border-cyan-200/15 bg-slate-950 px-4 pt-3 pb-7 [@media(max-height:500px)]:static [@media(max-height:500px)]:mt-2 [@media(max-height:500px)]:pb-2">
           {guide.inspect && inspectButton(BUTTON)}
           {guide.view && (
             <button
@@ -887,15 +889,7 @@ function WorkingAgreementSummary({
         {trial.remainingKg !== null && (
           <p>{t('trialRemaining', { kg: formatKg(trial.remainingKg) })}</p>
         )}
-        <button
-          type="button"
-          className={BUTTON}
-          onClick={() =>
-            window.dispatchEvent(
-              new CustomEvent('millos:open-operations-workspace', { detail: 'autonomy' })
-            )
-          }
-        >
+        <button type="button" className={BUTTON} onClick={() => dispatchOpenWorkspace('autonomy')}>
           {t('reviewAgreement')}
         </button>
       </div>
@@ -989,19 +983,71 @@ function WorkingAgreementSummary({
         })}
       </p>
 
-      <button
-        type="button"
-        className={BUTTON}
-        onClick={() =>
-          window.dispatchEvent(
-            new CustomEvent('millos:open-operations-workspace', { detail: 'autonomy' })
-          )
-        }
-      >
+      <button type="button" className={BUTTON} onClick={() => dispatchOpenWorkspace('autonomy')}>
         {t('reviewAgreement')}
       </button>
       <WorkplaceLeaveSeason onLeft={onLeft} />
     </div>
+  );
+}
+
+const QUALITY_CEILING = productPathQuality([]);
+
+/** Live line quality stamp against the active commitment's recipe minimum. */
+function ActiveOrderSpecMargin({ order }: { order: CustomerOrder }) {
+  const t = useT(playableShiftMessages);
+  const stamp = useProductionStore((state) => productPathQuality(state.machines));
+  const incidentPenalty = useOperationsCampaignStore(
+    (state) => state.getIncidentEffect().qualityPenalty
+  );
+  const chronicle = useChronicleStore((state) =>
+    state.chronicle.status === 'active' ? state.chronicle : null
+  );
+  const grainNow = useMaterialFlowStore((flow) =>
+    chronicle ? grainPenalties(flow).now(chronicle) : 0
+  );
+
+  const safeIncident = Number.isFinite(incidentPenalty) ? Math.max(0, incidentPenalty) : 0;
+  let effectiveStamp = Math.round(Math.max(0, stamp - safeIncident) * 10) / 10;
+  if (chronicle) {
+    const margins = qualityMargins(chronicle, stamp, safeIncident, () => grainNow);
+    const match = margins.find((margin) => margin.recipe === order.recipe.id);
+    if (match) effectiveStamp = match.best;
+  }
+
+  const minimum = order.recipe.minimumQuality;
+  const passing = meetsMinimum(effectiveStamp, minimum);
+
+  let cause: string | null = null;
+  if (!passing) {
+    const nonWearPenalty = Math.max(0, stamp - effectiveStamp);
+    const servicedStamp = Math.round(Math.max(0, QUALITY_CEILING - nonWearPenalty) * 10) / 10;
+    if (safeIncident > 0 && meetsMinimum(effectiveStamp + safeIncident, minimum)) {
+      cause = t('lineSpecCauseIncident');
+    } else if (QUALITY_CEILING > stamp && meetsMinimum(servicedStamp, minimum)) {
+      cause = t('lineSpecCauseWear');
+    } else if (chronicle && grainNow > 0) {
+      cause = t('lineSpecCauseGrain');
+    }
+  }
+
+  return (
+    <p
+      data-testid="active-order-spec-margin"
+      className={`mt-1.5 inline-flex flex-wrap items-center gap-1 rounded border px-2 py-0.5 text-xs font-mono tabular-nums ${
+        passing
+          ? 'border-emerald-500/35 bg-emerald-950/30 text-emerald-200'
+          : 'border-rose-500/45 bg-rose-950/35 text-rose-200'
+      }`}
+    >
+      <span>
+        {t(passing ? 'lineSpecPassing' : 'lineSpecShort', {
+          stamp: formatFixed(effectiveStamp, 1),
+          minimum: formatGrouped(minimum),
+        })}
+      </span>
+      {cause && <span>· {cause}</span>}
+    </p>
   );
 }
 
@@ -1023,7 +1069,7 @@ export function OperationsPlayCard() {
       execution: s.execution,
       constraints: s.constraints,
       incidents: s.incidents,
-      elapsedMinutes: s.elapsedMinutes,
+      elapsedMinutes: quantizeElapsedMinute(s.elapsedMinutes),
       activeChallenge: s.activeChallenge,
       challengeHistory: s.challengeHistory,
     }))
@@ -1095,12 +1141,11 @@ export function OperationsPlayCard() {
     const active = document.activeElement;
     if (!active || active === document.body) challengeSummaryRef.current?.focus();
   }, [runActive]);
-  const rawRemaining = play.challengeProgress?.remainingMinutes;
-  const challengeMinutesLeft = Math.ceil(
-    typeof rawRemaining === 'number' && Number.isFinite(rawRemaining)
-      ? Math.max(0, rawRemaining)
-      : 0
-  );
+  const challengeMinutesLeft = useOperationsCampaignStore((s) => {
+    if (!s.activeChallenge) return 0;
+    const remaining = s.activeChallenge.deadlineMinute - s.elapsedMinutes;
+    return Number.isFinite(remaining) ? Math.max(0, Math.ceil(remaining)) : 0;
+  });
   const awaitingResponse = play.nextAction.kind === 'resume' && gameSpeed > 0;
   const rush = openRush(snapshot.orders);
   const rushDeadline = deriveDeliveryDeadline(rush?.order ?? null, snapshot.elapsedMinutes);
@@ -1162,16 +1207,9 @@ export function OperationsPlayCard() {
     if (action.kind === 'programme' && !linkedReviewPending(useWorkplaceStore.getState().workplace))
       state.acceptNextProgramme('operator');
     if (action.kind === 'repair') openRepairWorkspace();
-    else if (action.kind === 'chronicle')
-      window.dispatchEvent(
-        new CustomEvent('millos:open-operations-workspace', { detail: 'chronicle' })
-      );
+    else if (action.kind === 'chronicle') dispatchOpenWorkspace('chronicle');
     else if (['quality', 'receiving', 'dispatch', 'production'].includes(action.kind)) {
-      window.dispatchEvent(
-        new CustomEvent('millos:open-operations-workspace', {
-          detail: action.kind === 'quality' ? 'overview' : 'scada',
-        })
-      );
+      dispatchOpenWorkspace(action.kind === 'quality' ? 'overview' : 'scada');
     }
   };
   return (
@@ -1216,6 +1254,92 @@ export function OperationsPlayCard() {
           )}
         </label>
       )}
+      {(() => {
+        const openOrders = snapshot.orders.filter(
+          (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
+        );
+        if (openOrders.length < 2) return null;
+        const switchLocked = snapshot.activeChallenge !== null || reviewPending;
+        return (
+          <ul
+            aria-label={t('openOrdersHeading')}
+            data-testid="open-orders-queue"
+            className="mt-2 space-y-1.5"
+          >
+            {openOrders.map((order) => {
+              const isActive = order.id === snapshot.activeOrderId;
+              const deadline = deriveDeliveryDeadline(order, snapshot.elapsedMinutes);
+              return (
+                <li
+                  key={order.id}
+                  data-order-id={order.id}
+                  className={`flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-xs ${
+                    isActive
+                      ? 'border-cyan-400/50 bg-cyan-950/35 text-white'
+                      : 'border-slate-700/70 bg-slate-950/45 text-slate-200'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate font-semibold">
+                        {customerDisplayName(order.customer)}
+                      </span>
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-300">
+                        {t('orderMinSpec', {
+                          minimum: formatGrouped(order.recipe.minimumQuality),
+                        })}
+                      </span>
+                      {typeof order.rushPremiumPercent === 'number' &&
+                        order.rushPremiumPercent > 0 && (
+                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-amber-200">
+                            {t('orderRushTag', {
+                              premium: formatFixed(order.rushPremiumPercent, 0),
+                            })}
+                          </span>
+                        )}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px] tabular-nums text-slate-300">
+                      <span>{order.recipe.label}</span>
+                      <span>
+                        {formatKg(shownShippedKg(order))} / {formatKg(order.requiredKg)} kg
+                      </span>
+                      {!isActive && deadline && (
+                        <span className={deadline.overdue ? 'text-rose-300' : 'text-slate-300'}>
+                          {deadline.label}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {isActive ? (
+                    <span className="shrink-0 rounded bg-cyan-500/20 px-2 py-1 text-[10px] font-semibold text-cyan-200">
+                      {t('orderActiveBadge')}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={switchLocked}
+                      aria-label={t('orderRunNextAria', {
+                        customer: customerDisplayName(order.customer),
+                      })}
+                      onClick={() => {
+                        const current = useOperationsCampaignStore.getState();
+                        if (
+                          !current.activeChallenge &&
+                          !linkedReviewPending(useWorkplaceStore.getState().workplace)
+                        )
+                          current.activateOrder(order.id, 'operator');
+                      }}
+                      className="min-h-9 shrink-0 rounded-md border border-slate-600 bg-slate-800 px-2.5 text-[11px] font-semibold text-slate-100 transition-colors motion-reduce:transition-none hover:bg-slate-700 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    >
+                      {t('orderRunNext')}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        );
+      })()}
       {/* The programme's one choice, beside the select that makes it: the
           rush pays more and runs first; a commitment for another product
           first holds it back a truck, past due, at double the penalty.
@@ -1247,6 +1371,7 @@ export function OperationsPlayCard() {
           : t('programmeCompleteCurrent')}
       </p>
       <DeliveryDeadline order={play.activeOrder} elapsedMinutes={snapshot.elapsedMinutes} />
+      {play.activeOrder && <ActiveOrderSpecMargin order={play.activeOrder} />}
       {leadConstraint && (
         <p className="mt-2 text-amber-200">
           {hardBlock ? t('blocked') : t('attention')}: {leadConstraint.label}.{' '}
@@ -1403,9 +1528,7 @@ export function OperationsPlayCard() {
               setMissionFeedback(result.reason ? { message: result.reason, result } : null);
               if (result.changed) {
                 useGameSimulationStore.getState().choosePace(STANDARD_GAME_SPEED);
-                window.dispatchEvent(
-                  new CustomEvent('millos:open-operations-workspace', { detail: 'autonomy' })
-                );
+                dispatchOpenWorkspace('autonomy');
               }
             }}
           >
@@ -1516,6 +1639,17 @@ function ShiftReportArticle({
   const narration = report.narration?.filter(
     (_, index) => !listedApart(report.narrationWording?.[index])
   );
+  const outcomes = report.orderOutcomes ?? [];
+  const onTimeCount = outcomes.filter(
+    (outcome) =>
+      !outcome.forfeit &&
+      outcome.completedAtMinute !== null &&
+      outcome.completedAtMinute <= outcome.dueAtMinute + 1e-6
+  ).length;
+  const dueCount = outcomes.length;
+  const netMargin =
+    report.metrics && Number.isFinite(report.metrics.revenue) ? shiftMargin(report.metrics) : null;
+  const showScorecard = report.grade !== null || dueCount > 0 || netMargin !== null;
   return (
     <article className="mb-3 border-t border-slate-700 pt-3">
       <h4 className="font-semibold">
@@ -1532,6 +1666,61 @@ function ShiftReportArticle({
             ? t(nothingDue ? 'reportHeadingNothingDue' : 'reportHeadingUngraded', { shift })
             : t('reportHeading', { shift, grade: report.grade })}
       </h4>
+      {showScorecard && (
+        <dl
+          data-testid="shift-scorecard"
+          className="millos-well mt-2 grid grid-cols-3 gap-1.5 rounded-xl p-2.5 text-center"
+        >
+          <div>
+            <dt className="text-[10px] uppercase tracking-wider text-slate-300">
+              {t('scorecardGrade')}
+            </dt>
+            <dd
+              className={`mt-0.5 font-mono text-sm font-bold ${
+                report.grade === 'A'
+                  ? 'text-emerald-300'
+                  : report.grade === 'B'
+                    ? 'text-cyan-300'
+                    : report.grade === 'C'
+                      ? 'text-amber-300'
+                      : report.grade === 'D' || report.grade === 'F'
+                        ? 'text-rose-300'
+                        : 'text-slate-300'
+              }`}
+            >
+              {report.grade ?? '--'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px] uppercase tracking-wider text-slate-300">
+              {t('scorecardOnTime')}
+            </dt>
+            <dd className="mt-0.5 font-mono text-sm font-bold tabular-nums text-white">
+              {dueCount > 0 ? `${formatFixed(onTimeCount, 0)}/${formatFixed(dueCount, 0)}` : '--'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px] uppercase tracking-wider text-slate-300">
+              {t('scorecardNet')}
+            </dt>
+            <dd
+              className={`mt-0.5 font-mono text-sm font-bold tabular-nums ${
+                netMargin === null
+                  ? 'text-slate-300'
+                  : netMargin >= 0
+                    ? 'text-emerald-300'
+                    : 'text-rose-300'
+              }`}
+            >
+              {netMargin === null
+                ? '--'
+                : `${netMargin > 0 ? '+' : netMargin < 0 ? '-' : ''}£${formatGrouped(
+                    Math.round(Math.abs(netMargin))
+                  )}`}
+            </dd>
+          </div>
+        </dl>
+      )}
       {/* Older C to F reports saved their reasons as the summary too. */}
       {summary !== reasons.join(' ') && <p className="mt-1 text-xs leading-5">{summary}</p>}
       <ul className="mt-2 list-inside list-disc text-xs leading-5">
@@ -1643,7 +1832,7 @@ export function ShiftDebrief() {
       currentShiftKey: s.currentShiftKey,
       currentShiftLabel: s.currentShiftLabel,
       shiftStartedAtMinute: s.shiftStartedAtMinute,
-      elapsedMinutes: s.elapsedMinutes,
+      elapsedMinutes: quantizeElapsedMinute(s.elapsedMinutes),
       shiftMetrics: s.shiftMetrics,
       orders: s.orders,
       logbook: s.logbook,

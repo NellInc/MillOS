@@ -153,13 +153,17 @@ export function WaterSceneReflection() {
         return;
       }
       const now = performance.now();
+      const cameraMoved =
+        lastPosition.distanceToSquared(camera.position) > 0.25 ||
+        lastRotation.angleTo(camera.quaternion) > 0.025;
       if (
         WATER_SCENE_REFLECTION.ready.value &&
         (lastPosition.distanceToSquared(camera.position) > 4 ||
           lastRotation.angleTo(camera.quaternion) > 0.1)
       )
         WATER_SCENE_REFLECTION.ready.value = 0;
-      if (now - lastAttempt < 250) return;
+      const minIntervalMs = WATER_SCENE_REFLECTION.ready.value && !cameraMoved ? 2000 : 250;
+      if (now - lastAttempt < minIntervalMs) return;
       lastAttempt = now;
       const { selected, triangles } = selectWaterReflectionObjects(scene, camera.layers);
       if (!selected.length) return;

@@ -13,6 +13,7 @@ import {
   REDUCTION_ROLL_DIFFERENTIAL_RANGE,
 } from '../../../stores/millingSources';
 import { LearningNote } from '../../knowledge/LearningNote';
+import { useKnowledgeStore } from '../../../stores/knowledgeStore';
 import {
   processInspectionLessons,
   processInspectionMessages,
@@ -27,6 +28,7 @@ const MILLING_ENTRY: Partial<Record<ProcessInspectionKind, string>> = {
   sifter: 'milling-purifiers',
   silo: 'milling-cleaning-tempering',
   packer: 'milling-baker-needs',
+  henhouse: 'farm-henhouse',
 };
 
 function closeSubject(id: string) {
@@ -74,6 +76,9 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
       : subjects[0]?.id) ??
     '';
   const subject = Object.prototype.hasOwnProperty.call(available, id) ? available[id] : undefined;
+  const persistedCompleted = useKnowledgeStore((state) =>
+    Boolean(id && state.completedLessons.has(id))
+  );
   const open = Boolean(subject && active?.id === id);
   const t = useT(processInspectionMessages);
   const lessonKind: ProcessInspectionKind =
@@ -143,7 +148,7 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
         ) : (
           <h3 className="text-sm font-semibold">{subject?.name ?? t('inspect')}</h3>
         )}
-        {subject && completed.includes(id) && (
+        {subject && (completed.includes(id) || persistedCompleted) && (
           <CircleCheck
             className="h-4 w-4 text-emerald-300"
             role="img"

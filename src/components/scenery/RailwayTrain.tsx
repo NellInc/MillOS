@@ -389,8 +389,9 @@ function buildSignalArm() {
 const BODY_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.48,
-    metalness: 0.1,
+    roughness: 0.22,
+    metalness: 0.14,
+    envMapIntensity: 1.32,
   }),
   'painted',
   { objectSpace: 1, weatherWet: true }
@@ -398,11 +399,11 @@ const BODY_MATERIAL = applyWorldSurface(
 const WHEEL_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.5,
-    metalness: 0.35,
-    envMapIntensity: 0.65,
+    roughness: 0.28,
+    metalness: 0.72,
+    envMapIntensity: 1.25,
   }),
-  'painted',
+  'metal',
   { objectSpace: 1, weatherWet: true }
 );
 const ENGINE_LAMPS = new THREE.BoxGeometry(0.2, 0.26, 0.06);

@@ -121,6 +121,8 @@ export interface PersistedKnowledgeState {
   readEntries?: string[];
   /** Cutaway lessons finished, each once (plan 7.2); absent before. */
   completedLessons?: string[];
+  /** Milling science field checks passed in Datalinks; absent before. */
+  completedChecks?: string[];
   showTooltips?: boolean;
   showLoadingQuotes?: boolean;
   showUnlockNotifications?: boolean;
@@ -136,6 +138,8 @@ export function sanitizeKnowledgeState(value: unknown): PersistedKnowledgeState 
   if (readEntries) output.readEntries = readEntries;
   const completedLessons = stringArray(source.completedLessons, 64);
   if (completedLessons) output.completedLessons = completedLessons;
+  const completedChecks = stringArray(source.completedChecks, 64);
+  if (completedChecks) output.completedChecks = completedChecks;
   // A save's showAINarration (the cut AI reflection cards' switch, D14) is
   // not read: it is dropped here and the rest of the save restores.
   const booleanKeys = ['showTooltips', 'showLoadingQuotes', 'showUnlockNotifications'] as const;

@@ -12,7 +12,7 @@ const PLANT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'pond-crevice-planting',
     vertexColors: true,
-    roughness: 0.91,
+    roughness: 0.76,
     side: THREE.DoubleSide,
   }),
   'vegetation'
@@ -21,10 +21,10 @@ const MINERAL_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'pond-mossed-minerals',
     vertexColors: true,
-    roughness: 0.97,
+    roughness: 0.74,
   }),
   'masonry',
-  { lichen: 0.16 }
+  { lichen: 0.16, weatherWet: true }
 );
 
 /** Three broken pockets, confined to the existing coping rather than a new

@@ -24,6 +24,7 @@ import { decisionCardText } from '../../utils/aiEngine';
 import { decisionHistoryPanelMessages } from './DecisionHistoryPanel.messages';
 
 const ITEMS_PER_PAGE = 5;
+type HistoryFilter = 'all' | 'pending' | 'completed' | 'superseded';
 
 export const DecisionHistoryPanel: React.FC = () => {
   const reducedMotion = useReducedMotion();
@@ -31,6 +32,7 @@ export const DecisionHistoryPanel: React.FC = () => {
   const tReplay = useT(decisionReplayMessages);
   const locale = useLocale();
   const [currentPage, setCurrentPage] = useState(0);
+  const [statusFilter, setStatusFilter] = useState<HistoryFilter>('all');
   const [expanded, setExpanded] = useState(true);
   const contentId = useId();
 
@@ -67,7 +69,29 @@ export const DecisionHistoryPanel: React.FC = () => {
     return [...aiDecisions].sort((a, b) => timeOf(b.timestamp) - timeOf(a.timestamp));
   }, [aiDecisions]);
 
-  const totalPages = Math.ceil(sortedDecisions.length / ITEMS_PER_PAGE);
+  const filterCounts = useMemo(() => {
+    let pending = 0;
+    let completed = 0;
+    let superseded = 0;
+    for (const decision of sortedDecisions) {
+      if (decision.status === 'pending' || decision.status === 'in_progress') pending += 1;
+      else if (decision.status === 'completed') completed += 1;
+      else if (decision.status === 'superseded') superseded += 1;
+    }
+    return { all: sortedDecisions.length, pending, completed, superseded };
+  }, [sortedDecisions]);
+
+  const filteredDecisions = useMemo(() => {
+    if (statusFilter === 'all') return sortedDecisions;
+    if (statusFilter === 'pending') {
+      return sortedDecisions.filter(
+        (decision) => decision.status === 'pending' || decision.status === 'in_progress'
+      );
+    }
+    return sortedDecisions.filter((decision) => decision.status === statusFilter);
+  }, [sortedDecisions, statusFilter]);
+
+  const totalPages = Math.ceil(filteredDecisions.length / ITEMS_PER_PAGE);
 
   // Clamp the page when the decision list shrinks so the user is never stranded
   // on an out-of-range (empty) page with the pagination controls hidden.
@@ -77,7 +101,7 @@ export const DecisionHistoryPanel: React.FC = () => {
     }
   }, [currentPage, totalPages]);
 
-  const paginatedDecisions = sortedDecisions.slice(
+  const paginatedDecisions = filteredDecisions.slice(
     currentPage * ITEMS_PER_PAGE,
     (currentPage + 1) * ITEMS_PER_PAGE
   );
@@ -112,10 +136,7 @@ export const DecisionHistoryPanel: React.FC = () => {
   };
 
   return (
-    <div
-      ref={panelRef}
-      className="bg-slate-800/50 rounded-lg border border-slate-700/50 overflow-hidden"
-    >
+    <div ref={panelRef} className="millos-card rounded-xl overflow-hidden">
       {/* Header */}
       <button
         type="button"
@@ -124,7 +145,7 @@ export const DecisionHistoryPanel: React.FC = () => {
         aria-expanded={expanded}
         aria-controls={contentId}
         aria-label={t('toggle')}
-        className="w-full min-h-11 flex items-center justify-between p-3 hover:bg-slate-700/30 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+        className="w-full min-h-11 flex items-center justify-between p-3 hover:bg-white/[0.05] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
       >
         <div className="flex items-center gap-2">
           <History className="w-4 h-4 text-cyan-400" aria-hidden="true" />
@@ -148,10 +169,51 @@ export const DecisionHistoryPanel: React.FC = () => {
             exit={reducedMotion ? undefined : { height: 0, opacity: 0 }}
             transition={reducedMotion ? { duration: 0 } : { duration: 0.2 }}
           >
+            {/* Outcome Filter */}
+            {sortedDecisions.length > 0 && (
+              <div
+                role="group"
+                aria-label={t('filterLabel')}
+                data-testid="decision-history-filters"
+                className="flex flex-wrap gap-1 px-3 pb-2"
+              >
+                {(
+                  [
+                    ['all', t('filterAll'), filterCounts.all],
+                    ['pending', t('filterPending'), filterCounts.pending],
+                    ['completed', t('filterCompleted'), filterCounts.completed],
+                    ['superseded', t('filterSuperseded'), filterCounts.superseded],
+                  ] as const
+                ).map(([key, label, count]) => {
+                  const active = statusFilter === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setStatusFilter(key);
+                        setCurrentPage(0);
+                      }}
+                      className={`min-h-8 rounded-full border px-2.5 py-0.5 text-[10px] font-medium tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                        active
+                          ? 'border-cyan-300/45 bg-cyan-400/18 text-cyan-100'
+                          : 'millos-well text-slate-300 hover:border-cyan-200/30 hover:text-white'
+                      }`}
+                    >
+                      {label} ({formatFixed(count, 0)})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Decision List */}
             <div className="px-3 pb-2 space-y-2 max-h-64 overflow-y-auto overscroll-contain">
               {paginatedDecisions.length === 0 ? (
-                <div className="text-center text-slate-300 text-xs py-4">{t('empty')}</div>
+                <div className="text-center text-slate-300 text-xs py-4">
+                  {sortedDecisions.length === 0 ? t('empty') : t('noMatchingDecisions')}
+                </div>
               ) : (
                 paginatedDecisions.map((decision) => {
                   const text = decisionCardText(decision, locale);
@@ -166,7 +228,7 @@ export const DecisionHistoryPanel: React.FC = () => {
                       })}
                       className="cursor-pointer w-full text-left bg-transparent border-0 p-0 m-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                     >
-                      <div className="bg-slate-900/50 rounded-lg p-2 border border-slate-700/30 hover:border-cyan-500/30 hover:bg-slate-800/50 transition-colors motion-reduce:transition-none cursor-pointer">
+                      <div className="millos-well rounded-xl p-2.5 hover:border-cyan-300/35 hover:bg-[#081c2b]/90 transition-colors motion-reduce:transition-none cursor-pointer">
                         <div className="flex items-start gap-2">
                           {getDecisionTypeIcon(decision.type, 'sm')}
                           <div className="flex-1 min-w-0">

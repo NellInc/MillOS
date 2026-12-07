@@ -31,6 +31,8 @@ export const messages = defineMessages({
     x28: '{name} is busy.',
     x29: 'Needs {plans} installed.',
     preparesNight: ', prepares {front} for the long night',
+    readGuide: 'Milling guide',
+    readGuideAria: 'Read milling guide for {plan}',
   },
   'pt-BR': {
     m0: 'Equipe própria',
@@ -64,5 +66,7 @@ export const messages = defineMessages({
     x28: '{name} não está disponível agora.',
     x29: 'Requer a instalação de {plans}.',
     preparesNight: ', prepara {front} para a longa noite',
+    readGuide: 'Guia de moagem',
+    readGuideAria: 'Ler guia de moagem para {plan}',
   },
 });

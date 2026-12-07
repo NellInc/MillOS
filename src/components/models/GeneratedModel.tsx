@@ -268,8 +268,9 @@ export const GeneratedModel: React.FC<GeneratedModelProps> = ({
           // Enamel catches existing sky/forecourt lamps on this owned clone.
           // Working if cached maps stay shared and no light/shader is added.
           if (asset === 'fuelPumpShell') {
-            material.roughness = 0.36;
-            material.metalness = 0.12;
+            material.roughness = 0.28;
+            material.metalness = 0.18;
+            material.envMapIntensity = 1.45;
           }
           mesh.geometry = geometry;
           mesh.material = material;
@@ -284,6 +285,15 @@ export const GeneratedModel: React.FC<GeneratedModelProps> = ({
         material.normalMap = null;
         material.roughness = VESSEL_SHELL_ROUGHNESS;
         applyWorldSurface(pinSurfaceProfile(material, 'vessel'), 'vessel');
+        mesh.material = material;
+        materials.push(material);
+      }
+      if (asset === 'nissenHut' && mesh.material instanceof THREE.MeshStandardMaterial) {
+        const material = mesh.material.clone();
+        material.color.multiplyScalar(1.38);
+        material.metalness = Math.max(material.metalness, 0.56);
+        material.roughness = Math.min(material.roughness, 0.42);
+        material.envMapIntensity = 1.62;
         mesh.material = material;
         materials.push(material);
       }

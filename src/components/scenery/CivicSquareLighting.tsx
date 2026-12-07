@@ -320,7 +320,7 @@ export function CivicSquareLighting() {
   const exporting = import.meta.env.VITE_CIVIC_BAKE_EXPORT === '1';
   return (
     <group name="civic-square-concept-lighting">
-      <mesh geometry={CIVIC_FITTING_GEOMETRY} material={metal} castShadow receiveShadow />
+      <mesh geometry={CIVIC_FITTING_GEOMETRY} material={metal} receiveShadow />
       <mesh geometry={CIVIC_LENS_GEOMETRY} material={EXTERIOR_LAMP_LENS_MATERIAL} />
       {CIVIC_LAMPS.map((lamp) => (
         <ExteriorPointLight

@@ -221,9 +221,9 @@ export const MillOSMusicPlayer: React.FC<{
             setPlayerExpanded(false);
           }
         }}
-        className={`pointer-events-auto fixed left-[max(0.75rem,env(safe-area-inset-left))] top-[calc(4rem+env(safe-area-inset-top))] ${playlistVisible ? 'z-[60]' : 'z-40'} w-[min(20rem,calc(var(--millos-view-width)-1.5rem))] millos-glass rounded-lg [&_button]:min-h-11`}
+        className={`pointer-events-auto fixed left-[max(0.75rem,env(safe-area-inset-left))] top-[calc(4rem+env(safe-area-inset-top))] ${playlistVisible ? 'z-[60]' : 'z-40'} w-[min(20rem,calc(var(--millos-view-width)-1.5rem))] millos-glass rounded-2xl border-cyan-300/25 [&_button]:min-h-11`}
       >
-        <div className="flex items-center gap-0.5 p-1">
+        <div className="flex items-center gap-0.5 p-1.5">
           <button
             ref={playlistVisible ? collapseButtonRef : expandButtonRef}
             type="button"
@@ -233,11 +233,19 @@ export const MillOSMusicPlayer: React.FC<{
             aria-expanded={playlistVisible}
             aria-controls={playlistId}
             title={player.currentTrack.name}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:pointer-events-none"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 text-left transition-colors motion-reduce:transition-none hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:pointer-events-none"
           >
-            <Music2 className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+            <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-cyan-300/25 bg-cyan-400/12">
+              <Music2 className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+              {player.playing && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)] motion-safe:animate-pulse"
+                />
+              )}
+            </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[11px] leading-4 text-slate-300">
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.08em] leading-4 text-slate-300">
                 {player.playing ? t('nowPlaying') : t('soundtrack')}
               </span>
               <span className="block truncate text-xs font-medium text-white" aria-live="polite">
@@ -257,9 +265,9 @@ export const MillOSMusicPlayer: React.FC<{
             aria-label={t('showLyrics')}
             aria-pressed={liveLyrics}
             title={liveLyrics ? t('hideLyrics') : t('showLyrics')}
-            className={`flex min-w-11 shrink-0 items-center justify-center rounded-md transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+            className={`flex min-w-11 shrink-0 items-center justify-center rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
               liveLyrics
-                ? 'bg-cyan-400/15 text-cyan-300'
+                ? 'border border-cyan-300/35 bg-cyan-400/18 text-cyan-200'
                 : 'text-slate-300 hover:bg-white/10 hover:text-white'
             }`}
           >
@@ -300,7 +308,7 @@ export const MillOSMusicPlayer: React.FC<{
             id={playlistId}
             role="region"
             aria-label={t('playlist')}
-            className="flex max-h-[min(25rem,calc(100dvh-14rem))] flex-col overflow-y-auto overscroll-contain border-t border-white/10 p-2"
+            className="flex max-h-[min(25rem,calc(100dvh-14rem))] flex-col overflow-y-auto overscroll-contain border-t border-cyan-200/15 p-2"
           >
             <HeldFocusHandoff held={heldRef} />
             <div className="shrink-0 [@media(max-height:500px)]:order-2">
@@ -355,9 +363,9 @@ export const MillOSMusicPlayer: React.FC<{
                   aria-label={t('shuffleSongs')}
                   aria-pressed={player.shuffle}
                   title={player.shuffle ? t('shuffleOn') : t('shuffleOff')}
-                  className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+                  className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
                     player.shuffle
-                      ? 'bg-cyan-400/15 text-cyan-300'
+                      ? 'border border-cyan-300/35 bg-cyan-400/18 text-cyan-200'
                       : 'text-slate-300 hover:bg-white/10'
                   }`}
                 >
@@ -369,13 +377,13 @@ export const MillOSMusicPlayer: React.FC<{
                   aria-haspopup="dialog"
                   title={t('openLyrics')}
                   aria-label={t('openLyrics')}
-                  className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-slate-300 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+                  className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-300 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
                 >
                   <ListMusic size={17} aria-hidden="true" />
                 </button>
               </div>
             </div>
-            <ol aria-label={t('songs')} className="shrink-0 space-y-0.5">
+            <ol aria-label={t('songs')} className="shrink-0 space-y-1">
               {player.availableTracks.map((track, index) => (
                 <li key={track.id} className="flex items-center gap-0.5">
                   <button
@@ -383,10 +391,10 @@ export const MillOSMusicPlayer: React.FC<{
                     onClick={() => player.selectTrack(index)}
                     aria-current={index === player.trackIndex ? 'true' : undefined}
                     title={track.name}
-                    className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+                    className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2.5 text-left text-xs transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
                       index === player.trackIndex
-                        ? 'bg-cyan-400/10 text-cyan-100'
-                        : 'text-slate-300 hover:bg-white/5'
+                        ? 'millos-well border-cyan-300/35 text-cyan-100'
+                        : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
                     }`}
                   >
                     <span className="w-5 shrink-0 text-[10px] tabular-nums text-slate-300">
@@ -461,7 +469,7 @@ const PlayerButton: React.FC<{
     aria-label={label}
     aria-expanded={expanded}
     title={label}
-    className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+    className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
       prominent
         ? 'bg-cyan-400 text-cyan-950 hover:bg-cyan-300'
         : 'text-slate-300 hover:bg-white/10 hover:text-white'

@@ -46,6 +46,42 @@ export function sanitizePlantClock(value: unknown): PlantClock | undefined {
 }
 
 /**
+ * Whole minute of the 24-hour plant clock (0..1439). Subscribing to this
+ * instead of raw floating-point `gameTime` lets HUD and dashboard clocks
+ * re-render once per simulated minute instead of on every sub-minute tick.
+ */
+export function clockMinuteOfDay(gameTime: number, fallbackHour = 0): number {
+  const safe = Number.isFinite(gameTime) ? gameTime : fallbackHour;
+  const wrapped = ((safe % 24) + 24) % 24;
+  return Math.min(1439, Math.floor(wrapped * 60 + 1e-6));
+}
+
+export function selectClockMinuteOfDay(state: { gameTime: number }): number {
+  return clockMinuteOfDay(state.gameTime);
+}
+
+/** Format a minute-of-day (0..1439) as 24-hour "HH:MM". */
+export function formatClockMinute(minuteOfDay: number): string {
+  const clamped = Number.isFinite(minuteOfDay)
+    ? ((Math.floor(minuteOfDay) % 1440) + 1440) % 1440
+    : 0;
+  return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Quantize continuous simulation minutes so React selectors stay quiet across
+ * sub-minute ticks while preserving exact integer deadline semantics:
+ * - exact integer `k` stays `k` (preserves `remaining === 0` / "Due now")
+ * - any value in `(k, k + 1)` maps to `k + 0.5` (preserves sign and
+ *   `Math.ceil(|D - t|)` for every integer deadline `D`).
+ */
+export function quantizeElapsedMinute(minutes: number): number {
+  if (!Number.isFinite(minutes)) return minutes;
+  const floor = Math.floor(minutes);
+  return minutes === floor ? floor : floor + 0.5;
+}
+
+/**
  * "Day 3, 14:30" on the plant clock, in the app language; game day N reads as
  * Day N + 1, as the maintenance log does. Null for a record without a clock,
  * so the caller falls back to its wall time.
@@ -53,10 +89,10 @@ export function sanitizePlantClock(value: unknown): PlantClock | undefined {
 export function formatPlantStamp(clock: PlantClock | undefined | null): string | null {
   const usable = sanitizePlantClock(clock);
   if (!usable) return null;
-  const minuteOfDay = Math.min(1439, Math.floor((((usable.hour % 24) + 24) % 24) * 60 + 1e-6));
+  const minuteOfDay = clockMinuteOfDay(usable.hour);
   return translate(timeFormattingMessages, 'plantStamp', {
     day: formatFixed(Math.max(0, Math.floor(usable.day)) + 1, 0),
-    time: `${String(Math.floor(minuteOfDay / 60)).padStart(2, '0')}:${String(minuteOfDay % 60).padStart(2, '0')}`,
+    time: formatClockMinute(minuteOfDay),
   });
 }
 

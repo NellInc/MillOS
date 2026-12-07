@@ -193,9 +193,9 @@ const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_PITCHED_ROOF = createNearCityPitchedRoof();
 const CITY_BODY_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
-  emissive: '#222927',
-  emissiveIntensity: 0.22,
-  roughness: 0.88,
+  emissive: '#000000',
+  emissiveIntensity: 0,
+  roughness: 0.86,
   metalness: 0.04,
   // setColorAt supplies instanceColor. UNIT_BOX has no vertex colour attribute;
   // enabling vertexColors additionally multiplies the authored palette by zero.
@@ -219,7 +219,7 @@ const PLINTH_BURY = 1;
 const CITY_ROOF_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#666d6c',
-    roughness: 0.82,
+    roughness: 0.74,
     metalness: 0.08,
   }),
   'masonry'
@@ -227,24 +227,25 @@ const CITY_ROOF_MATERIAL = applyWorldSurface(
 const CITY_PITCHED_ROOF_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    roughness: 0.9,
+    roughness: 0.78,
     metalness: 0.03,
   }),
   'masonry'
 );
-// Slate, terracotta, brown tile and dark slate. Two greys read as one roof.
+// Weathered slate, muted terracotta, dark chestnut tile and deep blue-slate.
 const CITY_PITCHED_ROOF_COLOURS = [
-  new THREE.Color('#566875'),
-  new THREE.Color('#8a5a43'),
-  new THREE.Color('#796251'),
-  new THREE.Color('#4b5258'),
+  new THREE.Color('#425260'),
+  new THREE.Color('#874c33'),
+  new THREE.Color('#6f503c'),
+  new THREE.Color('#383f46'),
 ] as const;
 const CITY_WINDOW_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#647d88',
-  emissive: '#ffca72',
+  color: '#20303b',
+  emissive: '#ffb44c',
   emissiveIntensity: 0,
-  roughness: 0.36,
+  roughness: 0.14,
   metalness: 0.06,
+  envMapIntensity: 1.35,
 });
 const CITY_MECHANICAL_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#7a8483',
@@ -256,16 +257,16 @@ const CITY_STACK_MATERIAL = new THREE.MeshStandardMaterial({
   roughness: 0.58,
   metalness: 0.28,
 });
-// Render greys plus brick, ochre and pale limewash, so neighbouring lots part.
+// Natural limestone, warm render, muted brick, ochre and stone tones that settle into dusk.
 const CITY_BODY_COLOURS = [
-  new THREE.Color('#9ba39e'),
-  new THREE.Color('#aa9f91'),
-  new THREE.Color('#8fa1a6'),
-  new THREE.Color('#9e9690'),
-  new THREE.Color('#a5aaa2'),
-  new THREE.Color('#a47c66'),
-  new THREE.Color('#bba98a'),
-  new THREE.Color('#c0bdb4'),
+  new THREE.Color('#9c9b90'),
+  new THREE.Color('#aa9b88'),
+  new THREE.Color('#8e9897'),
+  new THREE.Color('#9c9086'),
+  new THREE.Color('#a39f92'),
+  new THREE.Color('#9c7159'),
+  new THREE.Color('#b4a07e'),
+  new THREE.Color('#bbb3a5'),
 ] as const;
 
 // Street trees and garden groves among the lots and along the town's foot.
@@ -310,32 +311,50 @@ const nearCityClearAir = (weather: Parameters<typeof sampleAtmosphere>[2]): numb
 
 function applyNearCityAerial(material: THREE.MeshStandardMaterial, contact: boolean): void {
   const contactStrength = { value: contact ? 1 : 0 };
+  const windowMode = { value: material === CITY_WINDOW_MATERIAL ? 1 : 0 };
   const [run0, run1] = RIDGE_ANCHORED_AERIAL.run;
   const [d0, d1] = RIDGE_ANCHORED_AERIAL.distances;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCityAerial = RIDGE_ANCHORED_AERIAL_SPAN;
     shader.uniforms.uCityClearAir = CITY_CLEAR_AIR;
     shader.uniforms.uCityContact = contactStrength;
-    shader.vertexShader = `varying float vCityLift;\n${shader.vertexShader}`.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
+    shader.uniforms.uCityWindowMode = windowMode;
+    shader.vertexShader =
+      `varying float vCityLift;\nvarying float vCityWinSeed;\n${shader.vertexShader}`.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
       #ifdef USE_INSTANCING
         // Metres above the instance's lowest face (unit box, y -0.5 to 0.5).
         vCityLift = (position.y + 0.5) * length(instanceMatrix[1].xyz);
+        vCityWinSeed = fract(sin(dot(instanceMatrix[3].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
       #else
         vCityLift = 1000.0;
+        vCityWinSeed = 0.5;
       #endif`
-    );
+      );
     shader.fragmentShader = `uniform vec3 uCityAerial;
       uniform float uCityClearAir;
       uniform float uCityContact;
-      varying float vCityLift;\n${shader.fragmentShader}`
+      uniform float uCityWindowMode;
+      varying float vCityLift;
+      varying float vCityWinSeed;\n${shader.fragmentShader}`
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         diffuseColor.rgb *= mix(1.0, mix(${NEAR_CITY_AERIAL.contactShade.toFixed(2)}, 1.0,
           smoothstep(${NEAR_CITY_AERIAL.contactMetres[0].toFixed(2)}, ${NEAR_CITY_AERIAL.contactMetres[1].toFixed(2)}, vCityLift)),
           uCityContact);`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        if (uCityWindowMode > 0.5) {
+          float winLit = step(0.32, vCityWinSeed);
+          float winTone = fract(vCityWinSeed * 17.31);
+          float winLevel = mix(0.08, mix(0.52, 1.24, fract(vCityWinSeed * 9.73)), winLit);
+          vec3 winTint = mix(vec3(1.18, 0.72, 0.40), vec3(1.14, 1.02, 0.80), winTone);
+          totalEmissiveRadiance *= winTint * winLevel;
+        }`
       )
       .replace(
         '#include <fog_fragment>',
@@ -756,7 +775,7 @@ export const NearHorizonCity: React.FC = () => {
         Math.min(Math.max(delta, 0), 0.1)
       );
     }
-    const nextEmissive = lightLevelRef.current * 3.4;
+    const nextEmissive = lightLevelRef.current * 1.45;
     if (nextEmissive !== lastEmissiveRef.current) {
       lastEmissiveRef.current = nextEmissive;
       CITY_WINDOW_MATERIAL.emissiveIntensity = nextEmissive;

@@ -18,11 +18,11 @@ const DEFAULT_OPTIONS: Required<CobblestoneOptions> = {
   mortarColor: '#595b55',
 };
 const STONE_COLORS = [
-  [0.45, 0.44, 0.41],
-  [0.49, 0.49, 0.46],
-  [0.4, 0.42, 0.41],
-  [0.43, 0.45, 0.45],
-  [0.47, 0.45, 0.42],
+  [0.47, 0.45, 0.41],
+  [0.51, 0.49, 0.45],
+  [0.4, 0.41, 0.4],
+  [0.44, 0.45, 0.43],
+  [0.49, 0.46, 0.42],
 ] as const;
 const wrap = (i: number, count: number) => ((i % count) + count) % count;
 const smooth = (t: number) => t * t * (3 - 2 * t);

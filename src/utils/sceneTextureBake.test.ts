@@ -24,9 +24,11 @@ type Scene = typeof import('./sceneTextureRecipes');
 const GOLDEN_0B899E77: Record<string, string> = {
   // Re-pinned 2026-11-06 for the slab's contraction cuts and per-panel cure
   // (factoryFloorMacro.ts, runtime-triage-20261106); still sRGB / linear.
+  // Re-pinned 2026-12-06 (Wave IK): forklift-aisle polish and poured slab roughness variation.
   'factoryFloorMacro.albedo': '1024x1024:srgb:2e6e19de6de709bf',
-  'factoryFloorMacro.surface': '1024x1024::578f9c085c16bf76',
-  floorDetailConcrete: '512x512:srgb:fedb570768491409',
+  'factoryFloorMacro.surface': '1024x1024::cf719e1034f068c1',
+  // Re-pinned 2026-12-06 (Wave II): concrete aggregate grain and panel-joint relief.
+  floorDetailConcrete: '512x512:srgb:3b5460a8689bee96',
   machineOrmVertical: '512x512::f0278619a49da4fa',
   // Re-pinned for the mill identity plates (millNameplates.test.ts); the
   // painter refactor alone reproduced 9aaa19ccb1096bc9.
@@ -69,32 +71,38 @@ const GOLDEN_0DBB4ED6: Record<string, string> = {
   terrainDirtDetail: '512x512:srgb:e6aa7c6704f9c48f',
   // Grass albedo v2 (2026-11-06, maps2 near-grass pass): jittered blade layers
   // replace the v1 leaf grid; re-pinned with Nell's 2026-11-06 instruction.
-  terrainGrass: '1024x1024:srgb:591f3796e4c6d87a',
+  // Re-pinned 2026-12-06 (Wave HR): velvety emerald meadow grass palette.
+  terrainGrass: '1024x1024:srgb:ed64817d13f0b01d',
   'flourSackCloth.map': '256x256:srgb:37ea388885e8abd3',
-  'flourSackCloth.normal': '256x256::021ee147dbc6c92c',
+  // Re-pinned 2026-12-06 (Wave IJ): enriched burlap weave/crease/hem relief.
+  'flourSackCloth.normal': '256x256::ff917f4c43fb1bf5',
   'flourSackCloth.roughness': '256x256::062a86015853c761',
   spoutDetailNormal: '256x256::df4517730e743a02',
   // Riverside station's roof (textures/railwayStationTiles.ts), added 2026-10-31.
-  railwayStationTiles: '256x256:srgb:3f968f921930492a',
+  // Re-pinned 2026-12-06 (Wave IK): warmer clay roof tile kiln variation.
+  railwayStationTiles: '256x256:srgb:20e330ece446468a',
   // Its engine's steam puff (same module), added 2026-11-01.
   railwaySteamPuff: '64x64:srgb:c480410b282db97f',
-  // Exterior landscape paving, gravel, canal ashlar, railway ballast/sleepers, and tarmac normal.
-  gravelPathColor: '512x512:srgb:6da0aba3676b9e55',
-  gravelPathNormal: '512x512::41310c317f335be2',
-  gravelPathRoughness: '512x512::3d32391dbd4f55fd',
-  pavedPathColor: '512x512:srgb:6b0639989b37459f',
-  pavedPathNormal: '512x512::daef61896564d0f9',
-  pavedPathRoughness: '512x512::4d7e9546e5b39da3',
-  canalMasonryColor: '512x512:srgb:687ce23f25ffb2c0',
+  // Re-pinned 2026-12-06 (Wave IK): Cotswold cream/honey gravel footpaths.
+  gravelPathColor: '512x512:srgb:94a93380bee7d0be',
+  gravelPathNormal: '512x512::2d196b19ec9d616b',
+  gravelPathRoughness: '512x512::b620cf1be0eed6d7',
+  // Re-pinned 2026-12-06 (Waves II/IJ): Cotswold Yorkstone paving and honey-limestone canal ashlar.
+  pavedPathColor: '512x512:srgb:5e6bf0e6c2f7234c',
+  pavedPathNormal: '512x512::91640795b0697478',
+  pavedPathRoughness: '512x512::5ead6977fcc02b14',
+  canalMasonryColor: '512x512:srgb:26bca71c0e6086f7',
   canalMasonryNormal: '512x512::e52946c3234d8f17',
   canalMasonryRoughness: '512x512::24f77aad7dcd42ae',
-  railwayBallastColor: '512x512:srgb:8adb137ec681fd95',
-  railwayBallastNormal: '512x512::293316c016f85d2d',
-  railwayBallastRoughness: '512x512::17c1e6191f8a3bdf',
+  // Re-pinned 2026-12-06 (Wave IK): fractured granite railway ballast facet relief.
+  railwayBallastColor: '512x512:srgb:0087764b75e8c4b5',
+  railwayBallastNormal: '512x512::e36434bc017ecb15',
+  railwayBallastRoughness: '512x512::4be92e498d3a51a8',
   sleeperWoodColor: '256x256:srgb:1e99ba26fcab6718',
   sleeperWoodNormal: '256x256::9ebb5823b8530a16',
   sleeperWoodRoughness: '256x256::1aba7b33626a7e2d',
-  tarmacAggregateNormal: '512x512::558cdbef175fdc1a',
+  // Re-pinned 2026-12-06 (Wave II): crushed-basalt tarmac slopeScale 0.48.
+  tarmacAggregateNormal: '512x512::7d6f234cb2fd891e',
   // Staff facilities pure-CPU RGBA textures (atlas, rug, and 9 tiled finishes).
   facilityAtlas: '1024x1024:srgb:b00880069ff17448',
   facilityRug: '256x192:srgb:231ffab01f6348f2',

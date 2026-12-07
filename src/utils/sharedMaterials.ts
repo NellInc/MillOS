@@ -914,13 +914,13 @@ export const TUNNEL_MATERIALS = {
 export const TREE_MATERIALS = {
   trunk: applyWorldSurface(
     new THREE.MeshStandardMaterial({
-      // Weathered grey-brown oak bark tint instead of raw bright orange clay.
-      color: '#b09e8a',
-      roughness: 0.96,
+      // Weathered cool dark-umber oak bark tint instead of raw warm clay.
+      color: '#625b54',
+      roughness: 0.91,
       map: barkOakTexture,
       normalMap: barkNormalTexture,
       // Strong vertical fissure relief so tree boles read as furrowed oak bark.
-      normalScale: new THREE.Vector2(1.45, 1.45),
+      normalScale: new THREE.Vector2(1.85, 1.85),
       roughnessMap: barkOakRoughnessTexture,
     }),
     'vegetation'
@@ -928,11 +928,11 @@ export const TREE_MATERIALS = {
   birchTrunk: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       // Real birch bark instead of oak faked with a near-white tint.
-      color: '#f2eee6',
+      color: '#e6e0d6',
       roughness: 0.82,
       map: barkBirchTexture,
       normalMap: barkNormalTexture,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+      normalScale: new THREE.Vector2(0.65, 0.65),
     }),
     'vegetation'
   ),
@@ -941,9 +941,14 @@ export const TREE_MATERIALS = {
 // === BENCH MATERIALS ===
 // Materials for park benches and outdoor furniture
 export const BENCH_MATERIALS = {
-  wood: new THREE.MeshStandardMaterial({ color: '#8d6e63', roughness: 0.7 }),
+  wood: new THREE.MeshStandardMaterial({ color: '#8d6e63', roughness: 0.62 }),
   // Painted ironwork. F0 0.05 - DIELECTRIC; metalness 0.3 was in the dead band.
-  metal: new THREE.MeshStandardMaterial({ color: '#424242', roughness: 0.6, metalness: 0 }),
+  metal: new THREE.MeshStandardMaterial({
+    color: '#424242',
+    roughness: 0.42,
+    metalness: 0,
+    envMapIntensity: 1.05,
+  }),
 } as const;
 
 // === WOOD MATERIALS ===

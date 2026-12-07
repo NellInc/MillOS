@@ -942,11 +942,11 @@ const SURFACE_PROFILES: Record<WorkerSurface, SurfaceProfile> = {
   },
   hardHat: {
     physical: true,
-    roughness: 0.28,
+    roughness: 0.22,
     metalness: 0,
-    envMapIntensity: 0.9,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.26,
+    envMapIntensity: 1.15,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.14,
   },
   hiVisStrap: {
     physical: true,
@@ -984,7 +984,7 @@ const SURFACE_PROFILES: Record<WorkerSurface, SurfaceProfile> = {
     metalness: 0,
     envMapIntensity: 0.85,
   },
-  bootUpper: { physical: false, roughness: 0.62, metalness: 0.02, envMapIntensity: 1 },
+  bootUpper: { physical: false, roughness: 0.52, metalness: 0.02, envMapIntensity: 1.1 },
   bootSole: { physical: false, roughness: 0.88, metalness: 0, envMapIntensity: 0.7 },
   boot: { physical: false, roughness: 0.72, metalness: 0.02, envMapIntensity: 0.9 },
   hair: {

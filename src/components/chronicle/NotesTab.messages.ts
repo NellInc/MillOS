@@ -23,6 +23,9 @@ export const messages = defineMessages({
     p19: 'Quiz{best}',
     m16: '+1 know-how',
     m17: 'Answered before: earns nothing',
+    p20: 'Read note: {title}',
+    quizMasteryLabel: 'Questions mastered',
+    quizMasteryCount: '{answered} / {total}',
   },
   'pt-BR': {
     m0: 'você',
@@ -47,5 +50,8 @@ export const messages = defineMessages({
     p19: 'Quiz{best}',
     m16: '+1 de conhecimento prático',
     m17: 'Já respondida: não rende nada',
+    p20: 'Ler nota: {title}',
+    quizMasteryLabel: 'Perguntas dominadas',
+    quizMasteryCount: '{answered} / {total}',
   },
 });

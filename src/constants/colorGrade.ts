@@ -323,11 +323,11 @@ export function vignetteDarknessFor(trebleLevel: number, audioReactive: boolean)
  * and blows them out - the classic "bloom looks cheap" failure.
  */
 export const BLOOM = {
-  intensity: 0.8,
+  intensity: 0.88,
   radius: 0.78,
   levels: 7,
   luminanceThreshold: 1.0,
-  luminanceSmoothing: 0.18,
+  luminanceSmoothing: 0.22,
 } as const;
 
 // === AMBIENT OCCLUSION (N8AO) ===

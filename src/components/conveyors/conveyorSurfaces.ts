@@ -117,25 +117,34 @@ export const CONVEYOR_MATERIALS = {
   /** Primed industrial steel: the tension mechanism's head pulley. */
   steel: finish(METAL_MATERIALS.steel, 'conveyor-pulley', 'painted', CONVEYOR_GRIME),
   steelDark: finish(METAL_MATERIALS.steelDark, 'conveyor-frame-dark', 'painted', CONVEYOR_GRIME),
-  paintedSlate: finish(METAL_MATERIALS.paintedSlate, 'conveyor-rail', 'painted', CONVEYOR_GRIME),
+  paintedSlate: finish(
+    METAL_MATERIALS.paintedSlate,
+    'conveyor-rail',
+    'painted',
+    CONVEYOR_GRIME,
+    1.08
+  ),
   paintedDarkGray: finish(
     METAL_MATERIALS.paintedDarkGray,
     'conveyor-housing',
     'painted',
-    CONVEYOR_GRIME
+    CONVEYOR_GRIME,
+    1.08
   ),
   paintedMediumGray: finish(
     METAL_MATERIALS.paintedMediumGray,
     'conveyor-guard',
     'painted',
-    CONVEYOR_GRIME
+    CONVEYOR_GRIME,
+    1.08
   ),
   paintedBlack: finish(METAL_MATERIALS.paintedBlack, 'conveyor-trim', 'painted', CONVEYOR_GRIME),
   industrialBlue: finish(
     METAL_MATERIALS.industrialBlue,
     'conveyor-motor',
     'painted',
-    CONVEYOR_GRIME
+    CONVEYOR_GRIME,
+    1.08
   ),
   /**
    * Brass fittings are CONDUCTORS (metalness 1), where the diffuse term is zero
@@ -143,7 +152,7 @@ export const CONVEYOR_MATERIALS = {
    * and the edge term instead - which is also what makes a metal silhouette
    * read at the `interior` camera's distance.
    */
-  brass: finish(METAL_MATERIALS.brass, 'conveyor-fitting-brass', 'metal', {}, 0.55),
+  brass: finish(METAL_MATERIALS.brass, 'conveyor-fitting-brass', 'metal', {}, 1.38),
   /**
    * The drive shaft takes `metal` too, but for a different reason: it is
    * authored at metalness 0 as an OILED/BLUED shaft rather than bare bright
@@ -171,10 +180,10 @@ export const CONVEYOR_MATERIALS = {
   roller: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       name: 'conveyor-roller',
-      color: '#9aa4a8',
-      metalness: 0.82,
-      roughness: 0.42,
-      envMapIntensity: 0.55,
+      color: '#b8c2c6',
+      metalness: 0.88,
+      roughness: 0.2,
+      envMapIntensity: 1.42,
     }),
     'metal',
     { objectSpace: 1, indoorBounce: 0.85 }
@@ -216,7 +225,7 @@ export const createBeltMaterial = (maps: {
       // 1.0 so the roughness map is the sole authority (three multiplies).
       roughness: 1,
       metalness: 0,
-      envMapIntensity: 0.55,
+      envMapIntensity: 0.9,
     }),
     'painted',
     { ...CONVEYOR_GRIME, indoorBounce: 0.85, mesoFadeMetres: 30, meso: 0.09, reliefMetres: 0.01 }

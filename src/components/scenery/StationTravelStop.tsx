@@ -7,6 +7,7 @@ import { STATION_POSTER_PALETTE } from './AuthoredPropTrim';
 import { createDeadDinoPlushGeometry } from './StationSouvenirs';
 import { createRetailPacketGeometry, STATION_RETAIL_ART } from './StationRetailDetails';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET } from '../../constants/renderLayers';
+import { applyWorldSurface } from '../../utils/worldSurface';
 
 /** A village-scale travel stop, retaining Dead Dino's identity and source site.
  * Four opaque, static batches; no new lights, audio, game actions or frame work.
@@ -233,18 +234,30 @@ function makeTravelStop() {
   return { opaque: join(opaque), metal: join(metal), prints: join(prints), statue };
 }
 export const TRAVEL_STOP_GEOMETRY = makeTravelStop();
-const OPAQUE = new THREE.MeshStandardMaterial({
-  vertexColors: true,
-  roughness: 0.75,
-  side: THREE.DoubleSide,
-});
+const OPAQUE = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.75,
+    side: THREE.DoubleSide,
+  }),
+  'painted',
+  { weatherWet: true }
+);
 const METAL = new THREE.MeshStandardMaterial({
   vertexColors: true,
-  roughness: 0.32,
+  roughness: 0.26,
   metalness: 0.8,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.08,
 });
-const STATUE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.67 });
+const STATUE = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.54,
+    envMapIntensity: 1.05,
+  }),
+  'painted',
+  { weatherWet: true }
+);
 export const StationTravelStop = React.memo(() => {
   const texture = useTexture(STATION_RETAIL_ART);
   useLayoutEffect(() => {

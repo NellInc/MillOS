@@ -1202,10 +1202,10 @@ export function getMachineScreenTexture(): THREE.DataTexture {
  * ~0.55 and keeps the Lambert form, with the rib tone carrying the rest.
  */
 const SILO_SKIN_GALVANISED = {
-  patina: 0.5,
-  spangleRoughness: 0.68,
-  aureole: 0.1,
-  drips: 0.8,
+  patina: 0.22,
+  spangleRoughness: 0.42,
+  aureole: 0.24,
+  drips: 0.98,
   corrugated: true,
   stains: SILO_STAIN.strength,
   valley: SILO_VALLEY.occlusion,
@@ -1214,24 +1214,24 @@ const SILO_SKIN_GALVANISED = {
 export const MACHINE_MATERIALS = {
   /**
    * Galvanised silo skin. A CONDUCTOR with a dielectric patina: spangle at
-   * roughness ~0.4, patina at 0.82 (`GALVANISED_FRAGMENT_BODY`). Neutral
+   * roughness ~0.35, patina at 0.82 (`GALVANISED_FRAGMENT_BODY`). Neutral
    * silver: the old '#c2c9c7' was blue-green-biased, and as the F0 of a full
    * conductor that bias multiplied straight into the cyan sky it mirrored.
    */
   silo: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-silo-skin',
-      color: '#c4c4c3',
+      color: '#969b9f',
       roughnessMap: SILO_SKIN_ORM,
       aoMap: SILO_SKIN_ORM,
-      aoMapIntensity: 0.85,
+      aoMapIntensity: 0.9,
       normalMap: SILO_SKIN_NORMAL,
       // The fine corrugation is now the only shaded corrugation, faded by its own
-      // fwidth, so it can carry more relief: 0.7 -> 1.5 on one page load (r4
-      // tune t3) read as crisp ridges near and stayed band-free at mid distance.
-      normalScale: new THREE.Vector2(1.5, 1.5),
+      // fwidth, so it can carry crisp ridge contrast near and stay band-free afar.
+      normalScale: new THREE.Vector2(2.05, 2.05),
       roughness: 1,
       metalness: 1,
+      envMapIntensity: 1.78,
     }),
     {
       grime: 0.3,
@@ -1257,7 +1257,7 @@ export const MACHINE_MATERIALS = {
   siloSkirt: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-silo-skirt',
-      color: '#c4c4c3',
+      color: '#9b9fa2',
       roughnessMap: SILO_TRIM_ORM,
       aoMap: SILO_TRIM_ORM,
       aoMapIntensity: 0.85,
@@ -1265,6 +1265,7 @@ export const MACHINE_MATERIALS = {
       normalScale: new THREE.Vector2(0.55, 0.55),
       roughness: 1,
       metalness: 1,
+      envMapIntensity: 1.58,
     }),
     {
       grime: 0.32,
@@ -1279,7 +1280,7 @@ export const MACHINE_MATERIALS = {
   siloRoof: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-silo-trim',
-      color: '#c4c4c3',
+      color: '#9b9fa2',
       roughnessMap: SILO_TRIM_ORM,
       aoMap: SILO_TRIM_ORM,
       aoMapIntensity: 0.8,
@@ -1287,6 +1288,7 @@ export const MACHINE_MATERIALS = {
       normalScale: new THREE.Vector2(0.55, 0.55),
       roughness: 1,
       metalness: 1,
+      envMapIntensity: 1.58,
     }),
     {
       grime: 0.05,
@@ -1311,7 +1313,7 @@ export const MACHINE_MATERIALS = {
   siloRing: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-silo-ring',
-      color: '#c4c4c3',
+      color: '#9b9fa2',
       roughnessMap: SILO_TRIM_ORM,
       aoMap: SILO_TRIM_ORM,
       aoMapIntensity: 0.8,
@@ -1319,6 +1321,7 @@ export const MACHINE_MATERIALS = {
       normalScale: new THREE.Vector2(0.55, 0.55),
       roughness: 1,
       metalness: 1,
+      envMapIntensity: 1.58,
     }),
     {
       grime: 0.05,
@@ -1363,16 +1366,17 @@ export const MACHINE_MATERIALS = {
     { indoorBounce: 0.85 }
   ),
 
-  /** Petrol enamel housing. Final roughness 0.33-0.44 retains broad highlights. */
+  /** Petrol enamel housing. Final roughness 0.21-0.28 retains crisp highlights. */
   mill: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-mill-body',
-      color: '#356a74',
+      color: '#2d6872',
       roughnessMap: MILL_SKIN_ORM,
       normalMap: MILL_SKIN_NORMAL,
-      normalScale: new THREE.Vector2(0.7, 0.7),
-      roughness: 0.66,
+      normalScale: new THREE.Vector2(0.82, 0.82),
+      roughness: 0.42,
       metalness: 0,
+      envMapIntensity: 1.38,
     }),
     { grime: 0.2, dust: 0.085, edge: 0.07, grimeHeight: 1.5 }
   ),
@@ -1381,15 +1385,15 @@ export const MACHINE_MATERIALS = {
   millAccent: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-mill-brass-trim',
-      color: '#c4b48f',
-      roughness: 0.46,
+      color: '#d9c082',
+      roughness: 0.18,
       metalness: 1,
-      envMapIntensity: 0.65,
+      envMapIntensity: 1.56,
     }),
     { grime: 0, dust: 0.04, edge: 0.02, grimeHeight: 1.2 }
   ),
 
-  /** Painted mill base, hopper and sifter inlet. Final 0.35-0.85. */
+  /** Painted mill base, hopper and sifter inlet. Final 0.27-0.66. */
   millTrim: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-mill-trim',
@@ -1399,8 +1403,9 @@ export const MACHINE_MATERIALS = {
       aoMapIntensity: 0.8,
       normalMap: MILL_TRIM_NORMAL,
       normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 1,
+      roughness: 0.78,
       metalness: 0,
+      envMapIntensity: 1.1,
     }),
     { grime: 0.34, dust: 0.18, edge: 0.2, grimeHeight: 1.2 }
   ),
@@ -1413,8 +1418,9 @@ export const MACHINE_MATERIALS = {
       roughnessMap: MILL_PANEL_ORM,
       aoMap: MILL_PANEL_ORM,
       aoMapIntensity: 0.6,
-      roughness: 0.7,
+      roughness: 0.56,
       metalness: 0,
+      envMapIntensity: 1.12,
     }),
     { grime: 0.06, dust: 0.08, edge: 0.22, grimeHeight: 1.2 }
   ),
@@ -1442,32 +1448,33 @@ export const MACHINE_MATERIALS = {
   roller: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-chill-roll',
-      color: '#d0d7d7',
+      color: '#dbe2e2',
       roughnessMap: ROLLER_ORM,
       aoMap: ROLLER_ORM,
       aoMapIntensity: 0.5,
-      roughness: 0.45,
+      roughness: 0.32,
       metalness: 1,
-      envMapIntensity: 0.6,
+      envMapIntensity: 1.52,
     }),
     { grime: 0, dust: 0.08, edge: 0.06, grimeHeight: 1 }
   ),
 
-  /** Warm champagne enamel distinguishes the elevated sifting stage. Final 0.40-0.53. */
+  /** Warm champagne enamel distinguishes the elevated sifting stage. Final 0.22-0.30. */
   sifter: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-sifter-body',
-      color: '#bea876',
+      color: '#d2ba80',
       roughnessMap: SIFTER_SKIN_ORM,
       normalMap: SIFTER_SKIN_NORMAL,
-      normalScale: new THREE.Vector2(0.7, 0.7),
-      roughness: 0.8,
+      normalScale: new THREE.Vector2(0.82, 0.82),
+      roughness: 0.44,
       metalness: 0,
+      envMapIntensity: 1.55,
     }),
     { grime: 0.18, dust: 0.15, edge: 0.08, grimeHeight: 1.4, deck: SIFTER_DECK_Y }
   ),
 
-  /** Timber-framed sifter trays and lid. Final 0.35-0.85. */
+  /** Timber-framed sifter trays and lid. Final 0.29-0.70. */
   sifterTray: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-sifter-tray',
@@ -1475,54 +1482,58 @@ export const MACHINE_MATERIALS = {
       roughnessMap: SIFTER_TRAY_ORM,
       aoMap: SIFTER_TRAY_ORM,
       aoMapIntensity: 0.8,
-      roughness: 1,
+      roughness: 0.82,
       metalness: 0,
+      envMapIntensity: 1.06,
     }),
     { grime: 0.1, dust: 0.36, edge: 0.12, grimeHeight: 1.2, deck: SIFTER_DECK_Y }
   ),
 
-  /** Painted walkway deck. Final 0.35-0.85. */
+  /** Painted walkway deck. Final 0.22-0.54. */
   platform: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-platform',
-      color: '#455258',
+      color: '#3a464d',
       roughnessMap: PLATFORM_ORM,
       aoMap: PLATFORM_ORM,
       aoMapIntensity: 0.85,
       normalMap: PLATFORM_NORMAL,
       normalScale: new THREE.Vector2(0.6, 0.6),
-      roughness: 1,
+      roughness: 0.48,
       metalness: 0,
+      envMapIntensity: 1.62,
     }),
     { grime: 0.4, dust: 0.28, edge: 0.16, grimeHeight: 0.6, deck: SIFTER_DECK_Y }
   ),
 
-  /** Satin-painted packer housing. Final roughness 0.41-0.54. */
+  /** Satin-painted packer housing. Final roughness 0.24-0.32 for rich enamel sheen. */
   packer: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-packer-body',
-      color: '#4e817b',
+      color: '#346d6c',
       roughnessMap: PACKER_SKIN_ORM,
       normalMap: PACKER_SKIN_NORMAL,
-      normalScale: new THREE.Vector2(0.7, 0.7),
-      roughness: 0.82,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 0.48,
       metalness: 0,
+      envMapIntensity: 1.46,
     }),
     { grime: 0.24, dust: 0.22, edge: 0.18, grimeHeight: 1.5 }
   ),
 
-  /** Painted packer base, hopper and fill head. Final 0.35-0.85. */
+  /** Painted packer base, hopper and fill head. Final 0.22-0.53. */
   packerTrim: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-packer-trim',
-      color: '#2c4043',
+      color: '#293d40',
       roughnessMap: PACKER_TRIM_ORM,
       aoMap: PACKER_TRIM_ORM,
-      aoMapIntensity: 0.8,
+      aoMapIntensity: 0.82,
       normalMap: PACKER_TRIM_NORMAL,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 1,
+      normalScale: new THREE.Vector2(0.58, 0.58),
+      roughness: 0.62,
       metalness: 0,
+      envMapIntensity: 1.28,
     }),
     { grime: 0.34, dust: 0.18, edge: 0.2, grimeHeight: 1.2 }
   ),
@@ -1547,7 +1558,7 @@ export const MACHINE_MATERIALS = {
     { objectSpace: 1, indoorBounce: 0.85 }
   ),
 
-  /** Painted drive motors. Final 0.33-0.81. */
+  /** Painted drive motors. Final 0.27-0.66. */
   motor: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-motor',
@@ -1555,7 +1566,7 @@ export const MACHINE_MATERIALS = {
       roughnessMap: MOTOR_ORM,
       aoMap: MOTOR_ORM,
       aoMapIntensity: 0.75,
-      roughness: 0.95,
+      roughness: 0.78,
       metalness: 0,
     }),
     { grime: 0.12, dust: 0.22, edge: 0.24, grimeHeight: 1.2 }
@@ -1590,9 +1601,9 @@ export const MACHINE_MATERIALS = {
     new THREE.MeshStandardMaterial({
       name: 'machine-hardware',
       color: '#a8b2b4',
-      roughness: 0.55,
+      roughness: 0.42,
       metalness: 1,
-      envMapIntensity: 0.6,
+      envMapIntensity: 1.08,
     }),
     'metal',
     // The mill deck, not world zero - the same datum every other surface in
@@ -1613,11 +1624,11 @@ export const MACHINE_MATERIALS = {
     emissive: new THREE.Color('#ffffff'),
     emissiveMap: getMachineScreenTexture(),
     emissiveIntensity: 1,
-    roughness: 0.28,
+    roughness: 0.14,
     metalness: 0,
   }),
 
-  /** Painted hazard plate: hatch cover and the accent strips. Final 0.35-0.85. */
+  /** Painted hazard plate: hatch cover and the accent strips. Final 0.27-0.65. */
   maintenancePlate: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-hazard-plate',
@@ -1625,8 +1636,9 @@ export const MACHINE_MATERIALS = {
       roughnessMap: PLATE_ORM,
       aoMap: PLATE_ORM,
       aoMapIntensity: 0.7,
-      roughness: 1,
+      roughness: 0.76,
       metalness: 0,
+      envMapIntensity: 1.08,
     }),
     { grime: 0.2, dust: 0.18, edge: 0.26, grimeHeight: 1.2 }
   ),
@@ -1636,8 +1648,9 @@ export const MACHINE_MATERIALS = {
     new THREE.MeshStandardMaterial({
       name: 'packer-guard-post-enamel',
       vertexColors: true,
-      roughness: 0.46,
+      roughness: 0.38,
       metalness: 0,
+      envMapIntensity: 1.1,
     }),
     'painted',
     { indoorBounce: 0.85 }

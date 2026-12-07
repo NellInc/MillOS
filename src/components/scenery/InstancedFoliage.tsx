@@ -901,8 +901,8 @@ const canopyTint = (frac: number, frac2: number): THREE.Color => {
   // ~15% of trees shift yellow; the rest ride a narrow hue band.
   const yellowed = frac2 > 0.85;
   const hue = yellowed ? 0.13 + frac * 0.03 : 0.26 + (frac - 0.5) * 0.06;
-  const sat = yellowed ? 0.5 : 0.36 + frac2 * 0.18;
-  const light = 0.42 * (0.82 + frac2 * 0.33);
+  const sat = yellowed ? 0.56 : 0.42 + frac2 * 0.2;
+  const light = 0.44 * (0.82 + frac2 * 0.34);
   return _color.setHSL(hue, sat, light);
 };
 

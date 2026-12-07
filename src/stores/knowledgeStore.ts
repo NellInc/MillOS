@@ -91,12 +91,15 @@ export interface KnowledgeState {
   newEntries: Set<string>;
   /** Cutaway lessons the player has finished, each recorded once and kept across reloads. */
   completedLessons: Set<string>;
+  /** Milling science field checks passed in Datalinks, kept across reloads. */
+  completedChecks: Set<string>;
   showTooltips: boolean;
   showLoadingQuotes: boolean;
   showUnlockNotifications: boolean;
   unlockEntry: (entryId: string) => void;
   markAsRead: (entryId: string) => void;
   recordLessonCompleted: (lessonId: string) => void;
+  recordCheckCompleted: (entryId: string) => void;
   clearNewBadge: (entryId: string) => void;
   checkUnlockConditions: (context: UnlockContext) => void;
   setShowTooltips: (show: boolean) => void;
@@ -456,6 +459,7 @@ export const useKnowledgeStore = create<KnowledgeState>()(
       readEntries: new Set(),
       newEntries: new Set(),
       completedLessons: new Set(),
+      completedChecks: new Set(),
       showTooltips: true,
       showLoadingQuotes: true,
       showUnlockNotifications: true,
@@ -479,6 +483,12 @@ export const useKnowledgeStore = create<KnowledgeState>()(
           state.completedLessons.has(lessonId)
             ? state
             : { completedLessons: new Set([...state.completedLessons, lessonId]) }
+        ),
+      recordCheckCompleted: (entryId) =>
+        set((state) =>
+          state.completedChecks.has(entryId)
+            ? state
+            : { completedChecks: new Set([...state.completedChecks, entryId]) }
         ),
       clearNewBadge: (entryId) =>
         set((state) => {
@@ -511,6 +521,7 @@ export const useKnowledgeStore = create<KnowledgeState>()(
         ...(state.completedLessons.size > 0
           ? { completedLessons: [...state.completedLessons] }
           : {}),
+        ...(state.completedChecks.size > 0 ? { completedChecks: [...state.completedChecks] } : {}),
         showTooltips: state.showTooltips,
         showLoadingQuotes: state.showLoadingQuotes,
         showUnlockNotifications: state.showUnlockNotifications,
@@ -525,6 +536,7 @@ export const useKnowledgeStore = create<KnowledgeState>()(
           unlockedEntries: new Set([...ALWAYS_UNLOCKED, ...unlocked]),
           readEntries: read,
           completedLessons: new Set(state.completedLessons ?? []),
+          completedChecks: new Set(state.completedChecks ?? []),
           // NEW is "unlocked and not yet opened", so it is rebuilt from the two
           // saved lists rather than lost on a reload.
           newEntries: new Set(
@@ -569,9 +581,11 @@ export function getCategoryLabel(category: KnowledgeCategory): string {
 useWindmillLearningStore.subscribe((state) => {
   if (state.open && state.stage === 'collect')
     useKnowledgeStore.getState().unlockEntry('history-windmills');
+  if (state.completed && !useKnowledgeStore.getState().completedLessons.has('windmill'))
+    useKnowledgeStore.getState().recordLessonCompleted('windmill');
 });
 useProcessInspectionStore.subscribe((state) => {
-  if (state.active?.id === 'henhouse' && state.stage === 3)
+  if (state.active?.kind === 'henhouse' && state.stage === 3)
     useKnowledgeStore.getState().unlockEntry('farm-henhouse');
   // A finished cutaway lesson is recorded once, and kept (the inspection
   // store's own record lasts the session only).

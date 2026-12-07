@@ -1,6 +1,11 @@
 import { ProcessInspectionCard } from '../widgets/ProcessInspectionCard';
-import { formatPlantStamp } from '../../../utils/timeFormatting';
+import {
+  formatClockMinute,
+  formatPlantStamp,
+  selectClockMinuteOfDay,
+} from '../../../utils/timeFormatting';
 import { WindmillLearningCard } from '../widgets/WindmillLearningCard';
+import { MillFlowSchematic } from '../widgets/MillFlowSchematic';
 import React, { useState, useCallback, useEffect, Suspense, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { formatPaceRatio, PACE_GAME_SPEEDS, STANDARD_GAME_SPEED } from '../../../simulation/pace';
@@ -26,6 +31,8 @@ import {
   Link2,
   ShieldCheck,
   FlaskConical,
+  BookOpen,
+  Zap,
 } from 'lucide-react';
 import { useProductionStore } from '../../../stores/productionStore';
 import {
@@ -78,6 +85,7 @@ import {
 } from '../../../i18n';
 import { overviewPanelMessages } from './OverviewPanel.messages';
 import { useCrewAway } from '../widgets/useCrewAway';
+import { dispatchOpenDatalinks, dispatchOpenWorkspace } from '../../../utils/millosNavigation';
 import { screenshotButtonMessages } from '../../game/ScreenshotButton.messages';
 import { registerAlertCatalog } from '../../../i18n/alertCopy';
 
@@ -85,8 +93,18 @@ const SCREENSHOT_ALERT_CATALOG = 'overviewPanel.screenshot';
 registerAlertCatalog(SCREENSHOT_ALERT_CATALOG, screenshotButtonMessages);
 
 import { OperationsPlayCard, PaceHoldNote, ShiftDebrief } from '../onboarding/PlayableShift';
+import { PartnerProposalCards } from '../../PartnerProposalCards';
+import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
 import { qcReadingsForLots } from '../../../chronicle/cropYears';
 import { firstOrderOwed, meetsMinimum } from '../../../simulation/shipmentPlan';
+import {
+  energyTariffPerKwh,
+  getSiteDemandKw,
+  isPeakTariffMinute,
+  lineEnergyFactor,
+  SIMULATED_GRID_INTENSITY_KG_PER_KWH,
+} from '../../../utils/energyCalculations';
+import { shiftOee } from '../../../simulation/shiftReview';
 
 // Re-homed from ui/ (orphaned after the UIOverlay removal): live breakdown
 // mechanics — active breakdowns, predictive alerts, parts inventory, schedule.
@@ -98,16 +116,9 @@ const PredictiveMaintenancePanel = recoverableLazy(() =>
 
 // Isolated Clock component to prevent full panel re-renders
 const GameClock: React.FC = React.memo(() => {
-  const gameTime = useGameSimulationStore((state) => state.gameTime);
+  const clockMinute = useGameSimulationStore(selectClockMinuteOfDay);
   const gameSpeed = useGameSimulationStore((state) => state.gameSpeed);
   const t = useT(overviewPanelMessages);
-
-  const formatGameTime = (time: number) => {
-    const safe = Number.isFinite(time) ? ((time % 24) + 24) % 24 : 0;
-    const hours = Math.floor(safe);
-    const minutes = Math.floor((safe % 1) * 60);
-    return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
-  };
 
   // Standard pace is 1x (src/simulation/pace.ts); agent commands may set others.
   const speedLabel = gameSpeed === 0 ? t('paused') : formatPaceRatio(gameSpeed);
@@ -115,7 +126,7 @@ const GameClock: React.FC = React.memo(() => {
   return (
     <div className="text-right">
       <div className="text-xl font-mono tabular-nums font-bold text-white">
-        {formatGameTime(gameTime)}
+        {formatClockMinute(clockMinute)}
       </div>
       <div
         className={`text-[10px] font-bold tabular-nums ${gameSpeed === 0 ? 'text-red-400' : 'text-green-400'}`}
@@ -197,6 +208,148 @@ const ShiftDisplay: React.FC = React.memo(() => {
   );
 });
 
+// Isolated Energy & Time-of-Day Tariff Display (reads whole-hour/minute tariff
+// band so OverviewPanel stays free of high-frequency gameTime re-renders).
+export const EnergyTariffSection: React.FC = React.memo(() => {
+  const t = useT(overviewPanelMessages);
+  const minuteOfDay = useGameSimulationStore(selectClockMinuteOfDay);
+  const emergencyActive = useGameSimulationStore((state) => state.emergencyActive);
+  const machines = useProductionStore((state) => state.machines);
+  const productionSpeed = useProductionStore((state) => state.productionSpeed);
+
+  const isPeak = isPeakTariffMinute(minuteOfDay);
+  const rate = energyTariffPerKwh(minuteOfDay);
+  const totalKw = getSiteDemandKw(machines, minuteOfDay / 60, emergencyActive, productionSpeed);
+  const hourlyCost = totalKw * rate;
+  const carbonKgPerHour = totalKw * SIMULATED_GRID_INTENSITY_KG_PER_KWH;
+  const overdriveFactor = lineEnergyFactor(productionSpeed);
+  const overdrivePct =
+    !emergencyActive && overdriveFactor > 1.005 ? Math.round((overdriveFactor - 1) * 100) : 0;
+
+  return (
+    <section
+      aria-label={t('energyHeading')}
+      data-testid="energy-tariff-section"
+      className="millos-card rounded-xl p-3 space-y-2.5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
+          <Zap
+            size={14}
+            className={isPeak ? 'text-amber-400' : 'text-emerald-400'}
+            aria-hidden="true"
+          />
+          {t('energyHeading')}
+        </h3>
+        <span
+          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold font-mono tabular-nums ${
+            isPeak
+              ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+              : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+          }`}
+        >
+          {t(isPeak ? 'tariffPeak' : 'tariffOffPeak', { rate: formatFixed(rate, 2) })}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <span className="font-mono text-lg font-bold tabular-nums text-white">
+            {t('plantDraw', { kw: formatFixed(totalKw, 0) })}
+          </span>
+          <span className="font-mono text-xs tabular-nums text-cyan-300">
+            {t('hourlyCost', { cost: formatFixed(hourlyCost, 2) })}
+          </span>
+          <span
+            data-testid="energy-carbon-rate"
+            className="font-mono text-[11px] tabular-nums text-slate-300"
+          >
+            {t('carbonRate', { kg: formatFixed(carbonKgPerHour, 1) })}
+          </span>
+        </div>
+        <span className="text-[10px] tabular-nums text-slate-300">
+          {t(isPeak ? 'nextOffPeak' : 'nextPeak')}
+        </span>
+      </div>
+      {overdrivePct > 0 && (
+        <p className="text-[11px] font-mono tabular-nums text-amber-200">
+          {t('overdriveSurcharge', { pct: formatFixed(overdrivePct, 0) })}
+        </p>
+      )}
+    </section>
+  );
+});
+
+/** Live OEE breakdown (Availability x Performance x Quality) from real shiftMetrics.oee. */
+export const ShiftOeeSection: React.FC = React.memo(() => {
+  const t = useT(overviewPanelMessages);
+  const oeeRecord = useOperationsCampaignStore((state) => state.shiftMetrics.oee);
+  const oee = useMemo(() => shiftOee({ oee: oeeRecord }), [oeeRecord]);
+  if (!oee) return null;
+
+  const overallPct = oee.oee * 100;
+  const rows = [
+    {
+      key: 'availability',
+      label: t('oeeAvailability'),
+      pct: oee.availability * 100,
+      bar: 'bg-cyan-400',
+    },
+    {
+      key: 'performance',
+      label: t('oeePerformance'),
+      pct: oee.performance * 100,
+      bar: 'bg-blue-400',
+    },
+    { key: 'quality', label: t('oeeQuality'), pct: oee.conforming * 100, bar: 'bg-emerald-400' },
+  ];
+
+  return (
+    <section
+      aria-label={t('shiftOeeHeading')}
+      data-testid="live-shift-oee"
+      className="millos-card rounded-xl p-3 space-y-2.5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
+          <TrendingUp size={14} className="text-emerald-400" aria-hidden="true" />
+          {t('shiftOeeHeading')}
+        </h3>
+        <span
+          className={`font-mono text-sm font-bold tabular-nums ${
+            overallPct >= 85
+              ? 'text-emerald-300'
+              : overallPct >= 70
+                ? 'text-cyan-300'
+                : overallPct >= 55
+                  ? 'text-amber-300'
+                  : 'text-rose-300'
+          }`}
+        >
+          {formatFixed(overallPct, 1)}%
+        </span>
+      </div>
+      <div className="space-y-1.5">
+        {rows.map((row) => (
+          <div key={row.key} className="space-y-0.5">
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="text-slate-300">{row.label}</span>
+              <span className="font-mono tabular-nums text-slate-200">
+                {formatFixed(row.pct, 0)}%
+              </span>
+            </div>
+            <div className="millos-meter-track h-1.5 w-full overflow-hidden rounded-full">
+              <div
+                className={`h-full rounded-full transition-all duration-300 motion-reduce:transition-none ${row.bar}`}
+                style={{ width: `${Math.min(100, Math.max(0, row.pct))}%` }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+});
+
 /** A manifest's stamp: the plant clock it was made at, else its material time. */
 export const manifestStamp = (manifest: Pick<MaterialManifest, 'simulationTime' | 'gameClock'>) =>
   formatPlantStamp(manifest.gameClock) ?? formatManifestTime(manifest.simulationTime);
@@ -214,16 +367,25 @@ const formatManifestTime = (simulationTime: number): string => {
 };
 
 const MaterialTraceabilitySection: React.FC = React.memo(() => {
-  const { manifests, receivedKg, shippedKg } = useMaterialFlowStore(
+  const { manifests, receivedKg, shippedKg, byproductKg, packedKg } = useMaterialFlowStore(
     useShallow((state) => ({
       manifests: state.manifests,
       receivedKg: state.receivedKg,
       shippedKg: state.shippedKg,
+      byproductKg: state.byproductKg,
+      packedKg: state.productionBatches.reduce(
+        (sum, batch) =>
+          sum + (Number.isFinite(batch.producedKg) ? Math.max(0, batch.producedKg) : 0),
+        0
+      ),
     }))
   );
   const latestManifests = useMemo(() => manifests.slice(-3).reverse(), [manifests]);
   const t = useT(overviewPanelMessages);
   const formatKg = (value: number): string => formatGrouped(value, { maximumFractionDigits: 1 });
+  const safeByproduct = Number.isFinite(byproductKg) ? Math.max(0, byproductKg) : 0;
+  const milledTotal = packedKg + safeByproduct;
+  const extractionPct = milledTotal > 0.1 ? (packedKg / milledTotal) * 100 : null;
 
   return (
     <section className="bg-slate-800/50 border border-white/5 rounded-xl p-3">
@@ -245,6 +407,57 @@ const MaterialTraceabilitySection: React.FC = React.memo(() => {
           </dd>
         </div>
       </dl>
+      {milledTotal > 0.1 && (
+        <div
+          data-testid="milling-yield-summary"
+          className="mb-3 rounded-lg border border-slate-700/60 bg-slate-900/45 p-2.5 space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+              {t('millingYield')}
+            </span>
+            {extractionPct !== null && (
+              <span className="font-mono text-[11px] font-bold tabular-nums text-emerald-300">
+                {t('extractionRate', { pct: formatFixed(extractionPct, 1) })}
+              </span>
+            )}
+          </div>
+          {extractionPct !== null && (
+            <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-700">
+              <div
+                className="h-full bg-emerald-400"
+                style={{ width: `${Math.min(100, Math.max(0, extractionPct))}%` }}
+              />
+              <div
+                className="h-full bg-amber-400/80"
+                style={{ width: `${Math.min(100, Math.max(0, 100 - extractionPct))}%` }}
+              />
+            </div>
+          )}
+          <dl className="grid grid-cols-2 gap-2 text-[10px]">
+            <div>
+              <dt className="text-slate-300">{t('packedOutput')}</dt>
+              <dd className="font-mono tabular-nums font-semibold text-emerald-200">
+                {formatKg(packedKg)} kg
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-300">{t('millfeedOutput')}</dt>
+              <dd className="font-mono tabular-nums font-semibold text-amber-200">
+                {formatKg(safeByproduct)} kg
+              </dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            onClick={() => dispatchOpenDatalinks('milling-extraction-ash')}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded px-1.5 text-[11px] font-medium text-cyan-300 transition-colors motion-reduce:transition-none hover:bg-cyan-500/15 hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
+            <BookOpen size={12} aria-hidden="true" />
+            {t('extractionGuide')}
+          </button>
+        </div>
+      )}
       {latestManifests.length === 0 ? (
         <p className="text-xs text-slate-300 py-1">{t('awaitingFirstTransfer')}</p>
       ) : (
@@ -730,237 +943,250 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
       {displayedBatches.length === 0 ? (
         <p className="py-2 text-xs text-slate-300">{t('firstBatch')}</p>
       ) : (
-        <ol className="space-y-2" aria-label={t('batchListLabel')}>
-          {displayedBatches.map((batch) => {
-            const unresolvedAlert = qcLab.contaminationAlerts.some(
-              (alert) => !alert.resolved && alert.batchIds.includes(batch.id)
-            );
-            const latestTest = latestTestByBatch.get(batch.id);
-            return (
-              <li
-                key={batch.id}
-                className="rounded-lg border border-slate-700/60 bg-slate-900/35 p-2.5"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-mono text-[11px] font-semibold text-slate-200">
-                      {batch.id.toUpperCase()}
+        <>
+          <ol className="space-y-2" aria-label={t('batchListLabel')}>
+            {displayedBatches.map((batch) => {
+              const unresolvedAlert = qcLab.contaminationAlerts.some(
+                (alert) => !alert.resolved && alert.batchIds.includes(batch.id)
+              );
+              const latestTest = latestTestByBatch.get(batch.id);
+              return (
+                <li
+                  key={batch.id}
+                  className="rounded-lg border border-slate-700/60 bg-slate-900/35 p-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-mono text-[11px] font-semibold text-slate-200">
+                        {batch.id.toUpperCase()}
+                      </div>
+                      <div className="mt-0.5 text-[10px] tabular-nums text-slate-300">
+                        {t('batchAvailable', {
+                          material: t('material', { value: batch.materialType }),
+                          kg: formatKgTenths(batch.availableKg),
+                        })}
+                      </div>
                     </div>
-                    <div className="mt-0.5 text-[10px] tabular-nums text-slate-300">
-                      {t('batchAvailable', {
-                        material: t('material', { value: batch.materialType }),
-                        kg: formatKgTenths(batch.availableKg),
-                      })}
-                    </div>
+                    <span
+                      className={`rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                        batch.disposition === 'released'
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : batch.disposition === 'hold'
+                            ? 'bg-amber-500/15 text-amber-300'
+                            : 'bg-red-500/15 text-red-300'
+                      }`}
+                    >
+                      {t('disposition', { value: batch.disposition })}
+                    </span>
                   </div>
-                  <span
-                    className={`rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${
-                      batch.disposition === 'released'
-                        ? 'bg-emerald-500/15 text-emerald-300'
-                        : batch.disposition === 'hold'
-                          ? 'bg-amber-500/15 text-amber-300'
-                          : 'bg-red-500/15 text-red-300'
-                    }`}
-                  >
-                    {t('disposition', { value: batch.disposition })}
-                  </span>
-                </div>
-                {batch.dispositionReason && (
-                  <p className="mt-1 text-[10px] text-slate-300">
-                    {dispositionReasonText(batch.dispositionReason, batch.dispositionReasonKey)}
-                  </p>
-                )}
-                {batch.awaitingTest && batch.disposition === 'released' && (
-                  <p
-                    role="status"
-                    className="mt-1 font-mono tabular-nums text-[10px] text-cyan-200"
-                  >
-                    {bench?.batchId === batch.id
-                      ? t('benchRunning', {
-                          minutes: formatFixed(
-                            Math.max(
-                              1,
-                              Math.ceil(
-                                (1 - (Number.isFinite(bench.progress) ? bench.progress : 0)) *
-                                  BENCH_TEST_MINUTES
-                              )
-                            ),
-                            0
-                          ),
-                        })
-                      : qualityBack
-                        ? t('benchAwaitingCrew', { time: qualityBack })
-                        : t('benchAwaiting')}
-                  </p>
-                )}
-                {latestTest && (
-                  <LabResult
-                    test={latestTest}
-                    batch={batch}
-                    order={orderServedBy(batch)}
-                    offeredTo={offeredTo(batch, orderServedBy(batch))}
-                  />
-                )}
-                {/* The lab keeps its latest tests only; a tested batch whose
-                    result has left the record still says where it goes. */}
-                {!latestTest &&
-                  batch.disposition === 'released' &&
-                  !batch.awaitingTest &&
-                  (() => {
-                    const served = orderServedBy(batch);
-                    return served &&
-                      !meetsMinimum(batch.qualityScore, served.recipe.minimumQuality) ? (
-                      <OrderFit order={served} offeredTo={offeredTo(batch, served)} />
-                    ) : null;
-                  })()}
-                {batch.disposition === 'recalled' && (batch.writtenOffKg ?? 0) > 0 && (
-                  <p className="mt-1 text-[10px] text-red-300">
-                    {t('writtenOff', { kg: formatKgTenths(batch.writtenOffKg ?? 0) })}
-                  </p>
-                )}
-                {confirmRecallId === batch.id && batch.disposition === 'hold' && (
-                  <div
-                    role="alert"
-                    className="mt-2 rounded border border-red-500/40 bg-red-950/30 p-2 text-xs text-red-100"
-                  >
-                    <p>
-                      {t('recallConfirm', {
-                        kg: formatKgTenths(batch.availableKg),
-                        material: t('material', { value: batch.materialType }),
-                      })}
+                  {batch.dispositionReason && (
+                    <p className="mt-1 text-[10px] text-slate-300">
+                      {dispositionReasonText(batch.dispositionReason, batch.dispositionReasonKey)}
                     </p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        data-batch-focus={`confirm:${batch.id}`}
-                        onClick={() => {
-                          setConfirmRecallId(null);
-                          recallBatch(batch.id);
-                          recordOperatorAction({ kind: 'batchRecall', batch: batch.id });
-                          setFocusRequest({ batchId: batch.id, control: 'trace' });
-                        }}
-                        className="min-h-11 rounded bg-red-700 px-3 text-xs font-semibold text-white hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300"
-                      >
-                        {t('confirmRecall')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setConfirmRecallId(null);
-                          setFocusRequest({ batchId: batch.id, control: 'recall' });
-                        }}
-                        className="min-h-11 rounded bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
-                      >
-                        {t('cancelRecall')}
-                      </button>
-                    </div>
-                  </div>
-                )}
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    data-batch-focus={`trace:${batch.id}`}
-                    aria-expanded={selectedBatchId === batch.id}
-                    onClick={() =>
-                      setSelectedBatchId((current) => (current === batch.id ? null : batch.id))
-                    }
-                    className="min-h-11 rounded bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
-                  >
-                    {selectedBatchId === batch.id ? t('hideTrace') : t('traceBatch')}
-                  </button>
-                  {batch.disposition === 'released' &&
-                    batch.awaitingTest &&
-                    bench?.batchId !== batch.id &&
-                    qcLab.benchFirst !== batch.id && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          prioritiseBenchTest(batch.id);
-                          recordOperatorAction({ kind: 'batchTest', batch: batch.id });
-                          setFocusRequest({ batchId: batch.id, control: 'trace' });
-                        }}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
-                      >
-                        <FlaskConical size={14} aria-hidden="true" />
-                        {t('testFirst')}
-                      </button>
-                    )}
-                  {batch.disposition === 'released' && (
-                    <>
-                      {!batch.awaitingTest && (
+                  )}
+                  {batch.awaitingTest && batch.disposition === 'released' && (
+                    <p
+                      role="status"
+                      className="mt-1 font-mono tabular-nums text-[10px] text-cyan-200"
+                    >
+                      {bench?.batchId === batch.id
+                        ? t('benchRunning', {
+                            minutes: formatFixed(
+                              Math.max(
+                                1,
+                                Math.ceil(
+                                  (1 - (Number.isFinite(bench.progress) ? bench.progress : 0)) *
+                                    BENCH_TEST_MINUTES
+                                )
+                              ),
+                              0
+                            ),
+                          })
+                        : qualityBack
+                          ? t('benchAwaitingCrew', { time: qualityBack })
+                          : t('benchAwaiting')}
+                    </p>
+                  )}
+                  {latestTest && (
+                    <LabResult
+                      test={latestTest}
+                      batch={batch}
+                      order={orderServedBy(batch)}
+                      offeredTo={offeredTo(batch, orderServedBy(batch))}
+                    />
+                  )}
+                  {/* The lab keeps its latest tests only; a tested batch whose
+                    result has left the record still says where it goes. */}
+                  {!latestTest &&
+                    batch.disposition === 'released' &&
+                    !batch.awaitingTest &&
+                    (() => {
+                      const served = orderServedBy(batch);
+                      return served &&
+                        !meetsMinimum(batch.qualityScore, served.recipe.minimumQuality) ? (
+                        <OrderFit order={served} offeredTo={offeredTo(batch, served)} />
+                      ) : null;
+                    })()}
+                  {batch.disposition === 'recalled' && (batch.writtenOffKg ?? 0) > 0 && (
+                    <p className="mt-1 text-[10px] text-red-300">
+                      {t('writtenOff', { kg: formatKgTenths(batch.writtenOffKg ?? 0) })}
+                    </p>
+                  )}
+                  {confirmRecallId === batch.id && batch.disposition === 'hold' && (
+                    <div
+                      role="alert"
+                      className="mt-2 rounded border border-red-500/40 bg-red-950/30 p-2 text-xs text-red-100"
+                    >
+                      <p>
+                        {t('recallConfirm', {
+                          kg: formatKgTenths(batch.availableKg),
+                          material: t('material', { value: batch.materialType }),
+                        })}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          data-batch-focus={`confirm:${batch.id}`}
+                          onClick={() => {
+                            setConfirmRecallId(null);
+                            recallBatch(batch.id);
+                            recordOperatorAction({ kind: 'batchRecall', batch: batch.id });
+                            setFocusRequest({ batchId: batch.id, control: 'trace' });
+                          }}
+                          className="min-h-11 rounded bg-red-700 px-3 text-xs font-semibold text-white hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300"
+                        >
+                          {t('confirmRecall')}
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
-                            runConformingTest(batch.id, 'initial');
+                            setConfirmRecallId(null);
+                            setFocusRequest({ batchId: batch.id, control: 'recall' });
+                          }}
+                          className="min-h-11 rounded bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+                        >
+                          {t('cancelRecall')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      data-batch-focus={`trace:${batch.id}`}
+                      aria-expanded={selectedBatchId === batch.id}
+                      onClick={() =>
+                        setSelectedBatchId((current) => (current === batch.id ? null : batch.id))
+                      }
+                      className="min-h-11 rounded bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+                    >
+                      {selectedBatchId === batch.id ? t('hideTrace') : t('traceBatch')}
+                    </button>
+                    {batch.disposition === 'released' &&
+                      batch.awaitingTest &&
+                      bench?.batchId !== batch.id &&
+                      qcLab.benchFirst !== batch.id && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            prioritiseBenchTest(batch.id);
                             recordOperatorAction({ kind: 'batchTest', batch: batch.id });
                             setFocusRequest({ batchId: batch.id, control: 'trace' });
                           }}
                           className="inline-flex min-h-11 items-center gap-1.5 rounded bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
                         >
                           <FlaskConical size={14} aria-hidden="true" />
-                          {t('testBatch')}
+                          {t('testFirst')}
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerContaminationAlert({
-                            batchIds: [batch.id],
-                            severity: 'medium',
-                            controlSource: OPERATOR_CONTROL_SOURCE,
-                            controlNote: translate(overviewPanelMessages, 'noteHold'),
-                            controlNoteKey: overviewNoteKey('noteHold'),
-                          });
-                          recordOperatorAction({ kind: 'batchHold', batch: batch.id });
-                          setFocusRequest({ batchId: batch.id, control: 'trace' });
-                        }}
-                        className="min-h-11 rounded bg-amber-800 px-3 text-xs font-semibold text-white hover:bg-amber-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+                    {batch.disposition === 'released' && (
+                      <>
+                        {!batch.awaitingTest && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              runConformingTest(batch.id, 'initial');
+                              recordOperatorAction({ kind: 'batchTest', batch: batch.id });
+                              setFocusRequest({ batchId: batch.id, control: 'trace' });
+                            }}
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+                          >
+                            <FlaskConical size={14} aria-hidden="true" />
+                            {t('testBatch')}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerContaminationAlert({
+                              batchIds: [batch.id],
+                              severity: 'medium',
+                              controlSource: OPERATOR_CONTROL_SOURCE,
+                              controlNote: translate(overviewPanelMessages, 'noteHold'),
+                              controlNoteKey: overviewNoteKey('noteHold'),
+                            });
+                            recordOperatorAction({ kind: 'batchHold', batch: batch.id });
+                            setFocusRequest({ batchId: batch.id, control: 'trace' });
+                          }}
+                          className="min-h-11 rounded bg-amber-800 px-3 text-xs font-semibold text-white hover:bg-amber-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+                        >
+                          {t('placeHold')}
+                        </button>
+                      </>
+                    )}
+                    {batch.disposition === 'hold' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            runConformingTest(batch.id, 'retest');
+                            recordOperatorAction({ kind: 'batchRetest', batch: batch.id });
+                            setFocusRequest({ batchId: batch.id, control: 'trace' });
+                          }}
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
+                        >
+                          <ShieldCheck size={14} aria-hidden="true" />
+                          {t('retestAndRelease')}
+                        </button>
+                        <button
+                          type="button"
+                          data-batch-focus={`recall:${batch.id}`}
+                          aria-expanded={confirmRecallId === batch.id}
+                          onClick={() => {
+                            setConfirmRecallId(batch.id);
+                            setFocusRequest({ batchId: batch.id, control: 'confirm' });
+                          }}
+                          className="min-h-11 rounded bg-red-700 px-3 text-xs font-semibold text-white hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300"
+                        >
+                          {t('recallBatch')}
+                        </button>
+                      </>
+                    )}
+                    {unresolvedAlert && (
+                      <span
+                        role="status"
+                        className="flex min-h-11 items-center text-xs text-amber-300"
                       >
-                        {t('placeHold')}
-                      </button>
-                    </>
-                  )}
-                  {batch.disposition === 'hold' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          runConformingTest(batch.id, 'retest');
-                          recordOperatorAction({ kind: 'batchRetest', batch: batch.id });
-                          setFocusRequest({ batchId: batch.id, control: 'trace' });
-                        }}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
-                      >
-                        <ShieldCheck size={14} aria-hidden="true" />
-                        {t('retestAndRelease')}
-                      </button>
-                      <button
-                        type="button"
-                        data-batch-focus={`recall:${batch.id}`}
-                        aria-expanded={confirmRecallId === batch.id}
-                        onClick={() => {
-                          setConfirmRecallId(batch.id);
-                          setFocusRequest({ batchId: batch.id, control: 'confirm' });
-                        }}
-                        className="min-h-11 rounded bg-red-700 px-3 text-xs font-semibold text-white hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300"
-                      >
-                        {t('recallBatch')}
-                      </button>
-                    </>
-                  )}
-                  {unresolvedAlert && (
-                    <span
-                      role="status"
-                      className="flex min-h-11 items-center text-xs text-amber-300"
-                    >
-                      {t('investigationActive')}
-                    </span>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+                        {t('investigationActive')}
+                      </span>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="mt-2 pt-2 border-t border-white/5 flex justify-end">
+            <button
+              type="button"
+              data-testid="batch-qc-guide"
+              onClick={() => dispatchOpenDatalinks('milling-baker-needs')}
+              className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-[11px] font-medium text-cyan-300 transition-colors motion-reduce:transition-none hover:bg-cyan-500/15 hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
+              <BookOpen size={12} aria-hidden="true" />
+              {t('flourSpecGuide')}
+            </button>
+          </div>
+        </>
       )}
       {selectedTrace && (
         <div
@@ -1000,7 +1226,9 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
  * while the lazy panel inside is still loading. Working if Repair lands the
  * player on the work orders, not at the top of Overview.
  */
-export const MaintenanceSection: React.FC = () => {
+export const MaintenanceSection: React.FC<{
+  onFocusMachine?: (machineId: string) => void;
+}> = ({ onFocusMachine }) => {
   const t = useT(overviewPanelMessages);
   const requested = useUIStore((state) => state.maintenanceFocusRequested);
   const sectionRef = useRef<HTMLElement>(null);
@@ -1037,7 +1265,7 @@ export const MaintenanceSection: React.FC = () => {
             </div>
           }
         >
-          <PredictiveMaintenancePanel />
+          <PredictiveMaintenancePanel onFocusMachine={onFocusMachine} />
         </Suspense>
       </RecoverableFeatureBoundary>
     </section>
@@ -1045,7 +1273,9 @@ export const MaintenanceSection: React.FC = () => {
 };
 
 // Optimized OverviewPanel - No longer subscribes to high-frequency gameTime
-export const OverviewPanel: React.FC = React.memo(() => {
+export const OverviewPanel: React.FC<{
+  onFocusMachine?: (machineId: string) => void;
+}> = React.memo(({ onFocusMachine }) => {
   const metrics = useProductionStore((state) => state.metrics);
   const totalBagsProduced = useProductionStore((state) => state.totalBagsProduced);
   // The goal is the running programme's committed tonnes (D11), as the HUD
@@ -1062,22 +1292,40 @@ export const OverviewPanel: React.FC = React.memo(() => {
   const t = useT(overviewPanelMessages);
   const locale = useLocale();
 
-  // Calculate machine status counts
+  // Calculate machine status counts and top focus target per troubled status
+  const pickByStatus = (status: 'warning' | 'critical' | 'idle') => {
+    const matching = machines.filter((m) => m.status === status);
+    if (matching.length === 0) return null;
+    return matching.reduce((best, current) => {
+      const bestWear = Number.isFinite(best.metrics?.wear) ? best.metrics.wear : 0;
+      const curWear = Number.isFinite(current.metrics?.wear) ? current.metrics.wear : 0;
+      return curWear > bestWear ? current : best;
+    });
+  };
   const machineStats = {
     running: machines.filter((m) => m.status === 'running').length,
     warning: machines.filter((m) => m.status === 'warning').length,
     critical: machines.filter((m) => m.status === 'critical').length,
     idle: machines.filter((m) => m.status === 'idle').length,
   };
+  const topWarningMachine = pickByStatus('warning');
+  const topCriticalMachine = pickByStatus('critical');
+  const topIdleMachine = pickByStatus('idle');
+  const receivingAnchor = machines.find((m) => m.type === 'SILO') ?? null;
+  const shippingAnchor = machines.find((m) => m.type === 'PACKER') ?? null;
 
   // Shared formula with StatusHUD so both surfaces show the same number.
   const safetyScore = computeSafetyScore(safetyMetrics);
 
   // 0 while the clock is held: a paused plant packs nothing.
   const shownThroughput = useRunningThroughput();
+  const hasOpenProposals = usePartnerProposalStore((state) =>
+    state.proposals.some((proposal) => proposal.status === 'open')
+  );
 
   return (
     <div className="p-4 space-y-4 h-full overflow-y-auto overscroll-contain custom-scrollbar">
+      {hasOpenProposals && <PartnerProposalCards show="cards" />}
       <OperationsPlayCard />
       <WindmillLearningCard />
       <ProcessInspectionCard />
@@ -1120,21 +1368,23 @@ export const OverviewPanel: React.FC = React.memo(() => {
         </div>
       </section>
 
+      <ShiftOeeSection />
+
       {/* Programme commitment */}
       {programme && (
-        <section className="bg-slate-800/50 border border-white/5 rounded-xl p-3">
+        <section className="millos-card rounded-xl p-3">
           <div className="flex justify-between items-center mb-2">
-            <span className="text-xs text-slate-300">{t('programme')}</span>
-            <span className="text-xs font-mono tabular-nums text-cyan-400">
+            <span className="text-xs font-medium text-slate-200">{t('programme')}</span>
+            <span className="text-xs font-mono tabular-nums font-semibold text-cyan-300">
               {t('programmeTonnes', {
                 shipped: formatFixed(programme.shippedT, 1),
                 committed: formatFixed(programme.committedT, 1),
               })}
             </span>
           </div>
-          <div className="w-full h-2 bg-slate-700 rounded-full overflow-hidden">
+          <div className="millos-meter-track w-full h-2 rounded-full overflow-hidden">
             <div
-              className="h-full bg-cyan-500 transition-all duration-500 motion-reduce:transition-none"
+              className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-sky-300 transition-all duration-500 motion-reduce:transition-none"
               style={{
                 width: `${Math.min(100, Math.max(0, Number.isFinite(programme.percent) ? programme.percent : 0))}%`,
               }}
@@ -1146,6 +1396,9 @@ export const OverviewPanel: React.FC = React.memo(() => {
         </section>
       )}
 
+      {/* Interactive Process Flow Schematic */}
+      <MillFlowSchematic onFocusMachine={onFocusMachine} />
+
       {/* Machine Status */}
       <section>
         <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
@@ -1154,14 +1407,54 @@ export const OverviewPanel: React.FC = React.memo(() => {
         </h3>
         <div className="grid grid-cols-4 gap-2">
           <MiniStat label={t('running')} value={machineStats.running} color="green" />
-          <MiniStat label={t('warning')} value={machineStats.warning} color="yellow" />
-          <MiniStat label={t('critical')} value={machineStats.critical} color="red" />
-          <MiniStat label={t('idle')} value={machineStats.idle} color="slate" />
+          <MiniStat
+            label={t('warning')}
+            value={machineStats.warning}
+            color="yellow"
+            onClick={
+              onFocusMachine && topWarningMachine
+                ? () => onFocusMachine(topWarningMachine.id)
+                : undefined
+            }
+            ariaLabel={
+              topWarningMachine
+                ? t('focusStatusUnit', { status: t('warning'), machine: topWarningMachine.name })
+                : undefined
+            }
+          />
+          <MiniStat
+            label={t('critical')}
+            value={machineStats.critical}
+            color="red"
+            onClick={
+              onFocusMachine && topCriticalMachine
+                ? () => onFocusMachine(topCriticalMachine.id)
+                : undefined
+            }
+            ariaLabel={
+              topCriticalMachine
+                ? t('focusStatusUnit', { status: t('critical'), machine: topCriticalMachine.name })
+                : undefined
+            }
+          />
+          <MiniStat
+            label={t('idle')}
+            value={machineStats.idle}
+            color="slate"
+            onClick={
+              onFocusMachine && topIdleMachine ? () => onFocusMachine(topIdleMachine.id) : undefined
+            }
+            ariaLabel={
+              topIdleMachine
+                ? t('focusStatusUnit', { status: t('idle'), machine: topIdleMachine.name })
+                : undefined
+            }
+          />
         </div>
       </section>
 
       {/* Shift & Time Control */}
-      <section className="bg-slate-800/50 border border-white/5 rounded-xl p-3">
+      <section className="millos-card rounded-xl p-3">
         <div className="flex items-center justify-between mb-2">
           <ShiftDisplay />
           <GameClock />
@@ -1169,9 +1462,11 @@ export const OverviewPanel: React.FC = React.memo(() => {
         <GameSpeedControls />
       </section>
 
+      <EnergyTariffSection />
+
       {/* Weather & Site Mode */}
       <section className="grid grid-cols-2 gap-2">
-        <div className="bg-slate-800/50 border border-white/5 rounded-xl p-3">
+        <div className="millos-card rounded-xl p-3">
           <div className="text-[10px] text-slate-300 uppercase tracking-wider mb-1">
             {t('weather')}
           </div>
@@ -1179,7 +1474,7 @@ export const OverviewPanel: React.FC = React.memo(() => {
             {t('weatherValue', { value: weather })}
           </div>
         </div>
-        <div className="bg-slate-800/50 border border-white/5 rounded-xl p-3">
+        <div className="millos-card rounded-xl p-3">
           <div className="text-[10px] text-slate-300 uppercase tracking-wider mb-1">
             {t('siteMode')}
           </div>
@@ -1188,7 +1483,7 @@ export const OverviewPanel: React.FC = React.memo(() => {
       </section>
 
       {/* Safety Overview */}
-      <section className="bg-slate-800/50 border border-white/5 rounded-xl p-3">
+      <section className="millos-card rounded-xl p-3">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
             <AlertTriangle
@@ -1212,20 +1507,42 @@ export const OverviewPanel: React.FC = React.memo(() => {
             {formatFixed(safetyScore, 0)}%
           </span>
         </div>
+        <div className="millos-meter-track w-full h-1.5 rounded-full overflow-hidden mb-2.5">
+          <div
+            className={`h-full rounded-full transition-all duration-300 motion-reduce:transition-none ${
+              safetyScore > 90
+                ? 'bg-emerald-400'
+                : safetyScore > 70
+                  ? 'bg-amber-400'
+                  : 'bg-rose-400'
+            }`}
+            style={{
+              width: `${Math.min(100, Math.max(0, Number.isFinite(safetyScore) ? safetyScore : 0))}%`,
+            }}
+          />
+        </div>
         <div className="grid grid-cols-2 gap-2 text-center">
-          <div>
-            <div className="text-lg font-bold tabular-nums text-slate-200">
+          <div className="millos-well rounded-lg py-1.5 px-2">
+            <div className="text-lg font-bold font-mono tabular-nums text-slate-100">
               {safetyMetrics?.safetyStops ?? 0}
             </div>
             <div className="text-[10px] text-slate-300">{t('safetyStops')}</div>
           </div>
-          <div>
-            <div className="text-lg font-bold tabular-nums text-slate-200">
+          <div className="millos-well rounded-lg py-1.5 px-2">
+            <div className="text-lg font-bold font-mono tabular-nums text-slate-100">
               {safetyMetrics?.daysSinceIncident ?? 0}
             </div>
             <div className="text-[10px] text-slate-300">{t('daysSafe')}</div>
           </div>
         </div>
+        <button
+          type="button"
+          data-testid="overview-open-safety"
+          onClick={() => dispatchOpenWorkspace('safety')}
+          className="mt-2.5 w-full min-h-9 rounded-lg border border-cyan-300/20 bg-cyan-400/[0.08] px-2.5 py-1.5 text-xs font-medium text-cyan-100 hover:bg-cyan-400/15 hover:border-cyan-300/35 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
+          {t('openSafety')}
+        </button>
       </section>
 
       {/* Dock Status */}
@@ -1240,11 +1557,29 @@ export const OverviewPanel: React.FC = React.memo(() => {
             status={dockStatus.receiving.status}
             eta={dockStatus.receiving.etaMinutes}
             receiving
+            onFocus={
+              onFocusMachine && receivingAnchor
+                ? () => onFocusMachine(receivingAnchor.id)
+                : undefined
+            }
+            focusAriaLabel={
+              receivingAnchor
+                ? t('focusDockArea', { dock: t('receiving'), machine: receivingAnchor.name })
+                : undefined
+            }
           />
           <DockCard
             label={t('shipping')}
             status={dockStatus.shipping.status}
             eta={dockStatus.shipping.etaMinutes}
+            onFocus={
+              onFocusMachine && shippingAnchor ? () => onFocusMachine(shippingAnchor.id) : undefined
+            }
+            focusAriaLabel={
+              shippingAnchor
+                ? t('focusDockArea', { dock: t('shipping'), machine: shippingAnchor.name })
+                : undefined
+            }
           />
         </div>
       </section>
@@ -1253,14 +1588,14 @@ export const OverviewPanel: React.FC = React.memo(() => {
       {/* The layout planner opens from the dock's More menu (plan 7.8). */}
       <BatchGenealogySection />
 
-      <MaintenanceSection />
+      <MaintenanceSection onFocusMachine={onFocusMachine} />
 
       {/* Total Production */}
-      <div className="text-center py-3 bg-gradient-to-r from-cyan-900/20 to-blue-900/20 rounded-xl border border-cyan-500/20">
+      <div className="millos-well text-center py-3.5 px-3 rounded-xl border-cyan-400/20">
         <div className="text-[10px] text-slate-300 uppercase tracking-wider">
           {t('totalBagsProduced')}
         </div>
-        <div className="text-2xl font-bold font-mono tabular-nums text-cyan-400">
+        <div className="mt-0.5 text-2xl font-bold font-mono tabular-nums tracking-[-0.02em] text-cyan-300">
           {formatGrouped(totalBagsProduced)}
         </div>
       </div>
@@ -1293,7 +1628,7 @@ const StatCard: React.FC<{
   const textColor = colorClass.split(' ')[0];
 
   return (
-    <div className={`bg-slate-800/30 border ${colorClass} rounded-lg p-3`}>
+    <div className={`millos-well border ${colorClass} rounded-xl p-3`}>
       <div className="flex items-center gap-1.5 text-[10px] text-slate-300 uppercase tracking-wider mb-1">
         <span className={textColor} aria-hidden="true">
           {icon}
@@ -1301,18 +1636,24 @@ const StatCard: React.FC<{
         {label}
       </div>
       <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
-        <span className={`text-lg font-mono tabular-nums font-bold ${textColor}`}>{value}</span>
+        <span
+          className={`text-lg font-mono tabular-nums font-bold tracking-[-0.02em] ${textColor}`}
+        >
+          {value}
+        </span>
         <span className="text-[10px] text-slate-300">{unit}</span>
       </div>
     </div>
   );
 };
 
-const MiniStat: React.FC<{ label: string; value: number; color: string }> = ({
-  label,
-  value,
-  color,
-}) => {
+const MiniStat: React.FC<{
+  label: string;
+  value: number;
+  color: string;
+  onClick?: () => void;
+  ariaLabel?: string;
+}> = ({ label, value, color, onClick, ariaLabel }) => {
   const colorClasses: Record<string, string> = {
     green: 'text-green-400 bg-green-500/10',
     yellow: 'text-yellow-400 bg-yellow-500/10',
@@ -1323,6 +1664,21 @@ const MiniStat: React.FC<{ label: string; value: number; color: string }> = ({
     ? colorClasses[color]
     : colorClasses.slate;
 
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={ariaLabel ?? label}
+        className={`${colorClass} min-h-11 rounded-lg border border-current/25 p-2 text-center transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400`}
+      >
+        <div className="text-lg font-bold tabular-nums">{value}</div>
+        {/* Full strength: at opacity-70 the critical and idle labels fell to 3.5-3.8:1. */}
+        <div className="text-[10px] uppercase tracking-wider">{label}</div>
+      </button>
+    );
+  }
+
   return (
     <div className={`${colorClass} rounded-lg p-2 text-center`}>
       <div className="text-lg font-bold tabular-nums">{value}</div>
@@ -1332,17 +1688,19 @@ const MiniStat: React.FC<{ label: string; value: number; color: string }> = ({
   );
 };
 
-const DockCard: React.FC<{ label: string; status: string; eta: number; receiving?: boolean }> = ({
-  label,
-  status,
-  eta,
-  receiving = false,
-}) => {
-  const statusColors: Record<string, { bg: string; text: string }> = {
-    clear: { bg: 'bg-slate-600/20', text: 'text-slate-300' },
-    arriving: { bg: 'bg-amber-500/20', text: 'text-amber-400' },
-    loading: { bg: 'bg-cyan-500/20', text: 'text-cyan-400' },
-    departing: { bg: 'bg-green-500/20', text: 'text-green-400' },
+const DockCard: React.FC<{
+  label: string;
+  status: string;
+  eta: number;
+  receiving?: boolean;
+  onFocus?: () => void;
+  focusAriaLabel?: string;
+}> = ({ label, status, eta, receiving = false, onFocus, focusAriaLabel }) => {
+  const statusColors: Record<string, { bg: string; text: string; dot: string }> = {
+    clear: { bg: 'bg-slate-600/20', text: 'text-slate-300', dot: 'bg-slate-400' },
+    arriving: { bg: 'bg-amber-500/20', text: 'text-amber-400', dot: 'bg-amber-400' },
+    loading: { bg: 'bg-cyan-500/20', text: 'text-cyan-400', dot: 'bg-cyan-400' },
+    departing: { bg: 'bg-green-500/20', text: 'text-green-400', dot: 'bg-green-400' },
   };
 
   const colors = Object.prototype.hasOwnProperty.call(statusColors, status)
@@ -1351,9 +1709,12 @@ const DockCard: React.FC<{ label: string; status: string; eta: number; receiving
   const t = useT(overviewPanelMessages);
   const locale = useLocale();
 
-  return (
-    <div className={`${colors.bg} border border-white/5 rounded-lg p-3`}>
-      <div className="text-[10px] text-slate-300 uppercase tracking-wider mb-1">{label}</div>
+  const inner = (
+    <>
+      <div className="flex items-center justify-between gap-1.5 mb-1">
+        <span className="text-[10px] text-slate-300 uppercase tracking-wider">{label}</span>
+        <span className={`h-2 w-2 rounded-full shrink-0 ${colors.dot}`} aria-hidden="true" />
+      </div>
       <div className={`text-sm font-bold ${capitalizeIn(locale)} ${colors.text}`}>
         {receiving && status === 'loading' ? t('unloading') : t('dockState', { value: status })}
       </div>
@@ -1367,8 +1728,23 @@ const DockCard: React.FC<{ label: string; status: string; eta: number; receiving
           {t('eta', { minutes: formatFixed(eta, 0) })}
         </div>
       )}
-    </div>
+    </>
   );
+
+  if (onFocus) {
+    return (
+      <button
+        type="button"
+        onClick={onFocus}
+        aria-label={focusAriaLabel ?? label}
+        className={`${colors.bg} min-h-11 w-full text-left border border-white/10 rounded-lg p-3 transition-colors motion-reduce:transition-none hover:border-cyan-400/40 hover:bg-slate-700/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400`}
+      >
+        {inner}
+      </button>
+    );
+  }
+
+  return <div className={`${colors.bg} border border-white/5 rounded-lg p-3`}>{inner}</div>;
 };
 
 // Quick Actions Section with Gamification Controls

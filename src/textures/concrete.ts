@@ -43,15 +43,15 @@ export const generateConcrete = (
         // Surface noise (aggregate texture) - signed so the mean stays at
         // base, 5 octaves at the coarse scale plus a fine pore octave so the
         // slab still has grain during close inspection.
-        const noise1 = fbmNoiseSigned(nx * 20, ny * 20, 5) * 0.13;
-        const noise2 = fbmNoiseSigned(nx * 50, ny * 50, 3) * 0.07;
-        const noise3 = fbmNoiseSigned(nx * 160, ny * 160, 2) * 0.035;
+        const noise1 = fbmNoiseSigned(nx * 20, ny * 20, 5) * 0.15;
+        const noise2 = fbmNoiseSigned(nx * 50, ny * 50, 3) * 0.085;
+        const noise3 = fbmNoiseSigned(nx * 160, ny * 160, 2) * 0.045;
 
         // Panel/tile lines
         const panelX = (x % panelSize) / panelSize;
         const panelY = (y % panelSize) / panelSize;
-        const edgeX = panelX < 0.02 || panelX > 0.98 ? 0.05 : 0;
-        const edgeY = panelY < 0.02 || panelY > 0.98 ? 0.05 : 0;
+        const edgeX = panelX < 0.02 || panelX > 0.98 ? 0.065 : 0;
+        const edgeY = panelY < 0.02 || panelY > 0.98 ? 0.065 : 0;
         const panelEdge = panelJoints ? Math.max(edgeX, edgeY) : 0;
 
         // Wear paths (darker areas where people walk)
@@ -112,11 +112,11 @@ export const generateConcreteRoughness = (size: number = 512): THREE.DataTexture
         const nx = x / size;
         const ny = y / size;
 
-        // High roughness with variation - matte concrete (0.85-0.98 range)
+        // High roughness with variation - troweled matte concrete (0.72-0.98 range)
         const roughness =
-          0.9 +
-          fbmNoiseSigned(nx * 30, ny * 30, 3) * 0.1 +
-          fbmNoiseSigned(nx * 90, ny * 90, 2) * 0.04;
+          0.87 +
+          fbmNoiseSigned(nx * 30, ny * 30, 3) * 0.14 +
+          fbmNoiseSigned(nx * 90, ny * 90, 2) * 0.06;
         const val = Math.floor(Math.max(0, Math.min(1, roughness)) * 255);
 
         // MUST write G (and B). three reads roughness from the GREEN channel

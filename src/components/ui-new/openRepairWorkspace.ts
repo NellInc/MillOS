@@ -1,4 +1,5 @@
 import { useUIStore } from '../../stores/uiStore';
+import { dispatchOpenWorkspace } from '../../utils/millosNavigation';
 
 /**
  * The one route to the repair surface: Overview, scrolled to its maintenance
@@ -9,7 +10,7 @@ import { useUIStore } from '../../stores/uiStore';
  */
 export function openRepairWorkspace(): void {
   useUIStore.getState().requestMaintenanceFocus();
-  window.dispatchEvent(new CustomEvent('millos:open-operations-workspace', { detail: 'overview' }));
+  dispatchOpenWorkspace('overview');
 }
 
 // The unit whose Inspector should put focus on Maintain when it shows. Held

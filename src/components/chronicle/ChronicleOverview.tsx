@@ -15,9 +15,11 @@ import {
 } from '../../chronicle/trials';
 import { useT, createTranslator, getLocale } from '../../i18n';
 import { messages } from './ChronicleOverview.messages';
+import { dispatchOpenDatalinks } from '../../utils/millosNavigation';
 import { useShallow } from 'zustand/react/shallow';
 import type { ReactNode } from 'react';
 import {
+  BookOpen,
   CheckCircle,
   Circle,
   Clock,
@@ -95,6 +97,30 @@ export const OPEN_EVENT = 'millos:open-chronicle-event';
 
 /** An organisation this close to cool is listed under Needs you (report 08, P5). */
 const NEAR_COOL = 5;
+
+/**
+ * Count of Chronicle matters actively awaiting the steward's action right now,
+ * shared with the navigation dock so a live fire, shortfall, ruling, assembly
+ * vote, red-line countdown or unresolved Chronicle incident shows on the dock.
+ */
+export function chronicleActionableCount(
+  state: ChronicleState,
+  incidents: readonly { id: string; phase: string }[]
+): number {
+  if (state.status !== 'active') return 0;
+  const awaiting = answerablePending(state, EVENT_DECK).length;
+  const ownedOpen = state.ownedIncidents.filter((owned) =>
+    incidents.some((incident) => incident.id === owned.incidentId && incident.phase !== 'resolved')
+  ).length;
+  return (
+    (state.fire.active && !state.fire.suppressing ? 1 : 0) +
+    (state.upkeepShortfall !== null ? 1 : 0) +
+    awaiting +
+    state.governance.countdowns.length +
+    (proposalStanding(state) !== null ? 1 : 0) +
+    ownedOpen
+  );
+}
 
 /** One kind of need inside the Needs you list, named so its controls stay findable. */
 function NeedGroup({ title, children }: { title: string; children: ReactNode }) {
@@ -487,6 +513,23 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
               <CostTag state={state} cost={{ fund: treatCost }} />
             </button>
           )}
+          <button
+            type="button"
+            data-testid="crop-science-link"
+            onClick={() =>
+              dispatchOpenDatalinks(
+                state.crop?.kind === 'sprouted'
+                  ? 'milling-baker-needs'
+                  : 'milling-cleaning-tempering'
+              )
+            }
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-950/30 px-2.5 py-1 text-xs text-cyan-200 transition-colors motion-reduce:transition-none hover:bg-cyan-900/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
+            <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {state.crop?.kind === 'sprouted' ? t('cropScienceSprouted') : t('cropScienceWet')}
+            </span>
+          </button>
         </Section>
       )}
 
@@ -555,13 +598,27 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
 
       {following && (
         <Section title={t('p55', { era: following.label })}>
-          <ul className="space-y-1 text-xs">
-            <li className={installed >= following.requires.improvements ? 'text-emerald-300' : ''}>
-              <Hammer className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-              {t('m37')} {installed} / {following.requires.improvements}
+          <ul data-testid="era-progression-roadmap" className="space-y-2 text-xs">
+            <li
+              className={`space-y-1 ${installed >= following.requires.improvements ? 'text-emerald-300' : ''}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span>
+                  <Hammer className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
+                  {t('m37')} {installed} / {following.requires.improvements}
+                </span>
+              </div>
+              {following.requires.improvements > 0 && (
+                <ProgressBar value={installed / following.requires.improvements} label={t('m37')} />
+              )}
             </li>
-            <li className={earned >= knowHowTarget ? 'text-emerald-300' : ''}>
-              <KnowHowAmount value={earned} /> {t('m38')} {knowHowTarget}
+            <li className={`space-y-1 ${earned >= knowHowTarget ? 'text-emerald-300' : ''}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span>
+                  <KnowHowAmount value={earned} /> {t('m38')} {knowHowTarget}
+                </span>
+              </div>
+              {knowHowTarget > 0 && <ProgressBar value={earned / knowHowTarget} label={t('m4')} />}
             </li>
             {/* A suspension holds the mill in its era whatever the era asks of standing. */}
             {following.minStanding === undefined && state.certifier.suspended && (
@@ -572,29 +629,46 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
             )}
             {following.minStanding !== undefined && (
               <li
-                className={
+                className={`space-y-1 ${
                   !state.certifier.suspended && standingOf(state.certifier) >= following.minStanding
                     ? 'text-emerald-300'
                     : ''
-                }
+                }`}
               >
-                {state.certifier.suspended ? (
-                  <ShieldAlert
-                    className="mr-1 inline h-3.5 w-3.5 text-rose-300"
-                    aria-hidden="true"
+                <div>
+                  {state.certifier.suspended ? (
+                    <ShieldAlert
+                      className="mr-1 inline h-3.5 w-3.5 text-rose-300"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <ShieldCheck className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {CERTIFIER_NAME} {t('m39')}{' '}
+                  {state.certifier.suspended ? t('r69') : standingOf(state.certifier)} /{' '}
+                  {following.minStanding}
+                </div>
+                {following.minStanding > 0 && (
+                  <ProgressBar
+                    value={
+                      state.certifier.suspended
+                        ? 0
+                        : standingOf(state.certifier) / following.minStanding
+                    }
+                    label={t('m5')}
                   />
-                ) : (
-                  <ShieldCheck className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
                 )}
-                {CERTIFIER_NAME} {t('m39')}{' '}
-                {state.certifier.suspended ? t('r69') : standingOf(state.certifier)} /{' '}
-                {following.minStanding}
               </li>
             )}
             {following.requires.trialsPassed > 0 && state.charter?.mode === 'historical' && (
-              <li className={passed >= following.requires.trialsPassed ? 'text-emerald-300' : ''}>
-                <Trophy className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-                {t('m40')} {passed} / {following.requires.trialsPassed}
+              <li
+                className={`space-y-1 ${passed >= following.requires.trialsPassed ? 'text-emerald-300' : ''}`}
+              >
+                <div>
+                  <Trophy className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
+                  {t('m40')} {passed} / {following.requires.trialsPassed}
+                </div>
+                <ProgressBar value={passed / following.requires.trialsPassed} label={t('m40')} />
               </li>
             )}
             <li className="text-slate-300">{localizedEraBonusText(following.id)}</li>

@@ -57,6 +57,12 @@ export const machineInspectorMessages = defineMessages({
     materialFlowEvidence: 'Material-flow evidence',
     inputBuffer: 'Input buffer',
     outputBuffer: 'Output buffer',
+    powerProfile: 'Power draw',
+    powerDrawValue: '{kw} kW',
+    powerCostValue: '£{cost}/h',
+    powerWarningPenalty: '+{pct}% warning',
+    powerOverdrivePenalty: '+{pct}% overdrive',
+    powerMaintenancePenalty: '+{pct}% overdue service',
 
     hideLogs: 'Hide Maintenance Logs',
     viewLogs: 'View Maintenance Logs',
@@ -65,6 +71,7 @@ export const machineInspectorMessages = defineMessages({
     wearAndService: 'Wear and service',
     wear: 'Wear',
     wearThresholds: 'Warning at {warning}%, breakdown at {breakdown}%. Efficiency {efficiency}%.',
+    lineQualityImpact: 'Line quality {current} (serviced {serviced})',
     maintenanceCost: (p: { part: string; count: string }) =>
       `Uses 1 spare part: ${p.part} (${p.count} in stock), returned if a fault ends the service.`,
     maintenanceCostHeld: (p: { part: string; count: string; held: string }) =>
@@ -151,6 +158,12 @@ export const machineInspectorMessages = defineMessages({
     materialFlowEvidence: 'Evidências do fluxo de material',
     inputBuffer: 'Estoque intermediário de entrada',
     outputBuffer: 'Estoque intermediário de saída',
+    powerProfile: 'Consumo elétrico',
+    powerDrawValue: '{kw} kW',
+    powerCostValue: '£{cost}/h',
+    powerWarningPenalty: '+{pct}% alerta',
+    powerOverdrivePenalty: '+{pct}% sobrecarga',
+    powerMaintenancePenalty: '+{pct}% manutenção atrasada',
 
     hideLogs: 'Ocultar registros de manutenção',
     viewLogs: 'Ver registros de manutenção',
@@ -160,6 +173,7 @@ export const machineInspectorMessages = defineMessages({
     wearAndService: 'Desgaste e manutenção',
     wear: 'Desgaste',
     wearThresholds: 'Alerta em {warning}%, pane em {breakdown}%. Eficiência de {efficiency}%.',
+    lineQualityImpact: 'Qualidade da linha {current} (após manutenção {serviced})',
     maintenanceCost: (p: { part: string; count: string }) =>
       `Usa 1 peça de reposição: ${PT_PARTS[p.part] ?? p.part} (${p.count} em estoque), devolvida se uma falha interromper a manutenção.`,
     maintenanceCostHeld: (p: { part: string; count: string; held: string }) =>

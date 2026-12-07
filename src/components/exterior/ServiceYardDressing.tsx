@@ -26,17 +26,24 @@ const PIPE = new THREE.CylinderGeometry(1, 1, 1, 16);
 const WHEEL = new THREE.TorusGeometry(1, 0.13, 10, 24);
 
 const PIPE_PAINT = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#8c8f5a', roughness: 0.48, metalness: 0.04 }),
-  'painted'
+  new THREE.MeshStandardMaterial({
+    color: '#8c8f5a',
+    roughness: 0.34,
+    metalness: 0.04,
+    envMapIntensity: 1.05,
+  }),
+  'painted',
+  { weatherWet: true }
 );
 const GALVANISED = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#8a9396',
-    roughness: 0.38,
+    roughness: 0.3,
     metalness: 0.76,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1.08,
   }),
-  'metal'
+  'metal',
+  { weatherWet: true }
 );
 /**
  * The intake grating (once also the drain covers): weathered neutral steel. They lie
@@ -54,7 +61,7 @@ export const YARD_GRATING_STEEL = applyWorldSurface(
  * channel at noon by its dark cover rather than by pale kerbs.
  */
 export const YARD_DRAIN_COVER_STEEL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#4f4f4e', roughness: 0.82, metalness: 0.12 }),
+  new THREE.MeshStandardMaterial({ color: '#4f4f4e', roughness: 0.76, metalness: 0.12 }),
   'metal',
   { weatherWet: true }
 );
@@ -68,7 +75,7 @@ export const YARD_DRAIN_COVER_STEEL = applyWorldSurface(
 export const YARD_KERB_CONCRETE = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#7f7c75',
-    roughness: 0.92,
+    roughness: 0.82,
     metalness: 0,
     envMapIntensity: 0.72,
   }),
@@ -78,10 +85,12 @@ export const YARD_KERB_CONCRETE = applyWorldSurface(
 const HANDWHEEL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#b02e26',
-    roughness: 0.38,
+    roughness: 0.3,
     metalness: 0.04,
+    envMapIntensity: 1.05,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 /** Oil film in a drip tray and the dark of a pit or drain under its cover. */
 const DARK = new THREE.MeshStandardMaterial({ color: '#16181a', roughness: 0.9, metalness: 0 });
@@ -170,7 +179,6 @@ export const TankFarmManifold: React.FC<{ tanks: readonly ManifoldTank[] }> = ({
             material={GALVANISED}
             position={[0, header.y - header.radius - 0.03, 0]}
             scale={[stand.width + stand.post, 0.06, stand.post]}
-            castShadow
             receiveShadow
           />
           <mesh

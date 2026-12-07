@@ -27,12 +27,12 @@ const TIMBER_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'staged-pallet-timber',
     color: '#90704b',
-    roughness: 0.88,
+    roughness: 0.78,
     // The pallet's timbers carry their own tone as a vertex colour.
     vertexColors: true,
   }),
   'masonry',
-  { grime: 0.12, edge: 0, lichen: 0 }
+  { grime: 0.12, edge: 0, lichen: 0, weatherWet: true }
 );
 // The shared ink plate is white so conveyor instances can supply their own
 // colour. Staging uses the established dark pallet ink and small-print cutoff.
@@ -47,7 +47,7 @@ const STAGING_OUTLINE_GEO = new THREE.PlaneGeometry(1, 1);
 const STAGING_OUTLINE_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'staged-bay-outline',
   color: '#c2a24d',
-  roughness: 0.85,
+  roughness: 0.58,
   polygonOffset: true,
   polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
   polygonOffsetUnits: POLYGON_OFFSET.exteriorOverlay.units,

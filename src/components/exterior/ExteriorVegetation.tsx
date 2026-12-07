@@ -108,9 +108,9 @@ export const TREE_FOLIAGE_SPRAY_VARIANTS = [
  * materials share one `customProgramCacheKey` and one compiled shader program.
  */
 export const TREE_FOLIAGE_MATERIALS = [
-  createFoliageMaterial('broadleaf', '#c9d8b4'),
-  createFoliageMaterial('broadleaf', '#ffffff'),
-  createFoliageMaterial('broadleaf', '#b9c79c'),
+  createFoliageMaterial('broadleaf', '#d4dfad'),
+  createFoliageMaterial('broadleaf', '#f4f7e4'),
+  createFoliageMaterial('broadleaf', '#b8ce92'),
 ];
 
 /**

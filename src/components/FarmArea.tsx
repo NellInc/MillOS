@@ -774,7 +774,7 @@ const SG = {
   crowHead: new THREE.SphereGeometry(0.08, 4, 4),
 };
 
-const FARM_DAY_WINDOW_COLOR = new THREE.Color('#87ceeb');
+const FARM_DAY_WINDOW_COLOR = new THREE.Color('#2f4652');
 const FARM_NIGHT_WINDOW_COLOR = new THREE.Color('#f5dfa8');
 
 // Shared Materials - with procedural textures
@@ -787,11 +787,11 @@ const SM = {
   // barn boards - so the honest fix is no map and one less texture fetch.
   barnRed: applyWorldSurface(
     new THREE.MeshStandardMaterial({
-      color: '#8B2323',
-      roughness: 0.8,
+      color: '#a83420',
+      roughness: 0.66,
     }),
     'painted',
-    { grime: 0.14 }
+    { grime: 0.14, weatherWet: true }
   ),
   // Sheet-metal barn roof - the one surface here a panel bevel actually fits.
   // The old `brushedMetal` binding decoded a roughness/metalness/AO pack as a
@@ -799,27 +799,27 @@ const SM = {
   // the whole cone: a uniform lighting bias, not relief.
   barnRoof: applyWorldSurface(
     new THREE.MeshStandardMaterial({
-      color: '#4a4a4a',
-      roughness: 0.84,
+      color: '#3f454b',
+      roughness: 0.42,
       normalMap: PROCEDURAL_TEXTURES.machinePanelNormal,
-      normalScale: new THREE.Vector2(0.28, 0.28),
-      envMapIntensity: 0.7,
+      normalScale: new THREE.Vector2(0.48, 0.48),
+      envMapIntensity: 1.35,
     }),
     'masonry',
     { lichen: 0.14, weatherWet: true }
   ),
   whiteTrim: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#f5f5f5', roughness: 0.78 }),
+    new THREE.MeshStandardMaterial({ color: '#f5f5f5', roughness: 0.62 }),
     'painted',
-    { grime: 0.12 }
+    { grime: 0.12, weatherWet: true }
   ),
   barnDoor: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#5d4037',
-      roughness: 0.8,
+      roughness: 0.68,
     }),
     'painted',
-    { grime: 0.14 }
+    { grime: 0.14, weatherWet: true }
   ),
   barnWindow: new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: 0.9 }),
   // Weathervane finial. F0 0.56 - a genuine CONDUCTOR at metalness 1 (0.7 was
@@ -829,17 +829,18 @@ const SM = {
   // folded into the authored roughness instead.
   gold: new THREE.MeshStandardMaterial({
     color: '#ffd700',
-    roughness: 0.35,
+    roughness: 0.2,
     metalness: 1,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1.35,
   }),
   // Weathervane spindle: a 0.1 m rod. F0 0.05 - painted iron, DIELECTRIC. Same
   // mis-decoded normal map as `barnRoof` had, dropped outright here because
   // nothing tiled onto a 0.1 m member survives the mip chain.
   darkMetal: new THREE.MeshStandardMaterial({
     color: '#424242',
-    roughness: 0.55,
-    metalness: 0,
+    roughness: 0.4,
+    metalness: 0.22,
+    envMapIntensity: 1.05,
   }),
   chickenFeather: new THREE.MeshStandardMaterial({ color: '#f5f5dc', roughness: 0.9 }),
   chickenBeak: new THREE.MeshStandardMaterial({ color: '#ff9800', roughness: 0.7 }),
@@ -861,9 +862,9 @@ const SM = {
     new THREE.MeshStandardMaterial({
       color: '#5d4037',
       normalMap: generateSleeperWoodNormal(256),
-      normalScale: new THREE.Vector2(0.36, 0.36),
+      normalScale: new THREE.Vector2(0.52, 0.52),
       roughnessMap: generateSleeperWoodRoughness(256),
-      roughness: 0.9,
+      roughness: 0.82,
       metalness: 0,
     }),
     'masonry',
@@ -873,9 +874,9 @@ const SM = {
     new THREE.MeshStandardMaterial({
       color: '#8d6e63',
       normalMap: generateSleeperWoodNormal(256),
-      normalScale: new THREE.Vector2(0.34, 0.34),
+      normalScale: new THREE.Vector2(0.48, 0.48),
       roughnessMap: generateSleeperWoodRoughness(256),
-      roughness: 0.86,
+      roughness: 0.8,
       metalness: 0,
     }),
     'masonry',
@@ -885,9 +886,9 @@ const SM = {
     new THREE.MeshStandardMaterial({
       color: '#a1887f',
       normalMap: generateSleeperWoodNormal(256),
-      normalScale: new THREE.Vector2(0.32, 0.32),
+      normalScale: new THREE.Vector2(0.46, 0.46),
       roughnessMap: generateSleeperWoodRoughness(256),
-      roughness: 0.84,
+      roughness: 0.78,
       metalness: 0,
     }),
     'masonry',
@@ -902,11 +903,11 @@ const SM = {
   }),
   stone: applyWorldSurface(
     new THREE.MeshStandardMaterial({
-      color: '#d7ccc8',
+      color: '#d4c9bc',
       normalMap: generatePavedPathNormal(512),
-      normalScale: new THREE.Vector2(0.36, 0.36),
+      normalScale: new THREE.Vector2(0.62, 0.62),
       roughnessMap: generatePavedPathRoughness(512),
-      roughness: 0.88,
+      roughness: 0.78,
       metalness: 0,
     }),
     'masonry',
@@ -915,11 +916,12 @@ const SM = {
   // Water is a DIELECTRIC - metalness 0.1 was tinting the specular with the
   // pond's own blue and leaving it chalky now that there is an environment.
   water: new THREE.MeshStandardMaterial({
-    color: '#64b5f6',
-    roughness: 0.2,
+    color: '#1e4654',
+    roughness: 0.05,
     metalness: 0,
+    envMapIntensity: 1.68,
     transparent: true,
-    opacity: 0.8,
+    opacity: 0.84,
     // Transparent overlay surface: writing depth made the water occlude
     // ground/objects behind it inconsistently by camera angle (sort flicker)
     depthWrite: false,
@@ -943,56 +945,57 @@ const SM = {
       roughness: 0.75,
     }),
     'masonry',
-    { lichen: 0 }
+    { lichen: 0, weatherWet: true }
   ),
   roofBrown: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#8B4513',
-      roughness: 0.8,
+      roughness: 0.72,
     }),
     'masonry',
     { lichen: 0, weatherWet: true }
   ),
   chimneyRed: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#8B0000', roughness: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: '#8B0000', roughness: 0.74 }),
     'masonry',
     { lichen: 0.08, weatherWet: true }
   ),
   // Window glass: dielectric by day, warm hearth glow at dawn, dusk, and night.
   windowBlue: new THREE.MeshStandardMaterial({
-    color: '#87ceeb',
-    emissive: '#ffba5a',
+    color: '#2f4652',
+    emissive: '#ffc462',
     emissiveIntensity: 0,
-    roughness: 0.2,
+    roughness: 0.1,
     metalness: 0,
+    envMapIntensity: 1.38,
   }),
   shutterGreen: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#2e7d32', roughness: 0.7 }),
+    new THREE.MeshStandardMaterial({ color: '#2e7d32', roughness: 0.56 }),
     'painted',
-    { grime: 0.12 }
+    { grime: 0.12, weatherWet: true }
   ),
   coopBrown: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#8B4513',
-      roughness: 0.85,
+      roughness: 0.76,
     }),
     'masonry',
-    { lichen: 0.06 }
+    { lichen: 0.06, weatherWet: true }
   ),
   coopDark: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#6d4c41', roughness: 0.85 }),
+    new THREE.MeshStandardMaterial({ color: '#6d4c41', roughness: 0.76 }),
     'masonry',
-    { lichen: 0.06 }
+    { lichen: 0.06, weatherWet: true }
   ),
   coopRoof: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#2e7d32', roughness: 0.7 }),
+    new THREE.MeshStandardMaterial({ color: '#2e7d32', roughness: 0.56 }),
     'painted',
     { weatherWet: true }
   ),
   windmillSail: applyWorldSurface(
     new THREE.MeshStandardMaterial({
-      color: '#f5f5f5',
-      roughness: 0.88,
+      color: '#f7f0e2',
+      roughness: 0.78,
       side: THREE.DoubleSide,
     }),
     'fabric'
@@ -1431,18 +1434,18 @@ const GardenBedPrimitiveBody = React.memo(() => (
     </mesh>
     {[-0.8, -0.4, 0, 0.4, 0.8].map((x, i) => (
       <group key={`carrot-${i}`} position={[x, 0.35, -0.5]}>
-        <mesh castShadow>
+        <mesh>
           <primitive object={SG.carrotTop} attach="geometry" dispose={null} />
           <primitive object={SM.carrotOrange} attach="material" dispose={null} />
         </mesh>
-        <mesh position={[0, 0.12, 0]} castShadow>
+        <mesh position={[0, 0.12, 0]}>
           <primitive object={SG.carrotLeaf} attach="geometry" dispose={null} />
           <primitive object={SM.vegetableGreen} attach="material" dispose={null} />
         </mesh>
       </group>
     ))}
     {[-0.6, 0, 0.6].map((x, i) => (
-      <mesh key={`cabbage-${i}`} position={[x, 0.4, 0.4]} castShadow>
+      <mesh key={`cabbage-${i}`} position={[x, 0.4, 0.4]}>
         <primitive object={SG.cabbage} attach="geometry" dispose={null} />
         <primitive object={SM.cabbageGreen} attach="material" dispose={null} />
       </mesh>
@@ -1684,19 +1687,19 @@ const ChickenPrimitiveBody: React.FC<{
         <primitive object={SG.chickenHead} attach="geometry" dispose={null} />
         <primitive object={SM.chickenFeather} attach="material" dispose={null} />
       </mesh>
-      <mesh position={[0.28, 0.38, 0]} rotation={[0, 0, -0.3]} castShadow>
+      <mesh position={[0.28, 0.38, 0]} rotation={[0, 0, -0.3]}>
         <primitive object={SG.chickenBeak} attach="geometry" dispose={null} />
         <primitive object={SM.chickenBeak} attach="material" dispose={null} />
       </mesh>
-      <mesh position={[0.15, 0.52, 0]} castShadow>
+      <mesh position={[0.15, 0.52, 0]}>
         <primitive object={SG.chickenComb} attach="geometry" dispose={null} />
         <primitive object={SM.chickenComb} attach="material" dispose={null} />
       </mesh>
-      <mesh position={[0.2, 0.32, 0]} castShadow>
+      <mesh position={[0.2, 0.32, 0]}>
         <primitive object={SG.chickenWattle} attach="geometry" dispose={null} />
         <primitive object={SM.chickenComb} attach="material" dispose={null} />
       </mesh>
-      <mesh position={[-0.2, 0.35, 0]} rotation={[0, 0, 0.8]} castShadow>
+      <mesh position={[-0.2, 0.35, 0]} rotation={[0, 0, 0.8]}>
         <primitive object={SG.chickenTail} attach="geometry" dispose={null} />
         <primitive object={SM.chickenTail} attach="material" dispose={null} />
       </mesh>
@@ -1705,7 +1708,6 @@ const ChickenPrimitiveBody: React.FC<{
       geometry={SG.chickenLeg}
       material={SM.chickenBeak}
       transforms={CHICKEN_LEG_PARTS}
-      castShadow
     />
   </group>
 );
@@ -4961,7 +4963,7 @@ const FARM_WINDMILL_COOP_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const FARM_BARN_REAR_LANTERN_LENS = (() => {
   const lens = new PlotGeometry();
@@ -6089,7 +6091,7 @@ const FARM_PADDOCK_PIGPEN_MATTE_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const FARM_PADDOCK_PIGPEN_SATIN_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -6097,7 +6099,8 @@ const FARM_PADDOCK_PIGPEN_SATIN_MATERIAL = applyWorldSurface(
     roughness: 0.46,
     metalness: 0,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 const FARM_PADDOCK_PIGPEN_LANTERN_LENS = (() => {
   const lens = new PlotGeometry();
@@ -7050,7 +7053,7 @@ const FARM_WINDMILL_PASTURE_MATTE_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const FARM_WINDMILL_PASTURE_SATIN_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -7058,7 +7061,8 @@ const FARM_WINDMILL_PASTURE_SATIN_MATERIAL = applyWorldSurface(
     roughness: 0.46,
     metalness: 0,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 const FARM_WINDMILL_PASTURE_LANTERN_LENS = (() => {
   const lens = new PlotGeometry();
@@ -8140,7 +8144,7 @@ const FARM_BARN_FARMHOUSE_DETAIL_MATTE_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const FARM_BARN_FARMHOUSE_DETAIL_SATIN_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -8148,7 +8152,8 @@ const FARM_BARN_FARMHOUSE_DETAIL_SATIN_MATERIAL = applyWorldSurface(
     roughness: 0.46,
     metalness: 0,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 const FARM_BARN_FARMHOUSE_DETAIL_LANTERN_LENS = (() => {
   const lens = new PlotGeometry();
@@ -9073,7 +9078,7 @@ const FARM_REAR_WINDMILL_MEADOW_MATTE_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const FARM_REAR_WINDMILL_MEADOW_SATIN_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -9081,7 +9086,8 @@ const FARM_REAR_WINDMILL_MEADOW_SATIN_MATERIAL = applyWorldSurface(
     roughness: 0.46,
     metalness: 0,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 const FARM_REAR_WINDMILL_MEADOW_LANTERN_LENS = (() => {
   const lens = new PlotGeometry();
@@ -10134,7 +10140,7 @@ const FARMHOUSE_PORCH_PASTURE_VERGE_MATTE_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const FARMHOUSE_PORCH_PASTURE_VERGE_SATIN_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -10142,7 +10148,8 @@ const FARMHOUSE_PORCH_PASTURE_VERGE_SATIN_MATERIAL = applyWorldSurface(
     roughness: 0.58,
     metalness: 0,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 const FARMHOUSE_PORCH_PASTURE_VERGE_LANTERN_LENS = (() => {
   const lens = new PlotGeometry();
@@ -11410,7 +11417,7 @@ const FARM_EAST_BARN_ORCHARD_MATTE_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const FARM_EAST_BARN_ORCHARD_SATIN_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -11418,7 +11425,8 @@ const FARM_EAST_BARN_ORCHARD_SATIN_MATERIAL = applyWorldSurface(
     roughness: 0.58,
     metalness: 0,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 const FARM_EAST_BARN_ORCHARD_LANTERN_LENS = (() => {
   const lens = new PlotGeometry();
@@ -12486,7 +12494,7 @@ const FARM_WEST_LANE_NORTH_VERGE_MATTE_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const FARM_WEST_LANE_NORTH_VERGE_SATIN_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -12494,7 +12502,8 @@ const FARM_WEST_LANE_NORTH_VERGE_SATIN_MATERIAL = applyWorldSurface(
     roughness: 0.56,
     metalness: 0,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 const FARM_WEST_LANE_NORTH_VERGE_LANTERN_LENS = (() => {
   const lens = new PlotGeometry();

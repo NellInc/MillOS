@@ -5,7 +5,9 @@
  * Lists where to see each topic in the simulation, and links to related entries
  */
 
+import { useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { dispatchFocusMachine, dispatchOpenWorkspace } from '../../utils/millosNavigation';
 import {
   Quote,
   Link2,
@@ -35,6 +37,10 @@ import {
   Flame,
   Croissant,
   Eye,
+  Focus,
+  ArrowUpRight,
+  CheckCircle2,
+  GraduationCap,
   LucideIcon,
 } from 'lucide-react';
 import {
@@ -43,8 +49,12 @@ import {
   getCategoryLabel,
   useKnowledgeStore,
 } from '../../stores/knowledgeStore';
-import { useT } from '../../i18n';
+import { useProductionStore } from '../../stores/productionStore';
+import { MachineType } from '../../types';
+import { useLocale, useT } from '../../i18n';
 import { knowledgeEntryCardMessages } from './KnowledgeEntryCard.messages';
+import { getMillingFieldCheck } from './millingFieldChecks';
+import { millingFieldChecksMessages } from './millingFieldChecks.messages';
 
 // Icon mapping from KnowledgeIcon to Lucide component
 const ICON_MAP: Record<KnowledgeIcon, LucideIcon> = {
@@ -87,18 +97,76 @@ function KnowledgeIconComponent({ icon, className }: { icon: KnowledgeIcon; clas
 interface KnowledgeEntryCardProps {
   entry: KnowledgeEntry;
   onClose: () => void;
+  onCloseModal?: () => void;
   onNavigate?: (entryId: string) => void;
 }
 
-export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntryCardProps) {
+type FloorPortal =
+  | { kind: 'machine'; machineType: MachineType }
+  | { kind: 'workspace'; workspace: 'scada' | 'overview' | 'safety' | 'chronicle' };
+
+const ENTRY_FLOOR_PORTALS: Readonly<Record<string, readonly FloorPortal[]>> = {
+  'milling-cleaning-tempering': [
+    { kind: 'machine', machineType: MachineType.SILO },
+    { kind: 'workspace', workspace: 'scada' },
+  ],
+  'milling-break-reduction': [{ kind: 'machine', machineType: MachineType.ROLLER_MILL }],
+  'milling-purifiers': [{ kind: 'machine', machineType: MachineType.PLANSIFTER }],
+  'milling-extraction-ash': [
+    { kind: 'machine', machineType: MachineType.PACKER },
+    { kind: 'workspace', workspace: 'overview' },
+  ],
+  'milling-baker-needs': [{ kind: 'workspace', workspace: 'overview' }],
+  'milling-dust-explosions': [{ kind: 'workspace', workspace: 'safety' }],
+  'batch-quality': [{ kind: 'workspace', workspace: 'overview' }],
+  'predictive-maintenance': [{ kind: 'workspace', workspace: 'overview' }],
+  'scada-alarm-lifecycle': [{ kind: 'workspace', workspace: 'scada' }],
+  'autonomous-material-flow': [{ kind: 'workspace', workspace: 'scada' }],
+  'bottlenecks-and-buffers': [{ kind: 'workspace', workspace: 'scada' }],
+  'community-commitments': [{ kind: 'workspace', workspace: 'chronicle' }],
+  'resource-tradeoffs': [{ kind: 'workspace', workspace: 'chronicle' }],
+};
+
+const WORKSPACE_LABEL_KEY = {
+  scada: 'workspaceScada',
+  overview: 'workspaceOverview',
+  safety: 'workspaceSafety',
+  chronicle: 'workspaceChronicle',
+} as const;
+
+export function KnowledgeEntryCard({
+  entry,
+  onClose,
+  onCloseModal,
+  onNavigate,
+}: KnowledgeEntryCardProps) {
   const t = useT(knowledgeEntryCardMessages);
-  const { getEntry, isUnlocked } = useKnowledgeStore(
+  const checkT = useT(millingFieldChecksMessages);
+  useLocale();
+  const machinesByType = useProductionStore(
+    useShallow((state) => {
+      const map: Record<string, string> = {};
+      for (const machine of state.machines) {
+        if (!Object.prototype.hasOwnProperty.call(map, `${machine.type}:id`)) {
+          map[`${machine.type}:id`] = machine.id;
+          map[`${machine.type}:name`] = machine.name;
+        }
+      }
+      return map;
+    })
+  );
+  const { getEntry, isUnlocked, completedChecks, recordCheckCompleted } = useKnowledgeStore(
     useShallow((s) => ({
       getEntry: s.getEntry,
       isUnlocked: s.isUnlocked,
       unlockedEntries: s.unlockedEntries,
+      completedChecks: s.completedChecks,
+      recordCheckCompleted: s.recordCheckCompleted,
     }))
   );
+  const fieldCheck = getMillingFieldCheck(entry.id);
+  const checkPassed = fieldCheck ? completedChecks.has(fieldCheck.entryId) : false;
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
 
   // Convert markdown-like formatting to JSX
   const formatArticle = (text: string) => {
@@ -299,15 +367,17 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
         (e.unlockCondition.type === 'always' || isUnlocked(e.id))
     );
 
+  const renderedArticle = useMemo(() => formatArticle(entry.article), [entry.article, entry.title]);
+
   return (
     <div className="h-full">
       {/* Article Header */}
-      <div className="sticky top-0 z-10 bg-slate-900/95 backdrop-blur-sm border-b border-slate-700 px-6 py-4">
+      <div className="sticky top-0 z-10 bg-[#061622]/95 backdrop-blur-md border-b border-cyan-200/15 px-6 py-4">
         <button
           type="button"
           onClick={onClose}
           data-entry-card-back
-          className="mb-3 min-h-11 flex items-center gap-2 rounded text-sm text-slate-300 hover:text-white transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="mb-3 min-h-11 flex items-center gap-2 rounded-lg text-sm text-slate-300 hover:text-white transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           {t('backToList')}
@@ -315,10 +385,10 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
         <div className="flex items-start gap-4">
           <KnowledgeIconComponent icon={entry.icon} className="w-10 h-10 text-amber-400" />
           <div>
-            <span className="text-xs text-amber-500 uppercase tracking-wide">
+            <span className="text-xs font-semibold text-amber-400 uppercase tracking-[0.08em]">
               {getCategoryLabel(entry.category)}
             </span>
-            <h3 className="text-2xl font-bold text-white">{entry.title}</h3>
+            <h3 className="text-2xl font-bold tracking-[-0.02em] text-white">{entry.title}</h3>
           </div>
         </div>
       </div>
@@ -326,49 +396,157 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
       <div className="px-6 py-6">
         {/* Quote */}
         {entry.quote && (
-          <div className="mb-6 pl-4 border-l-2 border-amber-500/50">
-            <Quote className="w-5 h-5 text-amber-500/50 mb-2" aria-hidden="true" />
+          <div className="mb-6 pl-4 border-l-2 border-amber-400/50">
+            <Quote className="w-5 h-5 text-amber-400/60 mb-2" aria-hidden="true" />
             <p className="text-lg text-slate-200 italic mb-1">"{entry.quote.text}"</p>
             <p className="text-sm text-slate-300">— {entry.quote.author}</p>
           </div>
         )}
 
         {/* Brief / Summary */}
-        <div className="mb-6 p-4 bg-slate-800/50 rounded-lg border border-slate-700">
-          <h4 className="text-xs text-slate-300 uppercase tracking-wide mb-2">{t('inBrief')}</h4>
+        <div className="millos-card mb-6 rounded-xl p-4">
+          <h4 className="text-[11px] font-semibold text-cyan-200 uppercase tracking-[0.1em] mb-2">
+            {t('inBrief')}
+          </h4>
           <p className="text-slate-200 leading-relaxed">{entry.brief}</p>
         </div>
 
         {/* Full Article */}
-        <div className="prose prose-invert prose-slate max-w-none">
-          {formatArticle(entry.article)}
-        </div>
+        <div className="prose prose-invert prose-slate max-w-none">{renderedArticle}</div>
+
+        {/* Sourced 1-question Milling Field Check */}
+        {fieldCheck && (
+          <section
+            aria-label={checkT('heading')}
+            data-testid="milling-field-check"
+            className="millos-card mt-6 rounded-xl border-amber-400/35 p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-200">
+                <GraduationCap className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                {checkT('heading')}
+              </h4>
+              {checkPassed && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {checkT('passedBadge')}
+                </span>
+              )}
+            </div>
+            <p className="text-sm font-medium text-white">{fieldCheck.prompt}</p>
+            <div className="space-y-2">
+              {fieldCheck.options.map((option, index) => {
+                const isCorrect = index === fieldCheck.correctIndex;
+                const isWrongSelected = !checkPassed && selectedOption === index && !isCorrect;
+                const highlightCorrect = checkPassed && isCorrect;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    disabled={checkPassed}
+                    onClick={() => {
+                      setSelectedOption(index);
+                      if (isCorrect) recordCheckCompleted(fieldCheck.entryId);
+                    }}
+                    className={`w-full min-h-11 rounded-xl border px-3 py-2 text-left text-xs transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      highlightCorrect
+                        ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-100 font-semibold'
+                        : isWrongSelected
+                          ? 'border-rose-400/60 bg-rose-950/40 text-rose-100'
+                          : 'millos-well text-slate-200 hover:border-amber-400/50 disabled:opacity-60'
+                    }`}
+                  >
+                    {option}
+                  </button>
+                );
+              })}
+            </div>
+            {checkPassed ? (
+              <p role="status" className="text-xs leading-5 text-emerald-200">
+                {fieldCheck.takeaway}
+              </p>
+            ) : selectedOption !== null ? (
+              <p role="status" className="text-xs text-rose-200">
+                {checkT('tryAgain')}
+              </p>
+            ) : null}
+          </section>
+        )}
 
         {/* Where to see it in the running simulation */}
         {entry.seeInAction.length > 0 && (
-          <div className="mt-6 pt-6 border-t border-slate-700">
+          <div className="mt-6 pt-6 border-t border-cyan-200/15">
             <h4 className="flex items-center gap-2 text-sm font-medium text-slate-300 mb-3">
-              <Eye className="w-4 h-4" aria-hidden="true" />
+              <Eye className="w-4 h-4 text-cyan-300" aria-hidden="true" />
               {t('whereToSeeIt')}
             </h4>
             <ul className="flex flex-wrap gap-2">
               {entry.seeInAction.map((place) => (
                 <li
                   key={place}
-                  className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300"
+                  className="millos-well rounded-full px-2.5 py-0.5 text-xs text-slate-200"
                 >
                   {place}
                 </li>
               ))}
             </ul>
+            {(ENTRY_FLOOR_PORTALS[entry.id] ?? []).length > 0 && (
+              <div data-testid="entry-floor-portals" className="mt-3 flex flex-wrap gap-2">
+                {(ENTRY_FLOOR_PORTALS[entry.id] ?? []).map((portal) => {
+                  if (portal.kind === 'machine') {
+                    const targetId = Object.prototype.hasOwnProperty.call(
+                      machinesByType,
+                      `${portal.machineType}:id`
+                    )
+                      ? machinesByType[`${portal.machineType}:id`]
+                      : undefined;
+                    const targetName = Object.prototype.hasOwnProperty.call(
+                      machinesByType,
+                      `${portal.machineType}:name`
+                    )
+                      ? machinesByType[`${portal.machineType}:name`]
+                      : undefined;
+                    if (!targetId || !targetName) return null;
+                    return (
+                      <button
+                        key={`machine-${portal.machineType}`}
+                        type="button"
+                        onClick={() => {
+                          onCloseModal?.();
+                          dispatchFocusMachine(targetId);
+                        }}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-cyan-300/35 bg-cyan-400/12 px-3 py-1.5 text-xs font-medium text-cyan-100 transition-colors motion-reduce:transition-none hover:bg-cyan-400/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      >
+                        <Focus className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t('inspectMachine', { machine: targetName })}
+                      </button>
+                    );
+                  }
+                  return (
+                    <button
+                      key={`workspace-${portal.workspace}`}
+                      type="button"
+                      onClick={() => {
+                        onCloseModal?.();
+                        dispatchOpenWorkspace(portal.workspace);
+                      }}
+                      className="millos-card millos-card-interactive inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    >
+                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t('openWorkspace', { workspace: t(WORKSPACE_LABEL_KEY[portal.workspace]) })}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
         {/* What the article was written from */}
         {entry.sources && entry.sources.length > 0 && (
-          <div className="mt-6 pt-6 border-t border-slate-700">
+          <div className="mt-6 pt-6 border-t border-cyan-200/15">
             <h4 className="flex items-center gap-2 text-sm font-medium text-slate-300 mb-3">
-              <BookOpen className="w-4 h-4" aria-hidden="true" />
+              <BookOpen className="w-4 h-4 text-cyan-300" aria-hidden="true" />
               {t('sources')}
             </h4>
             <ul className="space-y-1 text-xs text-slate-300">
@@ -378,7 +556,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
                     href={source.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="rounded text-slate-300 underline decoration-slate-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="rounded text-slate-300 underline decoration-cyan-300/40 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {source.title}
                   </a>
@@ -391,9 +569,9 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
 
         {/* Related Entries */}
         {relatedEntries.length > 0 && (
-          <div className="mt-6 pt-6 border-t border-slate-700">
+          <div className="mt-6 pt-6 border-t border-cyan-200/15">
             <h4 className="flex items-center gap-2 text-sm font-medium text-slate-300 mb-3">
-              <Link2 className="w-4 h-4" aria-hidden="true" />
+              <Link2 className="w-4 h-4 text-cyan-300" aria-hidden="true" />
               {t('relatedTopics')}
             </h4>
             <div className="flex flex-wrap gap-2">
@@ -402,7 +580,7 @@ export function KnowledgeEntryCard({ entry, onClose, onNavigate }: KnowledgeEntr
                   type="button"
                   key={related.id}
                   onClick={() => onNavigate?.(related.id)}
-                  className="min-h-11 flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg border transition-colors motion-reduce:transition-none bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700 hover:border-amber-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="millos-card millos-card-interactive min-h-11 flex items-center gap-2 px-3 py-1.5 text-sm rounded-xl text-slate-200 hover:border-amber-400/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <KnowledgeIconComponent icon={related.icon} className="w-4 h-4" />
                   <span>{related.title}</span>

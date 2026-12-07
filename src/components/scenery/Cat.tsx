@@ -47,19 +47,21 @@ const CAT_EYE_CALM_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#fbbf24',
   emissive: '#fbbf24',
   emissiveIntensity: 0.5,
+  roughness: 0.16,
 });
 
 const CAT_EYE_EXCITED_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ef4444',
   emissive: '#ef4444',
   emissiveIntensity: 0.5,
+  roughness: 0.16,
 });
 
 const catCoatMaterialCache = new Map<string, THREE.MeshStandardMaterial>();
 function getCatCoatMaterial(color: string): THREE.MeshStandardMaterial {
   let mat = catCoatMaterialCache.get(color);
   if (!mat) {
-    mat = new THREE.MeshStandardMaterial({ color });
+    mat = new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
     catCoatMaterialCache.set(color, mat);
   }
   return mat;

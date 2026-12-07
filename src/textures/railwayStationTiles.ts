@@ -13,8 +13,8 @@ export const getRailwayStationTileMap = (): THREE.DataTexture => {
   const texture = generateClayTiles(256, {
     tileWidth: 20,
     tileHeight: 28,
-    baseColor: '#9b5440',
-    variation: 0.2,
+    baseColor: '#a3563e',
+    variation: 0.25,
   });
   texture.anisotropy = 8;
   return texture;

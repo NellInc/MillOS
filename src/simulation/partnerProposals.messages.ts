@@ -196,6 +196,14 @@ export const partnerProposalMessages = defineMessages({
       '{decider} chose {option} for {subject}: {chosenCost}. {other} would have cost {otherCost}.',
     recordOtherBetter: 'The other answer was better.',
     recordRefused: '{decider} chose {option} for {subject}, but it could not run.',
+    hindsightHeading: 'Hindsight record',
+    hindsightScore: '{matched} / {judged} matched best',
+    hindsightOverrides: (p: { count: number; countText: string }) =>
+      `${p.countText} ${p.count === 1 ? 'override' : 'overrides'} beat partner`,
+    hindsightChose: '{decider}: {option} ({cost})',
+    hindsightMatched: 'Matched best',
+    hindsightTied: 'Tied',
+    hindsightBetter: 'Better: {option} ({cost})',
   },
   'pt-BR': {
     kindProgramme: 'Próximo programa',
@@ -297,5 +305,13 @@ export const partnerProposalMessages = defineMessages({
       '{decider} escolheu {option} para {subject}: {chosenCost}. {other} teria custado {otherCost}.',
     recordOtherBetter: 'A outra resposta era melhor.',
     recordRefused: '{decider} escolheu {option} para {subject}, mas não foi possível executar.',
+    hindsightHeading: 'Histórico em retrospecto',
+    hindsightScore: '{matched} / {judged} no melhor resultado',
+    hindsightOverrides: (p: { count: number; countText: string }) =>
+      `${p.countText} ${p.count === 1 ? 'escolha sua superou' : 'escolhas suas superaram'} o parceiro`,
+    hindsightChose: '{decider}: {option} ({cost})',
+    hindsightMatched: 'Melhor escolha',
+    hindsightTied: 'Empate',
+    hindsightBetter: 'Melhor opção: {option} ({cost})',
   },
 });

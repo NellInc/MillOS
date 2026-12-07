@@ -224,7 +224,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
     // Overview mode - show production overview
     headerTitle = mode === 'production' ? t('production') : t('overview');
     HeaderIcon = Factory;
-    content = <OverviewPanel />;
+    content = <OverviewPanel onFocusMachine={onFocusMachine} />;
   }
 
   return (
@@ -247,18 +247,25 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
             {/* Header */}
             <div
               className={`flex items-start justify-between gap-3 ${
-                isMachineInspector ? 'px-6 pt-8 pb-2' : 'p-4 border-b border-white/10'
+                isMachineInspector
+                  ? 'px-6 pt-8 pb-2'
+                  : 'p-4 border-b border-cyan-200/12 bg-gradient-to-b from-cyan-400/[0.06] to-transparent'
               }`}
             >
-              <div className="flex min-w-0 items-start gap-2 text-cyan-300">
+              <div className="flex min-w-0 items-start gap-2.5 text-cyan-300">
                 {!isMachineInspector && (
-                  <HeaderIcon size={18} className="mt-1 shrink-0" aria-hidden="true" />
+                  <span
+                    className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-cyan-300/20 bg-cyan-400/10 text-cyan-300"
+                    aria-hidden="true"
+                  >
+                    <HeaderIcon size={15} aria-hidden="true" />
+                  </span>
                 )}
                 <div className="min-w-0">
                   <h2
                     ref={headingRef}
                     tabIndex={-1}
-                    className={`leading-tight text-slate-100 break-words rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 ${
+                    className={`leading-tight tracking-[-0.02em] text-slate-100 break-words rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 ${
                       isMachineInspector ? 'text-4xl font-normal' : 'text-xl font-semibold'
                     }`}
                   >

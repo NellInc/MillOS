@@ -1,0 +1,54 @@
+{
+  "duration": 169.9,
+  "total_frames_30fps": 5097,
+  "samples": 8155200,
+  "sample_rate": 48000,
+  "narration_duration": 164.4,
+  "music_source_duration": 178.912583,
+  "narration_offset_seconds": 2.0,
+  "narration_offset_samples": 96000,
+  "voice_normalization": {
+    "input_i": "-13.88",
+    "input_tp": "0.11",
+    "input_lra": "3.80",
+    "input_thresh": "-24.64",
+    "output_i": "-17.79",
+    "output_tp": "-3.24",
+    "output_lra": "3.20",
+    "output_thresh": "-28.46",
+    "normalization_type": "dynamic",
+    "target_offset": "0.79"
+  },
+  "music_normalization": {
+    "input_i": "-11.98",
+    "input_tp": "-0.18",
+    "input_lra": "9.70",
+    "input_thresh": "-22.41",
+    "output_i": "-27.65",
+    "output_tp": "-10.08",
+    "output_lra": "7.70",
+    "output_thresh": "-37.76",
+    "normalization_type": "dynamic",
+    "target_offset": "-0.35"
+  },
+  "final_loudness": {
+    "input_i": "-17.03",
+    "input_tp": "-2.69",
+    "input_lra": "3.90",
+    "input_thresh": "-27.92",
+    "output_i": "-16.82",
+    "output_tp": "-2.01",
+    "output_lra": "3.20",
+    "output_thresh": "-27.63",
+    "normalization_type": "dynamic",
+    "target_offset": "0.82"
+  },
+  "sha256": {
+    "narration.wav": "ab59298695b3b91738d61e27d4218335b5fd2d4451ef58f1b74fca46aa44d074",
+    "music.mp3": "de6131fd06fd85732cf668d289c36122beb217a793f50e59c2745b5635fbfd4e",
+    "music-bed.wav": "34e19d9182b53a379c1cb05f4b67ae3972efc1687723590d8c9da4431a5599d2",
+    "normalized-voice.wav": "6fd72d4e84c8e89987398c498d4660c1b1c5df94e9d4cef27ba8bbc320ddf459",
+    "normalized-music.wav": "d342efd14a5e77a701d0f230d611990e83d346b75f96de6c97366814229f39ac",
+    "final-audio.wav": "6021b2bd7cc61dbac9c5a64c7a38ab61c9783fd9c55176b3ee87187bdf578a5b"
+  }
+}

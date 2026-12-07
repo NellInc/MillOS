@@ -18,6 +18,7 @@ import { useAimedInteractableStore } from '../../utils/worldInteractables';
 import { useProductionStore } from '../../stores/productionStore';
 import { useMaterialFlowStore } from '../../stores/materialFlowStore';
 import { describeCommunityTask } from './communityTaskText';
+import { SiloLotReadings } from '../ui-new/sidebar/SiloLotReadings';
 import { worldCardMessages } from './WorldCard.messages';
 import { useWorldCardStore } from './worldCardStore';
 
@@ -135,6 +136,7 @@ const SiloCard: React.FC<{ siloId: string }> = ({ siloId }) => {
           })}
         </p>
       )}
+      <SiloLotReadings machineId={siloId} />
     </section>
   );
 };

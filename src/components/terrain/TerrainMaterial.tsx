@@ -46,7 +46,11 @@
  * these into arithmetic.
  */
 
-import { SURFACE_WETNESS, WET_GROUND_GLSL } from '../../shaders/surfaceWetness';
+import {
+  SURFACE_WETNESS,
+  WET_GROUND_GLSL,
+  WET_PUDDLE_REFLECTION_GLSL,
+} from '../../shaders/surfaceWetness';
 import { CONCRETE_SLAB_GLSL, SLAB_JOINT_PITCH, SLAB_JOINT_WIDTH } from '../../utils/concreteSlab';
 import { WORLD_SURFACE_STRENGTH } from '../../utils/worldSurface';
 import { GRASS_GRIT_CELL, SURFACE_GRIT_GLSL } from '../../utils/surfaceGrit';
@@ -273,6 +277,7 @@ const vertexShaderWorldPos = `
  */
 const fragmentShaderPreamble = `
   ${WET_GROUND_GLSL}
+  ${WET_PUDDLE_REFLECTION_GLSL}
   ${CONCRETE_SLAB_GLSL}
   ${SURFACE_GRIT_GLSL}
   uniform float uSurfStrength;
@@ -311,6 +316,8 @@ const fragmentShaderPreamble = `
   vec3 gTerrainAlbedo;
   float gTerrainRoughness;
   float gTerrainAO;
+  float gTerrainPuddle;
+  float gTerrainGrassWeight;
   vec3 gTerrainNormalWorld;
 
   // Flat surface: normal straight up in tangent space, mid roughness, mid
@@ -502,12 +509,12 @@ const fragmentShaderPreamble = `
 
       // Range kept inside 0.78-1.22 so the field cannot be pushed bright enough
       // to clip against the sky.
-      vec3 macroTint = mix(vec3(0.78, 0.80, 0.70), vec3(1.22, 1.18, 1.26), dry);
+      vec3 macroTint = mix(vec3(0.72, 0.80, 0.66), vec3(1.22, 1.26, 0.96), dry);
       // Soiling is centred on 1.0, not on 1.0-to-darker: "soil" has mean 0.5, so
       // a mix(1.0, 0.88, soil) would have cost a flat 6% brightness everywhere
       // in exchange for the variation. This keeps the variation and the mean.
       macroTint *= mix(1.06, 0.94, soil);
-      macroTint += vec3(hue * 0.10, hue * 0.02, -hue * 0.08);
+      macroTint += vec3(hue * 0.12, hue * 0.03, -hue * 0.09);
 
       albedo *= mix(vec3(1.0), macroTint, uMacroAmount);
       // Grass tile break, mean-centred on 0.5 by the generator and standardised
@@ -544,6 +551,7 @@ const fragmentShaderPreamble = `
     albedo *= mix(1.0, gTerrainAO, 0.35);
 
     gTerrainAlbedo = albedo;
+    gTerrainGrassWeight = weights.r;
 
     vec4 channelRoughness = vec4(
       surfGrass.b, surfAsphalt.b, surfRoad.b, surfDirt.b
@@ -596,6 +604,24 @@ const fragmentShaderPreamble = `
         vec3(tangentXY.x, 0.0, tangentXY.y) + worldNormal * max(tangentZ, 0.05)
       );
     }
+
+    gTerrainPuddle = 0.0;
+    if (uSurfaceWetness > 0.0) {
+      float puddleHard =
+        clamp(weights.g + weights.b + weights.a * 0.45, 0.0, 1.0) *
+        smoothstep(0.82, 0.97, worldNormal.y);
+      if (puddleHard > 0.0) {
+        float puddleField =
+          millosGritNoise(worldXZ * 0.12 + vec2(4.2, 9.7)) * 0.55 +
+          millosGritNoise(worldXZ * 0.32 + vec2(13.1, 2.8)) * 0.30 +
+          millosGritNoise(worldXZ * 0.85 + vec2(7.4, 19.3)) * 0.15;
+        gTerrainPuddle =
+          smoothstep(0.42 - 0.14 * uSurfaceWetness, 0.74 - 0.08 * uSurfaceWetness, puddleField) *
+          puddleHard *
+          smoothstep(0.20, 0.82, uSurfaceWetness);
+        gTerrainNormalWorld = normalize(mix(gTerrainNormalWorld, worldNormal, gTerrainPuddle * 0.9));
+      }
+    }
   }
 `;
 
@@ -610,6 +636,10 @@ const fragmentShaderRoughnessReplace = `
   // Rain soaks the ground: darker albedo, glossier film. Inert while dry.
   vec3 terrainWetAlbedo = diffuseColor.rgb;
   millosWetGround( terrainWetAlbedo, roughnessFactor );
+  if (gTerrainPuddle > 0.0) {
+    terrainWetAlbedo *= 1.0 - 0.22 * gTerrainPuddle;
+    roughnessFactor = mix(roughnessFactor, 0.06, gTerrainPuddle);
+  }
   diffuseColor.rgb = terrainWetAlbedo;
 `;
 
@@ -625,6 +655,32 @@ const fragmentShaderAOReplace = `
   float terrainAOFactor = mix(1.0, gTerrainAO, uAOIntensity);
   reflectedLight.indirectDiffuse *= terrainAOFactor;
   reflectedLight.indirectSpecular *= terrainAOFactor;
+  float dryGrass = gTerrainGrassWeight * (1.0 - uSurfaceWetness);
+  if (dryGrass > 0.001) {
+    reflectedLight.directSpecular *= mix(1.0, 0.18, dryGrass);
+    reflectedLight.indirectSpecular *= mix(1.0, 0.30, dryGrass);
+    // Sunlit meadow blade scatter + grazing blade translucency: warms direct-sunlit
+    // dry grass toward luminous golden-olive while leaving shadows (directDiffuse == 0),
+    // night, and rain cool-emerald.
+    float grassSun = clamp(dot(reflectedLight.directDiffuse, vec3(0.299, 0.587, 0.114)) * 18.0, 0.0, 1.0);
+    float sunWarmth = clamp((reflectedLight.directDiffuse.r - reflectedLight.directDiffuse.b * 0.90) * 16.0, 0.0, 1.0);
+    float bladeSheen = pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 1.8);
+    float grassWarmGate = dryGrass * grassSun * (0.48 + 0.52 * sunWarmth);
+    reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.85, 1.52, 0.56), grassWarmGate);
+    reflectedLight.directDiffuse += vec3(0.095, 0.078, 0.022) * grassWarmGate * (0.28 + 0.72 * bladeSheen);
+  }
+  if (gTerrainPuddle > 0.0) {
+    #ifdef USE_FOG
+      vec3 puddleRaw = max(fogColor, vec3(0.028, 0.044, 0.068));
+    #else
+      vec3 puddleRaw = vec3(0.032, 0.048, 0.072);
+    #endif
+    millosWetPuddleReflection(
+      vWorldPosition, gTerrainNormalWorld, normal, geometryViewDir,
+      gTerrainPuddle, 0.0, puddleRaw,
+      reflectedLight.directSpecular, reflectedLight.indirectSpecular
+    );
+  }
 `;
 
 /**

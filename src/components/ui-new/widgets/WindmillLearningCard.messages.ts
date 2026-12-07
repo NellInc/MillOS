@@ -13,7 +13,8 @@ export const windmillLearningMessages = defineMessages({
     runner: 'Runner stone',
     sails: 'Sails',
     bed: 'Bed stone',
-    powerRetry: 'Follow the gearing: the runner stone turns faster than the sails. Try again.',
+    powerRetry:
+      'Watch the brake wheel and wallower step the turn up from the windshaft to the upright shaft. Try again.',
     feedTitle: 'Feeding grain',
     feed: 'Grain falls from the hopper into the shoe. The shoe feeds it into the central eye of the runner stone.',
     path: 'Hopper → shoe → central eye',
@@ -21,7 +22,8 @@ export const windmillLearningMessages = defineMessages({
     grind:
       'The upper runner stone turns over the fixed lower bed stone. Grain is ground as it moves from the centre towards the edges.',
     grindQuestion: 'Which stone stays still?',
-    grindRetry: 'The lower bed stone stays fixed while the upper runner turns. Try again.',
+    grindRetry:
+      'Look at the pair in the cutaway: one stone turns with the spindle and one rests in the floor frame. Try again.',
     collectTitle: 'Collecting meal',
     collect:
       'Ground meal leaves the edges of the stones and falls through a chute into a sack. Sifting is a separate step used to produce whiter flour.',
@@ -29,6 +31,7 @@ export const windmillLearningMessages = defineMessages({
     next: 'Next',
     back: 'Back',
     finish: 'Finish',
+    completed: 'Lesson completed',
   },
   'pt-BR': {
     title: 'Moinho em corte',
@@ -42,7 +45,8 @@ export const windmillLearningMessages = defineMessages({
     runner: 'Mó móvel',
     sails: 'Velas',
     bed: 'Mó fixa',
-    powerRetry: 'Siga as engrenagens: a mó móvel gira mais rápido que as velas. Tente novamente.',
+    powerRetry:
+      'Observe a roda de freio e a engrenagem do eixo vertical multiplicarem o giro que vem das velas. Tente novamente.',
     feedTitle: 'Entrada do grão',
     feed: 'O grão cai da tremonha para a calha de alimentação, que o conduz ao olho central da mó móvel.',
     path: 'Tremonha → calha → olho central',
@@ -50,7 +54,8 @@ export const windmillLearningMessages = defineMessages({
     grind:
       'A mó superior móvel gira sobre a mó inferior fixa. O grão é moído enquanto avança do centro para as bordas.',
     grindQuestion: 'Qual mó fica parada?',
-    grindRetry: 'A mó inferior fica fixa enquanto a superior gira. Tente novamente.',
+    grindRetry:
+      'Observe o par no corte: uma mó gira com o eixo e a outra fica apoiada na estrutura do piso. Tente novamente.',
     collectTitle: 'Coleta da farinha integral',
     collect:
       'O produto moído sai pelas bordas das mós e cai por uma calha em um saco. O peneiramento é uma etapa separada usada para produzir farinha mais branca.',
@@ -58,5 +63,6 @@ export const windmillLearningMessages = defineMessages({
     next: 'Avançar',
     back: 'Voltar',
     finish: 'Concluir',
+    completed: 'Lição concluída',
   },
 });

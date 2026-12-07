@@ -6,6 +6,11 @@ export const safetyAnalyticsPanelMessages = defineMessages({
     lastHour: 'Last Hour',
     thisSession: 'This Session',
     incidents: (p: { n: number }): string => (p.n === 1 ? 'incident' : 'incidents'),
+    incidentMix: 'Incident Mix',
+    typeEmergency: 'Emergency: {count}',
+    typeNearMiss: 'Near miss: {count}',
+    typeStop: 'Stop: {count}',
+    typeEvasion: 'Evasion: {count}',
 
     heatMap: 'Incident Heat Map',
     hotspotsRecorded: (p: { count: string; n: number }) =>
@@ -25,6 +30,11 @@ export const safetyAnalyticsPanelMessages = defineMessages({
     lastHour: 'Última hora',
     thisSession: 'Esta sessão',
     incidents: (p: { n: number }) => (p.n === 1 ? 'ocorrência' : 'ocorrências'),
+    incidentMix: 'Distribuição das ocorrências',
+    typeEmergency: 'Emergência: {count}',
+    typeNearMiss: 'Quase acidente: {count}',
+    typeStop: 'Parada: {count}',
+    typeEvasion: 'Desvio: {count}',
 
     heatMap: 'Mapa de calor de ocorrências',
     hotspotsRecorded: (p: { count: string; n: number }) =>

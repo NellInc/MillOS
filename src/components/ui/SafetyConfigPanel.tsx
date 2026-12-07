@@ -36,7 +36,7 @@ export const SafetyConfigPanel: React.FC = () => {
 
   return (
     <div
-      className={`border-t pt-2 mt-2 ${theme === 'light' ? 'border-slate-200' : 'border-slate-700/50'}`}
+      className={`border-t pt-2 mt-2 ${theme === 'light' ? 'border-slate-200' : 'border-cyan-200/15'}`}
     >
       <button
         type="button"
@@ -68,7 +68,7 @@ export const SafetyConfigPanel: React.FC = () => {
             animate={{ opacity: 1, height: 'auto' }}
             exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
             transition={reducedMotion ? { duration: 0 } : undefined}
-            className="space-y-3 pt-2 overflow-hidden"
+            className={`space-y-3 overflow-hidden ${theme === 'light' ? 'pt-2' : 'millos-card mt-2 rounded-xl p-3'}`}
           >
             {/* Mobile-equipment detection radius */}
             <div>

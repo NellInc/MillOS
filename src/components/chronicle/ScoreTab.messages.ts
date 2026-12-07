@@ -35,6 +35,8 @@ export const messages = defineMessages({
     x31: 'a founder of the federation',
     x32: 'the keeper of the millstream',
     x33: 'the spirit of the millstream',
+    nextRankTarget: 'Next rank: {rank}',
+    nextRankLabel: 'Progress to next rank',
   },
   'pt-BR': {
     m0: 'Provas',
@@ -71,5 +73,7 @@ export const messages = defineMessages({
     x31: 'um fundador da federação',
     x32: 'o guardião do canal do moinho',
     x33: 'o espírito do canal do moinho',
+    nextRankTarget: 'Próximo posto: {rank}',
+    nextRankLabel: 'Progresso até o próximo posto',
   },
 });

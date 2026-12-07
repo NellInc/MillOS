@@ -14,6 +14,7 @@ import { useOperationsCampaignStore } from '../../../stores/operationsCampaignSt
 import { useUIStore } from '../../../stores/uiStore';
 import { useAnnouncementsStore } from '../../../stores/announcementsStore';
 import { useMobileControlStore } from '../../../stores/mobileControlStore';
+import { dispatchOpenWorkspace } from '../../../utils/millosNavigation';
 import { turnChecks } from '../../../simulation/workplaceParticipation';
 import {
   demonstrationBeats,
@@ -633,10 +634,7 @@ export function WorkplaceAutoplayStatus() {
     : compact
       ? 'pointer-events-auto fixed bottom-[8rem] left-3 z-40 max-w-[calc(100vw-1.5rem)] text-xs text-cyan-100'
       : 'pointer-events-auto fixed bottom-[8rem] left-3 z-40 max-w-[calc(100vw-1.5rem)] rounded-lg border border-cyan-300/25 bg-slate-950 p-3 text-xs text-cyan-100';
-  const openAutonomy = () =>
-    window.dispatchEvent(
-      new CustomEvent('millos:open-operations-workspace', { detail: 'autonomy' })
-    );
+  const openAutonomy = () => dispatchOpenWorkspace('autonomy');
   if (!automatic.running) {
     const outcome = campaignOutcomes(s);
     const { deliveredKg, targetKg, status } = outcome.delivery;

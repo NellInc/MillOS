@@ -163,10 +163,10 @@ export const OVERCAST_SKY = {
 const OVERCAST_NIGHT = new THREE.Color('#0d1014');
 // Brooding moonlit storm-indigo night sky deck (applied only when overcastDeck
 // is closed and visualDaylight < 0.15 so blendSkyOvercast daytime/clear pins stay exact).
-const NIGHT_STORM_TOP = new THREE.Color('#111926');
-const NIGHT_STORM_HORIZON = new THREE.Color('#1d2a3d');
-const NIGHT_STORM_CLOUD = new THREE.Color('#27364c');
-const NIGHT_STORM_CLOUD_SHADOW = new THREE.Color('#101722');
+const NIGHT_STORM_TOP = new THREE.Color('#0c1320');
+const NIGHT_STORM_HORIZON = new THREE.Color('#1c2a3e');
+const NIGHT_STORM_CLOUD = new THREE.Color('#3b5170');
+const NIGHT_STORM_CLOUD_SHADOW = new THREE.Color('#090f18');
 const _overcastScratch = new THREE.Color();
 const _overcastRidgeScratch = new THREE.Color();
 
@@ -253,7 +253,7 @@ void main() {
 
   float mu = max(dot(direction, sunDir), 0.0);
   float horizonWeight = mix(1.0, 2.4, 1.0 - abs(sunDir.y));
-  float mieBroad = pow(mu, 6.0) * 0.20 * horizonWeight;
+  float mieBroad = pow(mu, 6.0) * 0.26 * horizonWeight;
   float mieTight = pow(mu, 220.0) * 1.35;
   float rayleigh = (1.0 + mu * mu) * 0.045;
   float haze = exp(-max(height, 0.0) * 5.5) * (0.025 + daylight * 0.055);
@@ -267,30 +267,40 @@ void main() {
   float afterglow = uAfterglow * uSkyAfterglowStrength * pow(sunward, 2.0) *
     (1.0 - smoothstep(0.08, 0.38, height)) * smoothstep(-0.02, 0.04, height);
   sky = mix(sky, uAfterglowColor * 0.45 + vec3(0.0, 0.03, 0.06), afterglow * 0.55);
-  sky += uAfterglowColor * afterglow * 0.86;
+  sky += uAfterglowColor * afterglow * 0.96;
   vec4 clouds = millosSkyClouds(direction, cloudAmount, sunDir, uSunTint);
   // High cloud shoulders keep seeing the hidden sun after the low air cools.
   // Reuse coverage for rim/core separation: no extra cloud texture samples.
   // Working if warm edges sit above a cool horizon without orange cloud cores.
-  float cloudAfterglow = uAfterglow * uSkyAfterglowStrength * pow(sunward, 2.0) *
+  float cloudAfterglow = uAfterglow * uSkyAfterglowStrength * pow(sunward, 1.65) *
     smoothstep(-0.02, 0.06, height) * (1.0 - smoothstep(0.32, 0.70, height));
   float cloudRim = 4.0 * clouds.a * (1.0 - clouds.a);
-  clouds.rgb += uAfterglowColor * cloudAfterglow * (0.08 + cloudRim * 0.72);
-  float fieldStrength = mix( 1.0, 0.12 + smoothstep( 0.4, 0.85, cloudAmount ) * 0.88, uCloudAtlasReady );
+  clouds.rgb += uAfterglowColor * cloudAfterglow * (0.14 + cloudRim * 0.96);
+  float fieldStrength = mix( 1.0, 0.26 + smoothstep( 0.4, 0.85, cloudAmount ) * 0.74, uCloudAtlasReady );
   sky = mix(sky, clouds.rgb, clouds.a * fieldStrength);
   vec4 banks = millosCumulusBanks( direction, cloudAmount, sunDir, uSunTint );
   float bankRim = 4.0 * banks.a * (1.0 - banks.a);
-  banks.rgb += uAfterglowColor * cloudAfterglow * (0.06 + bankRim * 0.62);
+  banks.rgb += uAfterglowColor * cloudAfterglow * (0.12 + bankRim * 0.94);
   sky = mix( sky, banks.rgb, banks.a );
 
   // RAIN IS A CLOSED DECK. The cloud field above keeps its gaps at any cover,
   // so rain read as blue sky and white cumulus. Under a closed deck the dome
-  // is the cloud base: shadowed grey overhead, the lit underside toward the
-  // horizon haze, the field's own structure kept as faint mottling. Exactly
+  // is a sculpted thundercloud base: brooding charcoal-indigo bellies overhead
+  // broken by luminous backlit silver-blue rifts toward the horizon. Exactly
   // inert while uOvercastDeck is 0 (clear and cloudy).
-  float deckShade = 0.5 + 0.3 * clouds.a + 0.2 * banks.a;
-  vec3 overcastDeck = mix( uCloudShadow, uCloudLit, deckShade * ( 1.0 - 0.35 * upperBlend ) );
-  overcastDeck = mix( overcastDeck, horizonColor, 1.0 - smoothstep( 0.0, 0.22, height ) );
+  vec3 overcastDeck = uCloudShadow;
+  if ( uOvercastDeck > 0.001 ) {
+    vec2 stormP = direction.xz / ( abs( height ) + 0.12 ) * 0.65;
+    float stormBillow = texture2D( uCloudNoise, stormP * 0.92 + uCloudDrift ).r;
+    float stormRift = texture2D( uCloudNoise, stormP * 2.15 - uCirrusDrift * 0.7 + vec2( 0.41, 0.23 ) ).r;
+    float stormDensity = clamp( stormBillow * 0.68 + stormRift * 0.32, 0.0, 1.0 );
+    float stormBelly = smoothstep( 0.30, 0.80, stormDensity );
+    float stormBreak = pow( 1.0 - smoothstep( 0.16, 0.58, stormDensity ), 1.55 );
+    float deckShade = clamp( 0.18 + ( 1.0 - stormBelly ) * 0.42 + stormBreak * 0.44 + banks.a * 0.12, 0.06, 1.0 );
+    overcastDeck = mix( uCloudShadow, uCloudLit, deckShade * ( 1.0 - 0.32 * upperBlend ) );
+    overcastDeck += uCloudLit * stormBreak * ( 0.18 + 0.22 * ( 1.0 - upperBlend ) ) * smoothstep( 0.0, 0.22, height );
+    overcastDeck = mix( overcastDeck, horizonColor, 1.0 - smoothstep( 0.0, 0.20, height ) );
+  }
   sky = mix( sky, overcastDeck, uOvercastDeck * smoothstep( -0.06, 0.0, height ) );
 
   gl_FragColor = vec4(sky, 1.0);
@@ -477,14 +487,14 @@ export const RIDGE_FIELD_PROFILE = {
     boundaryWarpScale: [0.11, 0.29],
     hedgeReliefMetres: 0.06,
     contrastFade: [260, 680],
-    contrastFarKeep: 0.5,
+    contrastFarKeep: 0.78,
     /** Per-parcel tone spread and wooded share, calmer for the small holdings. */
-    parcelJitter: 0.1,
+    parcelJitter: 0.18,
     woodShare: 0.25,
   },
-  pasture: [0.08, 0.122, 0.048],
-  hay: [0.122, 0.128, 0.058],
-  woodland: [0.052, 0.078, 0.047],
+  pasture: [0.104, 0.164, 0.046],
+  hay: [0.184, 0.17, 0.05],
+  woodland: [0.036, 0.062, 0.038],
   /**
    * Farmed where the ground is gentle, by normal.y. Each of the 17 terrace rows
    * carries a near-constant slope, so the former 0.82-0.93 gate flipped along
@@ -524,7 +534,7 @@ export const RIDGE_FIELD_PROFILE = {
    * and stand edges (0.2) and copse outlines (0.11) ramp wider again.
    */
   crownTone: [1.0, 0.19],
-  crownReliefMetres: 0.55,
+  crownReliefMetres: 0.85,
   clump: 0.05,
   clumpScale: [0.07, 0.15],
   clumpReliefMetres: 0.8,
@@ -535,7 +545,7 @@ export const RIDGE_FIELD_PROFILE = {
   woodsEdge: [0.4, 0.6],
   strayFootprint: [0.6, 1.2],
   fringe: 0.1,
-  scrub: [0.09, 0.122, 0.054],
+  scrub: [0.098, 0.132, 0.052],
   /**
    * Night: parcels take `nightTone`'s hue once `uFieldDaylight` reaches 0
    * (`getRidgeFieldDaylight`: full by 0.3 daylight, so 18:30 keeps about 80% of
@@ -548,7 +558,7 @@ export const RIDGE_FIELD_PROFILE = {
    * below the fields darkened them: one near-black mass at dusk
    * (final4-med-1830 village). `nightTone` sits near the hill's area mean.
    */
-  nightTone: [0.078, 0.111, 0.059],
+  nightTone: [0.108, 0.15, 0.078],
   nightVariation: 0.3,
   fieldDaylight: [0.05, 0.3],
   fieldTone: [0.06, 0.2],
@@ -612,10 +622,10 @@ const glslVec3 = (value: readonly number[]) => `vec3(${value.map((v) => v.toFixe
  * Working if sheer faces reveal stone while upper shoulders retain white caps.
  */
 export const RIDGE_ALPINE_PROFILE = {
-  mineralShade: [0.68, 1.12],
-  steepSnow: 0.1,
-  shoulderSnow: 0.84,
-  gullySnow: 0.28,
+  mineralShade: [0.58, 1.18],
+  steepSnow: 0.06,
+  shoulderSnow: 0.88,
+  gullySnow: 0.34,
   reliefMetres: 0.38,
   /**
    * Mineral substrate under and below the snow. It used to switch from
@@ -674,8 +684,8 @@ export const RIDGE_ALPINE_PROFILE = {
    * high granite faces shade as crisp sunlit ridges and shadowed cirques
    * instead of smooth sinusoidal cones.
    */
-  cragMetres: 5.5,
-  strataMetres: 2.4,
+  cragMetres: 24.5,
+  strataMetres: 10.5,
   /**
    * Run out from the ring's foot, as a fraction of its slope depth, over which
    * the crest rows keep their full haze: they are the horizon silhouette.
@@ -1033,18 +1043,20 @@ void main() {
       ridgeNoise(p.zy * vec2(0.036, 0.028) + vec2(9.1, 4.7)), faceWeight) * 2.0 - 1.0;
     float cragRawC = mix(ridgeNoise(p.xy * vec2(0.068, 0.052) - vec2(4.3, 8.2)),
       ridgeNoise(p.zy * vec2(0.068, 0.052) - vec2(4.3, 8.2)), faceWeight) * 2.0 - 1.0;
-    float cragA = 1.0 - sqrt(cragRawA * cragRawA + 0.08);
-    float cragB = 1.0 - sqrt(cragRawB * cragRawB + 0.08);
-    float cragC = 1.0 - sqrt(cragRawC * cragRawC + 0.08);
-    float cragDetail = 1.0 - smoothstep(2.8, 5.8, footprint);
-    float crag = cragA * 0.52 + cragB * cragB * 0.32 + cragC * cragC * 0.16 * cragDetail;
+    float cragA = 1.0 - sqrt(cragRawA * cragRawA + 0.025);
+    float cragB = 1.0 - sqrt(cragRawB * cragRawB + 0.025);
+    float cragC = 1.0 - sqrt(cragRawC * cragRawC + 0.025);
+    float cragDetail = 1.0 - smoothstep(4.5, 11.0, footprint);
+    float crag = cragA * 0.48 + cragB * cragB * 0.34 + cragC * cragC * 0.18 * cragDetail;
     float strataDip = p.y * 0.056 + (cragA - 0.5) * 0.85;
     float strataLedge = mix(ridgeNoise(vec2(strataDip * 1.55, p.x * 0.014)),
       ridgeNoise(vec2(strataDip * 1.55, p.z * 0.014)), faceWeight);
     vec3 mineral = vRidgeColor * mix(${RIDGE_ALPINE_PROFILE.mineralShade[0].toFixed(2)},
       ${RIDGE_ALPINE_PROFILE.mineralShade[1].toFixed(2)}, 0.42 + veins * 0.28 + strata * 0.18)
       * (0.93 + scree * 0.12);
-    mineral *= 0.72 + crag * 0.36 + (strataLedge - 0.5) * 0.28;
+    mineral *= 0.38 + crag * 0.72 + (strataLedge - 0.5) * 0.44;
+    float cliffFacet = smoothstep(0.28, 0.70, crag) * (1.0 - smoothstep(0.42, 0.84, normal.y));
+    mineral = mix(mineral, mineral * vec3(0.54, 0.62, 0.78), cliffFacet * 0.62);
     float outcrop = smoothstep(${RIDGE_ALPINE_PROFILE.outcrop[0].toFixed(2)},
       ${RIDGE_ALPINE_PROFILE.outcrop[1].toFixed(2)}, veins + (scree - 0.5) * 0.3)
       * (1.0 - smoothstep(0.78, 0.95, normal.y)) * 0.85;
@@ -1096,8 +1108,8 @@ void main() {
     // The original potential still excludes all lower ground from snow.
     float summit = smoothstep(0.76, 0.91, vRidgeHeight + (veins - 0.5) * 0.08) * 0.40;
     float snow = snowPotential * max(accumulation, summit);
-    vec3 settledSnow = mix(vec3(0.68, 0.77, 0.86), vec3(0.88, 0.91, 0.95),
-      0.52 + veins * 0.18 + (1.0 - crag) * 0.22);
+    vec3 settledSnow = mix(vec3(0.56, 0.70, 0.88), vec3(1.00, 0.99, 0.96),
+      0.48 + veins * 0.20 + (1.0 - crag) * 0.26);
     detailedAlbedo = mix(detailedAlbedo, settledSnow, snow);
     float upperRock = max(rock, substrate);
     relief = (veins * ${RIDGE_ALPINE_PROFILE.reliefMetres.toFixed(2)}
@@ -1105,7 +1117,7 @@ void main() {
       + (spur - 0.5) * ${RIDGE_ALPINE_PROFILE.spurMetres.toFixed(2)} * lowBand
       + ((crag - 0.5) * ${RIDGE_ALPINE_PROFILE.cragMetres.toFixed(2)}
         + (strataLedge - 0.5) * ${RIDGE_ALPINE_PROFILE.strataMetres.toFixed(2)}) * upperRock)
-      * uDetailStrength * (1.0 - snow * 0.82);
+      * uDetailStrength * (1.0 - snow * 0.58);
   } else {
     // Retain the far range's geology/snow exactly. The private woodland control
     // also admits the previous wooded finish for a same-page paired comparison.
@@ -1143,14 +1155,28 @@ void main() {
       (dFdx(relief) * rx + dFdy(relief) * ry));
   }
   float ndl = clamp(dot(normal, uSunDirection) * 0.5 + 0.5, 0.0, 1.0);
+  vec3 ridgeShadow = uShadowTint;
+  vec3 ridgeSun = uSunColor;
   // Existing sky fill keeps alpine shadow planes readable without halving
   // directional incidence. Working if bare-rock planes retain sun-facing
   // contrast while woodland and the legacy comparison keep their exact light.
   if (uWorldAnchored < 0.5 && uAlpineStrength > 0.5) {
     float alpineSun = smoothstep(0.0, 0.20, uSunDirection.y);
+    float alpineDirect = max(0.0, dot(normal, uSunDirection));
     ndl = mix(ndl, max(0.0, dot(normal, uSunDirection)), alpineSun);
+    ndl = mix(ndl, alpineDirect, smoothstep(-0.04, 0.08, uSunDirection.y) * 0.72);
+    float lowSunGlow = (1.0 - smoothstep(0.08, 0.38, uSunDirection.y))
+      * smoothstep(-0.14, 0.04, uSunDirection.y);
+    ridgeShadow = uShadowTint * mix(vec3(0.84, 0.90, 1.04), vec3(0.66, 0.76, 1.14), lowSunGlow);
+    ridgeSun = uSunColor * mix(vec3(1.04, 1.02, 0.99), vec3(1.38, 1.08, 0.92), lowSunGlow);
+  } else if (uWorldAnchored > 0.5) {
+    // Valley foothills fall into Earth's shadow before high alpine peaks do,
+    // so twilight hills shift to cool dusk/dawn sky bounce rather than muddy orange.
+    float twilightShadow = 1.0 - smoothstep(-0.02, 0.12, uSunDirection.y);
+    ridgeSun = mix(ridgeSun, uShadowTint * vec3(1.12, 1.14, 1.26), twilightShadow * 0.74);
   }
-  vec3 lit = albedo * mix(uShadowTint, uSunColor, pow(ndl, 0.9));
+  float ndlGamma = (uWorldAnchored < 0.5 && uAlpineStrength > 0.5) ? 1.28 : 1.05;
+  vec3 lit = albedo * mix(ridgeShadow, ridgeSun, pow(ndl, ndlGamma));
 
   // The fixed foothills take their haze from distance, not from which ring
   // they are (RIDGE_ANCHORED_AERIAL). A constant 0.1 / 0.2 per ring drew a
@@ -1184,8 +1210,9 @@ void main() {
   // the lower band to one blue-grey slab (overview, final-med-12); 0.2 keeps
   // the valley veil and lets the lowland geology through.
   // Fixed wooded hills keep more contrast than the remote range.
+  float twilightMist = (1.0 - smoothstep(0.06, 0.28, uSunDirection.y)) * smoothstep(-0.14, 0.02, uSunDirection.y);
   float valleyAir = (1.0 - smoothstep(0.18, 0.82, vRidgeHeight)) *
-    aerial * mix(0.2, 0.16, uWorldAnchored);
+    aerial * mix(0.20 + 0.18 * twilightMist, 0.16 + 0.12 * twilightMist, uWorldAnchored);
   lit = mix(lit, uInscatter, valleyAir);
   // Solid land always writes depth. A height-based alpha feather exposed sky
   // through overlapping foothills below 15 m, creating floating ribbons.
@@ -1824,7 +1851,7 @@ const dayCloudShadow = new THREE.Color('#93a0ad');
 const nightCloudShadow = new THREE.Color('#28303f');
 const blueHourCloudShadow = new THREE.Color('#293b5d');
 const lightDay = new THREE.Color('#fff1cf');
-const lightGolden = new THREE.Color('#ffb15d');
+const lightGolden = new THREE.Color('#ff963a');
 const sunCoreNoon = new THREE.Color('#fffdf6');
 const sunCoreGolden = new THREE.Color('#ffd064');
 const sunHaloNoon = new THREE.Color('#ffe6a6');
@@ -1839,9 +1866,9 @@ const sunHaloGolden = new THREE.Color('#ff9f43');
 // a fill: the ridge shader mixes between them by a wrapped lambert term, and
 // distance is handled separately by the per-channel aerial ramp.
 const ridgeSunDay = new THREE.Color('#fff2d6');
-const ridgeSunGolden = new THREE.Color('#ffb478');
+const ridgeSunGolden = new THREE.Color('#ffaf58');
 const ridgeSunNight = new THREE.Color('#39527a');
-const ridgeShadowDay = new THREE.Color('#5d7d96');
+const ridgeShadowDay = new THREE.Color('#486c8e');
 const ridgeShadowNight = new THREE.Color('#161f2e');
 /**
  * The ridges' sky fill through the blue hour, by `getSkyBlueHourWeight`.
@@ -2023,7 +2050,7 @@ export function OptimizedSkySystem() {
         uCloudAtlasReady: getCumulusAtlas().ready,
         uAfterglow: { value: 0 },
         uSkyAfterglowStrength: SKY_AFTERGLOW_STRENGTH,
-        uAfterglowColor: { value: new THREE.Color('#ffb66f') },
+        uAfterglowColor: { value: new THREE.Color('#ff9068') },
         cloudAmount: { value: 0.2 },
         daylight: { value: 1 },
         sunDirection: { value: new THREE.Vector3(0.5, 0.75, -0.4).normalize() },
@@ -2287,7 +2314,10 @@ export function OptimizedSkySystem() {
       moonRef.current.visible = moonMaterial.uniforms.opacity.value > 0.005;
     }
     if (sunLightRef.current) {
-      const totalKey = celestial.sunLightIntensity + celestial.moonLightIntensity;
+      const clearGoldenBoost =
+        1 + 0.14 * celestial.goldenHour * (1 - getOvercastWeight(atmosphere.cloudCoverage));
+      const totalKey =
+        celestial.sunLightIntensity * clearGoldenBoost + celestial.moonLightIntensity;
       celestialKeyDirection(
         keyDirectionScratch,
         celestial.sunDirection,
@@ -2331,7 +2361,7 @@ export function OptimizedSkySystem() {
     if (starsMaterialRef.current) {
       starsMaterialRef.current.opacity = THREE.MathUtils.damp(
         starsMaterialRef.current.opacity,
-        celestial.faintStarOpacity * 0.82,
+        celestial.faintStarOpacity * 0.94,
         response,
         delta
       );
@@ -2351,7 +2381,8 @@ export function OptimizedSkySystem() {
     // the same colour, the backdrop and the air in front of it agree exactly.
     state.camera.getWorldDirection(cameraForwardScratch);
     const sunAlignment = Math.max(0, cameraForwardScratch.dot(sunDirectionScratch));
-    const inscatterMie = Math.pow(sunAlignment, 3.5) * 0.42 * celestial.sunOpacity;
+    const inscatterMie =
+      Math.pow(sunAlignment, 2.8) * (0.58 + 0.24 * celestial.goldenHour) * celestial.sunOpacity;
     inscatterScratch
       .copy(skyMaterial.uniforms.horizonColor.value)
       .lerp(targetSunHaloScratch, inscatterMie);
@@ -2359,8 +2390,10 @@ export function OptimizedSkySystem() {
     const ridgeOvercastDeck = getOvercastDeck(atmosphere.cloudCoverage);
     const ridgeOvercastWeight = getOvercastWeight(atmosphere.cloudCoverage);
     const mountainTwilight =
-      getSkyTwilightWeight(atmosphere.solarElevation, atmosphere.twilight) *
-      0.8 *
+      Math.max(
+        getSkyTwilightWeight(atmosphere.solarElevation, atmosphere.twilight) * 0.8,
+        celestial.goldenHour * 0.42
+      ) *
       (1 - ridgeOvercastDeck) *
       (1 - 0.65 * ridgeOvercastWeight);
     ridgeSunScratch
@@ -2403,7 +2436,7 @@ export function OptimizedSkySystem() {
     if (fog instanceof THREE.FogExp2) {
       fog.color.lerp(inscatterScratch, colourAlpha);
       const targetFogDensity =
-        atmosphere.fogDensity * (1 + 0.28 * atmosphere.twilight * (1 - ridgeOvercastDeck));
+        atmosphere.fogDensity * (1 + 0.46 * atmosphere.twilight * (1 - ridgeOvercastDeck));
       fog.density = THREE.MathUtils.damp(fog.density, targetFogDensity, response, delta);
     }
   });
@@ -2431,7 +2464,7 @@ export function OptimizedSkySystem() {
           <pointsMaterial
             ref={starsMaterialRef}
             vertexColors
-            size={1.1 * (STAR_RADIUS / 352)}
+            size={1.28 * (STAR_RADIUS / 352)}
             transparent
             opacity={0}
             depthWrite={false}
@@ -2449,7 +2482,7 @@ export function OptimizedSkySystem() {
           <pointsMaterial
             ref={brightStarsMaterialRef}
             vertexColors
-            size={2.05 * (STAR_RADIUS / 352)}
+            size={2.35 * (STAR_RADIUS / 352)}
             transparent
             opacity={0}
             depthWrite={false}

@@ -194,7 +194,7 @@ export const SHADOW_REFIT_INTERVAL = 3;
  * Key-light intensity below which the shadow map is not redrawn. Below this the
  * key contributes nothing visible, so its shadow cannot be seen either.
  */
-export const SHADOW_MIN_INTENSITY = 0.02;
+export const SHADOW_MIN_INTENSITY = 0.08;
 
 /**
  * Refit ticks spent looking for the wall envelope before giving up.

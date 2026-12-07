@@ -224,16 +224,24 @@ vec4 millosSkyClouds( vec3 dir, float cloudAmount, vec3 sunDir, vec3 sunTint ) {
 	vec2 sunward = sunDir.xz / max( length( sunDir.xz ), 0.01 );
 	float slope = texture2D( uCloudNoise, cloudUv + sunward * 0.008 ).r - cumulus;
 	float thickness = smoothstep( cover, cover + 0.28, shape );
-	float faceLight = clamp( 0.82 - thickness * 0.23 + slope * 3.0, 0.32, 0.96 );
+	float faceLight = clamp( 0.80 - thickness * 0.28 + slope * 3.0, 0.32, 0.96 );
 	vec3 lit = mix( uCloudShadow, uCloudLit, faceLight );
 
 	// Silver lining. rim is high exactly where the field is just BELOW the
 	// coverage threshold, i.e. at the ragged edge of a cloud, so the blow-out
 	// lands on edges facing the sun instead of on whole cloud bodies.
 	float rim = 1.0 - smoothstep( cover, cover + 0.05, shape );
-	lit += sunTint * rim * mask * pow( mu, 9.0 ) * 0.9;
+	float lowSun = ( 1.0 - smoothstep( 0.06, 0.42, sunDir.y ) ) * smoothstep( -0.04, 0.04, sunDir.y );
+	lit += sunTint * ( rim * mask * pow( mu, 9.0 ) * 1.22 + lowSun * mask * pow( mu, 2.2 ) * 0.24 );
 
-	return vec4( lit, mask * 0.92 );
+	// High-altitude wispy cirrus streaks reuse the existing cirrus tap (zero
+	// extra fetches), softening empty clear-sky domes and catching warm dawn/dusk glow.
+	float cirrusVeil = smoothstep( 0.58, 0.86, cirrus ) * smoothstep( 0.01, 0.14, dir.y ) * ( 1.0 - smoothstep( 0.48, 0.88, dir.y ) ) * ( 1.0 - mask ) * 0.44;
+	vec3 cirrusLit = mix( uCloudLit, mix( uCloudLit, sunTint, 0.52 ), lowSun * ( 0.45 + 0.55 * pow( mu, 2.0 ) ) );
+	float totalAlpha = clamp( mask * 0.92 + cirrusVeil, 0.0, 0.96 );
+	vec3 finalLit = mix( lit, cirrusLit, cirrusVeil / max( totalAlpha, 0.001 ) );
+
+	return vec4( finalLit, totalAlpha );
 }
 `;
 
@@ -288,35 +296,36 @@ vec4 millosCumulusBanks( vec3 dir, float amount, vec3 sunDir, vec3 sunTint ) {
   vec3 directionDx = dFdx( dir );
   vec3 directionDy = dFdy( dir );
   float radialSquared = max( dot( dir.xz, dir.xz ), 0.00001 );
-  float longitudeScale = 28.0 / ( 6.28318530718 * radialSquared );
-  vec2 gridDx = vec2( ( dir.x * directionDx.z - dir.z * directionDx.x ) * longitudeScale, directionDx.y * 6.5 );
-  vec2 gridDy = vec2( ( dir.x * directionDy.z - dir.z * directionDy.x ) * longitudeScale, directionDy.y * 6.5 );
+  float longitudeScale = 14.0 / ( 6.28318530718 * radialSquared );
+  vec2 gridDx = vec2( ( dir.x * directionDx.z - dir.z * directionDx.x ) * longitudeScale, directionDx.y * 7.2 );
+  vec2 gridDy = vec2( ( dir.x * directionDy.z - dir.z * directionDy.x ) * longitudeScale, directionDy.y * 7.2 );
   if ( uCloudAtlasReady < 0.5 || dir.y < -0.02 || dir.y > 0.90 ) return vec4( 0.0 );
   // Integer repeat count and wrapped cell seeds close the azimuth branch cut.
   float longitude = atan( dir.z, dir.x ) / 6.28318530718;
-  vec2 grid = vec2( longitude * 28.0 + uCloudDrift.x * 28.0, dir.y * 6.5 );
-  float column = mod( floor( grid.x ), 28.0 );
+  vec2 grid = vec2( longitude * 14.0 + uCloudDrift.x * 14.0, dir.y * 7.2 );
+  float column = mod( floor( grid.x ), 14.0 );
   float columnSeed = fract( sin( column * 127.1 + 311.7 ) * 43758.5453 );
-  grid.y += ( columnSeed - 0.5 ) * 0.5;
+  grid.y += ( columnSeed - 0.5 ) * 0.55;
   vec2 cell = floor( grid );
   float seed = fract( sin( column * 127.1 + cell.y * 311.7 ) * 43758.5453 );
   float chosen = floor( fract( seed * 7.131 ) * 4.0 );
   vec2 tile = vec2( mod( chosen, 2.0 ), floor( chosen / 2.0 ) );
-  float size = 1.2 + fract( seed * 13.21 ) * 0.65;
+  float size = 0.96 + fract( seed * 13.21 ) * 0.78;
   vec2 local = ( fract( grid ) - 0.5 ) * size + 0.5;
-  local.y += ( fract( seed * 23.17 ) - 0.5 ) * 0.20;
+  local.y += ( fract( seed * 23.17 ) - 0.5 ) * 0.22;
   float mirror = step( 0.5, fract( seed * 17.13 ) );
   local.x = mix( local.x, 1.0 - local.x, mirror );
   float bounds = step( 0.0, local.x ) * step( local.x, 1.0 ) * step( 0.0, local.y ) * step( local.y, 1.0 );
   vec2 atlasScale = vec2( 1.0 - 2.0 * mirror, 1.0 ) * size * 0.5;
   vec4 cloud = textureGrad( uCloudAtlas, ( tile + clamp( local, 0.002, 0.998 ) ) * 0.5, gridDx * atlasScale, gridDy * atlasScale );
-  float coverageWeight = smoothstep( seed - 0.10, seed + 0.10, 0.12 + amount * 0.9 );
-  float alpha = cloud.a * bounds * coverageWeight * smoothstep( -0.02, 0.045, dir.y ) * ( 1.0 - smoothstep( 0.62, 0.90, dir.y ) ) * uCloudAtlasReady;
-  alpha *= mix( 0.55, 1.0, smoothstep( 0.04, 0.25, dir.y ) );
-  float light = pow( clamp( ( cloud.r - 0.20 ) / 0.80, 0.0, 1.0 ), 0.78 );
+  float coverageWeight = smoothstep( seed - 0.12, seed + 0.12, 0.18 + amount * 0.88 );
+  float alpha = cloud.a * bounds * coverageWeight * smoothstep( -0.02, 0.045, dir.y ) * ( 1.0 - smoothstep( 0.58, 0.90, dir.y ) ) * uCloudAtlasReady;
+  alpha *= mix( 0.58, 1.0, smoothstep( 0.04, 0.24, dir.y ) );
+  float light = pow( clamp( ( cloud.r - 0.20 ) / 0.80, 0.0, 1.0 ), 0.94 );
   vec3 colour = mix( uCloudShadow, uCloudLit, light );
   float mu = max( dot( dir, sunDir ), 0.0 );
-  colour += sunTint * pow( mu, 9.0 ) * ( 1.0 - cloud.a ) * 0.25;
+  float lowSun = ( 1.0 - smoothstep( 0.06, 0.42, sunDir.y ) ) * smoothstep( -0.04, 0.04, sunDir.y );
+  colour += sunTint * ( pow( mu, 9.0 ) * ( 1.0 - cloud.a ) * 0.52 + lowSun * pow( mu, 2.0 ) * ( 0.20 + 0.32 * ( 1.0 - light ) ) );
   return vec4( colour, alpha );
 }
 

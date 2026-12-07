@@ -222,9 +222,14 @@ const MATERIALS = {
     normalScale: new THREE.Vector2(0.85, 0.85),
   }),
   /** Flat rubber: mudflaps and dock seals. No tread. */
-  rubber: new THREE.MeshStandardMaterial({ color: '#131518', roughness: 0.94, metalness: 0 }),
+  rubber: new THREE.MeshStandardMaterial({ color: '#131518', roughness: 0.82, metalness: 0 }),
   /** Bare machined alloy. Genuine metal, so genuine metalness. */
-  hub: new THREE.MeshStandardMaterial({ color: '#dfe6e8', roughness: 0.26, metalness: 1 }),
+  hub: new THREE.MeshStandardMaterial({
+    color: '#dfe6e8',
+    roughness: 0.22,
+    metalness: 1,
+    envMapIntensity: 1.15,
+  }),
   /**
    * Polished chrome: bumper, exhaust stacks, mirror backs.
    *
@@ -237,7 +242,12 @@ const MATERIALS = {
    * surface samples mip 0 of a 64-pixel-wide source. A broader lobe picks a
    * blurrier mip (hiding the low resolution) and holds a wider sun highlight.
    */
-  chrome: new THREE.MeshStandardMaterial({ color: '#e8edef', roughness: 0.26, metalness: 1 }),
+  chrome: new THREE.MeshStandardMaterial({
+    color: '#e8edef',
+    roughness: 0.18,
+    metalness: 1,
+    envMapIntensity: 1.25,
+  }),
   /**
    * Automotive glass. Dark tint plus a real dielectric specular is what makes
    * glass read as glass; the old pale cyan plus emissive is exactly the
@@ -251,15 +261,16 @@ const MATERIALS = {
     ior: 1.52,
     specularIntensity: 1,
     reflectivity: 0.5,
+    envMapIntensity: 1.45,
     transparent: true,
     opacity: 0.55,
     depthWrite: false,
   }),
   grille: new THREE.MeshStandardMaterial({
     color: '#2b3439',
-    roughness: 0.45,
+    roughness: 0.34,
     metalness: 1,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1.05,
   }),
   interior: new THREE.MeshStandardMaterial({ color: '#242c31', roughness: 0.85, metalness: 0 }),
   /** Retroreflective conspicuity tape. Per-strip colour rides `instanceColor`. */
@@ -268,15 +279,15 @@ const MATERIALS = {
     roughness: 0.28,
     metalness: 0,
   }),
-  dock: new THREE.MeshStandardMaterial({ color: '#77848a', roughness: 0.88 }),
-  dockDark: new THREE.MeshStandardMaterial({ color: '#314148', roughness: 0.78 }),
-  canopy: new THREE.MeshStandardMaterial({ color: '#566970', roughness: 0.56, metalness: 0.08 }),
-  door: new THREE.MeshStandardMaterial({ color: '#24353b', roughness: 0.64, metalness: 0.06 }),
+  dock: new THREE.MeshStandardMaterial({ color: '#77848a', roughness: 0.8 }),
+  dockDark: new THREE.MeshStandardMaterial({ color: '#314148', roughness: 0.68 }),
+  canopy: new THREE.MeshStandardMaterial({ color: '#566970', roughness: 0.42, metalness: 0.14 }),
+  door: new THREE.MeshStandardMaterial({ color: '#24353b', roughness: 0.48, metalness: 0.06 }),
   trailerTrim: new THREE.MeshStandardMaterial({
     color: '#8a959c',
-    roughness: 0.45,
+    roughness: 0.28,
     metalness: 0.9,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1.18,
   }),
   signal: new THREE.MeshBasicMaterial({ color: '#55d98a', toneMapped: false }),
   safety: new THREE.MeshBasicMaterial({
@@ -320,7 +331,7 @@ applyWorldSurface(MATERIALS.interior, 'fabric');
 // class: the lightest in the set, because a conspicuity stripe weathered into
 // the background has been broken rather than finished. Per-strip colour rides
 // `instanceColor`, which `<color_fragment>` applies before this modulates it.
-applyWorldSurface(MATERIALS.conspicuityTape, 'signage');
+applyWorldSurface(MATERIALS.conspicuityTape, 'signage', { weatherWet: true });
 applyWorldSurface(MATERIALS.trailerTrim, 'metal', { weatherWet: true });
 applyWorldSurface(MATERIALS.dock, 'masonry', { lichen: 0, weatherWet: true });
 applyWorldSurface(MATERIALS.dockDark, 'masonry', { lichen: 0, weatherWet: true });
@@ -1313,9 +1324,9 @@ export function OptimizedTruckVisual({
       applyVehicleSurface(
         new THREE.MeshStandardMaterial({
           color: '#8a959c',
-          roughness: 0.45,
+          roughness: 0.34,
           metalness: 0.9,
-          envMapIntensity: 0.65,
+          envMapIntensity: 1.05,
         }),
         { grime, grimeCeiling: 1.5, weatherWet: true }
       ),
@@ -1589,7 +1600,6 @@ export function OptimizedTruckVisual({
           material={accentMaterial}
           position={[...TRUCK_CAB_PARTS.roofAccent.position]}
           scale={[...TRUCK_CAB_PARTS.roofAccent.scale]}
-          castShadow
           receiveShadow
         />
         <mesh
@@ -1737,7 +1747,6 @@ export function OptimizedTruckVisual({
             position={[x, 1.27, z]}
             rotation={[0, yaw, 0]}
             scale={[0.1, 1.45, 0.62]}
-            castShadow
             receiveShadow
           />
         ))}
@@ -1847,7 +1856,6 @@ export function OptimizedTruckVisual({
               material={MATERIALS.chrome}
               position={[x, 0.8, 1.6]}
               rotation={[Math.PI / 2, 0, 0]}
-              castShadow
               receiveShadow
             />
           ))}
@@ -1910,7 +1918,6 @@ export function OptimizedTruckVisual({
           ref={trailerSkinDetailRef}
           name="trailer-skin-detail"
           args={[UNIT_BOX, trailerMaterial, TRAILER_SKIN_DETAILS.length]}
-          castShadow
           receiveShadow
         />
         {/* Slide rails and the ICC rear underride guard. */}
@@ -1942,7 +1949,6 @@ export function OptimizedTruckVisual({
           ref={trailerEdgeRef}
           name="trailer-edge-trim"
           args={[UNIT_BOX, MATERIALS.trailerTrim, TRAILER_EDGE_TRIM.length]}
-          castShadow
           receiveShadow
         />
         {/* Rear lamp housings: each lens sits 4 cm inside its own walls. */}
@@ -2115,20 +2121,20 @@ const PARKED_SKIN = applyVehicleSurface(
 const PARKED_FRAME = applyVehicleSurface(
   new THREE.MeshStandardMaterial({
     color: '#8a959c',
-    roughness: 0.5,
+    roughness: 0.36,
     metalness: 0.85,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1.05,
   }),
   { grime: 1, grimeCeiling: 1.5, weatherWet: true }
 );
 const PARKED_ACCENT = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.54 }),
+  new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.36 }),
   'signage',
   { weatherWet: true }
 );
 /** Unlit lamps on a parked trailer: coloured lenses, no emission. */
-const PARKED_RED_LENS = new THREE.MeshStandardMaterial({ color: '#5a1416', roughness: 0.25 });
-const PARKED_AMBER_LENS = new THREE.MeshStandardMaterial({ color: '#7a5214', roughness: 0.25 });
+const PARKED_RED_LENS = new THREE.MeshStandardMaterial({ color: '#5a1416', roughness: 0.12 });
+const PARKED_AMBER_LENS = new THREE.MeshStandardMaterial({ color: '#7a5214', roughness: 0.12 });
 
 function writeParkedInstances(
   mesh: THREE.InstancedMesh | null,
@@ -2246,7 +2252,6 @@ export function ParkedTrailers({
       <instancedMesh
         ref={skin}
         args={[UNIT_BOX, PARKED_SKIN, n * TRAILER_SKIN_DETAILS.length]}
-        castShadow
         receiveShadow
       />
       <instancedMesh
@@ -2263,7 +2268,6 @@ export function ParkedTrailers({
       <instancedMesh
         ref={doors}
         args={[UNIT_BOX, PARKED_SKIN, n * PARKED_DOORS.length]}
-        castShadow
         receiveShadow
       />
       <instancedMesh ref={flaps} args={[UNIT_BOX, MATERIALS.rubber, n * PARKED_MUDFLAPS.length]} />

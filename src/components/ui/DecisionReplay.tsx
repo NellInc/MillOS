@@ -17,9 +17,11 @@ import {
   TrendingUp,
   AlertTriangle,
   CheckCircle,
+  MapPin,
 } from 'lucide-react';
 import { AIDecision } from '../../types';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { dispatchFocusMachine } from '../../utils/millosNavigation';
 import {
   capitalizeIn,
   createTranslator,
@@ -169,7 +171,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
         animate={{ opacity: 1 }}
         exit={reducedMotion ? undefined : { opacity: 0 }}
         transition={reducedMotion ? { duration: 0 } : undefined}
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[1000] flex items-center justify-center p-4"
+        className="fixed inset-0 bg-[#030b14]/65 backdrop-blur-sm z-[1000] flex items-center justify-center p-4"
         onClick={onClose}
       >
         <motion.div
@@ -193,20 +195,22 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
               ? undefined
               : { scale: 0.95, opacity: 0, y: 15, transition: { duration: 0.15 } }
           }
-          className="bg-slate-900/95 rounded-xl border border-cyan-500/30 shadow-2xl max-w-lg w-full max-h-[80vh] overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="millos-glass millos-glass-thick rounded-2xl border-cyan-300/25 shadow-2xl max-w-lg w-full max-h-[80vh] overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-cyan-500/20 to-slate-900 border-b border-cyan-500/20">
-            <div className="flex items-center gap-2">
-              <Target className="w-5 h-5 text-cyan-400" aria-hidden="true" />
-              <span className="font-medium text-white">{t('title')}</span>
+          <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-cyan-400/[0.08] to-transparent border-b border-cyan-200/15">
+            <div className="flex items-center gap-2.5">
+              <span className="rounded-xl border border-cyan-300/25 bg-cyan-400/12 p-1.5">
+                <Target className="w-4 h-4 text-cyan-300" aria-hidden="true" />
+              </span>
+              <span className="font-semibold tracking-[-0.015em] text-white">{t('title')}</span>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label={t('close')}
-              className="min-h-11 min-w-11 flex items-center justify-center hover:bg-slate-700/50 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="min-h-11 min-w-11 flex items-center justify-center hover:bg-white/10 rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <X className="w-5 h-5 text-slate-300" aria-hidden="true" />
             </button>
@@ -218,7 +222,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
             className="p-4 space-y-4 overflow-y-auto overscroll-contain max-h-[60vh] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
           >
             {/* Decision Summary */}
-            <div className="bg-slate-800/50 rounded-lg p-3">
+            <div className="millos-card rounded-xl p-3.5">
               <div className="flex items-start justify-between mb-2">
                 <span
                   className={`px-2 py-0.5 rounded text-xs font-medium uppercase ${getTypeColor(decision.type)}`}
@@ -238,7 +242,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
 
             {/* Metadata */}
             <div className="grid grid-cols-2 gap-3">
-              <div className="bg-slate-800/30 rounded-lg p-3">
+              <div className="millos-well rounded-xl p-3">
                 <div className="flex items-center gap-2 text-slate-300 mb-1">
                   <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                   <span className="text-[10px] uppercase">{t('timestamp')}</span>
@@ -247,7 +251,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                   {formatPlantStamp(decision.gameClock) ?? formatTime(decision.timestamp)}
                 </p>
               </div>
-              <div className="bg-slate-800/30 rounded-lg p-3">
+              <div className="millos-well rounded-xl p-3">
                 <div className="flex items-center gap-2 text-slate-300 mb-1">
                   <Gauge className="w-3.5 h-3.5" aria-hidden="true" />
                   <span className="text-[10px] uppercase">{t('confidence')}</span>
@@ -283,21 +287,40 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
 
             {/* Machine Context (if available) */}
             {decision.machineId && (
-              <div className="bg-slate-800/30 rounded-lg p-3">
-                <div className="flex items-center gap-2 text-slate-300 mb-2">
-                  <Factory className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="text-[10px] uppercase">{t('affectedMachine')}</span>
+              <div className="millos-well rounded-xl p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 text-slate-300 mb-1">
+                      <Factory className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="text-[10px] uppercase">{t('affectedMachine')}</span>
+                    </div>
+                    <p className="text-sm text-cyan-400 font-mono">
+                      {machineName || decision.machineId}
+                    </p>
+                  </div>
+                  {machineName && (
+                    <button
+                      type="button"
+                      data-testid="replay-focus-machine"
+                      aria-label={t('inspectMachine', { machine: machineName })}
+                      onClick={() => {
+                        onClose();
+                        if (decision.machineId) dispatchFocusMachine(decision.machineId);
+                      }}
+                      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/40 px-3 text-xs font-medium text-cyan-200 transition-colors motion-reduce:transition-none hover:bg-cyan-900/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    >
+                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('inspectOnFloor')}</span>
+                    </button>
+                  )}
                 </div>
-                <p className="text-sm text-cyan-400 font-mono">
-                  {machineName || decision.machineId}
-                </p>
               </div>
             )}
 
             {decision.provenance && (
               <>
                 <section
-                  className="rounded-lg border border-cyan-500/20 bg-cyan-950/15 p-3"
+                  className="millos-card rounded-xl border-cyan-300/25 p-3.5"
                   aria-labelledby={`decision-evidence-${decision.id}`}
                 >
                   <div className="mb-2 flex items-center gap-2 text-cyan-300">

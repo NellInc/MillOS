@@ -887,7 +887,7 @@ export const AUTHORED_PROP_TRIM_MATERIALS = {
   trough: TRIM_MATERIAL,
   fountain: new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.82,
+    roughness: 0.68,
     polygonOffset: true,
     polygonOffsetFactor: FOUNTAIN_SETT_DEPTH_LAYER.factor,
     polygonOffsetUnits: FOUNTAIN_SETT_DEPTH_LAYER.units,
@@ -1663,9 +1663,9 @@ export const LOCK_LAMP_HOUSING = createLockLampHousing();
 const LOCK_LAMP_FRAME = new THREE.MeshStandardMaterial({
   name: 'lock-shielded-lamp-housing',
   vertexColors: true,
-  roughness: 0.64,
+  roughness: 0.46,
   metalness: 0.32,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.05,
 });
 const LOCK_LAMP_LENS = new THREE.BoxGeometry(0.38, 0.012, 0.24);
 
@@ -1723,9 +1723,9 @@ export function createCanalBoatLanternHousing() {
 export const CANAL_BOAT_LANTERN_HOUSING = createCanalBoatLanternHousing();
 export const CANAL_BOAT_LANTERN_METAL = new THREE.MeshStandardMaterial({
   vertexColors: true,
-  roughness: 0.48,
+  roughness: 0.34,
   metalness: 0.55,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.1,
 });
 
 /** Measured gambrel profile in the delivered barn's rest coordinates. */
@@ -2122,8 +2122,9 @@ const FOOD_TRUCK_REAR_HARDWARE_MAT = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'food-truck-rear-hardware',
     vertexColors: true,
-    roughness: 0.56,
+    roughness: 0.42,
     metalness: 0.25,
+    envMapIntensity: 1.05,
   }),
   'painted',
   { weatherWet: true }

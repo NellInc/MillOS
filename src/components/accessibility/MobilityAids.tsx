@@ -109,16 +109,16 @@ export function advanceMobility(
 const FRAME_METAL = new THREE.MeshStandardMaterial({
   name: 'wheelchair-frame',
   color: '#2c3c54',
-  roughness: 0.34,
+  roughness: 0.28,
   metalness: 0.78,
-  envMapIntensity: 0.55,
+  envMapIntensity: 1.12,
 });
 const RIM_METAL = new THREE.MeshStandardMaterial({
   name: 'wheelchair-push-rim',
   color: '#d0d4d9',
-  roughness: 0.22,
+  roughness: 0.16,
   metalness: 0.92,
-  envMapIntensity: 0.55,
+  envMapIntensity: 1.2,
 });
 const TYRE = new THREE.MeshStandardMaterial({
   name: 'wheelchair-tyre',
@@ -515,7 +515,7 @@ function LongCane({ state }: { state: MobilityState }) {
   return (
     <group ref={group} name="mobility-long-cane" userData={{ [SELF_PLACED]: true }}>
       <mesh geometry={CANE_GEOMETRY.grip} material={CANE_GRIP} />
-      <mesh geometry={CANE_GEOMETRY.white} material={CANE_WHITE} castShadow />
+      <mesh geometry={CANE_GEOMETRY.white} material={CANE_WHITE} />
       <mesh geometry={CANE_GEOMETRY.red} material={CANE_RED} />
       <mesh geometry={CANE_GEOMETRY.tip} material={CANE_WHITE} />
     </group>

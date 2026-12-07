@@ -120,7 +120,7 @@ export const generateTarmacNormal = (size = 512): THREE.DataTexture =>
     }
 
     const rms = Math.sqrt(sqSum / Math.max(1, count));
-    const slopeScale = 0.36 / Math.max(rms, 1e-6);
+    const slopeScale = 0.48 / Math.max(rms, 1e-6);
     const data = new Uint8Array(count * 4);
     for (let i = 0; i < count; i += 1) {
       const nx = -gradX[i] * slopeScale;

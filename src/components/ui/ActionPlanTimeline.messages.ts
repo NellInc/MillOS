@@ -14,6 +14,7 @@ export const actionPlanTimelineMessages = defineMessages({
     resume: 'Resume',
     restartPlan: 'Restart action plan',
     restart: 'Restart',
+    advanceStep: 'Complete current step',
     duration: '({minutes} min)',
   },
   'pt-BR': {
@@ -29,6 +30,7 @@ export const actionPlanTimelineMessages = defineMessages({
     resume: 'Retomar',
     restartPlan: 'Reiniciar o plano de ação',
     restart: 'Reiniciar',
+    advanceStep: 'Concluir etapa atual',
     duration: '({minutes} min)',
   },
 });

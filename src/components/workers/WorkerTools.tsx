@@ -472,7 +472,6 @@ const Magnifier: React.FC = React.memo(() => (
       material={SHARED_WORKER_MATERIALS.darkGray}
     />
     <mesh
-      castShadow
       position={[0, 0.06, 0]}
       rotation={[Math.PI / 2, 0, 0]}
       geometry={WORKER_TOOL_GEOMETRIES.magnifier.ring}

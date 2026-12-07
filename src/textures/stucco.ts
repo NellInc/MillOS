@@ -28,7 +28,7 @@ export interface StuccoOptions {
 const DEFAULT_OPTIONS: Required<StuccoOptions> = {
   roughness: 0.6,
   weathering: 0.15,
-  contrast: 0.12,
+  contrast: 0.15,
 };
 
 /**
@@ -112,8 +112,8 @@ export const generateStuccoNormal = (
         const grainY =
           fbmNoise(nx * 150, (ny + 0.005) * 150, 2) - fbmNoise(nx * 150, (ny - 0.005) * 150, 2);
 
-        const normalX = 0.5 + (bumpX * bumpStrength + grainX * 0.3) * 2;
-        const normalY = 0.5 + (bumpY * bumpStrength + grainY * 0.3) * 2;
+        const normalX = 0.5 + (bumpX * bumpStrength + grainX * 0.3) * 2.5;
+        const normalY = 0.5 + (bumpY * bumpStrength + grainY * 0.3) * 2.5;
 
         data[i] = Math.floor(Math.max(0, Math.min(1, normalX)) * 255);
         data[i + 1] = Math.floor(Math.max(0, Math.min(1, normalY)) * 255);

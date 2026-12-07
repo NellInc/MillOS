@@ -32,7 +32,7 @@ const DEFAULT_OPTIONS: Required<BrickOptions> = {
   // orange, because the old linear misread compressed the ratio to 7:4:1.
   // '#8b5038' decodes to (0.254, 0.082, 0.038): same red, real brick chroma.
   baseColor: '#8b5038',
-  mortarColor: '#a0a0a0', // Gray mortar
+  mortarColor: '#b2ab9c', // Warm lime-sand mortar
 };
 
 /**
@@ -95,7 +95,7 @@ export const generateBrick = (
           // Per-brick random color variation
           const brickCol = Math.floor(adjustedX / opts.brickWidth);
           const brickId = hash(brickCol, brickRow);
-          const colorVar = (brickId - 0.5) * 0.2; // ±10% color variation
+          const colorVar = (brickId - 0.5) * 0.24; // ±12% color variation
 
           // Surface texture noise - 5 octaves plus a pore octave so the face
           // still has grit at close range instead of a smooth wash.
@@ -159,27 +159,27 @@ export const generateBrickNormal = (
 
         // Left mortar edge - normal points right
         if (brickX < mortarWidth * 2) {
-          nx = 0.3 + (brickX / (mortarWidth * 2)) * 0.2;
+          nx = 0.24 + (brickX / (mortarWidth * 2)) * 0.26;
         }
         // Right mortar edge - normal points left
         else if (brickX > brickWidth - mortarWidth * 2) {
-          nx = 0.7 - ((brickWidth - brickX) / (mortarWidth * 2)) * 0.2;
+          nx = 0.76 - ((brickWidth - brickX) / (mortarWidth * 2)) * 0.26;
         }
 
         // Top mortar edge - normal points down
         if (brickY < mortarWidth * 2) {
-          ny = 0.3 + (brickY / (mortarWidth * 2)) * 0.2;
+          ny = 0.24 + (brickY / (mortarWidth * 2)) * 0.26;
         }
         // Bottom mortar edge - normal points up
         else if (brickY > brickHeight - mortarWidth * 2) {
-          ny = 0.7 - ((brickHeight - brickY) / (mortarWidth * 2)) * 0.2;
+          ny = 0.76 - ((brickHeight - brickY) / (mortarWidth * 2)) * 0.26;
         }
 
         // Signed, decorrelated per-axis perturbation. The previous unsigned
         // `fbmNoise(...) * 0.1` added the SAME +0.05 mean to both channels,
         // which is a constant diagonal tilt, not surface relief.
-        const surfaceX = fbmNoiseSigned((x / size) * 50, (y / size) * 50, 3) * 0.16;
-        const surfaceY = fbmNoiseSigned((x / size) * 50 + 41, (y / size) * 50 + 83, 3) * 0.16;
+        const surfaceX = fbmNoiseSigned((x / size) * 50, (y / size) * 50, 3) * 0.2;
+        const surfaceY = fbmNoiseSigned((x / size) * 50 + 41, (y / size) * 50 + 83, 3) * 0.2;
 
         data[i] = Math.floor(Math.max(0, Math.min(1, nx + surfaceX)) * 255);
         data[i + 1] = Math.floor(Math.max(0, Math.min(1, ny + surfaceY)) * 255);

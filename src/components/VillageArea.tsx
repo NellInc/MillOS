@@ -194,7 +194,10 @@ stuccoNormalTex.wrapS = stuccoNormalTex.wrapT = THREE.RepeatWrapping;
 stuccoColorTex.repeat.set(2, 2);
 stuccoNormalTex.repeat.set(2, 2);
 
-const shelteredWaterMaterial = new THREE.MeshStandardMaterial({ color: '#345c60' });
+const shelteredWaterMaterial = new THREE.MeshStandardMaterial({
+  color: '#345c60',
+  envMapIntensity: 1.35,
+});
 applyWaterRipples(shelteredWaterMaterial);
 
 const SM = {
@@ -204,10 +207,10 @@ const SM = {
       // Untinted: '#a08070' was desaturating a brick map that only looked washed
       // out because it was decoded as linear. The map now carries its own hue.
       color: '#ffffff',
-      roughness: 0.85,
+      roughness: 0.78,
       map: PROCEDURAL_TEXTURES.brickColor,
       normalMap: PROCEDURAL_TEXTURES.brickNormal,
-      normalScale: new THREE.Vector2(0.3, 0.3),
+      normalScale: new THREE.Vector2(0.58, 0.58),
     }),
     'masonry',
     { lichen: 0.12, grime: 0.24, grimeHeight: 0.85, weatherWet: true }
@@ -220,7 +223,8 @@ const SM = {
   timber: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: COLORS.timber,
-      roughness: 0.8,
+      roughness: 0.72,
+      envMapIntensity: 1.05,
     }),
     'masonry',
     { lichen: 0.04, weatherWet: true }
@@ -231,10 +235,11 @@ const SM = {
   roofTile: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      roughness: 0.8,
+      roughness: 0.66,
       map: clayTileColor,
       normalMap: clayTileNormal,
-      normalScale: new THREE.Vector2(0.4, 0.4),
+      normalScale: new THREE.Vector2(0.66, 0.66),
+      envMapIntensity: 1.05,
     }),
     'masonry',
     { lichen: 0.12, weatherWet: true }
@@ -242,10 +247,11 @@ const SM = {
   roofSlate: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      roughness: 0.8,
+      roughness: 0.52,
       map: slateColor,
       normalMap: slateNormal,
-      normalScale: new THREE.Vector2(0.35, 0.35),
+      normalScale: new THREE.Vector2(0.64, 0.64),
+      envMapIntensity: 1.28,
     }),
     'masonry',
     { lichen: 0.14, weatherWet: true }
@@ -253,10 +259,10 @@ const SM = {
   thatch: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      roughness: 0.95,
+      roughness: 0.9,
       map: thatchColor,
       normalMap: thatchNormal,
-      normalScale: new THREE.Vector2(0.5, 0.5),
+      normalScale: new THREE.Vector2(0.65, 0.65),
     }),
     'vegetation'
   ),
@@ -266,10 +272,10 @@ const SM = {
       roughness: 0.82,
       map: stuccoColorTex,
       normalMap: stuccoNormalTex,
-      normalScale: new THREE.Vector2(0.25, 0.25),
+      normalScale: new THREE.Vector2(0.42, 0.42),
     }),
     'masonry',
-    { lichen: 0, grime: 0.22, grimeHeight: 0.65 }
+    { lichen: 0, grime: 0.22, grimeHeight: 0.65, weatherWet: true }
   ),
   yellow: applyWorldSurface(
     new THREE.MeshStandardMaterial({
@@ -277,10 +283,10 @@ const SM = {
       roughness: 0.82,
       map: stuccoColorTex,
       normalMap: stuccoNormalTex,
-      normalScale: new THREE.Vector2(0.25, 0.25),
+      normalScale: new THREE.Vector2(0.42, 0.42),
     }),
     'masonry',
-    { lichen: 0, grime: 0.22, grimeHeight: 0.65 }
+    { lichen: 0, grime: 0.22, grimeHeight: 0.65, weatherWet: true }
   ),
   pink: applyWorldSurface(
     new THREE.MeshStandardMaterial({
@@ -288,10 +294,10 @@ const SM = {
       roughness: 0.82,
       map: stuccoColorTex,
       normalMap: stuccoNormalTex,
-      normalScale: new THREE.Vector2(0.25, 0.25),
+      normalScale: new THREE.Vector2(0.42, 0.42),
     }),
     'masonry',
-    { lichen: 0, grime: 0.22, grimeHeight: 0.65 }
+    { lichen: 0, grime: 0.22, grimeHeight: 0.65, weatherWet: true }
   ),
   blue: applyWorldSurface(
     new THREE.MeshStandardMaterial({
@@ -299,10 +305,10 @@ const SM = {
       roughness: 0.82,
       map: stuccoColorTex,
       normalMap: stuccoNormalTex,
-      normalScale: new THREE.Vector2(0.25, 0.25),
+      normalScale: new THREE.Vector2(0.42, 0.42),
     }),
     'masonry',
-    { lichen: 0, grime: 0.22, grimeHeight: 0.65 }
+    { lichen: 0, grime: 0.22, grimeHeight: 0.65, weatherWet: true }
   ),
   terracotta: applyWorldSurface(
     new THREE.MeshStandardMaterial({
@@ -310,19 +316,19 @@ const SM = {
       roughness: 0.84,
       map: stuccoColorTex,
       normalMap: stuccoNormalTex,
-      normalScale: new THREE.Vector2(0.3, 0.3),
+      normalScale: new THREE.Vector2(0.42, 0.42),
     }),
     'masonry',
-    { lichen: 0.08 }
+    { lichen: 0.08, weatherWet: true }
   ),
   // Painted timber shutters - inert panel normal dropped (see `timber`).
   shutterGreen: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: COLORS.green,
-      roughness: 0.76,
+      roughness: 0.56,
     }),
     'painted',
-    { grime: 0.12 }
+    { grime: 0.12, weatherWet: true }
   ),
   // Water is a DIELECTRIC. metalness 0.3 tinted the specular with the albedo
   // and drained the blue; the look lives in roughness and the environment.
@@ -333,10 +339,10 @@ const SM = {
       roughness: 0.82,
       map: stuccoColorTex,
       normalMap: stuccoNormalTex,
-      normalScale: new THREE.Vector2(0.25, 0.25),
+      normalScale: new THREE.Vector2(0.42, 0.42),
     }),
     'masonry',
-    { lichen: 0, grime: 0.22, grimeHeight: 0.65 }
+    { lichen: 0, grime: 0.22, grimeHeight: 0.65, weatherWet: true }
   ),
   // Painted ironwork: hinges, lamp posts, window bars, animal eyes. The old
   // `normalMap: PROCEDURAL_TEXTURES.brushedMetal` fed a roughness/metalness/AO
@@ -346,9 +352,15 @@ const SM = {
   // 0.25 m, where any tiled detail map mips to a constant anyway.
   black: new THREE.MeshStandardMaterial({
     color: '#1a1a1a',
-    roughness: 0.5,
+    roughness: 0.38,
+    metalness: 0.22,
+    envMapIntensity: 1.05,
   }),
-  red: new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.6 }),
+  red: new THREE.MeshStandardMaterial({
+    color: '#dc2626',
+    roughness: 0.44,
+    envMapIntensity: 1.05,
+  }),
   // Gilded trim: church cross, rose-window tracery, weathervane. F0 0.38, so a
   // genuine CONDUCTOR at metalness 1 (0.6 was the invalid half-metal band).
   // The `roughnessMap` is dropped rather than swapped for the ORM: every
@@ -357,16 +369,17 @@ const SM = {
   // into the authored roughness instead - same result, one less fetch.
   gold: new THREE.MeshStandardMaterial({
     color: '#d4af37',
-    roughness: 0.32,
+    roughness: 0.26,
     metalness: 1,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1.12,
   }),
   windowGlass: new THREE.MeshStandardMaterial({
-    color: '#93c5fd',
+    color: '#314854',
     emissive: '#000000',
     emissiveIntensity: 0,
-    roughness: 0.18,
+    roughness: 0.12,
     metalness: 0,
+    envMapIntensity: 1.25,
     transparent: true,
     opacity: 0.72,
     depthWrite: false,
@@ -384,7 +397,7 @@ const SM = {
     color: '#d4af37',
     roughness: 0.4,
     metalness: 1,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1,
   }),
   // Smoke is particulate matter, not a light source: lit, so it greys into the
   // night sky instead of glowing against it.
@@ -1332,11 +1345,11 @@ function createParishNoticeboardGeometry(): THREE.BufferGeometry {
 const VILLAGE_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.8,
+    roughness: 0.7,
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const VILLAGE_CIVIC_BENCH_GEOMETRY = createVillageCivicBenchGeometry();
 const VILLAGE_PLANTER_BLOOMS_GEOMETRY = createVillagePlanterBloomsGeometry();
@@ -1345,7 +1358,7 @@ const SHOP_AWNING_MATERIALS = new Map<string, THREE.MeshStandardMaterial>();
 function getShopAwningMaterial(color: string): THREE.MeshStandardMaterial {
   let mat = SHOP_AWNING_MATERIALS.get(color);
   if (!mat) {
-    mat = new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0 });
+    mat = new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0 });
     SHOP_AWNING_MATERIALS.set(color, mat);
   }
   return mat;
@@ -1758,13 +1771,13 @@ const ROSE_GLASS_NIGHT_MATERIALS = ROSE_WINDOW_COLORS.map(
       transparent: true,
       opacity: 0.9,
       emissive: c,
-      emissiveIntensity: 1.65,
+      emissiveIntensity: 1.85,
     })
 );
 const ROSE_MEDALLION_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#fef3c7',
   emissive: '#fcd34d',
-  emissiveIntensity: 0.4,
+  emissiveIntensity: 1.15,
   roughness: 0.3,
   metalness: 0,
 });
@@ -3280,7 +3293,7 @@ const CHURCHYARD_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const ChurchBuilding = React.memo<{
@@ -4645,7 +4658,7 @@ const TOWNHALL_CIVIC_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 function createTownHallPierPlaqueMaterial(
@@ -6244,25 +6257,25 @@ const PUB_BEER_GARDEN_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const PUB_AFRAME_OAK_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#5a3b22',
-    roughness: 0.82,
+    roughness: 0.68,
     metalness: 0,
   }),
   'painted',
-  { grime: 0.1 }
+  { grime: 0.1, weatherWet: true }
 );
 const PUB_AFRAME_PAINT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#1b4330',
-    roughness: 0.72,
+    roughness: 0.54,
     metalness: 0,
   }),
   'painted',
-  { grime: 0.1 }
+  { grime: 0.1, weatherWet: true }
 );
 const PUB_AFRAME_SLATE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -6275,8 +6288,9 @@ const PUB_AFRAME_SLATE_MATERIAL = applyWorldSurface(
 );
 const PUB_AFRAME_BRASS_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#b8903e',
-  roughness: 0.46,
-  metalness: 0,
+  roughness: 0.28,
+  metalness: 0.85,
+  envMapIntensity: 1.05,
 });
 
 const Pub = React.memo<{
@@ -8173,7 +8187,7 @@ const SCHOOLYARD_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const SCHOOLYARD_LANTERN_LENS_GEOMETRY = new THREE.BoxGeometry(0.19, 0.26, 0.19);
 const SCHOOLYARD_FRONT_BOLLARD_LENS_GEOMETRY = new THREE.BoxGeometry(0.17, 0.24, 0.17);
@@ -9226,7 +9240,7 @@ const WISHING_WELL_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const WishingWell = React.memo<{ position: [number, number, number] }>(({ position }) => (
@@ -11035,7 +11049,7 @@ const ALLOTMENT_ENTRANCE_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const AllotmentEntranceCraft: React.FC = React.memo(() => (
@@ -11115,15 +11129,9 @@ export const DUCK_SWIM_DRAFT = 0.15;
  */
 const DuckPrimitiveBody = React.memo(() => (
   <group rotation={[0, -Math.PI / 2, 0]}>
-    <mesh
-      castShadow
-      material={DUCK_PLUMAGE_MATERIAL}
-      dispose={null}
-      geometry={VILLAGE_SHARED_GEOS.sphere}
-    />
+    <mesh material={DUCK_PLUMAGE_MATERIAL} dispose={null} geometry={VILLAGE_SHARED_GEOS.sphere} />
     <mesh
       position={[0.2, 0.1, 0]}
-      castShadow
       material={DUCK_PLUMAGE_MATERIAL}
       dispose={null}
       geometry={VILLAGE_SHARED_GEOS.sphere2}
@@ -12267,7 +12275,7 @@ const DUCK_POND_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const DuckPond = React.memo<{ position: [number, number, number] }>(({ position }) => {
@@ -12423,7 +12431,7 @@ function getStallStripeMaterial(color: string): THREE.MeshStandardMaterial {
   let mat = STALL_STRIPE_MATERIALS.get(color);
   if (!mat) {
     mat = applyWorldSurface(
-      new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0 }),
+      new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0 }),
       'fabric'
     );
     STALL_STRIPE_MATERIALS.set(color, mat);
@@ -12432,17 +12440,18 @@ function getStallStripeMaterial(color: string): THREE.MeshStandardMaterial {
 }
 const STALL_APPLE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ef4444',
-  roughness: 0.55,
+  roughness: 0.28,
   metalness: 0,
+  envMapIntensity: 1.1,
 });
 const STALL_CHEESE_DARK_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#fbbf24',
-  roughness: 0.72,
+  roughness: 0.46,
   metalness: 0,
 });
 const STALL_CHEESE_LIGHT_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#fcd34d',
-  roughness: 0.72,
+  roughness: 0.46,
   metalness: 0,
 });
 const STALL_SACK_MATERIAL = applyWorldSurface(
@@ -12523,7 +12532,7 @@ const MarketStallPrimitiveBody = React.memo<{ color1?: string; color2?: string }
         <group position={[0, 1, 0]}>
           {/* Crate 1 */}
           <group position={[-0.8, 0.15, 0.2]} rotation={[0, 0.2, 0]}>
-            <mesh castShadow scale={[0.6, 0.3, 0.6]}>
+            <mesh scale={[0.6, 0.3, 0.6]}>
               <primitive object={VILLAGE_SHARED_GEOS.box} attach="geometry" dispose={null} />
               <primitive object={SM.timber} attach="material" dispose={null} />
             </mesh>
@@ -12549,14 +12558,12 @@ const MarketStallPrimitiveBody = React.memo<{ color1?: string; color2?: string }
           <group position={[0.6, 0.1, -0.3]}>
             <mesh
               position={[0, 0, 0]}
-              castShadow
               material={STALL_CHEESE_DARK_MATERIAL}
               dispose={null}
               geometry={VILLAGE_SHARED_GEOS.cylinder11}
             />
             <mesh
               position={[0.1, 0.15, 0.1]}
-              castShadow
               material={STALL_CHEESE_LIGHT_MATERIAL}
               dispose={null}
               geometry={VILLAGE_SHARED_GEOS.cylinder12}
@@ -12567,7 +12574,6 @@ const MarketStallPrimitiveBody = React.memo<{ color1?: string; color2?: string }
           <mesh
             position={[0.2, 0.2, 0.4]}
             rotation={[0.2, 0.1, 0]}
-            castShadow
             material={STALL_SACK_MATERIAL}
             dispose={null}
             geometry={VILLAGE_SHARED_GEOS.sphere4}
@@ -12685,8 +12691,9 @@ const fountainWaterMaterial = new THREE.MeshStandardMaterial({
   depthWrite: false,
   transparent: true,
   opacity: 0.85,
-  roughness: 0.15,
+  roughness: 0.08,
   metalness: 0, // dielectric - see the pond material
+  envMapIntensity: 1.35,
 });
 
 applyWaterRipples(fountainWaterMaterial, fountainWaterTime, 'fountain');
@@ -12697,8 +12704,9 @@ const fountainFallMaterial = new THREE.MeshStandardMaterial({
   map: fountainFallTexture,
   transparent: true,
   opacity: 0.45,
-  roughness: 0.17,
+  roughness: 0.09,
   metalness: 0,
+  envMapIntensity: 1.3,
   depthWrite: false,
   side: THREE.DoubleSide,
 });
@@ -13253,8 +13261,9 @@ export const GENERATED_FOUNTAIN_STREAM_MATERIAL = new THREE.MeshStandardMaterial
   map: fountainFallTexture,
   transparent: true,
   opacity: 0.52,
-  roughness: 0.12,
+  roughness: 0.06,
   metalness: 0,
+  envMapIntensity: 1.35,
   depthWrite: false,
 });
 export const GENERATED_FOUNTAIN_LANDING_MATERIAL = new THREE.MeshStandardMaterial({
@@ -15109,7 +15118,7 @@ const FORGE_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const FORGE_IRON_SHOE_MATERIAL = new THREE.MeshStandardMaterial({
@@ -15121,43 +15130,44 @@ const FORGE_PAIL_BODY_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#8e979b',
   roughness: 0.42,
   metalness: 0.78,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.05,
   side: THREE.DoubleSide,
 });
 const FORGE_PAIL_RIB_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#a0a9ad',
   roughness: 0.38,
   metalness: 0.82,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.05,
 });
 const FORGE_PAIL_BASE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#677074',
   roughness: 0.48,
   metalness: 0.78,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.05,
 });
 const FORGE_PAIL_WATER_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#3c5c68',
-  roughness: 0.14,
+  roughness: 0.08,
   metalness: 0.04,
+  envMapIntensity: 1.25,
 });
 const FORGE_PAIL_RIM_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#adb6ba',
   roughness: 0.36,
   metalness: 0.84,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.05,
 });
 const FORGE_PAIL_LUG_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#8e979b',
   roughness: 0.4,
   metalness: 0.8,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.05,
 });
 const FORGE_PAIL_HANDLE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#30363b',
   roughness: 0.48,
   metalness: 0.78,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.05,
 });
 
 const Forge = React.memo<{ position: [number, number, number]; rotation?: number }>(
@@ -15514,9 +15524,10 @@ export const VILLAGE_GROUND_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
   map: villageCobbleColor,
   normalMap: villageCobbleNormal,
-  normalScale: new THREE.Vector2(0.54, 0.54),
+  normalScale: new THREE.Vector2(0.82, 0.82),
   roughnessMap: villageCobbleRoughness,
-  roughness: 0.86,
+  roughness: 0.56,
+  envMapIntensity: 1.32,
   transparent: true,
   polygonOffset: true,
   polygonOffsetFactor: POLYGON_OFFSET.moderate.factor,
@@ -15562,9 +15573,29 @@ VILLAGE_GROUND_MATERIAL.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <roughnessmap_fragment>',
     `#include <roughnessmap_fragment>
-    float villageWet = uSurfaceWetness * 0.55;
+    float villageWet = uSurfaceWetness * 0.78;
     diffuseColor.rgb *= 1.0 - ${(1 - WET_GROUND.albedo).toFixed(3)} * villageWet;
-    roughnessFactor *= 1.0 - ${(1 - WET_GROUND.roughness).toFixed(3)} * villageWet;`
+    roughnessFactor *= 1.0 - ${(1 - WET_GROUND.roughness).toFixed(3)} * villageWet;
+    roughnessFactor = mix(roughnessFactor, 0.14, clamp(uSurfaceWetness * 0.65, 0.0, 0.65));`
+  );
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <lights_fragment_end>',
+    `#include <lights_fragment_end>
+    float cobbleNdotV = clamp(dot(normal, geometryViewDir), 0.0, 1.0);
+    float cobbleFresnel = pow(1.0 - cobbleNdotV, 3.6);
+    // Satin-worn granite sett crowns catch warm dusk lantern glints even dry;
+    // rain boosts both lantern specular and moody sky Fresnel reflection.
+    float cobbleCrown = 1.0 - smoothstep(0.30, 0.72, roughnessFactor);
+    reflectedLight.directSpecular *= 1.0 + cobbleCrown * (0.48 + 1.38 * cobbleFresnel)
+      + uSurfaceWetness * (0.85 + 2.15 * cobbleFresnel);
+    if (uSurfaceWetness > 0.0) {
+      #ifdef USE_FOG
+        vec3 cobbleSky = max(fogColor, vec3(0.028, 0.042, 0.066));
+      #else
+        vec3 cobbleSky = vec3(0.032, 0.048, 0.072);
+      #endif
+      reflectedLight.indirectSpecular += cobbleSky * uSurfaceWetness * (0.04 + 0.48 * cobbleFresnel);
+    }`
   );
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <dithering_fragment>',
@@ -15848,7 +15879,7 @@ const VILLAGE_VERGE: ClutterSpec = {
   cullDistance: 130,
 };
 
-const VILLAGE_DAY_GLASS = new THREE.Color('#93c5fd');
+const VILLAGE_DAY_GLASS = new THREE.Color('#314854');
 const VILLAGE_NIGHT_GLASS = new THREE.Color('#fef3c7');
 
 /**
@@ -17863,7 +17894,7 @@ const VILLAGE_EAST_SHOP_PASSAGE_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0.08 }
+  { lichen: 0.08, weatherWet: true }
 );
 
 const VillageEastShopPassageCraft: React.FC = React.memo(() => (
@@ -20632,7 +20663,7 @@ const EAST_COTTAGES_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const EastCottagesCraft: React.FC = React.memo(() => (
@@ -21485,7 +21516,7 @@ const SOUTH_COTTAGES_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const SouthCottagesCraft: React.FC = React.memo(() => (
@@ -22511,7 +22542,7 @@ const WEST_COTTAGES_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const WestCottagesCraft: React.FC = React.memo(() => (
@@ -23148,7 +23179,7 @@ const NORTHEAST_COTTAGES_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const NorthEastCottagesCraft: React.FC = React.memo(() => (
@@ -24114,7 +24145,7 @@ const NORTHWEST_HONEY_COTTAGE_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const NorthWestHoneyCottageCraft: React.FC = React.memo(() => (
@@ -24769,7 +24800,7 @@ const EAST_SHOPS_CANAL_VERGE_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0.08 }
+  { lichen: 0.08, weatherWet: true }
 );
 
 const EastShopsCanalVergeCraft: React.FC = React.memo(() => {
@@ -25645,7 +25676,7 @@ const VILLAGE_WEST_ALLOTMENT_LANE_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0.08 }
+  { lichen: 0.08, weatherWet: true }
 );
 
 const VillageWestAllotmentLaneCraft: React.FC = React.memo(() => {
@@ -26170,7 +26201,7 @@ const VILLAGE_NORTHWEST_CHURCH_LANE_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0.08 }
+  { lichen: 0.08, weatherWet: true }
 );
 
 const VillageNorthWestChurchLaneCraft: React.FC = React.memo(() => {
@@ -26848,7 +26879,7 @@ const VILLAGE_SOUTH_GREEN_FOREGROUND_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0.08 }
+  { lichen: 0.08, weatherWet: true }
 );
 
 const VillageSouthGreenForegroundCraft: React.FC = React.memo(() => {
@@ -27458,7 +27489,7 @@ const VILLAGE_OUTER_WEST_MEADOW_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0.08 }
+  { lichen: 0.08, weatherWet: true }
 );
 
 const VillageOuterWestMeadowCraft: React.FC = React.memo(() => {
@@ -27574,12 +27605,12 @@ export const VillageArea: React.FC = () => {
     if (Math.abs(level - lastLampLevelRef.current) < 1e-4) return;
     lastLampLevelRef.current = level;
     SM.windowGlass.color.copy(VILLAGE_DAY_GLASS).lerp(VILLAGE_NIGHT_GLASS, level);
-    SM.windowGlass.emissive.set('#ffba5a');
-    SM.windowGlass.emissiveIntensity = level * 0.92;
+    SM.windowGlass.emissive.set('#ffba4d');
+    SM.windowGlass.emissiveIntensity = level * 1.42;
     SM.windowGlass.opacity = 0.72 + level * 0.2;
     SM.clockFace.color.set('#f0e2bf');
-    SM.clockFace.emissive.set('#ffe1a0');
-    SM.clockFace.emissiveIntensity = level * 0.3;
+    SM.clockFace.emissive.set('#ffd480');
+    SM.clockFace.emissiveIntensity = level * 0.58;
     SM.clockHands.color.set('#24343b');
     SM.clockHands.metalness = 0;
   });

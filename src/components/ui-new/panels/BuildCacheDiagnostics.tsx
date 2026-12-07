@@ -161,7 +161,7 @@ export function BuildCacheDiagnostics(): ReactElement {
         <Database size={14} className="text-violet-400" aria-hidden="true" />
         {t('heading')}
       </h3>
-      <div className="space-y-3 rounded-xl border border-white/5 bg-slate-800/50 p-3">
+      <div className="millos-card space-y-3 rounded-xl p-3.5">
         <div className="grid grid-cols-2 gap-2 text-xs">
           <DiagnosticValue
             label={t('applicationBuild')}
@@ -198,7 +198,7 @@ export function BuildCacheDiagnostics(): ReactElement {
         {diagnostics?.updateWaiting && <StatusNote tone="success">{t('noteReady')}</StatusNote>}
 
         {cacheGroups.length > 0 && (
-          <details className="rounded-lg border border-slate-700/70 bg-slate-950/40 p-2">
+          <details className="millos-well rounded-xl p-2.5">
             <summary className="min-h-11 cursor-pointer rounded py-2 text-xs font-medium tabular-nums text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
               {t('cacheGroups', { count: formatFixed(cacheGroups.length, 0) })}
             </summary>
@@ -269,7 +269,7 @@ function DiagnosticValue({
   icon?: ReactElement;
 }): ReactElement {
   return (
-    <div className="min-w-0 rounded-lg bg-slate-950/45 p-2">
+    <div className="millos-well min-w-0 rounded-xl p-2.5">
       <div className="mb-1 flex items-center gap-1 text-slate-300">
         {icon}
         <span>{label}</span>
@@ -328,7 +328,7 @@ function ActionButton({
         if (!disabled) onClick();
       }}
       aria-disabled={disabled}
-      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-900/70 px-2 text-xs font-medium text-slate-200 transition-colors motion-reduce:transition-none hover:border-cyan-500/40 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+      className="millos-well inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 text-xs font-medium text-slate-200 transition-colors motion-reduce:transition-none hover:border-cyan-300/40 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
     >
       {icon}
       {label}

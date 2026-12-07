@@ -678,7 +678,7 @@ const WAVE_DL_MATTE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'wave-dl-matte-material',
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.74,
     metalness: 0,
   }),
   'masonry',
@@ -689,8 +689,9 @@ const WAVE_DL_HARDWARE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'wave-dl-hardware-material',
     vertexColors: true,
-    roughness: 0.5,
+    roughness: 0.4,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85, datum: FACILITY_DECK_TOP }
@@ -701,7 +702,7 @@ const CHILLER_PLAQUE_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'wave-dl-chiller-plaque',
   color: CHILLER_PLAQUE_TEXTURE ? '#ffffff' : '#195e66',
   map: CHILLER_PLAQUE_TEXTURE,
-  roughness: 0.58,
+  roughness: 0.36,
   metalness: 0,
 });
 
@@ -710,7 +711,7 @@ const BMS_SCADA_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'wave-dl-bms-scada-screen',
   color: BMS_SCADA_TEXTURE ? '#ffffff' : '#0d1a21',
   map: BMS_SCADA_TEXTURE,
-  roughness: 0.52,
+  roughness: 0.16,
   metalness: 0,
 });
 
@@ -746,7 +747,6 @@ export function WelfareRoofPlantGalleryCraft() {
         name="wave-dl-welfare-roof-hardware"
         geometry={WELFARE_ROOF_CRAFT.hardware}
         material={WAVE_DL_HARDWARE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />

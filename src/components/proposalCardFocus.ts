@@ -1,3 +1,5 @@
+import { dispatchOpenWorkspace } from '../utils/millosNavigation';
+
 /**
  * The bell's route to an asked card: the partner's choice runs when the card's
  * window closes, so its bell row opens the AI workspace on its decisions tab
@@ -17,7 +19,7 @@ const setPending = (proposalId: string | null) => {
 /** Open the AI workspace and ask the proposal cards to focus this one. */
 export function openProposalCard(proposalId: string): void {
   setPending(proposalId);
-  window.dispatchEvent(new CustomEvent('millos:open-operations-workspace', { detail: 'ai' }));
+  dispatchOpenWorkspace('ai');
 }
 
 export const subscribeProposalFocus = (listener: () => void): (() => void) => {

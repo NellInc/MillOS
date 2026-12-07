@@ -90,12 +90,12 @@ const tilePebble = (u: number, v: number, cells: number): { crown: number; id: n
 // Warm British Cotswold crushed-limestone & flint pebble palette (sRGB 0..1)
 // Broad mineral value spread survives trilinear mipmapping on eye-level loops.
 const PEBBLE_PALETTE: readonly [number, number, number][] = [
-  [0.73, 0.68, 0.57], // bright Cotswold cream limestone
-  [0.62, 0.57, 0.47], // weathered buff gravel
+  [0.76, 0.7, 0.58], // bright Cotswold cream limestone
+  [0.64, 0.58, 0.47], // weathered buff gravel
   [0.44, 0.44, 0.41], // cool dark grey flint chip
-  [0.67, 0.58, 0.45], // warm honey sandstone chip
-  [0.52, 0.49, 0.43], // mid-tone aggregate
-  [0.76, 0.72, 0.63], // sun-bleached chalky limestone fleck
+  [0.7, 0.6, 0.46], // warm honey sandstone chip
+  [0.53, 0.5, 0.43], // mid-tone aggregate
+  [0.78, 0.73, 0.63], // sun-bleached chalky limestone fleck
 ];
 
 interface GravelSample {
@@ -187,7 +187,7 @@ export const generateGravelPathNormal = (size = 512): THREE.DataTexture =>
       }
     }
     const rms = Math.sqrt(sqSum / Math.max(1, count));
-    const slopeScale = 0.38 / Math.max(rms, 1e-6);
+    const slopeScale = 0.48 / Math.max(rms, 1e-6);
     const data = new Uint8Array(count * 4);
     for (let i = 0; i < count; i += 1) {
       const nx = -gradX[i] * slopeScale;
@@ -212,7 +212,7 @@ export const generateGravelPathRoughness = (size = 512): THREE.DataTexture =>
         const s = sampleGravel((x + 0.5) / size, (y + 0.5) / size);
         // Sun-worn flint & limestone pebbles are slightly smoother (0.81) than sandy pockets (0.97)
         const rough = clamp01(
-          0.96 - s.coarseCrown * 0.13 - s.fineCrown * 0.04 + (s.drift - 0.5) * 0.04
+          0.96 - s.coarseCrown * 0.17 - s.fineCrown * 0.06 + (s.drift - 0.5) * 0.04
         );
         const v = Math.round(rough * 255);
         const i = (y * size + x) * 4;

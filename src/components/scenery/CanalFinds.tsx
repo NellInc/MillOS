@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
+import { applyWorldSurface } from '../../utils/worldSurface';
 
 type Point = readonly [number, number, number];
 /**
@@ -30,18 +31,27 @@ export const CANAL_FINDS_LAYOUT = {
 } as const;
 
 const MATERIALS = {
-  paint: new THREE.MeshStandardMaterial({
-    name: 'canal-find-enamel',
-    vertexColors: true,
-    roughness: 0.7,
-    metalness: 0.15,
-  }),
-  metal: new THREE.MeshStandardMaterial({
-    name: 'canal-find-oxidised-steel',
-    vertexColors: true,
-    roughness: 0.72,
-    metalness: 0.48,
-  }),
+  paint: applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      name: 'canal-find-enamel',
+      vertexColors: true,
+      roughness: 0.7,
+      metalness: 0.15,
+    }),
+    'painted',
+    { weatherWet: true }
+  ),
+  metal: applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      name: 'canal-find-oxidised-steel',
+      vertexColors: true,
+      roughness: 0.72,
+      metalness: 0.48,
+      envMapIntensity: 1.08,
+    }),
+    'metal',
+    { weatherWet: true }
+  ),
   rubber: new THREE.MeshStandardMaterial({
     name: 'canal-find-rubber',
     vertexColors: true,

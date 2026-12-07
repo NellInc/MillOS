@@ -40,10 +40,11 @@ import { useSafetyStore } from '../stores/safetyStore';
 import { useBreakdownStore } from '../stores/breakdownStore';
 import { useUIStore } from '../stores/uiStore';
 import { useOperationsCampaignStore } from '../stores/operationsCampaignStore';
-import { useQCLabStore } from '../stores/qcLabStore';
+import { OPERATOR_CONTROL_SOURCE, useQCLabStore } from '../stores/qcLabStore';
 import { useWorkplaceStore } from '../stores/workplaceStore';
 import { useChronicleStore } from '../stores/chronicleStore';
 import { usePartnerProposalStore } from '../stores/partnerProposalStore';
+import { KNOWLEDGE_ENTRIES, useKnowledgeStore } from '../stores/knowledgeStore';
 import type { AIDecision } from '../types';
 import type { WorkplaceState } from '../types/workplace';
 import { translate } from '../i18n';
@@ -389,6 +390,67 @@ const startTracking = (): (() => void) => {
     useChronicleStore.subscribe((state, previous) => {
       if (state.chronicle.status === 'active' && previous.chronicle.status !== 'active')
         unlock('charter-signed');
+    })
+  );
+
+  // --- Learning & independent-judgement mastery milestones ----------------
+  const millingEntryIds = new Set(
+    KNOWLEDGE_ENTRIES.filter((entry) => entry.category === 'milling').map((entry) => entry.id)
+  );
+  const countReadMilling = (read: ReadonlySet<string>): number => {
+    let count = 0;
+    read.forEach((id) => {
+      if (millingEntryIds.has(id)) count += 1;
+    });
+    return count;
+  };
+  cleanups.push(
+    useKnowledgeStore.subscribe((state, previous) => {
+      if (state.completedLessons !== previous.completedLessons) {
+        const addedLessons = state.completedLessons.size - previous.completedLessons.size;
+        if (addedLessons > 0) addProgress('cutaway-explorer', addedLessons);
+      }
+      if (state.readEntries !== previous.readEntries) {
+        const addedMilling =
+          countReadMilling(state.readEntries) - countReadMilling(previous.readEntries);
+        if (addedMilling > 0) addProgress('mill-scholar', addedMilling);
+      }
+      if (state.completedChecks !== previous.completedChecks) {
+        const addedChecks = state.completedChecks.size - previous.completedChecks.size;
+        if (addedChecks > 0) addProgress('master-miller', addedChecks);
+      }
+    })
+  );
+  cleanups.push(
+    useQCLabStore.subscribe((state, previous) => {
+      const addedTests = appendedSince(previous.qcLab.testHistory, state.qcLab.testHistory);
+      if (addedTests.some((test) => test.controlSource === OPERATOR_CONTROL_SOURCE)) {
+        unlock('batch-detective');
+      }
+    })
+  );
+  const checkedComparisons = new Set(
+    usePartnerProposalStore
+      .getState()
+      .proposals.filter((proposal) => proposal.status === 'resolved' && proposal.comparison)
+      .map((proposal) => proposal.id)
+  );
+  cleanups.push(
+    usePartnerProposalStore.subscribe((state) => {
+      for (const proposal of state.proposals) {
+        if (proposal.status !== 'resolved' || !proposal.comparison || !proposal.resolution)
+          continue;
+        if (checkedComparisons.has(proposal.id)) continue;
+        checkedComparisons.add(proposal.id);
+        if (
+          proposal.resolution.decidedBy === 'operator' &&
+          proposal.resolution.optionId !== proposal.defaultOptionId &&
+          proposal.comparison.bestOptionId !== null &&
+          proposal.comparison.chosenOptionId === proposal.comparison.bestOptionId
+        ) {
+          unlock('independent-judgement');
+        }
+      }
     })
   );
 

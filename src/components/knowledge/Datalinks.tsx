@@ -42,6 +42,7 @@ import {
   Wind,
   Flame,
   Croissant,
+  CheckCircle2,
   LucideIcon,
 } from 'lucide-react';
 import {
@@ -54,10 +55,12 @@ import {
   getCategoryLabel,
   getKnowledgeEntries,
 } from '../../stores/knowledgeStore';
+import { useChronicleStore } from '../../stores/chronicleStore';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { formatFixed, useT, useLocale } from '../../i18n';
 import { datalinksMessages } from './Datalinks.messages';
+import { MILLING_FIELD_CHECK_IDS } from './millingFieldChecks';
 
 // Icon mapping from KnowledgeIcon to Lucide component
 const ICON_MAP: Record<KnowledgeIcon, LucideIcon> = {
@@ -110,9 +113,16 @@ function KnowledgeIconComponent({ icon, className }: { icon: KnowledgeIcon; clas
 interface DatalinksProps {
   isOpen: boolean;
   onClose: () => void;
+  requestedEntryId?: string | null;
+  onRequestedEntryHandled?: () => void;
 }
 
-export function Datalinks({ isOpen, onClose }: DatalinksProps) {
+export function Datalinks({
+  isOpen,
+  onClose,
+  requestedEntryId = null,
+  onRequestedEntryHandled,
+}: DatalinksProps) {
   const t = useT(datalinksMessages);
   const locale = useLocale();
   const reducedMotion = useReducedMotion();
@@ -127,14 +137,18 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  const { isNew, clearNewBadge, markAsRead } = useKnowledgeStore(
-    useShallow((s) => ({
-      isNew: s.isNew,
-      clearNewBadge: s.clearNewBadge,
-      markAsRead: s.markAsRead,
-      newEntries: s.newEntries,
-    }))
-  );
+  const { isNew, clearNewBadge, markAsRead, readEntries, completedLessons, completedChecks } =
+    useKnowledgeStore(
+      useShallow((s) => ({
+        isNew: s.isNew,
+        clearNewBadge: s.clearNewBadge,
+        markAsRead: s.markAsRead,
+        newEntries: s.newEntries,
+        readEntries: s.readEntries,
+        completedLessons: s.completedLessons,
+        completedChecks: s.completedChecks,
+      }))
+    );
 
   // Keep Tab inside the dialog and restore focus on close. Called before the
   // search-focus effect below so that effect runs last and wins initial focus.
@@ -144,9 +158,31 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
   // onClose (an unmemoized inline arrow from the parent) would re-run this on
   // every parent re-render and steal focus back to the search box mid-interaction.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || requestedEntryId) return;
     searchInputRef.current?.focus();
-  }, [isOpen]);
+  }, [isOpen, requestedEntryId]);
+
+  useEffect(() => {
+    if (!isOpen || !requestedEntryId) return;
+    const entry = KNOWLEDGE_ENTRIES.find((candidate) => candidate.id === requestedEntryId);
+    const allowed =
+      entry &&
+      (entry.unlockCondition.type === 'always' ||
+        useKnowledgeStore.getState().unlockedEntries.has(entry.id));
+    if (entry && allowed) {
+      focusAfterSelection.current = { card: true };
+      setAudience(entry.audience ?? 'player');
+      setSelectedCategory('all');
+      setSearchQuery('');
+      setSelectedEntry(entry);
+      markAsRead(entry.id);
+      clearNewBadge(entry.id);
+      useChronicleStore.getState().readNote(entry.id);
+    } else {
+      searchInputRef.current?.focus();
+    }
+    onRequestedEntryHandled?.();
+  }, [isOpen, requestedEntryId, markAsRead, clearNewBadge, onRequestedEntryHandled]);
 
   // Close on Escape even when focus has left the dialog (e.g. after a click on
   // a non-focusable area). Inside the dialog useFocusTrap handles Escape and
@@ -232,6 +268,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
     setSelectedEntry(entry);
     markAsRead(entry.id);
     clearNewBadge(entry.id);
+    useChronicleStore.getState().readNote(entry.id);
   };
 
   // Back and a related link each unmount the button pressed. The focus trap
@@ -271,6 +308,11 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
     'case-studies',
   ];
   const audienceEntryCount = visibleEntries.length;
+  const readCount = visibleEntries.filter((entry) => readEntries.has(entry.id)).length;
+  const totalCutaways = 6;
+  const completedCutaways = Math.min(totalCutaways, completedLessons.size);
+  const totalChecks = MILLING_FIELD_CHECK_IDS.length;
+  const passedChecks = MILLING_FIELD_CHECK_IDS.filter((id) => completedChecks.has(id)).length;
 
   return (
     <AnimatePresence>
@@ -283,7 +325,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
           transition={{ duration: reducedMotion ? 0 : 0.15 }}
           // z-[1000], as the app's other modals: at z-50 the stop banner and
           // guidance (z-[60]) drew over the dialog's header and entry list.
-          className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/70 pointer-events-auto"
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#030b14]/70 backdrop-blur-sm pointer-events-auto"
           onClick={onClose}
         >
           <motion.div
@@ -298,28 +340,64 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
             transition={
               reducedMotion ? { duration: 0 } : { type: 'spring', damping: 25, stiffness: 300 }
             }
-            className="relative flex min-h-0 w-[900px] max-w-[95vw] h-[700px] max-h-[90dvh] flex-col bg-slate-900 rounded-xl shadow-2xl border border-slate-700 overflow-hidden"
+            className="relative flex min-h-0 w-[900px] max-w-[95vw] h-[700px] max-h-[90dvh] flex-col millos-glass millos-glass-thick rounded-2xl border-cyan-300/25 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-3 sm:px-6 sm:py-4 border-b border-slate-700 bg-slate-800/50">
+            <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-3 sm:px-6 sm:py-4 border-b border-cyan-200/15 bg-gradient-to-r from-cyan-400/[0.06] to-transparent">
               <div className="flex min-w-0 items-center gap-3">
-                <Database className="w-6 h-6 text-slate-400" aria-hidden="true" />
-                <h2 id="datalinks-title" className="text-xl font-semibold text-white tracking-wide">
+                <span className="rounded-xl border border-cyan-300/25 bg-cyan-400/12 p-2">
+                  <Database className="w-5 h-5 text-cyan-300" aria-hidden="true" />
+                </span>
+                <h2
+                  id="datalinks-title"
+                  className="text-xl font-semibold tracking-[-0.02em] text-white"
+                >
                   {t('title')}
                 </h2>
-                <span className="hidden shrink-0 px-2 py-0.5 text-xs bg-slate-700 rounded-full text-slate-300 tabular-nums sm:inline">
+                <span className="millos-well hidden shrink-0 px-2.5 py-0.5 text-xs rounded-full text-slate-200 tabular-nums sm:inline">
                   {t('entryCount', {
                     count: formatFixed(audienceEntryCount, 0),
                     n: audienceEntryCount,
                   })}
                 </span>
+                {audience === 'player' && (
+                  <>
+                    <span
+                      data-testid="datalinks-read-progress"
+                      className="hidden shrink-0 rounded-full bg-cyan-950/70 border border-cyan-500/30 px-2 py-0.5 text-xs text-cyan-200 tabular-nums sm:inline"
+                    >
+                      {t('readProgress', {
+                        read: formatFixed(readCount, 0),
+                        total: formatFixed(audienceEntryCount, 0),
+                      })}
+                    </span>
+                    <span
+                      data-testid="datalinks-cutaway-progress"
+                      className="hidden shrink-0 rounded-full bg-emerald-950/70 border border-emerald-500/30 px-2 py-0.5 text-xs text-emerald-200 tabular-nums md:inline"
+                    >
+                      {t('cutawayProgress', {
+                        done: formatFixed(completedCutaways, 0),
+                        total: formatFixed(totalCutaways, 0),
+                      })}
+                    </span>
+                    <span
+                      data-testid="datalinks-checks-progress"
+                      className="hidden shrink-0 rounded-full bg-amber-950/70 border border-amber-500/30 px-2 py-0.5 text-xs text-amber-200 tabular-nums lg:inline"
+                    >
+                      {t('checksProgress', {
+                        done: formatFixed(passedChecks, 0),
+                        total: formatFixed(totalChecks, 0),
+                      })}
+                    </span>
+                  </>
+                )}
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label={t('close')}
-                className="shrink-0 min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-slate-700 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="shrink-0 min-h-11 min-w-11 flex items-center justify-center rounded-xl hover:bg-white/10 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X className="w-5 h-5 text-slate-300" aria-hidden="true" />
               </button>
@@ -328,14 +406,18 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
             <div
               role="group"
               aria-label={t('guideSection')}
-              className="flex shrink-0 flex-wrap gap-2 border-b border-slate-700 px-3 py-2 sm:px-4"
+              className="flex shrink-0 flex-wrap gap-2 border-b border-cyan-200/15 bg-[#040e17]/40 px-3 py-2 sm:px-4"
             >
               {(['player', 'developer'] as const).map((section) => (
                 <button
                   key={section}
                   type="button"
                   aria-pressed={audience === section}
-                  className={`min-h-11 rounded-lg px-3 py-2 text-xs font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${audience === section ? 'bg-slate-700 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
+                  className={`min-h-11 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                    audience === section
+                      ? 'border border-cyan-300/35 bg-cyan-400/18 text-cyan-100'
+                      : 'border border-transparent text-slate-300 hover:bg-white/[0.06] hover:text-white'
+                  }`}
                   onClick={() => {
                     setAudience(section);
                     setSelectedEntry(null);
@@ -352,10 +434,10 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                   the whole column scrolls: the wrapped chips left the list no
                   room for a single entry. */}
               <div
-                className={`${selectedEntry ? 'hidden sm:flex' : 'flex'} min-h-0 w-full shrink-0 border-r border-slate-700 flex-col sm:w-80 overscroll-contain [@media(max-height:480px)]:overflow-y-auto`}
+                className={`${selectedEntry ? 'hidden sm:flex' : 'flex'} min-h-0 w-full shrink-0 border-r border-cyan-200/15 flex-col sm:w-80 overscroll-contain [@media(max-height:480px)]:overflow-y-auto`}
               >
                 {/* Search */}
-                <div className="p-4 border-b border-slate-700">
+                <div className="p-4 border-b border-cyan-200/15">
                   <div className="relative">
                     <Search
                       aria-hidden="true"
@@ -368,22 +450,22 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                       aria-label={t('searchLabel')}
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="min-h-11 w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      className="millos-well min-h-11 w-full pl-10 pr-4 py-2 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus-visible:ring-2 focus-visible:ring-cyan-400"
                     />
                   </div>
                 </div>
 
                 {/* Category filters. They wrap: as a scrolling row the sixth
                     category cut the third chip mid-word ("Operatin"). */}
-                <div className="flex flex-wrap gap-1 px-4 py-2 border-b border-slate-700">
+                <div className="flex flex-wrap gap-1.5 px-4 py-2.5 border-b border-cyan-200/15">
                   <button
                     type="button"
                     onClick={() => setSelectedCategory('all')}
                     aria-pressed={selectedCategory === 'all'}
                     className={`min-h-11 min-w-11 px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       selectedCategory === 'all'
-                        ? 'bg-white/20 text-white font-medium'
-                        : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+                        ? 'border border-cyan-300/35 bg-cyan-400/18 text-cyan-100 font-semibold'
+                        : 'millos-well text-slate-300 hover:border-cyan-200/25 hover:text-white'
                     }`}
                   >
                     {t('all')}
@@ -396,8 +478,8 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                       aria-pressed={selectedCategory === cat}
                       className={`min-h-11 min-w-11 flex items-center justify-center gap-1.5 px-3 py-1 text-xs rounded-full whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         selectedCategory === cat
-                          ? 'bg-white/20 text-white font-medium'
-                          : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+                          ? 'border border-cyan-300/35 bg-cyan-400/18 text-cyan-100 font-semibold'
+                          : 'millos-well text-slate-300 hover:border-cyan-200/25 hover:text-white'
                       }`}
                     >
                       <KnowledgeIconComponent icon={getCategoryIcon(cat)} className="w-3 h-3" />
@@ -415,12 +497,12 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                     const isExpanded = expandedCategories.has(category);
 
                     return (
-                      <div key={category} className="border-b border-slate-700/50">
+                      <div key={category} className="border-b border-cyan-200/10">
                         <button
                           type="button"
                           onClick={() => toggleCategory(category)}
                           aria-expanded={isExpanded}
-                          className="w-full min-h-11 flex items-center gap-2 px-4 py-3 hover:bg-slate-800/50 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+                          className="w-full min-h-11 flex items-center gap-2 px-4 py-3 hover:bg-white/[0.05] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
                         >
                           {isExpanded ? (
                             <ChevronDown className="w-4 h-4 text-slate-400" aria-hidden="true" />
@@ -443,6 +525,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                           <div>
                             {entries.map((entry) => {
                               const isNewEntry = isNew(entry.id);
+                              const isReadEntry = readEntries.has(entry.id);
                               const isSelected = selectedEntry?.id === entry.id;
 
                               return (
@@ -454,8 +537,8 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                                   aria-current={isSelected ? 'true' : undefined}
                                   className={`w-full min-h-11 flex items-center gap-3 px-6 py-2.5 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
                                     isSelected
-                                      ? 'bg-white/10 border-l-2 border-white'
-                                      : 'hover:bg-slate-800/50 border-l-2 border-transparent'
+                                      ? 'bg-cyan-400/14 border-l-2 border-cyan-300'
+                                      : 'hover:bg-white/[0.05] border-l-2 border-transparent'
                                   }`}
                                 >
                                   <KnowledgeIconComponent
@@ -473,6 +556,12 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                                         <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-white/20 text-white rounded">
                                           {t('newBadge')}
                                         </span>
+                                      )}
+                                      {!isNewEntry && isReadEntry && (
+                                        <CheckCircle2
+                                          className="ml-auto h-3.5 w-3.5 shrink-0 text-emerald-400"
+                                          aria-hidden="true"
+                                        />
                                       )}
                                     </div>
                                   </div>
@@ -527,6 +616,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                       focusAfterSelection.current = { entryId: selectedEntry.id };
                       setSelectedEntry(null);
                     }}
+                    onCloseModal={onClose}
                     onNavigate={(entryId) => {
                       const entry = KNOWLEDGE_ENTRIES.find((e) => e.id === entryId);
                       if (entry) {
@@ -535,6 +625,7 @@ export function Datalinks({ isOpen, onClose }: DatalinksProps) {
                         setSelectedEntry(entry);
                         markAsRead(entry.id);
                         clearNewBadge(entry.id);
+                        useChronicleStore.getState().readNote(entry.id);
                       }
                     }}
                   />

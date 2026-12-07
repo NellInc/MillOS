@@ -92,6 +92,13 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
   today.setHours(0, 0, 0, 0);
   const weekAgoMs = today.getTime() - 7 * 24 * 60 * 60 * 1000;
   const weekIncidents = safetyIncidents.filter((i) => i.timestamp >= weekAgoMs);
+  const mixCounts = {
+    emergency: safetyIncidents.filter((i) => i.type === 'emergency').length,
+    nearMiss: safetyIncidents.filter((i) => i.type === 'near_miss').length,
+    stop: safetyIncidents.filter((i) => i.type === 'stop').length,
+    evasion: safetyIncidents.filter((i) => i.type === 'evasion').length,
+  };
+  const mixTotal = mixCounts.emergency + mixCounts.nearMiss + mixCounts.stop + mixCounts.evasion;
 
   // Generate safety report
   const generateReport = () => {
@@ -160,14 +167,14 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
     <>
       {/* Summary Stats */}
       <div className="grid grid-cols-2 gap-2">
-        <div className={`rounded-lg p-2 ${theme === 'light' ? 'bg-slate-100' : 'bg-slate-800/50'}`}>
+        <div className={`rounded-xl p-2.5 ${theme === 'light' ? 'bg-slate-100' : 'millos-well'}`}>
           <div
             className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
           >
             {t('lastHour')}
           </div>
           <div
-            className={`text-xl font-bold tabular-nums ${theme === 'light' ? 'text-cyan-700' : 'text-cyan-400'}`}
+            className={`text-xl font-bold tabular-nums ${theme === 'light' ? 'text-cyan-700' : 'text-cyan-300'}`}
           >
             {formatFixed(lastHourIncidents.length, 0)}
           </div>
@@ -175,7 +182,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
             {t('incidents', { n: lastHourIncidents.length })}
           </div>
         </div>
-        <div className={`rounded-lg p-2 ${theme === 'light' ? 'bg-slate-100' : 'bg-slate-800/50'}`}>
+        <div className={`rounded-xl p-2.5 ${theme === 'light' ? 'bg-slate-100' : 'millos-well'}`}>
           <div
             className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
           >
@@ -192,8 +199,65 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
         </div>
       </div>
 
+      {/* Incident Mix Breakdown */}
+      {mixTotal > 0 && (
+        <div
+          data-testid="safety-incident-breakdown"
+          className={`rounded-xl p-2.5 space-y-1.5 ${theme === 'light' ? 'bg-slate-100' : 'millos-card'}`}
+        >
+          <div
+            className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+          >
+            {t('incidentMix')}
+          </div>
+          <div
+            aria-hidden="true"
+            className={`flex h-1.5 w-full overflow-hidden rounded-full ${theme === 'light' ? 'bg-slate-200' : 'millos-meter-track'}`}
+          >
+            {mixCounts.emergency > 0 && (
+              <div
+                className="h-full bg-red-500"
+                style={{ width: `${(mixCounts.emergency / mixTotal) * 100}%` }}
+              />
+            )}
+            {mixCounts.nearMiss > 0 && (
+              <div
+                className="h-full bg-orange-400"
+                style={{ width: `${(mixCounts.nearMiss / mixTotal) * 100}%` }}
+              />
+            )}
+            {mixCounts.stop > 0 && (
+              <div
+                className="h-full bg-amber-400"
+                style={{ width: `${(mixCounts.stop / mixTotal) * 100}%` }}
+              />
+            )}
+            {mixCounts.evasion > 0 && (
+              <div
+                className="h-full bg-blue-400"
+                style={{ width: `${(mixCounts.evasion / mixTotal) * 100}%` }}
+              />
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-1 text-[10px] tabular-nums">
+            <span className={theme === 'light' ? 'text-red-700' : 'text-red-300'}>
+              {t('typeEmergency', { count: formatFixed(mixCounts.emergency, 0) })}
+            </span>
+            <span className={theme === 'light' ? 'text-orange-700' : 'text-orange-300'}>
+              {t('typeNearMiss', { count: formatFixed(mixCounts.nearMiss, 0) })}
+            </span>
+            <span className={theme === 'light' ? 'text-amber-800' : 'text-amber-300'}>
+              {t('typeStop', { count: formatFixed(mixCounts.stop, 0) })}
+            </span>
+            <span className={theme === 'light' ? 'text-blue-700' : 'text-blue-300'}>
+              {t('typeEvasion', { count: formatFixed(mixCounts.evasion, 0) })}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Incident Heat Map Toggle */}
-      <div className={`rounded-lg p-2 ${theme === 'light' ? 'bg-slate-100' : 'bg-slate-800/50'}`}>
+      <div className={`rounded-xl p-2.5 ${theme === 'light' ? 'bg-slate-100' : 'millos-card'}`}>
         <div className="flex items-center justify-between">
           <div>
             <div
@@ -266,7 +330,7 @@ export const SafetyAnalyticsPanel: React.FC = () => {
 
   return (
     <div
-      className={`border-t pt-2 mt-2 ${theme === 'light' ? 'border-slate-200' : 'border-slate-700/50'}`}
+      className={`border-t pt-2 mt-2 ${theme === 'light' ? 'border-slate-200' : 'border-cyan-200/15'}`}
     >
       <button
         type="button"

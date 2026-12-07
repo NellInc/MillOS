@@ -1,9 +1,11 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
 import { useOperationsCampaignStore } from '../../../stores/operationsCampaignStore';
 import { useMaterialFlowStore, type ProductionBatch } from '../../../stores/materialFlowStore';
-import { BatchGenealogySection, GameSpeedControls } from './OverviewPanel';
+import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
+import { raiseProposals, type PlantWorld } from '../../../simulation/partnerProposals';
+import { BatchGenealogySection, GameSpeedControls, OverviewPanel } from './OverviewPanel';
 
 // PLAYTEST-14: batch kilograms are grouped like every other mass in Overview.
 describe('Overview batch masses are grouped', () => {
@@ -115,5 +117,59 @@ describe('Overview pace buttons record the pace the player chose', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Standard, 1x' }));
     fireEvent.click(screen.getByRole('button', { name: 'Paused, inspect freely' }));
     expect(operatorLines()).toEqual([]);
+  });
+});
+
+describe('Overview surfaces open partner floor proposals inline', () => {
+  afterEach(() => {
+    cleanup();
+    usePartnerProposalStore.getState().reset();
+  });
+
+  it('shows open proposal cards without delegation rows and hides once cleared', () => {
+    usePartnerProposalStore.getState().reset();
+    usePartnerProposalStore.getState().setDelegation('service', 'ask');
+    const { rerender } = render(<OverviewPanel />);
+    expect(screen.queryByTestId('partner-proposals')).toBeNull();
+
+    const world: PlantWorld = {
+      sessionId: 'session-ov-1',
+      minute: 0,
+      programme: { canAccept: false, programmeCount: 0, lastAcceptedBy: null, offer: null },
+      units: [
+        {
+          machineId: 'rm-101',
+          machineName: 'R.M. 101',
+          wear: 62,
+          breakdownWear: 90,
+          wearPerMinute: 0.039,
+          servicePart: 'filters',
+          failureParts: ['bearings', 'belts'],
+          repairMinutes: 44.5,
+          workOrderRatePerHour: 90,
+          qualityServiced: 99.5,
+          qualityAtFailure: 97.5,
+          strictestMinimum: 95,
+          openWearAlertId: 'alert-ov-1',
+          brokenDown: false,
+          minimumServiceWear: 30,
+        },
+      ],
+    };
+    act(() => {
+      usePartnerProposalStore.getState().setProposals(
+        raiseProposals(world, [], () => 'prop-ov-1'),
+        1
+      );
+    });
+    rerender(<OverviewPanel />);
+    expect(screen.getByTestId('partner-proposal-prop-ov-1')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask me' })).toBeNull();
+
+    act(() => {
+      usePartnerProposalStore.getState().reset();
+    });
+    rerender(<OverviewPanel />);
+    expect(screen.queryByTestId('partner-proposals')).toBeNull();
   });
 });

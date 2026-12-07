@@ -844,9 +844,9 @@ const BILLBOARD_MATERIALS = {
   steel: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#374151',
-      roughness: 0.4,
+      roughness: 0.32,
       metalness: 0.85,
-      envMapIntensity: 0.65,
+      envMapIntensity: 1.1,
     }),
     'metal'
   ),

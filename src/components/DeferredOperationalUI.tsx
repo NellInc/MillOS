@@ -22,6 +22,7 @@ import { useT } from '../i18n';
 import { deferredOperationalUIMessages } from './DeferredOperationalUI.messages';
 import { keyboardShortcutsMessages } from '../hooks/useKeyboardShortcuts.messages';
 import { vehicleTelemetryRegistry } from '../simulation/vehicles/vehicleTelemetryRegistry';
+import { FORKLIFT_LOAD_KIND } from '../simulation/forkliftCargoStations';
 import { useForkliftDriveStore } from '../stores/forkliftDriveStore';
 import {
   forkliftCrewLive,
@@ -35,26 +36,116 @@ import { useModalDialogOpen } from './ui/useModalDialogOpen';
 import { useMobileControlStore } from '../stores/mobileControlStore';
 import { useChronicleStore } from '../stores/chronicleStore';
 
+interface LiveForkliftTelemetry {
+  id: string;
+  cargo?: ForkliftData['cargo'];
+  phase: string;
+  stopReason: string;
+}
+
+const PICKUP_PHASES = new Set([
+  'aligning',
+  'lowering',
+  'inserting',
+  'engaging',
+  'lifting',
+  'tilting',
+  'retracting',
+]);
+const DROPOFF_PHASES = new Set(['levelling', 'placing', 'disengaging', 'withdrawing', 'resetting']);
+
+type ForkliftTaskKey =
+  | 'taskEmergencyStop'
+  | 'taskPaused'
+  | 'taskPedestrianYield'
+  | 'taskTrafficWait'
+  | 'taskRouteBlocked'
+  | 'taskWaitingDock'
+  | 'taskParkedCrew'
+  | 'taskPickingUp'
+  | 'taskSettingDown'
+  | 'taskCarrying'
+  | 'taskMovingEmpty';
+
+function resolveForkliftTaskKey(
+  telemetry: LiveForkliftTelemetry | null,
+  cargo: ForkliftData['cargo'] | undefined
+): ForkliftTaskKey | null {
+  if (!telemetry) return null;
+  switch (telemetry.stopReason) {
+    case 'emergency-stop':
+      return 'taskEmergencyStop';
+    case 'simulation-paused':
+      return 'taskPaused';
+    case 'pedestrian-yield':
+      return 'taskPedestrianYield';
+    case 'crossing-reservation':
+    case 'vehicle-queue':
+    case 'vehicle-yield':
+      return 'taskTrafficWait';
+    case 'route-blocked':
+      return 'taskRouteBlocked';
+    case 'logistics-interlock':
+      return 'taskWaitingDock';
+    case 'scheduled':
+      return 'taskParkedCrew';
+  }
+  if (PICKUP_PHASES.has(telemetry.phase)) return 'taskPickingUp';
+  if (DROPOFF_PHASES.has(telemetry.phase)) return 'taskSettingDown';
+  return cargo === 'pallet' ? 'taskCarrying' : 'taskMovingEmpty';
+}
+
+function readTelemetrySnapshot(id: string | undefined): LiveForkliftTelemetry | null {
+  if (!id) return null;
+  const snapshot = vehicleTelemetryRegistry.get(id);
+  return snapshot
+    ? {
+        id,
+        cargo: snapshot.cargo,
+        phase: snapshot.phase,
+        stopReason: snapshot.stopReason,
+      }
+    : null;
+}
+
 /**
- * The selected forklift's load as it is now. The click hands over one reading;
- * the forklift keeps publishing its cargo, so the open inspector re-reads it.
- * Working if 'Cargo' changes while the panel stays open on a working forklift.
+ * The selected forklift's load and vehicle state as it is now. The click hands
+ * over one reading; the forklift keeps publishing telemetry, so the open
+ * inspector re-reads it every 500 ms.
+ * Working if 'Cargo' and 'Task' follow a working forklift while the card is open.
  */
-function useLiveForkliftCargo(forklift: ForkliftData | null): ForkliftData['cargo'] | undefined {
-  const [live, setLive] = React.useState<{ id: string; cargo: ForkliftData['cargo'] } | null>(null);
+function useLiveForkliftTelemetry(forklift: ForkliftData | null): {
+  cargo: ForkliftData['cargo'] | undefined;
+  taskKey: ForkliftTaskKey | null;
+} {
   const id = forklift?.id;
+  const [live, setLive] = React.useState<LiveForkliftTelemetry | null>(() =>
+    readTelemetrySnapshot(id)
+  );
   React.useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setLive(null);
+      return;
+    }
     const read = () => {
-      const cargo = vehicleTelemetryRegistry.get(id)?.cargo;
-      if (cargo)
-        setLive((prev) => (prev?.id === id && prev.cargo === cargo ? prev : { id, cargo }));
+      const next = readTelemetrySnapshot(id);
+      if (!next) return;
+      setLive((prev) =>
+        prev?.id === id &&
+        prev.cargo === next.cargo &&
+        prev.phase === next.phase &&
+        prev.stopReason === next.stopReason
+          ? prev
+          : next
+      );
     };
     read();
     const timer = window.setInterval(read, 500);
     return () => window.clearInterval(timer);
   }, [id]);
-  return live && live.id === id ? live.cargo : forklift?.cargo;
+  const current = live && live.id === id ? live : readTelemetrySnapshot(id);
+  const cargo = current?.cargo ?? forklift?.cargo;
+  return { cargo, taskKey: resolveForkliftTaskKey(current, cargo) };
 }
 
 type CrewStatus = 'seated' | 'climbing' | 'away' | 'waiting';
@@ -160,7 +251,13 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
   // The X-key stop's notice, in the language it was raised in, marks the
   // emergency styling; an English literal missed it in pt-BR.
   const tShortcuts = useT(keyboardShortcutsMessages);
-  const forkliftCargo = useLiveForkliftCargo(selectedForklift);
+  const { cargo: forkliftCargo, taskKey: forkliftTaskKey } =
+    useLiveForkliftTelemetry(selectedForklift);
+  const forkliftLoadKind =
+    selectedForklift &&
+    Object.prototype.hasOwnProperty.call(FORKLIFT_LOAD_KIND, selectedForklift.id)
+      ? FORKLIFT_LOAD_KIND[selectedForklift.id]
+      : undefined;
   // Forklifts are crewed and a first-person player can board one, so the
   // Control line names who drives it. Working if boarding it reads 'You'.
   const drivenForkliftId = useForkliftDriveStore((state) => state.drivenId);
@@ -231,6 +328,14 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
                 <dt className="text-slate-300">{t('idLabel')}</dt>
                 <dd className="font-mono text-white">{selectedForklift.id}</dd>
               </div>
+              {forkliftLoadKind && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-slate-300">{t('laneLabel')}</dt>
+                  <dd className="text-right text-slate-200">
+                    {t(forkliftLoadKind === 'flour' ? 'laneShipping' : 'laneReceiving')}
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between gap-4">
                 <dt className="text-slate-300">{t('controlLabel')}</dt>
                 <dd className="text-white">
@@ -249,6 +354,12 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
                   {forkliftCargo === 'pallet' ? t('loaded') : t('empty')}
                 </dd>
               </div>
+              {forkliftTaskKey && (
+                <div className="flex justify-between gap-4" data-testid="forklift-live-task">
+                  <dt className="text-slate-300">{t('taskLabel')}</dt>
+                  <dd className="text-right text-cyan-200">{t(forkliftTaskKey)}</dd>
+                </div>
+              )}
             </dl>
           </motion.aside>
         )}

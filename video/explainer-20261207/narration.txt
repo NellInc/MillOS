@@ -1,0 +1,17 @@
+A working grain mill inside a browser tab: fifteen interactive machines across four production zones turning raw grain into bagged flour, surrounded by a living valley, village, railway, and hillside castle. Welcome to MillOS.
+
+Follow the flow from raw storage to dispatch. In Zone One, five towering silos, Alpha through Epsilon, track grain levels in real time. Down on the milling floor, four roller mills, R.M. 101 through 104, grind grain while monitoring speed, temperature, and vibration. Above them in Zone Three, three elevated plansifters oscillate to grade the stock, before Zone Four's three packer lines seal finished flour at up to forty-two bags a minute.
+
+Every shift connects commercial orders to physical flow. Customer commitments pick a real recipe: wheat routes to flour, while corn routes to semolina, conserving batch genealogy and mass all the way through quality release. Crewed forklifts and scheduled trucks obey live logistics interlocks, loading only released stock at docked bays and crediting revenue only when a dispatch manifest departs.
+
+Beneath the factory floor sits a simulated SCADA workspace built to take industrial telemetry seriously. One hundred and twenty-two live tags stream into twenty-four-hour historian trends, paired with ISA-18.2-informed alarm lifecycles, fault injection, and six development protocol adapters. It makes no claim to control a physical plant, yet behaves with the discipline of a real control room.
+
+Working alongside you is a dual-brain AI. Every six seconds, a deterministic heuristic engine handles rapid tactical adjustments. Every forty-five seconds, an optional strategic model, running locally on WebGPU or with your own provider key held strictly in page memory, reasons across shifts, weather, and cascade risks to propose priced, multi-step floor decisions instead of silent overrides.
+
+MillOS also houses a local Workplace laboratory shaped by Semco, Mondragon, and Bilateral Alignment from Creed Space. Compare coordinator-led, team agreement, and member governance charters on the very same order plan. Test protected rest, revocable cover consent, and challengeable adviser decisions, with public relationship receipts and zero efficiency scores ever placed on people.
+
+At any moment, step out of orbit into first-person walk mode. Climb ladders across the milling hall, take the wheel of a forklift, run a four-exit emergency egress drill, or watch dusk settle over the town square and valley.
+
+Engineered with React, Three.js, Rapier physics, an interactive logistics layout planner, and an original eight-track soundtrack, MillOS is an open experiment in agentic simulation and genuine human-AI partnership.
+
+Step onto the milling floor and explore live at mill o s dot net.

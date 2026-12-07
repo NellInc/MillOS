@@ -7,10 +7,15 @@ const NISSEN_FALLBACK_GEOS = {
   base: new THREE.BoxGeometry(1, 1, 1),
 };
 const NISSEN_FALLBACK_MATERIALS = {
-  shell: new THREE.MeshStandardMaterial({ color: '#6b7280', roughness: 0.7, metalness: 0.4 }),
-  caps: new THREE.MeshStandardMaterial({ color: '#5a6268', roughness: 0.8 }),
-  door: new THREE.MeshStandardMaterial({ color: '#3e2723', roughness: 0.9 }),
-  base: new THREE.MeshStandardMaterial({ color: '#4a4a4a', roughness: 0.9 }),
+  shell: new THREE.MeshStandardMaterial({
+    color: '#6b7280',
+    roughness: 0.44,
+    metalness: 0.78,
+    envMapIntensity: 1.05,
+  }),
+  caps: new THREE.MeshStandardMaterial({ color: '#5a6268', roughness: 0.66 }),
+  door: new THREE.MeshStandardMaterial({ color: '#3e2723', roughness: 0.72 }),
+  base: new THREE.MeshStandardMaterial({ color: '#4a4a4a', roughness: 0.8 }),
 };
 
 /** Loading/error shell: one set of matched end faces, with the current palette. */

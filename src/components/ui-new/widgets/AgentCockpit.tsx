@@ -258,7 +258,7 @@ export const AgentCockpit: React.FC = () => {
   return (
     <div className="space-y-3" data-testid="agent-cockpit">
       <section
-        className="rounded-xl border border-cyan-400/20 bg-slate-950/65 p-3"
+        className="millos-card rounded-xl border-cyan-300/25 p-3.5"
         aria-labelledby="agent-situation-heading"
       >
         <div className="flex items-start justify-between gap-3">
@@ -293,10 +293,7 @@ export const AgentCockpit: React.FC = () => {
         </div>
       </section>
 
-      <section
-        className="rounded-xl border border-white/10 bg-slate-950/55 p-3"
-        aria-labelledby="agent-exceptions-heading"
-      >
+      <section className="millos-card rounded-xl p-3.5" aria-labelledby="agent-exceptions-heading">
         <h3
           id="agent-exceptions-heading"
           className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-300"

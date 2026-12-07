@@ -1,7 +1,9 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HudResult } from './HudResult';
-import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
+import { LINE_RESTART_ALERT_ID, useGameSimulationStore } from '../../../stores/gameSimulationStore';
+import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
+import { pendingProposalFocus, takeProposalFocus } from '../../proposalCardFocus';
 import {
   useOperationsCampaignStore,
   type CampaignTickContext,
@@ -304,5 +306,58 @@ describe('unread notices, surfaced once', () => {
     expect(chip()).toHaveTextContent('Quality hold');
     act(() => vi.advanceTimersByTime(5000));
     expect(chip()).toBeNull();
+  });
+
+  it('routes an open partner proposal notice, a line-restart notice, and a shift grade on click', () => {
+    const opened: unknown[] = [];
+    const onOpen = (event: Event) => opened.push((event as CustomEvent).detail);
+    window.addEventListener('millos:open-operations-workspace', onOpen);
+    try {
+      usePartnerProposalStore.setState({
+        proposals: [
+          {
+            id: 'prop-hud-1',
+            kind: 'intake',
+            status: 'open',
+            createdAtMinute: 0,
+            windowMinutes: 10,
+            defaultOptionId: 'accept',
+            reason: { kind: 'intake', fallingNumber: 240, moisture: 15.2, protein: 12.1 },
+            options: [{ id: 'accept', price: {} }],
+          } as never,
+        ],
+      });
+      render(<HudResult />);
+      act(() => {
+        useUIStore
+          .getState()
+          .addAlert(alert('partner-proposal-prop-hud-1', 'warning', 'Grain intake proposal'));
+      });
+      expect(chip()).toHaveAttribute('data-actionable', 'true');
+      fireEvent.click(chip()!);
+      expect(opened).toEqual(['ai']);
+      expect(pendingProposalFocus()).toBe('prop-hud-1');
+      takeProposalFocus('prop-hud-1');
+      expect(
+        useUIStore.getState().alerts.find((a) => a.id === 'partner-proposal-prop-hud-1')
+          ?.acknowledged
+      ).toBe(true);
+      expect(chip()).toBeNull();
+
+      act(() => {
+        useUIStore.getState().addAlert(alert(LINE_RESTART_ALERT_ID, 'warning', 'Restart owed'));
+      });
+      fireEvent.click(chip()!);
+      expect(opened.at(-1)).toBe('safety');
+
+      act(() => {
+        game().triggerCelebration('shift_complete', { grade: 'A', shiftKey: 'day-0-morning' });
+      });
+      fireEvent.click(chip()!);
+      expect(opened.at(-1)).toBe('overview');
+    } finally {
+      window.removeEventListener('millos:open-operations-workspace', onOpen);
+      usePartnerProposalStore.setState({ proposals: [] });
+    }
   });
 });

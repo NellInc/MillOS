@@ -71,6 +71,12 @@ export const safetyPanelMessages = defineMessages({
       'Everything stops: machines, forklifts, the lot. The alarm stays on until you clear the interlock from this panel.',
     confirmLabel: 'Trigger emergency stop',
     facilityStopIncident: 'Facility emergency stop triggered from the Safety panel',
+
+    dustHeading: 'Dust and air handling',
+    dustNominal: 'Dust extraction nominal',
+    dustFilterElevated: 'Dust filter differential pressure elevated',
+    dustDuctFireActive: 'Duct fire active: suppression required in Chronicle',
+    dustDuctFireSuppressing: 'Duct fire suppression under way',
   },
   'pt-BR': {
     loading: 'Carregando...',
@@ -136,5 +142,11 @@ export const safetyPanelMessages = defineMessages({
       'Tudo para: máquinas, empilhadeiras, tudo. O alarme continua ligado até você liberar o intertravamento neste painel.',
     confirmLabel: 'Acionar parada de emergência',
     facilityStopIncident: 'Parada de emergência da unidade acionada pelo painel de Segurança',
+
+    dustHeading: 'Poeira e ventilação',
+    dustNominal: 'Extração de poeira nominal',
+    dustFilterElevated: 'Pressão diferencial do filtro de poeira elevada',
+    dustDuctFireActive: 'Incêndio no duto ativo: combate necessário na Crônica',
+    dustDuctFireSuppressing: 'Combate ao incêndio no duto em andamento',
   },
 });

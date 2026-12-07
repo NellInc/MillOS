@@ -729,13 +729,17 @@ const unchangedSourceHashes = {
   // 2026-11-07, reviewed: grass clutter thins smoothly with distance
   // (`clutterVisibleCount`) and keeps Halton order; hedge placement unchanged.
   // 2026-12-05, reviewed (cee862a0): foliage material envMapIntensity 0.55; hedge placement unchanged.
+  // 2026-12-06, reviewed (Wave HU): canopyTint saturation/lightness tuning; hedge placement unchanged.
   'src/components/scenery/InstancedFoliage.tsx':
-    '5f50c653addac127a0eeb4e7690c47e05f6b9f9991e3e2672e8b569adc909193',
+    '96fb7793744fe2fee8d304145e79b297544b816cb77dcefbc20242a65c1eadf0',
   // 2026-12-05, reviewed (cee862a0): wind driver material/uniform updates; placement unchanged.
   'src/components/scenery/WindDriver.tsx':
     'd39401cf1d8b928ce2a069a6e1f37e867aed6e90f83ff2b54981289100c7b968',
   // 2026-12-05, reviewed (cee862a0): surface finish tuning; heights/grounding unchanged.
-  'src/utils/worldSurface.ts': 'f89e294a193c6844a315ccd811d5f6e324d527d0c1579877822b8b6786578588',
+  // 2026-12-06, reviewed (Waves HL-HU): material-only surface finish tuning; heights/grounding unchanged.
+  // 2026-12-06, reviewed (Wave IU): material-only wet-puddle direct specular sheen; heights/grounding unchanged.
+  // 2026-12-06, reviewed (Pass 1 Look-Dev): foliage crown translucency and wet storm Mill-facade puddle reflection; heights/grounding unchanged.
+  'src/utils/worldSurface.ts': '5d23d6800fc1b6f284d5ff25b2288dbd4a68b1f7d8beb7f61abdaf97c834de11',
   // Current f8de1b6 delivery preserves its generated-surface and material owners.
   // This placement-only repair must keep those full-file inputs exact.
   'src/components/models/GeneratedGeometrySurface.tsx':
@@ -751,8 +755,9 @@ const unchangedSourceHashes = {
   // the trunk profile and its parkTrunkUnit match are unchanged.
   // 2026-11-07, reviewed: two parkland trees moved off the railway road
   // (D-047) to (55.5, 100) and (86.5, 99.5); no geometry changed.
+  // 2026-12-06, reviewed (Wave HU): TREE_FOLIAGE_MATERIALS tint tuning; geometry and placement unchanged.
   'src/components/exterior/ExteriorVegetation.tsx':
-    '359d42c1ab20aeb6b5ca523bb8c5f60220e2cdd1ea310fe33774770a2300f699',
+    'ae700c7bfd8993faad9bae8bc5ca40762ecf8506a516b8376128fc30513487e7',
   // 2026-11-07, reviewed: adds only the railway road's dirt band (D-047),
   // far from the riverbank; no existing region changed.
   'src/components/terrain/splatMapGenerator.ts':
@@ -760,8 +765,9 @@ const unchangedSourceHashes = {
   'src/components/terrain/terrainTypes.ts':
     '7725c817cd4b1fe4aae9cde34b62196d5b304a7cc36beb0803970614e5c078a4',
   // 2026-12-05, reviewed (cee862a0): terrain material tuning; heightfield/grounding unchanged.
+  // 2026-12-06, reviewed (Wave HU): roughnessRemap tuning; heightfield and grounding unchanged.
   'src/components/terrain/TerrainGround.tsx':
-    'df5f2068e0371f33d71a3b6672b11427c6267f3b2fd361c3470891182d88d975',
+    '15fe64a652262940ea29634c3066c8af2b9c260e278ab0a9ed3fedfda4240188',
   // 2026-11-08, reviewed: the south road's west edge line now stops at the
   // shuttle turnaround apron (STATION_ROAD_TURNAROUND_GAP_START); nothing else changed.
   'src/constants/siteLayout.ts': 'd1fa67be90ffa789b1d56d5b954eefdbbc3585ba2e8631643e23868ecbf24092',

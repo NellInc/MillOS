@@ -195,13 +195,21 @@ export function CastleAccessTrail({ segments }: { segments: number }) {
         new THREE.MeshStandardMaterial({
           name: 'castle-access-limestone',
           vertexColors: true,
-          roughness: 0.97,
+          roughness: 0.84,
           polygonOffset: true,
           polygonOffsetFactor: POLYGON_OFFSET.exteriorTop.factor,
           polygonOffsetUnits: POLYGON_OFFSET.exteriorTop.units,
         }),
         'masonry',
-        { macro: 0.16, meso: 0.22, reliefMetres: 0.011, grime: 0.06, dust: 0, edge: 0.04 }
+        {
+          macro: 0.16,
+          meso: 0.22,
+          reliefMetres: 0.011,
+          grime: 0.06,
+          dust: 0,
+          edge: 0.04,
+          weatherWet: true,
+        }
       ),
     []
   );

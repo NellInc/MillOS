@@ -25,14 +25,14 @@ import { useProductionStore } from '../../stores/productionStore';
 import { useGameSimulationStore, useUIStore } from '../../stores';
 import { encodeFactoryContextVCL } from '../../utils/vclEncoder';
 import { formatFixed, useT } from '../../i18n';
+import { clockMinuteOfDay } from '../../utils/timeFormatting';
 import { vclDebugPanelMessages } from './VCLDebugPanel.messages';
 
-export const VCLDebugPanel: React.FC = () => {
+const VCLDebugPanelBody: React.FC = () => {
   const reducedMotion = useReducedMotion();
   const t = useT(vclDebugPanelMessages);
   // Example verbose text that VCL replaces, resolved in the active language.
   const verboseExample = t('verboseExample');
-  const showVCLDebug = useAIConfigStore((state) => state.showVCLDebug);
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -52,7 +52,8 @@ export const VCLDebugPanel: React.FC = () => {
 
   const machines = useProductionStore((state) => state.machines);
   const alerts = useUIStore((state) => state.alerts);
-  const gameTime = useGameSimulationStore((state) => state.gameTime);
+  const clockMinute = useGameSimulationStore((state) => clockMinuteOfDay(state.gameTime, 12));
+  const gameTime = clockMinute / 60;
   const weather = useGameSimulationStore((state) => state.weather);
   const currentShift = useGameSimulationStore((state) => state.currentShift);
 
@@ -102,10 +103,8 @@ export const VCLDebugPanel: React.FC = () => {
     }
   };
 
-  if (!showVCLDebug) return null;
-
   return (
-    <div className="bg-gradient-to-br from-slate-900 via-purple-950/50 to-slate-900 rounded-xl border-2 border-cyan-400/40 overflow-hidden shadow-2xl shadow-cyan-500/10">
+    <div className="millos-card rounded-2xl border-cyan-300/35 overflow-hidden shadow-2xl shadow-cyan-500/10">
       {/* Premium Header */}
       <button
         type="button"
@@ -388,4 +387,11 @@ export const VCLDebugPanel: React.FC = () => {
       </AnimatePresence>
     </div>
   );
+};
+
+// Off by default: keep the tick-rate subscriptions and VCL encoding inside the
+// body so a hidden debug card costs zero CPU and re-renders.
+export const VCLDebugPanel: React.FC = () => {
+  const showVCLDebug = useAIConfigStore((state) => state.showVCLDebug);
+  return showVCLDebug ? <VCLDebugPanelBody /> : null;
 };

@@ -18,7 +18,7 @@ const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const CHANNEL_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#918f8a',
-    roughness: 0.9,
+    roughness: 0.8,
     metalness: 0,
   }),
   'masonry',
@@ -27,7 +27,7 @@ const CHANNEL_MATERIAL = applyWorldSurface(
 const KERB_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#b0ada5',
-    roughness: 0.86,
+    roughness: 0.78,
     metalness: 0,
   }),
   'masonry',

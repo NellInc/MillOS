@@ -25,7 +25,7 @@ import { useGraphicsStore } from '../../stores/graphicsStore';
 type Ground = (x: number, z: number) => number;
 const flat: Ground = () => EXTERIOR_LAYERS.ground;
 const material = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }),
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }),
   'masonry',
   {
     lichen: 0,
@@ -33,12 +33,12 @@ const material = applyWorldSurface(
     macro: 0.16,
     mesoPeriod: 0.28,
     meso: 0.18,
-    reliefMetres: 0.012,
+    reliefMetres: 0.016,
   }
 );
 export const REALM_PAVING_MATERIAL = new THREE.MeshStandardMaterial({
   vertexColors: true,
-  roughness: 0.94,
+  roughness: 0.84,
   depthWrite: true,
   polygonOffset: true,
   polygonOffsetFactor: POLYGON_OFFSET.strong.factor,
@@ -55,22 +55,20 @@ export const REALM_PAVING_MATERIAL = new THREE.MeshStandardMaterial({
  * open ground they turn a path into sand, see `masonry`). A clone, so the
  * village square and farm paving keep their accepted look; same draw count.
  */
-export const WORLD_REALM_PAVING_MATERIAL = applyWorldSurface(
-  REALM_PAVING_MATERIAL.clone(),
-  'masonry',
-  {
-    macroPeriod: 5,
-    macro: 0.22,
-    mesoPeriod: 0.3,
-    meso: 0.22,
-    reliefMetres: 0.011,
-    grime: 0,
-    dust: 0,
-    edge: 0,
-    lichen: 0,
-    weatherWet: true,
-  }
-);
+const worldRealmPavingBase = REALM_PAVING_MATERIAL.clone();
+worldRealmPavingBase.color.set('#fff3e0');
+export const WORLD_REALM_PAVING_MATERIAL = applyWorldSurface(worldRealmPavingBase, 'masonry', {
+  macroPeriod: 5,
+  macro: 0.22,
+  mesoPeriod: 0.3,
+  meso: 0.22,
+  reliefMetres: 0.015,
+  grime: 0,
+  dust: 0,
+  edge: 0,
+  lichen: 0,
+  weatherWet: true,
+});
 
 /**
  * The cereal field's soil. It shared the paving's flat vertex-coloured finish

@@ -11,13 +11,14 @@ export function createLockGateSurface() {
   const { map, bumpMap } = getLockGateTextures();
   return new THREE.MeshStandardMaterial({
     name: 'lock-weathered-oak-and-iron',
-    color: '#ffffff',
+    color: '#685848',
     vertexColors: true,
     map,
     bumpMap,
-    bumpScale: 0.014,
-    roughness: 0.88,
+    bumpScale: 0.019,
+    roughness: 0.44,
     metalness: 0.08,
+    envMapIntensity: 1.48,
   });
 }
 

@@ -263,18 +263,22 @@ const MATERIALS = {
     edge: 0,
   }),
   /** Leveller control station on each post's hall face: RAL 7035 switchgear grey. */
-  station: steel('#c3c6c2', 0, {}, DOCK_PAINT_MIN_LUMINANCE, { indoorBounce: 0.85 }),
-  stationDoor: steel('#d2d4d0', 0, {}, DOCK_PAINT_MIN_LUMINANCE, { indoorBounce: 0.85 }),
+  station: steel('#c3c6c2', 0, { roughness: 0.44 }, DOCK_PAINT_MIN_LUMINANCE, {
+    indoorBounce: 0.85,
+  }),
+  stationDoor: steel('#d2d4d0', 0, { roughness: 0.42 }, DOCK_PAINT_MIN_LUMINANCE, {
+    indoorBounce: 0.85,
+  }),
   trim: steel('#64748b', 0.7, { roughnessMap: HEADER_ORM }),
   plate: steel('#475569', 0.7, { roughnessMap: PLATE_ORM, normalMap: PLATE_NORMAL }),
   /** Lamp housing: painted pressed steel, small enough for no relief map. */
-  housing: steel('#1e293b', 0.6, {}),
+  housing: steel('#1e293b', 0.6, { roughness: 0.38 }),
   sign: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#1e40af',
       emissive: '#1d4ed8',
-      emissiveIntensity: 0.14,
-      roughness: 0.5,
+      emissiveIntensity: 0.22,
+      roughness: 0.38,
       metalness: 0,
     }),
     'signage',
@@ -286,7 +290,7 @@ const MATERIALS = {
 const DOCK_SIGN_TEXT_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
   emissive: '#e2e8f0',
-  emissiveIntensity: 0.32,
+  emissiveIntensity: 0.55,
   roughness: 0.6,
   metalness: 0,
   side: THREE.DoubleSide,
@@ -331,6 +335,7 @@ const HAZARD_PAINT_YELLOW = applyWorldSurface(
     color: '#eab308',
     emissive: '#eab308',
     emissiveIntensity: 0.15,
+    roughness: 0.52,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: POLYGON_OFFSET.standard.factor,
@@ -343,6 +348,7 @@ const HAZARD_PAINT_YELLOW = applyWorldSurface(
 const HAZARD_PAINT_BLACK = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#1e293b',
+    roughness: 0.52,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: POLYGON_OFFSET.moderate.factor,
@@ -669,14 +675,12 @@ export const OpenDockOpening: React.FC<OpenDockOpeningProps> = ({
               (flanges.outerPostFlange.y0 + flanges.outerPostFlange.y1) / 2 - height / 2,
               frameDepth / 2 + 0.1,
             ]}
-            castShadow
           />
           <mesh
             geometry={UNIT_BOX}
             material={MATERIALS.flange}
             scale={[frameWidth + 0.3, height, 0.15]}
             position={[0, 0, -frameDepth / 2 - 0.1]}
-            castShadow
           />
           {postDetail.map((part, partIndex) => (
             <mesh
@@ -685,7 +689,6 @@ export const OpenDockOpening: React.FC<OpenDockOpeningProps> = ({
               material={MATERIALS[part.material]}
               scale={[...part.scale]}
               position={[...part.position]}
-              castShadow={part.role === 'station'}
               // A stiffener's top face looks at the sky; under the roof it
               // takes the roof's shadow rather than the noon sun.
               receiveShadow={part.role === 'stiffener'}
@@ -707,7 +710,6 @@ export const OpenDockOpening: React.FC<OpenDockOpeningProps> = ({
           material={MATERIALS.headerFlange}
           scale={[width + frameWidth * 2 + 0.6, frameWidth + 0.2, 0.15]}
           position={[0, 0, frameDepth / 2 + 0.1]}
-          castShadow
         />
       </group>
 
@@ -775,7 +777,6 @@ export const OpenDockOpening: React.FC<OpenDockOpeningProps> = ({
                 ]}
                 // The box's long axis is +Y; Rx(a) takes it to (0, cos a, sin a).
                 rotation={[Math.atan2(dz, dy), 0, 0]}
-                castShadow
               />
             );
           })}

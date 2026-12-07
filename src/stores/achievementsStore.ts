@@ -22,7 +22,7 @@ export interface Achievement {
   id: string;
   name: string;
   description: string;
-  category: 'production' | 'safety' | 'efficiency' | 'bilateral' | 'social';
+  category: 'production' | 'safety' | 'efficiency' | 'bilateral' | 'social' | 'learning';
   icon: string;
   unlocked: boolean;
   unlockedAt?: Date;
@@ -119,6 +119,17 @@ const ACHIEVEMENT_COPY: Record<string, AchievementCopyKeys> = {
   },
   'first-season': { name: 'firstSeasonName', description: 'firstSeasonDescription' },
   'charter-signed': { name: 'charterSignedName', description: 'charterSignedDescription' },
+  'cutaway-explorer': {
+    name: 'cutawayExplorerName',
+    description: 'cutawayExplorerDescription',
+  },
+  'mill-scholar': { name: 'millScholarName', description: 'millScholarDescription' },
+  'batch-detective': { name: 'batchDetectiveName', description: 'batchDetectiveDescription' },
+  'independent-judgement': {
+    name: 'independentJudgementName',
+    description: 'independentJudgementDescription',
+  },
+  'master-miller': { name: 'masterMillerName', description: 'masterMillerDescription' },
 };
 
 const achievementCopy = (id: string): { name: string; description: string } | null => {
@@ -396,6 +407,46 @@ const achievementDefinitions: AchievementDefinition[] = [
     unlocked: false,
     progress: 0,
     target: 1,
+  },
+  {
+    id: 'cutaway-explorer',
+    category: 'learning',
+    icon: 'Compass',
+    unlocked: false,
+    progress: 0,
+    target: 3,
+  },
+  {
+    id: 'mill-scholar',
+    category: 'learning',
+    icon: 'BookOpen',
+    unlocked: false,
+    progress: 0,
+    target: 3,
+  },
+  {
+    id: 'batch-detective',
+    category: 'learning',
+    icon: 'FlaskConical',
+    unlocked: false,
+    progress: 0,
+    target: 1,
+  },
+  {
+    id: 'independent-judgement',
+    category: 'bilateral',
+    icon: 'Scale',
+    unlocked: false,
+    progress: 0,
+    target: 1,
+  },
+  {
+    id: 'master-miller',
+    category: 'learning',
+    icon: 'GraduationCap',
+    unlocked: false,
+    progress: 0,
+    target: 6,
   },
 ];
 

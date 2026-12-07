@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Activity, Boxes, Cpu, Gauge, Route, ShieldCheck } from 'lucide-react';
+import { Activity, Boxes, Cpu, Gauge, MapPin, Route, ShieldCheck } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useProductionStore } from '../../../stores/productionStore';
 import { useOperationsCampaignStore } from '../../../stores/operationsCampaignStore';
@@ -7,10 +7,12 @@ import { openProgramme } from '../../../stores/programmeCommitment';
 import { useSafetyStore } from '../../../stores/safetyStore';
 import { AgentCockpit } from './AgentCockpit';
 import { WorkplaceLab } from './WorkplaceLab';
+import { LearningNote } from '../../knowledge/LearningNote';
 import { formatFixed, useT } from '../../../i18n';
 import { autonomyPanelMessages } from './AutonomyPanel.messages';
 import { plantReadinessIndex } from '../../../simulation/plantReadiness';
 import { useRunningThroughput } from '../../../hooks/useRunningThroughput';
+import { dispatchFocusMachine, dispatchOpenWorkspace } from '../../../utils/millosNavigation';
 
 const MetricCard: React.FC<{
   label: string;
@@ -19,9 +21,9 @@ const MetricCard: React.FC<{
   icon: React.ComponentType<{ className?: string }>;
   accent: string;
 }> = ({ label, value, detail, icon: Icon, accent }) => (
-  <div className="rounded-xl border border-white/10 bg-slate-950/55 p-3">
+  <div className="millos-well rounded-xl p-3">
     <div className="flex items-center justify-between gap-3">
-      <span className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-300">
+      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-300">
         {label}
       </span>
       <Icon className={`h-4 w-4 ${accent}`} aria-hidden="true" />
@@ -31,18 +33,26 @@ const MetricCard: React.FC<{
   </div>
 );
 
-const StatusLine: React.FC<{ label: string; ready: boolean; detail: string }> = ({
-  label,
-  ready,
-  detail,
-}) => (
-  <div className="flex items-start gap-3 rounded-lg border border-white/5 bg-white/[0.025] p-2.5">
+const StatusLine: React.FC<{
+  label: string;
+  ready: boolean;
+  detail: string;
+  action?: React.ReactNode;
+}> = ({ label, ready, detail, action }) => (
+  <div className="millos-well flex items-start gap-3 rounded-xl p-2.5">
     <span
-      className={`mt-1 h-2 w-2 flex-none rounded-full ${ready ? 'bg-emerald-400' : 'bg-amber-400'}`}
+      className={`mt-1 h-2 w-2 flex-none rounded-full ${
+        ready
+          ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.55)]'
+          : 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.55)]'
+      }`}
       aria-hidden="true"
     />
-    <div className="min-w-0">
-      <div className="text-xs font-medium text-slate-200">{label}</div>
+    <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs font-medium text-slate-200">{label}</div>
+        {action}
+      </div>
       <div className="mt-0.5 text-xs leading-4 text-slate-300">{detail}</div>
     </div>
   </div>
@@ -68,9 +78,21 @@ export const AutonomyPanel: React.FC = () => {
   );
 
   const runningAssets = machines.filter((machine) => machine.status === 'running').length;
-  const alarmedAssets = machines.filter(
+  const alarmedList = machines.filter(
     (machine) => machine.status === 'warning' || machine.status === 'critical'
-  ).length;
+  );
+  const alarmedAssets = alarmedList.length;
+  const primaryAlarmedMachine = useMemo(() => {
+    if (alarmedList.length === 0) return null;
+    return [...alarmedList].sort((a, b) => {
+      const aCrit = a.status === 'critical' ? 1 : 0;
+      const bCrit = b.status === 'critical' ? 1 : 0;
+      if (bCrit !== aCrit) return bCrit - aCrit;
+      const aWear = Number.isFinite(a.metrics?.wear) ? a.metrics.wear : 0;
+      const bWear = Number.isFinite(b.metrics?.wear) ? b.metrics.wear : 0;
+      return bWear - aWear;
+    })[0];
+  }, [alarmedList]);
   // 0 while the clock is held: a paused plant packs nothing.
   const shownThroughput = useRunningThroughput();
   const readiness = useMemo(
@@ -94,16 +116,18 @@ export const AutonomyPanel: React.FC = () => {
       {/* 5.1: the panel opens on the season's next step; the plant's state and
           the agents sit behind their own disclosure. */}
       <details className="space-y-4">
-        <summary className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
-          <span className="rounded-xl border border-cyan-400/20 bg-cyan-400/10 p-2.5">
+        <summary className="millos-card millos-card-interactive flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
+          <span className="rounded-xl border border-cyan-300/25 bg-cyan-400/12 p-2">
             <Cpu className="h-5 w-5 text-cyan-300" aria-hidden="true" />
           </span>
-          <span className="text-sm font-bold text-white">{t('plantStateTitle')}</span>
+          <span className="text-sm font-semibold tracking-[-0.015em] text-white">
+            {t('plantStateTitle')}
+          </span>
         </summary>
-        <section className="mt-4 overflow-hidden rounded-2xl border border-cyan-400/20 bg-gradient-to-br from-cyan-950/45 via-slate-950/80 to-slate-950/95 p-4">
+        <section className="millos-card mt-4 overflow-hidden rounded-2xl border-cyan-300/25 p-4">
           <div className="flex items-end justify-between gap-4">
             <div>
-              <div className="text-3xl font-black tabular-nums text-cyan-200">
+              <div className="text-3xl font-black tracking-[-0.02em] tabular-nums text-cyan-200">
                 {formatFixed(readiness, 0)}%
               </div>
               <div className="text-xs uppercase tracking-[0.12em] text-slate-300">
@@ -111,9 +135,9 @@ export const AutonomyPanel: React.FC = () => {
               </div>
             </div>
             <div className="w-32" aria-hidden="true">
-              <div className="h-1.5 overflow-hidden rounded-full bg-slate-800">
+              <div className="millos-meter-track h-2 overflow-hidden rounded-full">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400"
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-300"
                   style={{
                     width: `${Math.min(100, Math.max(0, Number.isFinite(readiness) ? readiness : 0))}%`,
                   }}
@@ -159,7 +183,7 @@ export const AutonomyPanel: React.FC = () => {
           />
         </section>
 
-        <section className="rounded-xl border border-white/10 bg-slate-950/55 p-3">
+        <section className="millos-card rounded-xl p-3">
           <div className="mb-2 flex items-center gap-2">
             <Route className="h-4 w-4 text-cyan-400" aria-hidden="true" />
             <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-300">
@@ -173,11 +197,37 @@ export const AutonomyPanel: React.FC = () => {
               detail={
                 alarmedAssets === 0 ? t('processAgree') : t('processHeld', { count: alarmedAssets })
               }
+              action={
+                primaryAlarmedMachine ? (
+                  <button
+                    type="button"
+                    data-testid="autonomy-focus-alarmed"
+                    onClick={() => dispatchFocusMachine(primaryAlarmedMachine.id)}
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md border border-amber-400/40 bg-amber-500/15 px-2 text-[11px] font-medium text-amber-200 transition-colors motion-reduce:transition-none hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  >
+                    <MapPin className="h-3 w-3" aria-hidden="true" />
+                    {t('inspectMachine', { machine: primaryAlarmedMachine.name })}
+                  </button>
+                ) : undefined
+              }
             />
             <StatusLine
               label={t('vehicleOrchestration')}
               ready={!forkliftEmergencyStop}
               detail={forkliftEmergencyStop ? t('forkliftsGrounded') : t('forkliftsShare')}
+              action={
+                forkliftEmergencyStop ? (
+                  <button
+                    type="button"
+                    data-testid="autonomy-open-safety"
+                    onClick={() => dispatchOpenWorkspace('safety')}
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md border border-amber-400/40 bg-amber-500/15 px-2 text-[11px] font-medium text-amber-200 transition-colors motion-reduce:transition-none hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  >
+                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                    {t('openSafety')}
+                  </button>
+                ) : undefined
+              }
             />
             <StatusLine
               label={t('receivingSequence')}
@@ -192,6 +242,7 @@ export const AutonomyPanel: React.FC = () => {
           </div>
         </section>
 
+        <LearningNote entryId="autonomous-evidence" />
         <AgentCockpit />
       </details>
     </div>

@@ -49,6 +49,7 @@ const formatTimeSince = (
 export const SafetyMetricsDisplay: React.FC = () => {
   const t = useT(messages);
   const safetyMetrics = useSafetyStore((state) => state.safetyMetrics);
+  const forkliftEmergencyStop = useSafetyStore((state) => state.forkliftEmergencyStop);
   const theme = useUIStore((state) => state.theme);
   // Plant hours at one-minute resolution, enough for the Last Event card.
   const plantHours = useGameSimulationStore((state) => {
@@ -109,14 +110,34 @@ export const SafetyMetricsDisplay: React.FC = () => {
         theme === 'light' ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/50 border-slate-800'
       }`}
     >
-      <div className="flex items-center gap-1.5 mb-2">
-        <Activity className="w-3.5 h-3.5 text-green-500" aria-hidden="true" />
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="flex items-center gap-1.5">
+          <Activity className="w-3.5 h-3.5 text-green-500" aria-hidden="true" />
+          <span
+            className={`text-[10px] font-bold uppercase tracking-wider ${
+              theme === 'light' ? 'text-slate-600' : 'text-slate-300'
+            }`}
+          >
+            {t('title')}
+          </span>
+        </div>
         <span
-          className={`text-[10px] font-bold uppercase tracking-wider ${
-            theme === 'light' ? 'text-slate-600' : 'text-slate-300'
+          data-testid="safety-interlock-pill"
+          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
+            forkliftEmergencyStop
+              ? theme === 'light'
+                ? 'bg-rose-100 text-rose-800 border-rose-300'
+                : 'bg-rose-500/20 text-rose-200 border-rose-400/40'
+              : theme === 'light'
+                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
           }`}
         >
-          {t('title')}
+          <span
+            aria-hidden="true"
+            className={`h-1.5 w-1.5 rounded-full ${forkliftEmergencyStop ? 'bg-rose-500' : 'bg-emerald-400'}`}
+          />
+          {forkliftEmergencyStop ? t('fleetHalted') : t('fleetClear')}
         </span>
       </div>
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">

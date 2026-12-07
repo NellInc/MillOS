@@ -76,26 +76,26 @@ export function VillageNameboard({
     <group name={`village-nameboard-${title.toLowerCase().replaceAll(' ', '-')}`}>
       <mesh castShadow>
         <boxGeometry args={frame.board} />
-        <meshStandardMaterial color="#4a3625" roughness={0.8} />
+        <meshStandardMaterial color="#4a3625" roughness={0.66} />
       </mesh>
       <mesh position={[0, 0, 0.084]}>
         <boxGeometry args={[width - 0.12, height - 0.1, 0.045]} />
-        <meshStandardMaterial color={colour} roughness={0.63} />
+        <meshStandardMaterial color={colour} roughness={0.48} />
       </mesh>
       {[-1, 1].map((side) => (
         <group key={side}>
           <mesh position={[0, side * frame.horizontal.y, frame.horizontal.z]}>
             <boxGeometry args={frame.horizontal.args} />
-            <meshStandardMaterial color={GOLD} roughness={0.5} metalness={0.05} />
+            <meshStandardMaterial color={GOLD} roughness={0.3} metalness={0.85} />
           </mesh>
           <mesh position={[side * frame.vertical.x, 0, frame.vertical.z]}>
             <boxGeometry args={frame.vertical.args} />
-            <meshStandardMaterial color={GOLD} roughness={0.5} metalness={0.05} />
+            <meshStandardMaterial color={GOLD} roughness={0.3} metalness={0.85} />
           </mesh>
           {!brandFace && (
             <mesh position={[0, side * (height / 2 - 0.115), 0.112]}>
               <planeGeometry args={[width - 0.31, 0.009]} />
-              <meshStandardMaterial color={GOLD} roughness={0.7} />
+              <meshStandardMaterial color={GOLD} roughness={0.42} />
             </mesh>
           )}
         </group>
@@ -386,8 +386,9 @@ civicLanternParts.forEach((part) => part.dispose());
 const CIVIC_ENTRY_GLASS_GEOMETRY = new THREE.BoxGeometry(0.24, 0.42, 0.24).translate(0, 0, 0.385);
 const CIVIC_ENTRY_IRON = new THREE.MeshStandardMaterial({
   color: '#293c38',
-  roughness: 0.6,
-  metalness: 0.08,
+  roughness: 0.42,
+  metalness: 0.24,
+  envMapIntensity: 1.05,
 });
 
 export function CivicEntryLighting({ building }: { building: keyof typeof CIVIC_ENTRY_LAMPS }) {
@@ -401,12 +402,7 @@ export function CivicEntryLighting({ building }: { building: keyof typeof CIVIC_
     <group name={`${building}-entry-lanterns`}>
       {CIVIC_ENTRY_LAMPS[building].map((lamp) => (
         <group key={lamp.id} position={lamp.mount}>
-          <mesh
-            geometry={CIVIC_ENTRY_LANTERN_GEOMETRY}
-            material={CIVIC_ENTRY_IRON}
-            castShadow
-            receiveShadow
-          />
+          <mesh geometry={CIVIC_ENTRY_LANTERN_GEOMETRY} material={CIVIC_ENTRY_IRON} receiveShadow />
           <mesh geometry={CIVIC_ENTRY_GLASS_GEOMETRY} material={EXTERIOR_LAMP_LENS_MATERIAL} />
           {lit && (
             <ExteriorDownlight
@@ -447,12 +443,7 @@ export function VillageHomeEntryLighting({
   return (
     <group name={`village-home-entry-${index}`} position={[...mount]} dispose={null}>
       <group scale={HOME_ENTRY_SCALE}>
-        <mesh
-          geometry={CIVIC_ENTRY_LANTERN_GEOMETRY}
-          material={CIVIC_ENTRY_IRON}
-          castShadow
-          receiveShadow
-        />
+        <mesh geometry={CIVIC_ENTRY_LANTERN_GEOMETRY} material={CIVIC_ENTRY_IRON} receiveShadow />
         <mesh geometry={CIVIC_ENTRY_GLASS_GEOMETRY} material={EXTERIOR_LAMP_LENS_MATERIAL} />
       </group>
       {lit && (

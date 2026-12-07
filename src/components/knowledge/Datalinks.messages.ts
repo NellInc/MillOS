@@ -5,6 +5,9 @@ export const datalinksMessages = defineMessages({
     title: 'DATALINKS',
     entryCount: (p: { count: string; n: number }) =>
       `${p.count} ${p.n === 1 ? 'entry' : 'entries'}`,
+    readProgress: 'Read {read}/{total}',
+    cutawayProgress: 'Cutaways {done}/{total}',
+    checksProgress: 'Checks {done}/{total}',
     close: 'Close',
     guideSection: 'Guide section',
     operatingGuide: 'Operating guide',
@@ -22,6 +25,9 @@ export const datalinksMessages = defineMessages({
     title: 'DATALINKS',
     entryCount: (p: { count: string; n: number }) =>
       `${p.count} ${p.n === 1 ? 'verbete' : 'verbetes'}`,
+    readProgress: 'Lidos {read}/{total}',
+    cutawayProgress: 'Cortes {done}/{total}',
+    checksProgress: 'Verificações {done}/{total}',
     close: 'Fechar',
     guideSection: 'Seção do guia',
     operatingGuide: 'Guia de operação',

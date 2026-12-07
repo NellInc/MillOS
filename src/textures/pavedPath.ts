@@ -63,11 +63,11 @@ const tileFbm = (u: number, v: number, cells: number, octaves: number): number =
 
 // Warm weathered British Yorkstone & Cotswold flagstone palette (sRGB 0..1)
 const FLAGSTONE_PALETTE: readonly [number, number, number][] = [
-  [0.62, 0.6, 0.55], // cool buff Yorkstone
-  [0.58, 0.57, 0.53], // weathered limestone grey
-  [0.65, 0.62, 0.56], // warm sandstone flag
-  [0.55, 0.55, 0.52], // slate-grey stone
-  [0.61, 0.58, 0.52], // honey-buff slab
+  [0.64, 0.61, 0.54], // cool buff Yorkstone
+  [0.59, 0.57, 0.52], // weathered limestone grey
+  [0.68, 0.63, 0.55], // warm sandstone flag
+  [0.55, 0.55, 0.51], // slate-grey stone
+  [0.63, 0.59, 0.51], // honey-buff slab
 ];
 
 interface SlabSample {
@@ -196,7 +196,7 @@ export const generatePavedPathNormal = (size = 512): THREE.DataTexture =>
       }
     }
     const rms = Math.sqrt(sqSum / Math.max(1, count));
-    const slopeScale = 0.4 / Math.max(rms, 1e-6);
+    const slopeScale = 0.52 / Math.max(rms, 1e-6);
     const data = new Uint8Array(count * 4);
     for (let i = 0; i < count; i += 1) {
       const nx = -gradX[i] * slopeScale;
@@ -219,9 +219,9 @@ export const generatePavedPathRoughness = (size = 512): THREE.DataTexture =>
     for (let y = 0; y < size; y += 1) {
       for (let x = 0; x < size; x += 1) {
         const s = samplePavedSlab((x + 0.5) / size, (y + 0.5) / size);
-        // Worn stone flags ~0.82-0.90, sandy/mossy mortar seams ~0.96
+        // Worn stone flags ~0.77-0.88, sandy/mossy mortar seams ~0.96
         const rough = clamp01(
-          (0.86 + (s.grain - 0.5) * 0.08 + (s.weather - 0.5) * 0.05) * s.slabMask +
+          (0.82 + (s.grain - 0.5) * 0.11 + (s.weather - 0.5) * 0.05) * s.slabMask +
             0.96 * s.jointMask
         );
         const v = Math.round(rough * 255);

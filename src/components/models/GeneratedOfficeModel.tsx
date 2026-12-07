@@ -24,9 +24,9 @@ export function applyOfficeWindows(material: THREE.MeshStandardMaterial, night: 
   material.userData.officeInteriorStrength = OFFICE_INTERIOR_STRENGTH;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.officeNight = night;
-    shader.uniforms.officeGlow = { value: new THREE.Color('#ffb74d').multiplyScalar(0.9) };
+    shader.uniforms.officeGlow = { value: new THREE.Color('#ffb74d').multiplyScalar(1.05) };
     shader.uniforms.officeGlass = { value: new THREE.Color('#ffd28a') };
-    shader.uniforms.officeRoomLight = { value: new THREE.Color('#ffdfb2').multiplyScalar(0.9) };
+    shader.uniforms.officeRoomLight = { value: new THREE.Color('#ffdfb2').multiplyScalar(1.05) };
     shader.uniforms.officeInteriorStrength = OFFICE_INTERIOR_STRENGTH;
     shader.uniforms.officePaneCentres = { value: new THREE.Vector2(...OFFICE_PANE_LAYOUT.centres) };
     shader.uniforms.officePaneSize = {
@@ -65,7 +65,7 @@ export function applyOfficeWindows(material: THREE.MeshStandardMaterial, night: 
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         // Paint/frame/roof roughness and the zero-strength reference stay exact.
-        roughnessFactor = mix(roughnessFactor, 0.22,
+        roughnessFactor = mix(roughnessFactor, 0.14,
           officeGlazing(diffuseColor.rgb) * clamp(officeInteriorStrength, 0.0, 1.0));`
       )
       .replace(
@@ -227,10 +227,10 @@ export function applyApartmentWindows(
        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.10, 0.095),
          apartmentGlassMask * (1.0 - glazing));
        float apartmentFacing = abs(dot(normalize(vViewPosition), normal));
-       float apartmentFresnel = 0.32 + 0.53 * pow(1.0 - apartmentFacing, 3.0);
+       float apartmentFresnel = 0.40 + 0.55 * pow(1.0 - apartmentFacing, 2.6);
        float apartmentGlass = apartmentGlassMask * apartmentDay;
        diffuseColor.rgb = mix(diffuseColor.rgb, apartmentSky, apartmentFresnel * apartmentGlass);
-       roughnessFactor = mix(roughnessFactor, 0.14, apartmentGlass);
+       roughnessFactor = mix(roughnessFactor, 0.06, apartmentGlass);
        totalEmissiveRadiance += villageGlow * 0.85 * clamp(villageNight, 0.0, 1.0)
          * apartmentGlassMask * (1.0 - glazing);`
       );
@@ -443,7 +443,7 @@ export function applyVillageWindows(
 ) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.villageNight = night;
-    shader.uniforms.villageGlow = { value: new THREE.Color('#ffc875').multiplyScalar(0.65) };
+    shader.uniforms.villageGlow = { value: new THREE.Color('#ffc060').multiplyScalar(0.92) };
     shader.uniforms.villageInteriorStrength = VILLAGE_INTERIOR_STRENGTH;
     shader.uniforms.villageFabricStrength = VILLAGE_FABRIC_STRENGTH;
     shader.uniforms.villageCurtains = { value: curtains ? 1 : 0 };
@@ -454,8 +454,8 @@ export function applyVillageWindows(
       value: new THREE.Color(glazing === 'castle' ? '#e7dcc3' : '#e6d6b9'),
     };
     shader.uniforms.villageRoomLight = {
-      value: new THREE.Color(glazing === 'castle' ? '#ffe2ac' : '#ffe0b5').multiplyScalar(
-        glazing === 'castle' ? 0.7 : 0.62
+      value: new THREE.Color(glazing === 'castle' ? '#ffca6e' : '#ffe0b5').multiplyScalar(
+        glazing === 'castle' ? 1.38 : 0.62
       ),
     };
     shader.uniforms.villageAtlas = { value: glazing === 'pane' ? 0 : 1 };
@@ -601,6 +601,7 @@ export function applyVillageWindows(
            * mix(1.0, 0.58, clamp(curtain, 0.0, 1.0));
          roomEmission *= mix(1.0, 2.5, villageCivic);
          roomEmission *= mix(vec3(1.0), vec3(1.0, 0.82, 0.50), villageCivic);
+         roomEmission *= mix(vec3(1.42, 1.24, 0.88), vec3(1.0), max(villageCivic, villagePalace));
          float reflection = pow(1.0 - clamp(facing, 0.0, 1.0), 4.0);
          vec3 daylightRoom = interior * (mix(0.28, 0.10, villageCivic) + occupied * villageNight * 0.18);
          diffuseColor.rgb = mix(diffuseColor.rgb, daylightRoom,
@@ -663,12 +664,20 @@ export function applyVillageWindows(
            vec3 stainedReference = mix(diffuseColor.rgb * 0.85, villageGlow, villageRooms);
            float stainedStrength = clamp(villageInteriorStrength, 0.0, 1.0) * glazing;
            float stainedLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-           vec3 stainedBody = max(vec3(0.0), mix(vec3(stainedLuma), diffuseColor.rgb, 1.18));
+           vec3 stainedBody = max(vec3(0.0), mix(vec3(stainedLuma), diffuseColor.rgb, 1.38));
            stainedBody *= 1.0 + stainedDetail * (0.08 * (stainedSeed - 0.5) + 0.055 * stainedMottle);
            vec3 stainedColour = mix(stainedBody, villageGlassLead, stainedLead);
-           // Glass transmits the existing room light; lead does not emit.
-           // Strength zero retains the exact former flat-glass response.
-           vec3 stainedEmission = stainedBody * 1.3 * (1.0 - stainedLead);
+           // Glass transmits warm 2700K nave candlelight; lead does not emit.
+           // Cool blue lancet quarries warm toward candlelit amber-gold while
+           // saturated rose petals retain jewel hue. Strength zero retains the
+           // exact former flat-glass response.
+           float coolGlass = smoothstep(0.0, 0.25, stainedBody.b - stainedBody.r);
+           vec3 candleGlass = mix(
+             stainedBody * vec3(2.15, 1.62, 1.12),
+             vec3(1.0, 0.72, 0.32) * max(stainedLuma, 0.44) * 1.95,
+             0.18 + 0.58 * coolGlass
+           );
+           vec3 stainedEmission = candleGlass * (1.0 - stainedLead);
            diffuseColor.rgb = mix(diffuseColor.rgb, stainedColour, stainedStrength);
            roughnessFactor = mix(roughnessFactor, mix(0.26, 0.78, stainedLead), stainedStrength);
            totalEmissiveRadiance += mix(stainedReference, stainedEmission, stainedStrength)

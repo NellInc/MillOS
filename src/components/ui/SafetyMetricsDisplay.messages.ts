@@ -11,6 +11,8 @@ export const safetyMetricsDisplayMessages = defineMessages({
     liveStatus: 'Blocked-route stops: {stops}',
     stops: 'Route stops',
     lastEvent: 'Last Event',
+    fleetClear: 'Fleet clear',
+    fleetHalted: 'E-stop active',
   },
   'pt-BR': {
     cleanRecord: 'Sem ocorrências',
@@ -22,5 +24,7 @@ export const safetyMetricsDisplayMessages = defineMessages({
     liveStatus: 'Paradas por rota bloqueada: {stops}',
     stops: 'Paradas por rota',
     lastEvent: 'Último evento',
+    fleetClear: 'Frota liberada',
+    fleetHalted: 'Parada ativa',
   },
 });

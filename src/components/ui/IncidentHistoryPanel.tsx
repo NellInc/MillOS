@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { History, ChevronDown, ChevronUp, Clock } from 'lucide-react';
@@ -8,10 +8,13 @@ import { formatFixed, useLocale, useT } from '../../i18n';
 import { formatPlantStamp } from '../../utils/timeFormatting';
 import { incidentHistoryPanelMessages } from './IncidentHistoryPanel.messages';
 
+type IncidentFilter = 'all' | 'emergency' | 'near_miss' | 'stop' | 'evasion';
+
 export const IncidentHistoryPanel: React.FC = () => {
   const reducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<IncidentFilter>('all');
   const safetyIncidents = useSafetyStore((state) => state.safetyIncidents);
   const clearSafetyIncidents = useSafetyStore((state) => state.clearSafetyIncidents);
   const theme = useUIStore((state) => state.theme);
@@ -34,12 +37,35 @@ export const IncidentHistoryPanel: React.FC = () => {
     if (confirmingClear) {
       clearSafetyIncidents();
       setConfirmingClear(false);
+      setTypeFilter('all');
       focusNext.current = toggleRef;
     } else {
       setConfirmingClear(true);
       focusNext.current = confirmRef;
     }
   };
+
+  const typeCounts = useMemo(() => {
+    let emergency = 0;
+    let nearMiss = 0;
+    let stop = 0;
+    let evasion = 0;
+    for (const incident of safetyIncidents) {
+      if (incident.type === 'emergency') emergency += 1;
+      else if (incident.type === 'near_miss') nearMiss += 1;
+      else if (incident.type === 'stop') stop += 1;
+      else if (incident.type === 'evasion') evasion += 1;
+    }
+    return { all: safetyIncidents.length, emergency, near_miss: nearMiss, stop, evasion };
+  }, [safetyIncidents]);
+
+  const filteredIncidents = useMemo(
+    () =>
+      typeFilter === 'all'
+        ? safetyIncidents
+        : safetyIncidents.filter((incident) => incident.type === typeFilter),
+    [safetyIncidents, typeFilter]
+  );
 
   const formatTime = (timestamp: number) => {
     if (!Number.isFinite(timestamp)) return '--:--:--';
@@ -84,7 +110,7 @@ export const IncidentHistoryPanel: React.FC = () => {
 
   return (
     <div
-      className={`border-t pt-2 mt-2 ${theme === 'light' ? 'border-slate-200' : 'border-slate-700/50'}`}
+      className={`border-t pt-2 mt-2 ${theme === 'light' ? 'border-slate-200' : 'border-cyan-200/15'}`}
     >
       <button
         type="button"
@@ -131,39 +157,85 @@ export const IncidentHistoryPanel: React.FC = () => {
             ) : (
               <>
                 <div
-                  tabIndex={0}
-                  className="max-h-40 overflow-y-auto overscroll-contain space-y-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+                  role="group"
+                  aria-label={t('filterLabel')}
+                  data-testid="incident-history-filters"
+                  className="flex flex-wrap gap-1 pb-1"
                 >
-                  {safetyIncidents.slice(0, 20).map((incident) => {
-                    // Read now, so a language switch after the incident applies;
-                    // an entry without a plant clock keeps its wall time.
-                    const description = incidentDescription(incident);
+                  {(
+                    [
+                      ['all', t('filterAll'), typeCounts.all],
+                      ['emergency', t('filterEmergency'), typeCounts.emergency],
+                      ['near_miss', t('filterNearMiss'), typeCounts.near_miss],
+                      ['stop', t('filterStop'), typeCounts.stop],
+                      ['evasion', t('filterEvasion'), typeCounts.evasion],
+                    ] as const
+                  ).map(([key, label, count]) => {
+                    const active = typeFilter === key;
                     return (
-                      <div
-                        key={incident.id}
-                        className={`flex items-start gap-2 p-1.5 rounded text-[10px] ${getIncidentColor(incident.type)}`}
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setTypeFilter(key)}
+                        className={`min-h-8 rounded-full border px-2.5 py-0.5 text-[10px] font-medium tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                          active
+                            ? theme === 'light'
+                              ? 'border-cyan-600 bg-cyan-100 text-cyan-900'
+                              : 'border-cyan-300/45 bg-cyan-400/18 text-cyan-100'
+                            : theme === 'light'
+                              ? 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'
+                              : 'millos-well text-slate-300 hover:border-cyan-200/30 hover:text-white'
+                        }`}
                       >
-                        <Clock className="w-3 h-3 mt-0.5 flex-shrink-0" aria-hidden="true" />
-                        <div className="flex-1 min-w-0">
-                          <div className="font-medium tabular-nums">
-                            {formatPlantStamp(incident.gameClock) ?? formatTime(incident.timestamp)}
-                          </div>
-                          <div
-                            title={description}
-                            className={`truncate ${theme === 'light' ? 'text-slate-700' : 'text-slate-200'}`}
-                          >
-                            {description}
-                          </div>
-                        </div>
-                      </div>
+                        {label} ({formatFixed(count, 0)})
+                      </button>
                     );
                   })}
                 </div>
-                {safetyIncidents.length > 20 && (
+                {filteredIncidents.length === 0 ? (
+                  <div
+                    className={`text-center text-xs py-2 ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+                  >
+                    {t('noMatchingIncidents')}
+                  </div>
+                ) : (
+                  <div
+                    tabIndex={0}
+                    className="max-h-40 overflow-y-auto overscroll-contain space-y-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+                  >
+                    {filteredIncidents.slice(0, 20).map((incident) => {
+                      // Read now, so a language switch after the incident applies;
+                      // an entry without a plant clock keeps its wall time.
+                      const description = incidentDescription(incident);
+                      return (
+                        <div
+                          key={incident.id}
+                          className={`flex items-start gap-2 p-2 rounded-xl text-[10px] ${getIncidentColor(incident.type)}`}
+                        >
+                          <Clock className="w-3 h-3 mt-0.5 flex-shrink-0" aria-hidden="true" />
+                          <div className="flex-1 min-w-0">
+                            <div className="font-medium tabular-nums">
+                              {formatPlantStamp(incident.gameClock) ??
+                                formatTime(incident.timestamp)}
+                            </div>
+                            <div
+                              title={description}
+                              className={`truncate ${theme === 'light' ? 'text-slate-700' : 'text-slate-200'}`}
+                            >
+                              {description}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {filteredIncidents.length > 20 && (
                   <div
                     className={`text-center text-[10px] tabular-nums ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                   >
-                    {t('showingLatest', { total: formatFixed(safetyIncidents.length, 0) })}
+                    {t('showingLatest', { total: formatFixed(filteredIncidents.length, 0) })}
                   </div>
                 )}
                 {safetyIncidents.length > 0 &&

@@ -68,6 +68,8 @@ export const predictiveMaintenancePanelMessages = defineMessages({
     schedule: 'Schedule',
     acknowledgeFor: 'Acknowledge prediction for {machine}',
     acknowledge: 'Acknowledge',
+    inspectUnit: 'Inspect {machine}',
+    inspect: 'Inspect',
 
     activeFaults: 'Active Faults',
     phase: (p: { phase: string }) => p.phase.replaceAll('_', ' '),
@@ -129,6 +131,8 @@ export const predictiveMaintenancePanelMessages = defineMessages({
     schedule: 'Agendar',
     acknowledgeFor: 'Reconhecer a previsão de {machine}',
     acknowledge: 'Reconhecer',
+    inspectUnit: 'Inspecionar {machine}',
+    inspect: 'Inspecionar',
 
     activeFaults: 'Falhas ativas',
     phase: (p: { phase: string }) => upperFirst(PT_PHASE[p.phase] ?? p.phase.replaceAll('_', ' ')),

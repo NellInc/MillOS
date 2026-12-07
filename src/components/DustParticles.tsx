@@ -119,6 +119,7 @@ interface DustParticlesEntry {
   hiddenMatrix: THREE.Matrix4;
   count: number;
   isDaytime: boolean;
+  isGoldenWindow: boolean;
   throttleLevel: number;
 }
 
@@ -298,10 +299,16 @@ function animateDustParticles(entry: DustParticlesEntry, ticks: number) {
 
     mesh.setMatrixAt(i, tempMatrix);
 
-    const gain = 0.18 + 1.9 * lightIntensity;
-    entry.colorArray[i * 3] = 0.996 * gain;
-    entry.colorArray[i * 3 + 1] = 0.953 * gain;
-    entry.colorArray[i * 3 + 2] = 0.78 * gain;
+    const gain = entry.isGoldenWindow ? 0.28 + 3.25 * lightIntensity : 0.18 + 1.9 * lightIntensity;
+    if (entry.isGoldenWindow) {
+      entry.colorArray[i * 3] = 1.0 * gain;
+      entry.colorArray[i * 3 + 1] = 0.8 * gain;
+      entry.colorArray[i * 3 + 2] = 0.44 * gain;
+    } else {
+      entry.colorArray[i * 3] = 0.996 * gain;
+      entry.colorArray[i * 3 + 1] = 0.953 * gain;
+      entry.colorArray[i * 3 + 2] = 0.78 * gain;
+    }
   }
 
   mesh.instanceMatrix.needsUpdate = true;
@@ -668,9 +675,14 @@ export const DustParticles: React.FC<DustParticlesProps> = ({ count }) => {
   const isTabVisible = useGameSimulationStore((state) => state.isTabVisible);
   const prefersReducedMotion = useReducedMotion();
 
-  // PERF: Only re-render when daytime status changes, not every tick
-  const isDaytime = useGameSimulationStore(
-    useShallow((state) => state.gameTime >= 7 && state.gameTime < 18)
+  // PERF: Only re-render when daytime or golden-hour window changes, not every tick
+  const { isDaytime, isGoldenWindow } = useGameSimulationStore(
+    useShallow((state) => ({
+      isDaytime: state.gameTime >= 6 && state.gameTime < 18.5,
+      isGoldenWindow:
+        (state.gameTime >= 6 && state.gameTime < 8.5) ||
+        (state.gameTime >= 15.5 && state.gameTime < 18.5),
+    }))
   );
 
   const { dustParticleCount, enableDustParticles, quality } = useGraphicsStore(
@@ -728,6 +740,7 @@ export const DustParticles: React.FC<DustParticlesProps> = ({ count }) => {
         hiddenMatrix: HIDDEN_MOTE_MATRIX,
         count,
         isDaytime,
+        isGoldenWindow,
         throttleLevel,
       },
       0
@@ -735,7 +748,7 @@ export const DustParticles: React.FC<DustParticlesProps> = ({ count }) => {
 
     // Particles fill the factory hall below MOTE_MAX_Y.
     instanced.boundingSphere = MOTE_BOUNDING_SPHERE.clone();
-  }, [count, effectiveCount, pool, colorArray, isDaytime, throttleLevel]);
+  }, [count, effectiveCount, pool, colorArray, isDaytime, isGoldenWindow, throttleLevel]);
 
   // Register with manager if available
   useEffect(() => {
@@ -749,11 +762,12 @@ export const DustParticles: React.FC<DustParticlesProps> = ({ count }) => {
         hiddenMatrix: HIDDEN_MOTE_MATRIX,
         count,
         isDaytime,
+        isGoldenWindow,
         throttleLevel,
       });
       return () => context.unregister(idRef.current);
     }
-  }, [context, isEnabled, pool, colorArray, count, isDaytime, throttleLevel]);
+  }, [context, isEnabled, pool, colorArray, count, isDaytime, isGoldenWindow, throttleLevel]);
 
   // Fallback useFrame when not in manager context
   useFrame((_, delta) => {
@@ -770,6 +784,7 @@ export const DustParticles: React.FC<DustParticlesProps> = ({ count }) => {
         hiddenMatrix: HIDDEN_MOTE_MATRIX,
         count,
         isDaytime,
+        isGoldenWindow,
         throttleLevel,
       },
       dustTicks(throttleLevel, delta)

@@ -86,7 +86,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
 
   return (
     <div
-      className={`border-t pt-2 mt-2 ${theme === 'light' ? 'border-slate-200' : 'border-slate-700/50'}`}
+      className={`border-t pt-2 mt-2 ${theme === 'light' ? 'border-slate-200' : 'border-cyan-200/15'}`}
     >
       <button
         type="button"
@@ -129,8 +129,8 @@ export const ZoneCustomizationPanel: React.FC = () => {
                 return (
                   <div
                     key={zone.id}
-                    className={`flex items-center justify-between rounded px-2 py-1 text-xs group focus-within:ring-1 focus-within:ring-amber-500 ${
-                      theme === 'light' ? 'bg-slate-100' : 'bg-slate-800/50'
+                    className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 text-xs group focus-within:ring-1 focus-within:ring-amber-500 ${
+                      theme === 'light' ? 'bg-slate-100' : 'millos-well'
                     }`}
                   >
                     <div className="flex-1 min-w-0">
@@ -187,7 +187,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                   e.preventDefault();
                   handleAddZone();
                 }}
-                className={`rounded p-2 space-y-2 ${theme === 'light' ? 'bg-slate-100' : 'bg-slate-800/50'}`}
+                className={`rounded-xl p-2.5 space-y-2 ${theme === 'light' ? 'bg-slate-100' : 'millos-card'}`}
               >
                 <input
                   ref={nameInputRef}
@@ -196,10 +196,10 @@ export const ZoneCustomizationPanel: React.FC = () => {
                   placeholder={t('zoneName')}
                   value={newZone.name}
                   onChange={(e) => setNewZone({ ...newZone, name: e.target.value })}
-                  className={`w-full min-h-8 rounded px-2 py-1 text-xs border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`w-full min-h-8 rounded-lg px-2 py-1 text-xs border outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     theme === 'light'
                       ? 'bg-white text-slate-800 placeholder-slate-500 border-slate-300 focus:border-amber-500'
-                      : 'bg-slate-900 text-white placeholder-slate-400 border-slate-700 focus:border-amber-500'
+                      : 'millos-well text-white placeholder-slate-400 focus:border-amber-400'
                   }`}
                 />
                 <div className="grid grid-cols-3 gap-1">

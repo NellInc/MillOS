@@ -301,8 +301,15 @@ export const LESSON_SOURCES: Record<
       ],
     },
   ],
-  // The packer lesson describes only its drawn hopper, gate and spout.
-  packer: [],
+  packer: [
+    {
+      id: 'hseDust',
+      supports: [
+        'Flour is an example of an explosible dust in the food industries',
+        'Seal joints and leakage points to prevent escape and accumulation of dust',
+      ],
+    },
+  ],
   silo: [
     {
       id: 'wmcMethods',
@@ -315,6 +322,12 @@ export const LESSON_SOURCES: Record<
       supports: [
         'A nest is a separate space for egg laying',
         'Perches should allow all hens to roost at the same time',
+      ],
+    },
+    {
+      id: 'ksuMiddlings',
+      supports: [
+        'During the wheat milling process about 70 to 75% of the grain becomes flour; the remaining 25 to 30% is by-products largely for livestock',
       ],
     },
   ],

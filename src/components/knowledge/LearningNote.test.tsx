@@ -11,6 +11,9 @@ import {
   WINDMILL_NOTE_UNLOCK,
   KNOWLEDGE_ENTRIES,
 } from '../../stores/knowledgeStore';
+import { useChronicleStore } from '../../stores/chronicleStore';
+import { createInitialState, signCharter } from '../../chronicle/engine';
+import { DEFAULT_CHARTER } from '../../chronicle/charter';
 
 vi.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }));
 afterEach(() => {
@@ -129,6 +132,61 @@ describe('contextual operating guide', () => {
     expect(
       screen.queryByRole('heading', { name: 'A Delivery Has a Destination' })
     ).not.toBeInTheDocument();
+  });
+
+  it('dispatches millos:open-datalinks from Read full entry and opens Datalinks to that article', () => {
+    let requested: string | null = null;
+    const onOpen = (event: Event) => {
+      requested = (event as CustomEvent<{ entryId: string }>).detail.entryId;
+    };
+    window.addEventListener('millos:open-datalinks', onOpen);
+    try {
+      render(<LearningNote entryId="batch-quality" />);
+      fireEvent.click(screen.getByText('Why it matters: Batch Quality and Recall'));
+      fireEvent.click(screen.getByRole('button', { name: 'Read full entry' }));
+      expect(requested).toBe('batch-quality');
+
+      const entry = KNOWLEDGE_ENTRIES.find((item) => item.id === 'batch-quality')!;
+      render(<Datalinks isOpen onClose={vi.fn()} requestedEntryId={requested} />);
+      expect(screen.getByRole('heading', { name: entry.title })).toBeInTheDocument();
+    } finally {
+      window.removeEventListener('millos:open-datalinks', onOpen);
+    }
+  });
+
+  it('credits Chronicle readNotes and know-how when an unlocked history note is opened in Datalinks', () => {
+    const priorKnowledge = useKnowledgeStore.getState();
+    const priorChronicle = useChronicleStore.getState().chronicle;
+    const signed = signCharter(createInitialState(), DEFAULT_CHARTER, 3, {
+      reportId: null,
+      qcTestIds: [],
+      challengeIds: [],
+      orders: [],
+    }).state;
+    const id = 'history-first-grain';
+    useChronicleStore.setState({
+      chronicle: { ...signed, unlockedNotes: [id], readNotes: [] },
+    });
+    useKnowledgeStore.setState({
+      unlockedEntries: new Set([...priorKnowledge.unlockedEntries, id]),
+    });
+    try {
+      const beforeKnowHow = useChronicleStore.getState().chronicle.ledger.knowHow.notes;
+      const note = KNOWLEDGE_ENTRIES.find((entry) => entry.id === id)!;
+      render(<Datalinks isOpen onClose={vi.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: note.title }));
+      expect(useChronicleStore.getState().chronicle.readNotes).toContain(id);
+      expect(useChronicleStore.getState().chronicle.ledger.knowHow.notes).toBeGreaterThan(
+        beforeKnowHow
+      );
+    } finally {
+      useChronicleStore.setState({ chronicle: priorChronicle });
+      useKnowledgeStore.setState({
+        unlockedEntries: priorKnowledge.unlockedEntries,
+        readEntries: priorKnowledge.readEntries,
+        newEntries: priorKnowledge.newEntries,
+      });
+    }
   });
 });
 

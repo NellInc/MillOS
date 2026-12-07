@@ -56,7 +56,7 @@ const RAIL_PROFILE: readonly (readonly [number, number])[] = [
 /** The rail head's running face is its own edge, so it can carry a polished tint. */
 const RAIL_HEAD_EDGE = 4;
 const RAIL_RUST = new THREE.Color('#6e5444');
-const RAIL_HEAD = new THREE.Color('#c3c4c0');
+const RAIL_HEAD = new THREE.Color('#dcddd8');
 /** Rail centres sit half the gauge plus half the 72 mm head off the track centre. */
 const RAIL_CENTRE = RAILWAY.gauge / 2 + 0.036;
 const SLEEPER_SPACING = 0.7;
@@ -146,9 +146,9 @@ const BALLAST_MATERIAL = applyWorldSurface(
     color: '#ffffff',
     map: ballastMap,
     normalMap: ballastNormal,
-    normalScale: new THREE.Vector2(0.56, 0.56),
+    normalScale: new THREE.Vector2(0.68, 0.68),
     roughnessMap: ballastRoughness,
-    roughness: 0.94,
+    roughness: 0.84,
     metalness: 0,
   }),
   'paving',
@@ -166,9 +166,9 @@ const SLEEPER_MATERIAL = applyWorldSurface(
     color: '#ffffff',
     map: sleeperMap,
     normalMap: sleeperNormal,
-    normalScale: new THREE.Vector2(0.45, 0.45),
+    normalScale: new THREE.Vector2(0.58, 0.58),
     roughnessMap: sleeperRoughness,
-    roughness: 0.92,
+    roughness: 0.8,
     metalness: 0,
   }),
   'paving',
@@ -183,9 +183,9 @@ const SLEEPER_GEOMETRY = new THREE.BoxGeometry(2.6, 0.16, 0.25).translate(
 const RAIL_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.34,
-    metalness: 0.82,
-    envMapIntensity: 0.72,
+    roughness: 0.16,
+    metalness: 0.92,
+    envMapIntensity: 1.45,
   }),
   'metal',
   { weatherWet: true }

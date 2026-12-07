@@ -63,7 +63,6 @@ export const FarmFenceRun = React.memo<{
         name="farm-fence-shared-post-hardware"
         geometry={data.trim}
         material={AUTHORED_PROP_TRIM_MATERIALS.fence}
-        castShadow
         receiveShadow
       />
     </group>

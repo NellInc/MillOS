@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import * as THREE from 'three';
 import { useGraphicsStore } from '../stores/graphicsStore';
+import { useMaterialFlowStore } from '../stores/materialFlowStore';
 import { useMobileControlStore } from '../stores/mobileControlStore';
 import { useUIStore } from '../stores/uiStore';
 import { SILO_LADDERS, siloLadderAt } from '../utils/siloLadders';
@@ -123,5 +124,52 @@ describe('silo ladder on desktop (6.9)', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS' }));
     for (let i = 0; i < 10; i++) act(() => harness.frame({}, 1 / 60));
     expect(screen.queryByTestId('silo-card')).toBeNull();
+  });
+
+  it('shows stamped grain falling number and moisture at the top of the silo ladder', () => {
+    const priorBuffers = useMaterialFlowStore.getState().machineBuffers;
+    const priorLots = useMaterialFlowStore.getState().sourceLots;
+    const buffers = new Map(priorBuffers);
+    buffers.set(LADDER.siloId, {
+      machineId: LADDER.siloId,
+      machineType: 'silo',
+      inputBuffer: [],
+      outputBuffer: [
+        {
+          type: 'wheat_grain',
+          amount: 12000,
+          sourceContributions: [{ lotId: 'lot-climb-1', amount: 12000, path: [LADDER.siloId] }],
+        },
+      ],
+      inputCapacity: 20000,
+      outputCapacity: 20000,
+    } as never);
+    const lots = new Map(priorLots);
+    lots.set('lot-climb-1', {
+      id: 'lot-climb-1',
+      materialType: 'wheat_grain',
+      receivedKg: 12000,
+      remainingKg: 12000,
+      crop: { kind: 'sound', fallingNumberS: 295, moisturePct: 14.3, proteinPct: 12.6 },
+    } as never);
+    useMaterialFlowStore.setState({ machineBuffers: buffers, sourceLots: lots });
+    try {
+      render(
+        <>
+          <FirstPersonController />
+          <WorldCard />
+        </>
+      );
+      harness.lock();
+      harness.camera.lookAt(FOOT[0], harness.camera.position.y, FOOT[1] - 10);
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+      for (let i = 0; i < FULL_CLIMB; i++) act(() => harness.frame({}, 1 / 60));
+      expect(screen.getByTestId('silo-lot-readings')).toHaveTextContent(
+        'Falling number 295 s · moisture 14.3%'
+      );
+    } finally {
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+      useMaterialFlowStore.setState({ machineBuffers: priorBuffers, sourceLots: priorLots });
+    }
   });
 });

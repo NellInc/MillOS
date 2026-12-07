@@ -24,7 +24,7 @@ import { END_OF_LINE_CRAFT, END_OF_LINE_MATERIALS } from './endOfLineCraft';
 const TIMBER = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#8d6d48',
-    roughness: 0.88,
+    roughness: 0.78,
     vertexColors: true,
   }),
   'masonry',
@@ -45,7 +45,6 @@ const Sack: React.FC<{ bag: (typeof PALLET_SACK_LAYOUT)[number] }> = ({ bag }) =
       geometry={getFlourSackGeometry()}
       material={getFlourSackMaterial()}
       scale={bag.scale as unknown as [number, number, number]}
-      castShadow
       receiveShadow
     />
     <mesh
@@ -72,7 +71,6 @@ const Infeed: React.FC = () => {
           position={[x, top + 0.13, cz + (i ? 0.08 : -0.05)]}
           rotation={[0, Math.PI / 2 + (i ? 0.05 : -0.03), 0]}
           scale={[1, 0.85, 0.92]}
-          castShadow
           receiveShadow
         />
       ))}
@@ -95,11 +93,10 @@ const Palletiser: React.FC = () => {
         position={[bridgeX, 1.66, cz]}
         rotation={[0, Math.PI / 2, 0]}
         scale={[0.92, 0.8, 0.95]}
-        castShadow
       />
       {/* The pallet being built, at the staging scale. */}
       <group position={[cx - 0.1, 0.06 * LOAD_SCALE, cz]} scale={LOAD_SCALE}>
-        <mesh geometry={pallet} material={TIMBER} castShadow receiveShadow />
+        <mesh geometry={pallet} material={TIMBER} receiveShadow />
         {PALLET_SACK_LAYOUT.slice(0, courses * 2).map((bag, index) => (
           <Sack key={index} bag={bag} />
         ))}
@@ -133,7 +130,7 @@ export const EndOfLineCell: React.FC = () => (
           name={`eol-fabrication-${role}`}
           geometry={END_OF_LINE_CRAFT[role]}
           material={END_OF_LINE_MATERIALS[role]}
-          castShadow
+          castShadow={role !== 'film'}
           receiveShadow
         />
       ))}

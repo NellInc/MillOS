@@ -57,9 +57,9 @@ export const SchoolBell: React.FC = React.memo(() => {
     const clapper = createSchoolBellClapperGeometry();
     const bronze = new THREE.MeshStandardMaterial({
       color: '#a8843f',
-      roughness: 0.38,
+      roughness: 0.28,
       metalness: 0.6,
-      envMapIntensity: 0.65,
+      envMapIntensity: 1.1,
       emissive: HOVER_EMISSIVE,
       emissiveIntensity: 0,
     });
@@ -184,9 +184,9 @@ export const SchoolBell: React.FC = React.memo(() => {
       <group ref={swingRef} name="school-bell-swing">
         <mesh geometry={parts.casting} material={parts.bronze} castShadow receiveShadow />
         <mesh geometry={parts.oak} material={parts.oakMat} castShadow />
-        <mesh geometry={parts.iron} material={parts.ironMat} castShadow />
+        <mesh geometry={parts.iron} material={parts.ironMat} />
         <group ref={clapperRef} position={[0, SCHOOL_BELL_CLAPPER_HANG_Y, 0]}>
-          <mesh geometry={parts.clapper} material={parts.ironMat} castShadow />
+          <mesh geometry={parts.clapper} material={parts.ironMat} />
         </group>
         <object3D ref={centreRef} position={[0, SCHOOL_BELL_CENTRE_Y, 0]} />
       </group>

@@ -35,18 +35,24 @@ const CREAM = '#e4d8b3';
 const IRON = '#394844';
 const OAK = '#98744e';
 const PAINT = applyVehicleSurface(
-  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 }),
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.3,
+    metalness: 0.1,
+    envMapIntensity: 1.12,
+  }),
   { grime: 0.12, grimeFloor: 0.1, grimeCeiling: 1.2, ribPitch: 0, weatherWet: true }
 );
 const RUBBER = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
-const DAY_BUS_GLASS = new THREE.Color('#8ca2a0');
+const DAY_BUS_GLASS = new THREE.Color('#1c2f3a');
 const NIGHT_BUS_GLASS = new THREE.Color('#f5dfa8');
 const GLASS = new THREE.MeshStandardMaterial({
-  color: '#8ca2a0',
-  emissive: '#ffba5a',
+  color: '#1c2f3a',
+  emissive: '#ffcf78',
   emissiveIntensity: 0,
-  roughness: 0.24,
+  roughness: 0.05,
   metalness: 0,
+  envMapIntensity: 1.75,
   transparent: true,
   opacity: 0.36,
   depthWrite: false,
@@ -54,22 +60,23 @@ const GLASS = new THREE.MeshStandardMaterial({
 const SIGN = new THREE.MeshStandardMaterial({
   color: '#ffe3a4',
   emissive: '#ffe3a4',
-  emissiveIntensity: 0.5,
+  emissiveIntensity: 0.72,
+  roughness: 0.2,
 });
 
 const HEADLAMP = new THREE.MeshStandardMaterial({
   name: 'community-bus-headlamp-optics',
   color: '#fff2bd',
-  emissive: '#ffd37a',
+  emissive: '#ffc860',
   emissiveIntensity: 0.04,
-  roughness: 0.28,
+  roughness: 0.14,
 });
 const REAR_LAMP = new THREE.MeshStandardMaterial({
   name: 'community-bus-rear-lamp-optics',
   color: '#a93228',
   emissive: '#ff4934',
   emissiveIntensity: 0.025,
-  roughness: 0.3,
+  roughness: 0.16,
 });
 
 /** Share the existing smooth weather/dusk dimmer; these are optics, not extra sources.
@@ -77,10 +84,10 @@ const REAR_LAMP = new THREE.MeshStandardMaterial({
  */
 export function setCommunityBusLampLevel(level: number) {
   const night = Number.isFinite(level) ? THREE.MathUtils.clamp(level, 0, 1) : 0;
-  HEADLAMP.emissiveIntensity = 0.04 + night * 2.1;
-  REAR_LAMP.emissiveIntensity = 0.025 + night * 1.2;
+  HEADLAMP.emissiveIntensity = 0.04 + night * 2.4;
+  REAR_LAMP.emissiveIntensity = 0.025 + night * 1.45;
   GLASS.color.copy(DAY_BUS_GLASS).lerp(NIGHT_BUS_GLASS, night);
-  GLASS.emissiveIntensity = night * 0.62;
+  GLASS.emissiveIntensity = night * 0.72;
   GLASS.opacity = 0.36 + night * 0.24;
 }
 

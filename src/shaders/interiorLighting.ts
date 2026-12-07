@@ -518,6 +518,16 @@ const INDOOR_SKY_TERM = /* glsl */ `
 		iblIrradiance *= millosSkyVisibility;
 	}
 #endif
+#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+	{
+		// Dielectrics inherit scene.environmentIntensity (0.30) to preserve deep diffuse
+		// shadow contrast; restore their specular-only Fresnel reflection lobe on satin/glossy
+		// surfaces (concrete, enamel machinery, storage tanks, slate, wet paving) while
+		// keeping adopted metals (metalness == 1) and matte surfaces (roughness >= 0.92) exact.
+		float millosDielectricSpec = ( 1.0 - metalnessFactor ) * ( 1.0 - smoothstep( 0.45, 0.92, roughnessFactor ) );
+		radiance *= 1.0 + 1.55 * millosDielectricSpec;
+	}
+#endif
 `;
 
 /**

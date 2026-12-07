@@ -138,9 +138,9 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
     }
   }
   const fieldClass =
-    'w-full rounded-lg border border-slate-600 bg-slate-950 p-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400';
+    'millos-well w-full rounded-xl p-2.5 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400';
   const buttonClass =
-    'min-h-11 rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-200 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-40';
+    'millos-card millos-card-interactive min-h-11 rounded-xl px-3 py-2 text-xs font-medium text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-40';
 
   return (
     <section aria-label={t('regionLabel')} className="space-y-4 text-xs text-slate-300">
@@ -162,10 +162,10 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
               role="radio"
               aria-checked={provider === option}
               tabIndex={provider === option ? 0 : -1}
-              className={`min-h-11 rounded-lg border px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 provider === option
-                  ? 'border-cyan-500/50 bg-cyan-500/20 text-cyan-300'
-                  : 'border-slate-600 text-slate-300 hover:bg-slate-700'
+                  ? 'border-cyan-300/45 bg-cyan-400/18 text-cyan-100'
+                  : 'millos-well text-slate-300 hover:border-cyan-200/30 hover:text-white'
               }`}
               onClick={() => {
                 if (option === provider) return;

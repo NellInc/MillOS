@@ -99,6 +99,8 @@ export const messages = defineMessages({
     shortNow: '{recipes} under its minimum on the grain milled now. To restore: {ways}.',
     restoreDry: 'dry the grain',
     restoreBlend: 'blend with sound grain',
+    cropScienceWet: 'Read grain moisture & tempering guide',
+    cropScienceSprouted: 'Read falling number & sprout guide',
   },
   'pt-BR': {
     m0: 'Estado da crônica',
@@ -199,5 +201,7 @@ export const messages = defineMessages({
     shortNow: '{recipes} abaixo do mínimo com os grãos moídos agora. Para restaurar: {ways}.',
     restoreDry: 'secar os grãos',
     restoreBlend: 'misturar com grãos sadios',
+    cropScienceWet: 'Ler guia de umidade e condicionamento',
+    cropScienceSprouted: 'Ler guia de número de queda e brotamento',
   },
 });

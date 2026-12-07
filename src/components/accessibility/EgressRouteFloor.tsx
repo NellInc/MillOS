@@ -49,6 +49,7 @@ const overlayMaterial = (color: THREE.Color) =>
     color,
     emissive: color,
     emissiveIntensity: 0.6,
+    roughness: 0.52,
     transparent: true,
     opacity: ROUTE_OPACITY,
     side: THREE.DoubleSide,

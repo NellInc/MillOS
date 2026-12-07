@@ -50,12 +50,18 @@ describe('Quiz first attempts in the Notes tab', () => {
     expect(screen.getByTestId('quiz-credit').textContent).toBe('Answered before: earns nothing');
   });
 
-  it('a right first answer says what it earned', () => {
+  it('a right first answer says what it earned and links to the source history note', () => {
     render(<NotesTab state={useChronicleStore.getState().chronicle} />);
     fireEvent.click(screen.getByRole('button', { name: 'Start the quiz' }));
     const id = useChronicleStore.getState().quiz!.questionIds[0];
     const question = getQuizQuestions().find((q) => q.id === id)!;
     fireEvent.click(screen.getByRole('button', { name: question.options[question.correctIndex] }));
     expect(screen.getByTestId('quiz-credit').textContent).toBe('+1 know-how');
+    if (question.noteId) {
+      const noteBtn = screen.getByTestId('quiz-source-note');
+      expect(noteBtn.textContent).toMatch(/^Read note:/);
+      fireEvent.click(noteBtn);
+      expect(useChronicleStore.getState().chronicle.readNotes).toContain(question.noteId);
+    }
   });
 });

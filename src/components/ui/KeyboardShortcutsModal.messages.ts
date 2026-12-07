@@ -4,6 +4,10 @@ export const keyboardShortcutsModalMessages = defineMessages({
   en: {
     title: 'Keyboard Shortcuts',
     close: 'Close keyboard shortcuts',
+    searchLabel: 'Filter keyboard shortcuts',
+    searchPlaceholder: 'Filter by key or action...',
+    clearSearch: 'Clear filter',
+    noMatchingShortcuts: 'No matching shortcuts.',
 
     categoryCamera: 'Camera Movement',
     categoryControls: 'Controls',
@@ -71,6 +75,10 @@ export const keyboardShortcutsModalMessages = defineMessages({
   'pt-BR': {
     title: 'Atalhos de teclado',
     close: 'Fechar os atalhos de teclado',
+    searchLabel: 'Filtrar atalhos de teclado',
+    searchPlaceholder: 'Filtrar por tecla ou ação...',
+    clearSearch: 'Limpar filtro',
+    noMatchingShortcuts: 'Nenhum atalho correspondente.',
 
     categoryCamera: 'Movimento da câmera',
     categoryControls: 'Controles',

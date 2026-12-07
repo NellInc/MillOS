@@ -19,6 +19,7 @@ import {
   Play,
   ClipboardCheck,
   RotateCcw,
+  Focus,
 } from 'lucide-react';
 import {
   breakdownDescription,
@@ -38,6 +39,7 @@ import { recordOperatorAction } from '../../stores/operationsCampaignStore';
 import { capitalizeIn, formatFixed, translate, useLocale, useT } from '../../i18n';
 import { predictiveMaintenancePanelMessages } from './PredictiveMaintenancePanel.messages';
 import { productionStoreMessages } from '../../stores/productionStore.messages';
+import { LearningNote } from '../knowledge/LearningNote';
 
 const messages = predictiveMaintenancePanelMessages;
 
@@ -108,12 +110,12 @@ const PartsInventorySection: React.FC = () => {
   ] as const;
 
   return (
-    <div className="bg-slate-800/50 rounded-lg p-3">
+    <div className="millos-card rounded-xl p-3.5">
       <div className="flex items-center gap-2 mb-3">
-        <Package className="w-4 h-4 text-blue-400" aria-hidden="true" />
-        <h4 className="text-sm font-semibold text-slate-200">{t('partsInventory')}</h4>
+        <Package className="w-4 h-4 text-cyan-300" aria-hidden="true" />
+        <h4 className="text-sm font-semibold text-white">{t('partsInventory')}</h4>
         {hasLowInventory && (
-          <span className="text-xs bg-amber-500/20 text-amber-300 tabular-nums px-1.5 py-0.5 rounded">
+          <span className="text-xs border border-amber-400/35 bg-amber-500/15 text-amber-200 tabular-nums px-2 py-0.5 rounded-full">
             {t('low')}
           </span>
         )}
@@ -127,8 +129,8 @@ const PartsInventorySection: React.FC = () => {
           return (
             <div
               key={key}
-              className={`text-center px-1 py-2 rounded ${
-                isLow ? 'bg-red-500/20 border border-red-500/30' : 'bg-slate-700/50'
+              className={`text-center px-1.5 py-2 rounded-xl ${
+                isLow ? 'bg-red-500/18 border border-red-400/40' : 'millos-well'
               }`}
             >
               <div
@@ -171,7 +173,9 @@ const PredictionWindow: React.FC<{ alert: PredictiveAlert }> = ({ alert }) => {
 };
 
 // Active predictions list
-const PredictionsSection: React.FC = () => {
+const PredictionsSection: React.FC<{
+  onFocusMachine?: (machineId: string) => void;
+}> = ({ onFocusMachine }) => {
   const predictiveAlerts = useBreakdownStore((state) => state.predictiveAlerts);
   const acknowledgePredictiveAlert = useBreakdownStore((state) => state.acknowledgePredictiveAlert);
   const maintenanceSchedule = useBreakdownStore((state) => state.maintenanceSchedule);
@@ -210,7 +214,7 @@ const PredictionsSection: React.FC = () => {
 
   if (unacknowledgedAlerts.length === 0) {
     return (
-      <div className="bg-slate-800/50 rounded-lg p-3" {...rescue}>
+      <div className="millos-card rounded-xl p-3.5" {...rescue}>
         <div className="flex items-center gap-2 mb-2">
           <TrendingUp className="w-4 h-4 text-emerald-400" aria-hidden="true" />
           <h4
@@ -230,17 +234,17 @@ const PredictionsSection: React.FC = () => {
   }
 
   return (
-    <div className="bg-slate-800/50 rounded-lg p-3" {...rescue}>
+    <div className="millos-card rounded-xl p-3.5" {...rescue}>
       <div className="flex items-center gap-2 mb-3">
         <AlertTriangle className="w-4 h-4 text-amber-400" aria-hidden="true" />
         <h4
           ref={headingRef}
           tabIndex={-1}
-          className="text-sm font-semibold text-slate-200 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="text-sm font-semibold text-white rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {t('predictiveAlerts')}
         </h4>
-        <span className="text-xs bg-amber-500/20 text-amber-300 tabular-nums px-1.5 py-0.5 rounded">
+        <span className="text-xs border border-amber-400/35 bg-amber-500/15 text-amber-200 tabular-nums px-2 py-0.5 rounded-full">
           {unacknowledgedAlerts.length}
         </span>
       </div>
@@ -248,7 +252,7 @@ const PredictionsSection: React.FC = () => {
         {unacknowledgedAlerts.map((alert) => {
           const alreadyScheduled = scheduledMachineIds.has(alert.machineId);
           return (
-            <div key={alert.id} className="rounded border border-amber-500/35 bg-slate-700/50 p-2">
+            <div key={alert.id} className="millos-well rounded-xl border-amber-400/35 p-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1">
                   <div className="text-sm font-medium text-slate-200">{alert.machineName}</div>
@@ -274,7 +278,18 @@ const PredictionsSection: React.FC = () => {
                   <Clock className="w-3 h-3" aria-hidden="true" />
                   <PredictionWindow alert={alert} />
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {onFocusMachine && (
+                    <button
+                      type="button"
+                      onClick={() => onFocusMachine(alert.machineId)}
+                      aria-label={t('inspectUnit', { machine: alert.machineName })}
+                      className="inline-flex min-h-11 items-center gap-1 px-2.5 text-xs bg-slate-800 hover:bg-slate-600 text-cyan-200 rounded border border-cyan-500/35 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    >
+                      <Focus className="w-3.5 h-3.5" aria-hidden="true" />
+                      {t('inspect')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => schedulePrediction(alert)}
@@ -312,7 +327,8 @@ const PredictionsSection: React.FC = () => {
 // Active breakdowns list
 const ActiveBreakdownsSection: React.FC<{
   fallbackRef: React.RefObject<HTMLElement | null>;
-}> = ({ fallbackRef }) => {
+  onFocusMachine?: (machineId: string) => void;
+}> = ({ fallbackRef, onFocusMachine }) => {
   const activeBreakdowns = useBreakdownStore((state) => state.activeBreakdowns);
   const workOrders = useBreakdownStore((state) => state.workOrders);
   const partsInventory = useBreakdownStore((state) => state.partsInventory);
@@ -382,7 +398,7 @@ const ActiveBreakdownsSection: React.FC<{
               tabIndex={-1}
               role="group"
               aria-label={breakdown.machineName}
-              className="bg-slate-800/50 rounded p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="millos-well rounded-xl p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -424,7 +440,7 @@ const ActiveBreakdownsSection: React.FC<{
                 </div>
               )}
               {safeProgress > 0 && (
-                <div className="bg-slate-700 rounded-full h-1.5 mt-2 overflow-hidden">
+                <div className="millos-meter-track rounded-full h-1.5 mt-2 overflow-hidden">
                   <div
                     className="bg-emerald-500 h-full transition-all motion-reduce:transition-none duration-300"
                     style={{ width: `${safeProgress}%` }}
@@ -432,6 +448,17 @@ const ActiveBreakdownsSection: React.FC<{
                 </div>
               )}
               <div className="mt-3 flex flex-wrap gap-2">
+                {onFocusMachine && (
+                  <button
+                    type="button"
+                    onClick={() => onFocusMachine(breakdown.machineId)}
+                    aria-label={t('inspectUnit', { machine: breakdown.machineName })}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded border border-cyan-500/35 bg-slate-800 px-3 text-xs font-semibold text-cyan-200 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  >
+                    <Focus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t('inspect')}
+                  </button>
+                )}
                 {(workOrder.phase === 'diagnosed' || workOrder.phase === 'awaiting_parts') && (
                   <button
                     type="button"
@@ -506,7 +533,9 @@ const ActiveBreakdownsSection: React.FC<{
 };
 
 // Maintenance schedule section
-const ScheduleSection: React.FC = () => {
+const ScheduleSection: React.FC<{
+  onFocusMachine?: (machineId: string) => void;
+}> = ({ onFocusMachine }) => {
   const maintenanceSchedule = useBreakdownStore((state) => state.maintenanceSchedule);
   const partsInventory = useBreakdownStore((state) => state.partsInventory);
   const activeBreakdowns = useBreakdownStore((state) => state.activeBreakdowns);
@@ -594,7 +623,7 @@ const ScheduleSection: React.FC = () => {
 
   if (pendingTasks.length === 0) {
     return (
-      <div className="bg-slate-800/50 rounded-lg p-3" {...rescue}>
+      <div className="millos-card rounded-xl p-3.5" {...rescue}>
         <div className="flex items-center gap-2 mb-2">
           <Calendar className="w-4 h-4 text-purple-400" aria-hidden="true" />
           <h4
@@ -647,6 +676,17 @@ const ScheduleSection: React.FC = () => {
                     })}
                   </div>
                 </div>
+                {onFocusMachine && (
+                  <button
+                    type="button"
+                    onClick={() => onFocusMachine(task.machineId)}
+                    aria-label={t('inspectUnit', { machine: task.machineName })}
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded border border-cyan-500/35 bg-slate-800 px-2.5 text-xs text-cyan-200 hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  >
+                    <Focus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t('inspect')}
+                  </button>
+                )}
               </div>
             );
           }
@@ -709,22 +749,35 @@ const ScheduleSection: React.FC = () => {
                 >
                   {t('priority', { priority: task.priority })}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => completeTask(task.id, task.machineId, task.machineName)}
-                  disabled={
-                    underRepair || facilityStopped || !partsAvailable || notNeededYet !== null
-                  }
-                  aria-label={t('completeMaintenanceOn', { machine: task.machineName })}
-                  className="min-h-11 px-3 rounded bg-purple-800 text-xs font-semibold text-white hover:bg-purple-700 disabled:bg-slate-600 disabled:text-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-                >
-                  {t('startService', {
-                    minutes: formatFixed(
-                      unitServiceMinutes(machineTypeFor.get(task.machineId) ?? 'ROLLER_MILL'),
-                      0
-                    ),
-                  })}
-                </button>
+                <div className="flex flex-wrap justify-end gap-1.5">
+                  {onFocusMachine && (
+                    <button
+                      type="button"
+                      onClick={() => onFocusMachine(task.machineId)}
+                      aria-label={t('inspectUnit', { machine: task.machineName })}
+                      className="inline-flex min-h-11 items-center gap-1 rounded border border-cyan-500/35 bg-slate-800 px-2.5 text-xs text-cyan-200 hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    >
+                      <Focus className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t('inspect')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => completeTask(task.id, task.machineId, task.machineName)}
+                    disabled={
+                      underRepair || facilityStopped || !partsAvailable || notNeededYet !== null
+                    }
+                    aria-label={t('completeMaintenanceOn', { machine: task.machineName })}
+                    className="min-h-11 px-3 rounded bg-purple-800 text-xs font-semibold text-white hover:bg-purple-700 disabled:bg-slate-600 disabled:text-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  >
+                    {t('startService', {
+                      minutes: formatFixed(
+                        unitServiceMinutes(machineTypeFor.get(task.machineId) ?? 'ROLLER_MILL'),
+                        0
+                      ),
+                    })}
+                  </button>
+                </div>
               </div>
             </div>
           );
@@ -735,7 +788,9 @@ const ScheduleSection: React.FC = () => {
 };
 
 // Main panel component
-export const PredictiveMaintenancePanel: React.FC = () => {
+export const PredictiveMaintenancePanel: React.FC<{
+  onFocusMachine?: (machineId: string) => void;
+}> = ({ onFocusMachine }) => {
   const t = useT(messages);
   const titleRef = useRef<HTMLHeadingElement>(null);
   return (
@@ -754,10 +809,11 @@ export const PredictiveMaintenancePanel: React.FC = () => {
 
       {/* Sections */}
       <div className="space-y-3">
-        <ActiveBreakdownsSection fallbackRef={titleRef} />
-        <PredictionsSection />
+        <ActiveBreakdownsSection fallbackRef={titleRef} onFocusMachine={onFocusMachine} />
+        <PredictionsSection onFocusMachine={onFocusMachine} />
         <PartsInventorySection />
-        <ScheduleSection />
+        <ScheduleSection onFocusMachine={onFocusMachine} />
+        <LearningNote entryId="predictive-maintenance" />
       </div>
     </div>
   );

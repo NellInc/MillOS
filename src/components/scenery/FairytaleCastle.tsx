@@ -308,14 +308,20 @@ export const CASTLE_DRAINAGE_GEOMETRY = (() => {
   return b.finish();
 })();
 export const CASTLE_DRAINAGE_MATERIAL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.61, metalness: 0 }),
-  'painted'
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.48,
+    metalness: 0,
+    envMapIntensity: 1.05,
+  }),
+  'painted',
+  { weatherWet: true }
 );
 
 const COURT_MATERIAL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
   'masonry',
-  { lichen: 0.08 }
+  { lichen: 0.08, weatherWet: true }
 );
 
 // Low clipped borders soften the rock apron, outside both the gate and stair
@@ -481,25 +487,36 @@ function CastleSetting({ position, rotation, scale }: Required<FairytaleCastlePr
 }
 
 const CASTLE_PLINTH_MATERIAL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: STONE, roughness: 0.92, metalness: 0 }),
+  new THREE.MeshStandardMaterial({ color: STONE, roughness: 0.82, metalness: 0 }),
   'masonry',
   { lichen: 0.14, grime: 0.24, grimeHeight: 1.0, weatherWet: true }
 );
 const CASTLE_PLASTER_MATERIAL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: PLASTER, roughness: 0.88, metalness: 0 }),
+  new THREE.MeshStandardMaterial({
+    color: PLASTER,
+    roughness: 0.86,
+    metalness: 0,
+    envMapIntensity: 0.72,
+  }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const CASTLE_GATE_PLASTER_MATERIAL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#eff5f6', roughness: 0.88, metalness: 0 }),
+  new THREE.MeshStandardMaterial({
+    color: '#dfe3de',
+    roughness: 0.86,
+    metalness: 0,
+    envMapIntensity: 0.72,
+  }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const CASTLE_TILE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: TILE,
-    roughness: 0.88,
+    roughness: 0.52,
     metalness: 0,
+    envMapIntensity: 1.28,
   }),
   'masonry',
   { lichen: 0.14, weatherWet: true }
@@ -507,8 +524,9 @@ const CASTLE_TILE_MATERIAL = applyWorldSurface(
 const CASTLE_TILE_FLAT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: TILE,
-    roughness: 0.88,
+    roughness: 0.52,
     metalness: 0,
+    envMapIntensity: 1.28,
     flatShading: true,
   }),
   'masonry',
@@ -2975,11 +2993,12 @@ const CASTLE_HERITAGE_LENS_GEOMETRY = (() => {
 const CASTLE_HERITAGE_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.78,
+    roughness: 0.66,
     metalness: 0,
+    envMapIntensity: 1.05,
   }),
   'masonry',
-  { lichen: 0.08 }
+  { lichen: 0.08, weatherWet: true }
 );
 
 // Two low dry-stone alpine perennial & lavender border beds hugging the foreground green turf edge
@@ -3162,7 +3181,6 @@ export const FairytaleCastle: React.FC<FairytaleCastleProps> = React.memo(
         position={[0, -CASTLE_ROCK_SINK, 0]}
         geometry={CASTLE_DRAINAGE_GEOMETRY}
         material={CASTLE_DRAINAGE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />

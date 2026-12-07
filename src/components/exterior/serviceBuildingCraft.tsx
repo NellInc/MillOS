@@ -292,13 +292,14 @@ export function createSecurityOfficeCraft() {
 const JOINERY_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
   vertexColors: true,
-  roughness: 0.73,
+  roughness: 0.54,
   metalness: 0.08,
 });
 const ROOF_MATERIAL = new THREE.MeshStandardMaterial({
   color: C.roof,
-  roughness: 0.71,
+  roughness: 0.44,
   metalness: 0.12,
+  envMapIntensity: 1.08,
 });
 /** Owned geometry goes through the existing opaque static batcher.
  * Working if fitted parts keep the old envelopes and no frame driver/light is added.

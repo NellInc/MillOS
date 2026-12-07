@@ -1,7 +1,13 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { Dock } from './Dock';
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { useUIStore } from '../../../stores/uiStore';
+import { LINE_RESTART_ALERT_ID } from '../../../stores/gameSimulationStore';
+import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
+import { useKnowledgeStore } from '../../../stores/knowledgeStore';
+import { useChronicleStore } from '../../../stores/chronicleStore';
+import { createInitialState, signCharter } from '../../../chronicle/engine';
+import { DEFAULT_CHARTER } from '../../../chronicle/charter';
 
 const layout = vi.hoisted(() => ({ compact: false, openPanel: vi.fn() }));
 vi.mock('../../../hooks/useMobileDetection', () => ({
@@ -197,5 +203,77 @@ describe('Dock Component', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Logistics planning' }));
     expect(open).toHaveBeenCalledOnce();
     window.removeEventListener('millos:open-layout-planner', open);
+  });
+
+  describe('live attention badges', () => {
+    afterEach(() => {
+      useUIStore.setState({ alerts: [] });
+      usePartnerProposalStore.setState({ proposals: [] });
+      useKnowledgeStore.setState({ newEntries: new Set() });
+      useChronicleStore.setState({ chronicle: createInitialState() });
+    });
+
+    it('badges Chronicle, Safety, More, AI Partner and Datalinks without changing accessible names', () => {
+      const signed = signCharter(createInitialState(), DEFAULT_CHARTER, 5, {
+        reportId: null,
+        qcTestIds: [],
+        challengeIds: [],
+        orders: [],
+      }).state;
+      useChronicleStore.setState({
+        chronicle: { ...signed, upkeepShortfall: 30 },
+      });
+      useUIStore.setState({
+        alerts: [
+          {
+            id: LINE_RESTART_ALERT_ID,
+            type: 'warning',
+            title: 'Line restart awaiting authorization',
+            message: 'Authorize restart in Safety.',
+            timestamp: new Date(),
+            acknowledged: false,
+          },
+        ],
+      });
+      usePartnerProposalStore.setState({
+        proposals: [
+          {
+            id: 'prop-dock-1',
+            kind: 'commitment',
+            status: 'open',
+            createdAtMinute: 0,
+            windowMinutes: 15,
+            defaultOptionId: 'accept',
+            reason: {
+              kind: 'commitment',
+              programmeNumber: 2,
+              tonnes: 18,
+              orders: 3,
+              earlyBonus: 120,
+            },
+            options: [{ id: 'accept', price: {} }],
+          } as never,
+        ],
+      });
+      useKnowledgeStore.setState({ newEntries: new Set(['history-windmills']) });
+
+      render(<Dock activeMode="overview" onModeChange={() => {}} onDatalinksOpen={() => {}} />);
+
+      const chronicleBtn = screen.getByRole('button', { name: 'Mill Chronicle' });
+      expect(chronicleBtn.querySelector('[data-dock-badge="chronicle"]')).toHaveTextContent('1');
+      expect(chronicleBtn).toHaveAttribute('aria-description', '1 item awaiting attention');
+
+      const safetyBtn = screen.getByRole('button', { name: 'Safety & Emergency' });
+      expect(safetyBtn.querySelector('[data-dock-badge="safety"]')).toHaveTextContent('1');
+
+      const moreBtn = screen.getByRole('button', { name: 'More workspaces and view controls' });
+      expect(moreBtn.querySelector('[data-dock-badge="more"]')).toHaveTextContent('2');
+      fireEvent.click(moreBtn);
+
+      const aiItem = screen.getByRole('menuitem', { name: /AI Partner/ });
+      expect(aiItem.querySelector('[data-dock-badge="ai"]')).toHaveTextContent('1');
+      const datalinksItem = screen.getByRole('menuitem', { name: /Datalinks/ });
+      expect(datalinksItem.querySelector('[data-dock-badge="datalinks"]')).toHaveTextContent('1');
+    });
   });
 });

@@ -107,14 +107,22 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
           const tier = relationshipTier(customer.value);
           return (
             <div key={customer.id} className="space-y-1">
-              <div className="flex items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                 <span className="text-white">{customerDisplayName(customer.name)}</span>
                 <span className={`text-xs capitalize tabular-nums ${TIER_CLASS[tier]}`}>
                   {{ cool: t('p16'), neutral: t('p17'), warm: t('p18') }[tier]} {customer.value}
+                  {tier === 'warm' && (
+                    <span
+                      data-testid={`customer-loyalty-${customer.id}`}
+                      className="ml-1.5 inline-block rounded border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium normal-case text-amber-200"
+                    >
+                      {t('loyaltyActive')}
+                    </span>
+                  )}
                 </span>
               </div>
-              <ProgressBar
-                value={customer.value / 100}
+              <TierBar
+                value={customer.value}
                 label={t('p13', { name: customerDisplayName(customer.name) })}
               />
             </div>

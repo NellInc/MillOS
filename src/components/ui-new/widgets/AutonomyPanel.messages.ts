@@ -39,6 +39,8 @@ export const autonomyPanelMessages = defineMessages({
     receivingDockState: (p: DockStateParams) => `Receiving dock state: ${p.status}.`,
     shippingSequence: 'Shipping sequence',
     shippingDockState: (p: DockStateParams) => `Shipping dock state: ${p.status}.`,
+    inspectMachine: 'Inspect {machine}',
+    openSafety: 'Open Safety',
   },
   'pt-BR': {
     plantStateTitle: 'Estado da planta autônoma',
@@ -72,5 +74,7 @@ export const autonomyPanelMessages = defineMessages({
     shippingSequence: 'Sequência de expedição',
     shippingDockState: (p: DockStateParams) =>
       `Estado da doca de expedição: ${ptDockStatus(p.status)}.`,
+    inspectMachine: 'Inspecionar {machine}',
+    openSafety: 'Abrir segurança',
   },
 });

@@ -140,13 +140,17 @@
  */
 
 import * as THREE from 'three';
-import { SURFACE_WETNESS, WET_GROUND_GLSL } from '../shaders/surfaceWetness';
+import {
+  SURFACE_WETNESS,
+  WET_GROUND_GLSL,
+  WET_PUDDLE_REFLECTION_GLSL,
+} from '../shaders/surfaceWetness';
 import { SHELTER_GLSL } from '../simulation/rainShelters';
 import { CONCRETE_SLAB_GLSL, SLAB_JOINT_PITCH, SLAB_JOINT_WIDTH } from './concreteSlab';
 import { AGEING_BODY_GLSL, AGEING_PARS_GLSL } from './surfaceAgeing';
 
 /** Bump BY HAND whenever the injected GLSL below changes. Never derive this. */
-const WORLD_SURFACE_PROGRAM_VERSION = 'v12';
+const WORLD_SURFACE_PROGRAM_VERSION = 'v14';
 
 /** Where a rib's crown sits within its pitch, 0-1 (the trapezoid in FRAGMENT_BODY). */
 export const RIB_CROWN_PHASE = 0.4;
@@ -433,6 +437,8 @@ export interface WorldSurfaceProfile {
   readonly corrosion?: number;
   /** Metres. Period of the corrosion field. */
   readonly corrosionPeriod?: number;
+  /** 0-1. Sun-lit diffuse leaf translucency & crown-vs-inner canopy contrast (vegetation only). */
+  readonly foliageTranslucency?: number;
 }
 
 /** Defaults for the ageing spans when a profile turns a term on. */
@@ -738,6 +744,7 @@ export const WORLD_SURFACE_PROFILES = {
     grimeColor: GRIME_BROWN,
     dustColor: DUST_PALE,
     bareColor: BARE_CONCRETE,
+    foliageTranslucency: 1,
   },
   /**
    * Anything that drives or is carried: forklift bodies, cargo, trailers not
@@ -976,6 +983,7 @@ varying vec3 vSurfObject;
 varying vec3 vSurfNormalW;
 uniform float uSurfWeatherStrength;
 ${SURFACE_WEATHER_GLSL}
+${WET_PUDDLE_REFLECTION_GLSL}
 bool surfRainSheltered( vec3 p ) {
 ${SHELTER_GLSL}
   return false;
@@ -1191,8 +1199,27 @@ ${AGEING_BODY_GLSL}
     + vec2( dFdx( surfRibHeight ), dFdy( surfRibHeight ) );
   normal = surfPerturbNormal( -vViewPosition, normal, surfDh );
   // Independent of the static finish kill switch and evaluated in world space.
+  float surfPuddleMask = 0.0;
+  float surfWetFilm = 0.0;
   if ( uSurfWeatherStrength > 0.0 && uSurfWeatherWetness > 0.0 && !surfRainSheltered( vSurfWorld ) ) {
     surfWetGround( diffuseColor.rgb, roughnessFactor );
+    // Horizontal rain-puddle pooling & wet-film sheen: upward-facing aprons,
+    // paving, cobbles, and flat roofs collect smooth specular puddles that
+    // flatten micro-relief and catch elongated golden lamp, Mill curtain-wall,
+    // and midnight-storm sky reflections.
+    float surfPuddleFlat = smoothstep( 0.72, 0.94, vSurfNormalW.y );
+    if ( surfPuddleFlat > 0.0 ) {
+      surfWetFilm = surfPuddleFlat * smoothstep( 0.15, 0.78, uSurfWeatherWetness );
+      float surfPuddleField = surfNoise( vSurfWorld * 0.12 + vec3( 4.2, 0.0, 9.7 ) ) * 0.55
+        + surfNoise( vSurfWorld * 0.32 + vec3( 13.1, 0.0, 2.8 ) ) * 0.30
+        + surfNoise( vSurfWorld * 0.85 + vec3( 7.4, 0.0, 19.3 ) ) * 0.15;
+      float surfPuddle = smoothstep( 0.42 - 0.14 * uSurfWeatherWetness, 0.74 - 0.08 * uSurfWeatherWetness, surfPuddleField )
+        * surfPuddleFlat * smoothstep( 0.20, 0.82, uSurfWeatherWetness );
+      surfPuddleMask = surfPuddle;
+      diffuseColor.rgb *= 1.0 - 0.34 * surfPuddle;
+      roughnessFactor = mix( roughnessFactor, 0.05, surfPuddle );
+      normal = normalize( mix( normal, nonPerturbedNormal, surfPuddle * 0.90 ) );
+    }
   }
 `;
 
@@ -1242,6 +1269,27 @@ const BOUNCE_BODY = /* glsl */ `
       vec3( surfFillLuma ),
       uSurfDeck.w * clamp( uSurfStrength, 0.0, 1.0 )
     ) * surfAlbedo;
+  }
+  if ( uSurfRib.w > 0.0 ) {
+    float surfFoliage = uSurfRib.w * clamp( uSurfStrength, 0.0, 1.0 );
+    float surfSunLit = clamp( dot( reflectedLight.directDiffuse, vec3( 0.2126, 0.7152, 0.0722 ) ) * 3.4, 0.0, 1.0 );
+    float surfCrownUp = smoothstep( -0.15, 0.78, vSurfNormalW.y );
+    float surfLeafRim = pow( 1.0 - clamp( dot( normal, geometryViewDir ), 0.0, 1.0 ), 2.2 );
+    reflectedLight.directDiffuse += material.diffuseContribution * vec3( 0.44, 0.50, 0.08 )
+      * surfSunLit * ( 0.32 * surfCrownUp + 0.38 * surfLeafRim ) * surfFoliage;
+    reflectedLight.indirectDiffuse *= mix( 1.0, mix( 0.74, 1.08, surfCrownUp ), surfFoliage );
+  }
+  if ( surfWetFilm > 0.0 || surfPuddleMask > 0.0 ) {
+    #ifdef USE_FOG
+      vec3 surfPuddleRaw = max( fogColor, vec3( 0.028, 0.044, 0.068 ) );
+    #else
+      vec3 surfPuddleRaw = vec3( 0.032, 0.048, 0.072 );
+    #endif
+    millosWetPuddleReflection(
+      vSurfWorld, vSurfNormalW, normal, geometryViewDir,
+      surfPuddleMask, surfWetFilm, surfPuddleRaw,
+      reflectedLight.directSpecular, reflectedLight.indirectSpecular
+    );
   }
 `;
 
@@ -1342,7 +1390,7 @@ function buildWorldSurfaceUniforms(
         settings.ribFilteredTone ?? 0.14,
         settings.ribFilteredTone === undefined ? 0 : 1,
         settings.ribSeamWidth ?? 0,
-        0
+        settings.foliageTranslucency ?? 0
       ),
     },
     uSurfRibNyquist: RIB_NYQUIST_STRENGTH,

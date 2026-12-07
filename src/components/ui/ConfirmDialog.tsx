@@ -54,11 +54,13 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   const toneStyles =
     tone === 'red'
       ? {
-          icon: 'text-red-400',
+          icon: 'text-rose-300',
+          medallion: 'border-rose-400/30 bg-rose-500/15',
           confirm: 'bg-red-700 hover:bg-red-600 text-white focus-visible:ring-red-500',
         }
       : {
-          icon: 'text-amber-400',
+          icon: 'text-amber-300',
+          medallion: 'border-amber-400/30 bg-amber-500/15',
           confirm: 'bg-amber-700 hover:bg-amber-600 text-white focus-visible:ring-amber-500',
         };
 
@@ -78,7 +80,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={reducedMotion ? { duration: 0 } : undefined}
-            className="fixed inset-0 bg-black/50 z-[1000] pointer-events-auto"
+            className="fixed inset-0 bg-[#030b14]/65 backdrop-blur-sm z-[1000] pointer-events-auto"
             onClick={cancel}
             aria-hidden="true"
           />
@@ -97,13 +99,15 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             animate={reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
             transition={reducedMotion ? { duration: 0 } : undefined}
-            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[1000] w-[calc(100%-2rem)] max-w-sm bg-slate-900 rounded-lg shadow-xl border border-slate-700 pointer-events-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[1000] w-[calc(100%-2rem)] max-w-sm millos-glass millos-glass-thick rounded-2xl border-cyan-300/25 shadow-2xl overflow-hidden pointer-events-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b border-slate-700">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className={`w-5 h-5 ${toneStyles.icon}`} aria-hidden="true" />
-                <h2 id={titleId} className="text-lg font-semibold text-slate-200">
+            <div className="flex items-center justify-between p-4 border-b border-cyan-200/15 bg-gradient-to-r from-cyan-400/[0.05] to-transparent">
+              <div className="flex items-center gap-2.5">
+                <span className={`rounded-xl border p-1.5 ${toneStyles.medallion}`}>
+                  <AlertTriangle className={`w-4 h-4 ${toneStyles.icon}`} aria-hidden="true" />
+                </span>
+                <h2 id={titleId} className="text-base font-semibold tracking-[-0.015em] text-white">
                   {title}
                 </h2>
               </div>
@@ -112,7 +116,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                 onClick={cancel}
                 aria-disabled={busy || undefined}
                 aria-label={t('close')}
-                className="min-h-11 min-w-11 flex items-center justify-center rounded text-slate-300 hover:bg-slate-500/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 min-w-11 flex items-center justify-center rounded-xl text-slate-300 transition-colors motion-reduce:transition-none hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -120,18 +124,18 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
             {/* Message */}
             <div className="p-4">
-              <div id={descId} className="text-sm text-slate-300">
+              <div id={descId} className="text-sm leading-relaxed text-slate-200">
                 {message}
               </div>
             </div>
 
             {/* Actions */}
-            <div className="flex justify-end gap-2 p-4 border-t border-slate-700">
+            <div className="flex justify-end gap-2 p-4 border-t border-cyan-200/15 bg-[#040e17]/40">
               <button
                 type="button"
                 onClick={cancel}
                 aria-disabled={busy || undefined}
-                className="min-h-11 px-4 py-2 rounded-lg text-sm font-medium bg-slate-700 text-slate-200 hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 transition-colors motion-reduce:transition-none"
+                className="millos-card millos-card-interactive min-h-11 px-4 py-2 rounded-xl text-sm font-medium text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {cancelLabel ?? t('cancel')}
               </button>
@@ -139,7 +143,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                 type="button"
                 onClick={confirm}
                 aria-disabled={busy || undefined}
-                className={`min-h-11 px-4 py-2 rounded-lg text-sm font-medium focus-visible:outline-none focus-visible:ring-2 transition-colors motion-reduce:transition-none ${toneStyles.confirm}`}
+                className={`min-h-11 px-4 py-2 rounded-xl text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 transition-colors motion-reduce:transition-none ${toneStyles.confirm}`}
               >
                 {confirmLabel ?? t('confirm')}
               </button>

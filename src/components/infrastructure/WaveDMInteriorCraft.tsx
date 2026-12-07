@@ -708,7 +708,7 @@ const WAVE_DM_MATTE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'wave-dm-matte-material',
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.74,
     metalness: 0,
   }),
   'masonry',
@@ -719,8 +719,9 @@ const WAVE_DM_HARDWARE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'wave-dm-hardware-material',
     vertexColors: true,
-    roughness: 0.5,
+    roughness: 0.4,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85, datum: FACILITY_DECK_TOP }
@@ -731,7 +732,7 @@ const HRV_PLAQUE_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'wave-dm-hrv-plaque',
   color: HRV_PLAQUE_TEXTURE ? '#ffffff' : '#195e66',
   map: HRV_PLAQUE_TEXTURE,
-  roughness: 0.58,
+  roughness: 0.36,
   metalness: 0,
 });
 
@@ -740,7 +741,7 @@ const OFFICE_BMS_SCADA_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'wave-dm-office-bms-scada-screen',
   color: OFFICE_BMS_SCADA_TEXTURE ? '#ffffff' : '#0d1a21',
   map: OFFICE_BMS_SCADA_TEXTURE,
-  roughness: 0.52,
+  roughness: 0.16,
   metalness: 0,
 });
 
@@ -777,7 +778,6 @@ export function OfficeRoofPlantGalleryCraft() {
         name="wave-dm-office-roof-hardware"
         geometry={OFFICE_ROOF_CRAFT.hardware}
         material={WAVE_DM_HARDWARE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />

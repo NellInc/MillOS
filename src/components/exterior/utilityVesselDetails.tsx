@@ -304,8 +304,9 @@ export function createUtilityPressureFace() {
 const HARDWARE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
   vertexColors: true,
-  roughness: 0.54,
+  roughness: 0.44,
   metalness: 0.06,
+  envMapIntensity: 1.05,
 });
 function Hardware({
   kind,
@@ -354,9 +355,9 @@ const GAUGE_SHARED_GEOS = {
 const GAUGE_SHARED_MATERIALS = {
   brass: new THREE.MeshStandardMaterial({
     color: BRASS,
-    roughness: 0.34,
+    roughness: 0.26,
     metalness: 0.82,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1.1,
   }),
   needle: new THREE.MeshStandardMaterial({ color: '#9a4035', roughness: 0.62 }),
   pin: new THREE.MeshStandardMaterial({ color: INK, roughness: 0.6 }),
@@ -396,13 +397,12 @@ export function UtilityPressureGauge({
       rotation={[0, Math.PI / 2, 0]}
       name="utility-pressure-instrument"
     >
-      <mesh geometry={face} material={HARDWARE_MATERIAL} castShadow receiveShadow />
+      <mesh geometry={face} material={HARDWARE_MATERIAL} receiveShadow />
       <mesh
         position={[0, 0, -0.09]}
         rotation={[Math.PI / 2, 0, 0]}
         geometry={GAUGE_SHARED_GEOS.stem}
         material={GAUGE_SHARED_MATERIALS.brass}
-        castShadow
         receiveShadow
         dispose={null}
       />

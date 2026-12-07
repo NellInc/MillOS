@@ -82,32 +82,40 @@ const lit = (
 
 const M = {
   benchTop: lit('qc-bench-top', '#d8d5ce', 0.52, 0, 'painted', { indoorBounce: 0.85 }),
-  steel: lit('qc-bench-frame', '#3b4148', 0.38, 0.72, 'metal', { indoorBounce: 0.85 }, 0.55),
+  steel: lit('qc-bench-frame', '#3b4148', 0.32, 0.72, 'metal', { indoorBounce: 0.85 }, 1.08),
   instrument: lit('qc-instrument', '#eaeae6', 0.35, 0, 'painted', { indoorBounce: 0.85 }),
-  tin: lit('qc-sample-tin', '#bcc2c8', 0.25, 0.86, 'metal', { indoorBounce: 0.85 }, 0.55),
+  tin: lit('qc-sample-tin', '#bcc2c8', 0.2, 0.86, 'metal', { indoorBounce: 0.85 }, 1.15),
   flour: lit('qc-flour', '#efe7d6', 0.95, 0, 'masonry', { lichen: 0, indoorBounce: 0.85 }),
   felt: lit('quiet-room-felt', '#3c5c5d', 0.92, 0, 'fabric', { indoorBounce: 0.85 }),
-  frame: lit('quiet-room-frame', '#2e3236', 0.42, 0.55, 'metal', { indoorBounce: 0.85 }, 0.55),
+  frame: lit('quiet-room-frame', '#2e3236', 0.34, 0.55, 'metal', { indoorBounce: 0.85 }, 1.08),
   upholstery: lit('quiet-room-chair', '#947356', 0.84, 0, 'fabric', { indoorBounce: 0.85 }),
-  stone: lit('town-hall-ramp-stone', TOWN_HALL_RAMP_FINISH.landing, 0.9, 0, 'masonry', {
+  stone: lit('town-hall-ramp-stone', TOWN_HALL_RAMP_FINISH.landing, 0.8, 0, 'masonry', {
     lichen: 0,
+    weatherWet: true,
   }),
-  flight: lit('town-hall-ramp-flight', TOWN_HALL_RAMP_FINISH.flight, 0.92, 0, 'masonry', {
+  flight: lit('town-hall-ramp-flight', TOWN_HALL_RAMP_FINISH.flight, 0.82, 0, 'masonry', {
     lichen: 0,
+    weatherWet: true,
   }),
-  kerb: lit('town-hall-ramp-kerb', TOWN_HALL_RAMP_FINISH.kerb, 0.85, 0, 'masonry', { lichen: 0 }),
-  rail: lit('town-hall-ramp-rail', '#26292c', 0.45, 0.6, 'metal', undefined, 0.65),
-  tactile: lit('step-hazard-paving', '#d4c9a8', 0.85, 0, 'masonry', { lichen: 0 }),
-  signBlue: lit('loop-sign-blue', '#1f4f9c', 0.6, 0, 'signage'),
-  signWhite: lit('loop-sign-white', '#f4f4f0', 0.6, 0, 'signage'),
-  alarmBase: lit('visual-alarm-base', '#b3201e', 0.55, 0, 'signage'),
+  kerb: lit('town-hall-ramp-kerb', TOWN_HALL_RAMP_FINISH.kerb, 0.78, 0, 'masonry', {
+    lichen: 0,
+    weatherWet: true,
+  }),
+  rail: lit('town-hall-ramp-rail', '#26292c', 0.36, 0.6, 'metal', { weatherWet: true }, 1.08),
+  tactile: lit('step-hazard-paving', '#d4c9a8', 0.78, 0, 'masonry', {
+    lichen: 0,
+    weatherWet: true,
+  }),
+  signBlue: lit('loop-sign-blue', '#1f4f9c', 0.42, 0, 'signage', { weatherWet: true }),
+  signWhite: lit('loop-sign-white', '#f4f4f0', 0.42, 0, 'signage', { weatherWet: true }),
+  alarmBase: lit('visual-alarm-base', '#b3201e', 0.42, 0, 'signage', { weatherWet: true }),
 };
 const glass = new THREE.MeshStandardMaterial({
   name: 'quiet-room-glass',
   color: '#cfe3e6',
-  roughness: 0.14,
+  roughness: 0.06,
   metalness: 0.1,
-  envMapIntensity: 0.45,
+  envMapIntensity: 1.35,
   transparent: true,
   opacity: 0.28,
   depthWrite: false,
@@ -122,17 +130,21 @@ const paint = (name: string, color: string) =>
     new THREE.MeshStandardMaterial({
       name,
       color,
-      roughness: 0.85,
+      roughness: 0.56,
       polygonOffset: true,
       polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
       polygonOffsetUnits: POLYGON_OFFSET.exteriorOverlay.units,
     }),
-    'signage'
+    'signage',
+    { weatherWet: true }
   );
 const BAY_YELLOW = paint('accessible-bay-yellow', '#e5b521');
 const BAY_WHITE = paint('accessible-bay-white', '#f2f2ee');
 const BLISTER_RED = paint('crossing-blister-red', '#9c3b38');
-const BLISTER_DOME = lit('crossing-blister-dome', '#a3423e', 0.8, 0, 'masonry', { lichen: 0 });
+const BLISTER_DOME = lit('crossing-blister-dome', '#a3423e', 0.74, 0, 'masonry', {
+  lichen: 0,
+  weatherWet: true,
+});
 
 /** Light sources: the strobe lens lit and dark, its glow, the lamps. */
 const LENS_DARK = new THREE.MeshStandardMaterial({
@@ -559,15 +571,15 @@ function HallFittings() {
       <group name="qc-sit-stand-bench" position={[bx, 0, bz]}>
         <mesh geometry={bench.frame} material={M.steel} castShadow receiveShadow />
         <mesh geometry={bench.top} material={M.benchTop} castShadow receiveShadow />
-        <mesh geometry={bench.instruments} material={M.instrument} castShadow />
-        <mesh geometry={bench.tins} material={M.tin} castShadow />
+        <mesh geometry={bench.instruments} material={M.instrument} />
+        <mesh geometry={bench.tins} material={M.tin} />
         <mesh geometry={bench.flour} material={M.flour} />
       </group>
       <group name="qc-tea-table" position={[tx, 0, tz]}>
         <mesh geometry={table.top} material={M.benchTop} castShadow receiveShadow />
         <mesh geometry={table.base} material={M.steel} castShadow />
         <mesh geometry={table.mug} material={M.instrument} />
-        <mesh geometry={table.kettle} material={M.tin} castShadow />
+        <mesh geometry={table.kettle} material={M.tin} />
       </group>
       <group name="quiet-room" position={[px, 0, pz]}>
         <mesh geometry={pod.felt} material={M.felt} castShadow receiveShadow />
@@ -576,7 +588,7 @@ function HallFittings() {
         <group position={[0, 0, -QUIET_ROOM.depth / 2 + 0.07]}>
           <mesh ref={door} geometry={pod.door} material={glass} />
         </group>
-        <mesh geometry={pod.chair} material={M.upholstery} position={[0, 0, 0.55]} castShadow />
+        <mesh geometry={pod.chair} material={M.upholstery} position={[0, 0, 0.55]} />
         <mesh geometry={pod.light} material={POD_LIGHT} />
         <mesh ref={signal} geometry={pod.signal} material={POD_FREE} />
         <SceneText

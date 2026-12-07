@@ -10,6 +10,7 @@ import {
   Wrench,
   Focus,
   ClipboardList,
+  Zap,
 } from 'lucide-react';
 import {
   getWearConfig,
@@ -42,6 +43,7 @@ import {
 import { useUIStore } from '../../../stores/uiStore';
 import { useCrewAway } from '../widgets/useCrewAway';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
+import { selectClockMinuteOfDay } from '../../../utils/timeFormatting';
 import { useMaterialFlowStore } from '../../../stores/materialFlowStore';
 import { useGraphicsStore } from '../../../stores/graphicsStore';
 import { recordOperatorAction } from '../../../stores/operationsCampaignStore';
@@ -59,7 +61,27 @@ import {
 } from '../../../i18n';
 import { machineInspectorMessages } from './MachineInspector.messages';
 import { SiloLotReadings } from './SiloLotReadings';
+import { LearningNote } from '../../knowledge/LearningNote';
+import { productPathQuality } from '../../../systems/UnifiedGameTick';
+import {
+  energyTariffPerKwh,
+  getMachineEnergyDetailed,
+  lineEnergyFactor,
+} from '../../../utils/energyCalculations';
 import { registerAlertCatalog } from '../../../i18n/alertCopy';
+
+const MACHINE_GUIDE_ENTRY: Partial<Record<MachineType, string>> = {
+  [MachineType.SILO]: 'milling-cleaning-tempering',
+  [MachineType.ROLLER_MILL]: 'milling-break-reduction',
+  [MachineType.PLANSIFTER]: 'milling-purifiers',
+  [MachineType.PACKER]: 'milling-extraction-ash',
+};
+
+const QUALITY_PATH_TYPES: ReadonlySet<MachineType> = new Set([
+  MachineType.ROLLER_MILL,
+  MachineType.PLANSIFTER,
+  MachineType.PACKER,
+]);
 
 // The bell keeps these notices (and a reload restores them), so they are filed
 // with keys and read in the language active when they are read.
@@ -265,29 +287,92 @@ export const MachineInspector: React.FC<{
 
   // An absent history is unknown, never permission to invent service evidence.
   const maintenanceLogs = machine.maintenanceHistory ?? [];
+  const allMachines = useProductionStore((state) => state.machines);
+  const productionSpeed = useProductionStore((state) => state.productionSpeed);
+  const minuteOfDay = useGameSimulationStore(selectClockMinuteOfDay);
+  const powerProfile = React.useMemo(() => {
+    if (typeof metrics?.load !== 'number' || !Number.isFinite(metrics.load)) return null;
+    const breakdown = getMachineEnergyDetailed(machine, productionSpeed);
+    const rate = energyTariffPerKwh(minuteOfDay);
+    const overdriveFactor = lineEnergyFactor(productionSpeed);
+    const onLoadCurve = machine.status === 'running' || machine.status === 'warning';
+    return {
+      kw: breakdown.finalEnergy,
+      hourlyCost: breakdown.finalEnergy * rate,
+      warningPct:
+        onLoadCurve && breakdown.warningPenalty > 1.005
+          ? Math.round((breakdown.warningPenalty - 1) * 100)
+          : 0,
+      maintenancePct:
+        onLoadCurve && breakdown.maintenancePenalty > 1.005
+          ? Math.round((breakdown.maintenancePenalty - 1) * 100)
+          : 0,
+      overdrivePct:
+        onLoadCurve && overdriveFactor > 1.005 ? Math.round((overdriveFactor - 1) * 100) : 0,
+    };
+  }, [machine, metrics?.load, minuteOfDay, productionSpeed]);
+  const qualityImpact = React.useMemo(() => {
+    if (!QUALITY_PATH_TYPES.has(machine.type)) return null;
+    if (typeof metrics?.wear !== 'number' || !Number.isFinite(metrics.wear) || metrics.wear <= 0) {
+      return null;
+    }
+    const line = allMachines.some((m) => m.id === machine.id)
+      ? allMachines
+      : [...allMachines, machine];
+    const current = productPathQuality(line);
+    const serviced = productPathQuality(
+      line.map((m) =>
+        m.id === machine.id
+          ? {
+              ...m,
+              status: m.status === 'critical' ? 'running' : m.status,
+              metrics: { ...m.metrics, wear: 0, efficiency: 100 },
+            }
+          : m
+      )
+    );
+    return serviced - current >= 0.1 ? { current, serviced } : null;
+  }, [allMachines, machine, metrics?.wear]);
+  const guideEntryId = MACHINE_GUIDE_ENTRY[machine.type] ?? null;
 
   return (
     <div className="p-6 space-y-4 overflow-y-auto overscroll-contain h-full custom-scrollbar">
-      <div className="border-b border-white/10 pb-6">
-        <p
-          className={`flex items-center gap-3 text-lg ${capitalizeIn(locale)} text-slate-200`}
-          role="status"
-          aria-label={t('statusLabel', { status: machine.status })}
-        >
+      <div className="millos-card rounded-xl p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p
+            className={`flex items-center gap-2.5 text-base font-medium ${capitalizeIn(locale)} text-white`}
+            role="status"
+            aria-label={t('statusLabel', { status: machine.status })}
+          >
+            <span
+              aria-hidden="true"
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                machine.status === 'running'
+                  ? 'bg-teal-300 shadow-[0_0_8px_rgba(94,234,212,0.55)]'
+                  : machine.status === 'warning'
+                    ? 'bg-orange-400 shadow-[0_0_8px_rgba(251,146,60,0.55)]'
+                    : machine.status === 'idle'
+                      ? 'bg-slate-400'
+                      : 'bg-red-400 shadow-[0_0_8px_rgba(248,113,113,0.6)]'
+              }`}
+            />
+            {t('status', { status: machine.status })}
+          </p>
           <span
-            aria-hidden="true"
-            className={`h-3 w-3 shrink-0 rounded-full ${
-              machine.status === 'running'
-                ? 'bg-teal-300'
-                : machine.status === 'warning'
-                  ? 'bg-orange-400'
-                  : machine.status === 'idle'
-                    ? 'bg-slate-400'
-                    : 'bg-red-400'
+            data-testid="machine-flow-state"
+            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+              flowState === 'operating'
+                ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-200'
+                : flowState === 'starved' || flowState === 'blocked'
+                  ? 'border-amber-400/40 bg-amber-500/12 text-amber-200'
+                  : flowState === 'faulted'
+                    ? 'border-rose-400/40 bg-rose-500/12 text-rose-200'
+                    : 'border-cyan-200/15 bg-white/[0.04] text-slate-300'
             }`}
-          />
-          {t('status', { status: machine.status })}
-        </p>
+          >
+            {flowLabel}
+          </span>
+        </div>
         {/* An idle unit outside a stop stays idle until restarted: a restart cut
             short by a reload saves it idle, as an AI safety decision leaves it.
             Working if such a unit names the Restart that returns it. */}
@@ -320,9 +405,10 @@ export const MachineInspector: React.FC<{
           !facilityStopped && (
             <p className="mt-3 text-sm text-slate-300">{t('idleRestartGuidance')}</p>
           )}
+        {buffer?.machineType === 'silo' && <SiloLotReadings machineId={machine.id} />}
       </div>
 
-      <dl className="space-y-1">
+      <dl className="space-y-2">
         {flowTag ? (
           <MetricCard
             label={t('feedRate')}
@@ -360,7 +446,7 @@ export const MachineInspector: React.FC<{
         ref={serviceSectionRef}
         tabIndex={-1}
         aria-label={t('wearAndService')}
-        className="space-y-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        className="millos-card space-y-2.5 rounded-xl p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         <dl>
           <MetricCard label={t('wear')} value={formatReading(metrics?.wear, 1)} unit="%" />
@@ -372,6 +458,17 @@ export const MachineInspector: React.FC<{
             efficiency: formatReading(metrics?.efficiency, 0),
           })}
         </p>
+        {qualityImpact && (
+          <p
+            data-testid="machine-quality-impact"
+            className="text-xs leading-5 font-mono tabular-nums text-cyan-200"
+          >
+            {t('lineQualityImpact', {
+              current: formatFixed(qualityImpact.current, 1),
+              serviced: formatFixed(qualityImpact.serviced, 1),
+            })}
+          </p>
+        )}
         <button
           type="button"
           ref={maintainRef}
@@ -388,7 +485,7 @@ export const MachineInspector: React.FC<{
           aria-describedby={activeFault ? restartHeldId : undefined}
           // px-3: the priced label wraps on a 304 px inspector, and without
           // side padding its wrench and last word sat on the border.
-          className="w-full min-h-11 border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed text-white px-3 py-2 rounded-lg font-medium text-xs transition-colors motion-reduce:transition-none flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-cyan-300/30 bg-cyan-400/[0.08] px-3 py-2 text-xs font-medium text-cyan-50 transition-colors motion-reduce:transition-none hover:border-cyan-300/45 hover:bg-cyan-400/18 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {isMaintaining && maintenanceBack ? (
             <>
@@ -463,7 +560,7 @@ export const MachineInspector: React.FC<{
           MachineType.SILO,
         ].includes(machine.type) && <ProcessInspectionCard subjectId={machine.id} />}
       <details className="group">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between border border-cyan-300 px-4 text-base text-cyan-200 hover:bg-cyan-300/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
+        <summary className="millos-card millos-card-interactive flex min-h-12 cursor-pointer list-none items-center justify-between rounded-xl border-cyan-300/35 px-4 text-sm font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
           {t('inspect')}{' '}
           <span
             aria-hidden="true"
@@ -472,7 +569,7 @@ export const MachineInspector: React.FC<{
             ›
           </span>
         </summary>
-        <div className="space-y-4 pt-5">
+        <div className="space-y-3 pt-3">
           <dl>
             <MetricCard
               label={t('vibration')}
@@ -480,11 +577,10 @@ export const MachineInspector: React.FC<{
               unit="mm/s"
             />
           </dl>
-          <section aria-label={t('materialFlowEvidence')} className="border-b border-white/10 pb-4">
-            <p className="mb-1 text-[12px] font-medium text-slate-300">{flowLabel}</p>
+          <section aria-label={t('materialFlowEvidence')}>
             {buffer && (
-              <dl className="mt-3 grid grid-cols-2 gap-3 text-xs text-slate-300">
-                <div>
+              <dl className="grid grid-cols-2 gap-2 text-xs text-slate-300">
+                <div className="millos-well rounded-xl p-2.5">
                   <dt>{t('inputBuffer')}</dt>
                   <dd className="mt-1 font-mono tabular-nums text-white">
                     {formatGrouped(
@@ -499,7 +595,7 @@ export const MachineInspector: React.FC<{
                     kg
                   </dd>
                 </div>
-                <div>
+                <div className="millos-well rounded-xl p-2.5">
                   <dt>{t('outputBuffer')}</dt>
                   <dd className="mt-1 font-mono tabular-nums text-white">
                     {formatGrouped(
@@ -516,17 +612,62 @@ export const MachineInspector: React.FC<{
                 </div>
               </dl>
             )}
-            {buffer?.machineType === 'silo' && <SiloLotReadings machineId={machine.id} />}
           </section>
 
+          {powerProfile && (
+            <section
+              aria-label={t('powerProfile')}
+              data-testid="machine-power-profile"
+              className="millos-well rounded-xl p-3 space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-slate-300">
+                  <Zap size={13} className="text-amber-400" aria-hidden="true" />
+                  {t('powerProfile')}
+                </span>
+                <span className="font-mono tabular-nums text-white">
+                  {t('powerDrawValue', { kw: formatFixed(powerProfile.kw, 1) })} ·{' '}
+                  <span className="text-cyan-300">
+                    {t('powerCostValue', { cost: formatFixed(powerProfile.hourlyCost, 2) })}
+                  </span>
+                </span>
+              </div>
+              {(powerProfile.warningPct > 0 ||
+                powerProfile.maintenancePct > 0 ||
+                powerProfile.overdrivePct > 0) && (
+                <div className="flex flex-wrap gap-1.5 text-[10px] font-mono tabular-nums">
+                  {powerProfile.warningPct > 0 && (
+                    <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-amber-200">
+                      {t('powerWarningPenalty', { pct: formatFixed(powerProfile.warningPct, 0) })}
+                    </span>
+                  )}
+                  {powerProfile.overdrivePct > 0 && (
+                    <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-amber-200">
+                      {t('powerOverdrivePenalty', {
+                        pct: formatFixed(powerProfile.overdrivePct, 0),
+                      })}
+                    </span>
+                  )}
+                  {powerProfile.maintenancePct > 0 && (
+                    <span className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-rose-200">
+                      {t('powerMaintenancePenalty', {
+                        pct: formatFixed(powerProfile.maintenancePct, 0),
+                      })}
+                    </span>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Actions */}
-          <div className="space-y-2 pt-2">
+          <div className="space-y-2 pt-1">
             <button
               type="button"
               onClick={() => setShowLogs(!showLogs)}
               aria-expanded={showLogs}
               aria-controls="machine-maintenance-logs"
-              className="w-full min-h-11 border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 py-2 rounded-md font-medium text-xs transition-colors motion-reduce:transition-none flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="millos-card millos-card-interactive flex min-h-11 w-full items-center justify-center gap-2 rounded-xl py-2 text-xs font-medium text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <FileText size={14} aria-hidden="true" />
               {showLogs ? t('hideLogs') : t('viewLogs')}
@@ -546,7 +687,7 @@ export const MachineInspector: React.FC<{
                   ? restartHeldId
                   : undefined
               }
-              className="w-full min-h-11 border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed text-white py-2 rounded-lg font-medium text-xs transition-colors motion-reduce:transition-none flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="millos-card millos-card-interactive flex min-h-11 w-full items-center justify-center gap-2 rounded-xl py-2 text-xs font-medium text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {isRestarting ? (
                 <>
@@ -568,10 +709,7 @@ export const MachineInspector: React.FC<{
 
           {/* Maintenance Logs Panel */}
           {showLogs && (
-            <div
-              id="machine-maintenance-logs"
-              className="bg-slate-800/30 border border-white/5 rounded-xl p-3 space-y-2"
-            >
+            <div id="machine-maintenance-logs" className="millos-card rounded-xl p-3 space-y-2">
               <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
                 {t('recentMaintenance')}
               </h4>
@@ -614,11 +752,12 @@ export const MachineInspector: React.FC<{
         <button
           type="button"
           onClick={() => onFocusMachine(machine.id)}
-          className="flex min-h-12 w-full items-center justify-between gap-2 rounded-sm border border-white/20 px-4 text-sm text-slate-200 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="millos-card millos-card-interactive flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-4 text-sm font-medium text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {t('focusMachine')} <Focus size={18} aria-hidden="true" />
         </button>
       )}
+      {guideEntryId && <LearningNote entryId={guideEntryId} />}
     </div>
   );
 };
@@ -669,8 +808,10 @@ function RecordedFeedTrend({
   // the line it names.
   if (!paths.length) return null;
   return (
-    <figure className="border-y border-dashed border-white/15 py-2">
-      <figcaption className="text-[11px] text-slate-300">{t('trendCaption', { unit })}</figcaption>
+    <figure className="millos-well rounded-xl p-3">
+      <figcaption className="text-[11px] font-medium text-slate-300">
+        {t('trendCaption', { unit })}
+      </figcaption>
       <svg
         viewBox="0 0 280 72"
         className="h-20 w-full"
@@ -694,11 +835,15 @@ const MetricCard: React.FC<{ label: string; value: string; unit: string }> = ({
   value,
   unit,
 }) => (
-  <div className="min-w-0 border-b border-white/10 py-3">
-    <dt className="mb-3 text-base text-slate-300">{label}</dt>
+  <div className="millos-well min-w-0 rounded-xl px-3.5 py-2.5">
+    <dt className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-300">
+      {label}
+    </dt>
     <dd className="flex flex-wrap items-baseline gap-1.5">
-      <span className="text-4xl font-light tabular-nums text-slate-100">{value}</span>
-      <span className="text-sm text-slate-300">{unit}</span>
+      <span className="text-3xl font-light tracking-[-0.02em] tabular-nums text-white">
+        {value}
+      </span>
+      <span className="text-xs font-medium text-slate-300">{unit}</span>
     </dd>
   </div>
 );

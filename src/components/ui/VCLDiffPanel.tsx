@@ -14,6 +14,7 @@ import { useProductionStore } from '../../stores/productionStore';
 import { useGameSimulationStore, useUIStore } from '../../stores';
 import { encodeFactoryContextVCL } from '../../utils/vclEncoder';
 import { useT } from '../../i18n';
+import { clockMinuteOfDay } from '../../utils/timeFormatting';
 import { vclDiffPanelMessages } from './VCLDiffPanel.messages';
 
 // VCP glyphs are mostly astral emoji, many with a U+FE0F variation selector, so
@@ -30,10 +31,9 @@ function graphemes(value: string): string[] {
     : Array.from(value);
 }
 
-export const VCLDiffPanel: React.FC = () => {
+const VCLDiffPanelBody: React.FC = () => {
   const reducedMotion = useReducedMotion();
   const t = useT(vclDiffPanelMessages);
-  const showVCLDebug = useAIConfigStore((state) => state.showVCLDebug);
   const [previousVCL, setPreviousVCL] = useState<string>('');
   const [currentVCL, setCurrentVCL] = useState<string>('');
   const [copied, setCopied] = useState(false);
@@ -52,7 +52,8 @@ export const VCLDiffPanel: React.FC = () => {
 
   const machines = useProductionStore((state) => state.machines);
   const alerts = useUIStore((state) => state.alerts);
-  const gameTime = useGameSimulationStore((state) => state.gameTime);
+  const clockMinute = useGameSimulationStore((state) => clockMinuteOfDay(state.gameTime, 12));
+  const gameTime = clockMinute / 60;
   const weather = useGameSimulationStore((state) => state.weather);
   const currentShift = useGameSimulationStore((state) => state.currentShift);
 
@@ -99,8 +100,6 @@ export const VCLDiffPanel: React.FC = () => {
       copyTimerRef.current = setTimeout(() => setCopyFailed(false), 2000);
     }
   };
-
-  if (!showVCLDebug) return null;
 
   const prevChars = graphemes(previousVCL);
   const currChars = graphemes(currentVCL);
@@ -205,4 +204,11 @@ export const VCLDiffPanel: React.FC = () => {
       </motion.div>
     </AnimatePresence>
   );
+};
+
+// Off by default: keep the tick-rate subscriptions and VCL diffing inside the
+// body so a hidden debug card costs zero CPU and re-renders.
+export const VCLDiffPanel: React.FC = () => {
+  const showVCLDebug = useAIConfigStore((state) => state.showVCLDebug);
+  return showVCLDebug ? <VCLDiffPanelBody /> : null;
 };

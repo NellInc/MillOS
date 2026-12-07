@@ -160,8 +160,8 @@ export const generateRailwayBallastColor = (size = 512): THREE.DataTexture =>
         const base = GRANITE_PALETTE[s.paletteIndex];
         const grainShift = (s.grain - 0.5) * 0.09 + s.tone;
         // Subtle brake/rail iron-oxide warmth on top of cool crushed granite
-        const sr = base[0] + grainShift + s.rust * 0.045;
-        const sg = base[1] + grainShift * 0.98 + s.rust * 0.015;
+        const sr = base[0] + grainShift + s.rust * 0.06;
+        const sg = base[1] + grainShift * 0.98 + s.rust * 0.02;
         const sb = base[2] + grainShift * 0.95 - s.rust * 0.025;
         // Deep shaded angular voids between stones
         const voidR = 0.23 + s.rust * 0.04;
@@ -209,7 +209,7 @@ export const generateRailwayBallastNormal = (size = 512): THREE.DataTexture =>
       }
     }
     const rms = Math.sqrt(sqSum / Math.max(1, count));
-    const slopeScale = 0.58 / Math.max(rms, 1e-6);
+    const slopeScale = 0.68 / Math.max(rms, 1e-6);
     const data = new Uint8Array(count * 4);
     for (let i = 0; i < count; i += 1) {
       const nx = -gradX[i] * slopeScale;
@@ -234,7 +234,7 @@ export const generateRailwayBallastRoughness = (size = 512): THREE.DataTexture =
         const s = sampleRailwayBallast((x + 0.5) / size, (y + 0.5) / size);
         // Fractured granite faces 0.85-0.93, dusty voids 0.97
         const rough = clamp01(
-          (0.89 + (s.grain - 0.5) * 0.08) * s.stoneMask + 0.97 * (1 - s.stoneMask)
+          (0.85 + (s.grain - 0.5) * 0.08) * s.stoneMask + 0.97 * (1 - s.stoneMask)
         );
         const v = Math.round(rough * 255);
         const i = (y * size + x) * 4;

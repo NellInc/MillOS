@@ -5,6 +5,7 @@ import { vehicleTelemetryRegistry } from '../simulation/vehicles/vehicleTelemetr
 import { useForkliftDriveStore } from '../stores/forkliftDriveStore';
 import { forkliftCrewLive, forkliftCrewNow } from '../stores/forkliftCrewStore';
 import type { ForkliftCrewPhase } from '../simulation/forkliftCrew';
+import { setLocale } from '../i18n';
 
 vi.mock('./ui-new/GameInterface', () => ({ GameInterface: () => null }));
 vi.mock('./ProductionTargetWidget', () => ({ ProductionTargetWidget: () => null }));
@@ -164,6 +165,46 @@ describe('forklift inspector control', () => {
     step('aboard');
     expect(screen.getByText('Crew operator')).toBeInTheDocument();
     entry.state = null;
+    vi.useRealTimers();
+  });
+
+  it('shows the forklift lane and live vehicle task without any person metric', () => {
+    vi.useFakeTimers();
+    vehicleTelemetryRegistry.publish({
+      id: 'forklift-1',
+      type: 'forklift',
+      speedMps: 0,
+      steeringRadians: 0,
+      phase: 'lifting',
+      stopReason: 'load-operation',
+      articulationRadians: 0,
+      transferReady: true,
+      cargo: 'pallet',
+    });
+    renderInspector();
+    expect(screen.getByText('Shipping dock (flour)')).toBeInTheDocument();
+    expect(screen.getByTestId('forklift-live-task')).toHaveTextContent('Picking up pallet');
+
+    vehicleTelemetryRegistry.publish({
+      id: 'forklift-1',
+      type: 'forklift',
+      speedMps: 0,
+      steeringRadians: 0,
+      phase: 'carrying',
+      stopReason: 'pedestrian-yield',
+      articulationRadians: 0,
+      transferReady: false,
+      cargo: 'pallet',
+    });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(screen.getByTestId('forklift-live-task')).toHaveTextContent('Giving way to pedestrian');
+
+    act(() => setLocale('pt-BR'));
+    expect(screen.getByText('Doca de expedição (farinha)')).toBeInTheDocument();
+    expect(screen.getByTestId('forklift-live-task')).toHaveTextContent('Dando passagem a pedestre');
+    setLocale('en');
     vi.useRealTimers();
   });
 });

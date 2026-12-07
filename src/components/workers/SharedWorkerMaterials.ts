@@ -25,7 +25,7 @@ export const SHARED_WORKER_MATERIALS = {
     metalness: 0.3,
     roughness: 0.2,
   }),
-  boot: new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.72 }),
+  boot: new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.52 }),
   glove: new THREE.MeshStandardMaterial({ color: '#1e40af', roughness: 0.74 }),
   safetyLens: new THREE.MeshStandardMaterial({
     color: '#c9edff',
@@ -42,21 +42,21 @@ export const SHARED_WORKER_MATERIALS = {
     roughness: 0.12,
     depthWrite: false,
   }),
-  sampleCap: new THREE.MeshStandardMaterial({ color: '#7c3aed', roughness: 0.55 }),
+  sampleCap: new THREE.MeshStandardMaterial({ color: '#7c3aed', roughness: 0.36 }),
   badgeWhite: new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.45 }),
 
   // Metallic
   chrome: new THREE.MeshStandardMaterial({
     color: '#c0c0c0',
     metalness: 0.8,
-    roughness: 0.2,
-    envMapIntensity: 0.55,
+    roughness: 0.16,
+    envMapIntensity: 1.1,
   }),
   chromeShiny: new THREE.MeshStandardMaterial({
     color: '#c0c0c0',
     metalness: 0.9,
-    roughness: 0.3,
-    envMapIntensity: 0.55,
+    roughness: 0.22,
+    envMapIntensity: 1.15,
   }),
 
   // Safety equipment
@@ -70,11 +70,13 @@ export const SHARED_WORKER_MATERIALS = {
     color: '#22c55e',
     emissive: '#22c55e',
     emissiveIntensity: 0.5,
+    roughness: 0.36,
   }),
   safetyGreenBright: new THREE.MeshStandardMaterial({
     color: '#22c55e',
     emissive: '#22c55e',
     emissiveIntensity: 2,
+    roughness: 0.36,
   }),
 
   // Equipment
@@ -94,7 +96,7 @@ export const SHARED_WORKER_MATERIALS = {
     metalness: 0.05,
     depthWrite: false,
   }),
-  handleRed: new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.68 }),
+  handleRed: new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.42 }),
 };
 
 // Fixed fittings have application lifetime, like the existing tool materials.
@@ -113,7 +115,7 @@ export const SHARED_WORKER_ACCESSORY_MATERIALS = {
   }),
   dark: new THREE.MeshStandardMaterial({
     color: '#20272d',
-    roughness: 0.7,
+    roughness: 0.48,
     metalness: 0.08,
   }),
   badge: new THREE.MeshStandardMaterial({

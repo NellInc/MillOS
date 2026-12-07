@@ -266,7 +266,7 @@ export const getFlourSackMaps = (): GrainMapSet => {
       hem,
       weave,
       stitch,
-      height: weave * 0.1 - crease * 0.8 + hem * 0.7 + stitch * 0.2,
+      height: weave * 0.13 - crease * 0.88 + hem * 0.78 + stitch * 0.24,
     };
   };
   const make = (channel: 'map' | 'normal' | 'roughness') =>

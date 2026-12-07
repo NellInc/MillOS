@@ -68,22 +68,22 @@ const TIMBER = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'loading-prop-pallet-timber',
     color: '#8d6d48',
-    roughness: 0.88,
+    roughness: 0.78,
     // The pallet's timbers carry their own tone as a vertex colour.
     vertexColors: true,
   }),
   'masonry',
-  { grime: 0.12, edge: 0, lichen: 0 }
+  { grime: 0.12, edge: 0, lichen: 0, weatherWet: true }
 );
 const TIMBER_WEATHERED = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'loading-prop-pallet-timber-weathered',
     color: '#7c6a55',
-    roughness: 0.92,
+    roughness: 0.82,
     vertexColors: true,
   }),
   'masonry',
-  { grime: 0.12, edge: 0, lichen: 0 }
+  { grime: 0.12, edge: 0, lichen: 0, weatherWet: true }
 );
 const INK = FLOUR_STRIPE_MATERIAL.clone();
 INK.name = 'loading-prop-flour-ink';
@@ -110,34 +110,36 @@ export const STRETCH_FILM_MATERIAL = new THREE.MeshStandardMaterial({
   depthWrite: false,
 });
 const JACK_PAINT = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#d9a520', roughness: 0.48, metalness: 0.05 }),
-  'painted'
+  new THREE.MeshStandardMaterial({ color: '#d9a520', roughness: 0.38, metalness: 0.05 }),
+  'painted',
+  { weatherWet: true }
 );
 const STEEL_DARK = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#30363b',
-    roughness: 0.42,
+    roughness: 0.34,
     metalness: 0.78,
-    envMapIntensity: 0.6,
+    envMapIntensity: 1.05,
   }),
-  'metal'
+  'metal',
+  { weatherWet: true }
 );
 const RUBBER = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#1d1f21', roughness: 0.92 }),
+  new THREE.MeshStandardMaterial({ color: '#1d1f21', roughness: 0.82 }),
   'masonry',
   { lichen: 0, weatherWet: true }
 );
 const CHOCK_PAINT = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#c99a1f', roughness: 0.7 }),
+  new THREE.MeshStandardMaterial({ color: '#c99a1f', roughness: 0.52 }),
   'painted',
   { weatherWet: true }
 );
 const ALUMINIUM = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#8f979b',
-    roughness: 0.48,
+    roughness: 0.34,
     metalness: 0.8,
-    envMapIntensity: 0.6,
+    envMapIntensity: 1.08,
   }),
   'metal',
   { weatherWet: true }
@@ -146,15 +148,16 @@ const BIN_PAINT = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#ffffff',
     vertexColors: true,
-    roughness: 0.68,
+    roughness: 0.44,
     metalness: 0.04,
   }),
   'painted',
   { weatherWet: true }
 );
 const BIN_LID = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#2f3a40', roughness: 0.72 }),
-  'painted'
+  new THREE.MeshStandardMaterial({ color: '#2f3a40', roughness: 0.48 }),
+  'painted',
+  { weatherWet: true }
 );
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -630,18 +633,13 @@ export const PalletJack: React.FC<PropProps> = ({ position, rotation = 0 }) => (
       castShadow
       receiveShadow
     />
-    <mesh
-      geometry={PALLET_JACK_CRAFT.pump}
-      material={STEEL_DARK}
-      position={[0, 0.36, 0.48]}
-      castShadow
-    />
+    <mesh geometry={PALLET_JACK_CRAFT.pump} material={STEEL_DARK} position={[0, 0.36, 0.48]} />
     {[-0.12, 0.12].map((x) => (
       <mesh key={x} geometry={WHEEL} material={RUBBER} position={[x, 0.085, 0.5]} />
     ))}
     {/* Tubular tiller leaning back toward its ergonomic D-loop handle and trigger. */}
     <group position={[0, 0.44, 0.5]} rotation={[0.38, 0, 0]}>
-      <mesh geometry={PALLET_JACK_CRAFT.tiller} material={STEEL_DARK} castShadow />
+      <mesh geometry={PALLET_JACK_CRAFT.tiller} material={STEEL_DARK} />
       <mesh geometry={PALLET_JACK_CRAFT.grip} material={RUBBER} />
     </group>
   </group>
@@ -657,7 +655,6 @@ export const WheelChocks: React.FC<PropProps> = ({ position, rotation = 0 }) => 
         material={CHOCK_PAINT}
         position={[x, 0, 0]}
         rotation={[0, Math.PI / 2 + (i ? 0.08 : -0.05), 0]}
-        castShadow
         receiveShadow
       />
     ))}
@@ -706,7 +703,6 @@ export const DockBoard: React.FC<PropProps & { lean?: number }> = ({
             material={JACK_PAINT}
             position={[x, curb.height / 2, length / 2]}
             scale={[curb.width, curb.height, length - 0.04]}
-            castShadow
             receiveShadow
           />
         ))}
@@ -735,7 +731,7 @@ export const DockBoard: React.FC<PropProps & { lean?: number }> = ({
 export const SpillKit: React.FC<PropProps> = ({ position, rotation = 0 }) => (
   <group position={position} rotation={[0, rotation, 0]}>
     <mesh geometry={BIN} material={BIN_PAINT} position={[0, 0.47, 0]} castShadow receiveShadow />
-    <mesh geometry={BIN_LID_DISC} material={BIN_LID} position={[0, 0.945, 0]} castShadow />
+    <mesh geometry={BIN_LID_DISC} material={BIN_LID} position={[0, 0.945, 0]} />
     {[-0.2, 0.2].map((x) => (
       <mesh key={x} geometry={WHEEL} material={RUBBER} position={[x, 0.06, -0.3]} scale={0.7} />
     ))}

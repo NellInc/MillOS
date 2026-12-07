@@ -6,33 +6,35 @@ import { EXTERIOR_LAMP_LEVEL } from './ExteriorLighting';
 import { apartmentFacadeLayout, type ApartmentFloors } from './apartmentFacadeLayout';
 
 const SLAB = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#a29d93', roughness: 0.9, metalness: 0 }),
+  new THREE.MeshStandardMaterial({ color: '#a29d93', roughness: 0.8, metalness: 0 }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const RENDER = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#b9a98f', roughness: 0.88, metalness: 0 }),
+  new THREE.MeshStandardMaterial({ color: '#b9a98f', roughness: 0.78, metalness: 0 }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const COPING = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#6f7377',
-    roughness: 0.74,
+    roughness: 0.66,
     metalness: 0.04,
   }),
   'masonry',
-  { lichen: 0.12 }
+  { lichen: 0.12, weatherWet: true }
 );
 const RAIL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#2b3236', roughness: 0.54, metalness: 0.08 }),
-  'painted'
+  new THREE.MeshStandardMaterial({ color: '#2b3236', roughness: 0.4, metalness: 0.08 }),
+  'painted',
+  { weatherWet: true }
 );
 // Powder-coated slate-silver balcony infill panels: matte dielectric so they
 // hold their separation from the shaded wall without catching sky washout.
 const PANEL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#8a9397', roughness: 0.6, metalness: 0.08 }),
-  'painted'
+  new THREE.MeshStandardMaterial({ color: '#8a9397', roughness: 0.46, metalness: 0.08 }),
+  'painted',
+  { weatherWet: true }
 );
 /**
  * The stair core's glazing, lit at night. It was dark glass by day and

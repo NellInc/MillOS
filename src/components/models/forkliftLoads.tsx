@@ -25,7 +25,7 @@ const SUPPLY_MATERIALS = (() => {
   const timber = new THREE.MeshStandardMaterial({
     name: 'supply-pallet-timber',
     color: '#90704b',
-    roughness: 0.88,
+    roughness: 0.78,
     // The pallet's timbers carry their own tone as a vertex colour.
     vertexColors: true,
   });
@@ -33,13 +33,13 @@ const SUPPLY_MATERIALS = (() => {
   const wrapped = new THREE.MeshStandardMaterial({
     name: 'supply-wrapped-sacks',
     color: '#b79a6c',
-    roughness: 0.48,
+    roughness: 0.24,
     metalness: 0,
   });
   const band = new THREE.MeshStandardMaterial({
     name: 'supply-band',
     color: '#2f4a6b',
-    roughness: 0.6,
+    roughness: 0.36,
   });
   applyWorldSurface(timber, 'vehicle');
   return { timber, wrapped, band };

@@ -281,7 +281,7 @@ export function TransitServiceBoard() {
     <group name="bus-service-board" position={[0, 1.65, -0.84]} userData={{ noStaticBatch: true }}>
       <mesh position={[0, 0, -0.04]}>
         <boxGeometry args={[0.88, 1.12, 0.055]} />
-        <meshStandardMaterial color="#294b3c" roughness={0.6} metalness={0.15} />
+        <meshStandardMaterial color="#294b3c" roughness={0.38} metalness={0.18} />
       </mesh>
       <HeritageRasterPrint art="route" name="bus-route-raster-print" width={0.78} height={1.02} />
       <IlluminatedSignText

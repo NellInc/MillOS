@@ -89,7 +89,7 @@ export const createAuthoredForkliftMaterials = (grime: number): AuthoredForklift
     new THREE.MeshPhysicalMaterial({
       name: 'painted-safety-amber',
       color: linearColor(0.6938718, 0.3231432, 0.0241576),
-      roughness: 0.38,
+      roughness: 0.34,
       metalness: 0,
       clearcoat: 0.9,
       clearcoatRoughness: 0.09,
@@ -148,8 +148,9 @@ export const createAuthoredForkliftMaterials = (grime: number): AuthoredForklift
       // removes the last of the diffuse term, and the only thing left to light
       // it is a 0.30-intensity environment.
       color: linearColor(0.2794, 0.3572, 0.4066),
-      roughness: 0.32,
+      roughness: 0.28,
       metalness: 1,
+      envMapIntensity: 1.18,
     }),
     { grime, grimeCeiling: 1.05 }
   );
@@ -188,8 +189,9 @@ export const createAuthoredForkliftMaterials = (grime: number): AuthoredForklift
     new THREE.MeshStandardMaterial({
       name: 'hydraulic-rod',
       color: '#e9eef0',
-      roughness: 0.17,
+      roughness: 0.14,
       metalness: 1,
+      envMapIntensity: 1.25,
     }),
     'metal'
   );
@@ -325,7 +327,7 @@ const FlourPallet: React.FC<{
         <meshStandardMaterial
           ref={keepMaterial(0, 'vehicle')}
           color="#90704b"
-          roughness={0.88}
+          roughness={0.78}
           vertexColors
           transparent={!!materialRefs}
           opacity={opacity}
@@ -590,15 +592,16 @@ const compactForkliftMaterial = {
   steel: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#a4b0ba',
-      roughness: 0.32,
+      roughness: 0.28,
       metalness: 1,
-      envMapIntensity: 0.6,
+      envMapIntensity: 1.1,
     }),
     'metal'
   ),
   tyre: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#0f1216', roughness: 0.95, metalness: 0 }),
-    'vehicle'
+    new THREE.MeshStandardMaterial({ color: '#0f1216', roughness: 0.86, metalness: 0 }),
+    'vehicle',
+    { weatherWet: true }
   ),
   // `depthWrite` was left at its default `true` on a transparent material,
   // which lets the glass occlude whatever is meant to show through it.
@@ -1445,46 +1448,51 @@ const FORKLIFT_FALLBACK_GEOS = {
 
 const FORKLIFT_FALLBACK_MATERIALS = {
   bodyAmber: new THREE.MeshStandardMaterial({ color: '#f59e0b', metalness: 0.4, roughness: 0.5 }),
-  sidePanel: new THREE.MeshStandardMaterial({ color: '#d97706', metalness: 0.5, roughness: 0.4 }),
+  sidePanel: new THREE.MeshStandardMaterial({
+    color: '#d97706',
+    metalness: 0.5,
+    roughness: 0.4,
+    envMapIntensity: 1.05,
+  }),
   engineCover: new THREE.MeshStandardMaterial({ color: '#ea580c', metalness: 0.3, roughness: 0.6 }),
-  darkTrim: new THREE.MeshStandardMaterial({ color: '#1f2937' }),
-  cabinBody: new THREE.MeshStandardMaterial({ color: '#1f2937', metalness: 0.2, roughness: 0.8 }),
-  tire: new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.9 }),
+  darkTrim: new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.48 }),
+  cabinBody: new THREE.MeshStandardMaterial({ color: '#1f2937', metalness: 0.2, roughness: 0.52 }),
+  tire: new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.82 }),
   counterweight: new THREE.MeshStandardMaterial({
     color: '#374151',
     metalness: 0.7,
     roughness: 0.3,
-    envMapIntensity: 0.6,
+    envMapIntensity: 1.05,
   }),
   darkSteel: new THREE.MeshStandardMaterial({
     color: '#374151',
     metalness: 0.8,
     roughness: 0.2,
-    envMapIntensity: 0.6,
+    envMapIntensity: 1.05,
   }),
   crossBar: new THREE.MeshStandardMaterial({
     color: '#4b5563',
     metalness: 0.7,
     roughness: 0.3,
-    envMapIntensity: 0.6,
+    envMapIntensity: 1.05,
   }),
   hydraulicRod: new THREE.MeshStandardMaterial({
     color: '#6b7280',
     metalness: 0.9,
     roughness: 0.1,
-    envMapIntensity: 0.6,
+    envMapIntensity: 1.05,
   }),
   forkSteel: new THREE.MeshStandardMaterial({
     color: '#6b7280',
     metalness: 0.85,
     roughness: 0.15,
-    envMapIntensity: 0.6,
+    envMapIntensity: 1.05,
   }),
   wheelHub: new THREE.MeshStandardMaterial({
     color: '#f59e0b',
     metalness: 0.6,
     roughness: 0.4,
-    envMapIntensity: 0.6,
+    envMapIntensity: 1.05,
   }),
   glass: new THREE.MeshStandardMaterial({
     color: '#18292e',
@@ -1493,23 +1501,25 @@ const FORKLIFT_FALLBACK_MATERIALS = {
     transparent: true,
     opacity: 0.5,
     depthWrite: false,
-    envMapIntensity: 0.6,
+    envMapIntensity: 1.35,
   }),
   headlight: new THREE.MeshStandardMaterial({
     color: '#fef3c7',
     emissive: '#fef3c7',
     emissiveIntensity: 0.5,
+    roughness: 0.14,
   }),
   taillight: new THREE.MeshStandardMaterial({
     color: '#ef4444',
     emissive: '#ef4444',
     emissiveIntensity: 0.3,
+    roughness: 0.14,
   }),
   mirror: new THREE.MeshStandardMaterial({
     color: '#94a3b8',
     metalness: 0.9,
     roughness: 0.1,
-    envMapIntensity: 0.6,
+    envMapIntensity: 1.05,
   }),
 } as const;
 
@@ -1615,7 +1625,6 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
 
       {/* Body details - side panels */}
       <mesh
-        castShadow
         position={[-0.76, 0.6, 0]}
         scale={[0.02, 0.8, 2.3]}
         geometry={FORKLIFT_FALLBACK_GEOS.box}
@@ -1623,7 +1632,6 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
         dispose={null}
       />
       <mesh
-        castShadow
         position={[0.76, 0.6, 0]}
         scale={[0.02, 0.8, 2.3]}
         geometry={FORKLIFT_FALLBACK_GEOS.box}
@@ -1732,7 +1740,6 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
 
       {/* Seat */}
       <mesh
-        castShadow
         position={[0, 1.1, -0.4]}
         scale={[0.5, 0.1, 0.5]}
         geometry={FORKLIFT_FALLBACK_GEOS.box}
@@ -1740,7 +1747,6 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
         dispose={null}
       />
       <mesh
-        castShadow
         position={[0, 1.4, -0.6]}
         scale={[0.5, 0.5, 0.1]}
         geometry={FORKLIFT_FALLBACK_GEOS.box}
@@ -1811,7 +1817,6 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
               />
               {/* Fork tip bevel */}
               <mesh
-                castShadow
                 position={[0, 0.015, 0.68]}
                 rotation={[0.15, 0, 0]}
                 scale={[0.12, 0.03, 0.1]}

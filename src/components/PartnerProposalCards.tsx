@@ -1,11 +1,11 @@
 import React from 'react';
-import { Bot, Clock3 } from 'lucide-react';
+import { Bot, CheckCircle2, Clock3, Scale } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { usePartnerProposalStore } from '../stores/partnerProposalStore';
 import { useOperationsCampaignStore } from '../stores/operationsCampaignStore';
 import { answerPartnerProposal } from '../systems/partnerProposalRuntime';
 import {
-  minutesLeft,
+  closesAtMinute,
   PROPOSAL_KIND_IDS,
   type PartnerProposal,
 } from '../simulation/partnerProposals';
@@ -14,6 +14,7 @@ import {
   proposalKindLabel,
   proposalOptionLabel,
   proposalReasonText,
+  proposalSubject,
 } from '../simulation/partnerProposalText';
 import { partnerProposalMessages } from '../simulation/partnerProposals.messages';
 import { formatFixed, useLocale, useT } from '../i18n';
@@ -43,8 +44,44 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
       setDelegation: state.setDelegation,
     }))
   );
-  const minute = useOperationsCampaignStore((state) => state.elapsedMinutes);
   const open = proposals.filter((proposal) => proposal.status === 'open');
+  // Subscribe only to the integer countdown values actually rendered on open
+  // cards (empty string when no cards are open or in delegation-only view), so
+  // sub-minute elapsedMinutes ticks trigger zero re-renders.
+  const openClosesKey =
+    show === 'delegation' ? '' : open.map((proposal) => closesAtMinute(proposal)).join('|');
+  const openMinutesLeftKey = useOperationsCampaignStore((state) => {
+    if (!openClosesKey) return '';
+    return openClosesKey
+      .split('|')
+      .map((closeStr) => {
+        const left = Number(closeStr) - state.elapsedMinutes;
+        return Number.isFinite(left) ? Math.max(0, Math.ceil(left)) : 0;
+      })
+      .join('|');
+  });
+  const openMinutesLeft = openMinutesLeftKey ? openMinutesLeftKey.split('|').map(Number) : [];
+  const compared =
+    show === 'cards'
+      ? []
+      : proposals
+          .filter(
+            (proposal) =>
+              proposal.status === 'resolved' &&
+              Boolean(proposal.comparison) &&
+              Boolean(proposal.resolution)
+          )
+          .reverse();
+  const judged = compared.filter((proposal) => proposal.comparison!.bestOptionId !== null);
+  const matchedCount = judged.filter(
+    (proposal) => proposal.comparison!.chosenOptionId === proposal.comparison!.bestOptionId
+  ).length;
+  const operatorOverrideWins = judged.filter(
+    (proposal) =>
+      proposal.resolution?.decidedBy === 'operator' &&
+      proposal.resolution.optionId !== proposal.defaultOptionId &&
+      proposal.comparison!.chosenOptionId === proposal.comparison!.bestOptionId
+  ).length;
 
   // A card leaves when it is answered or its window closes, and takes the
   // focused button with it. Focus then goes to the card that took its place
@@ -98,33 +135,27 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
       onFocus={noteFocus}
       onBlur={forgetFocus}
     >
-      {(show === 'delegation' ? [] : open).map((proposal: PartnerProposal) => (
+      {(show === 'delegation' ? [] : open).map((proposal: PartnerProposal, openIndex: number) => (
         <article
           key={proposal.id}
           tabIndex={-1}
           data-proposal-id={proposal.id}
           aria-label={proposalKindLabel(proposal.kind, locale)}
           data-testid={`partner-proposal-${proposal.id}`}
-          className="rounded-lg border border-cyan-500/40 bg-slate-800/60 p-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="millos-card rounded-xl border-cyan-300/30 p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
-          <div className="mb-1 flex items-center gap-1.5">
+          <div className="mb-1.5 flex items-center gap-1.5">
             <Bot className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
-            <span className="text-[10px] font-semibold uppercase text-cyan-200">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-cyan-200">
               {proposalKindLabel(proposal.kind, locale)}
             </span>
             <span
-              className="ml-auto inline-flex items-center gap-1 text-[10px] tabular-nums text-amber-200"
+              className="millos-well ml-auto inline-flex items-center gap-1 rounded-full border-amber-300/25 px-2 py-0.5 text-[10px] tabular-nums text-amber-200"
               data-testid="partner-proposal-time-left"
             >
               <Clock3 className="h-3 w-3" aria-hidden="true" />
               {t('timeLeft', {
-                minutes: formatFixed(
-                  (() => {
-                    const left = minutesLeft(proposal, minute);
-                    return Number.isFinite(left) ? Math.max(0, Math.ceil(left)) : 0;
-                  })(),
-                  0
-                ),
+                minutes: formatFixed(openMinutesLeft[openIndex] ?? 0, 0),
               })}
             </span>
           </div>
@@ -139,10 +170,10 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
                   data-option={option.id}
                   data-default={isDefault ? 'true' : undefined}
                   onClick={() => answerPartnerProposal(proposal.id, option.id, 'operator')}
-                  className={`inline-flex min-h-11 items-center gap-1 rounded-md px-2 py-1.5 text-left text-[10px] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 py-1.5 text-left text-[10px] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     isDefault
-                      ? 'border border-cyan-400/70 bg-cyan-500/15 text-cyan-100 hover:bg-cyan-500/25'
-                      : 'border border-slate-600 bg-slate-900/70 text-slate-200 hover:bg-slate-700'
+                      ? 'border border-cyan-300/50 bg-cyan-400/15 text-cyan-100 hover:border-cyan-300/70 hover:bg-cyan-400/25'
+                      : 'millos-well text-slate-200 hover:border-cyan-200/30 hover:bg-white/[0.06]'
                   }`}
                 >
                   {isDefault && (
@@ -184,10 +215,10 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
                   type="button"
                   aria-pressed={currentMode === value}
                   onClick={() => setDelegation(kind, value)}
-                  className={`min-h-11 rounded px-2 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`min-h-11 rounded-lg px-2.5 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     currentMode === value
-                      ? 'bg-cyan-500/20 text-cyan-200'
-                      : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700 hover:text-white'
+                      ? 'border border-cyan-300/35 bg-cyan-400/18 text-cyan-100'
+                      : 'millos-well text-slate-300 hover:border-cyan-200/25 hover:text-white'
                   }`}
                 >
                   {t(value === 'ask' ? 'delegationAsk' : 'delegationDecide')}
@@ -197,6 +228,100 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
           );
         })}
       </div>
+      {compared.length > 0 && (
+        <section
+          aria-label={t('hindsightHeading')}
+          data-testid="partner-hindsight-ledger"
+          className="millos-card space-y-2 rounded-xl p-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <h4 className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-200">
+              <Scale className="h-3 w-3 text-cyan-300" aria-hidden="true" />
+              {t('hindsightHeading')}
+            </h4>
+            {judged.length > 0 && (
+              <span className="text-[10px] font-mono tabular-nums text-cyan-200">
+                {t('hindsightScore', {
+                  matched: formatFixed(matchedCount, 0),
+                  judged: formatFixed(judged.length, 0),
+                })}
+                {operatorOverrideWins > 0 &&
+                  ` · ${t('hindsightOverrides', {
+                    count: operatorOverrideWins,
+                    countText: formatFixed(operatorOverrideWins, 0),
+                  })}`}
+              </span>
+            )}
+          </div>
+          <ol className="space-y-1.5">
+            {compared.slice(0, 4).map((proposal) => {
+              const comparison = proposal.comparison!;
+              const resolution = proposal.resolution!;
+              const decider =
+                resolution.decidedBy === 'operator'
+                  ? t('deciderOperator')
+                  : resolution.decidedBy === 'agent'
+                    ? t('deciderAgent')
+                    : t('deciderPartner');
+              const chosenPrice = comparison.prices.find(
+                (entry) => entry.id === comparison.chosenOptionId
+              );
+              const bestPrice =
+                comparison.bestOptionId !== null
+                  ? comparison.prices.find((entry) => entry.id === comparison.bestOptionId)
+                  : undefined;
+              const matched =
+                comparison.bestOptionId !== null &&
+                comparison.chosenOptionId === comparison.bestOptionId;
+              const tied = comparison.bestOptionId === null;
+              return (
+                <li
+                  key={proposal.id}
+                  data-hindsight-id={proposal.id}
+                  className="millos-well rounded-lg px-2.5 py-2 text-[10px]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-semibold text-slate-100">
+                      {proposalKindLabel(proposal.kind, locale)} ·{' '}
+                      {proposalSubject(proposal, locale)}
+                    </span>
+                    <span
+                      className={`shrink-0 inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium ${
+                        matched
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : tied
+                            ? 'bg-slate-700/80 text-slate-300'
+                            : 'bg-amber-500/15 text-amber-200'
+                      }`}
+                    >
+                      {matched && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
+                      {matched
+                        ? t('hindsightMatched')
+                        : tied
+                          ? t('hindsightTied')
+                          : t('hindsightBetter', {
+                              option: proposalOptionLabel(comparison.bestOptionId!, locale),
+                              cost: bestPrice
+                                ? formatProposalPrice(bestPrice.price, locale)
+                                : t('nothing'),
+                            })}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 tabular-nums text-slate-300">
+                    {t('hindsightChose', {
+                      decider,
+                      option: proposalOptionLabel(comparison.chosenOptionId, locale),
+                      cost: chosenPrice
+                        ? formatProposalPrice(chosenPrice.price, locale)
+                        : t('nothing'),
+                    })}
+                  </p>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
     </section>
   );
 };

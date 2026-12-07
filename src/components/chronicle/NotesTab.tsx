@@ -1,4 +1,4 @@
-import { useLocale } from '../../i18n';
+import { formatGrouped, useLocale } from '../../i18n';
 import { getHistoryNotes } from '../../chronicle/history';
 import { dealQuizRound, presentQuizQuestion, quizPool } from '../../chronicle/quiz';
 import { localizedMarkLabel } from '../../chronicle/record';
@@ -23,7 +23,7 @@ import { isFiledOutcome, recordEntries } from '../../chronicle/record';
 import type { NoticeKind } from '../../chronicle/types';
 import { useChronicleStore } from '../../stores/chronicleStore';
 import { useKnowledgeStore } from '../../stores/knowledgeStore';
-import { BUTTON, BUTTON_PRIMARY, Section } from './shared';
+import { BUTTON, BUTTON_PRIMARY, ProgressBar, Section } from './shared';
 
 const ACTOR_LABELS = { player: 'm0', 'ai-partner': 'm1', chronicle: 'm2' } as const;
 
@@ -62,8 +62,21 @@ export function NotesTab({ state }: { state: ChronicleState }) {
   const readNote = useChronicleStore((s) => s.readNote);
   const markRead = useKnowledgeStore((s) => s.markAsRead);
   const [open, setOpen] = useState<string | null>(null);
+  const notesRef = useRef<HTMLDivElement>(null);
   const notes = getHistoryNotes().filter((note) => state.unlockedNotes.includes(note.id));
   const record = recordEntries(state);
+  const openSourceNote = (noteId: string) => {
+    setOpen(noteId);
+    readNote(noteId);
+    markRead(noteId);
+    requestAnimationFrame(() => {
+      const summary = notesRef.current?.querySelector<HTMLElement>(
+        `summary[data-note-summary="${noteId}"]`
+      );
+      summary?.scrollIntoView?.({ block: 'nearest' });
+      summary?.focus();
+    });
+  };
   return (
     <div className="space-y-3">
       {record.length > 0 && (
@@ -124,41 +137,54 @@ export function NotesTab({ state }: { state: ChronicleState }) {
         )}
       </Section>
 
-      <Section title={t('p16', { count: notes.length, total: getHistoryNotes().length })}>
-        {notes.map((note) => (
-          <details
-            key={note.id}
-            open={open === note.id}
-            onToggle={(event) => {
-              if ((event.target as HTMLDetailsElement).open) {
-                setOpen(note.id);
-                readNote(note.id);
-                markRead(note.id);
-              } else {
-                setOpen((current) => (current === note.id ? null : current));
-              }
-            }}
-            className="rounded-lg border border-slate-700 px-2"
-          >
-            <summary className="min-h-11 cursor-pointer rounded py-3 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
-              {note.title}
-              {!state.readNotes.includes(note.id) && (
-                <span className="ml-2 text-[11px] text-cyan-300">{t('m6')}</span>
-              )}
-            </summary>
-            <div className="pb-3">
-              <Article markdown={note.article} />
-            </div>
-          </details>
-        ))}
-      </Section>
+      <div ref={notesRef}>
+        <Section title={t('p16', { count: notes.length, total: getHistoryNotes().length })}>
+          {notes.map((note) => (
+            <details
+              key={note.id}
+              open={open === note.id}
+              onToggle={(event) => {
+                if ((event.target as HTMLDetailsElement).open) {
+                  setOpen(note.id);
+                  readNote(note.id);
+                  markRead(note.id);
+                } else {
+                  setOpen((current) => (current === note.id ? null : current));
+                }
+              }}
+              className="rounded-lg border border-slate-700 px-2"
+            >
+              <summary
+                data-note-summary={note.id}
+                className="min-h-11 cursor-pointer rounded py-3 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              >
+                {note.title}
+                {!state.readNotes.includes(note.id) && (
+                  <span className="ml-2 text-[11px] text-cyan-300">{t('m6')}</span>
+                )}
+              </summary>
+              <div className="pb-3">
+                <Article markdown={note.article} />
+              </div>
+            </details>
+          ))}
+        </Section>
+      </div>
 
-      <QuizSection state={state} />
+      <QuizSection state={state} notes={notes} onOpenNote={openSourceNote} />
     </div>
   );
 }
 
-function QuizSection({ state }: { state: ChronicleState }) {
+function QuizSection({
+  state,
+  notes,
+  onOpenNote,
+}: {
+  state: ChronicleState;
+  notes: readonly { id: string; title: string }[];
+  onOpenNote: (noteId: string) => void;
+}) {
   const locale = useLocale();
   const t = useT(messages);
   const quiz = useChronicleStore((s) => s.quiz);
@@ -181,6 +207,10 @@ function QuizSection({ state }: { state: ChronicleState }) {
   }, [focusPending, quiz]);
   // The record's questions and the unlocked notes', in the language shown now.
   const pool = useMemo(() => quizPool(state), [state, locale]);
+  const masteredCount = useMemo(
+    () => pool.filter((q) => state.quizAnswered.includes(q.id)).length,
+    [pool, state.quizAnswered]
+  );
   const seed = state.charter?.seed ?? 1;
   const best = state.quizBest === null ? '' : t('p17', { best: state.quizBest });
 
@@ -209,6 +239,21 @@ function QuizSection({ state }: { state: ChronicleState }) {
     return (
       <div ref={sectionRef}>
         <Section title={t('p19', { best })}>
+          <div data-testid="quiz-mastery" className="space-y-1">
+            <div className="flex items-center justify-between text-[11px] text-slate-300 tabular-nums">
+              <span>{t('quizMasteryLabel')}</span>
+              <span>
+                {t('quizMasteryCount', {
+                  answered: formatGrouped(masteredCount),
+                  total: formatGrouped(pool.length),
+                })}
+              </span>
+            </div>
+            <ProgressBar
+              value={pool.length > 0 ? masteredCount / pool.length : 0}
+              label={t('quizMasteryLabel')}
+            />
+          </div>
           {quiz?.finished && (
             <p className="tabular-nums text-white">
               {quiz.score} / {quiz.questionIds.length} {t('m9')}
@@ -223,6 +268,10 @@ function QuizSection({ state }: { state: ChronicleState }) {
 
   const picked = quiz.picked;
   const last = quiz.index + 1 >= quiz.questionIds.length;
+  const sourceNote =
+    picked !== null && typeof dealt?.noteId === 'string'
+      ? notes.find((note) => note.id === dealt.noteId)
+      : undefined;
   return (
     <div ref={sectionRef}>
       <Section title={t('p18', { index: quiz.index + 1, total: quiz.questionIds.length })}>
@@ -263,6 +312,17 @@ function QuizSection({ state }: { state: ChronicleState }) {
           >
             {quiz.earned ? t('m16') : t('m17')}
           </p>
+        )}
+        {sourceNote && (
+          <button
+            type="button"
+            data-testid="quiz-source-note"
+            onClick={() => onOpenNote(sourceNote.id)}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-cyan-400/30 bg-cyan-950/30 px-2.5 py-1 text-left text-xs text-cyan-200 hover:bg-cyan-900/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
+            <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t('p20', { title: sourceNote.title })}</span>
+          </button>
         )}
         {picked !== null && (
           <button

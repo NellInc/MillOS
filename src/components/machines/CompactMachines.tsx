@@ -2411,14 +2411,12 @@ function CompactMachineSet({
         onSelect={onSelect}
       />
       {/*
-        Stiffener rings are one of only two meshes promoted to a caster. They
-        stand 8 cm proud of the installed 12 m drum and retain their physical
-        scale after the assembly enlargement. +1 shadow-pass draw.
+        Stiffener rings stand 8 cm proud of the shadow-casting 12 m silo drum;
+        keeping them shadow-free avoids a redundant shadow-pass draw.
       */}
       <instancedMesh
         ref={siloRingRef}
         args={[SILO_RING, MATERIALS.siloRing, subsets.silos.length * 3]}
-        castShadow
         receiveShadow
       />
       <instancedMesh
@@ -2498,7 +2496,6 @@ function CompactMachineSet({
       <instancedMesh
         ref={millRollerRef}
         args={[ROLLER, MATERIALS.roller, subsets.mills.length * 2]}
-        castShadow
         receiveShadow
       />
       <instancedMesh
@@ -2599,7 +2596,6 @@ function CompactMachineSet({
           MATERIALS.siloLeg,
           subsets.sifters.length * SIFTER_SUSPENSION.brackets.length,
         ]}
-        castShadow
         receiveShadow
       />
       <instancedMesh
@@ -2628,13 +2624,11 @@ function CompactMachineSet({
       <instancedMesh
         ref={sifterDriveRef}
         args={[ROLLER, MATERIALS.motor, subsets.sifters.length]}
-        castShadow
         receiveShadow
       />
       <instancedMesh
         ref={sifterSuspensionRef}
         args={[INLET, MATERIALS.hardware, subsets.sifters.length * SIFTER_SUSPENSION.canes.length]}
-        castShadow
         receiveShadow
       />
       <instancedMesh
@@ -2741,7 +2735,6 @@ function CompactMachineSet({
       <instancedMesh
         ref={packerGuardRef}
         args={[PACKER_GUARD_POST_GEOMETRY, MATERIALS.packerGuardPost, subsets.packers.length * 2]}
-        castShadow
         receiveShadow
       />
       <instancedMesh

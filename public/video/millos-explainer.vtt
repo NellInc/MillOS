@@ -1,0 +1,222 @@
+WEBVTT
+
+1
+00:00:01.960 --> 00:00:04.520
+A working grain mill inside a browser tab:
+
+2
+00:00:05.500 --> 00:00:10.480
+fifteen interactive machines across four production
+zones turning raw grain into bagged flour,
+
+3
+00:00:11.400 --> 00:00:15.020
+surrounded by a living valley,
+village, railway, and hillside castle.
+
+4
+00:00:15.780 --> 00:00:16.800
+Welcome to MillOS.
+
+5
+00:00:18.300 --> 00:00:20.680
+Follow the flow from
+raw storage to dispatch.
+
+6
+00:00:21.520 --> 00:00:25.060
+In Zone One, five towering
+silos, Alpha through Epsilon,
+
+7
+00:00:25.380 --> 00:00:26.940
+track grain levels in real time.
+
+8
+00:00:27.780 --> 00:00:30.280
+Down on the milling floor,
+four roller mills, R.M.
+
+9
+00:00:30.300 --> 00:00:35.900
+101 through 104, grind grain while monitoring
+speed, temperature, and vibration.
+
+10
+00:00:36.240 --> 00:00:37.820
+Above them in Zone Three,
+
+11
+00:00:37.840 --> 00:00:40.280
+three elevated plansifters
+oscillate to grade the stock,
+
+12
+00:00:40.500 --> 00:00:44.840
+before Zone Four's three packer lines seal
+finished flour at up to forty-two bags a minute.
+
+13
+00:00:45.820 --> 00:00:48.580
+Every shift connects commercial
+orders to physical flow.
+
+14
+00:00:49.660 --> 00:00:52.540
+Customer commitments pick a real
+recipe: wheat routes to flour,
+
+15
+00:00:52.560 --> 00:00:54.100
+while corn routes to semolina,
+
+16
+00:00:54.440 --> 00:00:57.600
+conserving batch genealogy and mass
+all the way through quality release.
+
+17
+00:00:58.160 --> 00:01:01.800
+Crewed forklifts and scheduled trucks
+obey live logistics interlocks,
+
+18
+00:01:02.300 --> 00:01:07.320
+loading only released stock at docked bays and
+crediting revenue only when a dispatch manifest departs.
+
+19
+00:01:08.280 --> 00:01:20.780
+Beneath the factory floor sits a simulated SCADA
+workspace built to take industrial telemetry seriously.
+
+20
+00:01:20.800 --> 00:01:21.200
+One hundred and twenty-two live tags stream
+into twenty-four-hour historian trends,
+
+21
+00:01:21.220 --> 00:01:22.600
+paired with ISA-18.2-informed
+alarm lifecycles, fault injection,
+
+22
+00:01:22.820 --> 00:01:24.540
+and six development protocol adapters.
+
+23
+00:01:25.100 --> 00:01:26.880
+It makes no claim to
+control a physical plant,
+
+24
+00:01:26.900 --> 00:01:29.620
+yet behaves with the discipline
+of a real control room.
+
+25
+00:01:30.780 --> 00:01:32.620
+Working alongside you is a dual-brain AI.
+
+26
+00:01:33.280 --> 00:01:34.180
+Every six seconds,
+
+27
+00:01:34.200 --> 00:01:37.140
+a deterministic heuristic engine
+handles rapid tactical adjustments.
+
+28
+00:01:38.080 --> 00:01:40.500
+Every forty-five seconds, an
+optional strategic model,
+
+29
+00:01:40.520 --> 00:01:45.280
+running locally on WebGPU or with your own
+provider key held strictly in page memory,
+
+30
+00:01:45.680 --> 00:01:50.380
+reasons across shifts, weather, and
+cascade risks to propose priced,
+
+31
+00:01:50.400 --> 00:01:53.820
+multi-step floor decisions
+instead of silent overrides.
+
+32
+00:01:53.840 --> 00:01:57.720
+MillOS also houses a local Workplace
+laboratory shaped by Semco, Mondragon,
+
+33
+00:01:57.860 --> 00:01:59.700
+and Bilateral Alignment from Creed Space.
+
+34
+00:02:00.320 --> 00:02:02.400
+Compare coordinator-led, team agreement,
+
+35
+00:02:02.420 --> 00:02:05.200
+and member governance charters
+on the very same order plan.
+
+36
+00:02:06.320 --> 00:02:08.860
+Test protected rest,
+revocable cover consent,
+
+37
+00:02:09.080 --> 00:02:10.660
+and challengeable adviser decisions,
+
+38
+00:02:10.680 --> 00:02:15.260
+with public relationship receipts and zero
+efficiency scores ever placed on people.
+
+39
+00:02:16.140 --> 00:02:19.240
+At any moment, step out of orbit
+into first-person walk mode.
+
+40
+00:02:19.900 --> 00:02:22.920
+Climb ladders across the milling
+hall, take the wheel of a forklift,
+
+41
+00:02:23.320 --> 00:02:25.380
+run a four-exit emergency egress drill,
+
+42
+00:02:25.540 --> 00:02:28.600
+or watch dusk settle over
+the town square and valley.
+
+43
+00:02:29.580 --> 00:02:32.400
+Engineered with React,
+Three.js, Rapier physics,
+
+44
+00:02:32.720 --> 00:02:34.480
+an interactive logistics layout planner,
+
+45
+00:02:34.840 --> 00:02:37.280
+and an original eight-track soundtrack,
+
+46
+00:02:37.300 --> 00:02:41.960
+MillOS is an open experiment in agentic
+simulation and genuine human-AI partnership.
+
+47
+00:02:42.980 --> 00:02:46.200
+Step onto the milling floor
+and explore live at millos.net.

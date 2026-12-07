@@ -32,11 +32,11 @@ function applyCommunityBatchWorldSurface(
 }
 
 const MATERIAL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 }),
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }),
   'masonry',
   { lichen: 0, weatherWet: true }
 );
-const WET_SOIL = new THREE.MeshStandardMaterial({ color: '#493a2d', roughness: 0.83 });
+const WET_SOIL = new THREE.MeshStandardMaterial({ color: '#493a2d', roughness: 0.74 });
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
 /** Bake small authored assemblies once; all anchors are WORLD metres. */
@@ -521,6 +521,8 @@ function OpeningBoard({
           color="#d9c391"
           emissive="#ffc476"
           emissiveIntensity={open ? 0.45 : 0}
+          roughness={0.14}
+          envMapIntensity={1.3}
         />
       </mesh>
     </group>
@@ -575,7 +577,6 @@ export const CommunityDetails = React.memo(
             visible={shopsOpen && bakeryStocked}
             geometry={COMMUNITY_GEOMETRY.bread}
             material={MATERIAL}
-            castShadow
             receiveShadow
           />
           <mesh

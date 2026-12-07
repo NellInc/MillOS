@@ -1,16 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Map, X } from 'lucide-react';
+import { AlertTriangle, Map, X } from 'lucide-react';
 import { useUIStore } from '../../stores/uiStore';
+import { useProductionStore } from '../../stores/productionStore';
 import { useShallow } from 'zustand/react/shallow';
 import { positionRegistry, type EntityPosition } from '../../utils/positionRegistry';
 import { FACTORY_ZONE_Z, SITE_LAYOUT } from '../../constants/siteLayout';
 import { SERVICE_EGRESS_POINTS } from '../../stores/gameSimulationStore';
 import { firstPersonPose } from '../../utils/firstPersonPose';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
-import { useT } from '../../i18n';
+import { formatFixed, useT } from '../../i18n';
 import { miniMapMessages } from './MiniMap.messages';
 import { focusDockItem } from '../ui-new/dock/focusDockItem';
+import { dispatchFocusMachine } from '../../utils/millosNavigation';
 
 // True top-down view matching the overview camera: +x right, -z (the far side
 // of the site) up. The tick is a bar hanging down from the dot, so rotate()
@@ -74,6 +76,7 @@ export const MiniMap: React.FC = () => {
       setShowMiniMap: state.setShowMiniMap,
     }))
   );
+  const machines = useProductionStore((state) => state.machines);
   const [positions, setPositions] = useState<MapPositions>(EMPTY);
 
   // Close unmounts the map with focus on its button. Hand focus back to the
@@ -114,6 +117,40 @@ export const MiniMap: React.FC = () => {
   const { width: mapWidth, height: mapHeight } = MINI_MAP;
   const hallTopLeft = toMap(HALL_MIN_X, HALL_MIN_Z);
   const hallBottomRight = toMap(HALL_MAX_X, HALL_MAX_Z);
+  const silosTopAnchor = toMap(
+    SITE_LAYOUT.machines.silos[4].position[0],
+    SITE_LAYOUT.machines.silos[4].position[2]
+  );
+
+  const alertMachines = machines.filter(
+    (machine) => machine.status === 'critical' || machine.status === 'warning'
+  );
+  const topAlertMachine =
+    alertMachines.find((machine) => machine.status === 'critical') ?? alertMachines[0] ?? null;
+
+  const focusMachineOnFloor = (machineId: string) => {
+    dispatchFocusMachine(machineId);
+  };
+
+  const statusLabelKey = (status: string) => {
+    if (status === 'critical') return 'statusCritical' as const;
+    if (status === 'warning') return 'statusWarning' as const;
+    if (status === 'idle') return 'statusIdle' as const;
+    return 'statusRunning' as const;
+  };
+
+  const machineDotClass = (status: string) => {
+    if (status === 'critical') {
+      return 'bg-rose-500 border-rose-200 ring-2 ring-rose-500/60 animate-pulse motion-reduce:animate-none';
+    }
+    if (status === 'warning') {
+      return 'bg-amber-400 border-amber-100 ring-2 ring-amber-400/50';
+    }
+    if (status === 'idle') {
+      return 'bg-slate-400 border-slate-200/80';
+    }
+    return 'bg-teal-400/85 border-teal-200/80';
+  };
 
   // Bottom-left, above the production target widget (about 17rem tall when
   // expanded): the bottom-right corner is
@@ -132,15 +169,37 @@ export const MiniMap: React.FC = () => {
       dragElastic={0}
       className="fixed bottom-[17.5rem] left-4 z-30 pointer-events-auto cursor-move"
     >
-      <div className="millos-glass rounded-xl border-cyan-500/30 overflow-hidden">
+      <div className="millos-glass rounded-2xl border-cyan-300/25 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800 bg-slate-800/50">
-          <div className="flex items-center gap-2">
-            <Map className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-            <span className="text-xs font-medium text-white">{t('title')}</span>
+        <div className="flex items-center justify-between px-3 py-2 border-b border-cyan-200/12 bg-gradient-to-b from-cyan-400/[0.08] to-transparent">
+          <div className="flex items-center gap-2 min-w-0">
+            <Map className="w-4 h-4 text-cyan-400 shrink-0" aria-hidden="true" />
+            <span className="text-xs font-medium text-white truncate">{t('title')}</span>
+            {topAlertMachine && (
+              <button
+                type="button"
+                data-testid="mini-map-alert-pill"
+                onPointerDownCapture={(e) => e.stopPropagation()}
+                onClick={() => focusMachineOnFloor(topAlertMachine.id)}
+                aria-label={t('focusAlertMachine', { name: topAlertMachine.name })}
+                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  topAlertMachine.status === 'critical'
+                    ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40 hover:bg-rose-500/35'
+                    : 'bg-amber-500/20 text-amber-200 border border-amber-400/40 hover:bg-amber-500/30'
+                }`}
+              >
+                <AlertTriangle className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {alertMachines.length === 1
+                    ? t('alertCountOne')
+                    : t('alertCount', { count: formatFixed(alertMachines.length, 0) })}
+                </span>
+              </button>
+            )}
           </div>
           <button
             type="button"
+            onPointerDownCapture={(e) => e.stopPropagation()}
             onClick={handleClose}
             aria-label={t('close')}
             className="min-h-11 min-w-11 -my-2 -mr-2 rounded flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
@@ -150,17 +209,20 @@ export const MiniMap: React.FC = () => {
         </div>
 
         {/* Map area */}
-        <div className="relative bg-slate-950" style={{ width: mapWidth, height: mapHeight }}>
+        <div
+          className="relative bg-[#040e17] shadow-[inset_0_2px_10px_rgba(0,0,0,0.65)]"
+          style={{ width: mapWidth, height: mapHeight }}
+        >
           {/* Grid lines */}
-          <div className="absolute inset-0 opacity-20">
+          <div className="absolute inset-0 opacity-30">
             {[0, 1, 2, 3].map((i) => (
               <React.Fragment key={i}>
                 <div
-                  className="absolute w-px bg-slate-600"
+                  className="absolute w-px bg-cyan-300/35"
                   style={{ left: `${(i + 1) * 25}%`, top: 0, bottom: 0 }}
                 />
                 <div
-                  className="absolute h-px bg-slate-600"
+                  className="absolute h-px bg-cyan-300/35"
                   style={{ top: `${(i + 1) * 25}%`, left: 0, right: 0 }}
                 />
               </React.Fragment>
@@ -170,7 +232,7 @@ export const MiniMap: React.FC = () => {
           {/* The hall's walls */}
           <div
             data-testid="mini-map-hall"
-            className="absolute border border-slate-500/70"
+            className="absolute border border-cyan-300/40 bg-cyan-400/[0.04]"
             style={{
               left: hallTopLeft.left,
               top: hallTopLeft.top,
@@ -183,12 +245,47 @@ export const MiniMap: React.FC = () => {
           {ZONE_LABELS.map(({ id, labelKey, z }) => (
             <div
               key={id}
-              className="absolute -translate-y-1/2 text-[10px] text-slate-300"
+              className="absolute -translate-y-1/2 text-[10px] text-slate-300 pointer-events-none"
               style={{ left: hallTopLeft.left + 2, top: toMap(0, z).top }}
             >
               {t(labelKey)}
             </div>
           ))}
+          <div
+            className="absolute -translate-x-1/2 text-[10px] text-slate-300 pointer-events-none"
+            style={{ left: silosTopAnchor.left, top: Math.max(2, silosTopAnchor.top - 14) }}
+          >
+            {t('zoneSilos')}
+          </div>
+
+          {/* Live machines: clickable status beacons on their floor coordinates */}
+          {machines.map((machine) => {
+            const x = machine.position?.[0];
+            const z = machine.position?.[2];
+            if (typeof x !== 'number' || typeof z !== 'number') return null;
+            const at = toMap(x, z);
+            if (!onMap(at)) return null;
+            const statusText = t(statusLabelKey(machine.status));
+            return (
+              <button
+                key={machine.id}
+                type="button"
+                data-testid="mini-map-machine"
+                data-machine-id={machine.id}
+                data-machine-status={machine.status}
+                onPointerDownCapture={(e) => e.stopPropagation()}
+                onClick={() => focusMachineOnFloor(machine.id)}
+                aria-label={t('focusMachine', { name: machine.name, status: statusText })}
+                className="absolute -translate-x-1/2 -translate-y-1/2 flex h-4 w-4 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                style={at}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`block h-2 w-2 rounded-full border transition-transform motion-reduce:transition-none hover:scale-125 ${machineDotClass(machine.status)}`}
+                />
+              </button>
+            );
+          })}
 
           {/* Egress exits (the drill's zones) */}
           {SERVICE_EGRESS_POINTS.map((exit) => {
@@ -281,7 +378,11 @@ export const MiniMap: React.FC = () => {
         </div>
 
         {/* Legend */}
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-1.5 border-t border-slate-800 bg-slate-800/30">
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-1.5 border-t border-cyan-200/12 bg-[#05121d]/75">
+          <div className="flex items-center gap-1">
+            <div className="w-2 h-2 bg-teal-400 rounded-full" aria-hidden="true" />
+            <span className="text-[10px] text-slate-300">{t('machines')}</span>
+          </div>
           <div className="flex items-center gap-1">
             <div className="w-2 h-2 bg-amber-500 rounded-sm" aria-hidden="true" />
             <span className="text-[10px] text-slate-300">{t('forklifts')}</span>

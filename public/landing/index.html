@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#060d18" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';"
+    />
+    <title>MillOS | A Living 3D Grain Mill in Your Browser</title>
+    <meta
+      name="description"
+      content="Fifteen interactive machines across four production zones, simulated ISA-18.2 SCADA telemetry, a dual-brain AI partner, and a bilateral workplace laboratory running live in your browser."
+    />
+    <meta name="author" content="Nell Watson" />
+    <link rel="icon" type="image/png" href="./media/millos-mark.png" />
+    <link rel="canonical" href="https://www.millos.net/v0.40/landing/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="MillOS | A Living 3D Grain Mill in Your Browser" />
+    <meta
+      property="og:description"
+      content="Fifteen interactive machines across four production zones, 122 simulated SCADA tags, and a dual-brain AI in a sunlit valley."
+    />
+    <meta property="og:image" content="https://www.millos.net/v0.40/landing/media/millos-og-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="MillOS | A Living 3D Grain Mill in Your Browser" />
+    <meta name="twitter:image" content="https://www.millos.net/v0.40/landing/media/millos-og-card.png" />
+    <link rel="stylesheet" href="./landing.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+
+    <header class="site-header" id="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top" aria-label="MillOS home">
+          <img
+            class="brand-mark"
+            src="./media/millos-mark.png"
+            alt=""
+            width="34"
+            height="34"
+            decoding="async"
+          />
+          <span class="brand-name">Mill<span class="brand-accent">OS</span></span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="#explainer">Film</a>
+          <a href="#zones">Zones</a>
+          <a href="#partner">Partner &amp; SCADA</a>
+          <a href="#autonomy">Workplace Lab</a>
+          <a href="#gallery">Inside the Mill</a>
+        </nav>
+
+        <a class="btn btn-primary btn-sm" href="../">
+          <span>Launch Mill</span>
+          <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path
+              d="M5 10h10m0 0-4-4m4 4-4 4"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </a>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <!-- Section 1: Full-Bleed Atmospheric Hero -->
+      <section class="hero" id="top">
+        <canvas class="hero-canvas" id="grain-field" aria-hidden="true"></canvas>
+        <div class="hero-vignette" aria-hidden="true"></div>
+
+        <div class="container hero-content">
+          <p class="hero-eyebrow">Browser-based 3D industrial twin · Release v0.40</p>
+          <h1 class="hero-title">
+            A <span class="title-gradient">living grain mill</span> in your browser.
+          </h1>
+          <p class="hero-subtitle">
+            Fifteen interactive machines across four production zones, 122 simulated SCADA tags, and a
+            dual-brain AI you can walk beside.
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" href="../">
+              <svg class="icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path d="M6.3 4.4A1 1 0 0 0 5 5.3v9.4a1 1 0 0 0 1.5.86l8.2-4.7a1 1 0 0 0 0-1.72l-8.2-4.74Z" />
+              </svg>
+              <span>Launch 3D Simulator</span>
+            </a>
+            <a class="btn btn-ghost btn-lg" href="#explainer">
+              <span>Watch the Explainer</span>
+            </a>
+          </div>
+
+          <figure class="hero-stage">
+            <div class="hero-stage-bar" aria-hidden="true">
+              <span class="stage-dots"><i></i><i></i><i></i></span>
+              <span class="stage-label">millos.net · Glass Milling Hall &amp; Valley Yard</span>
+              <span class="stage-live"><i class="pulse-dot"></i>WebGL Live</span>
+            </div>
+            <img
+              src="./media/hall-exterior.jpg"
+              alt="MillOS 3D glass-walled grain milling hall with five silver grain silos, truck staging yard, green valley hills, and a distant castle."
+              width="1200"
+              height="630"
+              fetchpriority="high"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <!-- Section 2: Explainer Film -->
+      <section class="section explainer-section" id="explainer">
+        <div class="container">
+          <div class="section-header centered reveal">
+            <h2 class="section-title">The mill, explained.</h2>
+            <p class="section-lead">
+              How grain moves from silo to dispatch, how the simulated SCADA room reads every tag,
+              and how a dual-brain partner shares the floor.
+            </p>
+          </div>
+
+          <div class="explainer-shell reveal">
+            <div class="video-frame">
+              <video
+                id="explainer-video"
+                class="video-player"
+                controls
+                playsinline
+                preload="auto"
+                poster="../video/millos-explainer-poster.jpg"
+                aria-label="MillOS explainer film"
+              >
+                <source src="../video/millos-explainer.mp4" type="video/mp4" />
+                <track
+                  kind="captions"
+                  src="../video/millos-explainer.vtt"
+                  srclang="en"
+                  label="English"
+                />
+                Your browser does not support embedded MP4 playback.
+              </video>
+
+              <button
+                type="button"
+                id="explainer-overlay"
+                class="video-overlay"
+                aria-label="Play the MillOS explainer film"
+              >
+                <span class="play-medallion" aria-hidden="true"></span>
+                <span class="overlay-duration" id="explainer-duration" aria-hidden="true">2:50</span>
+              </button>
+            </div>
+
+            <p class="video-error" id="explainer-error" role="alert" hidden>
+              The film could not be loaded here.
+              <a href="../video/millos-explainer.mp4" target="_blank" rel="noopener noreferrer"
+                >Open the MP4 directly</a
+              >.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 3: Interactive 4-Zone Production Flow -->
+      <section class="section zones-section" id="zones">
+        <div class="container">
+          <div class="section-header reveal">
+            <h2 class="section-title">Four zones, conserved grain to bag.</h2>
+            <p class="section-lead">
+              Customer commitments select a recipe: wheat routes into flour while corn routes into
+              semolina, preserving batch genealogy and mass from raw intake to quality release.
+            </p>
+          </div>
+
+          <div class="zones-workbench reveal">
+            <div class="zone-tabs" role="tablist" aria-label="Production zones">
+              <button
+                type="button"
+                class="zone-tab is-active"
+                role="tab"
+                aria-selected="true"
+                data-zone="silos"
+              >
+                <span class="zone-step">01</span>
+                <span class="zone-tab-body">
+                  <strong>Raw Storage</strong>
+                  <span>5 Silos · Alpha to Epsilon</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="zone-tab"
+                role="tab"
+                aria-selected="false"
+                data-zone="mills"
+              >
+                <span class="zone-step">02</span>
+                <span class="zone-tab-body">
+                  <strong>Milling Floor</strong>
+                  <span>4 Roller Mills · R.M. 101 to 104</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="zone-tab"
+                role="tab"
+                aria-selected="false"
+                data-zone="sifters"
+              >
+                <span class="zone-step">03</span>
+                <span class="zone-tab-body">
+                  <strong>Elevated Sifting</strong>
+                  <span>3 Plansifters · A to C</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="zone-tab"
+                role="tab"
+                aria-selected="false"
+                data-zone="packers"
+              >
+                <span class="zone-step">04</span>
+                <span class="zone-tab-body">
+                  <strong>Packing &amp; Dispatch</strong>
+                  <span>3 Packer Lines · 42 bags/min</span>
+                </span>
+              </button>
+            </div>
+
+            <div class="zone-stage glass-card">
+              <svg
+                class="zone-schematic"
+                viewBox="0 0 840 168"
+                role="img"
+                aria-label="Four-zone mill production schematic"
+              >
+                <defs>
+                  <linearGradient id="pipeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#22d3ee" />
+                    <stop offset="100%" stop-color="#f5b942" />
+                  </linearGradient>
+                </defs>
+                <!-- Connecting spouting pipes -->
+                <path class="pipe-base" d="M168 84 H254" />
+                <path class="pipe-base" d="M376 84 H462" />
+                <path class="pipe-base" d="M584 84 H670" />
+                <path class="pipe-flow" id="pipe-1" d="M168 84 H254" />
+                <path class="pipe-flow" id="pipe-2" d="M376 84 H462" />
+                <path class="pipe-flow" id="pipe-3" d="M584 84 H670" />
+
+                <g class="schematic-node is-active" data-node="silos" transform="translate(36, 30)">
+                  <rect width="132" height="108" rx="14" />
+                  <text x="16" y="34" class="node-kicker">ZONE 01</text>
+                  <text x="16" y="62" class="node-title">Silos</text>
+                  <text x="16" y="88" class="node-meta">Alpha to Epsilon</text>
+                </g>
+
+                <g class="schematic-node" data-node="mills" transform="translate(254, 30)">
+                  <rect width="122" height="108" rx="14" />
+                  <text x="16" y="34" class="node-kicker">ZONE 02</text>
+                  <text x="16" y="62" class="node-title">Mills</text>
+                  <text x="16" y="88" class="node-meta">R.M. 101 to 104</text>
+                </g>
+
+                <g class="schematic-node" data-node="sifters" transform="translate(462, 30)">
+                  <rect width="122" height="108" rx="14" />
+                  <text x="16" y="34" class="node-kicker">ZONE 03</text>
+                  <text x="16" y="62" class="node-title">Sifters</text>
+                  <text x="16" y="88" class="node-meta">A, B, C at y = 9m</text>
+                </g>
+
+                <g class="schematic-node" data-node="packers" transform="translate(670, 30)">
+                  <rect width="134" height="108" rx="14" />
+                  <text x="16" y="34" class="node-kicker">ZONE 04</text>
+                  <text x="16" y="62" class="node-title">Packers</text>
+                  <text x="16" y="88" class="node-meta">Lines 1 to 3</text>
+                </g>
+              </svg>
+
+              <div class="zone-detail">
+                <div class="zone-copy">
+                  <span class="badge-pill" id="zone-badge">Zone 01 · Intake &amp; Storage</span>
+                  <h3 id="zone-heading">Five grain silos feeding live production</h3>
+                  <p id="zone-description">
+                    Silos Alpha through Epsilon hold raw wheat and corn with real-time fill
+                    tracking, routing stock to the milling floor according to the active customer
+                    order recipe.
+                  </p>
+                  <dl class="zone-specs" id="zone-specs">
+                    <div>
+                      <dt>Equipment</dt>
+                      <dd>5 Silos (Alpha, Beta, Gamma, Delta, Epsilon)</dd>
+                    </div>
+                    <div>
+                      <dt>Routing</dt>
+                      <dd>Wheat to flour · Corn to semolina</dd>
+                    </div>
+                    <div>
+                      <dt>Interlock</dt>
+                      <dd>Conserved batch genealogy &amp; mass balance</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div class="zone-visual">
+                  <img
+                    id="zone-image"
+                    src="./media/hall-exterior.jpg"
+                    alt="Five silver grain silos beside the glass-walled milling hall"
+                    width="720"
+                    height="420"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 4: Dual-Brain AI & Simulated SCADA -->
+      <section class="section partner-section" id="partner">
+        <div class="container">
+          <div class="section-header reveal">
+            <h2 class="section-title">A dual-brain partner in a simulated SCADA room.</h2>
+            <p class="section-lead">
+              Fast deterministic rules keep the floor steady while an optional strategic model
+              reasons across shifts, weather, and cascades. Every floor proposal arrives priced and
+              reviewable.
+            </p>
+          </div>
+
+          <div class="partner-grid reveal">
+            <div class="glass-card brain-panel">
+              <div class="panel-top">
+                <div>
+                  <span class="badge-pill">Dual-Brain Architecture</span>
+                  <h3>Tactical speed meets strategic trade-offs</h3>
+                </div>
+                <div class="segmented" role="tablist" aria-label="AI operating mode">
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    role="tab"
+                    aria-selected="false"
+                    data-brain="heuristic"
+                  >
+                    Heuristic · 6s
+                  </button>
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    role="tab"
+                    aria-selected="false"
+                    data-brain="strategic"
+                  >
+                    Strategic · 45s
+                  </button>
+                  <button
+                    type="button"
+                    class="seg-btn is-active"
+                    role="tab"
+                    aria-selected="true"
+                    data-brain="hybrid"
+                  >
+                    Hybrid
+                  </button>
+                </div>
+              </div>
+
+              <div class="brain-output" id="brain-output" aria-live="polite">
+                <div class="brain-row">
+                  <span class="brain-tag tag-cyan">Tactical · 6s loop</span>
+                  <p id="brain-tactical">
+                    Monitors every machine threshold deterministically: catches overheating, raises
+                    preventive work orders, and coordinates forklift bay safety interlocks offline.
+                  </p>
+                </div>
+                <div class="brain-row">
+                  <span class="brain-tag tag-gold">Strategic · 45s loop</span>
+                  <p id="brain-strategic">
+                    Links Silo Delta load, Roller Mill 103 vibration, and an approaching storm to
+                    propose diverting intake to Epsilon and staging outbound pallets indoors before
+                    14:00.
+                  </p>
+                </div>
+              </div>
+
+              <div class="brain-footnote">
+                <span>Runs on-device via WebGPU (Qwen3-4B) or bring your own API key in page memory only.</span>
+              </div>
+            </div>
+
+            <div class="glass-card scada-panel">
+              <div class="panel-top">
+                <div>
+                  <span class="badge-pill badge-gold">Simulated SCADA</span>
+                  <h3>ISA-18.2-informed telemetry</h3>
+                </div>
+                <span class="scada-chip">SIMULATED</span>
+              </div>
+
+              <div class="scada-metrics">
+                <div class="scada-stat">
+                  <span class="stat-value">122</span>
+                  <span class="stat-label">Live SCADA tags</span>
+                </div>
+                <div class="scada-stat">
+                  <span class="stat-value">24h</span>
+                  <span class="stat-label">Historian retention</span>
+                </div>
+                <div class="scada-stat">
+                  <span class="stat-value">6</span>
+                  <span class="stat-label">Protocol adapters</span>
+                </div>
+              </div>
+
+              <div class="alarm-rail" aria-label="ISA-18.2 alarm states">
+                <span class="alarm-pill state-norm">NORM</span>
+                <span class="alarm-arrow" aria-hidden="true">-&gt;</span>
+                <span class="alarm-pill state-unack">UNACK</span>
+                <span class="alarm-arrow" aria-hidden="true">-&gt;</span>
+                <span class="alarm-pill state-ack">ACK</span>
+                <span class="alarm-arrow" aria-hidden="true">-&gt;</span>
+                <span class="alarm-pill state-rtn">RTN</span>
+              </div>
+
+              <p class="scada-note">
+                Includes fault injection, historian trend plots, and five yard vessels linked to
+                local instrumentation. Built for browser study and training, with no claim to
+                control a physical plant.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 5: Bilateral Workplace Lab & Valley -->
+      <section class="section autonomy-section" id="autonomy">
+        <div class="container">
+          <div class="autonomy-split reveal">
+            <div class="autonomy-visual">
+              <img
+                src="./media/valley-square-dusk.jpg"
+                alt="Blue-hour dusk in the MillOS village square with warm amber light glowing from the Town Hall, market stalls, fountain, and mountain silhouette."
+                width="1200"
+                height="675"
+                loading="lazy"
+              />
+              <div class="visual-caption">
+                Village square at blue hour · Inhabited valley outside the mill gates
+              </div>
+            </div>
+
+            <div class="autonomy-copy">
+              <span class="badge-pill">Workplace Lab &amp; Chronicle</span>
+              <h2 class="section-title">Trust over control, tested on the same shift.</h2>
+              <p>
+                Shaped by Ricardo Semler's Semco, Mondragon economic democracy, and Bilateral
+                Alignment from Creed Space, the local Workplace laboratory lets you test governance
+                charters against identical order plans with zero productivity magic and zero
+                efficiency scores placed on people.
+              </p>
+
+              <div class="charter-switcher" role="tablist" aria-label="Governance charters">
+                <button
+                  type="button"
+                  class="charter-btn is-active"
+                  role="tab"
+                  aria-selected="true"
+                  data-charter="coordinator"
+                >
+                  Coordinator-led
+                </button>
+                <button
+                  type="button"
+                  class="charter-btn"
+                  role="tab"
+                  aria-selected="false"
+                  data-charter="team"
+                >
+                  Team agreement
+                </button>
+                <button
+                  type="button"
+                  class="charter-btn"
+                  role="tab"
+                  aria-selected="false"
+                  data-charter="member"
+                >
+                  Member governance
+                </button>
+              </div>
+
+              <div class="charter-card glass-well" id="charter-detail" aria-live="polite">
+                <strong id="charter-title">Coordinator-led charter</strong>
+                <p id="charter-text">
+                  Test how central scheduling handles urgent Friday deliveries, Monday quality
+                  inspection holds, and pressure cards while protected rest and revocable cover
+                  consent remain enforceable boundaries.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 6: Curated Real Captures Gallery + First-Person Walkthrough -->
+      <section class="section gallery-section" id="gallery">
+        <div class="container">
+          <div class="section-header reveal">
+            <h2 class="section-title">Step onto the floor, day or dusk.</h2>
+            <p class="section-lead">
+              Switch between orbit overview and first-person walk mode, climb ladders, drive a
+              forklift, compare logistics layouts, or listen to the eight-track original soundtrack.
+            </p>
+          </div>
+
+          <div class="gallery-showcase reveal">
+            <div class="gallery-frame glass-card">
+              <img
+                id="gallery-main-img"
+                src="./media/milling-floor.jpg"
+                alt="Inside the MillOS milling hall showing four verdigris roller mills, elevated golden plansifters, conveyors, and the soundtrack dock."
+                width="1440"
+                height="900"
+                loading="lazy"
+              />
+              <div class="gallery-bar">
+                <div>
+                  <strong id="gallery-title">Milling Hall &amp; Elevated Plansifters</strong>
+                  <p id="gallery-caption">
+                    Real-time roller mills, oscillating sifters, conveyor streams, and the built-in
+                    eight-track soundtrack dock.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="gallery-thumbs" role="tablist" aria-label="MillOS visual tour">
+              <button
+                type="button"
+                class="thumb-btn is-active"
+                role="tab"
+                aria-selected="true"
+                data-shot="floor"
+              >
+                <img src="./media/milling-floor.jpg" alt="" width="240" height="150" loading="lazy" />
+                <span>Milling Floor</span>
+              </button>
+              <button
+                type="button"
+                class="thumb-btn"
+                role="tab"
+                aria-selected="false"
+                data-shot="delivery"
+              >
+                <img src="./media/delivery-ops.jpg" alt="" width="240" height="150" loading="lazy" />
+                <span>Order &amp; Dispatch</span>
+              </button>
+              <button
+                type="button"
+                class="thumb-btn"
+                role="tab"
+                aria-selected="false"
+                data-shot="dusk"
+              >
+                <img src="./media/hall-dusk.jpg" alt="" width="240" height="150" loading="lazy" />
+                <span>Dusk Operations</span>
+              </button>
+              <button
+                type="button"
+                class="thumb-btn"
+                role="tab"
+                aria-selected="false"
+                data-shot="planner"
+              >
+                <img
+                  src="./media/logistics-planner.jpg"
+                  alt=""
+                  width="240"
+                  height="150"
+                  loading="lazy"
+                />
+                <span>Logistics Planner</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="controls-strip glass-card reveal" aria-label="First-person and diagnostic controls">
+            <div class="control-item"><kbd>W A S D</kbd><span>Walk floor &amp; climb ladders</span></div>
+            <div class="control-item"><kbd>E</kbd><span>Drive or exit forklift</span></div>
+            <div class="control-item"><kbd>K</kbd><span>Cascade flow lines</span></div>
+            <div class="control-item"><kbd>H</kbd><span>Incident heat map</span></div>
+            <div class="control-item"><kbd>I</kbd><span>AI partner console</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 7: Closing Launch Horizon -->
+      <section class="section launch-section">
+        <div class="container">
+          <div class="launch-card glass-card reveal">
+            <img
+              class="launch-mark"
+              src="./media/millos-mark.png"
+              alt=""
+              width="56"
+              height="56"
+              loading="lazy"
+            />
+            <h2>Open the doors and run a shift.</h2>
+            <p>
+              Built with React 19, Three.js, React Three Fiber, Zustand, and Rapier physics. Runs
+              locally in any WebGL-capable browser with no account required.
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary btn-lg" href="../">
+                <span>Launch MillOS v0.40</span>
+                <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path
+                    d="M5 10h10m0 0-4-4m4 4-4 4"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </a>
+              <a
+                class="btn btn-ghost btn-lg"
+                href="https://github.com/NellInc/MillOS"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>Inspect Source</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <strong>MillOS</strong>
+          <span>An agentic engineering experiment by Nell Watson</span>
+        </div>
+        <div class="footer-links">
+          <a href="../">Live Simulator</a>
+          <a href="#explainer">Explainer Film</a>
+          <a href="../llms.txt">llms.txt</a>
+          <a href="https://github.com/NellInc/MillOS" target="_blank" rel="noopener noreferrer"
+            >GitHub</a
+          >
+        </div>
+        <p class="footer-disclosure">
+          Simulated SCADA and synthetic Workplace laboratory for browser exploration; no claim of
+          formal industrial certification or physical plant control.
+        </p>
+      </div>
+    </footer>
+
+    <script src="./landing.js" defer></script>
+  </body>
+</html>

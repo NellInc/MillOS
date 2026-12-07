@@ -10,6 +10,7 @@ import {
   GripVertical,
   Wrench,
   Bot,
+  Eye,
 } from 'lucide-react';
 import { computeSafetyScore, useSafetyStore } from '../../../stores/safetyStore';
 import { useFPSStore } from '../../FPSMonitor';
@@ -34,12 +35,19 @@ import type { WorkplaceState } from '../../../types/workplace';
 import { useShallow } from 'zustand/react/shallow';
 import { formatFixed, formatGrouped, useLocale, useT } from '../../../i18n';
 import { statusHudMessages } from './StatusHUD.messages';
-import { formatPlantStamp, formatTime } from '../../../utils/timeFormatting';
+import {
+  formatClockMinute,
+  formatPlantStamp,
+  formatTime,
+  selectClockMinuteOfDay,
+} from '../../../utils/timeFormatting';
 import { alertText } from '../../../i18n/alertCopy';
 import type { AlertData } from '../../../types';
 import { customerDisplayName } from '../../../stores/customerNames';
 import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
 import { openProposalCard } from '../../proposalCardFocus';
+import { energyTariffPerKwh, isPeakTariffMinute } from '../../../utils/energyCalculations';
+import { dispatchFocusMachine, dispatchOpenWorkspace } from '../../../utils/millosNavigation';
 
 /** The bell id of an asked card (partnerProposalRuntime, incidentRuntime, temperRuntime). */
 const PROPOSAL_ALERT_PREFIX = 'partner-proposal-';
@@ -73,6 +81,27 @@ function agreementPacingReading(s: WorkplaceState): number | 'between' | null {
   return settled !== null && settled < 1 ? 'between' : null;
 }
 
+// Isolated FPS badge: subscribes to useFPSStore only while showFPSCounter is
+// enabled so StatusHUD never re-renders on FPS ticks when the counter is off
+// (or re-renders the whole 1,000-line bar when it is on).
+const HudFpsBadge: React.FC = React.memo(() => {
+  const t = useT(statusHudMessages);
+  const fps = useFPSStore((state) => state.fps);
+  return (
+    <>
+      <div
+        role="group"
+        className="flex shrink-0 items-center gap-1.5 text-[12px] text-slate-300 font-mono tabular-nums"
+        aria-label={t('fpsLabel', { fps: formatFixed(fps, 0) })}
+      >
+        <ActivityIcon size={12} aria-hidden="true" />
+        <span>{t('fpsValue', { fps: formatFixed(fps, 0) })}</span>
+      </div>
+      <div className="hidden w-px h-3 bg-white/10 min-[1200px]:block" aria-hidden="true"></div>
+    </>
+  );
+});
+
 export const StatusHUD: React.FC<{
   workspace?: string;
   /** Selects a machine, as clicking it does, so its Inspector opens. */
@@ -85,13 +114,15 @@ export const StatusHUD: React.FC<{
 }> = ({ workspace: workspaceProp, onFocusMachine, compact = false }) => {
   const t = useT(statusHudMessages);
   const workspace = workspaceProp ?? t('defaultWorkspace');
-  const safetyMetrics = useSafetyStore((state) => state.safetyMetrics);
-  const fps = useFPSStore((state) => state.fps);
+  // Shared formula with OverviewPanel so both surfaces show the same number,
+  // subscribed as a scalar so StatusHUD only updates when the score changes.
+  const safetyScore = useSafetyStore((state) => computeSafetyScore(state.safetyMetrics));
   const alerts = useUIStore((state) => state.alerts);
   const showFPSCounter = useUIStore((state) => state.showFPSCounter);
   const acknowledgeAlert = useUIStore((state) => state.acknowledgeAlert);
   const removeAlert = useUIStore((state) => state.removeAlert);
-  const throughput = useProductionStore((state) => state.metrics.throughput);
+  // No bag rate shows (D11); only the zero-rate threshold gates the idle chip.
+  const lineStopped = useProductionStore((state) => state.metrics.throughput <= 0);
   // The goal is the running programme's committed kilograms (D11), not a daily
   // bag count: stock packed for no customer counts for nothing. The tonnes and
   // their rounding are openProgramme's, as every other surface shows them.
@@ -107,11 +138,19 @@ export const StatusHUD: React.FC<{
     const order = state.orders.find((item) => item.id === state.activeOrderId);
     return order && order.status !== 'fulfilled' && order.status !== 'cancelled' ? order : null;
   });
-  const elapsedMinutes = useOperationsCampaignStore((state) => state.elapsedMinutes);
-  const commitmentDeadline = deriveDeliveryDeadline(activeOrder, elapsedMinutes);
-  const { gameTime, currentShift } = useGameSimulationStore(
+  // Shallow value comparison on { label, overdue } keeps StatusHUD quiet across
+  // sub-minute elapsedMinutes ticks while preserving exact Due-now and overdue flips.
+  const commitmentDeadline = useOperationsCampaignStore(
+    useShallow((state) => {
+      const order = state.orders.find((item) => item.id === state.activeOrderId);
+      const openOrder =
+        order && order.status !== 'fulfilled' && order.status !== 'cancelled' ? order : null;
+      return deriveDeliveryDeadline(openOrder, state.elapsedMinutes);
+    })
+  );
+  const { clockMinute, currentShift } = useGameSimulationStore(
     useShallow((state) => ({
-      gameTime: state.gameTime,
+      clockMinute: selectClockMinuteOfDay(state),
       currentShift: state.currentShift,
     }))
   );
@@ -141,9 +180,9 @@ export const StatusHUD: React.FC<{
   const prestagingCustomer = useOperationsCampaignStore(
     (state) => state.execution?.lineCustomer ?? null
   );
-  // No bag rate shows (the target is tonnes, D11); the raw rate still says
-  // whether the line is idle.
-  const lineIdleAwaitingTruck = throughput <= 0 && orderPackedAwaitingTruck;
+  // No bag rate shows (the target is tonnes, D11); the zero-rate threshold still
+  // says whether the line is idle.
+  const lineIdleAwaitingTruck = lineStopped && orderPackedAwaitingTruck;
   const lineChangingOver = lineIdleAwaitingTruck && !!prestagingCustomer;
   const agreementPacing = useWorkplaceStore((state) => agreementPacingReading(state.workplace));
 
@@ -446,6 +485,14 @@ export const StatusHUD: React.FC<{
       .map((proposal) => `${proposal.id}@${closesAtMinute(proposal)}`)
       .join('|')
   );
+  // Proposal countdowns render only inside the open Notifications popover; gate
+  // elapsedMinutes behind it and quantize to whole minutes so ticks stay silent.
+  const proposalElapsedMinute = useOperationsCampaignStore((state) => {
+    if (!showNotifications || openProposalCloses.length === 0) return 0;
+    return Number.isFinite(state.elapsedMinutes)
+      ? Math.floor(state.elapsedMinutes)
+      : state.elapsedMinutes;
+  });
   const closesById = React.useMemo(
     () =>
       new Map(
@@ -478,9 +525,9 @@ export const StatusHUD: React.FC<{
     if (typeof params.window !== 'number') return alertText(alert);
     const closes = closesById.get(alert.id.slice(PROPOSAL_ALERT_PREFIX.length));
     const window =
-      closes === undefined || !Number.isFinite(closes) || !Number.isFinite(elapsedMinutes)
+      closes === undefined || !Number.isFinite(closes) || !Number.isFinite(proposalElapsedMinute)
         ? 0
-        : Math.max(0, closes - elapsedMinutes);
+        : Math.max(0, closes - proposalElapsedMinute);
     return alertText({ ...alert, copy: { ...alert.copy, params: { ...params, window } } });
   };
   // 44 px on a phone (min-h-11), as every touch control in the repo is.
@@ -497,20 +544,12 @@ export const StatusHUD: React.FC<{
     });
   };
 
-  // Shared formula with OverviewPanel so both surfaces show the same number.
-  const safetyScore = computeSafetyScore(safetyMetrics);
-
   // Determine safety color
   const safetyColor =
     safetyScore > 90 ? 'text-emerald-300' : safetyScore > 70 ? 'text-yellow-400' : 'text-red-400';
   const SafetyIcon = safetyScore > 90 ? ShieldCheck : ShieldAlert;
 
-  const safeGameTime = Number.isFinite(gameTime) ? ((gameTime % 24) + 24) % 24 : 0;
-  const clockHours = Math.floor(safeGameTime).toString().padStart(2, '0');
-  const clockMinutes = Math.floor((safeGameTime % 1) * 60)
-    .toString()
-    .padStart(2, '0');
-  const clockTime = `${clockHours}:${clockMinutes}`;
+  const clockTime = formatClockMinute(clockMinute);
   const shiftKey = Object.prototype.hasOwnProperty.call(SHIFT_KEYS, currentShift)
     ? SHIFT_KEYS[currentShift]
     : undefined;
@@ -574,7 +613,19 @@ export const StatusHUD: React.FC<{
     if (row.scrollWidth > row.clientWidth + 1 && squeeze < 4)
       setFit({ key: fitKey, level: squeeze + 1 });
     else if (fit.key !== fitKey) setFit({ key: fitKey, level: squeeze });
-  });
+  }, [
+    compact,
+    fitKey,
+    fit.key,
+    squeeze,
+    workspace,
+    clockMinute,
+    programme?.shippedT,
+    programme?.committedT,
+    activeOrder?.shippedKg,
+    activeOrder?.requiredKg,
+    commitmentDeadline?.label,
+  ]);
 
   return (
     <header
@@ -624,7 +675,15 @@ export const StatusHUD: React.FC<{
             className="flex shrink-0 items-center border-r border-white/10 px-5"
             aria-label="MillOS"
           >
-            <span className="text-xl font-semibold tracking-tight text-slate-100">
+            <span
+              className={`h-2 w-2 rounded-full mr-2 shrink-0 ${
+                clockHolder
+                  ? 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.55)]'
+                  : 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.55)]'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="text-xl font-semibold tracking-[-0.025em] text-slate-100">
               Mill<span className="text-cyan-300">OS</span>
             </span>
           </div>
@@ -648,22 +707,7 @@ export const StatusHUD: React.FC<{
           >
             {/* Metrics remain readable in the accessibility tree without becoming
               live announcements every time the simulation updates. */}
-            {showFPSCounter && (
-              <>
-                <div
-                  role="group"
-                  className="flex shrink-0 items-center gap-1.5 text-[12px] text-slate-300 font-mono tabular-nums"
-                  aria-label={t('fpsLabel', { fps: formatFixed(fps, 0) })}
-                >
-                  <ActivityIcon size={12} aria-hidden="true" />
-                  <span>{t('fpsValue', { fps: formatFixed(fps, 0) })}</span>
-                </div>
-                <div
-                  className="hidden w-px h-3 bg-white/10 min-[1200px]:block"
-                  aria-hidden="true"
-                ></div>
-              </>
-            )}
+            {showFPSCounter && <HudFpsBadge />}
 
             {agreementPacing !== null && (
               <div
@@ -737,7 +781,28 @@ export const StatusHUD: React.FC<{
               <span className="hidden uppercase text-xs text-slate-300 min-[1600px]:inline">
                 {shiftLabel}
               </span>
-              <time className="font-mono tabular-nums">{clockTime}</time>
+              {(() => {
+                const isPeak = isPeakTariffMinute(clockMinute);
+                const rate = formatFixed(energyTariffPerKwh(clockMinute), 2);
+                return (
+                  <button
+                    type="button"
+                    data-testid="hud-tariff-chip"
+                    onClick={() => dispatchOpenWorkspace('overview')}
+                    aria-label={t(isPeak ? 'tariffPeakLabel' : 'tariffOffPeakLabel', { rate })}
+                    className={`hidden min-[1440px]:inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider transition-colors motion-reduce:transition-none hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      isPeak
+                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+                        : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                    }`}
+                  >
+                    {t(isPeak ? 'tariffPeakChip' : 'tariffOffPeakChip')}
+                  </button>
+                );
+              })()}
+              <time className="font-mono tabular-nums rounded-md bg-[#040e17]/70 border border-cyan-200/12 px-2 py-0.5 text-[13px] font-semibold tracking-tight text-slate-100">
+                {clockTime}
+              </time>
               {clockHoldStatus}
               {clockHoldChip}
             </div>
@@ -750,14 +815,16 @@ export const StatusHUD: React.FC<{
             {/* Safety Score: the first to give way on a short row. */}
             {squeeze < 1 && (
               <>
-                <div
-                  role="group"
-                  className={`flex shrink-0 items-center gap-1.5 text-[12px] font-bold tabular-nums ${safetyColor}`}
+                <button
+                  type="button"
+                  data-testid="hud-safety-score"
+                  onClick={() => dispatchOpenWorkspace('safety')}
+                  className={`flex shrink-0 items-center gap-1.5 rounded px-1 py-0.5 text-[12px] font-bold tabular-nums transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${safetyColor}`}
                   aria-label={t('safetyScoreLabel', { score: formatFixed(safetyScore, 0) })}
                 >
                   <SafetyIcon size={12} aria-hidden="true" />
                   <span>{t('safetyScoreValue', { score: formatFixed(safetyScore, 0) })}</span>
-                </div>
+                </button>
 
                 <div
                   className="hidden w-px h-3 bg-white/10 min-[1200px]:block"
@@ -771,11 +838,7 @@ export const StatusHUD: React.FC<{
             {activeOrder && commitmentDeadline && (
               <button
                 type="button"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent('millos:open-operations-workspace', { detail: 'overview' })
-                  )
-                }
+                onClick={() => dispatchOpenWorkspace('overview')}
                 className={`flex min-h-6 items-center gap-1.5 rounded text-[12px] tabular-nums hover:text-white ${squeeze >= 4 ? 'min-w-[12rem] shrink text-left' : 'shrink-0'} focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
                   commitmentDeadline.overdue ? 'text-amber-200' : 'text-cyan-200'
                 }`}
@@ -841,7 +904,7 @@ export const StatusHUD: React.FC<{
             }}
             // Opaque: glass inside the glass header blurs nothing behind it
             // (the header is its backdrop root), so the card behind read through.
-            className="fixed flex w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-lg border border-white/10 bg-slate-950 shadow-2xl pointer-events-auto"
+            className="fixed flex w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border border-cyan-200/20 bg-slate-950 shadow-2xl pointer-events-auto"
           >
             <div
               data-notifications-header=""
@@ -951,6 +1014,25 @@ export const StatusHUD: React.FC<{
                             <Wrench size={12} aria-hidden="true" />
                           </button>
                         )}
+                        {alert.machineId &&
+                          !repairableIds.has(alert.machineId) &&
+                          alert.type !== 'success' &&
+                          alert.type !== 'info' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                rowRouted.current = true;
+                                setShowNotifications(false);
+                                if (!alert.machineId) return;
+                                if (onFocusMachine) onFocusMachine(alert.machineId);
+                                else dispatchFocusMachine(alert.machineId);
+                              }}
+                              className={`${rowButton} text-slate-300 hover:text-cyan-300 transition-colors motion-reduce:transition-none`}
+                              aria-label={t('focusMachineLabel', { title: alertText(alert).title })}
+                            >
+                              <Eye size={12} aria-hidden="true" />
+                            </button>
+                          )}
                         {/* The restart notice waits on RESTART LINE, which is in
                             Safety (D13): its row opens Safety. */}
                         {alert.id === LINE_RESTART_ALERT_ID && (
@@ -959,11 +1041,7 @@ export const StatusHUD: React.FC<{
                             onClick={() => {
                               rowRouted.current = true;
                               setShowNotifications(false);
-                              window.dispatchEvent(
-                                new CustomEvent('millos:open-operations-workspace', {
-                                  detail: 'safety',
-                                })
-                              );
+                              dispatchOpenWorkspace('safety');
                             }}
                             className={`${rowButton} text-slate-300 hover:text-amber-300 transition-colors motion-reduce:transition-none`}
                             aria-label={t('openSafetyLabel', { title: alertText(alert).title })}

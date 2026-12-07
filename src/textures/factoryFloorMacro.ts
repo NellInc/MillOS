@@ -229,7 +229,7 @@ function floorMacroInto(
 
   const polish = clamp01(walk * 0.7 + drive);
   tone += 0.075 * polish - 0.075 * tyre * (0.4 + wear * 0.6);
-  roughness = mix(roughness, 0.3, polish);
+  roughness = mix(roughness, 0.24, polish);
   roughness = mix(roughness, 0.4, tyre * 0.6);
 
   // --- process staining ------------------------------------------------
@@ -254,7 +254,7 @@ function floorMacroInto(
       0.5) *
     (1 - Math.max(polish, oil));
   tone += panel * 0.04;
-  roughness += panel * 0.05;
+  roughness += panel * 0.065;
 
   let dust = 0;
   for (const source of DUST_SOURCES) {

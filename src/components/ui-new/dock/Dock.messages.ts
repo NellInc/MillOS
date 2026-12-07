@@ -18,6 +18,10 @@ export const dockMessages = defineMessages({
     menuFirstPerson: 'First-person view',
     exitFullscreen: 'Exit fullscreen',
     enterFullscreen: 'Enter fullscreen',
+    awaitingItems: (p: { count: string; n: number }) =>
+      p.n === 1 ? '1 item awaiting attention' : `${p.count} items awaiting attention`,
+    newEntriesCount: (p: { count: string; n: number }) =>
+      p.n === 1 ? '1 new entry' : `${p.count} new entries`,
 
     // Short labels under each dock icon (DOCK_LABELS).
     labelOverview: 'Overview',
@@ -46,6 +50,10 @@ export const dockMessages = defineMessages({
     menuFirstPerson: 'Visão em primeira pessoa',
     exitFullscreen: 'Sair da tela cheia',
     enterFullscreen: 'Entrar em tela cheia',
+    awaitingItems: (p: { count: string; n: number }) =>
+      p.n === 1 ? '1 item aguardando atenção' : `${p.count} itens aguardando atenção`,
+    newEntriesCount: (p: { count: string; n: number }) =>
+      p.n === 1 ? '1 novo verbete' : `${p.count} novos verbetes`,
 
     labelOverview: 'Visão geral',
     labelProduction: 'Produção',

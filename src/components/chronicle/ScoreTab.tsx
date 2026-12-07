@@ -2,15 +2,16 @@ import { localizedMillCharacter } from '../../chronicle/record';
 import { localizedEpilogue } from '../../chronicle/epilogue';
 import { getTrials } from '../../chronicle/trials';
 import { trialsFor } from '../../chronicle/schedule';
-import { useT } from '../../i18n';
+import { formatGrouped, useT } from '../../i18n';
 import { messages } from './ScoreTab.messages';
 import { useEffect, useRef, useState } from 'react';
 import { Medal as MedalIcon } from 'lucide-react';
 import { currentScore, type ChronicleState } from '../../chronicle/engine';
+import { RANKS } from '../../chronicle/scoring';
 
 import type { Medal } from '../../chronicle/types';
 import { useChronicleStore } from '../../stores/chronicleStore';
-import { BUTTON, CHIP, Section } from './shared';
+import { BUTTON, CHIP, ProgressBar, Section } from './shared';
 
 const MEDAL_CLASS: Record<Medal, string> = {
   gold: 'text-amber-300',
@@ -70,6 +71,18 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
   const rankLabel = Object.prototype.hasOwnProperty.call(rankLabels, score.rank)
     ? rankLabels[score.rank]
     : score.rank;
+  const currentRankIndex = RANKS.findIndex((entry) => entry.title === score.rank);
+  const currentRankMin = currentRankIndex >= 0 ? RANKS[currentRankIndex].min : 0;
+  const nextRank =
+    currentRankIndex >= 0 && currentRankIndex + 1 < RANKS.length
+      ? RANKS[currentRankIndex + 1]
+      : null;
+  const nextRankLabel = nextRank
+    ? Object.prototype.hasOwnProperty.call(rankLabels, nextRank.title)
+      ? rankLabels[nextRank.title]
+      : nextRank.title
+    : null;
+  const largestLine = Math.max(1, ...lines.map(([, value]) => Math.abs(value)));
   return (
     <div className="space-y-3">
       <Section title={state.status === 'ended' ? t('m8') : t('m9')}>
@@ -78,15 +91,41 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
         {state.status !== 'ended' && (
           <p className="text-sm text-violet-200">{t('m11', { title: character.title })}</p>
         )}
+        {state.status !== 'ended' && nextRank && nextRankLabel && (
+          <div data-testid="score-next-rank" className="mt-2 space-y-1">
+            <div className="flex items-baseline justify-between gap-2 text-[11px] tabular-nums text-slate-300">
+              <span>{t('nextRankTarget', { rank: nextRankLabel })}</span>
+              <span className="shrink-0 text-cyan-200">
+                {formatGrouped(score.total)} / {formatGrouped(nextRank.min)}
+              </span>
+            </div>
+            <ProgressBar
+              value={
+                nextRank.min > currentRankMin
+                  ? (score.total - currentRankMin) / (nextRank.min - currentRankMin)
+                  : 1
+              }
+              label={t('nextRankLabel')}
+            />
+          </div>
+        )}
         <table className="mt-2 w-full text-xs">
           <caption className="sr-only">{state.status === 'ended' ? t('m8') : t('m9')}</caption>
           <tbody>
             {lines.map(([label, value]) => (
               <tr key={label}>
-                <th scope="row" className="py-0.5 text-left font-normal text-slate-200">
+                <th scope="row" className="py-1 pr-2 text-left font-normal text-slate-200">
                   {label}
+                  <div className="mt-0.5 h-1 w-full rounded bg-slate-800" aria-hidden="true">
+                    <div
+                      className={`h-1 rounded ${value >= 0 ? 'bg-cyan-400' : 'bg-rose-400'}`}
+                      style={{
+                        width: `${Math.min(100, Math.max(0, (Math.abs(value) / largestLine) * 100))}%`,
+                      }}
+                    />
+                  </div>
                 </th>
-                <td className="py-0.5 text-right tabular-nums text-white">{value}</td>
+                <td className="py-1 text-right align-top tabular-nums text-white">{value}</td>
               </tr>
             ))}
           </tbody>

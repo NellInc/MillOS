@@ -4,6 +4,7 @@ import { useWindmillLearningStore } from '../../stores/windmillLearningStore';
 import { WindmillLearningCard } from '../ui-new/widgets/WindmillLearningCard';
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { useShallow } from 'zustand/react/shallow';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -73,10 +74,18 @@ import { useRunningThroughput } from '../../hooks/useRunningThroughput';
 import { paceMessages } from '../../simulation/pace.messages';
 
 import { OperationsPlayCard, PaceHoldNote, ShiftDebrief } from '../ui-new/onboarding/PlayableShift';
-import { BatchGenealogySection, MaintenanceSection } from '../ui-new/panels/OverviewPanel';
+import {
+  BatchGenealogySection,
+  EnergyTariffSection,
+  MaintenanceSection,
+  ShiftOeeSection,
+} from '../ui-new/panels/OverviewPanel';
+import { MillFlowSchematic } from '../ui-new/widgets/MillFlowSchematic';
 import { plantReadinessIndex } from '../../simulation/plantReadiness';
 import { deriveOperationsPlay } from '../../simulation/operationsPlay';
 import { REPLAY_GETTING_STARTED_EVENT } from '../ui-new/onboarding/replayGettingStarted';
+import { dispatchFocusMachine, MILLOS_NAV_EVENTS } from '../../utils/millosNavigation';
+import { formatClockMinute, selectClockMinuteOfDay } from '../../utils/timeFormatting';
 
 interface MobilePanelProps {
   isVisible: boolean;
@@ -221,7 +230,14 @@ const qualityIsNext = () => {
 
 // Overview panel content - comprehensive version matching desktop
 const MOBILE_PACE_LABELS: Record<number, string> = { 15: '1/2x', 30: '1x', 60: '2x', 120: '4x' };
-const OverviewContent: React.FC = () => {
+const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
+  const focusFloorMachine = React.useCallback(
+    (machineId: string) => {
+      onClose?.();
+      dispatchFocusMachine(machineId);
+    },
+    [onClose]
+  );
   const t = useT(mobilePanelMessages);
   // 0 while the clock is held: a paused plant packs nothing.
   const shownThroughput = useRunningThroughput();
@@ -232,7 +248,7 @@ const OverviewContent: React.FC = () => {
   const totalBagsProduced = useProductionStore((s) => s.totalBagsProduced);
   const productionSpeed = useProductionStore((s) => s.productionSpeed);
 
-  const gameTime = useGameSimulationStore((s) => s.gameTime);
+  const clockMinute = useGameSimulationStore(selectClockMinuteOfDay);
   const currentShift = useGameSimulationStore((s) => s.currentShift);
   const gameSpeed = useGameSimulationStore((s) => s.gameSpeed);
   // The same chosen pace and hold note as Shift pace (TeachingPace).
@@ -270,14 +286,6 @@ const OverviewContent: React.FC = () => {
   // The one safety score the HUD and the desktop Overview show.
   const safetyScore = computeSafetyScore(safetyMetrics);
 
-  // Format game time
-  const formatGameTime = (time: number) => {
-    const safeTime = Number.isFinite(time) ? ((time % 24) + 24) % 24 : 0;
-    const hours = Math.floor(safeTime);
-    const minutes = Math.floor((safeTime % 1) * 60);
-    return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
-  };
-
   // The quality hold lives in the batch section, folded here to save room.
   // The shift card's quality next action and the guide's QC step land on this
   // sheet, so it opens while quality is the next action and again when that
@@ -296,19 +304,31 @@ const OverviewContent: React.FC = () => {
         batchRef.current?.scrollIntoView?.({ block: 'start' });
       });
     };
-    window.addEventListener('millos:open-operations-workspace', reveal);
+    window.addEventListener(MILLOS_NAV_EVENTS.openWorkspace, reveal);
     return () => {
       if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
-      window.removeEventListener('millos:open-operations-workspace', reveal);
+      window.removeEventListener(MILLOS_NAV_EVENTS.openWorkspace, reveal);
     };
   }, []);
 
+  const hasOpenProposals = usePartnerProposalStore((s) =>
+    s.proposals.some((proposal) => proposal.status === 'open')
+  );
+
   return (
     <div className="space-y-3">
+      {hasOpenProposals && (
+        <div className="[&_button]:min-h-11">
+          <PartnerProposalCards show="cards" />
+        </div>
+      )}
       <OperationsPlayCard />
       <WindmillLearningCard />
       <ProcessInspectionCard />
       <ShiftDebrief />
+      <MillFlowSchematic onFocusMachine={focusFloorMachine} />
+      <ShiftOeeSection />
+      <EnergyTariffSection />
       <details
         ref={batchRef}
         open={batchOpen}
@@ -321,14 +341,14 @@ const OverviewContent: React.FC = () => {
         <BatchGenealogySection />
       </details>
       {/* The repair next action lands here on a phone, as it does in Overview. */}
-      <MaintenanceSection />
+      <MaintenanceSection onFocusMachine={focusFloorMachine} />
       {/* Time & Speed Controls */}
       <div className="bg-slate-800/50 rounded-lg p-2">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-slate-300" aria-hidden="true" />
             <span className="text-lg font-mono tabular-nums font-bold text-white">
-              {formatGameTime(gameTime)}
+              {formatClockMinute(clockMinute)}
             </span>
             <span className={`text-[10px] text-slate-300 ${capitalizeIn(locale)}`}>
               {formatShift(currentShift, t)}
@@ -936,7 +956,17 @@ const SCADAContent: React.FC = () => {
   const t = useT(mobilePanelMessages);
   const shownThroughput = useRunningThroughput();
   const locale = useLocale();
-  const metrics = useProductionStore((s) => s.metrics);
+  // Quantize metrics to their displayed 1-decimal precision so sub-tenth float
+  // ticks never re-render the mobile SCADA sheet unnecessarily.
+  const { efficiencyTenths, uptimeTenths, qualityTenths } = useProductionStore(
+    useShallow((s) => ({
+      efficiencyTenths: Number.isFinite(s.metrics.efficiency)
+        ? Math.round(s.metrics.efficiency * 10)
+        : 0,
+      uptimeTenths: Number.isFinite(s.metrics.uptime) ? Math.round(s.metrics.uptime * 10) : 0,
+      qualityTenths: Number.isFinite(s.metrics.quality) ? Math.round(s.metrics.quality * 10) : 0,
+    }))
+  );
   const scadaLive = useProductionStore((s) => s.scadaLive);
   const campaignExecution = useOperationsCampaignStore((s) => s.execution);
 
@@ -967,24 +997,24 @@ const SCADAContent: React.FC = () => {
         />
         <MetricCard
           label={t('efficiency')}
-          value={formatFixed(metrics.efficiency, 1)}
+          value={formatFixed(efficiencyTenths / 10, 1)}
           unit="%"
           icon={<TrendingUp className="w-3 h-3" aria-hidden="true" />}
         />
         <MetricCard
           label={t('uptime')}
-          value={formatFixed(metrics.uptime, 1)}
+          value={formatFixed(uptimeTenths / 10, 1)}
           unit="%"
           icon={<Gauge className="w-3 h-3" aria-hidden="true" />}
         />
         <MetricCard
           label={t('quality')}
-          value={formatFixed(metrics.quality, 1)}
+          value={formatFixed(qualityTenths / 10, 1)}
           unit="%"
           icon={<CheckCircle className="w-3 h-3" aria-hidden="true" />}
         />
       </div>
-      <div className="rounded-lg border border-cyan-500/20 bg-cyan-950/15 p-2">
+      <div className="millos-card rounded-xl border-cyan-300/25 p-2.5">
         <div className="flex items-center justify-between text-[10px]">
           <span className="uppercase text-slate-300">{t('executionRoute')}</span>
           <span className={`${capitalizeIn(locale)} text-cyan-200`}>
@@ -1016,41 +1046,42 @@ const SCADAContent: React.FC = () => {
 const ManagementContent: React.FC = () => {
   const t = useT(mobilePanelMessages);
   const shownThroughput = useRunningThroughput();
-  const machines = useProductionStore((state) => state.machines);
-  const metrics = useProductionStore((state) => state.metrics);
-  const incidents = useOperationsCampaignStore((state) => state.incidents);
-  const activeAssets = machines.filter((machine) => machine.status === 'running').length;
-  const openIncidents = incidents.filter((incident) => incident.phase !== 'resolved').length;
-  // The desktop Autonomy panel's readiness index (the same Management dock
-  // button), so the phone never reads a different number for the same plant.
-  const readiness = plantReadinessIndex(metrics);
+  // Scalar selectors so continuous machine telemetry and fractional metric ticks
+  // do not re-render the Management sheet unless a displayed count or readiness integer flips.
+  const activeAssets = useProductionStore((state) =>
+    state.machines.reduce((count, machine) => count + (machine.status === 'running' ? 1 : 0), 0)
+  );
+  const readiness = useProductionStore((state) => Math.round(plantReadinessIndex(state.metrics)));
+  const openIncidents = useOperationsCampaignStore((state) =>
+    state.incidents.reduce((count, incident) => count + (incident.phase !== 'resolved' ? 1 : 0), 0)
+  );
 
   return (
     <div className="space-y-3">
       <WorkplaceLab />
-      <div className="flex items-center justify-between rounded-lg bg-slate-800/50 p-3">
+      <div className="millos-card flex items-center justify-between rounded-xl border-cyan-300/25 p-3.5">
         <div className="flex items-center gap-2">
-          <Heart className="h-5 w-5 text-cyan-400" aria-hidden="true" />
-          <span className="text-sm font-medium text-white">{t('autonomousReadiness')}</span>
+          <Heart className="h-5 w-5 text-cyan-300" aria-hidden="true" />
+          <span className="text-sm font-semibold text-white">{t('autonomousReadiness')}</span>
         </div>
-        <span className="font-mono text-lg font-bold tabular-nums text-cyan-400">
+        <span className="font-mono text-lg font-bold tabular-nums text-cyan-300">
           {formatFixed(readiness, 0)}%
         </span>
       </div>
       <div className="grid grid-cols-3 gap-2">
-        <div className="rounded bg-slate-800/50 p-2 text-center">
-          <div className="text-sm font-bold tabular-nums text-emerald-400">
+        <div className="millos-well rounded-xl p-2.5 text-center">
+          <div className="text-sm font-bold tabular-nums text-emerald-300">
             {formatFixed(activeAssets, 0)}
           </div>
           <div className="text-[10px] text-slate-300">{t('activeAssets')}</div>
         </div>
-        <div className="rounded bg-slate-800/50 p-2 text-center">
-          <div className="text-sm font-bold tabular-nums text-cyan-400">
+        <div className="millos-well rounded-xl p-2.5 text-center">
+          <div className="text-sm font-bold tabular-nums text-cyan-300">
             {formatGrouped(Math.round(shownThroughput))}
           </div>
           <div className="text-[10px] text-slate-300">{t('bagsPerHour')}</div>
         </div>
-        <div className="rounded bg-slate-800/50 p-2 text-center">
+        <div className="millos-well rounded-xl p-2.5 text-center">
           <div
             className={
               openIncidents
@@ -1068,12 +1099,12 @@ const ManagementContent: React.FC = () => {
 };
 
 // Get content based on mode
-const getPanelContent = (mode: DockMode | null) => {
+const getPanelContent = (mode: DockMode | null, onClose?: () => void) => {
   if (!mode) return null;
   switch (mode) {
     case 'production':
     case 'overview':
-      return <OverviewContent />;
+      return <OverviewContent onClose={onClose} />;
     case 'ai':
       return <AIContent />;
     case 'scada':
@@ -1222,7 +1253,7 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reducedMotion ? 0 : 0.15 }}
-            className="fixed inset-0 bg-black/40 z-40 pointer-events-auto"
+            className="fixed inset-0 bg-[#030b14]/55 backdrop-blur-xs z-40 pointer-events-auto"
             onClick={onClose}
           />
 
@@ -1246,16 +1277,18 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
               className={`flex flex-col max-h-[min(70dvh,calc(100dvh-116px-env(safe-area-inset-bottom)))] millos-glass millos-glass-thick rounded-2xl overflow-hidden`}
             >
               {/* Header */}
-              <div className="flex shrink-0 items-center justify-between px-4 py-3 border-b border-slate-700/50">
-                <div className="flex items-center gap-2 text-slate-200">
+              <div className="flex shrink-0 items-center justify-between px-4 py-3 border-b border-cyan-200/15 bg-gradient-to-r from-cyan-400/[0.06] to-transparent">
+                <div className="flex items-center gap-2 text-white">
                   {getPanelIcon(content)}
-                  <span className="font-medium">{getPanelTitle(content, t)}</span>
+                  <span className="font-semibold tracking-[-0.015em]">
+                    {getPanelTitle(content, t)}
+                  </span>
                 </div>
                 <button
                   type="button"
                   ref={closeButtonRef}
                   onClick={onClose}
-                  className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-slate-700/50 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="flex min-h-11 min-w-11 items-center justify-center rounded-xl hover:bg-white/10 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   aria-label={t('closePanel')}
                 >
                   <X className="w-5 h-5 text-slate-300" aria-hidden="true" />
@@ -1266,7 +1299,7 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
               <div
                 className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${SELF_PADDED_SHEETS.has(content) ? '' : 'p-4'}`}
               >
-                {getPanelContent(content)}
+                {getPanelContent(content, onClose)}
               </div>
             </div>
           </motion.aside>

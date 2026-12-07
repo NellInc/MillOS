@@ -35,7 +35,7 @@ const DEFAULT_CLAY_OPTIONS: Required<ClayTileOptions> = {
   // essentially zero, which reads as a neon orange under correct decode.
   // '#b8551f' gives (0.478, 0.093, 0.014): terracotta with real chroma.
   baseColor: '#b8551f',
-  variation: 0.22,
+  variation: 0.26,
 };
 
 const parseHex = (hex: string): { r: number; g: number; b: number } => ({
@@ -108,7 +108,7 @@ export const generateClayTiles = (
         const centerX = cellW / 2;
         const normalizedX = (tileX - centerX) / centerX;
         const curveIntensity = normalizedX * normalizedX;
-        const curveShade = curveIntensity * 0.3;
+        const curveShade = curveIntensity * 0.36;
 
         const crownHighlight =
           Math.abs(normalizedX) < 0.25 ? (0.25 - Math.abs(normalizedX)) * 0.2 : 0;
@@ -116,11 +116,11 @@ export const generateClayTiles = (
         const overlapZone = cellH * 0.28;
         let overlapShadow = 0;
         if (tileY < overlapZone) {
-          overlapShadow = (1 - tileY / overlapZone) * 0.25;
+          overlapShadow = (1 - tileY / overlapZone) * 0.3;
         }
 
         const lipZone = cellH * 0.12;
-        const lipHighlight = tileY > cellH - lipZone ? 0.1 : 0;
+        const lipHighlight = tileY > cellH - lipZone ? 0.13 : 0;
 
         const gapWidth = 3;
         const inGapX = tileX < gapWidth || tileX > cellW - gapWidth;
@@ -202,7 +202,7 @@ export const generateClayTilesNormal = (
         const centerX = cellW / 2;
         const normalizedX = (tileX - centerX) / centerX;
 
-        let nx = 0.5 + normalizedX * 0.4;
+        let nx = 0.5 + normalizedX * 0.46;
 
         let ny = 0.5;
         const overlapZone = cellH * 0.22;
@@ -224,8 +224,8 @@ export const generateClayTilesNormal = (
 
         // Signed and decorrelated per axis - the previous unsigned noise added
         // the same +0.025 to both channels, a constant diagonal tilt.
-        const surfaceX = fbmNoiseSigned((x / size) * 120, (y / size) * 120, 3) * 0.09;
-        const surfaceY = fbmNoiseSigned((x / size) * 120 + 61, (y / size) * 120 + 13, 3) * 0.09;
+        const surfaceX = fbmNoiseSigned((x / size) * 120, (y / size) * 120, 3) * 0.12;
+        const surfaceY = fbmNoiseSigned((x / size) * 120 + 61, (y / size) * 120 + 13, 3) * 0.12;
 
         data[i] = Math.floor(Math.max(0, Math.min(1, nx + surfaceX)) * 255);
         data[i + 1] = Math.floor(Math.max(0, Math.min(1, ny + surfaceY)) * 255);
@@ -256,7 +256,7 @@ const DEFAULT_SLATE_OPTIONS: Required<SlateOptions> = {
   // any real slate and effectively black in shadow. '#454f5f' gives ~0.075,
   // inside the measured 5-10% band for weathered slate.
   baseColor: '#454f5f',
-  variation: 0.18,
+  variation: 0.22,
 };
 
 export const generateSlate = (
@@ -292,7 +292,7 @@ export const generateSlate = (
         // averaged to nothing one mip down. 0.55-0.90 rad/px = 7-11 px bands,
         // which is what a slate lamination actually looks like.
         const layerFreq = SLATE_LAYER_FREQ_BASE + hash(tileCol, tileRow * 3) * SLATE_LAYER_FREQ_VAR;
-        const layers = Math.sin(tileY * layerFreq) * 0.07;
+        const layers = Math.sin(tileY * layerFreq) * 0.09;
 
         const edgeWidth = 4;
         const leftEdge = tileX < edgeWidth;
@@ -389,11 +389,11 @@ export const generateSlateNormal = (
         // Must use the SAME frequency as generateSlate so colour and relief
         // stay registered.
         const layerFreq = SLATE_LAYER_FREQ_BASE + hash(tileCol, tileRow * 3) * SLATE_LAYER_FREQ_VAR;
-        const layerNormal = Math.cos(tileY * layerFreq) * 0.12;
+        const layerNormal = Math.cos(tileY * layerFreq) * 0.16;
         ny += layerNormal;
 
-        const surfaceNormalX = fbmNoiseSigned((x / size) * 100, (y / size) * 50, 3) * 0.13;
-        const surfaceNormalY = fbmNoiseSigned((x / size) * 50, (y / size) * 100, 3) * 0.1;
+        const surfaceNormalX = fbmNoiseSigned((x / size) * 100, (y / size) * 50, 3) * 0.16;
+        const surfaceNormalY = fbmNoiseSigned((x / size) * 50, (y / size) * 100, 3) * 0.13;
 
         data[i] = Math.floor(Math.max(0, Math.min(1, nx + surfaceNormalX)) * 255);
         data[i + 1] = Math.floor(Math.max(0, Math.min(1, ny + surfaceNormalY)) * 255);

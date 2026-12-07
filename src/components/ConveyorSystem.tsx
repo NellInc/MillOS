@@ -1222,7 +1222,6 @@ export const ConveyorBelt: React.FC<{
               asset="factorySteelUnit"
               size={[0.8, 0.14, 0.5]}
               material={CONVEYOR_MATERIALS.paintedDarkGray}
-              castShadow
             />
           </group>
           <mesh
@@ -1515,14 +1514,12 @@ export const RollerConveyor: React.FC<{
         position={[-14.5, 0.3, 0]}
         geometry={ROLLER_END_CAP_GEO}
         material={CONVEYOR_MATERIALS.warningRed}
-        castShadow
         dispose={null}
       />
       <mesh
         position={[14.5, 0.3, 0]}
         geometry={ROLLER_END_CAP_GEO}
         material={CONVEYOR_MATERIALS.warningRed}
-        castShadow
         dispose={null}
       />
 

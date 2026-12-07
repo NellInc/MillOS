@@ -7,7 +7,11 @@ import * as THREE from 'three';
 import { FLOOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/renderLayers';
 import { SITE_LAYOUT, PROCESS_GALLERY_POST_X } from '../../constants/siteLayout';
 import { PERSONNEL_DOOR, PERSONNEL_DOORS } from '../../constants/accessibilityLayout';
-import { FIXTURE_GRID_X, FIXTURE_GRID_Z } from '../environment/InteriorLightRig';
+import {
+  FACTORY_FIXTURE_GLOW_MATERIAL,
+  FIXTURE_GRID_X,
+  FIXTURE_GRID_Z,
+} from '../environment/InteriorLightRig';
 import { isPostProcessingActive, useGraphicsStore } from '../../stores/graphicsStore';
 import { generateMachineORM } from '../../textures/brushedMetal';
 import {
@@ -385,33 +389,33 @@ const MATERIALS = {
     normalMap: band(FLOOR_AGGREGATE_NORMAL, FLOOR_JOINT_TILES_X, FLOOR_JOINT_TILES_Z, {
       anisotropy: 8,
     }),
-    normalScale: new THREE.Vector2(0.24, 0.24),
-    roughness: 0.88,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.44,
     metalness: 0,
-    envMapIntensity: 1.15,
+    envMapIntensity: 2.08,
   }),
   wall: new THREE.MeshStandardMaterial({
     name: 'factory-wall-plinth',
     color: '#8e9998',
     normalMap: band(CLADDING_PANEL_NORMAL, 26, 4, { anisotropy: 8 }),
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughness: 0.68,
+    normalScale: new THREE.Vector2(0.62, 0.62),
+    roughness: 0.58,
     metalness: 0,
   }),
   wallCladding: new THREE.MeshStandardMaterial({
     name: 'factory-wall-cladding',
     color: '#768486',
     normalMap: band(CLADDING_PANEL_NORMAL, 24, 3, { anisotropy: 8 }),
-    normalScale: new THREE.Vector2(0.6, 0.6),
-    roughness: 0.6,
+    normalScale: new THREE.Vector2(0.68, 0.68),
+    roughness: 0.52,
     metalness: 0,
   }),
   wallParapet: new THREE.MeshStandardMaterial({
     name: 'factory-parapet',
     color: '#43575d',
     normalMap: band(CLADDING_PANEL_NORMAL, 60, 3, { anisotropy: 8 }),
-    normalScale: new THREE.Vector2(0.5, 0.5),
-    roughness: 0.58,
+    normalScale: new THREE.Vector2(0.58, 0.58),
+    roughness: 0.48,
     metalness: 0,
   }),
   /**
@@ -427,8 +431,9 @@ const MATERIALS = {
     // under fill alone (interior, final-med-12). Half a stop up, same hue.
     color: '#3e5763',
     roughnessMap: band(STRUCTURAL_ORM, 1, 10),
-    roughness: 1,
+    roughness: 0.72,
     metalness: 0,
+    envMapIntensity: 1.24,
   }),
   /**
    * Slender members (trusses, eave trim, standing seams). No panel relief: a
@@ -465,8 +470,9 @@ const MATERIALS = {
   steelTrim: new THREE.MeshStandardMaterial({
     name: 'factory-trim',
     color: '#3d555f',
-    roughness: 0.5,
+    roughness: 0.42,
     metalness: 0,
+    envMapIntensity: 1.15,
   }),
   roof: new THREE.MeshStandardMaterial({
     name: 'factory-roof-deck',
@@ -499,7 +505,7 @@ const MATERIALS = {
     // final-med-12). A coil-coated liner is a light grey-white; 0.45 is still
     // well under a white liner's ~0.65.
     color: '#b4b4b2',
-    roughness: 0.6,
+    roughness: 0.52,
     metalness: 0,
   }),
   /**
@@ -516,26 +522,26 @@ const MATERIALS = {
     // '#acadab' they read 74 against 96 luma at noon and 41 against 100 at
     // 22:00 (final5).
     color: '#c5c6c4',
-    roughness: 0.48,
+    roughness: 0.42,
     metalness: 0,
   }),
   /** Galvanised casings of the rooftop plant: light against the dark deck from above. */
   rooftopPlant: new THREE.MeshStandardMaterial({
     name: 'factory-rooftop-plant',
     color: '#a2a7a6',
-    roughness: 0.5,
+    roughness: 0.4,
     metalness: 0,
   }),
   roofTrim: new THREE.MeshStandardMaterial({
     name: 'factory-roof-trim',
     color: '#505452',
-    roughness: 0.52,
+    roughness: 0.42,
     metalness: 0,
   }),
   accent: new THREE.MeshStandardMaterial({
     name: 'factory-accent',
     color: '#487d7d',
-    roughness: 0.45,
+    roughness: 0.36,
     metalness: 0,
   }),
   /**
@@ -557,6 +563,7 @@ const MATERIALS = {
     color: '#c6e2e8',
     roughness: FACTORY_GLAZING_SURFACES.glass.roughness,
     metalness: 0,
+    envMapIntensity: 1.42,
     transparent: true,
     opacity: FACTORY_GLAZING_SURFACES.glass.opacity,
     depthWrite: false,
@@ -565,7 +572,7 @@ const MATERIALS = {
   safetyPaint: new THREE.MeshStandardMaterial({
     name: 'factory-floor-paint',
     color: '#f4c84a',
-    roughness: 0.8,
+    roughness: 0.52,
     metalness: 0,
     depthWrite: false,
     polygonOffset: true,
@@ -575,9 +582,10 @@ const MATERIALS = {
   /** The same yellow on real geometry (bollards, handrail), so it shades. */
   safetyLit: new THREE.MeshStandardMaterial({
     name: 'factory-safety-yellow',
-    color: '#e8b93c',
-    roughness: 0.55,
+    color: '#f0be38',
+    roughness: 0.28,
     metalness: 0,
+    envMapIntensity: 1.42,
   }),
   /**
    * The aisle upstands: cast concrete with a yellow coat that has seen
@@ -590,7 +598,7 @@ const MATERIALS = {
   safetyBarrier: new THREE.MeshStandardMaterial({
     name: 'factory-safety-barrier',
     color: '#c9a74e',
-    roughness: 0.82,
+    roughness: 0.72,
     metalness: 0,
   }),
   zoneStorage: new THREE.MeshBasicMaterial({
@@ -620,15 +628,16 @@ const MATERIALS = {
   danger: new THREE.MeshStandardMaterial({
     name: 'factory-emergency-station',
     color: '#c4453a',
-    roughness: 0.5,
+    roughness: 0.38,
     metalness: 0,
   }),
   /** Painted walkway lane. Lit, so it darkens with the slab under it. */
   walkway: new THREE.MeshStandardMaterial({
     name: 'factory-walkway-paint',
     color: '#89a89e',
-    roughness: 0.5,
+    roughness: 0.34,
     metalness: 0,
+    envMapIntensity: 1.2,
     transparent: true,
     opacity: 0.5,
     depthWrite: false,
@@ -652,7 +661,7 @@ const MATERIALS = {
     // (0.38) rendered near white in the noon key once the tile's darkening
     // map was gone.
     color: '#8f918d',
-    roughness: 0.92,
+    roughness: 0.84,
     metalness: 0,
   }),
   /** Galvanised open grating - a real metal, and now it has an IBL to catch. */
@@ -664,30 +673,29 @@ const MATERIALS = {
     aoMapIntensity: 0.7,
     normalMap: band(CLADDING_PANEL_NORMAL, 20, 6, { anisotropy: 8 }),
     normalScale: new THREE.Vector2(0.5, 0.5),
-    roughness: 0.82,
+    roughness: 0.68,
     metalness: 0.85,
-    envMapIntensity: 0.85,
+    envMapIntensity: 1.12,
   }),
   galleryRail: new THREE.MeshStandardMaterial({
     name: 'factory-gallery-rail',
     color: '#e6bd4e',
-    roughness: 0.45,
+    roughness: 0.36,
     metalness: 0,
+    envMapIntensity: 1.12,
   }),
   /** Extruded anodised aluminium housing. The shell's other real metal. */
   fixtureHousing: new THREE.MeshStandardMaterial({
     name: 'factory-fixture-housing',
     color: '#48545a',
-    roughness: 0.32,
+    roughness: 0.24,
     metalness: 0.7,
-    envMapIntensity: 0.55,
+    envMapIntensity: 1.15,
   }),
-  fixtureGlow: new THREE.MeshBasicMaterial({
-    name: 'factory-fixture-lens',
-    color: new THREE.Color(1.32, 1.1, 0.72),
-    toneMapped: true,
-  }),
+  fixtureGlow: FACTORY_FIXTURE_GLOW_MATERIAL,
 } as const;
+
+export { FACTORY_FIXTURE_GLOW_MATERIAL };
 
 applyFloorDetailBlend(MATERIALS.floor);
 
@@ -802,9 +810,9 @@ export const GLAZING_REFLECTANCE = {
   /** v3: the lit film, as a fraction of the authored opacity. */
   filmScale: 0.6,
   /** v3: roughness of the sky lookup (the material keeps 0.24 for the sun lobe). */
-  skyRoughness: 0.12,
+  skyRoughness: 0.09,
   /** v4: face-on reflectance of the coated outer face. */
-  outerF0V4: 0.16,
+  outerF0V4: 0.18,
   /** v4: the lowest world elevation (reflect.y) an outdoor sky lookup takes. */
   skyFloorY: 0.04,
   /** v4: how much higher the lookup climbs per unit the ray points down. */
@@ -969,6 +977,10 @@ const GLAZING_FRESNEL_BODY = /* glsl */ `
   float glazeCoverage = 1.0 - ( 1.0 - glazeF ) * ( 1.0 - glazeFilm ) * glazeT;
   gl_FragColor.rgb = ( ( 1.0 - glazeF ) * glazeFilm * gl_FragColor.rgb + glazeF * glazeReflection )
     / max( glazeCoverage, 1e-4 );
+  // Outward night/storm 2700K interior lantern glow transmitted through curtain-wall
+  // panes (exact zero by day via EXTERIOR_LAMP_LEVEL; leaves coverage & Fresnel exact).
+  gl_FragColor.rgb += vec3( 1.0, 0.60, 0.22 ) * 0.44 * clamp( uGlazeNightGlow, 0.0, 1.0 )
+    * ( 1.0 - glazeF ) * glazeOut * ( 0.76 + 0.24 * vGlazeSeed );
   gl_FragColor.a = glazeCoverage;
 }
 `;
@@ -980,13 +992,14 @@ MATERIALS.glass.onBeforeCompile = (shader) => {
   shader.uniforms.uGlazeFresnel = GLAZING_FRESNEL_STRENGTH;
   shader.uniforms.uGlazeV3 = GLAZING_V3;
   shader.uniforms.uGlazeV4 = GLAZING_V4;
+  shader.uniforms.uGlazeNightGlow = EXTERIOR_LAMP_LEVEL;
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\n${GLAZING_VERTEX_PARS}`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLAZING_VERTEX_BODY}`);
   shader.fragmentShader = shader.fragmentShader
     .replace(
       '#include <common>',
-      `#include <common>\nuniform float uGlazeFresnel;\nuniform float uGlazeV3;\nuniform float uGlazeV4;\n${GLAZING_VERTEX_PARS}`
+      `#include <common>\nuniform float uGlazeFresnel;\nuniform float uGlazeV3;\nuniform float uGlazeV4;\nuniform float uGlazeNightGlow;\n${GLAZING_VERTEX_PARS}`
     )
     .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${GLAZING_FRESNEL_BODY}`);
 };
@@ -1058,7 +1071,7 @@ const SHELL_SURFACES: readonly [
   // A/B judge (2026-11-30) read it as orange paint splashes on the glazing
   // sills, maroon blotches on the facade columns seen from inside and liquid
   // pools at column feet, and the curtain-wall frames are aluminium anyway.
-  [MATERIALS.wall, 'painted'],
+  [MATERIALS.wall, 'painted', { weatherWet: true }],
   [MATERIALS.wallCladding, 'painted', { weatherWet: true }],
   // The parapet caps the roof at ~15 m. Its grime term is inert up there, which
   // is correct and is why dust, edge and the macro drift are datum-free.
@@ -2400,7 +2413,7 @@ function FactoryIdentitySign() {
     () =>
       new THREE.MeshStandardMaterial({
         map: texture,
-        roughness: 0.6,
+        roughness: 0.42,
         // The panel stays lit paint; only the letters emit, through this mask.
         emissive: '#ffffff',
         emissiveMap: glowTexture,
@@ -2496,7 +2509,7 @@ function CeilingLighting() {
 
   return (
     <group name="factory-ceiling-fixtures">
-      <InstancedBoxes instances={housings} material={MATERIALS.fixtureHousing} castShadow />
+      <InstancedBoxes instances={housings} material={MATERIALS.fixtureHousing} />
       <InstancedBoxes
         instances={emitters}
         material={MATERIALS.fixtureGlow}
@@ -2775,7 +2788,7 @@ function createHazardBandTexture(): THREE.DataTexture {
 const RAIL_BAND_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'factory-barrier-hazard-band',
   map: createHazardBandTexture(),
-  roughness: 0.75,
+  roughness: 0.54,
   metalness: 0,
 });
 
@@ -2929,7 +2942,7 @@ const SAFETY_STATION_MATERIALS = {
     new THREE.MeshStandardMaterial({
       name: 'safety-station-backboard',
       color: '#1c272e',
-      roughness: 0.56,
+      roughness: 0.44,
       metalness: 0.06,
     }),
     'painted',
@@ -2939,7 +2952,7 @@ const SAFETY_STATION_MATERIALS = {
     new THREE.MeshStandardMaterial({
       name: 'safety-station-white',
       color: '#ecebe4',
-      roughness: 0.62,
+      roughness: 0.46,
       metalness: 0.04,
     }),
     'painted',
@@ -2949,14 +2962,14 @@ const SAFETY_STATION_MATERIALS = {
     name: 'safety-station-header-sign',
     color: '#ffffff',
     map: createSafetyStationHeaderTexture(),
-    roughness: 0.54,
+    roughness: 0.38,
     metalness: 0.04,
   }),
   eyewashSign: new THREE.MeshStandardMaterial({
     name: 'safety-station-eyewash-sign',
     color: '#ffffff',
     map: createEyewashSignTexture(),
-    roughness: 0.5,
+    roughness: 0.38,
     metalness: 0.04,
   }),
   firstAidGreen: applyWorldSurface(
@@ -2973,9 +2986,9 @@ const SAFETY_STATION_MATERIALS = {
     new THREE.MeshStandardMaterial({
       name: 'safety-station-chrome',
       color: '#d4dde4',
-      roughness: 0.24,
+      roughness: 0.16,
       metalness: 0.88,
-      envMapIntensity: 0.55,
+      envMapIntensity: 1.15,
     }),
     'metal',
     { indoorBounce: 0.85 }
@@ -2984,7 +2997,7 @@ const SAFETY_STATION_MATERIALS = {
     new THREE.MeshStandardMaterial({
       name: 'safety-station-valve-dark',
       color: '#20262b',
-      roughness: 0.54,
+      roughness: 0.42,
       metalness: 0.08,
     }),
     'painted',
@@ -3290,14 +3303,12 @@ function SafetyFurniture() {
       <InstancedBoxes
         instances={chamfers}
         material={MATERIALS.safetyBarrier}
-        castShadow
         receiveShadow
         generatedSurface={false}
       />
       <InstancedBoxes
         instances={feet}
         material={MATERIALS.plinth}
-        castShadow
         receiveShadow
         generatedSurface={false}
       />
@@ -3324,14 +3335,12 @@ function SafetyFurniture() {
       <InstancedBoxes
         instances={stationParts.yellow}
         material={MATERIALS.safetyBarrier}
-        castShadow
         receiveShadow
         generatedSurface={false}
       />
       <InstancedBoxes
         instances={stationParts.red}
         material={MATERIALS.danger}
-        castShadow
         receiveShadow
         generatedSurface={false}
       />
@@ -3344,7 +3353,6 @@ function SafetyFurniture() {
       <InstancedBoxes
         instances={stationParts.green}
         material={SAFETY_STATION_MATERIALS.firstAidGreen}
-        castShadow
         receiveShadow
         generatedSurface={false}
       />
@@ -3357,7 +3365,6 @@ function SafetyFurniture() {
       <InstancedBoxes
         instances={stationParts.valve}
         material={SAFETY_STATION_MATERIALS.valveDark}
-        castShadow
         generatedSurface={false}
       />
       <InstancedCustomMesh
@@ -3371,13 +3378,11 @@ function SafetyFurniture() {
         geometry={EXTINGUISHER_NECK_GEO}
         material={SAFETY_STATION_MATERIALS.valveDark}
         instances={stationParts.extNecks}
-        castShadow
       />
       <InstancedCustomMesh
         geometry={EXTINGUISHER_HORN_GEO}
         material={SAFETY_STATION_MATERIALS.valveDark}
         instances={stationParts.extHorns}
-        castShadow
       />
       <InstancedCustomMesh
         geometry={EXTINGUISHER_STRAP_GEO}
@@ -3389,14 +3394,12 @@ function SafetyFurniture() {
         geometry={EYEWASH_BOWL_GEO}
         material={SAFETY_STATION_MATERIALS.chrome}
         instances={stationParts.eyewashBowls}
-        castShadow
         receiveShadow
       />
       <InstancedCustomMesh
         geometry={EYEWASH_PIPE_GEO}
         material={SAFETY_STATION_MATERIALS.chrome}
         instances={stationParts.eyewashPipes}
-        castShadow
       />
       <InstancedCustomMesh
         geometry={SAFETY_HEADER_SIGN_GEO}
@@ -3660,7 +3663,7 @@ function ElevatedProcessGallery() {
         castShadow
         receiveShadow
       />
-      <InstancedBoxes instances={rails} material={MATERIALS.galleryRail} castShadow receiveShadow />
+      <InstancedBoxes instances={rails} material={MATERIALS.galleryRail} receiveShadow />
     </group>
   );
 }
@@ -4248,7 +4251,7 @@ const SIFTER_MEZZANINE_CRAFT_GEOMETRY = createSifterMezzanineCraftGeometry();
 const SIFTER_MEZZANINE_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.62,
+    roughness: 0.46,
     metalness: 0,
   }),
   'painted',
@@ -4263,7 +4266,7 @@ const CONSOLE_SCADA_SCREEN_MATERIAL = new THREE.MeshStandardMaterial({
   emissive: CONSOLE_SCADA_SCREEN_TEXTURE ? '#ffffff' : '#000000',
   emissiveMap: CONSOLE_SCADA_SCREEN_TEXTURE,
   emissiveIntensity: CONSOLE_SCADA_SCREEN_TEXTURE ? 0.32 : 0,
-  roughness: 0.45,
+  roughness: 0.16,
   metalness: 0,
 });
 
@@ -4275,7 +4278,7 @@ const CONSOLE_CHECKWEIGH_SCREEN_MATERIAL = new THREE.MeshStandardMaterial({
   emissive: CONSOLE_CHECKWEIGH_SCREEN_TEXTURE ? '#ffffff' : '#000000',
   emissiveMap: CONSOLE_CHECKWEIGH_SCREEN_TEXTURE,
   emissiveIntensity: CONSOLE_CHECKWEIGH_SCREEN_TEXTURE ? 0.32 : 0,
-  roughness: 0.45,
+  roughness: 0.16,
   metalness: 0,
 });
 
@@ -4904,8 +4907,9 @@ const ROLLER_AISLE_FLOOR_CRAFT_GEOMETRY = createRollerAisleFloorCraftGeometry();
 const ROLLER_AISLE_FLOOR_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.62,
+    roughness: 0.54,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85 }
@@ -7049,7 +7053,7 @@ const get_MACHINERY_ZONE_CRAFT = lazyGeometry(createMachineryZoneCraftGeometries
 const MACHINERY_ZONE_CRAFT_MATTE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.78,
+    roughness: 0.74,
     metalness: 0,
   }),
   'masonry',
@@ -7058,8 +7062,9 @@ const MACHINERY_ZONE_CRAFT_MATTE_MATERIAL = applyWorldSurface(
 const MACHINERY_ZONE_CRAFT_HARDWARE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.48,
+    roughness: 0.42,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85 }
@@ -7083,7 +7088,6 @@ function MachineryZoneCraft() {
         name="machinery-zone-craft-hardware"
         geometry={MACHINERY_ZONE_CRAFT.hardware}
         material={MACHINERY_ZONE_CRAFT_HARDWARE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />
@@ -7390,8 +7394,9 @@ const PACKER_PAD_CRAFT_GEOMETRY = createPackerPadCraftGeometry();
 const PACKER_PAD_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.62,
+    roughness: 0.54,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85 }
@@ -7523,8 +7528,9 @@ const SHIPPING_STAGING_CRAFT_GEOMETRY = createShippingStagingCraftGeometry();
 const SHIPPING_STAGING_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.62,
+    roughness: 0.54,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85 }
@@ -7781,8 +7787,9 @@ const CONVEYOR_AISLE_CRAFT_GEOMETRY = createConveyorAisleCraftGeometry();
 const CONVEYOR_AISLE_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.62,
+    roughness: 0.54,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85 }
@@ -8252,7 +8259,7 @@ const STAGING_HALL_CRAFT = createStagingHallFloorCraftGeometries();
 const STAGING_HALL_MATTE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.74,
     metalness: 0,
   }),
   'masonry',
@@ -8261,8 +8268,9 @@ const STAGING_HALL_MATTE_MATERIAL = applyWorldSurface(
 const STAGING_HALL_HARDWARE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.56,
+    roughness: 0.42,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85 }
@@ -8283,7 +8291,6 @@ function StagingHallFloorCraft() {
         name="staging-hall-hardware-craft"
         geometry={STAGING_HALL_CRAFT.hardware}
         material={STAGING_HALL_HARDWARE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />
@@ -9198,7 +9205,7 @@ const get_RECEIVING_NORTH_AISLE_CRAFT = lazyGeometry(
 const RECEIVING_NORTH_AISLE_MATTE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.74,
     metalness: 0,
   }),
   'masonry',
@@ -9207,8 +9214,9 @@ const RECEIVING_NORTH_AISLE_MATTE_MATERIAL = applyWorldSurface(
 const RECEIVING_NORTH_AISLE_HARDWARE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.56,
+    roughness: 0.42,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85 }
@@ -9230,7 +9238,6 @@ function ReceivingBayAndNorthAisleCraft() {
         name="receiving-north-aisle-hardware-craft"
         geometry={RECEIVING_NORTH_AISLE_CRAFT.hardware}
         material={RECEIVING_NORTH_AISLE_HARDWARE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />
@@ -10671,7 +10678,7 @@ const get_PACKING_STAGING_SHIPPING_APRON_CRAFT = lazyGeometry(
 const PACKING_STAGING_SHIPPING_APRON_MATTE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.78,
+    roughness: 0.74,
     metalness: 0,
   }),
   'masonry',
@@ -10680,8 +10687,9 @@ const PACKING_STAGING_SHIPPING_APRON_MATTE_MATERIAL = applyWorldSurface(
 const PACKING_STAGING_SHIPPING_APRON_HARDWARE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.52,
+    roughness: 0.42,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85 }
@@ -10787,7 +10795,6 @@ function PackingStagingAndShippingApronCraft() {
         name="packing-staging-shipping-apron-hardware-craft"
         geometry={PACKING_STAGING_SHIPPING_APRON_CRAFT.hardware}
         material={PACKING_STAGING_SHIPPING_APRON_HARDWARE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />
@@ -11735,7 +11742,7 @@ const get_REAR_GALLERY_RECEIVING_DECK_CRAFT = lazyGeometry(
 const REAR_GALLERY_RECEIVING_DECK_MATTE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.82,
+    roughness: 0.74,
     metalness: 0,
   }),
   'masonry',
@@ -11744,8 +11751,9 @@ const REAR_GALLERY_RECEIVING_DECK_MATTE_MATERIAL = applyWorldSurface(
 const REAR_GALLERY_RECEIVING_DECK_HARDWARE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.54,
+    roughness: 0.42,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85, datum: GALLERY_DECK_TOP }
@@ -11795,7 +11803,6 @@ function RearGalleryAndReceivingDeckCraft() {
         name="rear-gallery-receiving-deck-hardware-craft"
         geometry={REAR_GALLERY_RECEIVING_DECK_CRAFT.hardware}
         material={REAR_GALLERY_RECEIVING_DECK_HARDWARE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />
@@ -12801,7 +12808,7 @@ const get_SHIPPING_DECK_SIFTER_NORTH_GALLERY_CRAFT = lazyGeometry(
 const SHIPPING_DECK_SIFTER_NORTH_GALLERY_MATTE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.82,
+    roughness: 0.74,
     metalness: 0,
   }),
   'masonry',
@@ -12810,8 +12817,9 @@ const SHIPPING_DECK_SIFTER_NORTH_GALLERY_MATTE_MATERIAL = applyWorldSurface(
 const SHIPPING_DECK_SIFTER_NORTH_GALLERY_HARDWARE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.54,
+    roughness: 0.42,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85, datum: GALLERY_DECK_TOP }
@@ -12878,7 +12886,6 @@ function ShippingDeckAndSifterNorthGalleryCraft() {
         name="shipping-deck-sifter-north-gallery-hardware-craft"
         geometry={SHIPPING_DECK_SIFTER_NORTH_GALLERY_CRAFT.hardware}
         material={SHIPPING_DECK_SIFTER_NORTH_GALLERY_HARDWARE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />
@@ -14032,7 +14039,7 @@ const get_FACILITY_CORRIDOR_APRON_CRAFT = lazyGeometry(createFacilityCorridorApr
 const FACILITY_CORRIDOR_APRON_MATTE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.74,
     metalness: 0,
   }),
   'masonry',
@@ -14041,8 +14048,9 @@ const FACILITY_CORRIDOR_APRON_MATTE_MATERIAL = applyWorldSurface(
 const FACILITY_CORRIDOR_APRON_HARDWARE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.54,
+    roughness: 0.42,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85 }
@@ -14053,7 +14061,7 @@ const SHIFT_BRIEFING_WHITEBOARD_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'office-corridor-shift-briefing-whiteboard',
   color: SHIFT_BRIEFING_WHITEBOARD_TEXTURE ? '#ffffff' : '#f3f2ec',
   map: SHIFT_BRIEFING_WHITEBOARD_TEXTURE,
-  roughness: 0.58,
+  roughness: 0.18,
   metalness: 0,
 });
 
@@ -14085,7 +14093,6 @@ function FacilityCorridorApronCraft() {
         name="facility-corridor-apron-hardware-craft"
         geometry={FACILITY_CORRIDOR_APRON_CRAFT.hardware}
         material={FACILITY_CORRIDOR_APRON_HARDWARE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />
@@ -15485,7 +15492,7 @@ const get_EAST_SILO_WEST_LOUNGE_CRAFT = lazyGeometry(
 const EAST_SILO_WEST_LOUNGE_MATTE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.74,
     metalness: 0,
   }),
   'masonry',
@@ -15494,8 +15501,9 @@ const EAST_SILO_WEST_LOUNGE_MATTE_MATERIAL = applyWorldSurface(
 const EAST_SILO_WEST_LOUNGE_HARDWARE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.52,
+    roughness: 0.42,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85 }
@@ -15506,7 +15514,7 @@ const SILO_TELEMETRY_SCREEN_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'silo-intake-bin-telemetry-screen',
   color: SILO_TELEMETRY_SCREEN_TEXTURE ? '#ffffff' : '#132128',
   map: SILO_TELEMETRY_SCREEN_TEXTURE,
-  roughness: 0.56,
+  roughness: 0.16,
   metalness: 0,
 });
 
@@ -15524,7 +15532,7 @@ const WEST_MCC_MIMIC_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'west-mcc-02-milling-mimic',
   color: WEST_MCC_MIMIC_TEXTURE ? '#ffffff' : '#263139',
   map: WEST_MCC_MIMIC_TEXTURE,
-  roughness: 0.56,
+  roughness: 0.18,
   metalness: 0,
 });
 
@@ -15546,7 +15554,6 @@ function EastSiloAisleAndWestLoungeCraft() {
         name="east-silo-west-lounge-hardware-craft"
         geometry={EAST_SILO_WEST_LOUNGE_CRAFT.hardware}
         material={EAST_SILO_WEST_LOUNGE_HARDWARE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />
@@ -16738,7 +16745,7 @@ const get_SHIPPING_WEST_RECEIVING_EAST_DOCK_CRAFT = lazyGeometry(
 const SHIPPING_WEST_RECEIVING_EAST_DOCK_MATTE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.74,
     metalness: 0,
   }),
   'masonry',
@@ -16747,8 +16754,9 @@ const SHIPPING_WEST_RECEIVING_EAST_DOCK_MATTE_MATERIAL = applyWorldSurface(
 const SHIPPING_WEST_RECEIVING_EAST_DOCK_HARDWARE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.54,
+    roughness: 0.42,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85 }
@@ -16801,7 +16809,7 @@ const RECEIVING_EAST_MOISTURE_SCREEN_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'receiving-east-moisture-analyzer-screen',
   color: RECEIVING_EAST_MOISTURE_SCREEN_TEXTURE ? '#ffffff' : '#122027',
   map: RECEIVING_EAST_MOISTURE_SCREEN_TEXTURE,
-  roughness: 0.56,
+  roughness: 0.16,
   metalness: 0,
 });
 
@@ -16823,7 +16831,6 @@ function ShippingWestAndReceivingEastDockCraft() {
         name="shipping-west-receiving-east-dock-hardware-craft"
         geometry={SHIPPING_WEST_RECEIVING_EAST_DOCK_CRAFT.hardware}
         material={SHIPPING_WEST_RECEIVING_EAST_DOCK_HARDWARE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />
@@ -17974,7 +17981,7 @@ const get_PACKING_WALL_STAGING_FLOOR_CRAFT = lazyGeometry(
 const PACKING_WALL_STAGING_FLOOR_MATTE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.74,
     metalness: 0,
   }),
   'masonry',
@@ -17983,8 +17990,9 @@ const PACKING_WALL_STAGING_FLOOR_MATTE_MATERIAL = applyWorldSurface(
 const PACKING_WALL_STAGING_FLOOR_HARDWARE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.52,
+    roughness: 0.42,
     metalness: 0,
+    envMapIntensity: 1.08,
   }),
   'painted',
   { indoorBounce: 0.85 }
@@ -17995,7 +18003,7 @@ const PACKING_MASTER_HMI_SCREEN_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'packing-wall-master-hmi-screen',
   color: PACKING_MASTER_HMI_SCREEN_TEXTURE ? '#ffffff' : '#111e25',
   map: PACKING_MASTER_HMI_SCREEN_TEXTURE,
-  roughness: 0.56,
+  roughness: 0.16,
   metalness: 0,
 });
 
@@ -18018,7 +18026,7 @@ const CHECKWEIGH_READOUT_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'packing-floor-checkweigher-readout',
   color: CHECKWEIGH_READOUT_TEXTURE ? '#ffffff' : '#122027',
   map: CHECKWEIGH_READOUT_TEXTURE,
-  roughness: 0.56,
+  roughness: 0.16,
   metalness: 0,
 });
 
@@ -18068,7 +18076,6 @@ function PackingWallAndStagingFloorCraft() {
         name="packing-wall-and-staging-floor-hardware-craft"
         geometry={PACKING_WALL_STAGING_FLOOR_CRAFT.hardware}
         material={PACKING_WALL_STAGING_FLOOR_HARDWARE_MATERIAL}
-        castShadow
         receiveShadow
         dispose={null}
       />

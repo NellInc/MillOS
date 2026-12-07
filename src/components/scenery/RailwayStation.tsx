@@ -141,8 +141,8 @@ const BRICK_MATERIAL = applyWorldSurface(
     vertexColors: true,
     map: metreTiled(PROCEDURAL_TEXTURES.brickColor, 3.6, 2.4),
     normalMap: metreTiled(PROCEDURAL_TEXTURES.brickNormal, 3.6, 2.4),
-    normalScale: new THREE.Vector2(0.45, 0.45),
-    roughness: 0.88,
+    normalScale: new THREE.Vector2(0.76, 0.76),
+    roughness: 0.72,
     metalness: 0,
   }),
   'masonry',
@@ -153,8 +153,8 @@ const RENDER_MATERIAL = applyWorldSurface(
     vertexColors: true,
     map: metreTiled(PROCEDURAL_TEXTURES.stuccoColor, 3),
     normalMap: metreTiled(PROCEDURAL_TEXTURES.stuccoNormal, 3),
-    normalScale: new THREE.Vector2(0.25, 0.25),
-    roughness: 0.82,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.76,
     metalness: 0,
   }),
   'masonry',
@@ -172,9 +172,10 @@ const ROOF_MATERIAL = applyWorldSurface(
     vertexColors: true,
     map: metreTiled(STATION_TILE_MAP, 3, 2.6),
     normalMap: metreTiled(PROCEDURAL_TEXTURES.clayTilesNormal, 3, 2.6),
-    normalScale: new THREE.Vector2(0.45, 0.45),
-    roughness: 0.82,
+    normalScale: new THREE.Vector2(0.84, 0.84),
+    roughness: 0.56,
     metalness: 0,
+    envMapIntensity: 1.32,
     side: THREE.DoubleSide,
   }),
   'masonry',
@@ -182,13 +183,14 @@ const ROOF_MATERIAL = applyWorldSurface(
 );
 const PAVING_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
+    color: '#fff4e4',
     vertexColors: true,
     // Dressed Yorkstone running-bond platform flagstones (2 m tile) with bevelled normal & dielectric roughness.
     map: metreTiled(generatePavedPathColor(512), 2.0),
     normalMap: metreTiled(generatePavedPathNormal(512), 2.0),
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    normalScale: new THREE.Vector2(0.64, 0.64),
     roughnessMap: metreTiled(generatePavedPathRoughness(512), 2.0),
-    roughness: 0.9,
+    roughness: 0.72,
     metalness: 0,
   }),
   'paving',
@@ -197,22 +199,25 @@ const PAVING_MATERIAL = applyWorldSurface(
 const PAINT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.62,
+    roughness: 0.36,
     metalness: 0,
+    envMapIntensity: 1.28,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
-// By day the glass is a slate blue-grey that picks up some sky, not a black
-// hole in the framing; at night it warms toward lamplight.
-const DAY_GLASS = new THREE.Color('#3e525c');
-const NIGHT_GLASS = new THREE.Color('#f5dfa8');
-/** Booking-hall glazing: dark by day, lamplit at night from the shared level. */
+// By day the glass is deep reflective architectural slate; at night it warms
+// cleanly via emissive so golden-hour sun never washes panes into opaque tan.
+const DAY_GLASS = new THREE.Color('#14242e');
+const NIGHT_GLASS = new THREE.Color('#4c3e26');
+/** Booking-hall glazing: dark reflective by day, lamplit at night from the shared level. */
 export const RAILWAY_GLASS_MATERIAL = new THREE.MeshStandardMaterial({
   color: DAY_GLASS.clone(),
-  emissive: '#ffba5a',
+  emissive: '#ffb84d',
   emissiveIntensity: 0,
-  roughness: 0.08,
-  metalness: 0.1,
+  roughness: 0.03,
+  metalness: 0.62,
+  envMapIntensity: 2.15,
 });
 
 // ---------------------------------------------------------------------------
@@ -1823,7 +1828,12 @@ export function buildRailwayStationGeometry() {
 
 // Clock hands: two per dial, pivoting at their foot, sized by scale.
 const CLOCK_HAND_GEOMETRY = new THREE.BoxGeometry(0.024, 1, 0.006).translate(0, 0.42, 0);
-const CLOCK_HAND_MATERIAL = new THREE.MeshStandardMaterial({ color: '#16191a', roughness: 0.5 });
+const CLOCK_HAND_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#16191a',
+  roughness: 0.34,
+  metalness: 0.25,
+  envMapIntensity: 1.05,
+});
 const CLOCK_HANDS = CLOCK_DIALS.flatMap((side) => [
   { side, length: 0.17, minute: false },
   { side, length: 0.25, minute: true },
@@ -2036,10 +2046,12 @@ const RAILWAY_PLATFORM_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'railway-platform-craft',
     vertexColors: true,
-    roughness: 0.64,
+    roughness: 0.5,
     metalness: 0,
+    envMapIntensity: 1.05,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 
 export const RailwayStation: React.FC = React.memo(() => {
@@ -2059,8 +2071,8 @@ export const RailwayStation: React.FC = React.memo(() => {
     const goldenHour =
       THREE.MathUtils.smoothstep(safe, 16.0, 16.75) *
       (1 - THREE.MathUtils.smoothstep(safe, 17.75, 18.75));
-    const glassLevel = Math.max(level, goldenHour * 0.28);
-    const targetEmissive = Math.max(level * 0.88, goldenHour * 0.24);
+    const glassLevel = level;
+    const targetEmissive = Math.max(level * 1.25, goldenHour * 0.12);
     // Also compare the live value: leaving blueprint mode writes back the
     // intensity captured when it was entered (WireframeOverlay.restoreScene).
     if (

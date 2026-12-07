@@ -24,21 +24,21 @@ const KERB = applyWorldSurface(
   { lichen: 0, weatherWet: true }
 );
 const SLAB = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#9c968b', roughness: 0.92, metalness: 0 }),
+  new THREE.MeshStandardMaterial({ color: '#9c968b', roughness: 0.8, metalness: 0 }),
   'masonry',
   { lichen: 0, weatherWet: true }
 );
 const BOLLARD = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#d6a51f', roughness: 0.54, metalness: 0 }),
+  new THREE.MeshStandardMaterial({ color: '#d6a51f', roughness: 0.4, metalness: 0 }),
   'painted',
   { weatherWet: true }
 );
 const BOLLARD_CAP = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#25292c',
-    roughness: 0.35,
+    roughness: 0.28,
     metalness: 0.65,
-    envMapIntensity: 0.6,
+    envMapIntensity: 1.05,
   }),
   'metal',
   { weatherWet: true }
@@ -123,14 +123,13 @@ export const DockYardDressing: React.FC = () => {
           material={KERB}
           position={[x, (base + island.kerbHeight) / 2, z]}
           scale={[w, island.kerbHeight - base, d]}
-          castShadow
           receiveShadow
         />
       ))}
       {DOCK_ISLAND_BOLLARDS.map(([x, z]) => (
         <group key={`${x}-${z}`} position={[x, island.kerbHeight, z]}>
           <mesh geometry={BOLLARD_FLANGE} material={BOLLARD_CAP} position={[0, 0.014, 0]} />
-          <mesh geometry={BOLLARD_POST} material={BOLLARD} position={[0, 0.53, 0]} castShadow />
+          <mesh geometry={BOLLARD_POST} material={BOLLARD} position={[0, 0.53, 0]} />
           <mesh geometry={BOLLARD_COLLAR} material={BOLLARD_CAP} position={[0, 0.88, 0]} />
           <mesh geometry={BOLLARD_COLLAR} material={BOLLARD_BAND} position={[0, 0.74, 0]} />
           <mesh geometry={BOLLARD_DOME} material={BOLLARD_CAP} position={[0, 1.06, 0]} />

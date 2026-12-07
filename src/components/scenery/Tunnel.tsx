@@ -744,14 +744,15 @@ roadTunnelNormal.repeat.set(1 / 4, 1 / 4);
 roadTunnelNormal.anisotropy = Math.max(roadTunnelNormal.anisotropy, 8);
 export const ROAD_TUNNEL_EARTH_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
-    color: '#ffffff',
+    color: '#7ab846',
     vertexColors: true,
     map: roadTunnelGrass,
     normalMap: roadTunnelNormal,
-    normalScale: new THREE.Vector2(0.45, 0.45),
+    normalScale: new THREE.Vector2(0.62, 0.62),
     roughnessMap: roadTunnelRoughness,
-    roughness: 1,
+    roughness: 0.94,
     metalness: 0,
+    envMapIntensity: 0.28,
   }),
   'vegetation',
   {
@@ -882,7 +883,7 @@ const ROAD_TUNNEL_PORTAL_MATERIAL = applyWorldSurface(
     color: '#dfe1d9',
     map: roadTunnelConcrete,
     roughnessMap: roadTunnelConcreteRoughness,
-    roughness: 0.9,
+    roughness: 0.8,
     metalness: 0,
   }),
   'masonry',
@@ -893,7 +894,7 @@ const ROAD_TUNNEL_COPING_MATERIAL = applyWorldSurface(
     color: '#eaeae2',
     map: roadTunnelConcrete,
     roughnessMap: roadTunnelConcreteRoughness,
-    roughness: 0.86,
+    roughness: 0.78,
     metalness: 0,
   }),
   'masonry',
@@ -901,14 +902,15 @@ const ROAD_TUNNEL_COPING_MATERIAL = applyWorldSurface(
 );
 const ROAD_TUNNEL_STEEL_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#2b3238',
-  roughness: 0.54,
-  metalness: 0.08,
+  roughness: 0.42,
+  metalness: 0.25,
+  envMapIntensity: 1.05,
 });
 const ROAD_TUNNEL_BOLT_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#8f98a0',
-  roughness: 0.38,
+  roughness: 0.28,
   metalness: 0.78,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.05,
 });
 
 function createRoadTunnelHazardTexture(horizontal: boolean): THREE.CanvasTexture | null {
@@ -993,14 +995,16 @@ function createRoadTunnelHeadroomTexture(): THREE.CanvasTexture | null {
 const ROAD_TUNNEL_CHEVRON_H_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
   map: createRoadTunnelHazardTexture(true),
-  roughness: 0.62,
+  roughness: 0.36,
   metalness: 0.04,
+  envMapIntensity: 1.05,
 });
 const ROAD_TUNNEL_CHEVRON_V_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
   map: createRoadTunnelHazardTexture(false),
-  roughness: 0.62,
+  roughness: 0.36,
   metalness: 0.04,
+  envMapIntensity: 1.05,
 });
 const ROAD_TUNNEL_SIGN_TEXTURE = createRoadTunnelHeadroomTexture();
 const ROAD_TUNNEL_SIGN_MATERIAL = new THREE.MeshStandardMaterial({
@@ -1009,8 +1013,9 @@ const ROAD_TUNNEL_SIGN_MATERIAL = new THREE.MeshStandardMaterial({
   emissive: '#f5ecd2',
   emissiveMap: ROAD_TUNNEL_SIGN_TEXTURE,
   emissiveIntensity: 0,
-  roughness: 0.58,
+  roughness: 0.34,
   metalness: 0.04,
+  envMapIntensity: 1.05,
 });
 const ROAD_TUNNEL_SIGN_HOOD = new THREE.BoxGeometry(3.2, 0.12, 0.24);
 const ROAD_TUNNEL_SIGN_LAMP_STRIP = new THREE.BoxGeometry(2.9, 0.03, 0.08);
@@ -1299,7 +1304,8 @@ const ROAD_TUNNEL_PORTAL_CRAFT_MATERIAL = applyWorldSurface(
     roughness: 0.56,
     metalness: 0,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 
 const ROAD_TUNNEL_LANE_GREEN_MATERIAL = new THREE.MeshBasicMaterial({
@@ -1736,7 +1742,6 @@ export const RoadTunnel: React.FC<{
             geometry={ROAD_TUNNEL_CRASH_KERB}
             material={ROAD_TUNNEL_COPING_MATERIAL}
             position={[side * (halfWidth - 0.24), 0.17, -1.0]}
-            castShadow
             receiveShadow
           />
         </group>
@@ -1807,7 +1812,6 @@ export const RoadTunnel: React.FC<{
           geometry={ROAD_TUNNEL_SIGN_BACK}
           material={ROAD_TUNNEL_STEEL_MATERIAL}
           position={[0, height + 1.15, 1.56]}
-          castShadow
           receiveShadow
         />
         <mesh
@@ -1820,7 +1824,6 @@ export const RoadTunnel: React.FC<{
           geometry={ROAD_TUNNEL_SIGN_HOOD}
           material={ROAD_TUNNEL_STEEL_MATERIAL}
           position={[0, height + 1.72, 1.66]}
-          castShadow
         />
         <mesh
           geometry={ROAD_TUNNEL_SIGN_LAMP_STRIP}
@@ -1853,7 +1856,6 @@ export const RoadTunnel: React.FC<{
             geometry={ROAD_TUNNEL_PIER_BACK}
             material={ROAD_TUNNEL_STEEL_MATERIAL}
             position={[side * (halfWidth + 0.55), 1.55, 1.54]}
-            castShadow
             receiveShadow
           />
           <mesh
@@ -1866,14 +1868,12 @@ export const RoadTunnel: React.FC<{
             <mesh
               geometry={ROAD_TUNNEL_BEACON_HOUSING}
               material={ROAD_TUNNEL_STEEL_MATERIAL}
-              castShadow
               receiveShadow
             />
             <mesh
               geometry={ROAD_TUNNEL_BEACON_VISOR}
               material={ROAD_TUNNEL_STEEL_MATERIAL}
               position={[0, 0.22, 0.06]}
-              castShadow
             />
             <mesh
               geometry={ROAD_TUNNEL_BEACON_LENS}
@@ -1890,7 +1890,6 @@ export const RoadTunnel: React.FC<{
             geometry={ROAD_TUNNEL_LUMINAIRE_HOOD}
             material={ROAD_TUNNEL_STEEL_MATERIAL}
             position={[0, height - 0.08, -0.3]}
-            castShadow
           />
           <mesh
             geometry={ROAD_TUNNEL_LUMINAIRE_VISOR}

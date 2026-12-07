@@ -331,7 +331,7 @@ const DECK_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#ffffff',
     vertexColors: true,
-    roughness: 0.78,
+    roughness: 0.64,
     metalness: 0.05,
     polygonOffset: true,
     polygonOffsetFactor: POLYGON_OFFSET.carriagewayMarking.factor,
@@ -344,9 +344,9 @@ const COVER_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#ffffff',
     vertexColors: true,
-    roughness: 0.46,
+    roughness: 0.34,
     metalness: 0.75,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1.08,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
@@ -1122,7 +1122,7 @@ const OFFICE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#ffffff',
     vertexColors: true,
-    roughness: 0.7,
+    roughness: 0.56,
     metalness: 0.08,
   }),
   'painted',
@@ -1135,6 +1135,7 @@ const GLASS_MATERIAL = new THREE.MeshStandardMaterial({
   opacity: 0.42,
   roughness: 0.04,
   metalness: 0.1,
+  envMapIntensity: 1.4,
   depthWrite: false,
   side: THREE.DoubleSide,
 });
@@ -1187,7 +1188,7 @@ const WeighbridgeRoom: React.FC = () => {
     const next = EXTERIOR_LAMP_LEVEL.value;
     if (next === level.current) return;
     level.current = next;
-    material.emissiveIntensity = next * 0.32;
+    material.emissiveIntensity = next * 0.44;
   });
   useEffect(
     () => () => {

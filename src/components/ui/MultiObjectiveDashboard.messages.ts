@@ -4,6 +4,10 @@ export const multiObjectiveDashboardMessages = defineMessages({
   en: {
     regionLabel: 'Multi-objective dashboard',
     title: 'Multi-Objective',
+    close: 'Close multi-objective dashboard',
+    openProduction: 'Open production overview',
+    openQuality: 'Inspect quality line or overview',
+    openEnergy: 'Open energy dashboard',
     labelProduction: 'Production',
     labelQuality: 'Quality',
     labelEnergy: 'Energy',
@@ -18,6 +22,10 @@ export const multiObjectiveDashboardMessages = defineMessages({
   'pt-BR': {
     regionLabel: 'Painel multiobjetivo',
     title: 'Multiobjetivo',
+    close: 'Fechar o painel multiobjetivo',
+    openProduction: 'Abrir visão geral da produção',
+    openQuality: 'Inspecionar linha de qualidade ou visão geral',
+    openEnergy: 'Abrir o painel de energia',
     labelProduction: 'Produção',
     labelQuality: 'Qualidade',
     labelEnergy: 'Energia',

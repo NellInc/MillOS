@@ -7,7 +7,8 @@ import { localizedTraitLabel } from '../../chronicle/contractors';
 import { useT, createTranslator, getLocale } from '../../i18n';
 import { messages } from './PlansTab.messages';
 import { useShallow } from 'zustand/react/shallow';
-import { HardHat } from 'lucide-react';
+import { BookOpen, HardHat } from 'lucide-react';
+import { dispatchOpenDatalinks } from '../../utils/millosNavigation';
 
 import {
   canAfford,
@@ -67,6 +68,17 @@ export function effectSummary(plan: ImprovementDefinition): string {
   parts.push(t('p21', { value: formatGrouped(plan.upkeep) }));
   return parts.join(', ');
 }
+
+const PLAN_SCIENCE_GUIDE: Readonly<Record<string, string>> = {
+  'moisture-meters': 'milling-cleaning-tempering',
+  'grain-dryer': 'milling-cleaning-tempering',
+  'blending-bins': 'milling-baker-needs',
+  'aspiration-upgrade': 'milling-dust-explosions',
+  'sifter-retrofit': 'milling-purifiers',
+  'roll-regrinding-shop': 'milling-break-reduction',
+  'vibration-monitoring': 'predictive-maintenance',
+  'spare-parts-store': 'predictive-maintenance',
+};
 
 export function PlansTab({ state }: { state: ChronicleState }) {
   const t = useT(messages);
@@ -222,6 +234,17 @@ export function PlansTab({ state }: { state: ChronicleState }) {
                         onClick={() => actions.cancel(plan.id)}
                       >
                         {t('m6')}
+                      </button>
+                    )}
+                    {Object.prototype.hasOwnProperty.call(PLAN_SCIENCE_GUIDE, plan.id) && (
+                      <button
+                        type="button"
+                        aria-label={t('readGuideAria', { plan: plan.label })}
+                        onClick={() => dispatchOpenDatalinks(PLAN_SCIENCE_GUIDE[plan.id])}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-950/30 px-3 text-xs font-medium text-cyan-200 transition-colors motion-reduce:transition-none hover:bg-cyan-900/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      >
+                        <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t('readGuide')}
                       </button>
                     )}
                   </div>

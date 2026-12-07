@@ -75,7 +75,7 @@ export const getFlourSackMaterial = (): THREE.MeshStandardMaterial => {
     color: '#ffffff',
     map: tile(source.map),
     normalMap: tile(source.normal),
-    normalScale: new THREE.Vector2(0.6, 0.6),
+    normalScale: new THREE.Vector2(0.85, 0.85),
     roughnessMap: tile(source.roughness),
     roughness: 1,
     metalness: 0,

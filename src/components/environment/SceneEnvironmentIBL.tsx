@@ -297,14 +297,14 @@ export function neutraliseTwilightFill(target: THREE.Color, solarElevation: numb
 export const SUN_DISC_RADIANS = (6 * Math.PI) / 180;
 
 /** Peak radiance of the disc, as a multiple of the zenith band. */
-export const SUN_DISC_GAIN = 6;
+export const SUN_DISC_GAIN = 7.5;
 
 /** Sun intensity that counts as full daylight when scaling the disc. */
 export const SUN_REFERENCE_INTENSITY = 3.1;
 
 /** Terrain albedo the hemisphere bounces, and the warm it takes at golden hour. */
 const GROUND_ALBEDO = new THREE.Color('#6f806c');
-const GROUND_GOLDEN = new THREE.Color('#9e7448');
+const GROUND_GOLDEN = new THREE.Color('#c2803e');
 
 const MASONRY_BOUNCE = new THREE.Color('#978a71');
 const MASONRY_LUMINANCE =
@@ -351,7 +351,7 @@ export function daylightHemisphereGain(daylight: number): number {
 
 /** Solar disc tint, matched to the key light's own noon-to-golden ramp. */
 const SUN_TINT_DAY = new THREE.Color('#fff1cf');
-const SUN_TINT_GOLDEN = new THREE.Color('#ffb15d');
+const SUN_TINT_GOLDEN = new THREE.Color('#ff9638');
 
 /**
  * Minimum change before the environment is convolved again.
@@ -762,8 +762,16 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
             blueHourFillWeight(atmosphere.solarElevation, atmosphere.twilight)
           );
       hemisphere.color.copy(_horizon);
-      if (!referenceLighting) neutraliseNightFill(hemisphere.color, atmosphere.daylight);
-      if (!referenceLighting) neutraliseTwilightFill(hemisphere.color, atmosphere.solarElevation);
+      if (!referenceLighting) {
+        neutraliseNightFill(hemisphere.color, atmosphere.daylight);
+        neutraliseTwilightFill(hemisphere.color, atmosphere.solarElevation);
+        // Preserve a crisp cool-azure sky fill against warm 3600K golden-hour sun
+        // (exact zero change at noon when goldenHour == 0, or on overcast decks).
+        const goldenCoolSplit = celestial.goldenHour * (1 - atmosphere.cloudCoverage * 0.85) * 0.28;
+        if (goldenCoolSplit > 0.001) {
+          hemisphere.color.lerp(_top, goldenCoolSplit);
+        }
+      }
       if (referenceLighting) hemisphere.groundColor.copy(_ground);
       else {
         applyGroundBouncePalette(hemisphere.groundColor, _ground, atmosphere.daylight);

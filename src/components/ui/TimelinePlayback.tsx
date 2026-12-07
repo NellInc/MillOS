@@ -9,9 +9,19 @@
  * - Replay controls (play/pause, speed)
  */
 
-import React, { useCallback, useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PlayCircle, PauseCircle, SkipBack, X, Clock, Activity, Brain } from 'lucide-react';
+import {
+  PlayCircle,
+  PauseCircle,
+  SkipBack,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Clock,
+  Activity,
+  Brain,
+} from 'lucide-react';
 import { useHistoricalMode } from '../../hooks/useHistoricalMode';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import {
@@ -133,24 +143,20 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
     });
   };
 
-  // Auto-play logic
+  // Auto-play logic: read playbackTime from the store inside the interval so
+  // playback runs on one steady timer instead of tearing down every 100 ms.
   useEffect(() => {
-    if (
-      isPlaying &&
-      isReplaying &&
-      playbackTime !== null &&
-      Number.isFinite(playbackTime) &&
-      availableRange
-    ) {
-      playIntervalRef.current = setInterval(() => {
-        const newTime = playbackTime + 1000 * playbackSpeed;
-        if (newTime >= availableRange.end) {
-          setIsPlaying(false);
-        } else {
-          scrubTo(newTime);
-        }
-      }, 100); // Update every 100ms for smooth playback
-    }
+    if (!isPlaying || !isReplaying || !availableRange) return;
+    playIntervalRef.current = setInterval(() => {
+      const current = useHistoricalPlaybackStore.getState().playbackTime;
+      if (current === null || !Number.isFinite(current)) return;
+      const newTime = current + 1000 * playbackSpeed;
+      if (newTime >= availableRange.end) {
+        setIsPlaying(false);
+      } else {
+        scrubTo(newTime);
+      }
+    }, 100);
 
     return () => {
       if (playIntervalRef.current) {
@@ -158,7 +164,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
         playIntervalRef.current = null;
       }
     };
-  }, [isPlaying, isReplaying, playbackTime, availableRange, playbackSpeed, scrubTo]);
+  }, [isPlaying, isReplaying, availableRange, playbackSpeed, scrubTo]);
 
   // Handle slider change
   const handleSliderChange = useCallback(
@@ -183,6 +189,41 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
   const hasPlaybackTime = playbackTime !== null && Number.isFinite(playbackTime);
   const nearbyDecisions = isReplaying && hasPlaybackTime ? getDecisionsAt(playbackTime) : [];
 
+  const rangeDecisions = useMemo(() => {
+    if (!availableRange) return [];
+    return decisionHistory
+      .filter(
+        (d) =>
+          Number.isFinite(d.timestamp) &&
+          d.timestamp >= availableRange.start &&
+          d.timestamp <= availableRange.end
+      )
+      .sort((a, b) => a.timestamp - b.timestamp);
+  }, [availableRange, decisionHistory]);
+
+  const currentTs = hasPlaybackTime ? playbackTime : (availableRange?.end ?? 0);
+  const previousDecision = useMemo(() => {
+    for (let i = rangeDecisions.length - 1; i >= 0; i -= 1) {
+      if (rangeDecisions[i].timestamp < currentTs - 500) return rangeDecisions[i];
+    }
+    return null;
+  }, [currentTs, rangeDecisions]);
+
+  const nextDecision = useMemo(() => {
+    for (const d of rangeDecisions) {
+      if (d.timestamp > currentTs + 500) return d;
+    }
+    return null;
+  }, [currentTs, rangeDecisions]);
+
+  const jumpToDecision = useCallback(
+    (timestamp: number) => {
+      scrubTo(timestamp);
+      setIsPlaying(false);
+    },
+    [scrubTo]
+  );
+
   const endsOnPlantClock =
     !!availableRange &&
     plantClockAt(availableRange.start) !== undefined &&
@@ -199,10 +240,10 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
         animate={{ opacity: 1, scale: 1 }}
         transition={reducedMotion ? { duration: 0 } : undefined}
         onClick={() => enterReplay()}
-        className={`min-h-11 flex items-center gap-2 px-3 py-2 bg-slate-800/90 backdrop-blur-sm rounded-lg border border-slate-700/50 hover:border-cyan-500/50 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${className}`}
+        className={`min-h-11 flex items-center gap-2 px-3.5 py-2 millos-glass rounded-xl border-cyan-300/25 hover:border-cyan-300/45 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${className}`}
       >
-        <Clock className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-        <span className="text-xs text-slate-300">{t('history')}</span>
+        <Clock className="w-4 h-4 text-cyan-300" aria-hidden="true" />
+        <span className="text-xs font-medium text-slate-200">{t('history')}</span>
       </motion.button>
     );
   }
@@ -215,19 +256,23 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
         animate={{ opacity: 1, y: 0 }}
         exit={reducedMotion ? undefined : { opacity: 0, y: 20 }}
         transition={reducedMotion ? { duration: 0 } : undefined}
-        className={`bg-slate-900/95 backdrop-blur-sm rounded-xl border border-cyan-500/30 shadow-lg shadow-cyan-500/10 p-4 ${className}`}
+        className={`millos-glass millos-glass-thick rounded-2xl border-cyan-300/25 shadow-2xl p-4 ${className}`}
       >
         {/* Header */}
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-            <span className="text-sm font-medium text-cyan-300">{t('replayMode')}</span>
+            <span className="rounded-lg border border-cyan-300/25 bg-cyan-400/12 p-1.5">
+              <Clock className="w-4 h-4 text-cyan-300" aria-hidden="true" />
+            </span>
+            <span className="text-sm font-semibold tracking-[-0.015em] text-white">
+              {t('replayMode')}
+            </span>
           </div>
           <button
             type="button"
             onClick={handleExit}
             aria-label={t('exitReplay')}
-            className="min-h-11 min-w-11 flex items-center justify-center hover:bg-slate-700/50 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-11 min-w-11 flex items-center justify-center hover:bg-white/10 rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <X className="w-4 h-4 text-slate-300 hover:text-white" aria-hidden="true" />
           </button>
@@ -242,7 +287,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
         ) : (
           <>
             {/* Current Time Display */}
-            <div className="text-center mb-3">
+            <div className="millos-well rounded-xl py-2.5 px-3 text-center mb-3">
               <div className="text-2xl font-mono tabular-nums text-white">
                 {hasPlaybackTime ? formatTime(playbackTime) : '--:--:--'}
               </div>
@@ -286,11 +331,43 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                   <span>{formatEnd(availableRange.start)}</span>
                   <span>{formatEnd(availableRange.end)}</span>
                 </div>
+                {rangeDecisions.length > 0 && availableRange.end > availableRange.start && (
+                  <div
+                    role="group"
+                    aria-label={t('decisionMarkersLabel')}
+                    data-testid="timeline-decision-markers"
+                    className="millos-well relative mt-1.5 h-5 w-full rounded-lg"
+                  >
+                    {rangeDecisions.map((decision) => {
+                      const pct = Math.min(
+                        100,
+                        Math.max(
+                          0,
+                          ((decision.timestamp - availableRange.start) /
+                            (availableRange.end - availableRange.start)) *
+                            100
+                        )
+                      );
+                      return (
+                        <button
+                          key={decision.id}
+                          type="button"
+                          onClick={() => jumpToDecision(decision.timestamp)}
+                          aria-label={t('jumpToDecision', {
+                            action: recordedAction(decision, locale),
+                          })}
+                          style={{ left: `${pct}%` }}
+                          className="absolute top-1/2 h-4 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-purple-400/80 transition-colors motion-reduce:transition-none hover:bg-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                        />
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
             {/* Playback Controls */}
-            <div className="flex items-center justify-center gap-3 mb-3">
+            <div className="flex items-center justify-center gap-2 mb-3">
               <button
                 type="button"
                 onClick={jumpToStart}
@@ -300,6 +377,18 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
               >
                 <SkipBack className="w-5 h-5 text-slate-300" aria-hidden="true" />
               </button>
+              {rangeDecisions.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="timeline-prev-decision"
+                  disabled={!previousDecision}
+                  onClick={() => previousDecision && jumpToDecision(previousDecision.timestamp)}
+                  aria-label={t('previousDecision')}
+                  className="min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg text-purple-300 hover:bg-slate-700/50 disabled:opacity-35 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                >
+                  <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -324,6 +413,18 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                   <PlayCircle className="w-8 h-8 text-cyan-400" aria-hidden="true" />
                 )}
               </button>
+              {rangeDecisions.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="timeline-next-decision"
+                  disabled={!nextDecision}
+                  onClick={() => nextDecision && jumpToDecision(nextDecision.timestamp)}
+                  aria-label={t('nextDecision')}
+                  className="min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg text-purple-300 hover:bg-slate-700/50 disabled:opacity-35 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                >
+                  <ChevronRight className="w-5 h-5" aria-hidden="true" />
+                </button>
+              )}
               <select
                 value={playbackSpeed}
                 onChange={(e) => {

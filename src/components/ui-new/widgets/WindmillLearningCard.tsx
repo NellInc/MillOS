@@ -1,8 +1,14 @@
 import { useProcessInspectionStore } from '../../../stores/processInspectionStore';
 import { useEffect, useId, useRef } from 'react';
+import { CircleCheck } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useT } from '../../../i18n';
-import { useWindmillLearningStore } from '../../../stores/windmillLearningStore';
+import {
+  useWindmillLearningStore,
+  windmillChoiceOrder,
+} from '../../../stores/windmillLearningStore';
+import { useKnowledgeStore } from '../../../stores/knowledgeStore';
+import { LearningNote } from '../../knowledge/LearningNote';
 import { windmillLearningMessages as messages } from './WindmillLearningCard.messages';
 
 const buttonClass =
@@ -10,13 +16,16 @@ const buttonClass =
 
 export function WindmillLearningCard() {
   const t = useT(messages);
-  const { ready, open, stage, feedback, start, close, answer, next, back } =
+  const { ready, open, stage, feedback, seed, run, completed, start, close, answer, next, back } =
     useWindmillLearningStore(
       useShallow((state) => ({
         ready: state.ready,
         open: state.open,
         stage: state.stage,
         feedback: state.feedback,
+        seed: state.seed,
+        run: state.run,
+        completed: state.completed,
         start: state.start,
         close: state.close,
         answer: state.answer,
@@ -24,6 +33,7 @@ export function WindmillLearningCard() {
         back: state.back,
       }))
     );
+  const persistedCompleted = useKnowledgeStore((state) => state.completedLessons.has('windmill'));
   const heading = useRef<HTMLHeadingElement>(null);
   const summaryRef = useRef<HTMLElement>(null);
   const startButtonRef = useRef<HTMLButtonElement>(null);
@@ -63,14 +73,21 @@ export function WindmillLearningCard() {
       >
         <summary
           ref={summaryRef}
-          className="flex min-h-11 cursor-pointer items-center rounded text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="flex min-h-11 cursor-pointer items-center gap-2 rounded text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           onClick={(event) => {
             event.preventDefault();
             if (open) close();
             else startLesson();
           }}
         >
-          {t('title')}
+          <span>{t('title')}</span>
+          {(completed || persistedCompleted) && (
+            <CircleCheck
+              className="h-4 w-4 text-emerald-300"
+              role="img"
+              aria-label={t('completed')}
+            />
+          )}
         </summary>
         {open && (
           <section className="mt-3 space-y-3" aria-labelledby={headingId}>
@@ -88,10 +105,7 @@ export function WindmillLearningCard() {
               <fieldset className="space-y-2">
                 <legend className="text-xs font-medium">{t(`${stage}Question`)}</legend>
                 <div className="flex flex-wrap gap-2">
-                  {(stage === 'power'
-                    ? (['sails', 'runner'] as const)
-                    : (['runner', 'bed'] as const)
-                  ).map((choice) => (
+                  {windmillChoiceOrder(seed, run, stage).map((choice) => (
                     <button
                       type="button"
                       key={choice}
@@ -111,6 +125,7 @@ export function WindmillLearningCard() {
                   ? t(`${stage}Retry`)
                   : ''}
             </p>
+            {stage === 'collect' && <LearningNote entryId="history-windmills" />}
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"

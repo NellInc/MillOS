@@ -17,10 +17,17 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useUIStore } from '../../../stores/uiStore';
+import { LINE_RESTART_ALERT_ID, useGameSimulationStore } from '../../../stores/gameSimulationStore';
+import { useSafetyStore } from '../../../stores/safetyStore';
+import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
+import { useKnowledgeStore } from '../../../stores/knowledgeStore';
+import { useChronicleStore } from '../../../stores/chronicleStore';
+import { useOperationsCampaignStore } from '../../../stores/operationsCampaignStore';
+import { chronicleActionableCount } from '../../chronicle/ChronicleOverview';
 import { useMobileDetection } from '../../../hooks/useMobileDetection';
 import { useReducedMotion } from '../../../hooks/useReducedMotion';
 import { useMobileControlStore } from '../../../stores/mobileControlStore';
-import { translate, useT } from '../../../i18n';
+import { formatFixed, translate, useT } from '../../../i18n';
 import { dockMessages } from './Dock.messages';
 
 export type DockMode =
@@ -50,7 +57,45 @@ export const Dock: React.FC<DockProps> = ({
   const fpsMode = useUIStore((state) => state.fpsMode);
   const toggleFpsMode = useUIStore((state) => state.toggleFpsMode);
   const setShowAchievements = useUIStore((state) => state.setShowAchievements);
+  const lineRestartPending = useUIStore((state) =>
+    state.alerts.some((alert) => alert.id === LINE_RESTART_ALERT_ID && !alert.acknowledged)
+  );
+  const forkliftStop = useSafetyStore((state) => state.forkliftEmergencyStop);
+  const emergencyActive = useGameSimulationStore(
+    (state) => state.emergencyActive || state.emergencyDrillMode
+  );
+  const openProposalCount = usePartnerProposalStore(
+    (state) => state.proposals.filter((proposal) => proposal.status === 'open').length
+  );
+  const newDatalinksCount = useKnowledgeStore((state) =>
+    onDatalinksOpen ? state.newEntries.size : 0
+  );
+  // Scalar Chronicle badge selectors: Dock stays quiet when unrelated Chronicle
+  // fields (funds, ledger, crop progress) or non-Chronicle incidents change.
+  const chronicleBaseCount = useChronicleStore((state) =>
+    chronicleActionableCount(state.chronicle, [])
+  );
+  const chronicleOwnedIdsKey = useChronicleStore((state) =>
+    state.chronicle.status === 'active'
+      ? state.chronicle.ownedIncidents.map((owned) => owned.incidentId).join('|')
+      : ''
+  );
+  const chronicleOwnedOpenCount = useOperationsCampaignStore((state) => {
+    if (!chronicleOwnedIdsKey) return 0;
+    const ownedIds = new Set(chronicleOwnedIdsKey.split('|'));
+    return state.incidents.filter(
+      (incident) => incident.phase !== 'resolved' && ownedIds.has(incident.id)
+    ).length;
+  });
+  const chronicleCount = chronicleBaseCount + chronicleOwnedOpenCount;
+  const safetyCount = (lineRestartPending ? 1 : 0) + (forkliftStop || emergencyActive ? 1 : 0);
   const { isMobile, isCompactLayout } = useMobileDetection();
+  const moreBadgeCount =
+    openProposalCount + newDatalinksCount + (isCompactLayout ? chronicleCount : 0);
+  const describeAwaiting = (count: number) =>
+    count > 0 ? t('awaitingItems', { count: formatFixed(count, 0), n: count }) : undefined;
+  const describeNewEntries = (count: number) =>
+    count > 0 ? t('newEntriesCount', { count: formatFixed(count, 0), n: count }) : undefined;
   const openMobilePanel = useMobileControlStore((state) => state.openMobilePanel);
   // The compact layout opens sheets and never changes the sidebar's
   // activeMode, so there the dock marks the open sheet (and nothing while
@@ -239,7 +284,7 @@ export const Dock: React.FC<DockProps> = ({
     <nav
       id="navigation-dock"
       data-dock-layout={isCompactLayout ? 'compact' : 'wide'}
-      className={`millos-glass fixed bottom-6 left-1/2 -translate-x-1/2 rounded-md flex items-center z-50 pointer-events-auto ${
+      className={`millos-glass fixed bottom-6 left-1/2 -translate-x-1/2 rounded-2xl flex items-center z-50 pointer-events-auto ${
         isCompactLayout
           ? 'p-1 gap-0.5 max-w-[calc(100vw-1rem)]'
           : 'p-0 gap-0 w-[min(48rem,calc(100vw-2rem))]'
@@ -290,6 +335,8 @@ export const Dock: React.FC<DockProps> = ({
           isActive={shownMode === 'chronicle'}
           onClick={(trigger) => handleModeChange('chronicle', trigger)}
           isMobile={isCompactLayout}
+          badgeCount={chronicleCount}
+          badgeDescription={describeAwaiting(chronicleCount)}
         />
       )}
       <DockItem
@@ -299,6 +346,9 @@ export const Dock: React.FC<DockProps> = ({
         isActive={shownMode === 'safety'}
         onClick={(trigger) => handleModeChange('safety', trigger)}
         isMobile={isCompactLayout}
+        badgeCount={safetyCount}
+        badgeTone="amber"
+        badgeDescription={describeAwaiting(safetyCount)}
       />
       <DockItem
         mode="scada"
@@ -323,13 +373,23 @@ export const Dock: React.FC<DockProps> = ({
           type="button"
           onClick={() => setMoreOpen((open) => !open)}
           aria-label={t('moreLabel')}
+          aria-description={describeAwaiting(moreBadgeCount)}
           aria-haspopup="menu"
           aria-expanded={moreOpen}
-          className={`relative min-h-[44px] min-w-[44px] rounded-xl p-2 text-slate-300 transition-colors motion-reduce:transition-none hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-inset ${
-            moreActive ? 'bg-white/10 text-cyan-300' : ''
+          className={`relative min-h-[44px] min-w-[44px] rounded-xl p-2 text-slate-300 transition-colors motion-reduce:transition-none hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-inset ${
+            moreActive ? 'bg-cyan-400/15 text-cyan-200' : ''
           }`}
         >
           <MoreHorizontal size={24} aria-hidden="true" />
+          {moreBadgeCount > 0 && (
+            <span
+              aria-hidden="true"
+              data-dock-badge="more"
+              className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-400 px-1 text-[10px] font-bold tabular-nums text-slate-950 ring-2 ring-[#071722]"
+            >
+              {moreBadgeCount > 9 ? '9+' : formatFixed(moreBadgeCount, 0)}
+            </span>
+          )}
         </button>
         {moreOpen && (
           <div
@@ -344,12 +404,24 @@ export const Dock: React.FC<DockProps> = ({
               type="button"
               data-dock-mode="ai"
               aria-current={shownMode === 'ai' ? 'page' : undefined}
+              aria-description={describeAwaiting(openProposalCount)}
               onClick={() => handleMoreModeChange('ai')}
               className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Brain size={18} aria-hidden="true" />
               {t('menuAiPartner')}
-              <kbd className="ml-auto text-xs text-slate-300">I</kbd>
+              {openProposalCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  data-dock-badge="ai"
+                  className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-500/25 px-1.5 text-[11px] font-bold tabular-nums text-cyan-200"
+                >
+                  {openProposalCount > 9 ? '9+' : formatFixed(openProposalCount, 0)}
+                </span>
+              )}
+              <kbd className={`${openProposalCount > 0 ? '' : 'ml-auto '}text-xs text-slate-300`}>
+                I
+              </kbd>
             </button>
             {isCompactLayout && (
               <>
@@ -368,11 +440,21 @@ export const Dock: React.FC<DockProps> = ({
                   type="button"
                   data-dock-mode="chronicle"
                   aria-current={shownMode === 'chronicle' ? 'page' : undefined}
+                  aria-description={describeAwaiting(chronicleCount)}
                   onClick={() => handleMoreModeChange('chronicle')}
                   className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <ScrollText size={18} aria-hidden="true" />
                   {t('itemChronicle')}
+                  {chronicleCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      data-dock-badge="chronicle"
+                      className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-500/25 px-1.5 text-[11px] font-bold tabular-nums text-cyan-200"
+                    >
+                      {chronicleCount > 9 ? '9+' : formatFixed(chronicleCount, 0)}
+                    </span>
+                  )}
                 </button>
                 {/* On a desktop the list is in Overview's quick actions; a
                     phone's Overview sheet has none (report 09 F3). */}
@@ -395,6 +477,7 @@ export const Dock: React.FC<DockProps> = ({
               <button
                 role="menuitem"
                 type="button"
+                aria-description={describeNewEntries(newDatalinksCount)}
                 onClick={() => {
                   moreMenuTriggerRef.current?.focus();
                   onDatalinksOpen();
@@ -404,6 +487,15 @@ export const Dock: React.FC<DockProps> = ({
               >
                 <Database size={18} aria-hidden="true" />
                 {t('menuDatalinks')}
+                {newDatalinksCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    data-dock-badge="datalinks"
+                    className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-500/25 px-1.5 text-[11px] font-bold tabular-nums text-cyan-200"
+                  >
+                    {newDatalinksCount > 9 ? '9+' : formatFixed(newDatalinksCount, 0)}
+                  </span>
+                )}
               </button>
             )}
             {/* The layout planner is an engineering tool (plan 7.8, owner's
@@ -511,27 +603,68 @@ const DockItem: React.FC<{
   isActive: boolean;
   onClick: (trigger: HTMLButtonElement) => void;
   isMobile?: boolean;
-}> = ({ mode, icon, label, isActive, onClick, isMobile }) => {
+  badgeCount?: number;
+  badgeTone?: 'cyan' | 'amber';
+  badgeDescription?: string;
+}> = ({
+  mode,
+  icon,
+  label,
+  isActive,
+  onClick,
+  isMobile,
+  badgeCount = 0,
+  badgeTone = 'cyan',
+  badgeDescription,
+}) => {
   const t = useT(dockMessages);
   const reducedMotion = useReducedMotion();
+  const badgeClasses =
+    badgeTone === 'amber' ? 'bg-amber-400 text-slate-950' : 'bg-cyan-400 text-slate-950';
   return (
     <button
       type="button"
       onClick={(event) => onClick(event.currentTarget)}
       data-dock-mode={mode}
       aria-label={label}
+      aria-description={badgeCount > 0 ? badgeDescription : undefined}
       aria-pressed={isActive}
       aria-current={isActive ? 'page' : undefined}
       title={label}
-      className={`relative border-r border-white/10 last:border-r-0 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-inset ${
+      className={`group relative border-r border-white/[0.08] last:border-r-0 first:rounded-l-2xl transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-inset ${
         isMobile
-          ? 'p-2 min-w-[44px] min-h-[44px]'
+          ? 'p-2 min-w-[44px] min-h-[44px] rounded-xl border-r-0'
           : 'flex min-w-0 flex-1 h-[82px] flex-col items-center justify-center gap-2 px-1'
-      } ${isActive ? 'bg-cyan-300/10 text-cyan-200' : 'text-slate-300 hover:text-white hover:bg-white/5'}`}
+      } ${
+        isActive
+          ? 'bg-gradient-to-b from-cyan-400/18 via-cyan-400/8 to-transparent text-cyan-200'
+          : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+      }`}
     >
-      <span aria-hidden="true">{icon}</span>
+      <span
+        aria-hidden="true"
+        className="transition-transform duration-150 motion-reduce:transition-none group-hover:-translate-y-0.5"
+      >
+        {icon}
+      </span>
+      {badgeCount > 0 && (
+        <span
+          aria-hidden="true"
+          data-dock-badge={mode}
+          className={`absolute flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums ring-2 ring-[#071722] ${badgeClasses} ${
+            isMobile ? 'right-1 top-1' : 'right-2 top-2'
+          }`}
+        >
+          {badgeCount > 9 ? '9+' : formatFixed(badgeCount, 0)}
+        </span>
+      )}
       {!isMobile && (
-        <span data-dock-label="" className="text-[12px] leading-4 whitespace-nowrap">
+        <span
+          data-dock-label=""
+          className={`text-[12px] leading-4 whitespace-nowrap tracking-[-0.01em] ${
+            isActive ? 'font-semibold text-cyan-100' : 'font-medium'
+          }`}
+        >
           {t(DOCK_LABEL_KEYS[mode])}
         </span>
       )}
@@ -539,7 +672,7 @@ const DockItem: React.FC<{
         <motion.div
           layoutId={reducedMotion ? undefined : 'dock-active'}
           transition={reducedMotion ? { duration: 0 } : undefined}
-          className="absolute bottom-0 left-2 right-2 h-px bg-cyan-300"
+          className="absolute bottom-1 left-3 right-3 h-0.5 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.55)]"
           aria-hidden="true"
         />
       )}

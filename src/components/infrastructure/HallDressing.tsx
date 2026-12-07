@@ -58,27 +58,27 @@ import {
 const CART_PAINT = new THREE.MeshStandardMaterial({
   name: 'hall-cart-paint',
   color: '#2d5b8a',
-  roughness: 0.55,
+  roughness: 0.42,
   metalness: 0.04,
 });
 const RACK_PAINT = new THREE.MeshStandardMaterial({
   name: 'hall-rack-upright',
   color: '#27508a',
-  roughness: 0.55,
+  roughness: 0.42,
   metalness: 0.04,
 });
 const RACK_BEAM = new THREE.MeshStandardMaterial({
   name: 'hall-rack-beam',
   color: '#cf6a22',
-  roughness: 0.55,
+  roughness: 0.4,
   metalness: 0.04,
 });
 const GALVANISED = new THREE.MeshStandardMaterial({
   name: 'hall-galvanised',
   color: '#9aa1a5',
-  roughness: 0.45,
+  roughness: 0.34,
   metalness: 0.78,
-  envMapIntensity: 0.55,
+  envMapIntensity: 1.05,
 });
 /**
  * Column riser trunking: orange PVC-coated steel, a dielectric. Galvanised at
@@ -109,14 +109,14 @@ const DARK_STEEL = new THREE.MeshStandardMaterial({
 const ROLL_STEEL = new THREE.MeshStandardMaterial({
   name: 'hall-roll-steel',
   color: '#c4c9cc',
-  roughness: 0.32,
+  roughness: 0.22,
   metalness: 0.9,
-  envMapIntensity: 0.55,
+  envMapIntensity: 1.18,
 });
 const RUBBER = new THREE.MeshStandardMaterial({
   name: 'hall-rubber',
   color: '#1d1f21',
-  roughness: 0.9,
+  roughness: 0.82,
 });
 const HOSE_RUBBER = new THREE.MeshStandardMaterial({
   name: 'hall-air-hose',
@@ -126,7 +126,7 @@ const HOSE_RUBBER = new THREE.MeshStandardMaterial({
 const TOOLBOX = new THREE.MeshStandardMaterial({
   name: 'hall-toolbox',
   color: '#b5352b',
-  roughness: 0.42,
+  roughness: 0.32,
   metalness: 0.05,
 });
 const CARDBOARD = new THREE.MeshStandardMaterial({
@@ -137,42 +137,42 @@ const CARDBOARD = new THREE.MeshStandardMaterial({
 const BIN_BLUE = new THREE.MeshStandardMaterial({
   name: 'hall-parts-bin-blue',
   color: '#2f6fae',
-  roughness: 0.7,
+  roughness: 0.44,
 });
 const BIN_YELLOW = new THREE.MeshStandardMaterial({
   name: 'hall-parts-bin-yellow',
   color: '#d8a62a',
-  roughness: 0.7,
+  roughness: 0.44,
 });
 const GEARBOX_GREY = new THREE.MeshStandardMaterial({
   name: 'hall-gearbox-grey',
   color: '#6f7a80',
-  roughness: 0.52,
+  roughness: 0.4,
   metalness: 0.08,
 });
 const CRADLE_PAINT = new THREE.MeshStandardMaterial({
   name: 'hall-roll-cradle',
   color: '#c99d2b',
-  roughness: 0.58,
+  roughness: 0.44,
   metalness: 0.04,
 });
 const BRASS = new THREE.MeshStandardMaterial({
   name: 'hall-hose-coupling',
   color: '#b08a3e',
-  roughness: 0.35,
+  roughness: 0.28,
   metalness: 0.85,
-  envMapIntensity: 0.55,
+  envMapIntensity: 1.05,
 });
 const ISOLATOR_GREY = new THREE.MeshStandardMaterial({
   name: 'hall-isolator',
   color: '#8c9296',
-  roughness: 0.52,
+  roughness: 0.42,
   metalness: 0.05,
 });
 const ISOLATOR_HANDLE = new THREE.MeshStandardMaterial({
   name: 'hall-isolator-handle',
   color: '#c7372b',
-  roughness: 0.5,
+  roughness: 0.36,
 });
 const CABLE = new THREE.MeshStandardMaterial({
   name: 'hall-cable-bundle',
@@ -183,13 +183,13 @@ const CABLE = new THREE.MeshStandardMaterial({
 const MCC_CABINET = new THREE.MeshStandardMaterial({
   name: 'hall-mcc-cabinet',
   color: '#c3c6c2',
-  roughness: 0.52,
+  roughness: 0.44,
   metalness: 0.04,
 });
 const MCC_DOOR = new THREE.MeshStandardMaterial({
   name: 'hall-mcc-door',
   color: '#b4b8b4',
-  roughness: 0.48,
+  roughness: 0.4,
   metalness: 0.04,
 });
 const PILOT_GREEN = new THREE.MeshStandardMaterial({
@@ -205,25 +205,25 @@ const WARNING_YELLOW = new THREE.MeshStandardMaterial({
 const WRAPPER_BLUE = new THREE.MeshStandardMaterial({
   name: 'hall-wrapper-frame',
   color: '#2c5d8f',
-  roughness: 0.5,
+  roughness: 0.4,
   metalness: 0.05,
 });
 /** Stretch film over a load: pale, a little glossy, opaque at this distance. */
 const STRETCH_FILM = new THREE.MeshStandardMaterial({
   name: 'hall-stretch-film',
   color: '#d6dadc',
-  roughness: 0.3,
+  roughness: 0.18,
   metalness: 0,
 });
 const BIN_GREEN = new THREE.MeshStandardMaterial({
   name: 'hall-wheelie-bin-green',
   color: '#346641',
-  roughness: 0.7,
+  roughness: 0.46,
 });
 const BIN_WHEELIE_BLUE = new THREE.MeshStandardMaterial({
   name: 'hall-wheelie-bin-blue',
   color: '#2e5f8c',
-  roughness: 0.7,
+  roughness: 0.46,
 });
 
 function createWheelieBinBodyGeometry(): THREE.BufferGeometry {
@@ -297,7 +297,7 @@ const PALLET_TIMBER = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'hall-pallet-timber',
     color: '#8d6d48',
-    roughness: 0.88,
+    roughness: 0.78,
   }),
   'masonry',
   { grime: 0.12, edge: 0, indoorBounce: 0.85, lichen: 0 }
@@ -308,7 +308,7 @@ const PALLET_BOARDS = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'hall-pallet-boards',
     color: '#8d6d48',
-    roughness: 0.88,
+    roughness: 0.78,
     vertexColors: true,
   }),
   'masonry',
@@ -815,7 +815,6 @@ const PartsRack: React.FC = () => {
         geometry={HANGING_COIL}
         material={HOSE_RUBBER}
         position={[1.87, 1.45, 0]}
-        castShadow
         receiveShadow
       />
     </>
@@ -1014,7 +1013,6 @@ const PalletWrapper: React.FC = () => (
       position={[0, 0.04, 0]}
       geometry={WRAPPER_TURNTABLE_GEO}
       material={DARK_STEEL}
-      castShadow
       receiveShadow
       dispose={null}
     />
@@ -1115,12 +1113,7 @@ const WasteBins: React.FC = () => (
           castShadow
           receiveShadow
         />
-        <mesh
-          geometry={WHEELIE_BIN_LID}
-          material={material as THREE.Material}
-          castShadow
-          receiveShadow
-        />
+        <mesh geometry={WHEELIE_BIN_LID} material={material as THREE.Material} receiveShadow />
         {/* Rear push bar and side brackets */}
         <Part
           geometry={ROD_X}
@@ -1151,7 +1144,6 @@ const WasteBins: React.FC = () => (
             position={[wx, 0.1, -0.29]}
             rotation={[0, Math.PI / 2, 0]}
             scale={[1.65, 1.65, 1.3]}
-            castShadow
           />
         ))}
       </group>
@@ -1410,7 +1402,7 @@ const Hose: React.FC<{ hose: HallHose }> = ({ hose }) => {
   useEffect(() => () => tube.dispose(), [tube]);
   return (
     <>
-      <mesh geometry={tube} material={HOSE_RUBBER} castShadow receiveShadow />
+      <mesh geometry={tube} material={HOSE_RUBBER} receiveShadow />
       <mesh
         geometry={ROD_Y}
         material={BRASS}

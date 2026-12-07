@@ -1,0 +1,51 @@
+{
+  "duration": 169.9,
+  "total_frames": 5097,
+  "chapters": [
+    {
+      "id": "01-opening",
+      "start": 0.0,
+      "end": 17.95
+    },
+    {
+      "id": "02-zones",
+      "start": 17.95,
+      "end": 45.47
+    },
+    {
+      "id": "03-dispatch",
+      "start": 45.47,
+      "end": 67.93
+    },
+    {
+      "id": "04-scada",
+      "start": 67.93,
+      "end": 90.43
+    },
+    {
+      "id": "05-partner",
+      "start": 90.43,
+      "end": 113.49
+    },
+    {
+      "id": "06-workplace",
+      "start": 113.49,
+      "end": 135.79
+    },
+    {
+      "id": "07-firstperson",
+      "start": 135.79,
+      "end": 149.23
+    },
+    {
+      "id": "08-architecture",
+      "start": 149.23,
+      "end": 162.63
+    },
+    {
+      "id": "09-closing",
+      "start": 162.63,
+      "end": 169.9
+    }
+  ]
+}

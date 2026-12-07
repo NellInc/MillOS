@@ -241,7 +241,12 @@ const MATERIALS = {
     vertexColors: true,
     roughness: 0.68,
   }),
-  ceramic: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 0.02 }),
+  ceramic: new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.16,
+    metalness: 0.02,
+    envMapIntensity: 1.15,
+  }),
   paper: new THREE.MeshStandardMaterial({ map: FABRIC.map, vertexColors: true, roughness: 0.88 }),
   baked: new THREE.MeshStandardMaterial({
     ...FABRIC,
@@ -251,9 +256,9 @@ const MATERIALS = {
   }),
   metal: new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.38,
+    roughness: 0.28,
     metalness: 0.65,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1.08,
   }),
 };
 function printed(g: THREE.BufferGeometry, tile: number) {
@@ -606,7 +611,7 @@ export const StationSouvenirs = React.memo(() => {
                 name={far ? `station-souvenir-far-${key}` : `station-souvenir-${key}`}
                 geometry={kit[key]}
                 material={MATERIALS[key]}
-                castShadow
+                castShadow={false}
                 receiveShadow
               />
             ))}

@@ -403,13 +403,13 @@ export const generateTerrainGrass = (size = 1024): THREE.DataTexture =>
         const light = (tuft - 0.5) * 0.14 + fine * 0.05 + mottle;
         const blade = sunlit * 0.05 - shaded * 0.055;
         data[i] = Math.round(
-          clamp01(0.32 + light + blade * 0.8 + leaf * (0.065 + dry * 0.075) + ridge * 0.035) * 255
+          clamp01(0.275 + light + blade * 0.8 + leaf * (0.065 + dry * 0.075) + ridge * 0.035) * 255
         );
         data[i + 1] = Math.round(
-          clamp01(0.405 + light + blade + leaf * (0.065 + dry * 0.025) + ridge * 0.025) * 255
+          clamp01(0.435 + light + blade + leaf * (0.065 + dry * 0.025) + ridge * 0.025) * 255
         );
         data[i + 2] = Math.round(
-          clamp01(0.27 + light * 0.8 + blade * 0.55 + leaf * (0.025 + dry * 0.025)) * 255
+          clamp01(0.215 + light * 0.8 + blade * 0.55 + leaf * (0.025 + dry * 0.025)) * 255
         );
         data[i + 3] = 255;
       }

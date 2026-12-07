@@ -332,11 +332,11 @@ const TANK_SUPPORT_MATERIAL = applyWorldSurface(
 const UTILITY_CONCRETE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#a9afb0',
-    roughness: 0.92,
+    roughness: 0.82,
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 /**
  * The tank farm's bund slab. It was `UTILITY_CONCRETE_MATERIAL`, one flat
@@ -363,22 +363,24 @@ const TANK_FARM_PAD_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
   map: TANK_FARM_PAD_COLOR_MAP,
   roughnessMap: TANK_FARM_PAD_ROUGHNESS_MAP,
-  roughness: 1,
+  roughness: 0.76,
   metalness: 0,
+  envMapIntensity: 1.45,
 });
 const UTILITY_CURB_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#858d8e',
-    roughness: 0.88,
+    roughness: 0.78,
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const UTILITY_RAIL_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#aeb8ba',
-  roughness: 0.58,
+  roughness: 0.42,
   metalness: 0.06,
+  envMapIntensity: 1.05,
 });
 
 // ---------------------------------------------------------------------------
@@ -417,6 +419,8 @@ const TARMAC_PATH_NORMAL_SCALE = new THREE.Vector2(0.38, 0.38);
 const GRAVEL_PATH_MAP = cloneTiledTexture(generateGravelPathColor(512), 4, 4);
 const GRAVEL_PATH_NORMAL = cloneTiledTexture(generateGravelPathNormal(512), 4, 4);
 const GRAVEL_PATH_ROUGHNESS = cloneTiledTexture(generateGravelPathRoughness(512), 4, 4);
+/** Linear gain matching YARD_PAVING_TINT so Cotswold gravel stays sunlit at grazing sun angles. */
+const GRAVEL_PATH_TINT = new THREE.Color(1.52, 1.47, 1.34);
 const GRAVEL_PATH_NORMAL_SCALE = new THREE.Vector2(0.62, 0.62);
 const SHORE_NORMAL_SCALE = new THREE.Vector2(0.34, 0.34);
 /** Weathered Yorkstone / Cotswold dressed-flagstone paving for paved pedestrian paths (2 m tile). */
@@ -451,7 +455,7 @@ const TARMAC_LOT_NORMAL_SCALE = new THREE.Vector2(0.4, 0.4);
 const TOWPATH_MAP = cloneTiledTexture(generateGravelPathColor(512), 2, 110);
 const TOWPATH_NORMAL = cloneTiledTexture(generateGravelPathNormal(512), 2, 110);
 const TOWPATH_ROUGHNESS = cloneTiledTexture(generateGravelPathRoughness(512), 2, 110);
-const TOWPATH_NORMAL_SCALE = new THREE.Vector2(0.58, 0.58);
+const TOWPATH_NORMAL_SCALE = new THREE.Vector2(0.72, 0.72);
 /** Canal walls: 1.5 m high x 220 m of weathered Cotswold/Yorkstone ashlar masonry; ~2 m per tile. */
 const CANAL_MASONRY_COLOR_BASE = generateCanalMasonryColor(512);
 const CANAL_MASONRY_NORMAL_BASE = generateCanalMasonryNormal(512);
@@ -459,8 +463,8 @@ const CANAL_MASONRY_ROUGHNESS_BASE = generateCanalMasonryRoughness(512);
 const CANAL_WALL_MAP = cloneTiledTexture(CANAL_MASONRY_COLOR_BASE, 110, 1);
 const CANAL_WALL_ROUGHNESS = cloneTiledTexture(CANAL_MASONRY_ROUGHNESS_BASE, 110, 1);
 const CANAL_WALL_NORMAL = cloneTiledTexture(CANAL_MASONRY_NORMAL_BASE, 110, 1);
-const CANAL_WALL_NORMAL_SCALE = new THREE.Vector2(0.48, 0.48);
-const OUTLET_MASONRY_NORMAL_SCALE = new THREE.Vector2(0.42, 0.42);
+const CANAL_WALL_NORMAL_SCALE = new THREE.Vector2(0.62, 0.62);
+const OUTLET_MASONRY_NORMAL_SCALE = new THREE.Vector2(0.58, 0.58);
 const MOORING_POST_MAP = generateSleeperWoodColor(256);
 const MOORING_POST_NORMAL = generateSleeperWoodNormal(256);
 const MOORING_POST_ROUGHNESS = generateSleeperWoodRoughness(256);
@@ -470,7 +474,7 @@ const MOORING_POST_NORMAL_SCALE = new THREE.Vector2(0.45, 0.45);
 const VICTORIAN_PORTAL_FACE = createVictorianTunnelPortalGeometry();
 const PORTAL_BRICK_MAP = cloneTiledTexture(PROCEDURAL_TEXTURES.brickColor, 2, 3);
 const PORTAL_BRICK_NORMAL = cloneTiledTexture(PROCEDURAL_TEXTURES.brickNormal, 2, 3);
-const PORTAL_BRICK_NORMAL_SCALE = new THREE.Vector2(0.45, 0.45);
+const PORTAL_BRICK_NORMAL_SCALE = new THREE.Vector2(0.58, 0.58);
 const VICTORIAN_PORTAL_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
   map: PORTAL_BRICK_MAP,
@@ -568,27 +572,27 @@ const FENCE_RAIL_MATERIAL = new THREE.MeshStandardMaterial(FENCE_RAIL_SURFACE);
 const BRIDGE_HOUSING_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#b0b3ac',
-    roughness: 0.72,
+    roughness: 0.54,
     metalness: 0.08,
   }),
   'painted',
-  { grime: 0.12 }
+  { grime: 0.12, weatherWet: true }
 );
 const BRIDGE_SUPPORT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#777d79',
-    roughness: 0.84,
+    roughness: 0.74,
     metalness: 0.02,
   }),
   'masonry',
-  { lichen: 0.1 }
+  { lichen: 0.1, weatherWet: true }
 );
 
 // Shared surface for the untextured outbuilding shells. No albedo map, so each
 // call site KEEPS its own `color` - with no map the colour is the albedo and
 // resetting it would flatten every shed to the same hue.
 const OUTBUILDING_SURFACE = {
-  roughness: 0.85,
+  roughness: 0.76,
   normalMap: OUTBUILDING_PANEL_NORMAL,
   normalScale: OUTBUILDING_NORMAL_SCALE,
   roughnessMap: OUTBUILDING_CONCRETE_ROUGHNESS,
@@ -780,11 +784,16 @@ const SimpleTree: React.FC<{ position: [number, number, number]; scale?: number 
 // Simple park bench
 const PARK_BENCH_MATERIALS = {
   wood: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#8d6e63', roughness: 0.84 }),
+    new THREE.MeshStandardMaterial({ color: '#8d6e63', roughness: 0.68 }),
     'painted',
     { grime: 0.12, weatherWet: true }
   ),
-  leg: new THREE.MeshStandardMaterial({ color: '#424242', roughness: 0.6, metalness: 0.3 }),
+  leg: new THREE.MeshStandardMaterial({
+    color: '#424242',
+    roughness: 0.42,
+    metalness: 0.3,
+    envMapIntensity: 1.05,
+  }),
 };
 
 const PARK_BENCH_GEOS = {
@@ -849,29 +858,34 @@ officeWallNormal.anisotropy = 8;
 const OFFICE_MATERIALS = {
   wall: new THREE.MeshStandardMaterial({
     color: '#8fa3ad',
-    roughness: 0.8,
+    roughness: 0.84,
     map: officeWallColor,
     normalMap: officeWallNormal,
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    normalScale: new THREE.Vector2(0.62, 0.62),
   }),
   trim: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#546e7a', roughness: 0.74 }),
+    new THREE.MeshStandardMaterial({ color: '#546e7a', roughness: 0.72 }),
     'painted',
-    { grime: 0.1 }
+    { grime: 0.1, weatherWet: true }
   ),
-  frame: new THREE.MeshStandardMaterial({ color: '#37474f', roughness: 0.54, metalness: 0.08 }),
-  glassDay: new THREE.MeshStandardMaterial({ color: '#264050', metalness: 0.08, roughness: 0.14 }),
+  frame: new THREE.MeshStandardMaterial({ color: '#37474f', roughness: 0.46, metalness: 0.14 }),
+  glassDay: new THREE.MeshStandardMaterial({
+    color: '#162833',
+    metalness: 0.48,
+    roughness: 0.05,
+    envMapIntensity: 1.95,
+  }),
   glassNight: new THREE.MeshStandardMaterial({
     color: '#ffd28a',
-    emissive: '#ffb74d',
-    emissiveIntensity: 0.9,
-    roughness: 0.3,
+    emissive: '#ffcf78',
+    emissiveIntensity: 1.25,
+    roughness: 0.28,
   }),
   hvac: new THREE.MeshStandardMaterial({ color: '#8f989e', roughness: 0.58, metalness: 0.08 }),
   door: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#5d4037', roughness: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: '#5d4037', roughness: 0.68 }),
     'painted',
-    { grime: 0.1 }
+    { grime: 0.1, weatherWet: true }
   ),
 };
 
@@ -1810,11 +1824,11 @@ const EV_CHARGER_LED_MATERIAL = new THREE.MeshStandardMaterial({
 const EXTERIOR_BUILDING_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.78,
+    roughness: 0.72,
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 /**
@@ -3021,8 +3035,9 @@ const NISSEN_BERM_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#cfd4c8',
   map: NISSEN_BERM_GRASS,
   roughnessMap: NISSEN_BERM_ROUGHNESS,
-  roughness: 1,
+  roughness: 0.95,
   metalness: 0,
+  envMapIntensity: 0.28,
 });
 
 export function createNissenBermGeometry(
@@ -3149,12 +3164,12 @@ const NISSEN_VENT_COWL_GEOMETRY = createNissenHutVentCowlGeometry();
 const NISSEN_VENT_COWL_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.44,
+    roughness: 0.34,
     metalness: 0.72,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1.1,
   }),
   'metal',
-  { grime: 0.14 }
+  { grime: 0.14, weatherWet: true }
 );
 const NISSEN_PORCH_HOUSING_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#263036',
@@ -3167,11 +3182,11 @@ const NISSEN_THRESHOLD_GEO = new THREE.BoxGeometry(1.24, 0.11, 0.36);
 const NISSEN_THRESHOLD_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#485057',
-    roughness: 0.9,
+    roughness: 0.78,
     metalness: 0.02,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 function createNissenEntranceCraftGeometry(): THREE.BufferGeometry {
@@ -3311,7 +3326,7 @@ const NISSEN_ENTRANCE_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const NISSEN_HUT_MATERIALS = {
@@ -3480,30 +3495,31 @@ const NissenHut: React.FC<{
 
 const APT_WALL_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
-    color: '#8d9db6',
+    color: '#a8a296',
     roughness: 0.8,
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const APT_BAND_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
-    color: '#667292',
+    color: '#78736a',
     roughness: 0.78,
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
-const APT_DAY_WINDOW_COLOR = new THREE.Color('#87ceeb');
+const APT_DAY_WINDOW_COLOR = new THREE.Color('#2d424e');
 const APT_NIGHT_WINDOW_COLOR = new THREE.Color('#f5dfa8');
 const APT_WINDOW_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#87ceeb',
-  emissive: '#ffba5a',
+  color: '#203542',
+  emissive: '#ffcf78',
   emissiveIntensity: 0,
-  metalness: 0.1,
-  roughness: 0.2,
+  metalness: 0.42,
+  roughness: 0.06,
+  envMapIntensity: 1.85,
 });
 const APT_CANOPY_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -3512,7 +3528,7 @@ const APT_CANOPY_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const APT_COLUMN_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -3521,15 +3537,16 @@ const APT_COLUMN_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
-const APT_DOOR_DAY_GLASS_COLOR = new THREE.Color('#64b5f6');
+const APT_DOOR_DAY_GLASS_COLOR = new THREE.Color('#263b47');
 const APT_DOOR_GLASS_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#64b5f6',
-  emissive: '#ffba5a',
+  color: '#263b47',
+  emissive: '#ffcf78',
   emissiveIntensity: 0,
   metalness: 0.1,
   roughness: 0.1,
+  envMapIntensity: 1.3,
 });
 const APT_HVAC_LIGHT_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#757575',
@@ -4378,7 +4395,7 @@ const SW_OFFICE_APARTMENT_COURTYARD_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const SWOfficeApartmentCourtyardCraft: React.FC = React.memo(() => (
@@ -4557,9 +4574,9 @@ const FenceSection: React.FC<{
 
 // Water colors
 const WATER_COLORS = {
-  deep: '#173f4a', // Deep blue-green water
-  shallow: '#2d6670', // Mineral-rich shallows
-  surface: '#6d989e', // Muted sky reflection
+  deep: '#0c2932', // Deep emerald-teal water
+  shallow: '#1d4a52', // Mineral-rich shallows
+  surface: '#4b747d', // Muted sky reflection
   edge: '#1d3c42', // Wet bank transition
   pond: '#2b6871', // Decorative pond water
 };
@@ -4590,7 +4607,7 @@ const WATER_ZENITH_DAY = new THREE.Color('#3f7fd0');
 const WATER_ZENITH_NIGHT = new THREE.Color('#0a1024');
 const WATER_HORIZON_DAY = new THREE.Color('#cfe3f2');
 const WATER_HORIZON_NIGHT = new THREE.Color('#141c2e');
-const WATER_HORIZON_TWILIGHT = new THREE.Color('#e0995c');
+const WATER_HORIZON_TWILIGHT = new THREE.Color('#e6a488');
 const WATER_OVERCAST = new THREE.Color('#9aa7b0');
 const WATER_SUN_TINT = new THREE.Color('#fff2d5');
 /**
@@ -4708,10 +4725,12 @@ export const WaterAnimationManager: React.FC = () => {
       goldenWarmth *
       Math.min(1, atmosphere.twilight) *
       (1 - overcastDeck) *
-      0.28 *
+      0.36 *
       WATER_SKY_RADIANCE.value;
-    if (twilightSheen > 0) {
-      _waterZenith.lerp(_waterHorizon, twilightSheen);
+    const goldenZenithSheen = goldenWarmth * (1 - overcastDeck) * 0.18 * WATER_SKY_RADIANCE.value;
+    const waterZenithWarmth = Math.max(twilightSheen, goldenZenithSheen);
+    if (waterZenithWarmth > 0) {
+      _waterZenith.lerp(_waterHorizon, waterZenithWarmth);
     }
     _waterSun
       .copy(WATER_SUN_TINT)
@@ -5293,13 +5312,23 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             float macroA = dot(rippleCoord, axisB) * 2.1 + uTime * uFlowSpeed * 0.9 + macroBend;
             float macroB = dot(rippleCoord, axisC) * 3.3 - uTime * uFlowSpeed * 0.7
               + sin(macroA) * 0.6 + cos(dot(rippleCoord, uRippleA) * 0.53) * 1.4;
+            float macroC = dot(rippleCoord, normalize(axisB - axisC)) * 5.2 + uTime * uFlowSpeed * 1.25
+              + cos(macroB) * 0.45;
+            float swellA = dot(rippleCoord, vec2(0.88, 0.47)) * 0.58 + uTime * uFlowSpeed * 0.42;
+            float swellB = dot(rippleCoord, vec2(-0.41, 0.91)) * 0.92 - uTime * uFlowSpeed * 0.34
+              + sin(swellA) * 0.5;
             float macroGust = 0.5 + 0.5 * sin(dot(rippleCoord, vec2(0.31, -0.95)) * 0.41
               + sin(dot(rippleCoord, axisB) * 0.23) * 2.0);
-            vec2 macroFilter = 1.0 - smoothstep(vec2(0.70), vec2(2.40),
-              vec2(fwidth(macroA), fwidth(macroB)));
-            vec2 macroSlope = cos(macroA) * 2.1 * axisB * 0.007 * macroFilter.x
-              + cos(macroB) * 3.3 * axisC * 0.0045 * macroFilter.y;
-            slope += macroSlope * (0.25 + 0.75 * macroGust) * (0.5 + uRippleStrength)
+            vec3 macroFilter = 1.0 - smoothstep(vec3(0.70), vec3(2.40),
+              vec3(fwidth(macroA), fwidth(macroB), fwidth(macroC)));
+            vec2 swellFilter = 1.0 - smoothstep(vec2(0.70), vec2(2.40),
+              vec2(fwidth(swellA), fwidth(swellB)));
+            vec2 macroSlope = cos(macroA) * 2.1 * axisB * 0.018 * macroFilter.x
+              + cos(macroB) * 3.3 * axisC * 0.0125 * macroFilter.y
+              + cos(macroC) * 5.2 * normalize(axisB - axisC) * 0.0068 * macroFilter.z
+              + cos(swellA) * 0.58 * vec2(0.88, 0.47) * 0.036 * swellFilter.x
+              + cos(swellB) * 0.92 * vec2(-0.41, 0.91) * 0.024 * swellFilter.y;
+            slope += macroSlope * (0.28 + 0.72 * macroGust) * (0.5 + uRippleStrength)
               * uRippleDetail;
           }
           #ifdef MILLOS_WEIR_IMPACT
@@ -5384,10 +5413,10 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           if (uAfterglow > 0.0001) {
             float sunwardReflection = max(dot(normalize(reflected.xz + vec2(0.0001)),
               normalize(uSunDirection.xz + vec2(0.0001))), 0.0);
-            float glow = uAfterglow * pow(sunwardReflection, 2.0)
+            float glow = uAfterglow * (0.24 + 0.76 * pow(sunwardReflection, 1.55))
               * (1.0 - smoothstep(0.08, 0.38, reflected.y)) * smoothstep(-0.02, 0.04, reflected.y);
             skyColour = mix(skyColour, uAfterglowColour * 0.45 + vec3(0.0, 0.03, 0.06), glow * 0.55);
-            skyColour += uAfterglowColour * glow * 0.86;
+            skyColour += uAfterglowColour * glow * 0.92;
           }
           // Broad broken cloud reflections give quiet water depth without a
           // reflection camera. Metre-space phase follows the same slow breeze;
@@ -5473,19 +5502,46 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             skyColour = mix(skyColour, uSkyHorizon, pawSky * 3.0);
           }
           float bankShade = mix(1.0, ${WATER_BANK_PROFILE.shade.toFixed(2)}, bankHit);
-          vec3 reflectionColour = mix(uReflection * mix(0.08, 1.0, uDaylight), skyColour, 0.75);
+          float shoreReflectDark = uRippleDetail > 0.0
+            ? (uBankRadii.x > 0.0
+                ? mix(0.46, 1.0, smoothstep(0.0, 0.38, edge))
+                : mix(0.36, 0.84, smoothstep(0.0, 0.45, edge)))
+            : 1.0;
+          vec3 grazingSky = skyColour * mix(0.70, 0.95, clamp(reflected.y * 1.45, 0.0, 1.0));
+          vec3 reflectionColour = mix(uReflection * mix(0.08, 0.85, uDaylight), grazingSky, 0.72) * shoreReflectDark;
           float reflectance = clamp(0.02 + fresnel * 0.98 + pawSky, 0.02, 0.95)
             * (1.0 - ${RAIN_FAR.reflectanceLoss.toFixed(2)} * rainFar);
           // Night sheen on still water (WATER_NIGHT_PROFILE): steep views
           // reflected a near-black zenith over a 14% body, and the lake centre
           // went near-black at 22:00 (final5-med-22). After dark the
           // reflection leans toward the horizon glow and keeps a floor.
+          vec3 canalLanternGlow = vec3(0.0);
           if (uRippleDetail > 0.0 && uNaturalBody > 0.0) {
             float nightSheen = ${WATER_NIGHT_PROFILE.floor.toFixed(2)} * (1.0 - smoothstep(
               ${WATER_NIGHT_PROFILE.daylight[0].toFixed(2)}, ${WATER_NIGHT_PROFILE.daylight[1].toFixed(2)}, uDaylight));
             reflectionColour = mix(reflectionColour, uSkyHorizon,
               nightSheen / ${WATER_NIGHT_PROFILE.floor.toFixed(2)} * ${WATER_NIGHT_PROFILE.horizon.toFixed(2)});
             reflectance = max(reflectance, nightSheen);
+            // Dawn/dusk grazing-weighted mirror lift: deep shadowed lock chambers
+            // stay glossy dark obsidian when viewed steeply downward, while grazing
+            // views down the canal and across the lake mirror the rose-gold sky.
+            float grazingGate = smoothstep(0.06, 0.50, fresnel);
+            float twilightMirror = clamp(uAfterglow * 0.38, 0.0, 0.34);
+            colour = mix(colour, colour * vec3(0.46, 0.64, 0.96), twilightMirror * 2.5);
+            reflectance = max(reflectance, twilightMirror * (0.28 + 0.72 * grazingGate));
+            // Keep stone-wall bank shadow on canals from crushing grazing dawn sky
+            // reflections while preserving deep dark water immediately beneath the lock gate.
+            if (uCrossOnly > 0.5) {
+              float canalLift = clamp(twilightMirror * 2.8, 0.0, 1.0) * grazingGate;
+              bankShade = mix(bankShade, max(bankShade, 0.58), canalLift);
+              float lampOn = 1.0 - smoothstep(0.12, 0.45, uDaylight);
+              if (lampOn > 0.001) {
+                float wallProx = exp(-abs(vWorldPosition.x + 141.2) * 0.34);
+                float lampSpacing = 0.5 + 0.5 * cos((vWorldPosition.z - 2.0) * 0.4488 + slope.x * 16.0);
+                float ribbon = pow(lampSpacing, 6.0) * wallProx * (0.62 + 0.38 * sin(vWorldPosition.z * 3.8 + uTime * 2.1 + slope.y * 20.0));
+                canalLanternGlow = vec3(1.18, 0.74, 0.32) * ribbon * lampOn * 0.68;
+              }
+            }
           }
           #ifdef MILLOS_WEIR_IMPACT
           if (uRippleDetail > 0.0 && uSceneReflectionReady > 0.0 && uSceneReflectionGain > 0.0 && uWaterFinish > 0.0) {
@@ -5507,6 +5563,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           #endif
           opticalReflectance = reflectance;
           colour = mix(colour, reflectionColour * bankShade, reflectance);
+          colour += canalLanternGlow;
 
           // Specular sun: a tight glitter lobe plus a broad sheen. Both are
           // tone-mapped with the rest of the frame (this shader runs
@@ -5518,7 +5575,8 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           float roughness = clamp(uRoughness + length(fwidth(slope)) * 0.5
             + ${RAIN_FAR.roughness.toFixed(2)} * rainFar, 0.045, 0.45);
           float sunPower = min(1024.0, 2.0 / (roughness * roughness) - 2.0);
-          float glitter = pow(sunAlignment, sunPower) * 0.9 + pow(sunAlignment, 24.0) * 0.035;
+          float lowSunBoost = 1.0 + (1.0 - smoothstep(0.08, 0.42, uSunDirection.y)) * 1.78;
+          float glitter = (pow(sunAlignment, sunPower) * 1.55 + pow(sunAlignment, 22.0) * 0.098) * lowSunBoost;
           colour += uSunColour * glitter * uDaylight;
 
           float crestSignal = rippleA * 0.7 + rippleB * 0.22 + rippleC * 0.08;
@@ -5535,7 +5593,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             cos(waterCoord.y * 0.63 - waterCoord.x * 0.19));
           float lace = smoothstep(0.45, 1.0, foamBand) * (0.55 + 0.45 * rippleB);
           vec3 foamColour = mix(vec3(0.36, 0.46, 0.44), uReflection, 0.20) * bodyLight;
-          colour = mix(colour, foamColour, uShoreFoam * foamPocket * (foamBand * 0.15 + lace * 0.12));
+          colour = mix(colour, foamColour, uShoreFoam * foamPocket * (foamBand * 0.22 + lace * 0.18));
           #endif
 
           #ifdef MILLOS_WEIR_IMPACT
@@ -5682,7 +5740,7 @@ const StillCanalWater: React.FC<{
         <UnifiedWaterSurfaceMaterial
           deep={WATER_COLORS.deep}
           shallow={WATER_COLORS.shallow}
-          reflection="#86aeb5"
+          reflection="#6f99a3"
           kind="canal"
           opacity={0.9}
           crossOnly
@@ -5706,7 +5764,7 @@ const CANAL_HELPER_MATERIALS = {
       roughnessMap: CANAL_WALL_ROUGHNESS,
       normalMap: CANAL_WALL_NORMAL,
       normalScale: CANAL_WALL_NORMAL_SCALE,
-      roughness: 0.9,
+      roughness: 0.8,
     }),
     'masonry',
     { lichen: 0.14, grime: 0.34, grimeHeight: 0.65, datum: 0.08, weatherWet: true }
@@ -5718,11 +5776,11 @@ const CANAL_HELPER_MATERIALS = {
       normalMap: MOORING_POST_NORMAL,
       normalScale: MOORING_POST_NORMAL_SCALE,
       roughnessMap: MOORING_POST_ROUGHNESS,
-      roughness: 0.9,
+      roughness: 0.78,
       metalness: 0,
     }),
     'masonry',
-    { lichen: 0.08 }
+    { lichen: 0.08, weatherWet: true }
   ),
 };
 
@@ -5856,7 +5914,7 @@ const OUTLET_STONE = applyWorldSurface(
     normalMap: CANAL_MASONRY_NORMAL_BASE,
     normalScale: OUTLET_MASONRY_NORMAL_SCALE,
     roughnessMap: CANAL_MASONRY_ROUGHNESS_BASE,
-    roughness: 0.9,
+    roughness: 0.8,
     metalness: 0,
     vertexColors: true,
   }),
@@ -5870,7 +5928,7 @@ const OUTLET_COPING = applyWorldSurface(
     normalMap: CANAL_MASONRY_NORMAL_BASE,
     normalScale: OUTLET_MASONRY_NORMAL_SCALE,
     roughnessMap: CANAL_MASONRY_ROUGHNESS_BASE,
-    roughness: 0.88,
+    roughness: 0.78,
     metalness: 0,
     vertexColors: true,
   }),
@@ -6012,7 +6070,7 @@ function CanalRiverOutlet() {
         <UnifiedWaterSurfaceMaterial
           deep={WATER_COLORS.deep}
           shallow={WATER_COLORS.shallow}
-          reflection="#86aeb5"
+          reflection="#6f99a3"
           kind="canal"
           opacity={0.9}
           bedDepth={upperLevel - CANAL_OUTLET.apronLevel}
@@ -6570,11 +6628,12 @@ CanalOutletWeirCraft.displayName = 'CanalOutletWeirCraft';
 
 // English Narrowboat - cute traditional canal boat with roses and castles style
 const CANAL_PORTHOLE_GLASS_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#add8e6',
-  emissive: '#000000',
-  emissiveIntensity: 0,
+  color: '#253944',
+  emissive: '#ffcf78',
+  emissiveIntensity: 0.1,
   metalness: 0.12,
-  roughness: 0.1,
+  roughness: 0.08,
+  envMapIntensity: 1.4,
 });
 
 const BOAT_HULL_MATERIALS = new Map<string, THREE.MeshStandardMaterial>();
@@ -6615,7 +6674,7 @@ const BOAT_DECK_MATERIAL = applyWorldSurface(
 const BOAT_STRAKE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#111111',
-    roughness: 0.8,
+    roughness: 0.62,
     metalness: 0,
   }),
   'vessel',
@@ -6624,23 +6683,23 @@ const BOAT_STRAKE_MATERIAL = applyWorldSurface(
 const BOAT_PANEL_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#a03030',
-    roughness: 0.6,
+    roughness: 0.42,
     metalness: 0,
   }),
   'vessel',
   { weatherWet: true }
 );
 const BOAT_BRASS_RIM_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#d4af37',
-  metalness: 0.8,
-  envMapIntensity: 0.65,
-  roughness: 0.2,
+  color: '#ddb846',
+  metalness: 0.92,
+  envMapIntensity: 1.38,
+  roughness: 0.15,
 });
 const BOAT_CHIMNEY_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#b8860b',
-  metalness: 0.8,
-  envMapIntensity: 0.65,
-  roughness: 0.3,
+  color: '#c49218',
+  metalness: 0.9,
+  envMapIntensity: 1.32,
+  roughness: 0.2,
 });
 const BOAT_RAIN_CAP_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#333333',
@@ -6650,8 +6709,8 @@ const BOAT_RAIN_CAP_MATERIAL = new THREE.MeshStandardMaterial({
 const BOAT_LANTERN_BODY_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#222222',
   metalness: 0.6,
-  envMapIntensity: 0.65,
-  roughness: 0.5,
+  envMapIntensity: 1.05,
+  roughness: 0.36,
 });
 const BOAT_TILLER_WOOD_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -6662,10 +6721,10 @@ const BOAT_TILLER_WOOD_MATERIAL = applyWorldSurface(
   'vessel'
 );
 const BOAT_TILLER_BAR_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#cccccc',
-  metalness: 0.7,
-  envMapIntensity: 0.65,
-  roughness: 0.35,
+  color: '#d4d8da',
+  metalness: 0.78,
+  envMapIntensity: 1.3,
+  roughness: 0.22,
 });
 const BOAT_CRATCH_FILL_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#222222',
@@ -6727,11 +6786,11 @@ const CanalBoat: React.FC<{
         !state.graphics.perfDebug.disableLightingPolish
     );
     useEffect(() => {
-      CANAL_PORTHOLE_GLASS_MATERIAL.color.set(isNight ? '#f5dfa8' : '#add8e6');
-      CANAL_PORTHOLE_GLASS_MATERIAL.emissive.set(isNight ? '#ffba5a' : '#000000');
-      CANAL_PORTHOLE_GLASS_MATERIAL.emissiveIntensity = isNight ? 1.15 : 0;
+      CANAL_PORTHOLE_GLASS_MATERIAL.color.set(isNight ? '#f8de9d' : '#253944');
+      CANAL_PORTHOLE_GLASS_MATERIAL.emissive.set('#ffbc54');
+      CANAL_PORTHOLE_GLASS_MATERIAL.emissiveIntensity = isNight ? 1.28 : 0.1;
       CANAL_PORTHOLE_GLASS_MATERIAL.metalness = isNight ? 0.08 : 0.12;
-      CANAL_PORTHOLE_GLASS_MATERIAL.roughness = isNight ? 0.35 : 0.1;
+      CANAL_PORTHOLE_GLASS_MATERIAL.roughness = isNight ? 0.24 : 0.08;
     }, [isNight]);
 
     // Narrowboat dimensions (scaled for scene)
@@ -6811,7 +6870,6 @@ const CanalBoat: React.FC<{
                   <mesh
                     position={[boatWidth / 2 + 0.05, 0, 0]}
                     material={BOAT_STRAKE_MATERIAL}
-                    castShadow
                     dispose={null}
                     scale={[0.1, 0.1, boatLength - 3]}
                     geometry={CANAL_BOAT_GEOS.box}
@@ -6819,7 +6877,6 @@ const CanalBoat: React.FC<{
                   <mesh
                     position={[-boatWidth / 2 - 0.05, 0, 0]}
                     material={BOAT_STRAKE_MATERIAL}
-                    castShadow
                     dispose={null}
                     scale={[0.1, 0.1, boatLength - 3]}
                     geometry={CANAL_BOAT_GEOS.box}
@@ -7049,7 +7106,6 @@ const CanalBoat: React.FC<{
               geometry={CANAL_BOAT_LANTERN_HOUSING}
               material={CANAL_BOAT_LANTERN_METAL}
               dispose={null}
-              castShadow
               receiveShadow
             />
             <mesh
@@ -7082,13 +7138,13 @@ const CanalBoat: React.FC<{
 
 const LAKE_REED_MATERIAL = new THREE.MeshStandardMaterial({
   vertexColors: true,
-  roughness: 0.92,
+  roughness: 0.84,
   side: THREE.DoubleSide,
 });
 const LAKE_STONE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.97,
+    roughness: 0.88,
   }),
   'masonry',
   { lichen: 0.1, weatherWet: true }
@@ -7225,7 +7281,7 @@ const Lake: React.FC<{
         castShadow
         receiveShadow
       />
-      <mesh name="lake-shore-stones" geometry={shoreDetails.stones} castShadow receiveShadow>
+      <mesh name="lake-shore-stones" geometry={shoreDetails.stones} receiveShadow>
         <MineralFinish base={LAKE_STONE_MATERIAL} kind="fieldstone" />
       </mesh>
       <mesh
@@ -7269,7 +7325,7 @@ const Lake: React.FC<{
 const ROAD_RIVER_BRIDGE_DECK_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#4b5563',
-    roughness: 0.85,
+    roughness: 0.76,
     metalness: 0,
   }),
   'masonry',
@@ -7278,7 +7334,7 @@ const ROAD_RIVER_BRIDGE_DECK_MATERIAL = applyWorldSurface(
 const RIVER_FOOTBRIDGE_DECK_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.88,
+    roughness: 0.78,
     metalness: 0,
   }),
   'masonry',
@@ -7287,7 +7343,7 @@ const RIVER_FOOTBRIDGE_DECK_MATERIAL = applyWorldSurface(
 const RIVER_FOOTBRIDGE_ACCESS_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.92,
+    roughness: 0.8,
     metalness: 0,
   }),
   'masonry',
@@ -7297,17 +7353,18 @@ const BRIDGE_IRONWORK_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'bridge-open-ironwork',
     vertexColors: true,
-    roughness: 0.75,
-    metalness: 0,
+    roughness: 0.36,
+    metalness: 0.38,
+    envMapIntensity: 1.45,
   }),
   'painted',
-  { grime: 0.14 }
+  { grime: 0.14, weatherWet: true }
 );
 const BRIDGE_ABUTMENT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'road-river-bridge-abutment',
-    color: '#6b7280',
-    roughness: 0.9,
+    color: '#7c786e',
+    roughness: 0.78,
     metalness: 0,
   }),
   'masonry',
@@ -7321,7 +7378,7 @@ const RIVER_CULVERT_STONE = applyWorldSurface(
     normalMap: CANAL_MASONRY_NORMAL_BASE,
     normalScale: OUTLET_MASONRY_NORMAL_SCALE,
     roughnessMap: CANAL_MASONRY_ROUGHNESS_BASE,
-    roughness: 0.92,
+    roughness: 0.8,
     metalness: 0,
   }),
   'masonry',
@@ -7471,11 +7528,11 @@ const ROAD_RIVER_BRIDGE_CRAFT_GEOMETRY = createRoadRiverBridgeCraftGeometry();
 const ROAD_RIVER_BRIDGE_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.88,
+    roughness: 0.72,
     metalness: 0.02,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0.22, weatherWet: true }
 );
 
 export const RoadRiverBridge: React.FC = () => (
@@ -8155,11 +8212,11 @@ const RIVER_FOOTBRIDGE_CRAFT = createRiverFootbridgeCraftGeometry();
 const RIVER_FOOTBRIDGE_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.86,
+    roughness: 0.76,
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0.12 }
+  { lichen: 0.12, weatherWet: true }
 );
 
 const RiverFootbridgeCraft: React.FC = () => {
@@ -8349,7 +8406,7 @@ const MILL_SERVICE_PORTAL_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 const MILL_SERVICE_CANOPY_GLASS_GEOMETRY = new THREE.BoxGeometry(1.66, 0.04, 5.24);
 const MILL_SERVICE_CANOPY_GLASS_MATERIAL = new THREE.MeshStandardMaterial({
@@ -8598,7 +8655,7 @@ const WEST_SERVICE_APRON_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const WestServiceApronCraft: React.FC = React.memo(() => (
@@ -8982,7 +9039,7 @@ const MILL_WEST_SERVICE_APRON_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const MillWestServiceApronCraft: React.FC = React.memo(() => (
@@ -9290,7 +9347,7 @@ const EAST_SERVICE_APRON_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const EastServiceApronCraft: React.FC = React.memo(() => (
@@ -9693,7 +9750,7 @@ const MILL_EAST_SERVICE_APRON_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const MillEastServiceApronCraft: React.FC = React.memo(() => (
@@ -9831,12 +9888,7 @@ const River: React.FC = React.memo(() => {
           castShadow
           receiveShadow
         />
-        <mesh
-          name="river-shore-stones"
-          geometry={bankAssembly.details.stones}
-          castShadow
-          receiveShadow
-        >
+        <mesh name="river-shore-stones" geometry={bankAssembly.details.stones} receiveShadow>
           <MineralFinish base={LAKE_STONE_MATERIAL} kind="fieldstone" />
         </mesh>
         <mesh name="river-rock-moss" geometry={bankAssembly.details.moss} receiveShadow>
@@ -9858,9 +9910,9 @@ const River: React.FC = React.memo(() => {
       >
         <primitive object={bankAssembly.surface} attach="geometry" />
         <UnifiedWaterSurfaceMaterial
-          deep="#123746"
-          shallow="#3b7d8a"
-          reflection="#c0e1e6"
+          deep="#0b2430"
+          shallow="#1d4d5c"
+          reflection="#5f8696"
           kind="river"
           flowDirection={[1, 0.16]}
           opacity={0.9}
@@ -10297,9 +10349,9 @@ const POND_LIMESTONE_COPING_MATERIAL = applyWorldSurface(
     color: '#e5e0d4',
     map: pondLimestoneColor,
     normalMap: pondLimestoneNormal,
-    normalScale: new THREE.Vector2(0.48, 0.48),
+    normalScale: new THREE.Vector2(0.6, 0.6),
     roughnessMap: pondLimestoneRoughness,
-    roughness: 0.9,
+    roughness: 0.78,
     metalness: 0,
   }),
   'masonry',
@@ -10397,11 +10449,11 @@ const Pond: React.FC<{
             interior swell and fragment ripples animate inside the disc. */}
         <circleGeometry args={[radius - 0.5, 48]} />
         <UnifiedWaterSurfaceMaterial
-          deep="#183f4b"
-          shallow="#4c8990"
-          reflection="#c6e2e2"
+          deep="#102b38"
+          shallow="#2f6672"
+          reflection="#d4ecfa"
           kind="pond"
-          opacity={0.9}
+          opacity={0.92}
           radial
           bankRadii={[radius - 0.5, radius - 0.5]}
         />
@@ -10448,19 +10500,29 @@ const Pond: React.FC<{
 // Shared matte heritage materials for the Pondside Kiosk Cafe awning & bistro seating.
 const KIOSK_CAFE_MATERIALS = {
   wood: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#7d5331', roughness: 0.84, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({
+      color: '#8a5932',
+      roughness: 0.62,
+      metalness: 0.02,
+      envMapIntensity: 1.18,
+    }),
     'painted',
-    { grime: 0.1 }
+    { grime: 0.1, weatherWet: true }
   ),
   woodDark: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#4d3527', roughness: 0.82, metalness: 0.04 }),
+    new THREE.MeshStandardMaterial({
+      color: '#4a3222',
+      roughness: 0.64,
+      metalness: 0.04,
+      envMapIntensity: 1.15,
+    }),
     'painted',
-    { grime: 0.1 }
+    { grime: 0.1, weatherWet: true }
   ),
   canvasAccent: applyWorldSurface(
     new THREE.MeshStandardMaterial({
-      color: '#9b3a2e',
-      roughness: 0.92,
+      color: '#a83c2c',
+      roughness: 0.88,
       metalness: 0,
       side: THREE.DoubleSide,
     }),
@@ -10468,19 +10530,24 @@ const KIOSK_CAFE_MATERIALS = {
   ),
   canvasCream: applyWorldSurface(
     new THREE.MeshStandardMaterial({
-      color: '#ebe0c8',
-      roughness: 0.92,
+      color: '#efe4cc',
+      roughness: 0.9,
       metalness: 0,
       side: THREE.DoubleSide,
     }),
     'fabric'
   ),
-  iron: new THREE.MeshStandardMaterial({ color: '#2b3136', roughness: 0.56, metalness: 0.08 }),
+  iron: new THREE.MeshStandardMaterial({
+    color: '#262d32',
+    roughness: 0.44,
+    metalness: 0.24,
+    envMapIntensity: 1.25,
+  }),
   brass: new THREE.MeshStandardMaterial({
-    color: '#b89444',
-    roughness: 0.34,
-    metalness: 0.84,
-    envMapIntensity: 0.65,
+    color: '#c49d46',
+    roughness: 0.22,
+    metalness: 0.86,
+    envMapIntensity: 1.45,
   }),
   ceramic: new THREE.MeshStandardMaterial({ color: '#f2ece1', roughness: 0.26, metalness: 0.02 }),
   coffee: new THREE.MeshStandardMaterial({ color: '#3b2416', roughness: 0.22, metalness: 0.02 }),
@@ -11568,7 +11635,7 @@ const KIOSK_TERRACE_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const KIOSK_FALLBACK_BASE_MATERIAL = new THREE.MeshStandardMaterial({
@@ -11583,8 +11650,9 @@ const KIOSK_FALLBACK_TRIM_MATERIAL = new THREE.MeshStandardMaterial({
 });
 const KIOSK_FALLBACK_FINIAL_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#f4d03f',
-  roughness: 0.3,
-  metalness: 0.5,
+  roughness: 0.24,
+  metalness: 0.85,
+  envMapIntensity: 1.15,
 });
 const KIOSK_FALLBACK_OPENING_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#1a1a2e',
@@ -13331,7 +13399,7 @@ const CARAVAN_PITCH_CRAFT_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0 }
+  { lichen: 0, weatherWet: true }
 );
 
 const CARAVAN_BODY_MATERIALS = new Map<string, THREE.MeshStandardMaterial>();
@@ -13368,19 +13436,20 @@ const CARAVAN_DOOR_MATERIAL = applyWorldSurface(
   }),
   'vehicle'
 );
-const CARAVAN_DAY_GLASS_COLOR = new THREE.Color('#90caf9');
+const CARAVAN_DAY_GLASS_COLOR = new THREE.Color('#253944');
 const CARAVAN_GLASS_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#90caf9',
-  emissive: '#ffba5a',
+  color: '#253944',
+  emissive: '#ffcf78',
   emissiveIntensity: 0,
-  roughness: 0.2,
+  roughness: 0.08,
   metalness: 0.1,
+  envMapIntensity: 1.45,
 });
 const CARAVAN_CHROME_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#bdbdbd',
-  roughness: 0.3,
-  metalness: 0.6,
-  envMapIntensity: 0.65,
+  roughness: 0.2,
+  metalness: 0.85,
+  envMapIntensity: 1.2,
 });
 const CARAVAN_TIRE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#1a1a1a',
@@ -14503,9 +14572,10 @@ function getFoodTruckBodyMaterial(color: string): THREE.MeshStandardMaterial {
   return mat;
 }
 const FOOD_TRUCK_GLASS_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#64b5f6',
-  roughness: 0.1,
+  color: '#223742',
+  roughness: 0.06,
   metalness: 0.1,
+  envMapIntensity: 1.5,
 });
 const FOOD_TRUCK_OPENING_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#1a1a2e',
@@ -14559,9 +14629,9 @@ const FOOD_TRUCK_TIRE_MATERIAL = new THREE.MeshStandardMaterial({
 });
 const FOOD_TRUCK_HUB_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#bdbdbd',
-  roughness: 0.3,
-  metalness: 0.6,
-  envMapIntensity: 0.65,
+  roughness: 0.22,
+  metalness: 0.82,
+  envMapIntensity: 1.15,
 });
 const FOOD_TRUCK_HEADLIGHT_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffeb3b',
@@ -15123,7 +15193,7 @@ const BRICK_CARPORT_MATERIALS = {
   brick: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      roughness: 0.85,
+      roughness: 0.76,
       map: PROCEDURAL_TEXTURES.brickColor,
       normalMap: PROCEDURAL_TEXTURES.brickNormal,
       normalScale: BRICK_CARPORT_NORMAL_SCALE,
@@ -15134,7 +15204,7 @@ const BRICK_CARPORT_MATERIALS = {
   roof: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#6b4423',
-      roughness: 0.8,
+      roughness: 0.7,
       normalMap: PROCEDURAL_TEXTURES.panelNormal,
       normalScale: ROOF_PANEL_NORMAL_SCALE,
     }),
@@ -15142,14 +15212,14 @@ const BRICK_CARPORT_MATERIALS = {
     { lichen: 0.12, weatherWet: true }
   ),
   beam: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#8b4513', roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: '#8b4513', roughness: 0.74 }),
     'painted',
-    { grime: 0.12 }
+    { grime: 0.12, weatherWet: true }
   ),
   cobble: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      roughness: 0.9,
+      roughness: 0.78,
       map: PROCEDURAL_TEXTURES.cobblestoneColor,
       normalMap: PROCEDURAL_TEXTURES.cobblestoneNormal,
     }),
@@ -15157,12 +15227,12 @@ const BRICK_CARPORT_MATERIALS = {
     { lichen: 0, weatherWet: true }
   ),
   tableTop: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#8b6914', roughness: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: '#8b6914', roughness: 0.66 }),
     'painted',
-    { grime: 0.12 }
+    { grime: 0.12, weatherWet: true }
   ),
   tableLeg: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#5d4037', roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: '#5d4037', roughness: 0.74 }),
     'painted',
     { grime: 0.12 }
   ),
@@ -15613,7 +15683,7 @@ export const GravelPath: React.FC<{
         ? PAVED_PATH_ROUGHNESS
         : TARMAC_PATH_ROUGHNESS;
   const colors = {
-    gravel: '#f2ede0',
+    gravel: GRAVEL_PATH_TINT,
     paved: '#eeece5',
     cobble: '#d8cec2',
   };
@@ -15809,7 +15879,7 @@ export const CurvedPath: React.FC<{
         ? PAVED_PATH_ROUGHNESS
         : TARMAC_PATH_ROUGHNESS;
   const colors = {
-    gravel: '#f2ede0',
+    gravel: GRAVEL_PATH_TINT,
     paved: '#eeece5',
   };
 
@@ -16032,7 +16102,7 @@ const LOCK_GATE_WALKWAY_CRAFT_GEOMETRY = createLockGateWalkwayCraftGeometry();
 const LOCK_GATE_WALKWAY_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.64,
     metalness: 0.02,
   }),
   'masonry',
@@ -16053,17 +16123,17 @@ const LockGateWalkwayCraft: React.FC = () => (
 // Canal lock gate
 const LOCK_GATE_MATERIALS = {
   wall: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#374151', roughness: 0.86, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({ color: '#374151', roughness: 0.76, metalness: 0.02 }),
     'masonry',
     { lichen: 0.12, grime: 0.34, grimeHeight: 0.65, datum: 0.08, weatherWet: true }
   ),
   gate: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.62 }),
     'painted',
     { grime: 0.32, grimeHeight: 0.65, datum: 0.08, weatherWet: true }
   ),
   beam: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#6b7280', roughness: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: '#6b7280', roughness: 0.72 }),
     'masonry',
     { lichen: 0.08, weatherWet: true }
   ),
@@ -16252,8 +16322,8 @@ const Bollard: React.FC<{
 
 // Information sign
 const INFO_SIGN_MATERIALS = {
-  post: new THREE.MeshStandardMaterial({ color: '#5d4037', roughness: 0.85 }),
-  board: new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.7 }),
+  post: new THREE.MeshStandardMaterial({ color: '#5d4037', roughness: 0.7 }),
+  board: new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.48 }),
 };
 
 const INFO_SIGN_GEOS = {
@@ -16343,14 +16413,14 @@ const RiverbankHedge: React.FC = () => {
 // Picnic table
 const PICNIC_TABLE_MATERIALS = {
   top: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.85 }),
+    new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.68 }),
     'painted',
     { grime: 0.12, weatherWet: true }
   ),
   leg: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ color: '#5d4037', roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: '#5d4037', roughness: 0.74 }),
     'painted',
-    { grime: 0.12 }
+    { grime: 0.12, weatherWet: true }
   ),
 };
 
@@ -16579,7 +16649,7 @@ const BUS_STOP_CRAFT_MATERIAL = applyWorldSurface(
 const BUS_SHELTER_PLATFORM_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#6b7280',
-    roughness: 0.9,
+    roughness: 0.8,
     metalness: 0,
   }),
   'paving',
@@ -16587,28 +16657,29 @@ const BUS_SHELTER_PLATFORM_MATERIAL = applyWorldSurface(
 );
 const BUS_SHELTER_GREEN_METAL_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#1f4e3d',
-  roughness: 0.4,
+  roughness: 0.32,
   metalness: 0.6,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.08,
 });
 const BUS_SHELTER_BENCH_WOOD_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#8b5a2b',
-    roughness: 0.8,
+    roughness: 0.68,
     metalness: 0,
   }),
   'painted',
   { grime: 0.12, weatherWet: true }
 );
 const BUS_SHELTER_ROOF_GLASS_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#a7f3d0',
+  color: '#2c4750',
   transparent: true,
   opacity: 0.3,
-  roughness: 0.1,
+  roughness: 0.06,
+  envMapIntensity: 1.5,
 });
 const BUS_SHELTER_HOUSING_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#274b3a',
-  roughness: 0.56,
+  roughness: 0.42,
   metalness: 0.06,
 });
 const BUS_SHELTER_BACK_GLASS_MATERIAL = new THREE.MeshStandardMaterial({
@@ -17247,9 +17318,9 @@ export const GrainSilo: React.FC<{
 // the head at its authored endpoint, with no solid facade masking the legs.
 const ELEVATOR_STEEL = new THREE.MeshStandardMaterial({
   color: '#869795',
-  roughness: 0.52,
+  roughness: 0.36,
   metalness: 1,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.08,
 });
 const ELEVATOR_FOUNDATION = applyWorldSurface(
   new THREE.MeshStandardMaterial({ color: '#92968e', roughness: 0.92 }),
@@ -17259,7 +17330,7 @@ const ELEVATOR_FOUNDATION = applyWorldSurface(
 const ELEVATOR_HEAD = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#32666a',
-    roughness: 0.64,
+    roughness: 0.52,
     metalness: 0,
   }),
   'painted',
@@ -17378,7 +17449,7 @@ function ElevatorFittingInstances({
 // Grain Elevator Headhouse Crown & Aviation Obstruction Beacon (module-level shared assets)
 const ELEVATOR_RAIL_YELLOW = new THREE.MeshStandardMaterial({
   color: '#d9a420',
-  roughness: 0.5,
+  roughness: 0.38,
   metalness: 0.05,
 });
 const ELEVATOR_TRIM_DARK = new THREE.MeshStandardMaterial({
@@ -17388,9 +17459,9 @@ const ELEVATOR_TRIM_DARK = new THREE.MeshStandardMaterial({
 });
 const ELEVATOR_VENT_GALV = new THREE.MeshStandardMaterial({
   color: '#9aa6ad',
-  roughness: 0.44,
+  roughness: 0.32,
   metalness: 0.78,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.08,
 });
 const ELEVATOR_BEACON_RED = new THREE.MeshStandardMaterial({
   color: '#8f1d1d',
@@ -17892,7 +17963,6 @@ export const ConveyorBridge: React.FC<{
               key={y}
               name="gallery-longitudinal-rail"
               position={[side * 1.14, y, 0]}
-              castShadow
               scale={[0.08, 0.08, length]}
             >
               <primitive object={CONVEYOR_BRIDGE_GEOS.box} attach="geometry" dispose={null} />
@@ -17904,7 +17974,6 @@ export const ConveyorBridge: React.FC<{
               key={`post-${i}`}
               name="gallery-guardrail-post"
               position={[side * 1.14, 0.16, -length / 2 + i * bayLength]}
-              castShadow
               scale={[0.08, 1.2, 0.08]}
             >
               <primitive object={CONVEYOR_BRIDGE_GEOS.box} attach="geometry" dispose={null} />
@@ -17917,7 +17986,6 @@ export const ConveyorBridge: React.FC<{
               name="gallery-truss-brace"
               position={[side * 1.14, -0.94, -length / 2 + (i + 0.5) * bayLength]}
               rotation={[(i % 2 ? -1 : 1) * Math.atan2(0.8, bayLength), 0, 0]}
-              castShadow
               scale={[0.1, 0.1, braceLength]}
             >
               <primitive object={CONVEYOR_BRIDGE_GEOS.box} attach="geometry" dispose={null} />
@@ -17971,9 +18039,9 @@ export const LOADING_DOCK_CANOPY_MATERIALS = {
   roof: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#374151',
-      roughness: 0.5,
+      roughness: 0.42,
       metalness: 0.5,
-      envMapIntensity: 0.65,
+      envMapIntensity: 1.08,
     }),
     'metal',
     { grime: 0.14, weatherWet: true }
@@ -17984,12 +18052,12 @@ export const LOADING_DOCK_CANOPY_MATERIALS = {
   beam: applyWorldSurface(
     new THREE.MeshStandardMaterial({
       color: '#64748b',
-      roughness: 0.6,
+      roughness: 0.48,
       metalness: 0.5,
-      envMapIntensity: 0.65,
+      envMapIntensity: 1.08,
     }),
     'metal',
-    { grime: 0.14 }
+    { grime: 0.14, weatherWet: true }
   ),
 };
 
@@ -18294,9 +18362,9 @@ export function storageTankShellMaterial(
         new THREE.MeshStandardMaterial({
           color,
           ...maps,
-          roughness: 1,
-          metalness: 0.05,
-          envMapIntensity: 0.72,
+          roughness: 0.72,
+          metalness: 0.08,
+          envMapIntensity: 1.48,
         }),
         'vessel'
       ),
@@ -18391,8 +18459,8 @@ export const StorageTank: React.FC<{
           <meshStandardMaterial
             color={accentColor}
             roughness={0.64}
-            metalness={0.03}
-            envMapIntensity={0.72}
+            metalness={0.05}
+            envMapIntensity={1.25}
           />
         </mesh>
       ))}
@@ -25220,16 +25288,16 @@ function createParklandLakePierCraftGeometry(): {
       );
     }
   }
-  // Iron-hooped cedar floral half-barrel flanking right side of shore stepping stones (`[1.52, 0, -1.65]`)
-  addPierPart(new THREE.CylinderGeometry(0.32, 0.27, 0.46, 12).translate(1.52, 0.23, -1.65), cedar);
+  // Iron-hooped cedar floral half-barrel tucked cleanly beside pier entry (`[1.55, 0, -0.35]`, clear of gravel loop & stepping stones)
+  addPierPart(new THREE.CylinderGeometry(0.32, 0.27, 0.46, 12).translate(1.55, 0.23, -0.35), cedar);
   for (const hy of [0.13, 0.36] as const) {
     addPierPart(
-      new THREE.TorusGeometry(0.31, 0.014, 6, 12).rotateX(Math.PI / 2).translate(1.52, hy, -1.65),
+      new THREE.TorusGeometry(0.31, 0.014, 6, 12).rotateX(Math.PI / 2).translate(1.55, hy, -0.35),
       ironDark
     );
   }
   addPierPart(
-    new THREE.CylinderGeometry(0.28, 0.28, 0.04, 12).translate(1.52, 0.45, -1.65),
+    new THREE.CylinderGeometry(0.28, 0.28, 0.04, 12).translate(1.55, 0.45, -0.35),
     '#3c2e22'
   );
   for (const [ox, oy, oz, rad, col] of [
@@ -25241,7 +25309,7 @@ function createParklandLakePierCraftGeometry(): {
     addPierPart(
       new THREE.DodecahedronGeometry(rad, 0)
         .scale(1.12, 0.84, 1.12)
-        .translate(1.52 + ox, oy, -1.65 + oz),
+        .translate(1.55 + ox, oy, -0.35 + oz),
       col
     );
   }
@@ -25250,12 +25318,12 @@ function createParklandLakePierCraftGeometry(): {
     [0.08, -0.05],
   ] as const) {
     addPierPart(
-      new THREE.ConeGeometry(0.03, 0.26, 5).translate(1.52 + lx3, 0.81, -1.65 + lz3),
+      new THREE.ConeGeometry(0.03, 0.26, 5).translate(1.55 + lx3, 0.81, -0.35 + lz3),
       '#846cb0'
     );
   }
-  addPierPart(new THREE.DodecahedronGeometry(0.065, 0).translate(1.4, 0.64, -1.56), '#e6b228');
-  addPierPart(new THREE.DodecahedronGeometry(0.065, 0).translate(1.64, 0.63, -1.72), lotusPink);
+  addPierPart(new THREE.DodecahedronGeometry(0.065, 0).translate(1.43, 0.64, -0.26), '#e6b228');
+  addPierPart(new THREE.DodecahedronGeometry(0.065, 0).translate(1.67, 0.63, -0.42), lotusPink);
   // Floating waterlily pads & lotus blossoms in the quiet south shallows flanking the cedar pier
   for (const [lx2, lz2, r, hasBloom] of [
     [-2.05, 2.35, 0.32, true],
@@ -25277,16 +25345,16 @@ function createParklandLakePierCraftGeometry(): {
       );
     }
   }
-  // Slanted oak nature-trail wildlife lectern on right side of pier entrance
-  for (const dx of [1.45, 2.15] as const) {
-    addPierPart(new THREE.BoxGeometry(0.08, 0.96, 0.08).translate(dx, 0.48, -0.45), cedarDark);
+  // Slanted oak nature-trail wildlife lectern set cleanly on outer NW lawn clear of gravel path & pier (`[2.9, 0, -4.7]`)
+  for (const dx of [2.55, 3.25] as const) {
+    addPierPart(new THREE.BoxGeometry(0.08, 0.96, 0.08).translate(dx, 0.48, -4.7), cedarDark);
   }
   addPierPart(
-    new THREE.BoxGeometry(0.96, 0.06, 0.62).rotateX(0.55).translate(1.8, 1.0, -0.45),
+    new THREE.BoxGeometry(0.96, 0.06, 0.62).rotateX(0.55).translate(2.9, 1.0, -4.7),
     cedar
   );
   addPierPart(
-    new THREE.BoxGeometry(0.84, 0.03, 0.5).rotateX(0.55).translate(1.8, 1.03, -0.44),
+    new THREE.BoxGeometry(0.84, 0.03, 0.5).rotateX(0.55).translate(2.9, 1.03, -4.69),
     plaqueCream
   );
 
@@ -25301,9 +25369,9 @@ function createParklandLakePierCraftGeometry(): {
   }
 
   // 6. West-shore Lakefront Timber Picnic Table with wicker hamper & cast-iron litter bin
-  // Seated cleanly on the sunny grassy bank ([98.4, 0, 115.0], clear of lake berm, gravel path & lamp post)
-  const px = 98.4;
-  const pz = 115.0;
+  // Seated cleanly on the sunny outer west lawn ([93.0, 0, 117.2], strictly clear of LAKE_LOOP_PATH, berm & lamp post)
+  const px = 93.0;
+  const pz = 117.2;
   const pyaw = 0.25;
   const cosP = Math.cos(pyaw);
   const sinP = Math.sin(pyaw);
@@ -25882,10 +25950,10 @@ function createParklandLakePierCraftGeometry(): {
   const lavenderP = '#8068ad';
   const buttercupP = '#e5b62c';
 
-  // 9a. Slatted Cedar & Cast-Iron Lakeside Rest Bench on dressed flagstones (`[102.6, 0, 106.2]`, overlooking pier & lake)
-  const nb2x = 102.6;
-  const nb2z = 106.2;
-  const nb2Yaw = -0.62;
+  // 9a. Slatted Cedar & Cast-Iron Lakeside Rest Bench on dressed flagstones (`[99.6, 0, 104.2]`, outer NW lawn clear of LAKE_LOOP_PATH & stepping stones)
+  const nb2x = 99.6;
+  const nb2z = 104.2;
+  const nb2Yaw = 0.91;
   const cN = Math.cos(nb2Yaw);
   const sN = Math.sin(nb2Yaw);
   const nPt = (lx: number, ly: number, lz: number): [number, number, number] => [
@@ -26421,9 +26489,9 @@ const ParklandLakePierCraft: React.FC = React.memo(() => (
         />
       </group>
     </group>
-    {/* Printed site-map plaque 5 mm proud on the NW pier-entrance wildlife lectern */}
+    {/* Printed site-map plaque 5 mm proud on the NW wildlife lectern */}
     <group position={[104.2, 0, 108.4]} rotation={[0, PARKLAND_PIER_YAW, 0]}>
-      <group position={[1.8, 1.03, -0.44]} rotation={[0.55, 0, 0]}>
+      <group position={[2.9, 1.03, -4.69]} rotation={[0.55, 0, 0]}>
         <mesh
           position={[0, 0.02, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
@@ -47596,7 +47664,12 @@ function getCuteCarPaintMaterial(color: string): THREE.MeshStandardMaterial {
   let mat = CUTE_CAR_PAINT_MATERIALS.get(color);
   if (!mat) {
     mat = applyWorldSurface(
-      new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.4 }),
+      new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.24,
+        metalness: 0.28,
+        envMapIntensity: 1.15,
+      }),
       'vehicle',
       { weatherWet: true }
     );
@@ -47624,21 +47697,21 @@ const CUTE_CAR_RAIL_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#718096',
   roughness: 0.4,
   metalness: 0.6,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.1,
 });
 const CUTE_CAR_GLASS_MATERIAL = new THREE.MeshStandardMaterial({
-  color: '#a8d4e6',
+  color: '#2c424e',
   transparent: true,
   opacity: 0.75,
   metalness: 0.12,
-  envMapIntensity: 0.65,
-  roughness: 0.05,
+  envMapIntensity: 1.3,
+  roughness: 0.06,
 });
 const CUTE_CAR_HANDLE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#9ca3af',
   metalness: 0.8,
-  envMapIntensity: 0.65,
-  roughness: 0.2,
+  envMapIntensity: 1.1,
+  roughness: 0.16,
 });
 const CUTE_CAR_HEADLIGHT_MATERIAL = new THREE.MeshBasicMaterial({ color: '#fffde7' });
 const CUTE_CAR_TAILLIGHT_MATERIAL = new THREE.MeshBasicMaterial({ color: '#dc2626' });
@@ -47655,8 +47728,8 @@ const CUTE_CAR_TIRE_MATERIAL = new THREE.MeshStandardMaterial({
 const CUTE_CAR_HUBCAP_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#a0aec0',
   metalness: 0.8,
-  envMapIntensity: 0.65,
-  roughness: 0.2,
+  envMapIntensity: 1.1,
+  roughness: 0.16,
 });
 let cuteCarShadowMat: THREE.MeshBasicMaterial | null = null;
 function getCuteCarShadowMaterial(): THREE.MeshBasicMaterial {
@@ -48676,29 +48749,30 @@ const PARKING_BOLLARD_BAND_MATERIAL = new THREE.MeshStandardMaterial({
 });
 const PARKING_SIGN_FLANGE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#6b7280',
-  roughness: 0.5,
+  roughness: 0.4,
   metalness: 0.3,
 });
 const PARKING_SIGN_GALV_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#9ca3af',
   metalness: 0.7,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.08,
   roughness: 0.3,
 });
 const PARKING_SIGN_CLAMP_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#4b5563',
   metalness: 0.6,
-  envMapIntensity: 0.65,
-  roughness: 0.4,
+  envMapIntensity: 1.05,
+  roughness: 0.32,
 });
 const PARKING_SIGN_BACKING_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#64748b',
-  roughness: 0.5,
+  roughness: 0.4,
   metalness: 0.4,
 });
 const PARKING_SIGN_BLUE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#3b82f6',
-  roughness: 0.5,
+  roughness: 0.34,
+  envMapIntensity: 1.05,
 });
 
 // Parking lot with cute parked cars
@@ -48889,7 +48963,6 @@ const ParkingLot: React.FC<{
           <mesh
             position={[0, 0.035, 0]}
             material={PARKING_BOLLARD_BASE_MATERIAL}
-            castShadow
             receiveShadow
             dispose={null}
             geometry={PARKING_LOT_GEOS.bollardBase}
@@ -48911,7 +48984,6 @@ const ParkingLot: React.FC<{
           <mesh
             position={[0, 0.73, 0]}
             material={PARKING_BOLLARD_YELLOW_MATERIAL}
-            castShadow
             dispose={null}
             geometry={PARKING_LOT_GEOS.bollardCap}
           />
@@ -49064,7 +49136,7 @@ const RAIL_TUNNEL_PARAPET_BRICK_MATERIAL = applyWorldSurface(
     map: PORTAL_BRICK_MAP,
     normalMap: PORTAL_BRICK_NORMAL,
     normalScale: PORTAL_BRICK_NORMAL_SCALE,
-    roughness: 0.88,
+    roughness: 0.78,
   }),
   'masonry',
   { lichen: 0.12, weatherWet: true }
@@ -49076,16 +49148,16 @@ const RAIL_TUNNEL_STONE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#b8afa0',
     roughnessMap: OUTBUILDING_CONCRETE_ROUGHNESS,
-    roughness: 0.85,
+    roughness: 0.76,
   }),
   'masonry',
   { lichen: 0.14, weatherWet: true }
 );
 const RAIL_TUNNEL_IRON_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#222222',
-  roughness: 0.55,
+  roughness: 0.42,
   metalness: 0.6,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.05,
 });
 
 const RAILWAY_TUNNEL_MOUTH_GEOS = {
@@ -50993,14 +51065,14 @@ const YARD_LAMP_POLE_MATERIAL = new THREE.MeshStandardMaterial({
 });
 const YARD_LAMP_HOOD_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#1f2b31',
-  roughness: 0.52,
+  roughness: 0.38,
   metalness: 0.08,
 });
 const YARD_LAMP_COLLAR_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#76828a',
-  roughness: 0.4,
+  roughness: 0.28,
   metalness: 0.78,
-  envMapIntensity: 0.65,
+  envMapIntensity: 1.12,
 });
 const YARD_LAMP_PLINTH = new THREE.CylinderGeometry(0.19, 0.24, 0.42, 8);
 const YARD_LAMP_FLANGE = new THREE.CylinderGeometry(0.27, 0.27, 0.06, 8);
@@ -51018,8 +51090,9 @@ const SECURITY_GLASS_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#203847',
   emissive: '#f5c77e',
   emissiveIntensity: 0,
-  roughness: 0.14,
+  roughness: 0.07,
   metalness: 0.08,
+  envMapIntensity: 1.5,
 });
 const SECURITY_GLASS_UNBATCHED = { noStaticBatch: true } as const;
 
@@ -51069,8 +51142,9 @@ function SecurityOfficeWindow() {
 const FACTORY_ROOT_MATERIALS = {
   steelMid: new THREE.MeshStandardMaterial({
     color: '#6b7280',
+    roughness: 0.34,
     metalness: 0.6,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1.08,
   }),
   doorRed: new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.5, metalness: 0.3 }),
   glassNavy: new THREE.MeshStandardMaterial({
@@ -51117,20 +51191,25 @@ const FACTORY_ROOT_MATERIALS = {
   recessCharcoal: new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.9 }),
   doorNavy: new THREE.MeshStandardMaterial({ color: '#1e3a5f', roughness: 0.5, metalness: 0.4 }),
   glassSky: new THREE.MeshStandardMaterial({
-    color: '#87ceeb',
+    color: '#263c48',
     transparent: true,
     opacity: 0.5,
     metalness: 0.1,
-    envMapIntensity: 0.65,
-    roughness: 0.1,
+    envMapIntensity: 1.5,
+    roughness: 0.06,
   }),
   chromeHardware: new THREE.MeshStandardMaterial({
     color: '#d4d4d4',
     metalness: 0.8,
-    envMapIntensity: 0.65,
+    envMapIntensity: 1.15,
     roughness: 0.2,
   }),
-  bracketSlate: new THREE.MeshStandardMaterial({ color: '#4b5563', metalness: 0.5 }),
+  bracketSlate: new THREE.MeshStandardMaterial({
+    color: '#4b5563',
+    roughness: 0.38,
+    metalness: 0.5,
+    envMapIntensity: 1.08,
+  }),
   safetyYellow: new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.64 }),
   brandTeal: new THREE.MeshStandardMaterial({ color: '#173c45', roughness: 0.7 }),
   frameDark: new THREE.MeshStandardMaterial({ color: '#374151', roughness: 0.6, metalness: 0.3 }),
@@ -51138,14 +51217,16 @@ const FACTORY_ROOT_MATERIALS = {
     color: '#dc2626',
     emissive: '#dc2626',
     emissiveIntensity: 0.3,
+    roughness: 0.22,
   }),
   canopySteel: new THREE.MeshStandardMaterial({ color: '#374151', roughness: 0.5, metalness: 0.5 }),
   lampHousing: new THREE.MeshStandardMaterial({ color: '#374151', roughness: 0.5, metalness: 0.4 }),
   lampLensWarm: new THREE.MeshBasicMaterial({ color: '#fef3c7' }),
   brandBrass: new THREE.MeshStandardMaterial({
     color: '#d1aa60',
-    roughness: 0.55,
-    metalness: 0.05,
+    roughness: 0.28,
+    metalness: 0.88,
+    envMapIntensity: 1.15,
   }),
   exitDoorOlive: new THREE.MeshStandardMaterial({
     color: '#365314',
@@ -51157,8 +51238,8 @@ const FACTORY_ROOT_MATERIALS = {
     transparent: true,
     opacity: 0.5,
     metalness: 0.1,
-    envMapIntensity: 0.65,
-    roughness: 0.2,
+    envMapIntensity: 1.4,
+    roughness: 0.08,
   }),
   exitWireMesh: new THREE.MeshStandardMaterial({
     color: '#374151',
@@ -51169,14 +51250,20 @@ const FACTORY_ROOT_MATERIALS = {
   panicBarSteel: new THREE.MeshStandardMaterial({
     color: '#9ca3af',
     metalness: 0.7,
-    envMapIntensity: 0.65,
-    roughness: 0.3,
+    envMapIntensity: 1.12,
+    roughness: 0.24,
   }),
-  hingeDark: new THREE.MeshStandardMaterial({ color: '#374151', metalness: 0.5 }),
+  hingeDark: new THREE.MeshStandardMaterial({
+    color: '#374151',
+    roughness: 0.36,
+    metalness: 0.5,
+    envMapIntensity: 1.08,
+  }),
   exitRedBright: new THREE.MeshStandardMaterial({
     color: '#dc2626',
     emissive: '#dc2626',
     emissiveIntensity: 0.5,
+    roughness: 0.22,
   }),
   basicWhite: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
   exitBoxWhite: new THREE.MeshStandardMaterial({ color: '#e5e7eb', roughness: 0.4 }),
@@ -51184,12 +51271,13 @@ const FACTORY_ROOT_MATERIALS = {
     color: '#22c55e',
     emissive: '#22c55e',
     emissiveIntensity: 0.6,
+    roughness: 0.22,
   }),
   exitTrimMetal: new THREE.MeshStandardMaterial({
     color: '#6b7280',
     metalness: 0.6,
-    envMapIntensity: 0.65,
-    roughness: 0.4,
+    envMapIntensity: 1.08,
+    roughness: 0.34,
   }),
   exitYellowStripe: new THREE.MeshStandardMaterial({
     color: '#eab308',
@@ -51203,6 +51291,7 @@ const FACTORY_ROOT_MATERIALS = {
     color: '#22c55e',
     emissive: '#22c55e',
     emissiveIntensity: 0.5,
+    roughness: 0.22,
   }),
   gatePostDark: new THREE.MeshStandardMaterial({
     color: '#263238',
@@ -52732,7 +52821,6 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
         {/* Opaque painted enamel, seated above the window and below the roof. */}
         <mesh
           position={[0, 3.6, 2.535]}
-          castShadow
           receiveShadow
           material={FACTORY_ROOT_MATERIALS.brandTealPlaque}
           dispose={null}
@@ -52785,21 +52873,18 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
             geometry={YARD_LAMP_FLANGE}
             material={YARD_LAMP_HOOD_MATERIAL}
             position={[0, 0.03, 0]}
-            castShadow
             receiveShadow
           />
           <mesh
             geometry={YARD_LAMP_PLINTH}
             material={YARD_LAMP_POLE_MATERIAL}
             position={[0, 0.24, 0]}
-            castShadow
             receiveShadow
           />
           <mesh
             geometry={YARD_LAMP_TRANSITION}
             material={YARD_LAMP_COLLAR_MATERIAL}
             position={[0, 0.51, 0]}
-            castShadow
           />
           {/* Smooth 16-segment tapered column & luminaire neck collar */}
           <mesh
@@ -52812,13 +52897,11 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
             geometry={YARD_LAMP_NECK_COLLAR}
             material={YARD_LAMP_COLLAR_MATERIAL}
             position={[0, 5.76, 0]}
-            castShadow
           />
           <mesh
             geometry={YARD_LAMP_BASE_RING}
             material={YARD_LAMP_HOOD_MATERIAL}
             position={[0, 5.87, 0]}
-            castShadow
           />
           {/* Frosted cylindrical diffuser lens with 3 vertical lantern ribs */}
           <mesh
@@ -52842,7 +52925,6 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
             geometry={YARD_LAMP_HOOD_BRIM}
             material={YARD_LAMP_HOOD_MATERIAL}
             position={[0, 6.27, 0]}
-            castShadow
           />
           <mesh
             geometry={YARD_LAMP_HOOD_CONE}

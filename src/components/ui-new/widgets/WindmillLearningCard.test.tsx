@@ -1,7 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WindmillLearningCard } from './WindmillLearningCard';
-import { useWindmillLearningStore as store } from '../../../stores/windmillLearningStore';
+import {
+  useWindmillLearningStore as store,
+  WINDMILL_LEARNING_SEED,
+  windmillChoiceOrder,
+} from '../../../stores/windmillLearningStore';
+import { useKnowledgeStore } from '../../../stores/knowledgeStore';
 import { setLocale } from '../../../i18n';
 
 let release: (() => void) | undefined;
@@ -10,7 +15,9 @@ afterEach(() => {
   cleanup();
   release?.();
   release = undefined;
+  store.setState({ completed: false, runs: 0, run: 0, seed: WINDMILL_LEARNING_SEED });
   store.getState().close();
+  useKnowledgeStore.setState({ completedLessons: new Set() });
   setLocale('en');
 });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name, exact: true }));
@@ -35,8 +42,11 @@ describe('windmill learning card', () => {
     click('Bed stone');
     click('Next');
     expect(screen.getByText(/Sifting is a separate step/)).toBeInTheDocument();
+    expect(screen.getByText('Why it matters: The Post Mill')).toBeInTheDocument();
     click('Finish');
     expect(store.getState().open).toBe(false);
+    expect(useKnowledgeStore.getState().completedLessons.has('windmill')).toBe(true);
+    expect(screen.getByRole('img', { name: 'Lesson completed' })).toBeInTheDocument();
   });
   it('expands on an external start, and collapse, close and unmount exit the lesson', () => {
     mount();
@@ -66,5 +76,18 @@ describe('windmill learning card', () => {
     act(() => release?.());
     expect(screen.getByRole('button', { name: 'Dentro do moinho' })).toBeDisabled();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+  });
+  it('varies choice order by seed and stays deterministic for a seed', () => {
+    const powerFirst = Array.from(
+      { length: 24 },
+      (_, seed) => windmillChoiceOrder(seed, 0, 'power')[0]
+    );
+    const grindFirst = Array.from(
+      { length: 24 },
+      (_, seed) => windmillChoiceOrder(seed, 0, 'grind')[0]
+    );
+    expect(new Set(powerFirst)).toEqual(new Set(['sails', 'runner']));
+    expect(new Set(grindFirst)).toEqual(new Set(['runner', 'bed']));
+    expect(windmillChoiceOrder(7, 0, 'power')).toEqual(windmillChoiceOrder(7, 0, 'power'));
   });
 });

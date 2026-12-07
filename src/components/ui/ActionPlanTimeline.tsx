@@ -8,7 +8,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
-import { CheckCircle, Circle, Pause, Play, RotateCcw, Timer } from 'lucide-react';
+import { CheckCircle, Circle, Pause, Play, RotateCcw, SkipForward, Timer } from 'lucide-react';
 import { useAIConfigStore } from '../../stores/aiConfigStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { formatFixed, useT } from '../../i18n';
@@ -200,15 +200,28 @@ export const ActionPlanTimeline: React.FC = () => {
     setIsRunning((prev) => !prev);
   };
 
+  // Mark the current step complete and advance immediately to the next step.
+  const advanceStep = () => {
+    if (finished) return;
+    if (activeStep < steps.length - 1) {
+      const nextStep = activeStep + 1;
+      setActiveStep(nextStep);
+      setCountdown(steps[nextStep].duration * 60);
+    } else {
+      setCountdown(0);
+      setIsRunning(false);
+    }
+  };
+
   if (!strategic.actionPlan?.length && !strategic.isThinking) return null;
 
   return (
-    <div className="bg-slate-800/50 rounded-lg border border-slate-700/50 p-3">
+    <div className="millos-card rounded-xl p-3.5">
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <Timer className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-          <span className="text-sm font-medium text-slate-200">{t('title')}</span>
+          <Timer className="w-4 h-4 text-cyan-300" aria-hidden="true" />
+          <span className="text-sm font-semibold text-white">{t('title')}</span>
         </div>
         <div className="flex items-center gap-2">
           {(isRunning || (hasPlan && countdown > 0)) && (
@@ -216,13 +229,13 @@ export const ActionPlanTimeline: React.FC = () => {
               initial={reducedMotion ? false : { opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={reducedMotion ? { duration: 0 } : undefined}
-              className="flex items-center gap-1.5 bg-cyan-500/20 px-2 py-1 rounded-full"
+              className="millos-well flex items-center gap-1.5 border-cyan-300/30 px-2.5 py-1 rounded-full"
             >
               <div
                 className={`w-1.5 h-1.5 bg-cyan-400 rounded-full ${isRunning && !clockHeld ? 'animate-pulse motion-reduce:animate-none' : ''}`}
                 aria-hidden="true"
               />
-              <span className="text-[10px] text-cyan-400 font-mono tabular-nums">
+              <span className="text-[10px] text-cyan-200 font-mono tabular-nums">
                 {formatTime(countdown)}
               </span>
             </motion.div>
@@ -234,7 +247,7 @@ export const ActionPlanTimeline: React.FC = () => {
                 onClick={togglePause}
                 aria-label={isRunning ? t('pausePlan') : t('resumePlan')}
                 title={isRunning ? t('pause') : t('resume')}
-                className="min-h-11 min-w-11 flex items-center justify-center rounded text-slate-300 hover:text-cyan-400 hover:bg-slate-700/50 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 min-w-11 flex items-center justify-center rounded-xl text-slate-300 hover:text-cyan-300 hover:bg-white/10 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {isRunning ? (
                   <Pause className="w-3.5 h-3.5" aria-hidden="true" />
@@ -242,6 +255,17 @@ export const ActionPlanTimeline: React.FC = () => {
                   <Play className="w-3.5 h-3.5" aria-hidden="true" />
                 )}
               </button>
+              {!finished && (
+                <button
+                  type="button"
+                  data-testid="action-plan-advance"
+                  onClick={advanceStep}
+                  aria-label={t('advanceStep')}
+                  className="min-h-11 min-w-11 flex items-center justify-center rounded text-slate-300 hover:text-emerald-400 hover:bg-slate-700/50 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                >
+                  <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={restart}
@@ -326,6 +350,26 @@ export const ActionPlanTimeline: React.FC = () => {
                 >
                   {step.action}
                 </p>
+                {status === 'active' && hasPlan && step.duration > 0 && (
+                  <div
+                    data-testid="action-plan-step-progress"
+                    aria-hidden="true"
+                    className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-900"
+                  >
+                    <div
+                      className="h-full rounded-full bg-cyan-400 transition-all motion-reduce:transition-none"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.max(
+                            0,
+                            ((step.duration * 60 - countdown) / (step.duration * 60)) * 100
+                          )
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                )}
               </div>
             </motion.div>
           );

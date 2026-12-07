@@ -43,6 +43,13 @@ import { useT } from '../../i18n';
 import { gameInterfaceMessages } from './GameInterface.messages';
 import { focusDockItem } from './dock/focusDockItem';
 import { installGlassDaylight } from './glass/glassDaylight';
+import {
+  dispatchOpenWorkspace,
+  isOperationsWorkspaceTarget,
+  MILLOS_NAV_EVENTS,
+  parseDatalinksDetail,
+  parseMachineFocusDetail,
+} from '../../utils/millosNavigation';
 import { REPLAY_GETTING_STARTED_EVENT } from './onboarding/replayGettingStarted';
 
 const LayoutPlanner = recoverableLazy(() =>
@@ -154,6 +161,8 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
 
   // Datalinks modal state
   const [datalinksOpen, setDatalinksOpen] = useState(false);
+  const [datalinksEntryId, setDatalinksEntryId] = useState<string | null>(null);
+  const clearDatalinksEntry = React.useCallback(() => setDatalinksEntryId(null), []);
   const [planningOpen, setPlanningOpen] = useState(false);
   useEffect(() => {
     const open = () => setPlanningOpen(true);
@@ -348,6 +357,35 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
     setDatalinksOpen(true);
     knowledgeIntegration.triggerNarration('library-opened');
   };
+  useEffect(() => {
+    const openEntry = (event: Event) => {
+      if (!FEATURE_FLAGS.KNOWLEDGE_LIBRARY_ENABLED) return;
+      const entryId = parseDatalinksDetail((event as CustomEvent<unknown>).detail);
+      setDatalinksEntryId(entryId);
+      setDatalinksOpen(true);
+      knowledgeIntegration.triggerNarration('library-opened');
+    };
+    window.addEventListener(MILLOS_NAV_EVENTS.openDatalinks, openEntry);
+    return () => window.removeEventListener(MILLOS_NAV_EVENTS.openDatalinks, openEntry);
+  }, [knowledgeIntegration]);
+  useEffect(() => {
+    if (!onFocusMachine) return;
+    const focusFromEvent = (event: Event) => {
+      const machineId = parseMachineFocusDetail((event as CustomEvent<unknown>).detail);
+      if (!machineId) return;
+      setDatalinksOpen(false);
+      // On compact layouts, ContextSidebar only renders MachineInspector when
+      // mobilePanelVisible is false; dismiss any open sheet centrally so every
+      // focus trigger (MiniMap, Bell, Autonomy, Energy, AI, Datalinks) reveals
+      // both the 3D machine and its inspector.
+      if (isCompactLayout) {
+        useMobileControlStore.getState().closeMobilePanel();
+      }
+      onFocusMachine(machineId);
+    };
+    window.addEventListener(MILLOS_NAV_EVENTS.focusMachine, focusFromEvent);
+    return () => window.removeEventListener(MILLOS_NAV_EVENTS.focusMachine, focusFromEvent);
+  }, [isCompactLayout, onFocusMachine]);
 
   // Sync external selection with Dock/Sidebar state
   useEffect(() => {
@@ -459,15 +497,7 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
       // Chronicle raised. Working if it opens the Chronicle, never SCADA.
       // 'safety' opens Safety for any panel that routes there. 'ai' is the
       // bell's route to an asked card (proposalCardFocus.ts).
-      if (
-        requestedMode !== 'overview' &&
-        requestedMode !== 'scada' &&
-        requestedMode !== 'autonomy' &&
-        requestedMode !== 'chronicle' &&
-        requestedMode !== 'safety' &&
-        requestedMode !== 'ai'
-      )
-        return;
+      if (!isOperationsWorkspaceTarget(requestedMode)) return;
       const mode = requestedMode === 'autonomy' ? 'management' : requestedMode;
       if (isCompactLayout) useMobileControlStore.getState().openMobilePanel(mode);
       else {
@@ -484,8 +514,8 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
         if (mode !== 'scada') onCloseSelection();
       }
     };
-    window.addEventListener('millos:open-operations-workspace', openWorkspace);
-    return () => window.removeEventListener('millos:open-operations-workspace', openWorkspace);
+    window.addEventListener(MILLOS_NAV_EVENTS.openWorkspace, openWorkspace);
+    return () => window.removeEventListener(MILLOS_NAV_EVENTS.openWorkspace, openWorkspace);
   }, [isCompactLayout, onAIPanelChange, onCloseSelection, onSCADAPanelChange]);
 
   // N, B, L and M (useKeyboardShortcuts): N opens Overview, whose first card
@@ -634,7 +664,7 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
       {isCompactLayout && !mobilePanelVisible && (
         <StatusHUD compact onFocusMachine={hudFocusMachine} />
       )}
-      <HudResult compact={isCompactLayout} />
+      <HudResult compact={isCompactLayout} onFocusMachine={hudFocusMachine} />
 
       {/* 2. Emergency Flasher - Always visible */}
       <EmergencyOverlay />
@@ -713,18 +743,17 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
           document.body
         )}
       {FEATURE_FLAGS.KNOWLEDGE_LIBRARY_ENABLED && (
-        <Datalinks isOpen={datalinksOpen} onClose={() => setDatalinksOpen(false)} />
+        <Datalinks
+          isOpen={datalinksOpen}
+          onClose={() => setDatalinksOpen(false)}
+          requestedEntryId={datalinksEntryId}
+          onRequestedEntryHandled={clearDatalinksEntry}
+        />
       )}
 
       {(!isCompactLayout || !mobilePanelVisible) && <WorkplaceAutoplayStatus />}
       {hasWorkingAgreement && quietSlotAvailable && (
-        <WorkplaceCompanion
-          onOpen={() =>
-            window.dispatchEvent(
-              new CustomEvent('millos:open-operations-workspace', { detail: 'autonomy' })
-            )
-          }
-        />
+        <WorkplaceCompanion onOpen={() => dispatchOpenWorkspace('autonomy')} />
       )}
 
       {/* The tour owns the quiet onboarding slot. */}

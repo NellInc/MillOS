@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Clock3,
   XCircle,
+  MapPin,
 } from 'lucide-react';
 import { AIDecision } from '../types';
 import { useProductionStore } from '../stores/productionStore';
@@ -27,6 +28,7 @@ import { OnDeviceOperatorRecord } from './ui/OnDeviceOperatorRecord';
 import { ActionPlanTimeline } from './ui/ActionPlanTimeline';
 import { DecisionHistoryPanel } from './ui/DecisionHistoryPanel';
 import { StrategicPriorityCards } from './ui/StrategicPriorityCards';
+import { dispatchFocusMachine } from '../utils/millosNavigation';
 import { VCLDebugPanel } from './ui/VCLDebugPanel';
 import { VCLDiffPanel } from './ui/VCLDiffPanel';
 import { DecisionReplay } from './ui/DecisionReplay';
@@ -84,16 +86,26 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
       state.costTracking.uncertainCost > 0
   );
 
-  // Get state from stores using useShallow to prevent unnecessary re-renders
-  const { aiDecisions, metrics, recordDecisionResponse } = useProductionStore(
+  // Subscribe only to stable or quantized values so machine telemetry ticks
+  // do not re-render the entire AI Command Center every frame.
+  const { aiDecisions, efficiencyPct, recordDecisionResponse } = useProductionStore(
     useShallow((state) => ({
       aiDecisions: state.aiDecisions,
-      metrics: state.metrics,
+      efficiencyPct: Number.isFinite(state.metrics.efficiency)
+        ? Math.round(state.metrics.efficiency)
+        : 0,
       recordDecisionResponse: state.recordDecisionResponse,
     }))
   );
+  const machineNames = useProductionStore(
+    useShallow((state) => {
+      const names: Record<string, string> = {};
+      for (const machine of state.machines) names[machine.id] = machine.name;
+      return names;
+    })
+  );
 
-  const alerts = useUIStore((state) => state.alerts);
+  const firstAlert = useUIStore((state) => state.alerts[0] ?? null);
   const openProposalCount = usePartnerProposalStore(
     (state) => state.proposals.filter((proposal) => proposal.status === 'open').length
   );
@@ -210,7 +222,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
   ].slice(0, 15);
 
   // `locale` re-renders this on a switch, so keyed copy is resolved afresh.
-  const latestAlert = alerts[0] ? alertText(alerts[0]) : null;
+  const latestAlert = firstAlert ? alertText(firstAlert) : null;
 
   if (!isOpen) return null;
 
@@ -220,10 +232,12 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
       <>
         <div className="h-full flex flex-col bg-transparent" data-testid="ai-command-center">
           {/* Compact Header for embedded mode */}
-          <div className="p-3 border-b border-cyan-500/20">
-            <div className="flex items-center gap-2 text-cyan-400 mb-2">
-              <Brain className="w-5 h-5" aria-hidden="true" />
-              <span className="font-bold text-sm">{t('title')}</span>
+          <div className="p-3 border-b border-cyan-200/15 bg-gradient-to-r from-cyan-400/[0.06] to-transparent">
+            <div className="flex items-center gap-2 text-cyan-300 mb-2">
+              <span className="rounded-lg border border-cyan-300/25 bg-cyan-400/12 p-1.5">
+                <Brain className="w-4 h-4 text-cyan-300" aria-hidden="true" />
+              </span>
+              <span className="font-bold tracking-[-0.015em] text-sm text-white">{t('title')}</span>
               {/* Fixed width container prevents layout jitter */}
               <span
                 className={`text-xs ml-1 w-16 ${isThinking ? 'motion-safe:animate-pulse' : 'invisible'}`}
@@ -235,7 +249,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 type="button"
                 onClick={() => setShowAISettings(true)}
                 aria-label={t('settingsLabel', { mode: modeLabel })}
-                className="ml-auto min-h-11 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="millos-well ml-auto min-h-11 flex items-center gap-1.5 px-2.5 py-1 rounded-xl transition-colors motion-reduce:transition-none hover:border-cyan-300/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {aiMode === 'gemini' && llmReady ? (
                   <>
@@ -268,10 +282,10 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 no such reading, and the old figures were made from the card
                 count (review 10, F3). */}
             <div className="grid grid-cols-2 gap-1.5 text-xs">
-              <div className="bg-slate-800/50 rounded px-2 py-1">
+              <div className="millos-well rounded-xl px-2.5 py-1.5">
                 <span className="text-slate-300">DEC</span>
                 <span
-                  className="text-purple-400 tabular-nums ml-1"
+                  className="text-cyan-300 font-mono tabular-nums ml-1.5 font-semibold"
                   data-testid="ai-decisions-count"
                 >
                   {/* The list itself, as the Decisions tab counts it: the engine's
@@ -279,26 +293,26 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                   {formatFixed(totalDecisionCount, 0)}
                 </span>
               </div>
-              <div className="bg-slate-800/50 rounded px-2 py-1">
+              <div className="millos-well rounded-xl px-2.5 py-1.5">
                 {billedThisSession ||
                 ((aiMode === 'gemini' || aiMode === 'hybrid') && !isLocalBackend && llmReady) ? (
                   <>
-                    <span className="text-emerald-400 tabular-nums">
+                    <span className="text-emerald-300 font-mono tabular-nums">
                       {t('sessionCost', { cost: formattedSessionCost })}
                     </span>
                   </>
                 ) : (
                   <>
                     {/* Nothing billed this session: local or rules-only strategy, no paid advisory. */}
-                    <span className="text-emerald-400">{t('noApiCost')}</span>
+                    <span className="text-emerald-300">{t('noApiCost')}</span>
                   </>
                 )}
               </div>
             </div>
             {/* Emergency Drill Banner */}
             {emergencyDrillMode && (
-              <div className="mt-2 px-2 py-1.5 bg-red-500/20 rounded-lg border border-red-500/30 motion-safe:animate-pulse">
-                <div className="flex items-center gap-2 text-red-300 text-xs font-bold">
+              <div className="mt-2 px-2.5 py-1.5 bg-red-500/20 rounded-xl border border-red-400/35 motion-safe:animate-pulse">
+                <div className="flex items-center gap-2 text-red-200 text-xs font-bold">
                   <Shield className="w-3.5 h-3.5" aria-hidden="true" />
                   {t('egressDrill')}
                 </div>
@@ -309,73 +323,75 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               <span className={capitalizeIn(locale)}>
                 {t('weather', { value: weather })} | {t('runWindow', { value: currentShift })}
               </span>
-              <span className="tabular-nums">
-                {t('efficiency', { value: formatFixed(metrics.efficiency, 0) })}
+              <span className="font-mono tabular-nums text-cyan-200">
+                {t('efficiency', { value: formatFixed(efficiencyPct, 0) })}
               </span>
             </div>
           </div>
 
           {/* Tab Switcher */}
-          <div
-            role="tablist"
-            aria-label={t('tabsLabel')}
-            onKeyDown={(event) => handleRovingKeyDown(event, 'tab')}
-            // Icon and label on one line in either language: an equal third
-            // was too narrow for "Recomendações", which wrapped under its icon.
-            className="px-3 py-2 border-b border-slate-800 flex gap-1.5"
-          >
-            <button
-              type="button"
-              role="tab"
-              id="ai-decisions-tab"
-              aria-selected={activeTab === 'decisions'}
-              aria-controls="ai-command-tabpanel"
-              tabIndex={activeTab === 'decisions' ? 0 : -1}
-              onClick={() => setActiveTab('decisions')}
-              className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
-                activeTab === 'decisions'
-                  ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
-                  : 'bg-slate-800/50 text-slate-300 hover:bg-slate-800'
-              }`}
+          <div className="px-3 py-2 border-b border-cyan-200/15">
+            <div
+              role="tablist"
+              aria-label={t('tabsLabel')}
+              onKeyDown={(event) => handleRovingKeyDown(event, 'tab')}
+              // Icon and label on one line in either language: an equal third
+              // was too narrow for "Recomendações", which wrapped under its icon.
+              className="millos-well flex gap-1 rounded-xl p-1"
             >
-              <Activity className="h-3 w-3 shrink-0" aria-hidden="true" />
-              {t('tabDecisions', { count: formatFixed(totalDecisionCount, 0) })}
-            </button>
+              <button
+                type="button"
+                role="tab"
+                id="ai-decisions-tab"
+                aria-selected={activeTab === 'decisions'}
+                aria-controls="ai-command-tabpanel"
+                tabIndex={activeTab === 'decisions' ? 0 : -1}
+                onClick={() => setActiveTab('decisions')}
+                className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  activeTab === 'decisions'
+                    ? 'border border-cyan-300/35 bg-cyan-500/20 text-cyan-100'
+                    : 'border border-transparent text-slate-300 hover:bg-white/[0.05] hover:text-white'
+                }`}
+              >
+                <Activity className="h-3 w-3 shrink-0" aria-hidden="true" />
+                {t('tabDecisions', { count: formatFixed(totalDecisionCount, 0) })}
+              </button>
 
-            <button
-              type="button"
-              role="tab"
-              id="ai-strategic-tab"
-              aria-selected={activeTab === 'strategic'}
-              aria-controls="ai-command-tabpanel"
-              tabIndex={activeTab === 'strategic' ? 0 : -1}
-              onClick={() => setActiveTab('strategic')}
-              className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
-                activeTab === 'strategic'
-                  ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                  : 'bg-slate-800/50 text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
-              {t('tabStrategic')}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="ai-advisory-tab"
-              aria-selected={activeTab === 'advisory'}
-              aria-controls="ai-command-tabpanel"
-              tabIndex={activeTab === 'advisory' ? 0 : -1}
-              onClick={() => setActiveTab('advisory')}
-              className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
-                activeTab === 'advisory'
-                  ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
-                  : 'bg-slate-800/50 text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <Shield className="h-3 w-3 shrink-0" aria-hidden="true" />
-              {t('tabAdvisory')}
-            </button>
+              <button
+                type="button"
+                role="tab"
+                id="ai-strategic-tab"
+                aria-selected={activeTab === 'strategic'}
+                aria-controls="ai-command-tabpanel"
+                tabIndex={activeTab === 'strategic' ? 0 : -1}
+                onClick={() => setActiveTab('strategic')}
+                className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  activeTab === 'strategic'
+                    ? 'border border-amber-300/35 bg-amber-500/20 text-amber-100'
+                    : 'border border-transparent text-slate-300 hover:bg-white/[0.05] hover:text-white'
+                }`}
+              >
+                <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
+                {t('tabStrategic')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="ai-advisory-tab"
+                aria-selected={activeTab === 'advisory'}
+                aria-controls="ai-command-tabpanel"
+                tabIndex={activeTab === 'advisory' ? 0 : -1}
+                onClick={() => setActiveTab('advisory')}
+                className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  activeTab === 'advisory'
+                    ? 'border border-cyan-300/35 bg-cyan-500/20 text-cyan-100'
+                    : 'border border-transparent text-slate-300 hover:bg-white/[0.05] hover:text-white'
+                }`}
+              >
+                <Shield className="h-3 w-3 shrink-0" aria-hidden="true" />
+                {t('tabAdvisory')}
+              </button>
+            </div>
           </div>
 
           {/* Screen-reader-only live region announcing the newest AI decision */}
@@ -415,10 +431,15 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 {listedDecisions.map((decision: AIDecision) => {
                   // A card the engine filed reads in the language active now.
                   const text = decisionCardText(decision, locale);
+                  const targetMachineName =
+                    decision.machineId &&
+                    Object.prototype.hasOwnProperty.call(machineNames, decision.machineId)
+                      ? machineNames[decision.machineId]
+                      : undefined;
                   return (
                     <div
                       key={decision.id}
-                      className={`bg-slate-800/50 rounded-lg border p-2 ${
+                      className={`millos-card rounded-xl border p-2.5 ${
                         decision.status === 'completed'
                           ? 'border-green-500/20'
                           : decision.status === 'in_progress'
@@ -428,13 +449,13 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                     >
                       <div className="flex items-start gap-2">
                         <div
-                          className={`p-1 rounded bg-gradient-to-br ${getDecisionTypeColor(decision.type)}`}
+                          className={`p-1 rounded-lg bg-gradient-to-br ${getDecisionTypeColor(decision.type)}`}
                         >
                           {getDecisionTypeIcon(decision.type, 'lg')}
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-200 uppercase">
+                            <span className="millos-well text-[10px] px-1.5 py-0.5 rounded-md text-slate-200 uppercase">
                               {t('decisionType', { value: decision.type })}
                             </span>
                             <span
@@ -473,11 +494,23 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                               type="button"
                               id={`ai-inspect-${decision.id}`}
                               onClick={() => setSelectedDecision(decision)}
-                              className="inline-flex min-h-11 items-center gap-1 rounded-md bg-slate-900/70 px-2.5 text-[11px] text-cyan-300 transition-colors motion-reduce:transition-none hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                              className="millos-well inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 text-[11px] text-cyan-200 transition-colors motion-reduce:transition-none hover:border-cyan-300/35 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                             >
                               <Eye className="h-3 w-3" aria-hidden="true" />
                               {t('inspectEvidence')}
                             </button>
+                            {targetMachineName && decision.machineId && (
+                              <button
+                                type="button"
+                                data-testid="ai-decision-locate"
+                                aria-label={t('locateMachine', { machine: targetMachineName })}
+                                onClick={() => dispatchFocusMachine(decision.machineId!)}
+                                className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-cyan-300/35 bg-cyan-400/12 px-2.5 text-[11px] text-cyan-100 transition-colors motion-reduce:transition-none hover:bg-cyan-400/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                              >
+                                <MapPin className="h-3 w-3" aria-hidden="true" />
+                                {t('locateButton')}
+                              </button>
+                            )}
                             {decision.status === 'pending' && (
                               <>
                                 <button

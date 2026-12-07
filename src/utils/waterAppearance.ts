@@ -28,7 +28,7 @@ export const WATER_PROFILES = {
     speed: 0.4,
     drift: 0.03,
     waveHeight: 0.002,
-    rippleStrength: 0.14,
+    rippleStrength: 0.28,
     roughness: 0.075,
     shoreFoam: 0,
   },
@@ -44,7 +44,7 @@ export const WATER_PROFILES = {
     speed: 0.35,
     drift: 0,
     waveHeight: 0.0005,
-    rippleStrength: 0.12,
+    rippleStrength: 0.15,
     roughness: 0.065,
     shoreFoam: 0,
   },
@@ -135,14 +135,14 @@ export const WATER_SKY_DETAIL_PROFILE = {
  */
 export const WATER_NATURAL_PROFILE = {
   weight: 0.55,
-  tint: [0.74, 1.07, 0.8],
+  tint: [0.68, 1.08, 0.78],
   /**
    * Still water's deep end moves this far toward the shallows (Medium and
    * up). The lake's #143b48 deep is a sixth of its shallows' luminance, so the
    * fully deep core read as a dark smudge at noon beside water still on the
    * depth ramp (land7-med-12: sRGB luma 74 against 88; round 5 82 against 83).
    */
-  deepLift: 0.25,
+  deepLift: 0.19,
 } as const;
 
 /** CPU mirror of the still-water deep end on Medium, before the natural shift. */
@@ -170,12 +170,12 @@ export function naturalWaterBody(colour: THREE.Color, weight: number): THREE.Col
  * far shore (final5-med-06, 18:30, 22:00 water).
  */
 export const WATER_BANK_PROFILE = {
-  bankMetres: 1.0,
+  bankMetres: 2.65,
   bankVariation: 0.4,
   reedVariation: 0.35,
   reedScale: 9,
   ramp: [0.3, 1.7],
-  shade: 0.34,
+  shade: 0.14,
 } as const;
 
 /** CPU mirror of the bank term on the reflected colour: darker, same hue. */

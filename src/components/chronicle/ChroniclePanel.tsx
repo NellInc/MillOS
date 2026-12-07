@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { answerablePending } from '../../chronicle/engine';
 import { EVENT_DECK } from '../../chronicle/eventDeck';
 import { useChronicleStore } from '../../stores/chronicleStore';
+import { useOperationsCampaignStore } from '../../stores/operationsCampaignStore';
 import { CharterScreen } from './CharterScreen';
 import { ChronicleOverview } from './ChronicleOverview';
 import { LedgerTab } from './LedgerTab';
@@ -34,6 +35,7 @@ const SCROLL = 'h-full overflow-y-auto overscroll-contain custom-scrollbar p-3';
 export function ChroniclePanel() {
   const t = useT(messages);
   const state = useChronicleStore((s) => s.chronicle);
+  const incidents = useOperationsCampaignStore((s) => s.incidents);
   const seeNotes = useChronicleStore((s) => s.seeNotes);
   const [tab, setTab] = useState<TabId>('overview');
   // The badge says what is new since the player last looked; opening the tab is
@@ -104,7 +106,17 @@ export function ChroniclePanel() {
   const unread = state.unlockedNotes.filter(
     (id) => !state.readNotes.includes(id) && !state.seenNotes.includes(id)
   ).length;
-  const awaiting = answerablePending(state, EVENT_DECK).length;
+  const awaiting =
+    answerablePending(state, EVENT_DECK).length +
+    (state.status === 'active' && state.fire.active && !state.fire.suppressing ? 1 : 0) +
+    (state.status === 'active' && state.upkeepShortfall !== null ? 1 : 0) +
+    (state.status === 'active'
+      ? state.ownedIncidents.filter((owned) =>
+          incidents.some(
+            (incident) => incident.id === owned.incidentId && incident.phase !== 'resolved'
+          )
+        ).length
+      : 0);
   // An open proposal and running warnings wait on the steward in the Policy tab.
   const attention = (state.governance.proposal ? 1 : 0) + state.governance.countdowns.length;
   return (

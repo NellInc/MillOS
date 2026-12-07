@@ -213,10 +213,10 @@ const PIPE_CROSS_BEAM_GEOMETRY = createPipeCrossBeamGeometry();
  */
 const PIPE_FLANGE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
-    color: '#8b9ca0',
-    metalness: 0.78,
-    roughness: 0.35,
-    envMapIntensity: 0.65,
+    color: '#b8c6ca',
+    metalness: 0.85,
+    roughness: 0.16,
+    envMapIntensity: 1.92,
   }),
   'metal',
   { indoorBounce: 0.85 }
@@ -229,6 +229,7 @@ const SPOUT_SUPPORT_SLATE_MATERIAL = applyWorldSurface(
     indoorBounce: 0.85,
   }
 );
+SPOUT_SUPPORT_SLATE_MATERIAL.envMapIntensity = 1.08;
 const SPOUT_SUPPORT_GRAY_MATERIAL = applyWorldSurface(
   PIPE_MATERIALS.supportGray.clone(),
   'painted',
@@ -236,6 +237,7 @@ const SPOUT_SUPPORT_GRAY_MATERIAL = applyWorldSurface(
     indoorBounce: 0.85,
   }
 );
+SPOUT_SUPPORT_GRAY_MATERIAL.envMapIntensity = 1.08;
 
 interface PipeRouteMesh {
   readonly family: PipeRouteFamily;
@@ -322,7 +324,7 @@ export const getSpoutRouteMaterials = (): Record<PipeRouteFamily, THREE.MeshStan
   detailNormal.anisotropy = 8;
   detailNormal.needsUpdate = true;
 
-  const normalScale = new THREE.Vector2(0.22, 0.22);
+  const normalScale = new THREE.Vector2(0.3, 0.3);
 
   const derive = (
     source: THREE.MeshStandardMaterial,
@@ -338,17 +340,18 @@ export const getSpoutRouteMaterials = (): Record<PipeRouteFamily, THREE.MeshStan
     material.roughness = finishRoughness / ORM_MEAN_ROUGHNESS;
     material.normalMap = detailNormal;
     material.normalScale = normalScale;
-    // Keep indoor galvanized ductwork from mirroring the outdoor PMREM sky band.
-    material.envMapIntensity = 0.72;
+    // Keep indoor galvanized and brushed-stainless ductwork catching overhead
+    // strips and golden-hour skylight glints without sky-mirroring.
+    material.envMapIntensity = family === 'pneumatic' ? 1.56 : family === 'finished' ? 1.96 : 1.82;
     return applyWorldSurface(material, family === 'pneumatic' ? 'painted' : 'metal', {
       indoorBounce: 0.85,
     });
   };
 
   routeMaterialCache = {
-    intake: derive(PIPE_MATERIALS.lightPipe, 0.42, '#b8c2bf', 'intake'),
-    pneumatic: derive(PIPE_MATERIALS.whitePipe, 0.38, '#9ba7a1', 'pneumatic'),
-    finished: derive(PIPE_MATERIALS.lightPipe, 0.32, '#cbd0c9', 'finished'),
+    intake: derive(PIPE_MATERIALS.lightPipe, 0.42, '#b4c0c2', 'intake'),
+    pneumatic: derive(PIPE_MATERIALS.whitePipe, 0.38, '#aeb8bc', 'pneumatic'),
+    finished: derive(PIPE_MATERIALS.lightPipe, 0.32, '#d0d8da', 'finished'),
   };
   return routeMaterialCache;
 };

@@ -52,7 +52,7 @@ export const RAIN_RING_SPEED = 0.26;
 export const RAIN_FAR = { roughness: 0.12, reflectanceLoss: 0.18 } as const;
 
 /** Slope gain of a ring's envelope, the part that survives past a few metres. */
-export const RAIN_RING_ENVELOPE = 0.012;
+export const RAIN_RING_ENVELOPE = 0.022;
 
 const f = (v: number) => v.toFixed(4);
 
@@ -103,7 +103,7 @@ vec3 millosRainRings( vec2 p, float time, float precipitation ) {
       float life = smoothstep( 0.0, 0.09, t ) * ( 1.0 - smoothstep( 0.51, 0.97, t ) );
       float crater = exp( -pow( ( r - 0.062 * t / 0.13 ) / 0.035, 2.0 ) ) * exp( -21.0 * t );
       vec2 radial = delta / max( r, 0.001 );
-      slope += radial * ( ( 0.15 * life * packet * cos( phase ) + 0.33 * crater ) * resolve
+      slope += radial * ( ( 0.22 * life * packet * cos( phase ) + 0.42 * crater ) * resolve
         + ${f(RAIN_RING_ENVELOPE)} * life * packetSlope * resolveEnvelope ) * falls;
       height += life * ( packet * sin( phase ) * resolve + 0.3 * packet * resolveEnvelope ) * falls;
     }

@@ -40,22 +40,32 @@ const lit = (
   roughness = 0.7,
   metalness = 0,
   profile?: WorldSurfaceProfileName,
-  overrides?: WorldSurfaceOverrides
+  overrides?: WorldSurfaceOverrides,
+  envMapIntensity?: number
 ) =>
   applyWorldSurface(
-    new THREE.MeshStandardMaterial({ name, color, roughness, metalness }),
+    new THREE.MeshStandardMaterial({
+      name,
+      color,
+      roughness,
+      metalness,
+      ...(envMapIntensity !== undefined ? { envMapIntensity } : {}),
+    }),
     profile ?? (metalness >= 0.55 ? 'metal' : roughness >= 0.8 ? 'masonry' : 'painted'),
     overrides
   );
 
 const M = {
-  frame: lit('exit-door-frame', '#4a5056', 0.48, 0.25),
-  leaf: lit('exit-door-leaf', '#3d5a4c', 0.54, 0.06),
-  steel: lit('exit-door-hardware', '#b7bcc1', 0.3, 0.85),
-  concrete: lit('exit-landing-concrete', '#a7a49c', 0.92, 0, 'masonry', { lichen: 0 }),
-  barrier: lit('exit-walk-barrier', '#e0b21a', 0.5, 0.06, 'signage'),
+  frame: lit('exit-door-frame', '#4a5056', 0.38, 0.25, undefined, { weatherWet: true }),
+  leaf: lit('exit-door-leaf', '#3d5a4c', 0.42, 0.06, undefined, { weatherWet: true }),
+  steel: lit('exit-door-hardware', '#b7bcc1', 0.22, 0.85, undefined, { weatherWet: true }, 1.12),
+  concrete: lit('exit-landing-concrete', '#a7a49c', 0.82, 0, 'masonry', {
+    lichen: 0,
+    weatherWet: true,
+  }),
+  barrier: lit('exit-walk-barrier', '#e0b21a', 0.4, 0.06, 'signage', { weatherWet: true }),
   housing: lit('exit-sign-housing', '#e9e9e6', 0.46),
-  post: lit('exit-sign-post', '#3b4148', 0.45, 0.55),
+  post: lit('exit-sign-post', '#3b4148', 0.36, 0.55, undefined, { weatherWet: true }, 1.08),
   signBack: lit('assembly-sign-back', '#1d7a46', 0.58, 0, 'signage'),
   walkFill: lit('exit-walk-green', '#2f7d4a', 0.85, 0, 'signage'),
   walkLine: lit('exit-walk-white', '#f2f2ee', 0.85, 0, 'signage'),
@@ -65,8 +75,9 @@ const LAMP = new THREE.MeshBasicMaterial({ name: 'exit-bulkhead-diffuser', color
 const GLASS = new THREE.MeshStandardMaterial({
   name: 'exit-door-vision-panel',
   color: '#cfe3e6',
-  roughness: 0.08,
+  roughness: 0.05,
   metalness: 0.1,
+  envMapIntensity: 1.35,
   transparent: true,
   opacity: 0.35,
   depthWrite: false,
@@ -645,7 +656,7 @@ export function StepFreeExits() {
         castShadow
         receiveShadow
       />
-      <mesh name="exit-sign-housings" geometry={geometry.housing} material={M.housing} castShadow />
+      <mesh name="exit-sign-housings" geometry={geometry.housing} material={M.housing} />
       <mesh name="exit-sign-posts" geometry={geometry.post} material={M.post} castShadow />
       <mesh
         name="assembly-sign-backs"

@@ -42,15 +42,15 @@ export const PRECIPITATION = {
   fallSpeed: 9.5,
   /** Per-drop speed factor: base and spread, so drops do not fall in step. */
   rate: [0.85, 0.3],
-  /** Streak length, metres: about 1/12 s of fall, a camera exposure's smear. */
-  streak: 0.8,
+  /** Streak length, metres: about 1/8 s of fall, a sleek storm smear. */
+  streak: 1.15,
   maxDrops: 7000,
   perTier: { low: 1400, medium: 3200, high: 5200, ultra: 7000 } satisfies Record<
     GraphicsQuality,
     number
   >,
-  opacity: 0.34,
-  color: '#c3cdd6',
+  opacity: 0.36,
+  color: '#c8d4de',
 } as const;
 
 export function precipitationDropCount(quality: GraphicsQuality, precipitation: number): number {
@@ -89,7 +89,7 @@ void main() {
   // Thin near the eye (a drop on the lens reads as a scratch) and at the edge
   // of the volume, so the wrap is never seen.
   vAlpha = smoothstep( 1.5, 4.0, eyeDistance ) * ( 1.0 - smoothstep( ${f(PRECIPITATION.halfExtent * 0.6)}, ${f(PRECIPITATION.halfExtent)}, eyeDistance ) )
-      * ( 1.0 - 0.5 * aEnd );
+      * ( 1.0 - 0.85 * aEnd );
   gl_Position = projectionMatrix * viewMatrix * vec4( world, 1.0 );
 }
 `;
@@ -100,6 +100,7 @@ void main() {
 const fragmentShader = /* glsl */ `
 uniform vec3 uColor;
 uniform float uOpacity;
+uniform float uNightWarmth;
 varying float vAlpha;
 varying vec3 vRainWorld;
 bool rainSheltered( vec3 p ) {
@@ -108,7 +109,11 @@ ${SHELTER_GLSL}
 }
 void main() {
   if ( vAlpha <= 0.001 || rainSheltered( vRainWorld ) ) discard;
-  gl_FragColor = vec4( uColor, uOpacity * vAlpha );
+  float facadeGlow = ( 1.0 - smoothstep( 46.0, 74.0, abs( vRainWorld.x ) ) )
+      * ( 1.0 - smoothstep( 44.0, 78.0, abs( vRainWorld.z ) ) )
+      * ( 1.0 - smoothstep( 15.0, 24.0, vRainWorld.y ) );
+  vec3 rainCol = mix( uColor, vec3( 1.0, 0.78, 0.40 ), facadeGlow * 0.76 * uNightWarmth );
+  gl_FragColor = vec4( rainCol, uOpacity * vAlpha * ( 1.0 + facadeGlow * 0.65 * uNightWarmth ) );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -195,6 +200,7 @@ export function createPrecipitationMaterial(): THREE.ShaderMaterial {
       uWind: { value: new THREE.Vector2() },
       uColor: { value: new THREE.Color(PRECIPITATION.color) },
       uOpacity: { value: PRECIPITATION.opacity },
+      uNightWarmth: { value: 0 },
     },
     transparent: true,
     depthWrite: false,
@@ -250,18 +256,20 @@ export function Precipitation() {
       reducedMotion
     );
     // Wind slants the fall; storm rain drives hard.
-    const wind = atmosphere.wind * 3.2;
+    const wind = atmosphere.wind * 3.8;
     (material.uniforms.uWind.value as THREE.Vector2).set(wind * 0.8, wind * 0.6);
     // Modulate streak luminance with daylight and storm-deck light attenuation
     // so dusk, night, and midday storm rain blends with the overcast sky.
+    const clampedDaylight = THREE.MathUtils.clamp(atmosphere.daylight, 0, 1);
     const rainBrightness =
-      (0.42 + 0.58 * THREE.MathUtils.clamp(atmosphere.daylight, 0, 1)) *
+      (0.42 + 0.58 * clampedDaylight) *
       (0.72 + 0.28 * THREE.MathUtils.clamp(atmosphere.lightMultiplier, 0, 1));
     (material.uniforms.uColor.value as THREE.Color)
       .copy(RAIN_BASE_COLOR)
       .multiplyScalar(rainBrightness);
     material.uniforms.uOpacity.value =
       PRECIPITATION.opacity * (0.7 + 0.3 * atmosphere.precipitation);
+    material.uniforms.uNightWarmth.value = 1 - clampedDaylight;
   });
 
   return <primitive object={lines} />;

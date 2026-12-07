@@ -11,7 +11,8 @@ import React, { useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useShallow } from 'zustand/react/shallow';
-import { Activity, Gauge, Zap, Target, TrendingUp, TrendingDown } from 'lucide-react';
+import { Activity, Gauge, Zap, Target, TrendingUp, TrendingDown, X } from 'lucide-react';
+import { MachineType } from '../../types';
 import { useProductionStore } from '../../stores/productionStore';
 import { useAIConfigStore } from '../../stores/aiConfigStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
@@ -27,6 +28,8 @@ import {
 } from '../../utils/energyCalculations';
 
 import { formatFixed, formatGrouped, useT } from '../../i18n';
+import { dispatchFocusMachine, dispatchOpenWorkspace } from '../../utils/millosNavigation';
+import { selectClockMinuteOfDay } from '../../utils/timeFormatting';
 import { multiObjectiveDashboardMessages } from './MultiObjectiveDashboard.messages';
 
 // `label` is the objective's identity (compared below); the visible name comes from the catalog.
@@ -77,7 +80,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
   const showMultiObjective = useAIConfigStore((state) => state.showMultiObjective);
   // Open together, the two dashboards sit side by side right of the left column.
   const energyOpen = useAIConfigStore((state) => state.showEnergyDashboard);
-  const metrics = useProductionStore((state) => state.metrics);
+  const metricQuality = useProductionStore((state) => state.metrics.quality);
   const machines = useProductionStore((state) => state.machines);
   const lineRate = useProductionStore((state) => state.productionSpeed);
   // The production goal is the running programme's committed kilograms (D11).
@@ -92,7 +95,8 @@ export const MultiObjectiveDashboard: React.FC = () => {
     );
     return order ? order.recipe.minimumQuality : null;
   });
-  const gameTime = useGameSimulationStore((state) => state.gameTime);
+  const clockMinute = useGameSimulationStore(selectClockMinuteOfDay);
+  const gameTime = clockMinute / 60;
   const emergencyActive = useGameSimulationStore((state) => state.emergencyActive);
   // The multipliers the campaign bills at and the Energy dashboard shows.
   const incidentEnergy = useOperationsCampaignStore(
@@ -128,8 +132,8 @@ export const MultiObjectiveDashboard: React.FC = () => {
   const objectives = useMemo<ObjectiveMetric[]>(() => {
     // Quality is the stamp packed now (metrics.quality), and a FAIL scores 0:
     // only a missing reading falls back, never a failed one.
-    const quality = Number.isFinite(metrics.quality) ? metrics.quality : 95;
-    const hour = Number.isFinite(gameTime) ? ((gameTime % 24) + 24) % 24 : 0;
+    const quality = Number.isFinite(metricQuality) ? metricQuality : 95;
+    const hour = gameTime;
 
     // The site's instantaneous demand (kW), the figure the Energy dashboard
     // shows and the campaign bills: machines at the line rate, standby and
@@ -217,7 +221,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
       },
     ];
   }, [
-    metrics,
+    metricQuality,
     machines,
     programme,
     orderMinimum,
@@ -231,6 +235,47 @@ export const MultiObjectiveDashboard: React.FC = () => {
 
   // The summary names the objectives whose rule is not met, and only those.
   const offTarget = objectives.filter((obj) => !obj.met);
+
+  const handleObjectiveAction = (label: ObjectiveLabel) => {
+    if (label === 'Energy') {
+      useAIConfigStore.getState().setShowEnergyDashboard(true);
+      return;
+    }
+    if (label === 'Quality') {
+      const qualityMachine = [...machines]
+        .filter(
+          (m) =>
+            m.type === MachineType.ROLLER_MILL ||
+            m.type === MachineType.PLANSIFTER ||
+            m.type === MachineType.PACKER
+        )
+        .sort((a, b) => {
+          const aSev = a.status === 'critical' ? 2 : a.status === 'warning' ? 1 : 0;
+          const bSev = b.status === 'critical' ? 2 : b.status === 'warning' ? 1 : 0;
+          if (bSev !== aSev) return bSev - aSev;
+          return (b.metrics?.wear ?? 0) - (a.metrics?.wear ?? 0);
+        })[0];
+      if (
+        qualityMachine &&
+        (qualityMachine.status === 'critical' ||
+          qualityMachine.status === 'warning' ||
+          (qualityMachine.metrics?.wear ?? 0) >= 35)
+      ) {
+        dispatchFocusMachine(qualityMachine.id);
+        return;
+      }
+    }
+    dispatchOpenWorkspace('overview');
+  };
+
+  const OBJECTIVE_ACTION_KEYS: Record<
+    ObjectiveLabel,
+    'openProduction' | 'openQuality' | 'openEnergy'
+  > = {
+    Production: 'openProduction',
+    Quality: 'openQuality',
+    Energy: 'openEnergy',
+  };
 
   if (!showMultiObjective) return null;
 
@@ -249,18 +294,26 @@ export const MultiObjectiveDashboard: React.FC = () => {
       // bar. Right of that column, below the HUD and any banner under it, and
       // above the dock, scrolling in itself; right of the energy dashboard
       // when that is open too. Working if it overlaps neither at 1280 x 720.
-      className={`fixed left-4 top-20 z-40 max-h-[calc(100dvh-12.5rem)] w-64 overflow-y-auto overscroll-contain rounded-xl border-purple-500/30 millos-glass millos-glass-thick millos-glass-scroll focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 lg:top-28 lg:max-h-[calc(100dvh-14.5rem)] ${
+      className={`fixed left-4 top-20 z-40 max-h-[calc(100dvh-12.5rem)] w-64 overflow-y-auto overscroll-contain rounded-2xl border-cyan-300/25 millos-glass millos-glass-thick millos-glass-scroll focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 lg:top-28 lg:max-h-[calc(100dvh-14.5rem)] ${
         energyOpen ? 'lg:left-[43.5rem]' : 'lg:left-[22rem]'
       }`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-700/50">
+      <div className="flex items-center justify-between px-3 py-2.5 border-b border-cyan-200/15 bg-gradient-to-r from-cyan-400/[0.06] to-transparent">
         <div className="flex items-center gap-2">
-          <div className="p-1.5 rounded-lg bg-purple-500/20">
-            <Target className="w-4 h-4 text-purple-400" aria-hidden="true" />
+          <div className="p-1.5 rounded-lg border border-cyan-300/25 bg-cyan-400/12">
+            <Target className="w-4 h-4 text-cyan-300" aria-hidden="true" />
           </div>
-          <span className="text-sm font-medium text-white">{t('title')}</span>
+          <span className="text-sm font-semibold tracking-[-0.015em] text-white">{t('title')}</span>
         </div>
+        <button
+          type="button"
+          onClick={() => useAIConfigStore.getState().setShowMultiObjective(false)}
+          aria-label={t('close')}
+          className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-300 transition-colors motion-reduce:transition-none hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </button>
       </div>
 
       {/* Objectives Grid */}
@@ -270,9 +323,13 @@ export const MultiObjectiveDashboard: React.FC = () => {
             ? OBJECTIVE_COLORS[obj.color]
             : DEFAULT_OBJECTIVE_COLOR;
           return (
-            <div
+            <button
               key={obj.label}
-              className="bg-slate-800/50 rounded-lg p-2"
+              type="button"
+              data-testid={`objective-card-${obj.label.toLowerCase()}`}
+              onClick={() => handleObjectiveAction(obj.label)}
+              aria-label={t(OBJECTIVE_ACTION_KEYS[obj.label])}
+              className="millos-well rounded-xl p-2.5 text-left transition-colors motion-reduce:transition-none hover:border-cyan-300/40 hover:bg-[#081c2b]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               data-progress={Math.round(obj.progress)}
             >
               <div className="flex items-center justify-between mb-1.5">
@@ -293,7 +350,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
                 )}
               </p>
               {/* Progress bar */}
-              <div className="mt-1.5 h-1 bg-slate-700/50 rounded-full overflow-hidden">
+              <div className="millos-meter-track mt-1.5 h-1.5 rounded-full overflow-hidden">
                 <motion.div
                   initial={reducedMotion ? false : { width: 0 }}
                   animate={{ width: `${obj.progress}%` }}
@@ -306,7 +363,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
                   {line}
                 </p>
               ))}
-            </div>
+            </button>
           );
         })}
       </div>
@@ -315,10 +372,10 @@ export const MultiObjectiveDashboard: React.FC = () => {
       <div className="px-3 pb-3">
         <div
           aria-live="polite"
-          className={`p-2 rounded-lg text-xs ${
+          className={`rounded-xl px-2.5 py-2 text-xs font-medium ${
             offTarget.length === 0
-              ? 'bg-green-500/10 text-green-300 border border-green-500/20'
-              : 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
+              ? 'border border-emerald-400/30 bg-emerald-500/12 text-emerald-200'
+              : 'border border-amber-400/30 bg-amber-500/12 text-amber-200'
           }`}
         >
           {offTarget.length === 0

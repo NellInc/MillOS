@@ -264,6 +264,31 @@ const rootIndex = `<!DOCTYPE html>
 </html>
 `;
 fs.writeFileSync(path.join(outputDirectory, 'index.html'), rootIndex);
+const landingRedirectDir = path.join(outputDirectory, 'landing');
+fs.mkdirSync(landingRedirectDir, { recursive: true });
+fs.writeFileSync(
+  path.join(landingRedirectDir, 'index.html'),
+  `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="refresh" content="0;url=/${currentVersion}/landing/">
+  <title>MillOS | A Living 3D Grain Mill in Your Browser</title>
+  <link rel="canonical" href="https://www.millos.net/${currentVersion}/landing/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="MillOS | A Living 3D Grain Mill in Your Browser" />
+  <meta property="og:description" content="Fifteen interactive machines across four production zones, 122 simulated SCADA tags, and a dual-brain AI in a sunlit valley." />
+  <meta property="og:image" content="https://www.millos.net/${currentVersion}/landing/media/millos-og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://www.millos.net/${currentVersion}/landing/media/millos-og-card.png" />
+</head>
+<body>
+  <p>Redirecting to <a href="/${currentVersion}/landing/">MillOS Landing</a>...</p>
+</body>
+</html>
+`
+);
 fs.copyFileSync(releaseMatrixPath, path.join(outputDirectory, 'release-matrix.json'));
 
 for (const file of ['og-image.png', 'llms.txt', 'indexnow-key.txt', 'BingSiteAuth.xml']) {

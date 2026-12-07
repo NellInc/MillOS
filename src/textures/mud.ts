@@ -39,9 +39,9 @@ export const generateMud = (size: number = 512, options: MudOptions = {}): THREE
     const data = new Uint8Array(size * size * 4);
 
     // Base mud colors (browns)
-    const dryMud = { r: 0.4, g: 0.3, b: 0.2 };
-    const wetMud = { r: 0.25, g: 0.18, b: 0.12 };
-    const puddle = { r: 0.15, g: 0.12, b: 0.1 };
+    const dryMud = { r: 0.38, g: 0.29, b: 0.19 };
+    const wetMud = { r: 0.22, g: 0.16, b: 0.1 };
+    const puddle = { r: 0.13, g: 0.11, b: 0.09 };
 
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {

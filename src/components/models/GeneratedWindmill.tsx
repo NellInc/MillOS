@@ -281,9 +281,9 @@ const WINDMILL_HUB_GEOMETRY = createWindmillHubGeometry();
 const WINDMILL_HUB_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'windmill-shaft-iron',
   color: '#4a4d4f',
-  roughness: 0.5,
-  metalness: 0.5,
-  envMapIntensity: 0.65,
+  roughness: 0.36,
+  metalness: 0.82,
+  envMapIntensity: 1.08,
 });
 
 /**

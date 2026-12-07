@@ -233,7 +233,7 @@ export const SettingsPanel: React.FC<{
           <Gauge size={14} className="text-orange-500" aria-hidden="true" />
           {t('simulationControl')}
         </h3>
-        <div className="bg-slate-800/50 p-3 rounded-xl border border-white/5">
+        <div className="millos-card rounded-xl p-3.5">
           <div className="flex justify-between text-xs mb-2">
             <label htmlFor="production-speed-slider" className="text-slate-300">
               {t('productionSpeed')}
@@ -271,7 +271,7 @@ export const SettingsPanel: React.FC<{
           <Volume2 size={14} className="text-cyan-400" aria-hidden="true" />
           {t('audio')}
         </h3>
-        <div className="bg-slate-800/50 p-3 rounded-xl border border-white/5 space-y-4">
+        <div className="millos-card rounded-xl p-3.5 space-y-4">
           {/* Master Volume */}
           <div>
             <div className="flex justify-between items-center mb-2">
@@ -324,7 +324,11 @@ export const SettingsPanel: React.FC<{
                 onClick={() => audio.setMusicEnabled(!audio.musicEnabled)}
                 aria-label={t('musicPlayback')}
                 aria-pressed={audio.musicEnabled}
-                className={`min-h-11 min-w-11 rounded px-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${audio.musicEnabled ? 'bg-emerald-700 text-white' : 'bg-slate-700 text-slate-200'}`}
+                className={`min-h-11 min-w-11 rounded-lg px-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  audio.musicEnabled
+                    ? 'border border-emerald-400/35 bg-emerald-500/20 text-emerald-100'
+                    : 'millos-well text-slate-300'
+                }`}
               >
                 {audio.musicEnabled ? t('on') : t('off')}
               </button>
@@ -410,8 +414,8 @@ export const SettingsPanel: React.FC<{
                   onClick={() => setPAMode(mode)}
                   className={`min-h-11 rounded-lg px-2 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     paMode === mode
-                      ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/50'
-                      : 'bg-slate-900/60 text-slate-300 hover:bg-slate-700'
+                      ? 'border border-cyan-300/35 bg-cyan-400/18 text-cyan-100'
+                      : 'millos-well text-slate-300 hover:border-cyan-200/25 hover:text-white'
                   }`}
                 >
                   {label}
@@ -431,8 +435,10 @@ export const SettingsPanel: React.FC<{
               onClick={() => setVoiceEnabled(!voiceEnabled)}
               aria-label={t('paVoice')}
               aria-pressed={voiceEnabled}
-              className={`min-h-11 min-w-11 rounded px-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
-                voiceEnabled ? 'bg-teal-700 text-white' : 'bg-slate-700 text-slate-200'
+              className={`min-h-11 min-w-11 rounded-lg px-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                voiceEnabled
+                  ? 'border border-teal-400/35 bg-teal-500/20 text-teal-100'
+                  : 'millos-well text-slate-300'
               }`}
             >
               {voiceEnabled ? t('on') : t('off')}
@@ -466,8 +472,8 @@ export const SettingsPanel: React.FC<{
                     }}
                     className={`min-h-11 rounded-lg px-2 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 ${
                       chosen
-                        ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/50'
-                        : 'bg-slate-900/60 text-slate-300 hover:bg-slate-700'
+                        ? 'border border-cyan-300/35 bg-cyan-400/18 text-cyan-100'
+                        : 'millos-well text-slate-300 hover:border-cyan-200/25 hover:text-white'
                     }`}
                   >
                     {name}
@@ -486,8 +492,10 @@ export const SettingsPanel: React.FC<{
               onClick={() => setCaptionsEnabled(!captionsEnabled)}
               aria-label={t('paCaptions')}
               aria-pressed={captionsEnabled}
-              className={`min-h-11 min-w-11 rounded px-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
-                captionsEnabled ? 'bg-teal-700 text-white' : 'bg-slate-700 text-slate-200'
+              className={`min-h-11 min-w-11 rounded-lg px-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                captionsEnabled
+                  ? 'border border-teal-400/35 bg-teal-500/20 text-teal-100'
+                  : 'millos-well text-slate-300'
               }`}
             >
               {captionsEnabled ? t('on') : t('off')}
@@ -511,7 +519,7 @@ export const SettingsPanel: React.FC<{
                   value={transcriptQuery}
                   onChange={(event) => setTranscriptQuery(event.target.value)}
                   placeholder={t('searchTranscript')}
-                  className="min-h-11 w-full rounded-lg border border-slate-700 bg-slate-950/70 pl-8 pr-3 text-xs text-slate-200 placeholder:text-slate-400 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="millos-well min-h-11 w-full rounded-xl pl-8 pr-3 text-xs text-slate-200 placeholder:text-slate-400 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 />
               </label>
               <div
@@ -519,7 +527,7 @@ export const SettingsPanel: React.FC<{
                 tabIndex={0}
                 aria-label={t('paTranscript')}
                 aria-live="off"
-                className="max-h-48 space-y-1 overflow-y-auto overscroll-contain rounded-lg bg-slate-950/50 p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+                className="millos-well max-h-48 space-y-1.5 overflow-y-auto overscroll-contain rounded-xl p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
               >
                 {filteredTranscript.length === 0 ? (
                   <p className="p-2 text-[10px] text-slate-300">
@@ -580,7 +588,7 @@ export const SettingsPanel: React.FC<{
             <BookOpen size={14} className="text-amber-400" aria-hidden="true" />
             {t('knowledgeSystem')}
           </h3>
-          <div className="bg-slate-800/50 p-3 rounded-xl border border-white/5 space-y-1">
+          <div className="millos-card rounded-xl p-3.5 space-y-1">
             <button
               type="button"
               onClick={() => {
@@ -629,7 +637,7 @@ export const SettingsPanel: React.FC<{
           {t('graphics')}
         </h3>
 
-        <div className="bg-slate-800/50 p-3 rounded-xl border border-white/5 space-y-4">
+        <div className="millos-card rounded-xl p-3.5 space-y-4">
           {/* Quality Presets */}
           <div
             className="grid grid-cols-4 gap-1"
@@ -655,7 +663,7 @@ export const SettingsPanel: React.FC<{
                         : quality === 'high'
                           ? 'bg-cyan-700 text-white'
                           : 'bg-purple-700 text-white'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    : 'millos-well text-slate-300 hover:border-cyan-200/25 hover:text-white'
                 }`}
               >
                 {t('qualityName', { quality })}
@@ -858,7 +866,7 @@ export const SettingsPanel: React.FC<{
           <Monitor size={14} className="text-cyan-400" aria-hidden="true" />
           {t('interfaceAccessibility')}
         </h3>
-        <div className="rounded-xl border border-white/5 bg-slate-800/50 p-3">
+        <div className="millos-card rounded-xl p-3.5">
           <div className="mb-2 flex items-center justify-between gap-3">
             <label htmlFor="ui-scale-slider" className="text-xs text-slate-200">
               {t('interfaceScale')}
@@ -911,8 +919,8 @@ export const SettingsPanel: React.FC<{
                     onClick={() => setMotionMode(mode)}
                     className={`min-h-11 rounded-lg px-2 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       motionMode === mode
-                        ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/50'
-                        : 'bg-slate-900/60 text-slate-300 hover:bg-slate-700'
+                        ? 'border border-cyan-300/35 bg-cyan-400/18 text-cyan-100'
+                        : 'millos-well text-slate-300 hover:border-cyan-200/25 hover:text-white'
                     }`}
                   >
                     {label}
@@ -929,15 +937,15 @@ export const SettingsPanel: React.FC<{
           <Download size={14} className="text-emerald-400" aria-hidden="true" />
           {t('diagnosticReplay')}
         </h3>
-        <div className="space-y-3 rounded-xl border border-white/5 bg-slate-800/50 p-3">
+        <div className="millos-card space-y-3 rounded-xl p-3.5">
           <div className="grid grid-cols-2 gap-2 text-center text-xs">
-            <div className="rounded-lg bg-slate-900/60 p-2">
+            <div className="millos-well rounded-xl p-2.5">
               <div className="font-mono tabular-nums text-lg text-white">
                 {formatFixed(replayFrames.length, 0)}
               </div>
               <div className="text-slate-300">{t('frames')}</div>
             </div>
-            <div className="rounded-lg bg-slate-900/60 p-2">
+            <div className="millos-well rounded-xl p-2.5">
               <div className="font-mono tabular-nums text-lg text-white">
                 {formatFixed(diagnosticCommands.length, 0)}
               </div>
@@ -1005,7 +1013,7 @@ export const SettingsPanel: React.FC<{
           <RotateCcw size={14} className="text-amber-500" aria-hidden="true" />
           {t('simulation')}
         </h3>
-        <div className="bg-slate-800/50 p-3 rounded-xl border border-white/5 space-y-2">
+        <div className="millos-card rounded-xl p-3.5 space-y-2">
           <button
             type="button"
             onClick={() => setResetConfirm('day')}
@@ -1159,18 +1167,24 @@ const Toggle: React.FC<{
       onClick={() => onChange(!value)}
       aria-label={label}
       aria-pressed={value}
-      className={`w-full min-h-11 flex items-center justify-between p-2 rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${value ? 'bg-slate-700/50 text-white' : 'hover:bg-slate-800 text-slate-300'}`}
+      className={`w-full min-h-11 flex items-center justify-between px-2.5 py-2 rounded-xl border transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+        value
+          ? 'border-cyan-300/25 bg-cyan-400/[0.08] text-white'
+          : 'border-transparent text-slate-300 hover:bg-white/[0.05] hover:text-white'
+      }`}
     >
       <div className="flex items-center gap-2 text-xs">
         <span aria-hidden="true">{icon}</span>
         <span>{label}</span>
       </div>
       <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider">
-        <span className={value ? 'text-green-300' : 'text-slate-300'}>
+        <span className={value ? 'text-emerald-300' : 'text-slate-300'}>
           {value ? t('toggleOn') : t('toggleOff')}
         </span>
         <span
-          className={`w-2 h-2 rounded-full ${value ? 'bg-green-400' : 'bg-slate-500'}`}
+          className={`w-2 h-2 rounded-full ${
+            value ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.65)]' : 'bg-slate-500'
+          }`}
           aria-hidden="true"
         />
       </span>

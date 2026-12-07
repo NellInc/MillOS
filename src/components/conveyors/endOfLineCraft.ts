@@ -12,12 +12,12 @@ type Role = 'frame' | 'guard' | 'steel' | 'dark' | 'film';
  */
 export const END_OF_LINE_MATERIALS = {
   frame: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ name: 'eol-blue-paint', color: '#3d5466', roughness: 0.5 }),
+    new THREE.MeshStandardMaterial({ name: 'eol-blue-paint', color: '#3d5466', roughness: 0.4 }),
     'painted',
     { indoorBounce: 0.85 }
   ),
   guard: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ name: 'eol-yellow-paint', color: '#d9a520', roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ name: 'eol-yellow-paint', color: '#d9a520', roughness: 0.4 }),
     'painted',
     { indoorBounce: 0.85 }
   ),
@@ -25,19 +25,23 @@ export const END_OF_LINE_MATERIALS = {
     new THREE.MeshStandardMaterial({
       name: 'eol-bare-steel',
       color: '#b7bfc2',
-      roughness: 0.4,
+      roughness: 0.28,
       metalness: 1,
-      envMapIntensity: 0.55,
+      envMapIntensity: 1.12,
     }),
     'metal',
     { indoorBounce: 0.85 }
   ),
   dark: applyWorldSurface(
-    new THREE.MeshStandardMaterial({ name: 'eol-dark-paint', color: '#2a3136', roughness: 0.6 }),
+    new THREE.MeshStandardMaterial({ name: 'eol-dark-paint', color: '#2a3136', roughness: 0.44 }),
     'painted',
     { indoorBounce: 0.85 }
   ),
-  film: new THREE.MeshStandardMaterial({ name: 'eol-film-roll', color: '#e7ecee', roughness: 0.3 }),
+  film: new THREE.MeshStandardMaterial({
+    name: 'eol-film-roll',
+    color: '#e7ecee',
+    roughness: 0.16,
+  }),
 } as const;
 
 /** One cached static assembly, in world metres. It owns no production or motion.

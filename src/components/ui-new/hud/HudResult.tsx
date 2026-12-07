@@ -1,12 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Award, Bell } from 'lucide-react';
 import {
+  LINE_RESTART_ALERT_ID,
   sanitizeCelebrationEvent,
   useGameSimulationStore,
   type CelebrationEvent,
 } from '../../../stores/gameSimulationStore';
 import { useUIStore } from '../../../stores/uiStore';
 import { useSafetyStore } from '../../../stores/safetyStore';
+import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
+import { useBreakdownStore } from '../../../stores/breakdownStore';
+import { useProductionStore, wearHoldsWarning } from '../../../stores/productionStore';
+import { openProposalCard } from '../../proposalCardFocus';
+import { openMachineService, openRepairWorkspace } from '../openRepairWorkspace';
 import { isPASafetyHeld, useAnnouncementsStore } from '../../../stores/announcementsStore';
 import { audioManager } from '../../../utils/audioManager';
 import { isBenchmarkRuntime } from '../../../runtime/runtimeMode';
@@ -18,9 +24,11 @@ import { hudResultMessages } from './HudResult.messages';
 import { useReorientAfterRestore } from './reorientAfterRestore';
 import type { AlertData } from '../../../types';
 import { customerDisplayName } from '../../../stores/customerNames';
+import { dispatchOpenWorkspace } from '../../../utils/millosNavigation';
 
 const RESULT_MS = 6000;
 const NOTICE_MS = 5000;
+const PROPOSAL_ALERT_PREFIX = 'partner-proposal-';
 /** Notices that ask for attention; a success is a record and an info notice a report. */
 const NOTICE_TYPES: ReadonlySet<AlertData['type']> = new Set(['critical', 'warning', 'safety']);
 
@@ -78,7 +86,13 @@ const NBSP = String.fromCharCode(0xa0);
 const reread = (text: string) => (previous: string) =>
   previous.trimEnd() !== text ? text : previous.endsWith(NBSP) ? text : `${text}${NBSP}`;
 
-function HudResultHost({ compact }: { compact: boolean }) {
+function HudResultHost({
+  compact,
+  onFocusMachine,
+}: {
+  compact: boolean;
+  onFocusMachine?: (machineId: string) => void;
+}) {
   const locale = useLocale();
   const queue = useGameSimulationStore((state) => state.celebrations.milestoneQueue);
   const [shown, setShown] = useState<Shown | null>(null);
@@ -107,6 +121,22 @@ function HudResultHost({ compact }: { compact: boolean }) {
   const noticeAlert = useUIStore((state) =>
     shown?.kind === 'notice' ? state.alerts.find((alert) => alert.id === shown.alertId) : undefined
   );
+  const openProposalId = usePartnerProposalStore((state) => {
+    if (shown?.kind !== 'notice' || !shown.alertId.startsWith(PROPOSAL_ALERT_PREFIX)) return null;
+    const id = shown.alertId.slice(PROPOSAL_ALERT_PREFIX.length);
+    return state.proposals.some((proposal) => proposal.id === id && proposal.status === 'open')
+      ? id
+      : null;
+  });
+  const repairableMachineId = useProductionStore((state) => {
+    const machineId = noticeAlert?.machineId;
+    if (!machineId) return null;
+    const machine = state.machines.find((unit) => unit.id === machineId);
+    const faulted =
+      Boolean(useBreakdownStore.getState().getBreakdownForMachine(machineId)) ||
+      machine?.status === 'critical';
+    return faulted || (machine && wearHoldsWarning(machine)) ? machineId : null;
+  });
 
   // Nothing ever read the queue before, so a save holds up to five old entries
   // (daily-target milestones among them). What was queued before this mount
@@ -198,22 +228,79 @@ function HudResultHost({ compact }: { compact: boolean }) {
   // On a phone it sits below the music player (top 4rem, z-40), which hid it
   // under the bell. Working if the whole sentence shows in either language.
   const Icon = shown?.kind === 'notice' ? Bell : Award;
-  const chip = text && shown && (
-    <div
-      key={shown.serial}
-      aria-hidden="true"
-      data-testid="hud-result"
-      data-kind={shown.kind}
-      className={`millos-glass flex min-w-0 max-w-[min(40rem,100%)] items-center gap-1.5 rounded border px-3 py-1.5 text-[12px] font-semibold tabular-nums ${
-        shown.kind === 'notice'
-          ? 'border-amber-300/40 text-amber-100'
-          : 'border-emerald-300/40 text-emerald-100'
-      }`}
-    >
-      <Icon size={12} className="shrink-0" aria-hidden="true" />
-      <span className="min-w-0 break-words">{text}</span>
-    </div>
-  );
+  const routeAction = (() => {
+    if (!shown) return null;
+    if (shown.kind === 'notice') {
+      if (openProposalId) {
+        return () => {
+          useUIStore.getState().acknowledgeAlert(shown.alertId);
+          setShown(null);
+          openProposalCard(openProposalId);
+        };
+      }
+      if (shown.alertId === LINE_RESTART_ALERT_ID) {
+        return () => {
+          setShown(null);
+          dispatchOpenWorkspace('safety');
+        };
+      }
+      if (repairableMachineId) {
+        return () => {
+          useUIStore.getState().acknowledgeAlert(shown.alertId);
+          setShown(null);
+          const unit = useProductionStore
+            .getState()
+            .machines.find((machine) => machine.id === repairableMachineId);
+          const faulted =
+            Boolean(useBreakdownStore.getState().getBreakdownForMachine(repairableMachineId)) ||
+            unit?.status === 'critical';
+          if (faulted || !onFocusMachine) openRepairWorkspace();
+          else openMachineService(repairableMachineId, onFocusMachine);
+        };
+      }
+      return null;
+    }
+    if (shown.event.type === 'shift_complete') {
+      return () => {
+        setShown(null);
+        dispatchOpenWorkspace('overview');
+      };
+    }
+    return null;
+  })();
+  const chipClasses = `millos-glass flex min-w-0 max-w-[min(40rem,100%)] items-center gap-1.5 rounded border px-3 py-1.5 text-[12px] font-semibold tabular-nums ${
+    shown?.kind === 'notice'
+      ? 'border-amber-300/40 text-amber-100'
+      : 'border-emerald-300/40 text-emerald-100'
+  }`;
+  const chip =
+    text &&
+    shown &&
+    (routeAction ? (
+      <button
+        key={shown.serial}
+        type="button"
+        data-testid="hud-result"
+        data-kind={shown.kind}
+        data-actionable="true"
+        onClick={routeAction}
+        className={`${chipClasses} pointer-events-auto min-h-9 cursor-pointer transition-colors motion-reduce:transition-none hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400`}
+      >
+        <Icon size={12} className="shrink-0" aria-hidden="true" />
+        <span className="min-w-0 break-words text-left">{text}</span>
+      </button>
+    ) : (
+      <div
+        key={shown.serial}
+        aria-hidden="true"
+        data-testid="hud-result"
+        data-kind={shown.kind}
+        className={chipClasses}
+      >
+        <Icon size={12} className="shrink-0" aria-hidden="true" />
+        <span className="min-w-0 break-words">{text}</span>
+      </div>
+    ));
   return (
     <>
       <LiveRegionPortal>
@@ -259,8 +346,11 @@ function HudResultHost({ compact }: { compact: boolean }) {
  * Working if fulfilling order-001 shows "Riverside Bakers' Cooperative:
  * 6,000 kg, on time" and reads it once.
  */
-export const HudResult: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+export const HudResult: React.FC<{
+  compact?: boolean;
+  onFocusMachine?: (machineId: string) => void;
+}> = ({ compact = false, onFocusMachine }) => {
   useReorientAfterRestore();
   if (isBenchmarkRuntime()) return null;
-  return <HudResultHost compact={compact} />;
+  return <HudResultHost compact={compact} onFocusMachine={onFocusMachine} />;
 };

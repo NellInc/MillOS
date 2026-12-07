@@ -324,7 +324,6 @@ export const SleepingCatCraft = forwardRef<SleepingCatHandle, { colour: string }
               name={far ? 'sleeping-cat-settled-details-far' : 'sleeping-cat-settled-details'}
               geometry={geometry}
               material={LOD_MATERIALS[far]}
-              castShadow
               receiveShadow
             />
           ))}

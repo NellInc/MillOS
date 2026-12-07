@@ -25,6 +25,10 @@ import {
   FlaskConical,
   CalendarRange,
   ScrollText,
+  Compass,
+  BookOpen,
+  Scale,
+  GraduationCap,
 } from 'lucide-react';
 import { useAchievementsStore } from '../../stores/achievementsStore';
 import { useProductionStore } from '../../stores/productionStore';
@@ -49,6 +53,17 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
   // Untracked achievements have no live signal yet; showing them as locked
   // goals would promise something the simulation cannot award.
   const visibleAchievements = achievements.filter((a) => a.tracked !== false);
+  const [selectedCategory, setSelectedCategory] = useState<'all' | Achievement['category']>('all');
+  const availableCategories = Array.from(
+    new Set(visibleAchievements.map((achievement) => achievement.category))
+  );
+  const filteredAchievements =
+    selectedCategory === 'all'
+      ? visibleAchievements
+      : visibleAchievements.filter((achievement) => achievement.category === selectedCategory);
+  const unlockedCount = visibleAchievements.filter(
+    (achievement) => achievement.unlocked || Boolean(achievement.unlockedAt)
+  ).length;
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   useFocusTrap(panelRef as React.RefObject<HTMLElement>, true, onClose);
@@ -79,8 +94,27 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
         return 'text-cyan-300 bg-cyan-500/20';
       case 'social':
         return 'text-violet-300 bg-violet-500/20';
+      case 'learning':
+        return 'text-emerald-300 bg-emerald-500/20';
       default:
         return 'text-slate-300 bg-slate-500/20';
+    }
+  };
+
+  const getCategoryLabel = (category: Achievement['category']) => {
+    switch (category) {
+      case 'production':
+        return t('categoryProduction');
+      case 'safety':
+        return t('categorySafety');
+      case 'efficiency':
+        return t('categoryEfficiency');
+      case 'bilateral':
+        return t('categoryBilateral');
+      case 'social':
+        return t('categorySocial');
+      case 'learning':
+        return t('categoryLearning');
     }
   };
 
@@ -126,6 +160,14 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
         return CalendarRange;
       case 'ScrollText':
         return ScrollText;
+      case 'Compass':
+        return Compass;
+      case 'BookOpen':
+        return BookOpen;
+      case 'Scale':
+        return Scale;
+      case 'GraduationCap':
+        return GraduationCap;
       default:
         return Trophy;
     }
@@ -164,6 +206,15 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
           <h2 id="achievements-panel-title" className="text-base font-bold text-white">
             {t('title')}
           </h2>
+          <span
+            data-testid="achievements-tally"
+            className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-mono tabular-nums text-cyan-200"
+          >
+            {t('tally', {
+              unlocked: formatCount(unlockedCount),
+              total: formatCount(visibleAchievements.length),
+            })}
+          </span>
         </div>
         <button
           type="button"
@@ -176,12 +227,49 @@ export const AchievementsPanel: React.FC<{ onClose: () => void }> = ({ onClose }
         </button>
       </div>
 
+      {/* Category filter bar */}
+      {availableCategories.length > 1 && (
+        <div
+          role="group"
+          aria-label={t('filterLabel')}
+          className="flex flex-wrap gap-1 border-b border-slate-800 px-3 py-2"
+        >
+          <button
+            type="button"
+            aria-pressed={selectedCategory === 'all'}
+            onClick={() => setSelectedCategory('all')}
+            className={`min-h-8 rounded-md px-2 py-1 text-[11px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              selectedCategory === 'all'
+                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50'
+                : 'bg-slate-800/70 text-slate-300 border border-transparent hover:bg-slate-700 hover:text-white'
+            }`}
+          >
+            {t('categoryAll')}
+          </button>
+          {availableCategories.map((category) => (
+            <button
+              key={category}
+              type="button"
+              aria-pressed={selectedCategory === category}
+              onClick={() => setSelectedCategory(category)}
+              className={`min-h-8 rounded-md px-2 py-1 text-[11px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                selectedCategory === category
+                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50'
+                  : 'bg-slate-800/70 text-slate-300 border border-transparent hover:bg-slate-700 hover:text-white'
+              }`}
+            >
+              {getCategoryLabel(category)}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Achievement list */}
       <div
         tabIndex={0}
         className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
       >
-        {visibleAchievements.map((achievement: Achievement) => {
+        {filteredAchievements.map((achievement: Achievement) => {
           const IconComponent = getIconComponent(achievement.icon);
           const isUnlocked = achievement.unlocked || !!achievement.unlockedAt;
           const safeTarget = Number.isFinite(achievement.target)

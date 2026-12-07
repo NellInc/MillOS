@@ -8,13 +8,12 @@ import { fundOf, knowHowOf, price } from '../../chronicle/engine';
 import type { Cost } from '../../chronicle/types';
 
 export const BUTTON =
-  'min-h-11 rounded-lg border border-cyan-400/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:border-slate-700 disabled:opacity-60';
+  'min-h-11 rounded-xl border border-cyan-300/30 bg-cyan-400/[0.08] px-3 py-2 text-xs font-semibold text-cyan-100 transition-colors motion-reduce:transition-none hover:border-cyan-300/45 hover:bg-cyan-400/18 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:border-slate-700 disabled:opacity-60';
 export const BUTTON_PRIMARY =
-  'min-h-11 rounded-lg border border-cyan-300/60 bg-cyan-400/15 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-400/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:border-slate-700 disabled:opacity-60';
-export const CARD =
-  'rounded-xl border border-cyan-400/20 bg-slate-900/90 p-3 text-sm text-slate-200';
+  'min-h-11 rounded-xl border border-cyan-300/55 bg-cyan-400/18 px-3 py-2 text-xs font-semibold text-white transition-colors motion-reduce:transition-none hover:border-cyan-300/75 hover:bg-cyan-400/28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:border-slate-700 disabled:opacity-60';
+export const CARD = 'millos-card rounded-xl p-3.5 text-sm text-slate-200';
 export const CHIP =
-  'inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200';
+  'millos-well inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] text-slate-200';
 
 export function whole(value: number): string {
   return formatGrouped(Number.isFinite(value) ? Math.round(value) : 0);
@@ -132,9 +131,12 @@ export function ProgressBar({ value, label }: { value: number; label: string }) 
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={percent}
-      className="h-2 w-full overflow-hidden rounded-full bg-slate-800"
+      className="millos-meter-track h-2 w-full overflow-hidden rounded-full"
     >
-      <div className="h-full rounded-full bg-cyan-400" style={{ width: `${percent}%` }} />
+      <div
+        className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-300"
+        style={{ width: `${percent}%` }}
+      />
     </div>
   );
 }

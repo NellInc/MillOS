@@ -30,7 +30,7 @@ export function applyBoatPortholes(material: THREE.MeshStandardMaterial, night: 
     shader.uniforms.boatLinen = { value: new THREE.Color('#e8dbc0') };
     shader.uniforms.boatWall = { value: new THREE.Color('#ba946b') };
     shader.uniforms.boatTimber = { value: new THREE.Color('#62432f') };
-    shader.uniforms.boatRoomLight = { value: new THREE.Color('#ffca7a').multiplyScalar(1.55) };
+    shader.uniforms.boatRoomLight = { value: new THREE.Color('#ffc468').multiplyScalar(1.72) };
     shader.vertexShader = `varying vec3 vBoatPosition;
       varying vec2 vBoatUV;
       varying vec3 vBoatAxisX;
@@ -86,7 +86,7 @@ export function applyBoatPortholes(material: THREE.MeshStandardMaterial, night: 
        // Keep brass, roses, paint and teak unchanged.
        // Working if panes catch a restrained sheen above the retained cabin.
        float boatGlass = 1.0 - step(0.5, abs(paintSlot - 6.0));
-       roughnessFactor = mix(roughnessFactor, 0.18, boatGlass * clamp(boatGlazingStrength, 0.0, 1.0));`
+       roughnessFactor = mix(roughnessFactor, 0.09, boatGlass * clamp(boatGlazingStrength, 0.0, 1.0));`
       )
       .replace(
         '#include <emissivemap_fragment>',

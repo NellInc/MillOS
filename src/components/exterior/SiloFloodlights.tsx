@@ -235,10 +235,11 @@ const HEAD_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'silo-flood-housing',
     color: '#343b40',
-    roughness: 0.52,
+    roughness: 0.38,
     metalness: 0.04,
   }),
-  'painted'
+  'painted',
+  { weatherWet: true }
 );
 
 const _matrix = new THREE.Matrix4();

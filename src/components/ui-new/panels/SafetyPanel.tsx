@@ -1,6 +1,16 @@
 import React, { Suspense, useEffect, useId, useRef, useState } from 'react';
-import { Shield, AlertTriangle, Activity, CheckCircle2, Forklift, Play } from 'lucide-react';
+import {
+  Shield,
+  AlertTriangle,
+  Activity,
+  CheckCircle2,
+  Forklift,
+  Play,
+  Flame,
+  Wind,
+} from 'lucide-react';
 import { useGameSimulationStore, useSafetyStore } from '../../../stores';
+import { useChronicleStore } from '../../../stores/chronicleStore';
 import {
   SERVICE_EGRESS_POINTS,
   safetyEventCopy,
@@ -9,7 +19,11 @@ import {
 } from '../../../stores/gameSimulationStore';
 import { formatPlantStamp } from '../../../utils/timeFormatting';
 import { showEgressRoutes } from '../../../systems/egressPreview';
-import { recordOperatorAction } from '../../../stores/operationsCampaignStore';
+import {
+  recordOperatorAction,
+  useOperationsCampaignStore,
+} from '../../../stores/operationsCampaignStore';
+import { LearningNote } from '../../knowledge/LearningNote';
 import { useShallow } from 'zustand/react/shallow';
 import { audioManager } from '../../../utils/audioManager';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
@@ -80,6 +94,12 @@ export const SafetyPanel: React.FC = () => {
     responseHeadingRef.current?.focus();
   });
   const forkliftEmergencyStop = useSafetyStore((state) => state.forkliftEmergencyStop);
+  const dustIncidentOpen = useOperationsCampaignStore((state) =>
+    state.incidents.some(
+      (incident) => incident.kind === 'dust_filter_pressure' && incident.phase !== 'resolved'
+    )
+  );
+  const chronicleFire = useChronicleStore((state) => state.chronicle.fire);
   // A cleared stop or an ended drill leaves the line idle (D13); the Restart
   // takes focus where CLEAR or END DRILL was pressed, as the next action.
   const restartPending = useGameSimulationStore(selectRestartPending);
@@ -181,7 +201,7 @@ export const SafetyPanel: React.FC = () => {
     <div className="p-4 space-y-6 h-full overflow-y-auto overscroll-contain custom-scrollbar">
       {/* Tab strip */}
       <div
-        className="flex gap-1 bg-slate-800/50 p-1 rounded-lg border border-white/5"
+        className="millos-well flex gap-1 rounded-xl p-1"
         role="tablist"
         aria-label={t('tabListLabel')}
         onKeyDown={(event) => handleRovingKeyDown(event, 'tab')}
@@ -196,10 +216,10 @@ export const SafetyPanel: React.FC = () => {
             aria-controls={`safety-tabpanel-${tabItem.id}`}
             tabIndex={tab === tabItem.id ? 0 : -1}
             onClick={() => setTab(tabItem.id)}
-            className={`flex-1 min-h-11 py-1.5 rounded-md text-xs font-bold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            className={`flex-1 min-h-11 py-1.5 rounded-lg text-xs font-bold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               tab === tabItem.id
-                ? 'bg-slate-700 text-white'
-                : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                ? 'border border-cyan-300/30 bg-cyan-400/18 text-cyan-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
+                : 'border border-transparent text-slate-300 hover:bg-white/[0.05] hover:text-white'
             }`}
           >
             {tabItem.label}
@@ -355,7 +375,7 @@ export const SafetyPanel: React.FC = () => {
                   command plane; without these controls a drill started there
                   locked the operator out of the E-Stop with no way to end it. */}
                 <div
-                  className="rounded-xl border border-white/5 bg-slate-800/50 p-3"
+                  className="millos-card rounded-xl p-3.5"
                   role="group"
                   aria-label={t('drillGroupLabel')}
                 >
@@ -405,7 +425,7 @@ export const SafetyPanel: React.FC = () => {
                           if (useGameSimulationStore.getState().emergencyDrillMode)
                             recordOperatorAction({ kind: 'drillStarted' });
                         }}
-                        className="mt-3 min-h-11 rounded-lg bg-slate-700 px-3 text-xs font-semibold text-white hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="mt-3 min-h-11 rounded-xl border border-cyan-300/25 bg-cyan-400/[0.09] px-3.5 text-xs font-semibold text-cyan-100 transition-colors motion-reduce:transition-none hover:border-cyan-300/40 hover:bg-cyan-400/18 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {t('startDrill')}
                       </button>
@@ -442,7 +462,7 @@ export const SafetyPanel: React.FC = () => {
                       engageForkliftStop('panel');
                       responseHeadingRef.current?.focus();
                     }}
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-amber-500/50 bg-slate-800/50 text-sm font-bold text-amber-200 transition-colors motion-reduce:transition-none hover:bg-amber-900/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="millos-card flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-amber-400/45 text-sm font-bold text-amber-200 transition-colors motion-reduce:transition-none hover:border-amber-300/65 hover:bg-amber-950/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     <Forklift size={16} aria-hidden="true" />
                     {t('stopForklifts')}
@@ -509,6 +529,43 @@ export const SafetyPanel: React.FC = () => {
                   </p>
                 )}
               </div>
+            </section>
+
+            {/* Dust & Air Handling posture + milling dust explosion science */}
+            <section
+              aria-label={t('dustHeading')}
+              data-testid="safety-dust-posture"
+              className="millos-card mt-4 rounded-xl p-3.5 space-y-2.5"
+            >
+              <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+                <Wind size={14} className="text-cyan-400" aria-hidden="true" />
+                {t('dustHeading')}
+              </h3>
+              <p
+                className={`flex items-center gap-2 text-xs font-medium ${
+                  chronicleFire.active
+                    ? 'text-rose-200'
+                    : dustIncidentOpen
+                      ? 'text-amber-200'
+                      : 'text-emerald-300'
+                }`}
+              >
+                {chronicleFire.active ? (
+                  <Flame size={14} className="shrink-0" aria-hidden="true" />
+                ) : dustIncidentOpen ? (
+                  <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 size={14} className="shrink-0" aria-hidden="true" />
+                )}
+                {chronicleFire.active
+                  ? chronicleFire.suppressing
+                    ? t('dustDuctFireSuppressing')
+                    : t('dustDuctFireActive')
+                  : dustIncidentOpen
+                    ? t('dustFilterElevated')
+                    : t('dustNominal')}
+              </p>
+              <LearningNote entryId="milling-dust-explosions" />
             </section>
           </>
         )}

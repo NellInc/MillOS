@@ -25,9 +25,9 @@ interface BarkColors {
 
 const BARK_PALETTES: Record<BarkType, BarkColors> = {
   oak: {
-    base: { r: 0.35, g: 0.25, b: 0.15 },
-    dark: { r: 0.2, g: 0.12, b: 0.08 },
-    light: { r: 0.45, g: 0.35, b: 0.25 },
+    base: { r: 0.37, g: 0.27, b: 0.18 },
+    dark: { r: 0.18, g: 0.11, b: 0.07 },
+    light: { r: 0.5, g: 0.4, b: 0.3 },
   },
   birch: {
     base: { r: 0.85, g: 0.82, b: 0.78 },
@@ -103,7 +103,7 @@ export const generateBark = (size: number = 256, barkType: BarkType = 'oak'): TH
         // Fine vertical fissure detail so the trunk still has structure when
         // the camera is close (bark is the most-approached surface in the
         // village and the base grain is only 4 octaves).
-        const fissure = fbmNoiseSigned(nx * 30, ny * 150, 2) * 0.05;
+        const fissure = fbmNoiseSigned(nx * 30, ny * 150, 2) * 0.075;
 
         data[i] = Math.floor(Math.max(0, Math.min(1, r + detail + fissure)) * 255);
         data[i + 1] = Math.floor(Math.max(0, Math.min(1, g + detail + fissure * 0.9)) * 255);

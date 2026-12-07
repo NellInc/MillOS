@@ -87,7 +87,7 @@ export const SECTIONAL_DOOR_MATERIAL = applyWorldSurface(
     name: 'dock-door-sectional-leaf',
     color: '#788a96',
     map: buildPanelMap(),
-    roughness: 0.55,
+    roughness: 0.44,
     metalness: 0,
   }),
   'painted',
