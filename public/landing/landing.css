@@ -450,7 +450,6 @@ body.scrolled .site-header {
 
 .video-frame {
   position: relative;
-  aspect-ratio: 16 / 9;
   padding: 6px;
   border-radius: var(--radius-xl);
   overflow: hidden;
@@ -461,10 +460,13 @@ body.scrolled .site-header {
 
 .video-player {
   width: 100%;
-  height: 100%;
+  aspect-ratio: 16 / 9;
+  height: auto;
   display: block;
-  object-fit: cover;
+  object-fit: contain;
+  background: #040912;
   border-radius: calc(var(--radius-xl) - 6px);
+  clip-path: inset(0 round calc(var(--radius-xl) - 6px));
 }
 
 .video-overlay {

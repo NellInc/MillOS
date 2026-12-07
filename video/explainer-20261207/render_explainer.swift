@@ -506,13 +506,14 @@ final class GrainWaveBackdrop {
         }
         ctx.restoreGState()
 
-        // Luminous grain bokeh nodes
+        // Luminous grain bokeh nodes (softly faded near left/right screen edges)
         for r in 0..<rows {
             for c in 0..<cols {
                 let idx = r * cols + c
                 let x = px[idx]; let y = py[idx]
                 if x < -40 || x > Double(W) + 40 || y < -40 || y > Double(H) + 40 { continue }
-                let a = pa[idx]
+                let edgeFade = smoothstep(0.0, 110.0, x) * smoothstep(Double(W), Double(W) - 110.0, x)
+                let a = pa[idx] * edgeFade
                 if a < 0.04 { continue }
                 let isGold = ((c * 11 + r * 17) % 13 == 0)
                 let sprite = isGold ? assets.spriteGold! : (r < 12 ? assets.spriteSharp! : (r < 24 ? assets.spriteMid! : assets.spriteBokeh!))
@@ -1465,52 +1466,29 @@ if mode == "stills" {
     let dt = Date().timeIntervalSince(t0)
     fputs(String(format: "Rendered %d stills in %.2fs (%.1f ms/frame)\n", samples.count, dt, (dt / Double(samples.count)) * 1000.0), stderr)
 } else if mode == "pipe" {
+    // Single-threaded CoreGraphics rendering: macOS CoreGraphics path/stroke rasterization
+    // shares process-global edge state across concurrent CGContext threads, which corrupts
+    // rounded-card corners and hairline borders. Sequential rendering is 100% deterministic.
     let stdoutFd = FileHandle.standardOutput.fileDescriptor
     let t0 = Date()
-    let workers = 6
-    var workerBufs: [UnsafeMutableRawPointer] = []
-    var workerCtxs: [CGContext] = []
-    var workerBacks: [GrainWaveBackdrop] = []
-    for _ in 0..<workers {
-        let b = UnsafeMutableRawPointer.allocate(byteCount: byteCount, alignment: 64)
-        let c = CGContext(
-            data: b, width: W, height: H, bitsPerComponent: 8, bytesPerRow: bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        )!
-        c.setAllowsAntialiasing(true); c.setShouldAntialias(true)
-        c.setAllowsFontSmoothing(true); c.setShouldSmoothFonts(true)
-        c.interpolationQuality = .high
-        workerBufs.append(b); workerCtxs.append(c); workerBacks.append(GrainWaveBackdrop())
-    }
-    defer { for b in workerBufs { b.deallocate() } }
 
-    var f = 0
-    while f < TOTAL_FRAMES {
-        let count = min(workers, TOTAL_FRAMES - f)
-        let baseFrame = f
-        DispatchQueue.concurrentPerform(iterations: count) { slot in
-            autoreleasepool {
-                renderFrame(workerCtxs[slot], frame: baseFrame + slot, backdrop: workerBacks[slot], assets: assets)
-            }
+    for f in 0..<TOTAL_FRAMES {
+        autoreleasepool {
+            renderFrame(ctx, frame: f, backdrop: backdrop, assets: assets)
         }
-        for slot in 0..<count {
-            var written = 0
-            let buf = workerBufs[slot]
-            while written < byteCount {
-                let n = write(stdoutFd, buf.advanced(by: written), byteCount - written)
-                if n <= 0 {
-                    fputs("Pipe closed early at frame \(baseFrame + slot)\n", stderr)
-                    exit(1)
-                }
-                written += n
+        var written = 0
+        while written < byteCount {
+            let n = write(stdoutFd, buffer.advanced(by: written), byteCount - written)
+            if n <= 0 {
+                fputs("Pipe closed early at frame \(f)\n", stderr)
+                exit(1)
             }
+            written += n
         }
-        f += count
-        if f % 300 < workers || f >= TOTAL_FRAMES {
+        if (f + 1) % 300 == 0 || f + 1 == TOTAL_FRAMES {
             let elapsed = Date().timeIntervalSince(t0)
-            let fpsNow = elapsed > 0.01 ? Double(f) / elapsed : 0
-            fputs(String(format: "Frame %d/%d (%.1f%%) - %.1f fps\n", f, TOTAL_FRAMES, Double(f) * 100.0 / Double(TOTAL_FRAMES), fpsNow), stderr)
+            let fpsNow = elapsed > 0.01 ? Double(f + 1) / elapsed : 0
+            fputs(String(format: "Frame %d/%d (%.1f%%) - %.1f fps\n", f + 1, TOTAL_FRAMES, Double(f + 1) * 100.0 / Double(TOTAL_FRAMES), fpsNow), stderr)
         }
     }
 }
