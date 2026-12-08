@@ -4,6 +4,13 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+import {
+  validateExplainerMedia,
+  validateLandingAndExplainerGuards,
+  validateLandingUiSmells,
+} from './lib/landing-and-media-guards.mjs';
+
+export { validateExplainerMedia, validateLandingAndExplainerGuards, validateLandingUiSmells };
 
 export const APPROVED_PERSONNEL = Object.freeze([
   {
@@ -206,6 +213,7 @@ export async function validateCommunityBuild(root = process.cwd()) {
       failures.push(`${directory} personnel delivery incomplete: ${error.message}`);
     }
   }
+  failures.push(...validateLandingAndExplainerGuards(root));
   if (failures.length)
     throw new Error(
       `Inhabited-world delivery contract failed:\n${[...new Set(failures)].join('\n')}`

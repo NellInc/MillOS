@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertLandingAndExplainerGuards } from './lib/landing-and-media-guards.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDirectory = path.join(projectRoot, 'public');
@@ -139,6 +140,11 @@ for (const [version, sourceValue] of archiveBuilds) {
   }
   archiveBuildDirectories.set(version, sourceDirectory);
 }
+
+assertLandingAndExplainerGuards(projectRoot, {
+  requireLanding: true,
+  requireExplainerVideo: true,
+});
 
 fs.rmSync(outputDirectory, { recursive: true, force: true });
 fs.mkdirSync(outputDirectory, { recursive: true });
