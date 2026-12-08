@@ -253,20 +253,14 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               >
                 {aiMode === 'gemini' && llmReady ? (
                   <>
-                    <span
-                      className="w-2 h-2 rounded-full bg-green-400"
-                      aria-hidden="true"
-                    />
+                    <span className="w-2 h-2 rounded-full bg-green-400" aria-hidden="true" />
                     <span className="text-xs text-green-400 font-medium">
                       {isLocalBackend ? t('modeLocal') : cloudLabel}
                     </span>
                   </>
                 ) : aiMode === 'hybrid' && llmReady ? (
                   <>
-                    <span
-                      className="w-2 h-2 rounded-full bg-teal-400"
-                      aria-hidden="true"
-                    />
+                    <span className="w-2 h-2 rounded-full bg-teal-400" aria-hidden="true" />
                     <span className="text-xs text-teal-400 font-medium">{t('modeHybrid')}</span>
                   </>
                 ) : (

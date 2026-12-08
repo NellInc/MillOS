@@ -256,10 +256,7 @@ const VCLDebugPanelBody: React.FC = () => {
               <div className="bg-slate-950/80 rounded-xl p-4 border border-cyan-500/20">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
-                    <div
-                      className="w-2 h-2 bg-green-500 rounded-full"
-                      aria-hidden="true"
-                    />
+                    <div className="w-2 h-2 bg-green-500 rounded-full" aria-hidden="true" />
                     <span className="text-xs text-cyan-300 font-medium">
                       {t('liveFactoryState')}
                     </span>

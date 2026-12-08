@@ -710,9 +710,7 @@ const LyricsDialog: React.FC<{
             />
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium text-cyan-300">
-              Songs of the Living Mill
-            </p>
+            <p className="text-xs font-medium text-cyan-300">Songs of the Living Mill</p>
             <h2
               id="millos-lyrics-title"
               className="truncate text-lg font-bold text-white sm:text-xl"
