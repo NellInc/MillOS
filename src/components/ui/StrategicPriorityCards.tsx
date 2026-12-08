@@ -251,25 +251,25 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={reducedMotion ? undefined : { opacity: 0, y: 10 }}
             transition={reducedMotion ? { duration: 0 } : undefined}
-            className="bg-purple-900/30 rounded-lg p-3 border border-purple-500/30"
+            className="bg-cyan-950/40 rounded-lg p-3 border border-cyan-500/30"
           >
             <div className="flex items-start gap-2">
               <Lightbulb
-                className="w-4 h-4 text-purple-400 flex-shrink-0 mt-0.5"
+                className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5"
                 aria-hidden="true"
               />
               <div>
-                <span className="text-[10px] font-medium text-purple-400 uppercase tracking-wider">
+                <span className="text-[10px] font-medium text-cyan-300 uppercase tracking-wider">
                   {t('aiInsight')}
                 </span>
-                <p className="text-xs text-purple-200 mt-0.5">{strategic.insight}</p>
+                <p className="text-xs text-cyan-100 mt-0.5">{strategic.insight}</p>
               </div>
               <button
                 type="button"
                 onClick={() => dismissPriority(-1)}
                 data-dismiss-slot={-1}
                 aria-label={t('dismissInsight')}
-                className="ml-auto flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-purple-300 hover:bg-purple-800/30 hover:text-purple-100 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="ml-auto flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-cyan-300 hover:bg-cyan-800/30 hover:text-cyan-100 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 <X aria-hidden="true" className="w-3.5 h-3.5" />
               </button>

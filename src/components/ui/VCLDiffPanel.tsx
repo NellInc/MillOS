@@ -126,13 +126,13 @@ const VCLDiffPanelBody: React.FC = () => {
         animate={{ opacity: 1, height: 'auto' }}
         exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
         transition={reducedMotion ? { duration: 0 } : undefined}
-        className="bg-slate-900/90 rounded-lg border border-indigo-500/30 overflow-hidden"
+        className="bg-slate-900/90 rounded-lg border border-cyan-500/30 overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-3 py-2 bg-indigo-500/10 border-b border-indigo-500/20">
+        <div className="flex items-center justify-between px-3 py-2 bg-cyan-500/10 border-b border-cyan-500/20">
           <div className="flex items-center gap-2">
-            <GitCompare className="w-4 h-4 text-indigo-400" aria-hidden="true" />
-            <span className="text-xs font-medium text-indigo-300">{t('title')}</span>
+            <GitCompare className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+            <span className="text-xs font-medium text-cyan-300">{t('title')}</span>
             {hasChanges && (
               <span className="px-1.5 py-0.5 rounded-full bg-green-500/20 text-[10px] tabular-nums text-green-300">
                 {t('changeCount', { count: changeCount })}
@@ -143,14 +143,14 @@ const VCLDiffPanelBody: React.FC = () => {
             type="button"
             onClick={handleCopy}
             aria-label={copied ? t('copied') : copyFailed ? t('copyFailed') : t('copy')}
-            className="min-h-11 min-w-11 flex items-center justify-center p-1.5 hover:bg-indigo-500/20 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-11 min-w-11 flex items-center justify-center p-1.5 hover:bg-cyan-500/20 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {copied ? (
               <Check className="w-3.5 h-3.5 text-green-400" aria-hidden="true" />
             ) : copyFailed ? (
               <X className="w-3.5 h-3.5 text-red-400" aria-hidden="true" />
             ) : (
-              <Copy className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+              <Copy className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
             )}
           </button>
           <span className="sr-only" role="status" aria-live="polite">

@@ -140,7 +140,7 @@ export const SafetyConfigPanel: React.FC = () => {
                 </span>
                 <span
                   className={`font-mono tabular-nums font-bold ${
-                    theme === 'light' ? 'text-purple-700' : 'text-purple-400'
+                    theme === 'light' ? 'text-cyan-700' : 'text-cyan-400'
                   }`}
                 >
                   {formatFixed(safePathCheck, 1)}m
@@ -157,7 +157,7 @@ export const SafetyConfigPanel: React.FC = () => {
                   value: formatFixed(safePathCheck, 1),
                 })}
                 onChange={(e) => updateNumeric('pathCheckDistance', e.target.value)}
-                className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-purple-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                className={`w-full h-2 rounded-lg appearance-none cursor-pointer accent-cyan-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   theme === 'light' ? 'bg-slate-200' : 'bg-slate-800'
                 }`}
               />

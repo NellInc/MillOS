@@ -240,7 +240,7 @@ export const MillOSMusicPlayer: React.FC<{
               {player.playing && (
                 <span
                   aria-hidden="true"
-                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)] motion-safe:animate-pulse"
+                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400"
                 />
               )}
             </span>
@@ -710,7 +710,7 @@ const LyricsDialog: React.FC<{
             />
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-300">
+            <p className="text-xs font-medium text-cyan-300">
               Songs of the Living Mill
             </p>
             <h2

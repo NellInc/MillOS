@@ -2766,7 +2766,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                 </div>
                 <div className="flex-1 overflow-y-auto overscroll-contain p-3">
                   <section
-                    className="mb-3 rounded-lg border border-indigo-500/25 bg-indigo-950/15 p-3"
+                    className="mb-3 rounded-lg border border-cyan-500/25 bg-cyan-950/15 p-3"
                     aria-labelledby="scada-operations-logbook-heading"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2775,7 +2775,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                           id="scada-operations-logbook-heading"
                           className="flex items-center gap-2 text-sm font-medium text-white"
                         >
-                          <BookOpenText className="h-4 w-4 text-indigo-300" aria-hidden="true" />
+                          <BookOpenText className="h-4 w-4 text-cyan-300" aria-hidden="true" />
                           {t('operationsLogbook')}
                         </h3>
                       </div>
@@ -2791,7 +2791,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                         className={`min-h-11 rounded px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           historicalPlayback.isReplaying
                             ? 'bg-rose-700 text-white'
-                            : 'bg-indigo-700 text-white hover:bg-indigo-600'
+                            : 'bg-cyan-700 text-white hover:bg-cyan-600'
                         }`}
                       >
                         {historicalPlayback.isReplaying ? t('returnToLive') : t('openRecentReplay')}
@@ -2827,7 +2827,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       <button
                         type="submit"
                         disabled={!operationsLogMessage.trim()}
-                        className="min-h-11 rounded bg-indigo-700 px-4 text-xs font-semibold text-white disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                        className="min-h-11 rounded bg-cyan-700 px-4 text-xs font-semibold text-white hover:bg-cyan-600 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                       >
                         {t('record')}
                       </button>

@@ -326,78 +326,81 @@ func fillRoundedRect(_ ctx: CGContext, _ rect: CGRect, radius: Double, fill: RGB
     ctx.restoreGState()
 }
 
+func drawHairline(_ ctx: CGContext, x: Double, y: Double, width: Double,
+                  color: RGBA = RGBA(0.88, 0.94, 0.98, 0.11)) {
+    ctx.saveGState()
+    ctx.setStrokeColor(color.cgColor)
+    ctx.setLineWidth(1.0)
+    ctx.move(to: CGPoint(x: x, y: y))
+    ctx.addLine(to: CGPoint(x: x + width, y: y))
+    ctx.strokePath()
+    ctx.restoreGState()
+}
+
+func drawVerticalHairline(_ ctx: CGContext, x: Double, y: Double, height: Double,
+                          color: RGBA = RGBA(0.88, 0.94, 0.98, 0.14)) {
+    ctx.saveGState()
+    ctx.setStrokeColor(color.cgColor)
+    ctx.setLineWidth(1.0)
+    ctx.move(to: CGPoint(x: x, y: y))
+    ctx.addLine(to: CGPoint(x: x, y: y + height))
+    ctx.strokePath()
+    ctx.restoreGState()
+}
+
 func drawGlassCard(_ ctx: CGContext, rect: CGRect, radius: Double = 20, alpha: Double = 1.0,
                    accentBorder: RGBA = C_BORDER, tintTop: RGBA? = nil) {
     ctx.saveGState()
     ctx.setAlpha(CGFloat(clamp01(alpha)))
     let path = roundedRectPath(rect, radius: radius)
 
-    // Fast layered ambient drop shadow (30x faster than CPU Gaussian blur)
-    let s1 = rect.insetBy(dx: -12, dy: -10).offsetBy(dx: 0, dy: 12)
-    ctx.addPath(roundedRectPath(s1, radius: radius + 10))
-    ctx.setFillColor(RGBA(0, 0, 0, 0.22).cgColor)
-    ctx.fillPath()
-    let s2 = rect.insetBy(dx: -5, dy: -4).offsetBy(dx: 0, dy: 6)
-    ctx.addPath(roundedRectPath(s2, radius: radius + 4))
-    ctx.setFillColor(RGBA(0, 0, 0, 0.34).cgColor)
+    // Restrained single ambient shadow
+    let s1 = rect.insetBy(dx: -4, dy: -3).offsetBy(dx: 0, dy: 8)
+    ctx.addPath(roundedRectPath(s1, radius: radius + 4))
+    ctx.setFillColor(RGBA(0, 0, 0, 0.28).cgColor)
     ctx.fillPath()
 
     ctx.saveGState()
     ctx.addPath(path)
     ctx.clip()
-    let topC = tintTop ?? RGBA(0.082, 0.145, 0.225, 0.90)
-    let botC = RGBA(0.030, 0.056, 0.102, 0.96)
-    let grad = CGGradient(colorsSpace: colorSpace, colors: [topC.cgColor, botC.cgColor] as CFArray, locations: [0, 1])!
-    ctx.drawLinearGradient(grad, start: CGPoint(x: rect.minX, y: rect.minY), end: CGPoint(x: rect.maxX, y: rect.maxY), options: [])
-
-    let sheen = CGGradient(colorsSpace: colorSpace, colors: [
-        accentBorder.withAlpha(0.0).cgColor,
-        accentBorder.withAlpha(0.65).cgColor,
-        accentBorder.withAlpha(0.0).cgColor
-    ] as CFArray, locations: [0.0, 0.5, 1.0])!
-    ctx.saveGState()
-    ctx.clip(to: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 2.0))
-    ctx.drawLinearGradient(sheen, start: CGPoint(x: rect.minX, y: rect.minY), end: CGPoint(x: rect.maxX, y: rect.minY), options: [])
-    ctx.restoreGState()
+    ctx.setFillColor(RGBA(0.042, 0.076, 0.132, 0.94).cgColor)
+    ctx.fill(rect)
+    if let tint = tintTop {
+        ctx.setFillColor(tint.withAlpha(Double(tint.a) * 0.42).cgColor)
+        ctx.fill(rect)
+    }
     ctx.restoreGState()
 
     ctx.addPath(path)
     ctx.setStrokeColor(accentBorder.cgColor)
-    ctx.setLineWidth(1.3)
+    ctx.setLineWidth(1.0)
     ctx.strokePath()
     ctx.restoreGState()
 }
 
-func drawShowcaseWindow(_ ctx: CGContext, img: CGImage?, rect: CGRect, title: String, badge: String,
+func drawShowcaseWindow(_ ctx: CGContext, img: CGImage?, rect: CGRect, title: String, badge: String = "",
                         assets: Assets, alpha: Double, accent: RGBA = C_CYAN, panY: Double = 0.5, aspectFit: Bool = false) {
     guard alpha > 0.01 else { return }
-    drawGlassCard(ctx, rect: rect, radius: 22, alpha: alpha, accentBorder: accent.withAlpha(0.35))
+    drawGlassCard(ctx, rect: rect, radius: 18, alpha: alpha, accentBorder: accent.withAlpha(0.30))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(clamp01(alpha)))
     let barH: Double = 40
-    let dx = Double(rect.minX) + 18
-    let dy = Double(rect.minY) + 20
-    for i in 0..<3 {
-        ctx.setFillColor(RGBA(0.6, 0.72, 0.84, 0.36).cgColor)
-        ctx.fillEllipse(in: CGRect(x: dx + Double(i) * 16, y: dy - 4.5, width: 9, height: 9))
+    _ = drawText(ctx, title, x: Double(rect.minX) + 20, y: Double(rect.minY) + 12,
+                 font: assets.ctFont(assets.bodyMed, size: 14.5), color: C_MUTED)
+    if !badge.isEmpty {
+        _ = drawText(ctx, badge, x: Double(rect.maxX) - 20, y: Double(rect.minY) + 12,
+                     font: assets.ctFont(assets.bodySemi, size: 13.5), color: accent, align: 2)
     }
-    _ = drawText(ctx, title, x: Double(rect.minX) + 78, y: Double(rect.minY) + 12,
-                 font: assets.ctFont(assets.monoReg, size: 13.5), color: C_MUTED, tracking: 0.8)
-    _ = drawText(ctx, badge, x: Double(rect.maxX) - 20, y: Double(rect.minY) + 12,
-                 font: assets.ctFont(assets.monoMed, size: 12.5), color: accent, tracking: 1.4, align: 2)
 
-    ctx.setStrokeColor(RGBA(0.65, 0.92, 0.98, 0.14).cgColor)
-    ctx.setLineWidth(1.0)
-    ctx.move(to: CGPoint(x: rect.minX, y: rect.minY + CGFloat(barH)))
-    ctx.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + CGFloat(barH)))
-    ctx.strokePath()
+    drawHairline(ctx, x: Double(rect.minX), y: Double(rect.minY) + barH, width: Double(rect.width),
+                 color: RGBA(0.88, 0.94, 0.98, 0.12))
 
     let imgRect = CGRect(x: rect.minX + 6, y: rect.minY + CGFloat(barH) + 5, width: rect.width - 12, height: rect.height - CGFloat(barH) - 11)
     if let image = img {
         if aspectFit {
-            drawImageAspectFit(ctx, image, rect: imgRect, cornerRadius: 15, alpha: 1.0)
+            drawImageAspectFit(ctx, image, rect: imgRect, cornerRadius: 13, alpha: 1.0)
         } else {
-            drawImageAspectFill(ctx, image, rect: imgRect, cornerRadius: 15, alpha: 1.0, panY: panY)
+            drawImageAspectFill(ctx, image, rect: imgRect, cornerRadius: 13, alpha: 1.0, panY: panY)
         }
     }
     ctx.restoreGState()
@@ -411,26 +414,28 @@ func drawGlowOrb(_ ctx: CGContext, cx: Double, cy: Double, radius: Double, color
 }
 
 func drawPill(_ ctx: CGContext, text: String, x: Double, y: Double, font: CTFont,
-              color: RGBA, bg: RGBA, border: RGBA, padX: Double = 18, padY: Double = 9, alpha: Double = 1.0) -> Double {
+              color: RGBA, bg: RGBA, border: RGBA, padX: Double = 18, padY: Double = 9,
+              alpha: Double = 1.0, alignRight: Bool = false) -> Double {
     let attrs: [CFString: Any] = [kCTFontAttributeName: font]
     let line = CTLineCreateWithAttributedString(CFAttributedStringCreate(nil, text as CFString, attrs as CFDictionary)!)
     let tw = Double(CTLineGetBoundsWithOptions(line, []).width)
     let th = Double(CTFontGetAscent(font) + CTFontGetDescent(font))
-    let rect = CGRect(x: x, y: y, width: tw + padX * 2, height: th + padY * 2)
+    let w = tw + padX * 2
+    let drawX = alignRight ? (x - w) : x
+    let rect = CGRect(x: drawX, y: y, width: w, height: th + padY * 2)
     ctx.saveGState()
     ctx.setAlpha(CGFloat(clamp01(alpha)))
-    fillRoundedRect(ctx, rect, radius: Double(rect.height) * 0.5, fill: bg, stroke: border, lineWidth: 1.25)
-    _ = drawText(ctx, text, x: x + padX, y: y + padY - 1, font: font, color: color)
+    fillRoundedRect(ctx, rect, radius: Double(rect.height) * 0.5, fill: bg, stroke: border, lineWidth: 1.1)
+    _ = drawText(ctx, text, x: drawX + padX, y: y + padY - 1, font: font, color: color)
     ctx.restoreGState()
-    return Double(rect.width)
+    return w
 }
 
 func drawGradientRule(_ ctx: CGContext, x: Double, y: Double, width: Double, alpha: Double = 1.0) {
     ctx.saveGState()
     ctx.setAlpha(CGFloat(clamp01(alpha)))
-    let grad = CGGradient(colorsSpace: colorSpace, colors: [C_CYAN.cgColor, C_GOLD.cgColor] as CFArray, locations: [0, 1])!
-    ctx.clip(to: CGRect(x: x, y: y, width: width, height: 3.0))
-    ctx.drawLinearGradient(grad, start: CGPoint(x: x, y: y), end: CGPoint(x: x + width, y: y), options: [])
+    ctx.setFillColor(C_CYAN.cgColor)
+    ctx.fill(CGRect(x: x, y: y, width: width, height: 2.5))
     ctx.restoreGState()
 }
 
@@ -599,15 +604,15 @@ func drawMillCrest(_ ctx: CGContext, cx: Double, cy: Double, radius: Double, t: 
 // MARK: - Persistent Top Bar & Progress Footer
 
 func activeChapterLabel(_ t: Double) -> String {
-    if t < T02_START { return "01 · LIVING MILL" }
-    if t < T03_START { return "02 · FOUR ZONES" }
-    if t < T04_START { return "03 · ORDER TO DISPATCH" }
-    if t < T05_START { return "04 · SIMULATED SCADA" }
-    if t < T06_START { return "05 · DUAL-BRAIN PARTNER" }
-    if t < T07_START { return "06 · WORKPLACE LAB" }
-    if t < T08_START { return "07 · FIRST-PERSON FLOOR" }
-    if t < T09_START { return "08 · OPEN ARCHITECTURE" }
-    return "09 · STEP INSIDE"
+    if t < T02_START { return "1 of 9  ·  Living Mill" }
+    if t < T03_START { return "2 of 9  ·  Four Zones" }
+    if t < T04_START { return "3 of 9  ·  Order to Dispatch" }
+    if t < T05_START { return "4 of 9  ·  Simulated SCADA" }
+    if t < T06_START { return "5 of 9  ·  Dual-Brain Partner" }
+    if t < T07_START { return "6 of 9  ·  Workplace Lab" }
+    if t < T08_START { return "7 of 9  ·  First-Person Floor" }
+    if t < T09_START { return "8 of 9  ·  Open Architecture" }
+    return "9 of 9  ·  Step Inside"
 }
 
 func drawChrome(_ ctx: CGContext, t: Double, assets: Assets) {
@@ -619,11 +624,12 @@ func drawChrome(_ ctx: CGContext, t: Double, assets: Assets) {
     if let mark = assets.markImg {
         drawImageTopLeft(ctx, mark, rect: CGRect(x: 78, y: 42, width: 32, height: 32), alpha: 0.95)
     }
-    _ = drawText(ctx, "MillOS", x: 122, y: 46, font: assets.ctFont(assets.displayBold, size: 20), color: C_TEXT, tracking: 0.5)
-    _ = drawText(ctx, "/  3D GRAIN MILL SIMULATOR", x: 205, y: 50, font: assets.ctFont(assets.monoReg, size: 13), color: C_MUTED, tracking: 1.8)
+    _ = drawText(ctx, "MillOS", x: 122, y: 46, font: assets.ctFont(assets.displayBold, size: 20), color: C_TEXT, tracking: 0.2)
+    drawVerticalHairline(ctx, x: 202, y: 48, height: 20, color: RGBA(0.88, 0.94, 0.98, 0.22))
+    _ = drawText(ctx, "3D Grain Mill Simulator", x: 218, y: 49, font: assets.ctFont(assets.bodyReg, size: 14.5), color: C_MUTED)
 
-    _ = drawText(ctx, activeChapterLabel(t), x: Double(W) - 78, y: 50,
-                 font: assets.ctFont(assets.monoMed, size: 13), color: C_TEAL.withAlpha(0.88), tracking: 2.2, align: 2)
+    _ = drawText(ctx, activeChapterLabel(t), x: Double(W) - 78, y: 49,
+                 font: assets.ctFont(assets.bodyMed, size: 14.5), color: C_TEAL.withAlpha(0.90), align: 2)
 
     // Razor-thin progress bar at bottom edge
     let barY = Double(H) - 18
@@ -637,14 +643,13 @@ func drawChrome(_ ctx: CGContext, t: Double, assets: Assets) {
     ctx.restoreGState()
 }
 
-// MARK: - Scene 01: Opening Hero (0.00 - 20.35s)
+// MARK: - Scene 01: Opening Hero (0.00 - 17.95s)
 
 func drawScene01(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T01_START, T01_END)
     guard a > 0.01 else { return }
 
-    let kA = a * ramp(t, 0.6, 0.8)
-    let hA = a * ramp(t, 1.2, 0.9)
+    let hA = a * ramp(t, 1.0, 0.9)
     let p1A = a * ramp(t, 5.4, 0.8)
     let p2A = a * ramp(t, 8.8, 0.8)
     let p3A = a * ramp(t, 12.0, 0.8)
@@ -652,53 +657,48 @@ func drawScene01(_ ctx: CGContext, t: Double, assets: Assets) {
     let crestA = a * ramp(t, 0.8, 1.2)
 
     let lx = 110.0
-    _ = drawText(ctx, "BROWSER-BASED 3D INDUSTRIAL DIGITAL TWIN", x: lx, y: 202,
-                 font: assets.ctFont(assets.monoMed, size: 16), color: C_TEAL.withAlpha(kA), tracking: 3.2)
+    let slideH = (1.0 - ramp(t, 1.0, 0.9)) * 20.0
+    _ = drawText(ctx, "A living grain mill", x: lx, y: 226 + slideH,
+                 font: assets.ctFont(assets.displayBold, size: 84), color: C_TEXT.withAlpha(hA), tracking: -2.4)
+    _ = drawText(ctx, "in your browser.", x: lx, y: 318 + slideH,
+                 font: assets.ctFont(assets.displayBold, size: 84), color: C_CYAN.withAlpha(hA), tracking: -2.4)
 
-    let slideH = (1.0 - ramp(t, 1.2, 0.9)) * 20.0
-    _ = drawText(ctx, "A living grain mill", x: lx, y: 248 + slideH,
-                 font: assets.ctFont(assets.displayBold, size: 84), color: C_TEXT.withAlpha(hA), tracking: -2.6)
-    _ = drawText(ctx, "in your browser.", x: lx, y: 340 + slideH,
-                 font: assets.ctFont(assets.displayBold, size: 84), color: C_CYAN.withAlpha(hA), tracking: -2.6)
+    drawGradientRule(ctx, x: lx, y: 434, width: 112 * ramp(t, 2.0, 0.8), alpha: hA)
 
-    drawGradientRule(ctx, x: lx, y: 454, width: 112 * ramp(t, 2.2, 0.8), alpha: hA)
-
-    let pillars: [(String, String, RGBA, Double)] = [
-        ("01", "15 interactive machines across 4 zones", C_CYAN, p1A),
-        ("02", "122 simulated SCADA tags & live interlocks", C_GOLD, p2A),
-        ("03", "Dual-brain partner & bilateral workplace lab", C_SKY, p3A),
+    let pillars: [(String, RGBA, Double)] = [
+        ("15 interactive machines across 4 zones", C_CYAN, p1A),
+        ("122 simulated SCADA tags and live interlocks", C_GOLD, p2A),
+        ("Dual-brain partner and bilateral workplace lab", C_SKY, p3A),
     ]
-    for (i, (num, label, col, pa)) in pillars.enumerated() {
-        let py = 498.0 + Double(i) * 68.0
+    for (i, (label, col, pa)) in pillars.enumerated() {
+        let py = 482.0 + Double(i) * 66.0
         let off = (1.0 - pa) * 18.0
-        let r = CGRect(x: lx + off, y: py, width: 570, height: 52)
-        fillRoundedRect(ctx, r, radius: 13, fill: RGBA(0.05, 0.095, 0.16, 0.78 * pa), stroke: col.withAlpha(0.32 * pa), lineWidth: 1.2)
         ctx.setFillColor(col.withAlpha(pa).cgColor)
-        ctx.fillEllipse(in: CGRect(x: lx + off + 18, y: py + 21, width: 10, height: 10))
-        _ = drawText(ctx, num, x: lx + off + 38, y: py + 16, font: assets.ctFont(assets.monoMed, size: 16), color: col.withAlpha(pa))
-        _ = drawText(ctx, label, x: lx + off + 78, y: py + 14, font: assets.ctFont(assets.bodyMed, size: 20), color: C_TEXT.withAlpha(pa))
+        ctx.fillEllipse(in: CGRect(x: lx + off + 2, y: py + 18, width: 9, height: 9))
+        _ = drawText(ctx, label, x: lx + off + 26, y: py + 10, font: assets.ctFont(assets.bodyMed, size: 21), color: C_TEXT.withAlpha(pa))
+        if i < pillars.count - 1 {
+            drawHairline(ctx, x: lx + off, y: py + 54, width: 550, color: RGBA(0.88, 0.94, 0.98, 0.11 * pa))
+        }
     }
 
     _ = drawWrappedText(ctx, "Turn raw wheat and corn into bagged flour inside an inhabited valley, village, and railway.",
-                        x: lx, y: 734, width: 640, font: assets.ctFont(assets.bodyReg, size: 24), color: C_MUTED.withAlpha(subA), lineHeight: 36)
+                        x: lx, y: 724, width: 640, font: assets.ctFont(assets.bodyReg, size: 24), color: C_MUTED.withAlpha(subA), lineHeight: 36)
 
-    // Right: luminous orbital crest with subtle real mill preview tucked cleanly below on late beat
+    // Right: luminous orbital crest
     drawMillCrest(ctx, cx: 1385, cy: 500, radius: 248, t: t, assets: assets, alpha: crestA)
 }
 
-// MARK: - Scene 02: Four Production Zones (20.35 - 51.43s)
+// MARK: - Scene 02: Four Production Zones (17.95 - 45.47s)
 
 func drawScene02(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T02_START, T02_END)
     guard a > 0.01 else { return }
 
     let headA = a * ramp(t, T02_START + 0.3, 0.7)
-    _ = drawText(ctx, "FOUR PRODUCTION ZONES", x: 110, y: 124,
-                 font: assets.ctFont(assets.monoMed, size: 15), color: C_TEAL.withAlpha(headA), tracking: 3.0)
-    _ = drawText(ctx, "From raw storage to 42 bags a minute.", x: 110, y: 156,
+    _ = drawText(ctx, "From raw storage to 42 bags a minute.", x: 110, y: 134,
                  font: assets.ctFont(assets.displayBold, size: 54), color: C_TEXT.withAlpha(headA), tracking: -1.5)
 
-    // Determine which zone is currently spoken (measured whisper timing inside 20.35..51.43)
+    // Determine which zone is currently spoken (measured whisper timing inside 17.95..45.47)
     let activeZone: Int
     if t < 27.6 { activeZone = 0 }        // Silos Alpha-Epsilon
     else if t < 36.1 { activeZone = 1 }   // Roller Mills R.M. 101-104
@@ -707,16 +707,16 @@ func drawScene02(_ ctx: CGContext, t: Double, assets: Assets) {
 
     // Top Interactive Flow Diagram (4 zone nodes connected by animated grain streams)
     let zones: [(String, String, String, String, RGBA)] = [
-        ("ZONE 01", "5 Silos", "Alpha to Epsilon", "Real-time grain level tracking", C_CYAN),
-        ("ZONE 02", "4 Roller Mills", "R.M. 101 to 104", "RPM, temperature & vibration", C_TEAL),
-        ("ZONE 03", "3 Plansifters", "A, B, C · y = 9m", "Oscillating flour grading", C_GOLD),
-        ("ZONE 04", "3 Packer Lines", "42 bags / min", "Sealed flour pallets to dispatch", C_EMERALD),
+        ("Zone 1", "5 Silos", "Alpha to Epsilon", "Real-time grain level tracking", C_CYAN),
+        ("Zone 2", "4 Roller Mills", "R.M. 101 to 104", "RPM, temperature & vibration", C_TEAL),
+        ("Zone 3", "3 Plansifters", "A, B, C · y = 9m", "Oscillating flour grading", C_GOLD),
+        ("Zone 4", "3 Packer Lines", "42 bags / min", "Sealed flour pallets to dispatch", C_EMERALD),
     ]
 
     let cardW = 368.0
     let gap = 74.0
     let startX = 110.0
-    let rowY = 252.0
+    let rowY = 242.0
 
     // Animated connecting grain streams between zone cards
     for i in 0..<3 {
@@ -743,7 +743,7 @@ func drawScene02(_ ctx: CGContext, t: Double, assets: Assets) {
         ctx.restoreGState()
     }
 
-    for (i, (kicker, title, spec, detail, col)) in zones.enumerated() {
+    for (i, (zoneLabel, title, spec, detail, col)) in zones.enumerated() {
         let enter = ramp(t, T02_START + 0.6 + Double(i) * 0.22, 0.7)
         let isFocused = (i == activeZone)
         let cx = startX + Double(i) * (cardW + gap)
@@ -753,9 +753,9 @@ func drawScene02(_ ctx: CGContext, t: Double, assets: Assets) {
                       tintTop: isFocused ? col.withAlpha(0.22) : nil)
         ctx.saveGState()
         ctx.setAlpha(CGFloat(a * enter))
-        _ = drawText(ctx, kicker, x: cx + 24, y: Double(rect.minY) + 22, font: assets.ctFont(assets.monoMed, size: 13), color: col, tracking: 2.2)
+        _ = drawText(ctx, zoneLabel, x: cx + 24, y: Double(rect.minY) + 20, font: assets.ctFont(assets.bodySemi, size: 14.5), color: col)
         _ = drawText(ctx, title, x: cx + 24, y: Double(rect.minY) + 48, font: assets.ctFont(assets.displayBold, size: 30), color: C_TEXT, tracking: -0.6)
-        _ = drawText(ctx, spec, x: cx + 24, y: Double(rect.minY) + 92, font: assets.ctFont(assets.monoReg, size: 15), color: isFocused ? C_TEXT : C_MUTED)
+        _ = drawText(ctx, spec, x: cx + 24, y: Double(rect.minY) + 92, font: assets.ctFont(assets.bodyMed, size: 16), color: isFocused ? C_TEXT : C_MUTED)
         _ = drawText(ctx, detail, x: cx + 24, y: Double(rect.minY) + 124, font: assets.ctFont(assets.bodyReg, size: 16), color: C_MUTED)
         ctx.restoreGState()
     }
@@ -763,18 +763,17 @@ func drawScene02(_ ctx: CGContext, t: Double, assets: Assets) {
     // Lower Half: Framed live Milling Hall capture + Right Callout Metrics Card
     let winA = a * ramp(t, T02_START + 1.4, 0.9)
     let imgToShow = (activeZone == 0) ? assets.hallExterior : assets.millingFloor
-    let winTitle = (activeZone == 0) ? "ZONE 01 · SILO BATTERY & GLASS MILLING HALL" : "ZONES 02-04 · ROLLER MILLS, PLANSIFTERS & CONVEYORS"
-    drawShowcaseWindow(ctx, img: imgToShow, rect: CGRect(x: 110, y: 462, width: 1060, height: 548),
-                       title: winTitle, badge: "LIVE 3D FLOOR", assets: assets, alpha: winA, accent: C_CYAN)
+    let winTitle = (activeZone == 0) ? "Zone 1: Silo battery and glass milling hall" : "Zones 2 to 4: Roller mills, plansifters, and conveyors"
+    drawShowcaseWindow(ctx, img: imgToShow, rect: CGRect(x: 110, y: 452, width: 1060, height: 558),
+                       title: winTitle, badge: "", assets: assets, alpha: winA, accent: C_CYAN)
 
-    let sideRect = CGRect(x: 1206, y: 462, width: 604, height: 548)
-    drawGlassCard(ctx, rect: sideRect, radius: 22, alpha: winA, accentBorder: C_GOLD.withAlpha(0.32))
+    let sideRect = CGRect(x: 1206, y: 452, width: 604, height: 558)
+    drawGlassCard(ctx, rect: sideRect, radius: 20, alpha: winA, accentBorder: C_GOLD.withAlpha(0.32))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(winA))
-    _ = drawText(ctx, "LIVE PRODUCTION PROFILE", x: 1242, y: 498, font: assets.ctFont(assets.monoMed, size: 14), color: C_GOLD, tracking: 2.4)
-    _ = drawText(ctx, "Every stage stays visible.", x: 1242, y: 530, font: assets.ctFont(assets.displayBold, size: 34), color: C_TEXT, tracking: -0.8)
+    _ = drawText(ctx, "Every stage stays visible.", x: 1242, y: 492, font: assets.ctFont(assets.displayBold, size: 34), color: C_TEXT, tracking: -0.8)
     _ = drawWrappedText(ctx, "Click any silo, roller mill, plansifter, or packer in the 3D hall to inspect live telemetry, active work orders, and maintenance headroom.",
-                        x: 1242, y: 586, width: 530, font: assets.ctFont(assets.bodyReg, size: 20), color: C_MUTED, lineHeight: 30)
+                        x: 1242, y: 548, width: 530, font: assets.ctFont(assets.bodyReg, size: 20), color: C_MUTED, lineHeight: 30)
 
     let stats: [(String, String, RGBA)] = [
         ("15", "Interactive machines with live load", C_CYAN),
@@ -782,105 +781,102 @@ func drawScene02(_ ctx: CGContext, t: Double, assets: Assets) {
         ("42 / min", "Peak packer line bagging cadence", C_GOLD),
     ]
     for (i, (val, lbl, col)) in stats.enumerated() {
-        let sy = 716.0 + Double(i) * 84.0
-        fillRoundedRect(ctx, CGRect(x: 1242, y: sy, width: 532, height: 68), radius: 14,
-                        fill: RGBA(0.03, 0.06, 0.11, 0.85), stroke: col.withAlpha(0.28), lineWidth: 1.2)
-        _ = drawText(ctx, val, x: 1266, y: sy + 16, font: assets.ctFont(assets.displayBold, size: 30), color: col)
-        _ = drawText(ctx, lbl, x: 1412, y: sy + 23, font: assets.ctFont(assets.bodyMed, size: 17.5), color: C_TEXT)
+        let sy = 684.0 + Double(i) * 94.0
+        drawHairline(ctx, x: 1242, y: sy, width: 532)
+        _ = drawText(ctx, val, x: 1242, y: sy + 24, font: assets.ctFont(assets.displayBold, size: 34), color: col)
+        _ = drawText(ctx, lbl, x: 1412, y: sy + 32, font: assets.ctFont(assets.bodyMed, size: 18), color: C_TEXT)
     }
     ctx.restoreGState()
 }
 
-// MARK: - Scene 03: Order to Dispatch Execution (51.43 - 77.61s)
+// MARK: - Scene 03: Order to Dispatch Execution (45.47 - 67.93s)
 
 func drawScene03(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T03_START, T03_END)
     guard a > 0.01 else { return }
 
     let headA = a * ramp(t, T03_START + 0.3, 0.7)
-    _ = drawText(ctx, "ORDER TO DISPATCH EXECUTION", x: 110, y: 124,
-                 font: assets.ctFont(assets.monoMed, size: 15), color: C_GOLD.withAlpha(headA), tracking: 3.0)
-    _ = drawText(ctx, "Commercial orders drive physical flow.", x: 110, y: 156,
+    _ = drawText(ctx, "Commercial orders drive physical flow.", x: 110, y: 134,
                  font: assets.ctFont(assets.displayBold, size: 54), color: C_TEXT.withAlpha(headA), tracking: -1.5)
 
     // Left Column: Recipe routing & logistics interlock pipeline
     let leftX = 110.0
     let rCardA = a * ramp(t, T03_START + 1.0, 0.8)
-    drawGlassCard(ctx, rect: CGRect(x: leftX, y: 256, width: 676, height: 220), radius: 20, alpha: rCardA, accentBorder: C_GOLD.withAlpha(0.36))
+    drawGlassCard(ctx, rect: CGRect(x: leftX, y: 244, width: 676, height: 224), radius: 20, alpha: rCardA, accentBorder: C_GOLD.withAlpha(0.34))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(rCardA))
-    _ = drawText(ctx, "RECIPE ROUTING & MASS CONSERVATION", x: leftX + 28, y: 284, font: assets.ctFont(assets.monoMed, size: 13.5), color: C_GOLD, tracking: 2.0)
+    _ = drawText(ctx, "Recipe routing and mass conservation", x: leftX + 28, y: 272, font: assets.ctFont(assets.bodySemi, size: 17.5), color: C_GOLD)
 
-    // Two clean recipe rows
+    // Two clean recipe rows separated by a hairline
     let recipes: [(String, String, String, RGBA)] = [
-        ("WHEAT COMMITMENT", "Roller Mills -> Plansifters -> Strong Flour", "Batch genealogy preserved", C_CYAN),
-        ("CORN COMMITMENT",  "Roller Mills -> Plansifters -> Fine Semolina", "Mass conserved to release", C_GOLD),
+        ("Wheat order", "Roller Mills -> Plansifters -> Strong Flour", "Batch genealogy preserved", C_CYAN),
+        ("Corn order",  "Roller Mills -> Plansifters -> Fine Semolina", "Mass conserved to release", C_GOLD),
     ]
     for (i, (src, pathTxt, note, col)) in recipes.enumerated() {
-        let ry = 322.0 + Double(i) * 72.0
-        fillRoundedRect(ctx, CGRect(x: leftX + 28, y: ry, width: 620, height: 58), radius: 12,
-                        fill: RGBA(0.03, 0.06, 0.11, 0.86), stroke: col.withAlpha(0.30), lineWidth: 1.1)
-        _ = drawText(ctx, src, x: leftX + 46, y: ry + 11, font: assets.ctFont(assets.monoMed, size: 12.5), color: col, tracking: 1.4)
-        _ = drawText(ctx, pathTxt, x: leftX + 46, y: ry + 30, font: assets.ctFont(assets.bodyMed, size: 17), color: C_TEXT)
-        _ = drawText(ctx, note, x: leftX + 632, y: ry + 20, font: assets.ctFont(assets.bodyReg, size: 14), color: C_MUTED, align: 2)
+        let ry = 316.0 + Double(i) * 74.0
+        drawHairline(ctx, x: leftX + 28, y: ry - 8, width: 620)
+        _ = drawText(ctx, src, x: leftX + 28, y: ry + 4, font: assets.ctFont(assets.bodySemi, size: 14), color: col)
+        _ = drawText(ctx, pathTxt, x: leftX + 28, y: ry + 26, font: assets.ctFont(assets.bodyMed, size: 17.5), color: C_TEXT)
+        _ = drawText(ctx, note, x: leftX + 648, y: ry + 14, font: assets.ctFont(assets.bodyReg, size: 14.5), color: C_MUTED, align: 2)
     }
     ctx.restoreGState()
 
-    // Interlock Checklist Card (lights up sequentially with narration!)
+    // Interlock Checklist Card (lights up sequentially with narration)
     let ilA = a * ramp(t, T03_START + 9.0, 0.9)
-    drawGlassCard(ctx, rect: CGRect(x: leftX, y: 504, width: 676, height: 506), radius: 20, alpha: ilA, accentBorder: C_EMERALD.withAlpha(0.34))
+    drawGlassCard(ctx, rect: CGRect(x: leftX, y: 494, width: 676, height: 516), radius: 20, alpha: ilA, accentBorder: C_EMERALD.withAlpha(0.32))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(ilA))
-    _ = drawText(ctx, "LIVE LOGISTICS INTERLOCKS", x: leftX + 28, y: 534, font: assets.ctFont(assets.monoMed, size: 13.5), color: C_EMERALD, tracking: 2.0)
+    _ = drawText(ctx, "Logistics interlocks", x: leftX + 28, y: 522, font: assets.ctFont(assets.bodySemi, size: 17.5), color: C_EMERALD)
 
-    let gates: [(String, String, Double, RGBA)] = [
-        ("01  Quality Release Gate", "Finished pallets stay held until lab release clears", T03_START + 10.0, C_TEAL),
-        ("02  Crewed Forklift Dispatch", "Autonomous paths yield to trucks & bay states", T03_START + 14.5, C_CYAN),
-        ("03  Docked Truck Interlock", "Shipping trucks load strictly while docked at bay", T03_START + 18.0, C_GOLD),
-        ("04  Departed Manifest Credit", "Revenue credits only when the manifest departs", T03_START + 21.0, C_EMERALD),
+    let gates: [(String, String, String, String, Double, RGBA)] = [
+        ("1. Quality Release Gate", "Finished pallets stay held until lab release clears", "Released", "Held", T03_START + 10.0, C_TEAL),
+        ("2. Crewed Forklift Dispatch", "Autonomous paths yield to trucks and bay states", "Dispatched", "Queued", T03_START + 14.5, C_CYAN),
+        ("3. Docked Truck Interlock", "Shipping trucks load strictly while docked at bay", "Docked", "Pending", T03_START + 18.0, C_GOLD),
+        ("4. Departed Manifest Credit", "Revenue credits only when the manifest departs", "Credited", "Pending", T03_START + 21.0, C_EMERALD),
     ]
-    for (i, (title, desc, triggerT, col)) in gates.enumerated() {
-        let gy = 582.0 + Double(i) * 100.0
+    for (i, (title, desc, activeState, idleState, triggerT, col)) in gates.enumerated() {
+        let gy = 568.0 + Double(i) * 104.0
         let lit = ramp(t, triggerT, 0.7)
-        fillRoundedRect(ctx, CGRect(x: leftX + 28, y: gy, width: 620, height: 82), radius: 14,
-                        fill: RGBA(0.03, 0.06, 0.11, 0.88), stroke: col.withAlpha(0.18 + lit * 0.55), lineWidth: 1.3)
-        _ = drawText(ctx, title, x: leftX + 48, y: gy + 16, font: assets.ctFont(assets.displayBold, size: 22), color: C_TEXT)
-        _ = drawText(ctx, desc, x: leftX + 48, y: gy + 47, font: assets.ctFont(assets.bodyReg, size: 16.5), color: C_MUTED)
-        _ = drawPill(ctx, text: lit > 0.5 ? "VERIFIED" : "WAITING", x: leftX + 516, y: gy + 24,
-                     font: assets.ctFont(assets.monoMed, size: 12.5),
+        drawHairline(ctx, x: leftX + 28, y: gy - 8, width: 620)
+        if lit > 0.05 {
+            fillRoundedRect(ctx, CGRect(x: leftX + 20, y: gy, width: 636, height: 86), radius: 12,
+                            fill: col.withAlpha(0.08 * lit), stroke: nil)
+        }
+        _ = drawText(ctx, title, x: leftX + 34, y: gy + 12, font: assets.ctFont(assets.displayBold, size: 22), color: C_TEXT)
+        _ = drawText(ctx, desc, x: leftX + 34, y: gy + 44, font: assets.ctFont(assets.bodyReg, size: 16.5), color: C_MUTED)
+        _ = drawPill(ctx, text: lit > 0.5 ? activeState : idleState, x: leftX + 644, y: gy + 24,
+                     font: assets.ctFont(assets.bodySemi, size: 13.5),
                      color: lit > 0.5 ? col : C_SUBTLE,
                      bg: (lit > 0.5 ? col : C_SUBTLE).withAlpha(0.14),
-                     border: (lit > 0.5 ? col : C_SUBTLE).withAlpha(0.45), padX: 14, padY: 7)
+                     border: (lit > 0.5 ? col : C_SUBTLE).withAlpha(0.42), padX: 14, padY: 6, alignRight: true)
     }
     ctx.restoreGState()
 
     // Right Column: Framed 16:9 real Order-to-Dispatch capture (100% uncropped) + Shift Economics Footer
     let winA = a * ramp(t, T03_START + 1.5, 0.9)
-    drawShowcaseWindow(ctx, img: assets.deliveryOps, rect: CGRect(x: 822, y: 256, width: 988, height: 604),
-                       title: "OPERATIONS CAMPAIGN · RIVERSIDE BAKERS' COOPERATIVE", badge: "6,000 KG ORDER",
+    drawShowcaseWindow(ctx, img: assets.deliveryOps, rect: CGRect(x: 822, y: 244, width: 988, height: 616),
+                       title: "Operations campaign: Riverside Bakers' Cooperative", badge: "6,000 kg order",
                        assets: assets, alpha: winA, accent: C_GOLD, aspectFit: true)
     drawGlassCard(ctx, rect: CGRect(x: 822, y: 884, width: 988, height: 126), radius: 18, alpha: winA, accentBorder: C_CYAN.withAlpha(0.30))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(winA))
-    _ = drawText(ctx, "SHIFT RESULT ACCOUNTING", x: 854, y: 908, font: assets.ctFont(assets.monoMed, size: 13.5), color: C_TEAL, tracking: 2.0)
+    _ = drawText(ctx, "Shift accounting", x: 854, y: 906, font: assets.ctFont(assets.bodySemi, size: 16.5), color: C_TEAL)
     _ = drawWrappedText(ctx, "Revenue, energy, maintenance, waste, demurrage, and late penalties reconcile directly against departed manifests across desktop and mobile views.",
-                        x: 854, y: 938, width: 924, font: assets.ctFont(assets.bodyReg, size: 18), color: C_TEXT, lineHeight: 27)
+                        x: 854, y: 936, width: 924, font: assets.ctFont(assets.bodyReg, size: 18), color: C_TEXT, lineHeight: 27)
     ctx.restoreGState()
 }
 
-// MARK: - Scene 04: Simulated SCADA & ISA-18.2 (77.61 - 103.85s)
+// MARK: - Scene 04: Simulated SCADA & ISA-18.2 (67.93 - 90.43s)
 
 func drawScene04(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T04_START, T04_END)
     guard a > 0.01 else { return }
 
     let headA = a * ramp(t, T04_START + 0.3, 0.7)
-    _ = drawText(ctx, "SIMULATED INDUSTRIAL TELEMETRY", x: 110, y: 124,
-                 font: assets.ctFont(assets.monoMed, size: 15), color: C_CYAN.withAlpha(headA), tracking: 3.0)
-    _ = drawText(ctx, "122 SCADA tags with control-room discipline.", x: 110, y: 156,
+    _ = drawText(ctx, "122 SCADA tags with control-room discipline.", x: 110, y: 134,
                  font: assets.ctFont(assets.displayBold, size: 52), color: C_TEXT.withAlpha(headA), tracking: -1.4)
 
-    // Top 4 KPI Glass Tiles
+    // Top 4 KPI Tiles
     let kpis: [(String, String, RGBA)] = [
         ("122", "Live SCADA tags", C_CYAN),
         ("24h", "Historian retention", C_TEAL),
@@ -890,26 +886,24 @@ func drawScene04(_ ctx: CGContext, t: Double, assets: Assets) {
     for (i, (val, lbl, col)) in kpis.enumerated() {
         let ka = a * ramp(t, T04_START + 0.8 + Double(i) * 0.25, 0.7)
         let kx = 110.0 + Double(i) * 432.0
-        drawGlassCard(ctx, rect: CGRect(x: kx, y: 248, width: 404, height: 124), radius: 18, alpha: ka, accentBorder: col.withAlpha(0.38))
+        drawGlassCard(ctx, rect: CGRect(x: kx, y: 238, width: 404, height: 124), radius: 18, alpha: ka, accentBorder: col.withAlpha(0.36))
         ctx.saveGState()
         ctx.setAlpha(CGFloat(ka))
-        _ = drawText(ctx, val, x: kx + 28, y: 270, font: assets.ctFont(assets.displayBold, size: 46), color: col, tracking: -1.0)
-        _ = drawText(ctx, lbl, x: kx + 28, y: 328, font: assets.ctFont(assets.bodyMed, size: 19), color: C_MUTED)
+        _ = drawText(ctx, val, x: kx + 28, y: 260, font: assets.ctFont(assets.displayBold, size: 46), color: col, tracking: -1.0)
+        _ = drawText(ctx, lbl, x: kx + 28, y: 318, font: assets.ctFont(assets.bodyMed, size: 19), color: C_MUTED)
         ctx.restoreGState()
     }
 
     // Left Large Card: Animated 24h Multi-Channel Historian Waveform
     let hCardA = a * ramp(t, T04_START + 3.0, 0.9)
-    let plotCard = CGRect(x: 110, y: 404, width: 1030, height: 604)
-    drawGlassCard(ctx, rect: plotCard, radius: 22, alpha: hCardA, accentBorder: C_CYAN.withAlpha(0.32))
+    let plotCard = CGRect(x: 110, y: 394, width: 1030, height: 614)
+    drawGlassCard(ctx, rect: plotCard, radius: 20, alpha: hCardA, accentBorder: C_CYAN.withAlpha(0.30))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(hCardA))
-    _ = drawText(ctx, "HISTORIAN TREND STREAM · 24H ROLLING BUFFER", x: 146, y: 438,
-                 font: assets.ctFont(assets.monoMed, size: 14), color: C_TEAL, tracking: 2.0)
-    _ = drawPill(ctx, text: "SIMULATED SCADA", x: 936, y: 430, font: assets.ctFont(assets.monoMed, size: 12.5),
-                 color: C_EMERALD, bg: C_EMERALD.withAlpha(0.14), border: C_EMERALD.withAlpha(0.45), padX: 14, padY: 6)
+    _ = drawText(ctx, "24-hour historian trends", x: 146, y: 426,
+                 font: assets.ctFont(assets.bodySemi, size: 18), color: C_TEAL)
 
-    let gx = 148.0; let gy = 496.0; let gw = 954.0; let gh = 330.0
+    let gx = 148.0; let gy = 478.0; let gw = 954.0; let gh = 338.0
     fillRoundedRect(ctx, CGRect(x: gx, y: gy, width: gw, height: gh), radius: 14,
                     fill: RGBA(0.024, 0.048, 0.088, 0.92), stroke: C_BORDER_W, lineWidth: 1.0)
 
@@ -944,181 +938,176 @@ func drawScene04(_ ctx: CGContext, t: Double, assets: Assets) {
         ctx.strokePath()
 
         let lx = 152.0 + Double(idx) * 322.0
-        fillRoundedRect(ctx, CGRect(x: lx, y: 856, width: 304, height: 50), radius: 11,
-                        fill: RGBA(0.03, 0.06, 0.11, 0.9), stroke: col.withAlpha(0.35), lineWidth: 1.1)
         ctx.setFillColor(col.cgColor)
-        ctx.fillEllipse(in: CGRect(x: lx + 14, y: 876, width: 10, height: 10))
-        _ = drawText(ctx, tagLabel, x: lx + 34, y: 873, font: assets.ctFont(assets.monoMed, size: 13.5), color: C_TEXT)
+        ctx.fillEllipse(in: CGRect(x: lx, y: 851, width: 10, height: 10))
+        _ = drawText(ctx, tagLabel, x: lx + 20, y: 848, font: assets.ctFont(assets.monoMed, size: 13.5), color: C_TEXT)
     }
 
-    _ = drawWrappedText(ctx, "Honest scope: MillOS simulates industrial telemetry for exploration and training without claiming formal certification or physical plant control.",
-                        x: 152, y: 928, width: 940, font: assets.ctFont(assets.bodyReg, size: 17.5), color: C_MUTED, lineHeight: 26)
+    drawHairline(ctx, x: 152, y: 892, width: 946)
+    _ = drawWrappedText(ctx, "MillOS simulates industrial telemetry for exploration and training; it makes no claim to formal certification or physical plant control.",
+                        x: 152, y: 912, width: 940, font: assets.ctFont(assets.bodyReg, size: 17.5), color: C_MUTED, lineHeight: 26)
     ctx.restoreGState()
 
     // Right Column: ISA-18.2 Alarm State Machine + Protocol Adapters
     let rCardA = a * ramp(t, T04_START + 8.0, 0.9)
-    drawGlassCard(ctx, rect: CGRect(x: 1176, y: 404, width: 634, height: 310), radius: 22, alpha: rCardA, accentBorder: C_GOLD.withAlpha(0.36))
+    drawGlassCard(ctx, rect: CGRect(x: 1176, y: 394, width: 634, height: 318), radius: 20, alpha: rCardA, accentBorder: C_GOLD.withAlpha(0.34))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(rCardA))
-    _ = drawText(ctx, "ISA-18.2 ALARM LIFECYCLE", x: 1212, y: 438, font: assets.ctFont(assets.monoMed, size: 14), color: C_GOLD, tracking: 2.0)
+    _ = drawText(ctx, "ISA-18.2 alarm lifecycle", x: 1212, y: 426, font: assets.ctFont(assets.bodySemi, size: 18), color: C_GOLD)
 
     let states: [(String, RGBA)] = [("NORM", C_EMERALD), ("UNACK", C_ROSE), ("ACK", C_GOLD), ("RTN", C_CYAN)]
     let activeSt = Int((t - T04_START) / 2.2) % 4
     for (i, (st, col)) in states.enumerated() {
         let sx = 1212.0 + Double(i) * 144.0
         let lit = (i == activeSt)
-        fillRoundedRect(ctx, CGRect(x: sx, y: 492, width: 122, height: 74), radius: 14,
+        fillRoundedRect(ctx, CGRect(x: sx, y: 482, width: 122, height: 74), radius: 14,
                         fill: col.withAlpha(lit ? 0.24 : 0.08), stroke: col.withAlpha(lit ? 0.9 : 0.32), lineWidth: lit ? 2.0 : 1.1)
-        _ = drawText(ctx, st, x: sx + 61, y: 518, font: assets.ctFont(assets.monoMed, size: 18), color: lit ? C_TEXT : col, align: 1)
+        _ = drawText(ctx, st, x: sx + 61, y: 508, font: assets.ctFont(assets.monoMed, size: 18), color: lit ? C_TEXT : col, align: 1)
     }
     _ = drawWrappedText(ctx, "Inject faults directly on any machine to watch alarm acknowledgement, shelving, and return-to-normal clearance propagate across the control room.",
-                        x: 1212, y: 594, width: 560, font: assets.ctFont(assets.bodyReg, size: 18), color: C_MUTED, lineHeight: 28)
+                        x: 1212, y: 584, width: 560, font: assets.ctFont(assets.bodyReg, size: 18), color: C_MUTED, lineHeight: 28)
     ctx.restoreGState()
 
     let pCardA = a * ramp(t, T04_START + 13.0, 0.9)
-    drawGlassCard(ctx, rect: CGRect(x: 1176, y: 742, width: 634, height: 266), radius: 22, alpha: pCardA, accentBorder: C_SKY.withAlpha(0.32))
+    drawGlassCard(ctx, rect: CGRect(x: 1176, y: 740, width: 634, height: 268), radius: 20, alpha: pCardA, accentBorder: C_SKY.withAlpha(0.30))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(pCardA))
-    _ = drawText(ctx, "6 DEVELOPMENT PROTOCOL ADAPTERS", x: 1212, y: 774, font: assets.ctFont(assets.monoMed, size: 14), color: C_SKY, tracking: 2.0)
+    _ = drawText(ctx, "Development protocol adapters", x: 1212, y: 772, font: assets.ctFont(assets.bodySemi, size: 18), color: C_SKY)
     let adapters = ["Simulation", "MQTT", "OPC-UA", "Modbus TCP", "PI Historian", "REST Bridge"]
     for (i, ad) in adapters.enumerated() {
         let colIdx = i % 3; let rowIdx = i / 3
         let ax = 1212.0 + Double(colIdx) * 190.0
         let ay = 824.0 + Double(rowIdx) * 68.0
-        fillRoundedRect(ctx, CGRect(x: ax, y: ay, width: 174, height: 50), radius: 12,
-                        fill: RGBA(0.03, 0.06, 0.11, 0.88), stroke: C_SKY.withAlpha(0.30), lineWidth: 1.1)
-        _ = drawText(ctx, ad, x: ax + 87, y: ay + 16, font: assets.ctFont(assets.monoMed, size: 15), color: C_TEXT, align: 1)
+        fillRoundedRect(ctx, CGRect(x: ax, y: ay, width: 174, height: 48), radius: 10,
+                        fill: RGBA(0.08, 0.14, 0.22, 0.72), stroke: nil)
+        _ = drawText(ctx, ad, x: ax + 87, y: ay + 14, font: assets.ctFont(assets.bodyMed, size: 15.5), color: C_TEXT, align: 1)
     }
     ctx.restoreGState()
 }
 
-// MARK: - Scene 05: Dual-Brain AI Partner (103.85 - 130.85s)
+// MARK: - Scene 05: Dual-Brain AI Partner (90.43 - 113.49s)
 
 func drawScene05(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T05_START, T05_END)
     guard a > 0.01 else { return }
 
     let headA = a * ramp(t, T05_START + 0.3, 0.7)
-    _ = drawText(ctx, "HIERARCHICAL AI PARTNER", x: 110, y: 124,
-                 font: assets.ctFont(assets.monoMed, size: 15), color: C_CYAN.withAlpha(headA), tracking: 3.0)
-    _ = drawText(ctx, "Fast heuristics paired with strategic foresight.", x: 110, y: 156,
+    _ = drawText(ctx, "Fast heuristics paired with strategic foresight.", x: 110, y: 134,
                  font: assets.ctFont(assets.displayBold, size: 52), color: C_TEXT.withAlpha(headA), tracking: -1.4)
 
     // Left Tier: Tactical 6s Heuristic Loop
     let tA = a * ramp(t, T05_START + 3.2, 0.8)
-    drawGlassCard(ctx, rect: CGRect(x: 110, y: 262, width: 516, height: 344), radius: 22, alpha: tA, accentBorder: C_CYAN.withAlpha(0.45))
+    drawGlassCard(ctx, rect: CGRect(x: 110, y: 244, width: 516, height: 356), radius: 20, alpha: tA, accentBorder: C_CYAN.withAlpha(0.42))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(tA))
-    _ = drawPill(ctx, text: "TACTICAL · 6s LOOP", x: 142, y: 294, font: assets.ctFont(assets.monoMed, size: 13.5),
-                 color: C_CYAN, bg: C_CYAN.withAlpha(0.14), border: C_CYAN.withAlpha(0.48), padX: 16, padY: 7)
-    _ = drawText(ctx, "Deterministic Rules", x: 142, y: 354, font: assets.ctFont(assets.displayBold, size: 32), color: C_TEXT)
+    _ = drawText(ctx, "Every 6 seconds", x: 142, y: 278, font: assets.ctFont(assets.bodySemi, size: 15), color: C_CYAN)
+    _ = drawText(ctx, "Deterministic Rules", x: 142, y: 312, font: assets.ctFont(assets.displayBold, size: 32), color: C_TEXT)
     _ = drawWrappedText(ctx, "Runs offline at zero token cost. Catches overheating bearings, triggers preventive work orders, and maintains bay safety interlocks.",
-                        x: 142, y: 404, width: 452, font: assets.ctFont(assets.bodyReg, size: 19), color: C_MUTED, lineHeight: 29)
-    _ = drawText(ctx, "Question: What is happening right now?", x: 142, y: 544, font: assets.ctFont(assets.monoMed, size: 15), color: C_TEAL)
+                        x: 142, y: 364, width: 452, font: assets.ctFont(assets.bodyReg, size: 19), color: C_MUTED, lineHeight: 29)
+    drawHairline(ctx, x: 142, y: 516, width: 452)
+    _ = drawText(ctx, "Question: What is happening right now?", x: 142, y: 534, font: assets.ctFont(assets.bodyMed, size: 16), color: C_TEAL)
     ctx.restoreGState()
 
-    // Right Tier: Strategic 45s Model (WebGPU or BYOK in page memory only)
+    // Middle Tier: Strategic 45s Model (WebGPU or BYOK in page memory only)
     let sA = a * ramp(t, T05_START + 8.0, 0.9)
-    drawGlassCard(ctx, rect: CGRect(x: 664, y: 262, width: 516, height: 344), radius: 22, alpha: sA, accentBorder: C_GOLD.withAlpha(0.48))
+    drawGlassCard(ctx, rect: CGRect(x: 664, y: 244, width: 516, height: 356), radius: 20, alpha: sA, accentBorder: C_GOLD.withAlpha(0.45))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(sA))
-    _ = drawPill(ctx, text: "STRATEGIC · 45s LOOP", x: 696, y: 294, font: assets.ctFont(assets.monoMed, size: 13.5),
-                 color: C_GOLD, bg: C_GOLD.withAlpha(0.14), border: C_GOLD.withAlpha(0.48), padX: 16, padY: 7)
-    _ = drawText(ctx, "Contextual Model", x: 696, y: 354, font: assets.ctFont(assets.displayBold, size: 32), color: C_TEXT)
+    _ = drawText(ctx, "Every 45 seconds", x: 696, y: 278, font: assets.ctFont(assets.bodySemi, size: 15), color: C_GOLD)
+    _ = drawText(ctx, "Contextual Model", x: 696, y: 312, font: assets.ctFont(assets.displayBold, size: 32), color: C_TEXT)
     _ = drawWrappedText(ctx, "Runs locally via on-device WebGPU or with your own API key held strictly in page memory (cleared on reload). Reasons across shifts, weather, and cascades.",
-                        x: 696, y: 404, width: 452, font: assets.ctFont(assets.bodyReg, size: 19), color: C_MUTED, lineHeight: 29)
-    _ = drawText(ctx, "Question: Why, and what should we weigh?", x: 696, y: 544, font: assets.ctFont(assets.monoMed, size: 15), color: C_GOLD)
+                        x: 696, y: 364, width: 452, font: assets.ctFont(assets.bodyReg, size: 19), color: C_MUTED, lineHeight: 29)
+    drawHairline(ctx, x: 696, y: 516, width: 452)
+    _ = drawText(ctx, "Question: Why, and what should we weigh?", x: 696, y: 534, font: assets.ctFont(assets.bodyMed, size: 16), color: C_GOLD)
     ctx.restoreGState()
 
     // Rightmost Tall Panel: Live Priced Partner Proposal Card
     let propA = a * ramp(t, T05_START + 15.0, 0.9)
-    drawGlassCard(ctx, rect: CGRect(x: 1218, y: 262, width: 592, height: 744), radius: 24, alpha: propA, accentBorder: C_TEAL.withAlpha(0.55), tintTop: C_CYAN.withAlpha(0.16))
+    drawGlassCard(ctx, rect: CGRect(x: 1218, y: 244, width: 592, height: 762), radius: 22, alpha: propA, accentBorder: C_TEAL.withAlpha(0.48), tintTop: C_CYAN.withAlpha(0.14))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(propA))
-    _ = drawText(ctx, "PARTNER PROPOSAL · REVIEWABLE", x: 1254, y: 300, font: assets.ctFont(assets.monoMed, size: 14), color: C_TEAL, tracking: 2.2)
-    _ = drawText(ctx, "Cascade & Storm Plan", x: 1254, y: 336, font: assets.ctFont(assets.displayBold, size: 36), color: C_TEXT, tracking: -0.8)
+    _ = drawText(ctx, "Cascade & Storm Plan", x: 1254, y: 282, font: assets.ctFont(assets.displayBold, size: 34), color: C_TEXT, tracking: -0.8)
+    _ = drawText(ctx, "Reviewable proposal", x: 1254, y: 326, font: assets.ctFont(assets.bodyMed, size: 15.5), color: C_TEAL)
     _ = drawWrappedText(ctx, "Silo Delta at 87% is feeding Mill 103 vibration while a storm front arrives within 2 hours.",
-                        x: 1254, y: 394, width: 520, font: assets.ctFont(assets.bodyReg, size: 20), color: C_MUTED, lineHeight: 30)
+                        x: 1254, y: 366, width: 520, font: assets.ctFont(assets.bodyReg, size: 19.5), color: C_MUTED, lineHeight: 29)
 
     let steps: [(String, String, RGBA)] = [
-        ("STEP 1 · IMMEDIATE", "Divert Delta intake to Silo Epsilon to relieve Mill 103", C_CYAN),
-        ("STEP 2 · SHORT-TERM", "Boost Packer Line 3 by 15% using quality headroom", C_TEAL),
-        ("STEP 3 · PREPARATION", "Stage outbound pallets indoors ahead of 14:00 storm", C_GOLD),
+        ("Step 1: Immediate", "Divert Delta intake to Silo Epsilon to relieve Mill 103", C_CYAN),
+        ("Step 2: Short-term", "Boost Packer Line 3 by 15% using quality headroom", C_TEAL),
+        ("Step 3: Preparation", "Stage outbound pallets indoors ahead of 14:00 storm", C_GOLD),
     ]
     for (i, (k, txt, col)) in steps.enumerated() {
-        let sy = 502.0 + Double(i) * 102.0
-        fillRoundedRect(ctx, CGRect(x: 1254, y: sy, width: 520, height: 84), radius: 14,
-                        fill: RGBA(0.03, 0.06, 0.11, 0.88), stroke: col.withAlpha(0.32), lineWidth: 1.2)
-        _ = drawText(ctx, k, x: 1276, y: sy + 15, font: assets.ctFont(assets.monoMed, size: 12.5), color: col, tracking: 1.6)
-        _ = drawText(ctx, txt, x: 1276, y: sy + 42, font: assets.ctFont(assets.bodyMed, size: 17.5), color: C_TEXT)
+        let sy = 482.0 + Double(i) * 102.0
+        drawHairline(ctx, x: 1254, y: sy - 12, width: 520)
+        _ = drawText(ctx, k, x: 1254, y: sy + 4, font: assets.ctFont(assets.bodySemi, size: 14.5), color: col)
+        _ = drawWrappedText(ctx, txt, x: 1254, y: sy + 30, width: 520, font: assets.ctFont(assets.bodyMed, size: 18), color: C_TEXT, lineHeight: 25)
     }
 
-    // Approval bar: Proposals, never silent overrides
-    fillRoundedRect(ctx, CGRect(x: 1254, y: 836, width: 520, height: 132), radius: 16,
-                    fill: RGBA(0.04, 0.09, 0.15, 0.92), stroke: C_EMERALD.withAlpha(0.42), lineWidth: 1.3)
-    _ = drawText(ctx, "PRICED TRADE-OFF · NO SILENT OVERRIDES", x: 1278, y: 860, font: assets.ctFont(assets.monoMed, size: 13), color: C_EMERALD, tracking: 1.8)
+    // Approval footer: Proposals, never silent overrides
+    drawHairline(ctx, x: 1254, y: 804, width: 520, color: C_EMERALD.withAlpha(0.32))
+    _ = drawText(ctx, "Priced trade-offs, no silent overrides", x: 1254, y: 828, font: assets.ctFont(assets.bodySemi, size: 17), color: C_EMERALD)
     _ = drawWrappedText(ctx, "Every proposal names its machine target, cost trade-off, and reasoning so you approve, modify, or decline.",
-                        x: 1278, y: 890, width: 472, font: assets.ctFont(assets.bodyReg, size: 17), color: C_TEXT, lineHeight: 25)
+                        x: 1254, y: 862, width: 520, font: assets.ctFont(assets.bodyReg, size: 17.5), color: C_TEXT, lineHeight: 26)
     ctx.restoreGState()
 
     // Bottom Left Banner: Three Operating Modes
     let modeA = a * ramp(t, T05_START + 11.5, 0.9)
-    drawGlassCard(ctx, rect: CGRect(x: 110, y: 642, width: 1070, height: 364), radius: 22, alpha: modeA, accentBorder: C_BORDER)
+    drawGlassCard(ctx, rect: CGRect(x: 110, y: 632, width: 1070, height: 374), radius: 20, alpha: modeA, accentBorder: C_BORDER)
     ctx.saveGState()
     ctx.setAlpha(CGFloat(modeA))
-    _ = drawText(ctx, "THREE OPERATING MODES · PRIVACY BY ARCHITECTURE", x: 146, y: 676,
-                 font: assets.ctFont(assets.monoMed, size: 14), color: C_CYAN, tracking: 2.0)
+    _ = drawText(ctx, "Three operating modes", x: 146, y: 666,
+                 font: assets.ctFont(assets.bodySemi, size: 18), color: C_CYAN)
+    drawHairline(ctx, x: 146, y: 706, width: 998)
 
     let modes: [(String, String, String, RGBA)] = [
-        ("Heuristic", "Tactical 6s only", "100% offline, deterministic, zero API key needed", C_CYAN),
-        ("Strategic", "Model 45s only", "Evaluate pure multi-shift reasoning & planning", C_GOLD),
+        ("Heuristic", "Every 6 seconds", "100% offline, deterministic, zero API key needed", C_CYAN),
+        ("Strategic", "Every 45 seconds", "Evaluate pure multi-shift reasoning & planning", C_GOLD),
         ("Hybrid", "Both layers active", "Full autonomy loop with reviewable proposal cards", C_EMERALD),
     ]
     for (i, (m, sub, desc, col)) in modes.enumerated() {
-        let mx = 146.0 + Double(i) * 338.0
-        fillRoundedRect(ctx, CGRect(x: mx, y: 726, width: 318, height: 242), radius: 16,
-                        fill: RGBA(0.03, 0.06, 0.11, 0.88), stroke: col.withAlpha(i == 2 ? 0.65 : 0.25), lineWidth: i == 2 ? 1.8 : 1.1)
-        _ = drawText(ctx, m, x: mx + 24, y: 754, font: assets.ctFont(assets.displayBold, size: 28), color: col)
-        _ = drawText(ctx, sub, x: mx + 24, y: 794, font: assets.ctFont(assets.monoMed, size: 14), color: C_TEXT)
-        _ = drawWrappedText(ctx, desc, x: mx + 24, y: 836, width: 270, font: assets.ctFont(assets.bodyReg, size: 17.5), color: C_MUTED, lineHeight: 27)
+        let mx = 146.0 + Double(i) * 344.0
+        if i > 0 {
+            drawVerticalHairline(ctx, x: mx - 20, y: 726, height: 244, color: RGBA(0.88, 0.94, 0.98, 0.11))
+        }
+        _ = drawText(ctx, m, x: mx, y: 742, font: assets.ctFont(assets.displayBold, size: 28), color: col)
+        _ = drawText(ctx, sub, x: mx, y: 784, font: assets.ctFont(assets.bodyMed, size: 15.5), color: C_TEXT)
+        _ = drawWrappedText(ctx, desc, x: mx, y: 824, width: 304, font: assets.ctFont(assets.bodyReg, size: 17.5), color: C_MUTED, lineHeight: 27)
     }
     ctx.restoreGState()
 }
 
-// MARK: - Scene 06: Bilateral Workplace Lab & Chronicle (130.85 - 159.13s)
+// MARK: - Scene 06: Bilateral Workplace Lab & Chronicle (113.49 - 135.79s)
 
 func drawScene06(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T06_START, T06_END)
     guard a > 0.01 else { return }
 
     let headA = a * ramp(t, T06_START + 0.3, 0.7)
-    _ = drawText(ctx, "WORKPLACE LABORATORY & CHRONICLE", x: 110, y: 124,
-                 font: assets.ctFont(assets.monoMed, size: 15), color: C_GOLD.withAlpha(headA), tracking: 3.0)
-    _ = drawText(ctx, "Trust over control, tested on the same shift.", x: 110, y: 156,
+    _ = drawText(ctx, "Trust over control, tested on the same shift.", x: 110, y: 134,
                  font: assets.ctFont(assets.displayBold, size: 52), color: C_TEXT.withAlpha(headA), tracking: -1.4)
 
     // Left: Dusk Town Hall Community Scene
     let imgA = a * ramp(t, T06_START + 1.0, 0.9)
-    drawShowcaseWindow(ctx, img: assets.valleyDusk, rect: CGRect(x: 110, y: 256, width: 920, height: 556),
-                       title: "INHABITED VALLEY · TOWN HALL SQUARE AT BLUE HOUR", badge: "SEMCO · MONDRAGON · CREED SPACE",
+    drawShowcaseWindow(ctx, img: assets.valleyDusk, rect: CGRect(x: 110, y: 244, width: 920, height: 568),
+                       title: "Inhabited valley: Town Hall Square at blue hour", badge: "",
                        assets: assets, alpha: imgA, accent: C_GOLD)
 
-    // Bottom Left: Lineage & Honest Scope Strip
+    // Bottom Left: Lineage Strip
     let linA = a * ramp(t, T06_START + 4.0, 0.9)
-    drawGlassCard(ctx, rect: CGRect(x: 110, y: 842, width: 920, height: 164), radius: 18, alpha: linA, accentBorder: C_GOLD.withAlpha(0.32))
+    drawGlassCard(ctx, rect: CGRect(x: 110, y: 840, width: 920, height: 166), radius: 18, alpha: linA, accentBorder: C_GOLD.withAlpha(0.32))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(linA))
-    _ = drawText(ctx, "DESIGN LINEAGE · BILATERAL ALIGNMENT", x: 142, y: 868, font: assets.ctFont(assets.monoMed, size: 13.5), color: C_GOLD, tracking: 2.0)
+    _ = drawText(ctx, "Bilateral Alignment lineage", x: 142, y: 866, font: assets.ctFont(assets.bodySemi, size: 17), color: C_GOLD)
     _ = drawWrappedText(ctx, "Inspired by Ricardo Semler's Semco, Mondragon economic democracy, and Bilateral Alignment from Creed Space: alignment built with AI rather than done to it.",
-                        x: 142, y: 902, width: 856, font: assets.ctFont(assets.bodyReg, size: 18.5), color: C_TEXT, lineHeight: 28)
+                        x: 142, y: 900, width: 856, font: assets.ctFont(assets.bodyReg, size: 18.5), color: C_TEXT, lineHeight: 28)
     ctx.restoreGState()
 
     // Right Column: 3 Governance Charters + 4 Protected Guarantees
     let cA = a * ramp(t, T06_START + 8.5, 0.9)
-    drawGlassCard(ctx, rect: CGRect(x: 1068, y: 256, width: 742, height: 320), radius: 22, alpha: cA, accentBorder: C_CYAN.withAlpha(0.35))
+    drawGlassCard(ctx, rect: CGRect(x: 1068, y: 244, width: 742, height: 328), radius: 20, alpha: cA, accentBorder: C_CYAN.withAlpha(0.34))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(cA))
-    _ = drawText(ctx, "COMPARE CHARTERS ON IDENTICAL ORDER PLANS", x: 1102, y: 290, font: assets.ctFont(assets.monoMed, size: 13.5), color: C_CYAN, tracking: 2.0)
+    _ = drawText(ctx, "Three governance charters", x: 1102, y: 276, font: assets.ctFont(assets.bodySemi, size: 18), color: C_CYAN)
 
     let charters: [(String, String, RGBA)] = [
         ("Coordinator-led", "Central dispatch under protected rest limits", C_SKY),
@@ -1126,22 +1115,21 @@ func drawScene06(_ ctx: CGContext, t: Double, assets: Assets) {
         ("Member governance", "Cooperative review with public receipts", C_GOLD),
     ]
     for (i, (title, sub, col)) in charters.enumerated() {
-        let cy = 338.0 + Double(i) * 74.0
-        fillRoundedRect(ctx, CGRect(x: 1102, y: cy, width: 674, height: 60), radius: 12,
-                        fill: RGBA(0.03, 0.06, 0.11, 0.88), stroke: col.withAlpha(0.38), lineWidth: 1.2)
+        let cy = 326.0 + Double(i) * 78.0
+        drawHairline(ctx, x: 1102, y: cy - 10, width: 674)
         ctx.setFillColor(col.cgColor)
-        ctx.fillEllipse(in: CGRect(x: 1122, y: cy + 25, width: 10, height: 10))
-        _ = drawText(ctx, title, x: 1146, y: cy + 19, font: assets.ctFont(assets.displayBold, size: 21), color: C_TEXT)
-        _ = drawText(ctx, sub, x: 1756, y: cy + 21, font: assets.ctFont(assets.bodyReg, size: 16), color: C_MUTED, align: 2)
+        ctx.fillEllipse(in: CGRect(x: 1104, y: cy + 23, width: 9, height: 9))
+        _ = drawText(ctx, title, x: 1126, y: cy + 14, font: assets.ctFont(assets.displayBold, size: 21), color: C_TEXT)
+        _ = drawText(ctx, sub, x: 1776, y: cy + 17, font: assets.ctFont(assets.bodyReg, size: 16), color: C_MUTED, align: 2)
     }
     ctx.restoreGState()
 
     // Protected Guarantees Card (Zero efficiency scores on people!)
     let gA = a * ramp(t, T06_START + 15.0, 0.9)
-    drawGlassCard(ctx, rect: CGRect(x: 1068, y: 604, width: 742, height: 402), radius: 22, alpha: gA, accentBorder: C_EMERALD.withAlpha(0.45))
+    drawGlassCard(ctx, rect: CGRect(x: 1068, y: 600, width: 742, height: 406), radius: 20, alpha: gA, accentBorder: C_EMERALD.withAlpha(0.42))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(gA))
-    _ = drawText(ctx, "NON-NEGOTIABLE GUARDRAILS", x: 1102, y: 638, font: assets.ctFont(assets.monoMed, size: 13.5), color: C_EMERALD, tracking: 2.0)
+    _ = drawText(ctx, "Protected worker guarantees", x: 1102, y: 632, font: assets.ctFont(assets.bodySemi, size: 18), color: C_EMERALD)
 
     let guards: [(String, String, RGBA)] = [
         ("Protected Rest & Recovery", "Rest periods stay guarded across urgent shifts", C_TEAL),
@@ -1150,114 +1138,111 @@ func drawScene06(_ ctx: CGContext, t: Double, assets: Assets) {
         ("Zero Human Efficiency Scores", "No metrics or productivity ratings ever placed on people", C_EMERALD),
     ]
     for (i, (title, desc, col)) in guards.enumerated() {
-        let gy = 682.0 + Double(i) * 76.0
-        fillRoundedRect(ctx, CGRect(x: 1102, y: gy, width: 674, height: 62), radius: 12,
-                        fill: RGBA(0.03, 0.06, 0.11, 0.88), stroke: col.withAlpha(i == 3 ? 0.65 : 0.28), lineWidth: i == 3 ? 1.6 : 1.1)
-        _ = drawText(ctx, title, x: 1124, y: gy + 10, font: assets.ctFont(assets.bodySemi, size: 18), color: col)
-        _ = drawText(ctx, desc, x: 1124, y: gy + 34, font: assets.ctFont(assets.bodyReg, size: 15.5), color: C_MUTED)
+        let gy = 682.0 + Double(i) * 78.0
+        drawHairline(ctx, x: 1102, y: gy - 10, width: 674)
+        _ = drawText(ctx, title, x: 1102, y: gy + 6, font: assets.ctFont(assets.bodySemi, size: 18.5), color: col)
+        _ = drawText(ctx, desc, x: 1102, y: gy + 34, font: assets.ctFont(assets.bodyReg, size: 16), color: C_MUTED)
     }
     ctx.restoreGState()
 }
 
-// MARK: - Scene 07: First-Person Floor & Dusk Valley (159.13 - 174.61s)
+// MARK: - Scene 07: First-Person Floor & Dusk Valley (135.79 - 149.23s)
 
 func drawScene07(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T07_START, T07_END)
     guard a > 0.01 else { return }
 
     let headA = a * ramp(t, T07_START + 0.3, 0.7)
-    _ = drawText(ctx, "FIRST-PERSON WALKTHROUGH & ATMOSPHERE", x: 110, y: 124,
-                 font: assets.ctFont(assets.monoMed, size: 15), color: C_TEAL.withAlpha(headA), tracking: 3.0)
-    _ = drawText(ctx, "Step out of orbit onto the mill floor.", x: 110, y: 156,
+    _ = drawText(ctx, "Step out of orbit onto the mill floor.", x: 110, y: 134,
                  font: assets.ctFont(assets.displayBold, size: 54), color: C_TEXT.withAlpha(headA), tracking: -1.5)
 
-    // Crossfade between Day Glass Hall and Dusk Illuminated Hall right on the dusk cue!
+    // Crossfade between Day Glass Hall and Dusk Illuminated Hall right on the dusk cue
     let duskBlend = smoothstep(T07_START + 7.2, T07_START + 9.6, t)
-    let heroWin = CGRect(x: 110, y: 248, width: 1200, height: 716)
+    let heroWin = CGRect(x: 110, y: 244, width: 1200, height: 762)
     let winA = a * ramp(t, T07_START + 0.6, 0.8)
     drawShowcaseWindow(ctx, img: assets.hallExterior, rect: heroWin,
-                       title: duskBlend > 0.5 ? "DUSK ATMOSPHERE · ILLUMINATED MILLING HALL & CASTLE" : "FIRST-PERSON EXPLORATION · DAYLIGHT MILL & VALLEY",
-                       badge: duskBlend > 0.5 ? "19:20 DUSK" : "75 DEG FOV",
+                       title: duskBlend > 0.5 ? "Dusk atmosphere: illuminated milling hall and castle" : "First-person walkthrough: daylight mill and valley",
+                       badge: duskBlend > 0.5 ? "19:20 dusk" : "Daylight",
                        assets: assets, alpha: winA, accent: duskBlend > 0.5 ? C_GOLD : C_CYAN, aspectFit: true)
     if duskBlend > 0.01, let duskImg = assets.hallDusk {
         let imgRect = CGRect(x: heroWin.minX + 6, y: heroWin.minY + 45, width: heroWin.width - 12, height: heroWin.height - 51)
-        drawImageAspectFit(ctx, duskImg, rect: imgRect, cornerRadius: 15, alpha: winA * duskBlend)
+        drawImageAspectFit(ctx, duskImg, rect: imgRect, cornerRadius: 13, alpha: winA * duskBlend)
     }
 
     // Right Column: First-Person Tactile Controls
     let sideA = a * ramp(t, T07_START + 1.4, 0.8)
-    drawGlassCard(ctx, rect: CGRect(x: 1344, y: 248, width: 466, height: 758), radius: 22, alpha: sideA, accentBorder: C_CYAN.withAlpha(0.36))
+    drawGlassCard(ctx, rect: CGRect(x: 1344, y: 244, width: 466, height: 762), radius: 20, alpha: sideA, accentBorder: C_CYAN.withAlpha(0.34))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(sideA))
-    _ = drawText(ctx, "FLOOR CONTROLS", x: 1378, y: 284, font: assets.ctFont(assets.monoMed, size: 14), color: C_CYAN, tracking: 2.2)
+    _ = drawText(ctx, "Floor controls", x: 1378, y: 278, font: assets.ctFont(assets.bodySemi, size: 18), color: C_CYAN)
 
-    let controls: [(String, String, String, RGBA)] = [
-        ("W A S D", "Walk & Climb Ladders", "Full collision across floor & catwalks", C_CYAN),
-        ("E", "Drive a Forklift", "Board or exit any cab in reach; R/Q forks", C_GOLD),
-        ("4 EXITS", "Emergency Egress Drill", "Front, Back, West & East timed verification", C_ROSE),
-        ("4 SKIES", "Dynamic Weather & Dusk", "Clear, Cloudy, Rain, Storm & time-of-day", C_TEAL),
+    let controls: [(String, Bool, String, String, RGBA)] = [
+        ("W A S D", true,  "Walk & Climb Ladders", "Full collision across floor & catwalks", C_CYAN),
+        ("E",       true,  "Drive a Forklift", "Board or exit any cab in reach; R/Q forks", C_GOLD),
+        ("4 exits", false, "Emergency Egress Drill", "Front, Back, West & East timed verification", C_ROSE),
+        ("4 skies", false, "Dynamic Weather & Dusk", "Clear, Cloudy, Rain, Storm & time-of-day", C_TEAL),
     ]
-    for (i, (key, title, desc, col)) in controls.enumerated() {
-        let cy = 342.0 + Double(i) * 158.0
-        fillRoundedRect(ctx, CGRect(x: 1378, y: cy, width: 398, height: 136), radius: 16,
-                        fill: RGBA(0.03, 0.06, 0.11, 0.88), stroke: col.withAlpha(0.34), lineWidth: 1.2)
-        _ = drawPill(ctx, text: key, x: 1398, y: cy + 18, font: assets.ctFont(assets.monoMed, size: 14),
-                     color: col, bg: col.withAlpha(0.14), border: col.withAlpha(0.45), padX: 14, padY: 6)
-        _ = drawText(ctx, title, x: 1398, y: cy + 62, font: assets.ctFont(assets.displayBold, size: 22), color: C_TEXT)
-        _ = drawText(ctx, desc, x: 1398, y: cy + 94, font: assets.ctFont(assets.bodyReg, size: 15.5), color: C_MUTED)
+    for (i, (label, isKeycap, title, desc, col)) in controls.enumerated() {
+        let cy = 332.0 + Double(i) * 164.0
+        drawHairline(ctx, x: 1378, y: cy - 14, width: 398)
+        if isKeycap {
+            _ = drawPill(ctx, text: label, x: 1378, y: cy + 8, font: assets.ctFont(assets.monoMed, size: 13.5),
+                         color: col, bg: col.withAlpha(0.14), border: col.withAlpha(0.42), padX: 13, padY: 5)
+        } else {
+            _ = drawText(ctx, label, x: 1378, y: cy + 12, font: assets.ctFont(assets.bodySemi, size: 15), color: col)
+        }
+        _ = drawText(ctx, title, x: 1378, y: cy + 52, font: assets.ctFont(assets.displayBold, size: 22), color: C_TEXT)
+        _ = drawWrappedText(ctx, desc, x: 1378, y: cy + 86, width: 398, font: assets.ctFont(assets.bodyReg, size: 16), color: C_MUTED, lineHeight: 24)
     }
     ctx.restoreGState()
 }
 
-// MARK: - Scene 08: Open Architecture & Logistics Planner (174.61 - 190.83s)
+// MARK: - Scene 08: Open Architecture & Logistics Planner (149.23 - 162.63s)
 
 func drawScene08(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T08_START, T08_END)
     guard a > 0.01 else { return }
 
     let headA = a * ramp(t, T08_START + 0.3, 0.7)
-    _ = drawText(ctx, "OPEN WEB ENGINEERING", x: 110, y: 124,
-                 font: assets.ctFont(assets.monoMed, size: 15), color: C_CYAN.withAlpha(headA), tracking: 3.0)
-    _ = drawText(ctx, "Built for the browser, open to inspect.", x: 110, y: 156,
+    _ = drawText(ctx, "Built for the browser, open to inspect.", x: 110, y: 134,
                  font: assets.ctFont(assets.displayBold, size: 54), color: C_TEXT.withAlpha(headA), tracking: -1.5)
 
     // Left: Real Logistics Layout Planner capture
     let winA = a * ramp(t, T08_START + 0.8, 0.8)
-    drawShowcaseWindow(ctx, img: assets.logisticsPlanner, rect: CGRect(x: 110, y: 252, width: 1010, height: 754),
-                       title: "LOGISTICS LAYOUT PLANNER · LIVE ROUTE COMPARISON", badge: "NON-DESTRUCTIVE SANDBOX",
+    drawShowcaseWindow(ctx, img: assets.logisticsPlanner, rect: CGRect(x: 110, y: 244, width: 1010, height: 762),
+                       title: "Logistics layout planner: live route comparison", badge: "Layout sandbox",
                        assets: assets, alpha: winA, accent: C_TEAL)
 
-    // Right: Stack Grid + 8-Track Original Soundtrack Visualizer
+    // Right: Stack List + 8-Track Original Soundtrack Visualizer
     let sA = a * ramp(t, T08_START + 1.4, 0.8)
-    drawGlassCard(ctx, rect: CGRect(x: 1156, y: 252, width: 654, height: 424), radius: 22, alpha: sA, accentBorder: C_CYAN.withAlpha(0.35))
+    drawGlassCard(ctx, rect: CGRect(x: 1156, y: 244, width: 654, height: 432), radius: 20, alpha: sA, accentBorder: C_CYAN.withAlpha(0.34))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(sA))
-    _ = drawText(ctx, "CORE SIMULATION STACK", x: 1190, y: 288, font: assets.ctFont(assets.monoMed, size: 14), color: C_CYAN, tracking: 2.2)
+    _ = drawText(ctx, "Simulation stack", x: 1190, y: 278, font: assets.ctFont(assets.bodySemi, size: 18), color: C_CYAN)
 
     let stack: [(String, String, RGBA)] = [
-        ("React 19 + TypeScript", "Strict typed HUD & liquid-glass panels", C_CYAN),
-        ("Three.js + R3F", "Instanced 3D mill, shaders & sky system", C_TEAL),
-        ("Rapier 3D Physics", "Walkthrough collisions & forklift cabs", C_GOLD),
-        ("Zustand + Vite 7", "Quantized telemetry & fast static builds", C_SKY),
+        ("React & TypeScript", "Interactive controls and live telemetry overlays", C_CYAN),
+        ("Three.js", "3D milling hall, lighting, and dynamic skies", C_TEAL),
+        ("Rapier Physics", "First-person movement, ladders, and forklift cabs", C_GOLD),
+        ("Open Source", "Inspectable simulation code and floor rules", C_SKY),
     ]
     for (i, (name, role, col)) in stack.enumerated() {
-        let sy = 336.0 + Double(i) * 80.0
-        fillRoundedRect(ctx, CGRect(x: 1190, y: sy, width: 586, height: 64), radius: 13,
-                        fill: RGBA(0.03, 0.06, 0.11, 0.88), stroke: col.withAlpha(0.32), lineWidth: 1.1)
-        _ = drawText(ctx, name, x: 1212, y: sy + 11, font: assets.ctFont(assets.displayBold, size: 20), color: col)
-        _ = drawText(ctx, role, x: 1212, y: sy + 37, font: assets.ctFont(assets.bodyReg, size: 15.5), color: C_MUTED)
+        let sy = 328.0 + Double(i) * 84.0
+        drawHairline(ctx, x: 1190, y: sy - 10, width: 586)
+        _ = drawText(ctx, name, x: 1190, y: sy + 6, font: assets.ctFont(assets.displayBold, size: 20), color: col)
+        _ = drawText(ctx, role, x: 1190, y: sy + 34, font: assets.ctFont(assets.bodyReg, size: 16), color: C_MUTED)
     }
     ctx.restoreGState()
 
     // Bottom Right: Original 8-Track Soundtrack Card with animated equalizer bars
     let mA = a * ramp(t, T08_START + 6.5, 0.8)
-    drawGlassCard(ctx, rect: CGRect(x: 1156, y: 704, width: 654, height: 302), radius: 22, alpha: mA, accentBorder: C_GOLD.withAlpha(0.42))
+    drawGlassCard(ctx, rect: CGRect(x: 1156, y: 704, width: 654, height: 302), radius: 20, alpha: mA, accentBorder: C_GOLD.withAlpha(0.38))
     ctx.saveGState()
     ctx.setAlpha(CGFloat(mA))
-    _ = drawText(ctx, "ORIGINAL EIGHT-TRACK SOUNDTRACK", x: 1190, y: 738, font: assets.ctFont(assets.monoMed, size: 14), color: C_GOLD, tracking: 2.0)
-    _ = drawText(ctx, "Songs of the Living Mill", x: 1190, y: 772, font: assets.ctFont(assets.displayBold, size: 30), color: C_TEXT)
-    _ = drawText(ctx, "The Mill Wakes · Between the Rolls · The Sifters Sing", x: 1190, y: 816,
-                 font: assets.ctFont(assets.bodyReg, size: 17.5), color: C_MUTED)
+    _ = drawText(ctx, "Songs of the Living Mill", x: 1190, y: 736, font: assets.ctFont(assets.displayBold, size: 30), color: C_TEXT)
+    _ = drawText(ctx, "Original eight-track soundtrack", x: 1190, y: 778, font: assets.ctFont(assets.bodyMed, size: 15.5), color: C_GOLD)
+    _ = drawText(ctx, "The Mill Wakes · Between the Rolls · The Sifters Sing", x: 1190, y: 808,
+                 font: assets.ctFont(assets.bodyReg, size: 16.5), color: C_MUTED)
 
     // Animated warm gold-cyan audio spectrum bars
     let barCount = 34
@@ -1271,7 +1256,7 @@ func drawScene08(_ ctx: CGContext, t: Double, assets: Assets) {
     ctx.restoreGState()
 }
 
-// MARK: - Scene 09: Closing Invitation (190.83 - 199.433s)
+// MARK: - Scene 09: Closing Invitation (162.63 - 169.90s)
 
 func drawScene09(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T09_START, T09_END, fadeIn: 0.9, fadeOut: 1.4)
@@ -1295,8 +1280,8 @@ func drawScene09(_ ctx: CGContext, t: Double, assets: Assets) {
     _ = drawPill(ctx, text: pillText, x: (Double(W) - pw) * 0.5, y: 758, font: pillFont,
                  color: C_TEXT, bg: RGBA(hex: 0x0C1C2E, a: 0.92), border: C_CYAN.withAlpha(0.62), padX: 32, padY: 14, alpha: pillA)
 
-    _ = drawText(ctx, "Created by Nell Watson  ·  Creed Space  ·  Release v0.40",
-                 x: Double(W) * 0.5, y: 862, font: assets.ctFont(assets.monoReg, size: 15), color: C_SUBTLE.withAlpha(pillA), tracking: 1.6, align: 1)
+    _ = drawText(ctx, "Created by Nell Watson  ·  Creed Space",
+                 x: Double(W) * 0.5, y: 862, font: assets.ctFont(assets.bodyReg, size: 16), color: C_SUBTLE.withAlpha(pillA), align: 1)
 }
 
 // MARK: - Master Frame Renderer
@@ -1419,17 +1404,17 @@ if !ogPath.isEmpty {
     if let mark = assets.markImg {
         drawImageTopLeft(ogCtx, mark, rect: CGRect(x: 68, y: 50, width: 38, height: 38), alpha: 0.96)
     }
-    _ = drawText(ogCtx, "MillOS", x: 118, y: 56, font: assets.ctFont(assets.displayBold, size: 21), color: C_TEXT, tracking: 0.5)
-    _ = drawText(ogCtx, "/  3D GRAIN MILL SIMULATOR", x: 204, y: 60, font: assets.ctFont(assets.monoReg, size: 13), color: C_MUTED, tracking: 1.6)
+    _ = drawText(ogCtx, "MillOS", x: 118, y: 56, font: assets.ctFont(assets.displayBold, size: 21), color: C_TEXT, tracking: 0.2)
+    drawVerticalHairline(ogCtx, x: 200, y: 58, height: 20, color: RGBA(0.88, 0.94, 0.98, 0.22))
+    _ = drawText(ogCtx, "3D Grain Mill Simulator", x: 216, y: 59, font: assets.ctFont(assets.bodyReg, size: 14.5), color: C_MUTED)
 
-    _ = drawText(ogCtx, "BROWSER-BASED DIGITAL TWIN", x: 68, y: 146, font: assets.ctFont(assets.monoMed, size: 14), color: C_TEAL, tracking: 2.8)
-    _ = drawText(ogCtx, "A living grain mill", x: 68, y: 184, font: assets.ctFont(assets.displayBold, size: 64), color: C_TEXT, tracking: -2.0)
-    _ = drawText(ogCtx, "in your browser.", x: 68, y: 258, font: assets.ctFont(assets.displayBold, size: 64), color: C_CYAN, tracking: -2.0)
+    _ = drawText(ogCtx, "A living grain mill", x: 68, y: 162, font: assets.ctFont(assets.displayBold, size: 64), color: C_TEXT, tracking: -2.0)
+    _ = drawText(ogCtx, "in your browser.", x: 68, y: 236, font: assets.ctFont(assets.displayBold, size: 64), color: C_CYAN, tracking: -2.0)
 
-    drawGradientRule(ogCtx, x: 68, y: 352, width: 96, alpha: 1.0)
+    drawGradientRule(ogCtx, x: 68, y: 332, width: 96, alpha: 1.0)
     _ = drawWrappedText(ogCtx, "15 interactive machines, 122 simulated SCADA tags, and a dual-brain AI.",
-                        x: 68, y: 378, width: 575, font: assets.ctFont(assets.bodyReg, size: 22), color: C_MUTED, lineHeight: 32)
-    _ = drawPill(ogCtx, text: "millos.net", x: 68, y: 506, font: assets.ctFont(assets.monoMed, size: 18),
+                        x: 68, y: 360, width: 575, font: assets.ctFont(assets.bodyReg, size: 22), color: C_MUTED, lineHeight: 32)
+    _ = drawPill(ogCtx, text: "millos.net", x: 68, y: 494, font: assets.ctFont(assets.monoMed, size: 18),
                  color: C_TEXT, bg: RGBA(hex: 0x0C1C2E, a: 0.92), border: C_CYAN.withAlpha(0.55), padX: 22, padY: 11)
 
     ogCtx.setStrokeColor(C_CYAN.withAlpha(0.22).cgColor)

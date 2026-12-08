@@ -114,7 +114,7 @@ const VCLDebugPanelBody: React.FC = () => {
         className="w-full flex items-center justify-between p-4 hover:bg-cyan-500/5 transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
       >
         <div className="flex items-center gap-3">
-          <div className="p-1 rounded-lg bg-gradient-to-br from-cyan-500/20 to-purple-500/20 border border-cyan-500/30 overflow-hidden">
+          <div className="p-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 overflow-hidden">
             <img
               src={`${import.meta.env.BASE_URL}vcp-logo.png`}
               alt="VCP"
@@ -167,7 +167,7 @@ const VCLDebugPanelBody: React.FC = () => {
             transition={reducedMotion ? { duration: 0 } : { duration: 0.3, ease: 'easeInOut' }}
           >
             {/* Hero Section */}
-            <div className="px-4 py-3 bg-gradient-to-r from-cyan-950/50 to-purple-950/50 border-t border-b border-cyan-500/20">
+            <div className="px-4 py-3 bg-slate-900/60 border-t border-b border-cyan-500/20">
               {/* The saved badge carries the reduction; no explainer (D14). */}
               <div className="flex items-start justify-end gap-4">
                 <button
@@ -243,7 +243,7 @@ const VCLDebugPanelBody: React.FC = () => {
                   </div>
                 </div>
                 <div className="bg-slate-800/50 rounded-lg p-2 text-center border border-slate-700/50 overflow-hidden">
-                  <div className="text-lg font-bold text-purple-300 truncate">{t('example')}</div>
+                  <div className="text-lg font-bold text-amber-300 truncate">{t('example')}</div>
                   <div className="text-[10px] text-slate-300 mt-0.5 truncate">
                     {t('notLiveSavings')}
                   </div>
@@ -257,7 +257,7 @@ const VCLDebugPanelBody: React.FC = () => {
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
                     <div
-                      className="w-2 h-2 bg-green-500 rounded-full animate-pulse motion-reduce:animate-none"
+                      className="w-2 h-2 bg-green-500 rounded-full"
                       aria-hidden="true"
                     />
                     <span className="text-xs text-cyan-300 font-medium">
@@ -322,7 +322,7 @@ const VCLDebugPanelBody: React.FC = () => {
 
                   {/* Machines */}
                   <div>
-                    <div className="text-purple-400 font-semibold mb-1">{t('machinesStatus')}</div>
+                    <div className="text-amber-400 font-semibold mb-1">{t('machinesStatus')}</div>
                     <div className="space-y-0.5 text-slate-300">
                       <div>
                         {[

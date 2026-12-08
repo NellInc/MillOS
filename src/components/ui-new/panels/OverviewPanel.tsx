@@ -1834,7 +1834,7 @@ export const QuickActionsSection: React.FC = () => {
     <>
       <section>
         <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
-          <Activity size={14} className="text-purple-400" aria-hidden="true" />
+          <Activity size={14} className="text-cyan-400" aria-hidden="true" />
           {t('quickActions')}
         </h3>
         <div className="grid grid-cols-2 gap-2">

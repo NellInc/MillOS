@@ -78,7 +78,6 @@
         <div class="hero-vignette" aria-hidden="true"></div>
 
         <div class="container hero-content">
-          <p class="hero-eyebrow">Browser-based 3D industrial twin · Release v0.40</p>
           <h1 class="hero-title">
             A <span class="title-gradient">living grain mill</span> in your browser.
           </h1>
@@ -100,11 +99,6 @@
           </div>
 
           <figure class="hero-stage">
-            <div class="hero-stage-bar" aria-hidden="true">
-              <span class="stage-dots"><i></i><i></i><i></i></span>
-              <span class="stage-label">millos.net · Glass Milling Hall &amp; Valley Yard</span>
-              <span class="stage-live"><i class="pulse-dot"></i>WebGL Live</span>
-            </div>
             <img
               src="./media/hall-exterior.jpg"
               alt="MillOS 3D glass-walled grain milling hall with five silver grain silos, truck staging yard, green valley hills, and a distant castle."
@@ -112,6 +106,9 @@
               height="630"
               fetchpriority="high"
             />
+            <figcaption class="visual-caption">
+              Glass milling hall, five grain silos, and valley yard
+            </figcaption>
           </figure>
         </div>
       </section>
@@ -259,36 +256,31 @@
 
                 <g class="schematic-node is-active" data-node="silos" transform="translate(36, 30)">
                   <rect width="132" height="108" rx="14" />
-                  <text x="16" y="34" class="node-kicker">ZONE 01</text>
-                  <text x="16" y="62" class="node-title">Silos</text>
-                  <text x="16" y="88" class="node-meta">Alpha to Epsilon</text>
+                  <text x="16" y="48" class="node-title">Silos</text>
+                  <text x="16" y="76" class="node-meta">Alpha to Epsilon</text>
                 </g>
 
                 <g class="schematic-node" data-node="mills" transform="translate(254, 30)">
                   <rect width="122" height="108" rx="14" />
-                  <text x="16" y="34" class="node-kicker">ZONE 02</text>
-                  <text x="16" y="62" class="node-title">Mills</text>
-                  <text x="16" y="88" class="node-meta">R.M. 101 to 104</text>
+                  <text x="16" y="48" class="node-title">Mills</text>
+                  <text x="16" y="76" class="node-meta">R.M. 101 to 104</text>
                 </g>
 
                 <g class="schematic-node" data-node="sifters" transform="translate(462, 30)">
                   <rect width="122" height="108" rx="14" />
-                  <text x="16" y="34" class="node-kicker">ZONE 03</text>
-                  <text x="16" y="62" class="node-title">Sifters</text>
-                  <text x="16" y="88" class="node-meta">A, B, C at y = 9m</text>
+                  <text x="16" y="48" class="node-title">Sifters</text>
+                  <text x="16" y="76" class="node-meta">A, B, C at y = 9m</text>
                 </g>
 
                 <g class="schematic-node" data-node="packers" transform="translate(670, 30)">
                   <rect width="134" height="108" rx="14" />
-                  <text x="16" y="34" class="node-kicker">ZONE 04</text>
-                  <text x="16" y="62" class="node-title">Packers</text>
-                  <text x="16" y="88" class="node-meta">Lines 1 to 3</text>
+                  <text x="16" y="48" class="node-title">Packers</text>
+                  <text x="16" y="76" class="node-meta">Lines 1 to 3</text>
                 </g>
               </svg>
 
               <div class="zone-detail">
                 <div class="zone-copy">
-                  <span class="badge-pill" id="zone-badge">Zone 01 · Intake &amp; Storage</span>
                   <h3 id="zone-heading">Five grain silos feeding live production</h3>
                   <p id="zone-description">
                     Silos Alpha through Epsilon hold raw wheat and corn with real-time fill
@@ -343,7 +335,6 @@
             <div class="glass-card brain-panel">
               <div class="panel-top">
                 <div>
-                  <span class="badge-pill">Dual-Brain Architecture</span>
                   <h3>Tactical speed meets strategic trade-offs</h3>
                 </div>
                 <div class="segmented" role="tablist" aria-label="AI operating mode">
@@ -396,17 +387,15 @@
               </div>
 
               <div class="brain-footnote">
-                <span>Runs on-device via WebGPU (Qwen3-4B) or bring your own API key in page memory only.</span>
+                <span>Runs privately on your device via WebGPU, or connects with your own API key kept in page memory only.</span>
               </div>
             </div>
 
             <div class="glass-card scada-panel">
               <div class="panel-top">
                 <div>
-                  <span class="badge-pill badge-gold">Simulated SCADA</span>
-                  <h3>ISA-18.2-informed telemetry</h3>
+                  <h3>Simulated ISA-18.2 telemetry</h3>
                 </div>
-                <span class="scada-chip">SIMULATED</span>
               </div>
 
               <div class="scada-metrics">
@@ -462,7 +451,6 @@
             </div>
 
             <div class="autonomy-copy">
-              <span class="badge-pill">Workplace Lab &amp; Chronicle</span>
               <h2 class="section-title">Trust over control, tested on the same shift.</h2>
               <p>
                 Shaped by Ricardo Semler's Semco, Mondragon economic democracy, and Bilateral
@@ -620,8 +608,8 @@
             />
             <h2>Open the doors and run a shift.</h2>
             <p>
-              Built with React 19, Three.js, React Three Fiber, Zustand, and Rapier physics. Runs
-              locally in any WebGL-capable browser with no account required.
+              Runs locally in any WebGL-capable browser with no account, install, or server setup
+              required.
             </p>
             <div class="hero-actions">
               <a class="btn btn-primary btn-lg" href="../">
@@ -654,7 +642,7 @@
       <div class="container footer-inner">
         <div class="footer-brand">
           <strong>MillOS</strong>
-          <span>An agentic engineering experiment by Nell Watson</span>
+          <span>A 3D grain mill operations simulator by Nell Watson</span>
         </div>
         <div class="footer-links">
           <a href="../">Live Simulator</a>

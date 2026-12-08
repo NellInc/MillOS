@@ -152,7 +152,7 @@ export const CostEstimationOverlay: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
               <div
-                className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500 animate-pulse motion-reduce:animate-none' : 'bg-slate-500'}`}
+                className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-slate-500'}`}
                 aria-hidden="true"
               />
               <span className="text-[10px] text-slate-300">
@@ -160,8 +160,8 @@ export const CostEstimationOverlay: React.FC = () => {
               </span>
             </div>
             <div className="flex items-center gap-1">
-              <Brain className="w-3 h-3 text-purple-400" aria-hidden="true" />
-              <span className={`text-[10px] text-purple-300 ${capitalizeIn(locale)}`}>
+              <Brain className="w-3 h-3 text-amber-400" aria-hidden="true" />
+              <span className={`text-[10px] text-amber-300 ${capitalizeIn(locale)}`}>
                 {t('aiMode', { mode: aiMode })}
               </span>
             </div>
@@ -214,7 +214,7 @@ export const CostEstimationOverlay: React.FC = () => {
             </div>
             <div className="flex justify-between text-[10px]">
               <span className="text-slate-300">{t('outputTokens')}</span>
-              <span className="text-purple-300 font-mono tabular-nums">
+              <span className="text-amber-300 font-mono tabular-nums">
                 {formatTokens(totalOutputTokens)}
               </span>
             </div>

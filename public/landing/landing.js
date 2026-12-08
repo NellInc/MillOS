@@ -150,7 +150,6 @@
   // 5. Interactive 4-Zone Production Flow Explorer
   const ZONES = {
     silos: {
-      badge: 'Zone 01 · Intake & Storage',
       heading: 'Five grain silos feeding live production',
       description:
         'Silos Alpha through Epsilon hold raw wheat and corn with real-time capacity tracking, feeding the milling floor according to the active customer commitment.',
@@ -163,7 +162,6 @@
       alt: 'Five silver grain silos standing beside the glass-walled milling hall.',
     },
     mills: {
-      badge: 'Zone 02 · Milling Floor',
       heading: 'Four roller mills grinding under live telemetry',
       description:
         'Roller Mills R.M. 101 through 104 reduce grain stock on the main floor while tracking shaft RPM, bearing temperature, vibration, and maintenance headroom.',
@@ -176,7 +174,6 @@
       alt: 'Four verdigris roller mills aligned along the main MillOS factory floor.',
     },
     sifters: {
-      badge: 'Zone 03 · Elevated Sifting',
       heading: 'Three plansifters grading flour at elevation',
       description:
         'Mounted nine metres above the milling floor, Plansifters A, B, and C oscillate continuously to separate and grade flour streams before pneumatic spouting down to packing.',
@@ -189,7 +186,6 @@
       alt: 'Three elevated golden plansifters mounted above the milling floor.',
     },
     packers: {
-      badge: 'Zone 04 · Packing & Dispatch',
       heading: 'Packer lines, crewed forklifts, and docked trucks',
       description:
         'Three high-speed packer lines bag flour at up to 42 bags a minute. Crewed forklifts move released pallets to docked trucks, crediting revenue only when the dispatch manifest departs.',
@@ -205,7 +201,6 @@
 
   const zoneTabs = document.querySelectorAll('.zone-tab');
   const schematicNodes = document.querySelectorAll('.schematic-node');
-  const zoneBadge = document.getElementById('zone-badge');
   const zoneHeading = document.getElementById('zone-heading');
   const zoneDescription = document.getElementById('zone-description');
   const zoneSpecs = document.getElementById('zone-specs');
@@ -224,7 +219,6 @@
       node.classList.toggle('is-active', node.getAttribute('data-node') === key);
     });
 
-    if (zoneBadge) zoneBadge.textContent = data.badge;
     if (zoneHeading) zoneHeading.textContent = data.heading;
     if (zoneDescription) zoneDescription.textContent = data.description;
     if (zoneImage instanceof HTMLImageElement) {

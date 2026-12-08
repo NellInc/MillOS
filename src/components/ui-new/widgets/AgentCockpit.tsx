@@ -391,12 +391,12 @@ export const AgentCockpit: React.FC = () => {
       )}
 
       <section
-        className="rounded-xl border border-violet-400/20 bg-slate-950/65 p-3"
+        className="rounded-xl border border-cyan-300/25 bg-slate-950/65 p-3"
         aria-labelledby="agent-intent-heading"
       >
         <h3
           id="agent-intent-heading"
-          className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-violet-200"
+          className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-cyan-200"
         >
           <Command className="h-4 w-4" aria-hidden="true" /> {t('intentAndPlan')}
         </h3>
@@ -578,7 +578,7 @@ export const AgentCockpit: React.FC = () => {
             id="agent-causal-heading"
             className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-300"
           >
-            <FileClock className="h-4 w-4 text-violet-400" aria-hidden="true" />{' '}
+            <FileClock className="h-4 w-4 text-cyan-400" aria-hidden="true" />{' '}
             {t('causalWorkspace')}
           </h3>
           <ol className="mt-2 space-y-1 text-[10px] tabular-nums text-slate-300">

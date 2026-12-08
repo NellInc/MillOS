@@ -633,7 +633,7 @@ export const SettingsPanel: React.FC<{
       {/* Graphics Settings */}
       <section>
         <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
-          <Monitor size={14} className="text-purple-400" aria-hidden="true" />
+          <Monitor size={14} className="text-cyan-400" aria-hidden="true" />
           {t('graphics')}
         </h3>
 
@@ -662,7 +662,7 @@ export const SettingsPanel: React.FC<{
                         ? 'bg-yellow-700 text-white'
                         : quality === 'high'
                           ? 'bg-cyan-700 text-white'
-                          : 'bg-purple-700 text-white'
+                          : 'bg-emerald-700 text-white'
                     : 'millos-well text-slate-300 hover:border-cyan-200/25 hover:text-white'
                 }`}
               >

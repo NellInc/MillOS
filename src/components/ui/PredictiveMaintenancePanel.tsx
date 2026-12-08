@@ -512,14 +512,14 @@ const ActiveBreakdownsSection: React.FC<{
                         focusWorkOrder(breakdown.id);
                       }
                     }}
-                    className="inline-flex min-h-11 items-center gap-2 rounded bg-purple-800 px-3 text-xs font-semibold text-white hover:bg-purple-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="inline-flex min-h-11 items-center gap-2 rounded bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     {t('restartMachine')}
                   </button>
                 )}
                 {workOrder.phase === 'restart_requested' && (
-                  <div role="status" className="flex min-h-11 items-center text-xs text-purple-300">
+                  <div role="status" className="flex min-h-11 items-center text-xs text-cyan-300">
                     {facilityStopped ? t('restartHeldByStop') : t('restartQueued')}
                   </div>
                 )}
@@ -625,7 +625,7 @@ const ScheduleSection: React.FC<{
     return (
       <div className="millos-card rounded-xl p-3.5" {...rescue}>
         <div className="flex items-center gap-2 mb-2">
-          <Calendar className="w-4 h-4 text-purple-400" aria-hidden="true" />
+          <Calendar className="w-4 h-4 text-cyan-400" aria-hidden="true" />
           <h4
             ref={headingRef}
             tabIndex={-1}
@@ -642,7 +642,7 @@ const ScheduleSection: React.FC<{
   return (
     <div className="bg-slate-800/50 rounded-lg p-3" {...rescue}>
       <div className="flex items-center gap-2 mb-3">
-        <Calendar className="w-4 h-4 text-purple-400" aria-hidden="true" />
+        <Calendar className="w-4 h-4 text-cyan-400" aria-hidden="true" />
         <h4
           ref={headingRef}
           tabIndex={-1}
@@ -768,7 +768,7 @@ const ScheduleSection: React.FC<{
                       underRepair || facilityStopped || !partsAvailable || notNeededYet !== null
                     }
                     aria-label={t('completeMaintenanceOn', { machine: task.machineName })}
-                    className="min-h-11 px-3 rounded bg-purple-800 text-xs font-semibold text-white hover:bg-purple-700 disabled:bg-slate-600 disabled:text-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="min-h-11 px-3 rounded bg-cyan-700 text-xs font-semibold text-white hover:bg-cyan-600 disabled:bg-slate-600 disabled:text-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('startService', {
                       minutes: formatFixed(
@@ -794,7 +794,7 @@ export const PredictiveMaintenancePanel: React.FC<{
   const t = useT(messages);
   const titleRef = useRef<HTMLHeadingElement>(null);
   return (
-    <div className="bg-slate-900/95 backdrop-blur-sm rounded-lg border border-slate-700 p-4 w-full">
+    <div className="bg-slate-900/95 rounded-lg border border-slate-700 p-4 w-full">
       {/* Header */}
       <div className="flex items-center gap-2 mb-4 pb-3 border-b border-slate-700">
         <Wrench className="w-5 h-5 text-blue-400" aria-hidden="true" />

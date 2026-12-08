@@ -254,7 +254,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 {aiMode === 'gemini' && llmReady ? (
                   <>
                     <span
-                      className="w-2 h-2 rounded-full bg-green-400 animate-pulse motion-reduce:animate-none"
+                      className="w-2 h-2 rounded-full bg-green-400"
                       aria-hidden="true"
                     />
                     <span className="text-xs text-green-400 font-medium">
@@ -264,10 +264,10 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 ) : aiMode === 'hybrid' && llmReady ? (
                   <>
                     <span
-                      className="w-2 h-2 rounded-full bg-purple-400 animate-pulse motion-reduce:animate-none"
+                      className="w-2 h-2 rounded-full bg-teal-400"
                       aria-hidden="true"
                     />
-                    <span className="text-xs text-purple-400 font-medium">{t('modeHybrid')}</span>
+                    <span className="text-xs text-teal-400 font-medium">{t('modeHybrid')}</span>
                   </>
                 ) : (
                   <>

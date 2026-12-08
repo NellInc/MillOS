@@ -1141,8 +1141,8 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                   )}
                   {shownMode === 'hybrid' && (
                     <>
-                      <Zap className="w-4 h-4 text-purple-400" aria-hidden="true" />
-                      <span className="text-sm font-medium text-purple-400">{t('hybridMode')}</span>
+                      <Zap className="w-4 h-4 text-teal-400" aria-hidden="true" />
+                      <span className="text-sm font-medium text-teal-400">{t('hybridMode')}</span>
                     </>
                   )}
                   {shownMode === 'heuristic' && (
@@ -1321,7 +1321,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     tabIndex={aiMode === 'hybrid' ? 0 : -1}
                     className={`min-h-11 p-2 rounded-lg border text-center transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       aiMode === 'hybrid'
-                        ? 'bg-purple-500/20 border-purple-500/50 text-purple-400'
+                        ? 'bg-teal-500/20 border-teal-500/50 text-teal-300'
                         : 'bg-slate-700/50 border-slate-600 text-slate-300 hover:border-slate-500'
                     }`}
                   >
@@ -1364,13 +1364,13 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 className="p-4 rounded-lg bg-cyan-900/30 border border-cyan-500/40 space-y-3"
               >
                 <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-lg bg-purple-500/20">
-                    <Zap className="w-5 h-5 text-purple-400" aria-hidden="true" />
+                  <div className="p-2 rounded-lg bg-teal-500/20">
+                    <Zap className="w-5 h-5 text-teal-400" aria-hidden="true" />
                   </div>
                   <div>
                     <h3 className="text-sm font-semibold text-white mb-1">{t('considerHybrid')}</h3>
                     <p className="text-xs text-slate-300 leading-relaxed">
-                      <strong className="text-purple-400">{t('hybridMode')}</strong>
+                      <strong className="text-teal-300">{t('hybridMode')}</strong>
                       {t('hybridExplanation')}
                     </p>
                     <p className="text-xs text-slate-300 mt-2">
@@ -1390,7 +1390,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                       setShowLLMConfirmation(false);
                       setRefocusMode('hybrid');
                     }}
-                    className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-purple-700 hover:bg-purple-600 rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="min-h-11 px-3 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-600 rounded-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('useHybrid')}
                   </button>
