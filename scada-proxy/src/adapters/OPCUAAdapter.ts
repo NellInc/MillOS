@@ -65,6 +65,14 @@ export class OPCUAAdapter {
     const securityMode = isDev ? 1 : 3;
     const securityPolicy = isDev ? 'None' : 'Basic256Sha256';
 
+    // A failed earlier attempt (the proxy retries, linkPoller.ts) leaves its
+    // client behind: release it before making the next.
+    if (this.client) {
+      const previous = this.client;
+      this.client = null;
+      await previous.disconnect().catch(() => undefined);
+    }
+
     if (isDev) {
       console.warn('[OPCUAAdapter] WARNING: Running with NO security (development mode)');
       console.warn('[OPCUAAdapter] Production deployments MUST set NODE_ENV=production');

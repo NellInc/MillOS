@@ -26,6 +26,7 @@ import { useAchievementsStore } from '../stores/achievementsStore';
 import { useUIStore } from '../stores/uiStore';
 import { registerAlertCatalog } from '../i18n/alertCopy';
 import { captureUnifiedTickState, restoreUnifiedTickState } from '../systems/UnifiedGameTick';
+import { releaseUnheldChronicleFire, resolveOrphanIncidents } from '../systems/incidentRuntime';
 import { centralTick } from '../systems/CentralTickSystem';
 import { peekSCADAService } from '../scada/SCADAService';
 import {
@@ -715,6 +716,10 @@ function restoreStores(saved: PhysicalSession) {
     isTabVisible: !document.hidden,
   });
   useGameSimulationStore.getState().holdClock('restore');
+  // The Chronicle saves at once and this record up to 5 s later: hand back what
+  // it had already let go of before the reload.
+  resolveOrphanIncidents();
+  releaseUnheldChronicleFire();
 }
 
 function finishRestore() {

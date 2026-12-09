@@ -89,6 +89,42 @@ const openMinimums = () =>
 const chronicleOwned = () =>
   new Set(useChronicleStore.getState().chronicle.ownedIncidents.map((owned) => owned.incidentId));
 
+/**
+ * Run once by the physical-session restore (restoreStores), never per tick: an
+ * open incident that is neither plant-origin nor owned by
+ * the Chronicle has no route out (endPlantIncidents skips it, restoreIncident
+ * has nothing to restore). The Chronicle resolves every incident it owns before
+ * letting go (releaseHazards), and saves at once while the plant saves up to
+ * 5 s later, so a reload in that gap restores it open. Resolve it again, as its
+ * owner already did. Working if no open incident is left without an owner.
+ */
+export function resolveOrphanIncidents(): void {
+  const campaign = useOperationsCampaignStore.getState();
+  const open = campaign.incidents.filter(
+    (incident) => incident.phase !== 'resolved' && incident.origin !== 'plant'
+  );
+  if (open.length === 0) return;
+  const owned = chronicleOwned();
+  for (const incident of open)
+    if (!owned.has(incident.id) && campaign.activeChallenge?.incidentId !== incident.id)
+      useOperationsCampaignStore.getState().resolveIncident(incident.id, 'controller');
+}
+
+/**
+ * Run with resolveOrphanIncidents after a restore, for the same save gap: the Chronicle's duct fire is the
+ * plant's crisis (source 'chronicle'). The Chronicle hands it back
+ * (resolve_fire, releaseHazards) and saves at once; a reload before the plant
+ * saves restores the fire stop with no Chronicle fire left to suppress, and
+ * resolveEmergency refuses while a crisis is active. chronicleStore.observe
+ * releases only the reverse case, and only while a charter is active.
+ */
+export function releaseUnheldChronicleFire(): void {
+  const crisis = useGameSimulationStore.getState().crisisState;
+  if (!crisis.active || crisis.metadata?.source !== 'chronicle') return;
+  if (useChronicleStore.getState().chronicle.fire.active) return;
+  useGameSimulationStore.getState().resolveCrisis();
+}
+
 /** The stamp the line makes now with no incident penalty at all. */
 function stampWithoutIncidents(inputs: PartnerTickInputs): number {
   const machines = useProductionStore.getState().machines;

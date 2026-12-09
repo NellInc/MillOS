@@ -26,6 +26,7 @@ import rateLimit from 'express-rate-limit';
 import { OPCUAAdapter } from './adapters/OPCUAAdapter';
 import { ModbusAdapter } from './adapters/ModbusAdapter';
 import { TagRegistry, TagDefinition } from './TagRegistry';
+import { LinkPoller } from './linkPoller';
 
 dotenv.config();
 
@@ -324,10 +325,13 @@ function broadcastTagUpdate(tagId: string, value: unknown, quality: string) {
 // REST API Routes
 // ============================================================================
 
-// Health check
+// Health check. Stays 200 while the process serves (the liveness and readiness
+// probes and the browser REST adapter all read it, and a degraded proxy still
+// serves BAD-quality tags); a down link reconnects in-process (LinkPoller), and
+// the body says 'degraded' while any configured link is down.
 app.get('/health', (_req: Request, res: Response) => {
   res.json({
-    status: 'ok',
+    status: linkPollers.every((poller) => poller.isUp()) ? 'ok' : 'degraded',
     uptime: process.uptime(),
     connections: {
       opcua: opcuaAdapter?.isConnected() ?? false,
@@ -446,34 +450,20 @@ async function handleTagWrite(tagId: string, value: unknown): Promise<boolean> {
 // ============================================================================
 
 let pollTimeout: NodeJS.Timeout | null = null;
+// One poller per configured link: each reads, marks its tags BAD while down,
+// and reconnects with backoff from POLL_INTERVAL up to HEARTBEAT_MS.
+const linkPollers: LinkPoller[] = [];
 
 async function pollTags() {
   const startTime = Date.now();
 
-  try {
-    // Poll OPC-UA
-    if (opcuaAdapter?.isConnected()) {
-      const opcuaTags = tagRegistry.getTagsByProtocol('opcua');
-      const values = await opcuaAdapter.readValues(opcuaTags.map((t) => t.id));
-
-      values.forEach((v) => {
-        tagRegistry.updateValue(v.tagId, v.value, v.quality);
-        broadcastTagUpdate(v.tagId, v.value, v.quality);
-      });
+  // Each link in its own try: one protocol's failure never skips the other.
+  for (const poller of linkPollers) {
+    try {
+      await poller.poll();
+    } catch (err) {
+      console.error(`[Poll] ${poller.protocol} error:`, err);
     }
-
-    // Poll Modbus
-    if (modbusAdapter?.isConnected()) {
-      const modbusTags = tagRegistry.getTagsByProtocol('modbus');
-      const values = await modbusAdapter.readValues(modbusTags.map((t) => t.id));
-
-      values.forEach((v) => {
-        tagRegistry.updateValue(v.tagId, v.value, v.quality);
-        broadcastTagUpdate(v.tagId, v.value, v.quality);
-      });
-    }
-  } catch (err) {
-    console.error('[Poll] Error:', err);
   }
 
   // Schedule next poll
@@ -520,6 +510,15 @@ async function start() {
 
   // Load tag definitions
   await tagRegistry.loadTags();
+
+  if (opcuaAdapter)
+    linkPollers.push(
+      new LinkPoller('opcua', opcuaAdapter, tagRegistry, broadcastTagUpdate, POLL_INTERVAL, HEARTBEAT_MS)
+    );
+  if (modbusAdapter)
+    linkPollers.push(
+      new LinkPoller('modbus', modbusAdapter, tagRegistry, broadcastTagUpdate, POLL_INTERVAL, HEARTBEAT_MS)
+    );
 
   // Start polling
   pollTags();
