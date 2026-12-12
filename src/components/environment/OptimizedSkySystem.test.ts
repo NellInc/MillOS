@@ -122,8 +122,12 @@ describe('mountain ridge geometry', () => {
     expect(CELESTIAL_RADIUS + 7.4 * (CELESTIAL_RADIUS / 345)).toBeLessThan(CAMERA_DEPTH.far);
   });
 
-  // Brute-force raycasts from every grove tree to both cameras: about 1 s alone,
-  // but 15-21 s on CI's runners under the full parallel suite, past the 10 s default.
+  // Raycasts from both cameras to every grove tree. Against the rings' whole
+  // triangle lists that took 83 s on CI's runners once the far ring became the
+  // alpine range (2026-12-12), past this test's limit. A triangle farther from
+  // the eye than a ray is long cannot stop it, so each ring is cut to the
+  // triangles in reach first: the same answer from a short list. The control
+  // ray, through a hill face, shows a cut ring still stops what it should.
   it(
     'keeps the backdrop behind grounded woodland from both overview sides',
     { timeout: 60_000 },
@@ -132,6 +136,38 @@ describe('mountain ridge geometry', () => {
       const meshes = MOUNTAIN_RIDGE_GEOMETRIES.map(
         (geometry) => new THREE.Mesh(geometry, material)
       );
+      const triangle = new THREE.Triangle();
+      const closest = new THREE.Vector3();
+      const corner = (mesh: THREE.Mesh, target: THREE.Vector3, vertex: number) =>
+        target
+          .fromBufferAttribute(mesh.geometry.getAttribute('position'), vertex)
+          .applyMatrix4(mesh.matrixWorld);
+      const face = (mesh: THREE.Mesh, at: number) => {
+        const index = mesh.geometry.index!;
+        corner(mesh, triangle.a, index.getX(at));
+        corner(mesh, triangle.b, index.getX(at + 1));
+        corner(mesh, triangle.c, index.getX(at + 2));
+        return triangle;
+      };
+      const inReach = (mesh: THREE.Mesh, eye: THREE.Vector3, reach: number) => {
+        const index = mesh.geometry.index!;
+        const kept: number[] = [];
+        for (let at = 0; at < index.count; at += 3)
+          if (face(mesh, at).closestPointToPoint(eye, closest).distanceTo(eye) <= reach)
+            kept.push(index.getX(at), index.getX(at + 1), index.getX(at + 2));
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', mesh.geometry.getAttribute('position'));
+        geometry.setIndex(kept);
+        const near = new THREE.Mesh(geometry, material);
+        near.position.copy(mesh.position);
+        near.updateMatrixWorld();
+        return near;
+      };
+      const stopped = (eye: THREE.Vector3, foot: THREE.Vector3, rings: THREE.Mesh[]) => {
+        const distance = foot.distanceTo(eye);
+        const ray = new THREE.Raycaster(eye, foot.clone().sub(eye).normalize(), 0, distance - 0.01);
+        return ray.intersectObjects(rings).length > 0;
+      };
       const occluded: string[] = [];
       for (const camera of [SITE_LAYOUT.cameras.overview.position, [-80, 32, 118]] as const) {
         const eye = new THREE.Vector3(...camera);
@@ -139,14 +175,27 @@ describe('mountain ridge geometry', () => {
           mesh.position.set(ring === 0 ? camera[0] : 0, 0, ring === 0 ? camera[2] : 0);
           mesh.updateMatrixWorld();
         }
-        for (const {
-          position: [x, , z],
-        } of LANDSCAPE_GROVE_TREES) {
-          const foot = new THREE.Vector3(x, sampleValleyGroundHeight(x, z, 128) + 0.1, z);
-          const distance = foot.distanceTo(eye);
-          const ray = new THREE.Raycaster(eye, foot.sub(eye).normalize(), 0, distance - 0.01);
-          if (ray.intersectObjects(meshes).length) occluded.push(`${camera[0]}: ${x}, ${z}`);
-        }
+        const feet = LANDSCAPE_GROVE_TREES.map(
+          ({ position: [x, , z] }) =>
+            new THREE.Vector3(x, sampleValleyGroundHeight(x, z, 128) + 0.1, z)
+        );
+        const reach = Math.max(...feet.map((foot) => foot.distanceTo(eye)));
+        const near = meshes.map((mesh) => inReach(mesh, eye, reach));
+        for (const foot of feet)
+          if (stopped(eye, foot, near)) occluded.push(`${camera[0]}: ${foot.x}, ${foot.z}`);
+        // Control: a point just behind the middle of a near-hill face is hidden
+        // by that face, and the cut ring says so.
+        const hills = meshes[2];
+        const middle = Math.floor(hills.geometry.index!.count / 6) * 3;
+        const behind = face(hills, middle)
+          .getMidpoint(new THREE.Vector3())
+          .sub(eye)
+          .multiplyScalar(1.05)
+          .add(eye);
+        const cut = inReach(hills, eye, behind.distanceTo(eye));
+        expect(cut.geometry.index!.count).toBeGreaterThan(0);
+        expect(stopped(eye, behind, [cut])).toBe(true);
+        for (const mesh of [...near, cut]) mesh.geometry.dispose();
       }
       material.dispose();
       expect(occluded).toEqual([]);

@@ -13,20 +13,31 @@ import {
   hillReliefAt,
 } from './hillCountry';
 
+/**
+ * A test that bakes the hill country pays for the whole map: 9 s for the first
+ * bake and 16 s where both arms are baked, on CI's runners beside the rest of
+ * the suite (2026-12-12), against a 10 s default.
+ */
+const BAKE_TIMEOUT = { timeout: 60_000 };
+
 describe('hill country', () => {
-  it('keeps the castle, its trail and the hill town on bare, undisplaced ground', () => {
-    const [cx, , cz] = SITE_LAYOUT.landmarks.castle.position;
-    for (let a = 0; a < 16; a++)
-      for (const r of [0, 20, 45, 65]) {
-        const x = cx + Math.cos(a) * r,
-          z = cz + Math.sin(a) * r;
-        expect(hillKeepOut(x, z)).toBe(1);
-        expect(hillCanopyAt(x, z)).toBe(0);
-        expect(Math.abs(hillReliefAt(x, z))).toBe(0);
-      }
-    // A lot in the middle of the town (NearHorizonCity: angle -0.2, 364 m).
-    expect(hillKeepOut(Math.cos(-0.2) * 364, Math.sin(-0.2) * 364)).toBe(1);
-  });
+  it(
+    'keeps the castle, its trail and the hill town on bare, undisplaced ground',
+    BAKE_TIMEOUT,
+    () => {
+      const [cx, , cz] = SITE_LAYOUT.landmarks.castle.position;
+      for (let a = 0; a < 16; a++)
+        for (const r of [0, 20, 45, 65]) {
+          const x = cx + Math.cos(a) * r,
+            z = cz + Math.sin(a) * r;
+          expect(hillKeepOut(x, z)).toBe(1);
+          expect(hillCanopyAt(x, z)).toBe(0);
+          expect(Math.abs(hillReliefAt(x, z))).toBe(0);
+        }
+      // A lot in the middle of the town (NearHorizonCity: angle -0.2, 364 m).
+      expect(hillKeepOut(Math.cos(-0.2) * 364, Math.sin(-0.2) * 364)).toBe(1);
+    }
+  );
 
   it('stands woods on the slopes without raising the foot that meets the lawn', () => {
     let wooded = 0,
@@ -94,42 +105,46 @@ describe('hill country', () => {
     const bytes = (texture: THREE.DataTexture | null) => texture!.image.data as Uint8Array;
     const flip = (term: string, value: number) => expect(setVisualTerm(term, value)).toBe(true);
 
-    it('binds the shipped bytes at 0 and keeps the ring geometry in every arm', () => {
-      const bake = hillCountryBake();
-      const formedAlbedo = bake.albedo.value;
-      const formedField = bake.field.value;
-      const canopy = [340, 380, 420, 460].map((r) => hillCanopyAt(r * 0.6, r * -0.8));
-      flip('atmFieldCrop', 0);
-      flip('atmHedgeForm', 0);
-      expect(bake.albedo.value).not.toBe(formedAlbedo);
-      expect(bake.field.value).not.toBe(formedField);
-      expect([340, 380, 420, 460].map((r) => hillCanopyAt(r * 0.6, r * -0.8))).toEqual(canopy);
-      const plainField = bytes(bake.field.value);
-      const field = bytes(formedField);
-      // Wood distance and rows are the same; only the hedge distance moved.
-      let gaps = 0,
-        widened = 0,
-        hedge = 0,
-        moved = 0;
-      for (let k = 0; k < plainField.length; k += 4) {
-        if (field[k + 1] !== plainField[k + 1] || field[k + 2] !== plainField[k + 2]) moved++;
-        if (plainField[k] < 32) {
-          hedge++;
-          if (field[k] >= 64) gaps++;
-          if (field[k] === 0 && plainField[k] > 8) widened++;
+    it(
+      'binds the shipped bytes at 0 and keeps the ring geometry in every arm',
+      BAKE_TIMEOUT,
+      () => {
+        const bake = hillCountryBake();
+        const formedAlbedo = bake.albedo.value;
+        const formedField = bake.field.value;
+        const canopy = [340, 380, 420, 460].map((r) => hillCanopyAt(r * 0.6, r * -0.8));
+        flip('atmFieldCrop', 0);
+        flip('atmHedgeForm', 0);
+        expect(bake.albedo.value).not.toBe(formedAlbedo);
+        expect(bake.field.value).not.toBe(formedField);
+        expect([340, 380, 420, 460].map((r) => hillCanopyAt(r * 0.6, r * -0.8))).toEqual(canopy);
+        const plainField = bytes(bake.field.value);
+        const field = bytes(formedField);
+        // Wood distance and rows are the same; only the hedge distance moved.
+        let gaps = 0,
+          widened = 0,
+          hedge = 0,
+          moved = 0;
+        for (let k = 0; k < plainField.length; k += 4) {
+          if (field[k + 1] !== plainField[k + 1] || field[k + 2] !== plainField[k + 2]) moved++;
+          if (plainField[k] < 32) {
+            hedge++;
+            if (field[k] >= 64) gaps++;
+            if (field[k] === 0 && plainField[k] > 8) widened++;
+          }
         }
+        expect(moved).toBe(0);
+        // Gaps and gates are the shader's, faded with footprint: baked as 8 m
+        // spikes the mips averaged them along each hedge and erased far ones.
+        expect(hedge).toBeGreaterThan(0);
+        expect(gaps).toBe(0);
+        expect(widened).toBeGreaterThan(0);
+        flip('atmFieldCrop', 1);
+        flip('atmHedgeForm', 1);
+        expect(bake.albedo.value).toBe(formedAlbedo);
+        expect(bake.field.value).toBe(formedField);
       }
-      expect(moved).toBe(0);
-      // Gaps and gates are the shader's, faded with footprint: baked as 8 m
-      // spikes the mips averaged them along each hedge and erased far ones.
-      expect(hedge).toBeGreaterThan(0);
-      expect(gaps).toBe(0);
-      expect(widened).toBeGreaterThan(0);
-      flip('atmFieldCrop', 1);
-      flip('atmHedgeForm', 1);
-      expect(bake.albedo.value).toBe(formedAlbedo);
-      expect(bake.field.value).toBe(formedField);
-    });
+    );
 
     it('turns a few holdings to plough and fallow, off the foot', () => {
       const field = bytes(hillCountryBake().field.value);

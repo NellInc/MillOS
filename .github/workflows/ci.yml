@@ -57,7 +57,10 @@ jobs:
   test-shard:
     name: Test (shard ${{ matrix.shard }}/4)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    # Files fall into shards by a hash of their path, and one shard holds the
+    # three slowest. It took 18m41s of a 20-minute limit on main (2026-12-12)
+    # and was cut off there once more test files joined it.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
