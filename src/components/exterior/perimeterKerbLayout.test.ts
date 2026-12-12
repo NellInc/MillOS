@@ -142,8 +142,10 @@ describe('perimeter hardstanding edge', () => {
         JSON.stringify(crossing)
       ).toBe(true);
     }
-    // Importing FactoryExterior transforms the whole exterior graph cold: 10.4 s on CI.
-  }, 60_000);
+    // Importing FactoryExterior transforms the whole exterior graph cold: 10.4 s on CI
+    // when this was written, 49 s on main and 59 s on this branch by 2026-12-12, and
+    // CI's runners differ by 1.6x between runs.
+  }, 180_000);
 
   /**
    * The kerb only reads as a hard edge if it covers the ramp the splat's

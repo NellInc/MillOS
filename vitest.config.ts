@@ -3,6 +3,12 @@ import react from '@vitejs/plugin-react-swc';
 import { resolve } from 'path';
 
 const maxWorkers = Math.max(1, Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '1', 10) || 1);
+// The default limit guards against a hung test. CI's runners differ by about
+// 1.6x from one run to the next (the same shard took 593 s and 949 s on
+// 2026-12-12) and some thirty tests take 6-10 s on an ordinary one, so on a
+// slow runner tests that had nothing wrong timed out at 10 s. CI gets room for
+// that; a local run keeps the short limit.
+const testTimeout = process.env.CI ? 30_000 : 10_000;
 
 export default defineConfig({
   plugins: [react() as any],
@@ -44,7 +50,7 @@ export default defineConfig({
       outputJson: 'benchmark-results.json',
     },
     setupFiles: ['./src/test/setup.ts'],
-    testTimeout: 10000,
+    testTimeout,
   },
   resolve: {
     alias: {

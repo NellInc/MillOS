@@ -162,7 +162,9 @@ describe('valley meadow relief', () => {
       material.dispose();
     },
     // Nine real-mesh rays per tree across every tier; the default 10 s timed
-    // out once under heavy host load.
-    60_000
+    // out once under heavy host load. The high and ultra tiers take 55 s on a
+    // CI runner and took 71 s on a slow one (2026-12-12), past the 60 s this
+    // had.
+    180_000
   );
 });
