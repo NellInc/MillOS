@@ -1,12 +1,19 @@
 import { FarmFenceRun } from './scenery/FarmFenceRun';
 import type { FarmFenceEnd } from './scenery/farmFenceGeometry';
 import {
+  BUS_SHELTER_SITE,
+  BUS_TURNAROUND,
   FARM_FURROW_PITCH,
   FARM_REALM_PATHS,
+  FRONT_POND_APPROACH,
+  inRealmPatch,
   inRealmPath,
   LAKE_APPROACH_PATH,
+  WORLD_REALM_PATCHES,
+  WORLD_REALM_PATHS,
   type RealmPath,
 } from '../constants/publicRealmLayout';
+import { inPerimeterKerbFootprint, PERIMETER_KERB_CROSSINGS } from './exterior/perimeterKerbLayout';
 import { FarmPublicRealm } from './scenery/WorldPublicRealm';
 import {
   generateSleeperWoodNormal,
@@ -2777,16 +2784,41 @@ const LAKE_WALK: RealmPath = {
   width: LAKE_APPROACH_PATH.width,
 };
 
+const FRONT_POND_PATHS: readonly RealmPath[] = FRONT_POND_APPROACH.map((p) => ({
+  start: [p.start[0], p.start[2]],
+  end: [p.end[0], p.end[2]],
+  width: p.width,
+}));
+
 export const FARM_CLUTTER: ClutterSpec = {
   // Farm-local; the farm is a half turn, so world is (75 - x, 120 - z). The
   // clutter bounds reach the railway road (D-047) along the farm's north and
-  // west sides, and its tufts stood on the tarmac and the zebra. The lake walk
-  // (and the road crossing's aprons, which lie in its band) and the lake basin
-  // plus shoreline bank are kept clear too so no grass tufts sprout in water.
+  // west sides, and its tufts stood on the tarmac, zebra, and concrete
+  // perimeter kerbs. The lake walk, public-realm paths/patches, bus turnaround,
+  // perimeter kerbs/crossings, and lake basin + shoreline bank are kept clear.
   accepts: (x, z) => {
-    if (FARM_REALM_PATHS.some((p) => inRealmPath(x, z, p, 0.45))) return false;
+    if (FARM_REALM_PATHS.some((p) => inRealmPath(x, z, p, 0.55))) return false;
     const wx = SITE_LAYOUT.landmarks.farm.position[0] - x;
     const wz = SITE_LAYOUT.landmarks.farm.position[2] - z;
+    // Keep grass tufts strictly clear of concrete perimeter kerbs, crossings,
+    // paved public-realm paths/patches, and bus turnaround/shelter aprons.
+    if (inPerimeterKerbFootprint(wx, wz, 0.75)) return false;
+    if (
+      PERIMETER_KERB_CROSSINGS.some((p) => inRealmPath(wx, wz, p, 0.65)) ||
+      WORLD_REALM_PATHS.some((p) => inRealmPath(wx, wz, p, 0.65)) ||
+      WORLD_REALM_PATCHES.some((p) => inRealmPatch(wx, wz, p, 0.65)) ||
+      FRONT_POND_PATHS.some((p) => inRealmPath(wx, wz, p, 0.65))
+    ) {
+      return false;
+    }
+    if (
+      Math.hypot(wx - BUS_TURNAROUND.centre[0], wz - BUS_TURNAROUND.centre[1]) <=
+        BUS_TURNAROUND.apronRadius + 0.75 ||
+      (Math.abs(wx - BUS_SHELTER_SITE.position[0]) <= 2.95 &&
+        Math.abs(wz - BUS_SHELTER_SITE.position[2]) <= 2.95)
+    ) {
+      return false;
+    }
     // Keep grass cards completely clear of the lake water basin and wet bank.
     const lakeRx = LAKE_BASIN.radiusX + 3.0;
     const lakeRz = LAKE_BASIN.radiusZ + 3.0;
@@ -2797,7 +2829,7 @@ export const FARM_CLUTTER: ClutterSpec = {
       return false;
     }
     // A tuft card spreads its blades about half a metre; keep its root 0.9 m off.
-    return !onRailwayRoad(wx, wz, 0.9) && !inRealmPath(wx, wz, LAKE_WALK, 0.45);
+    return !onRailwayRoad(wx, wz, 0.9) && !inRealmPath(wx, wz, LAKE_WALK, 0.65);
   },
   count: 700,
   bounds: { minX: -38, maxX: 36, minZ: -30, maxZ: 32 },
