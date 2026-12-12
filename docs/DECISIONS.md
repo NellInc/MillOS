@@ -3130,3 +3130,117 @@ Still open:
   recorded here.
 Source: the lead's captures `c6-*` to `c11-*`, the read `p9`, the builders' reports of 2026-12-12
 and the gates of the same day.
+
+### D-145 · A played page compiles the lamp prewarm a few shaders at a time, not in one task · [proposed] · 2026-12-12
+
+Supersedes one clause of D-030, a `[Nell]` entry, for a played page, so it is Nell's to ratify:
+"the other state is compiled once, in one synchronous task". The rest of D-030 stands: lamps are
+lights only while lit, and their other state is compiled ahead of dusk, starting five seconds
+after readiness. A benchmark page keeps the one task.
+Closes D-144's open item "the shader stall after first person starts".
+
+Why. Nell reported that pressing V soft-locked the page. It did not reproduce, and D-144 names
+two candidates. One, a first-person start inside a walled yard, D-144 fixed. The other, which
+D-144 thought the likelier, is this prewarm: it compiled every lit shader again in one task (246
+fragment shaders at medium, 208 of them with the lamps on), and the page drew nothing until it
+ended. On the render box that is one frame of 92 s. On the Mac it is not measured: D-030's own
+figure for this compile is about a second (950 to 1,150 ms), and the Mac ran at a load of 30 to
+390 from other work all day, which stretches a second. V was incidental; whatever the player
+did five seconds after the world was ready met a stopped page. Whether the report is cured is
+Nell's to say after trying it.
+
+What changed (`src/components/exterior/lampPrewarm.ts`, called from `ExteriorLampDriver`).
+- Slices. The prewarm keeps one object for each material, geometry and kind of mesh and hands
+  three a slice of them at a time. A slice ends at 4 new programs or 8 ms. The next waits for an
+  idle moment and for the last slice's programs to report ready, for at most 4 s.
+- A stand-in scene. Three numbers every change of a scene's light counts, and a lit material
+  whose number is stale is sent back for its program. Compiled for the drawn scene, each slice
+  would make the next frame look up a program for every lit material; compiled for an empty
+  scene that is handed the drawn scene's lights, fog and environment, only the slice's own
+  materials go back.
+- The shadow pass last. Three keys the shadow pass's depth materials on the light counts too,
+  and no slice can reach them. Three draws a frame's shadows before it counts the frame's lights,
+  so one empty compile for the drawn scene leaves the lamps' other counts standing for the next
+  shadow pass, which compiles them (three programs at medium). D-030's one task did this by
+  accident.
+- If the lamps really come on while it runs it stops, and what is left compiles in that frame,
+  as all of it did before D-030. If a lamp mounts while it runs it starts again. An error is
+  logged and dusk compiles instead.
+- A benchmark page (`?benchmark=1`) keeps D-030's one task, through the same code with no
+  bounds and no wait: nobody is playing it, and its frame sample has always begun after that
+  task (below).
+
+Measured on the render box at medium quality from the far orbit pose, one session, nothing
+running beside it:
+- Before: one frame of 92.3 s in a played page and 92.0 s in a benchmark page.
+- After, a played page: worst frame 1.32 s (1.22 s in the run before). 11 frames over 1 s and
+  151 over 250 ms, which sum to 80.4 s. First to last lamps-on shader: 186 s. The worst frame
+  there with no prewarm running is 0.37 s.
+- After, a benchmark page: one frame of 92.1 s, as before.
+- The lamps coming on afterwards compile no shader. In a benchmark page that moment is two
+  frames of 0.68 and 0.73 s before the change and one of 0.63 s after. With the slices, it was
+  measured on the build before the benchmark page went back to one task: no shader, frames of
+  0.53 and 0.57 s, after a prewarm whose worst frame was 1.22 s.
+- Programs when it ends: 553 played and 560 benchmark before, 559 and 554 after. The build is
+  208,704,608 bytes of 209,715,200.
+A slow frame on the box is one program's compile (0.37 s each there: 92 s over 246), which a
+slice cannot divide. The work is the same; it now takes about three minutes there instead of a
+minute and a half of nothing, so a dusk inside that window compiles the remainder in one frame.
+
+Two versions measured on the way, same box and pose:
+- Every slice compiled for the drawn scene (four runs): worst frame 1.27 to 1.53 s, 140 to 144
+  frames over 250 ms summing 78.5 to 85.1 s, no shader at lamps-on. The same as the stand-in
+  there, where one program's compile hides the look-ups.
+- The stand-in without the shadow pass (two runs): three unlit shaders compiled in the second
+  frame after the lamps came on, each with the source of a shader first compiled at startup.
+
+Who else leaned on the one task. `src`, `scripts` and the workflows were searched for the lamp
+instrument, the prewarm flag and waits after readiness. One did: the benchmark
+(`scripts/run-performance-benchmark.mjs`) opens a page for each scene, warms up 5 s, waits for
+the scene graph to settle and then samples frames. The one task was always over before the
+sample; slices fall inside it. Measured on the box on one build, the `moon` scene: 18.0 FPS with
+a 1% low of 1.0 where the scene holds 60.1 and 49.4. So a benchmark page keeps the one task, and
+the script and everything that reads its samples are as they were: on the final build the
+unchanged script reads 60.1 FPS and 47.9 there, its motion checks passing. Not adopted: having
+the script's settle wait for the slices to end. It gave the 60.1 FPS, but on the box it began
+the sample 153 s later, at another point in the trucks' round, and one motion check changed its
+verdict with it. Captures compare pixels and no frame is drawn inside a slice; CI's macOS job
+measures up to the world's presentation, before the prewarm starts.
+
+Not measured: a fast GPU, the Mac included. That is where slicing could be worse than the one
+hitch it replaces: a second or so of nothing becomes some tens of frames that each carry a
+slice, 8 ms of this thread plus what the GPU makes of it. The stand-in scene is there for that
+case and its effect on it is unmeasured. D-030's figures for the lamps-on frame (67 ms on Low,
+83 ms on Medium) were not taken again.
+
+Working if, in a played page, the worst frame while the prewarm runs is one slice and never the
+whole compile, and no shader compiles when the lamps come on after it (`lampPrewarm.test.ts`,
+10 tests, and `window.__MILLOS_LAMPS__.status()` in a benchmark page).
+Source: Nell's "Pressing V to go fpv seemed to create a softlock please check." (2026-12-12); the
+lead's probes of the same day.
+
+### D-146 · CI gives tests room for a slow runner · [proposed] · 2026-12-12
+
+Pull request 77's first two CI runs failed with nothing wrong in the code under test. The first
+was cut off: test shard 3 reached its 20-minute limit (it took 18m41s on main the same day, and
+files fall into shards by a hash of their path). The second landed on runners about 1.6 times
+slower (one shard's tests: 593 s, then 949 s) and seven tests in three files timed out, five at
+the 10 s default after 10.1 to 11.2 s and two at 60 s after 71 s.
+
+- The test-shard job limit is 30 minutes, was 20 (`.github/workflows/ci.yml`). Shard 3 has since
+  taken 17m22s and 21m32s.
+- The default test limit is 30 s when `CI` is set and stays 10 s on a desk (`vitest.config.ts`).
+  It guards against a hung test; about thirty tests take 6 to 10 s on an ordinary runner.
+- The woodland sightline test in `OptimizedSkySystem.test.ts` took 83 s of its 60. It now casts
+  its rays at the triangles within their reach only, which is exact, with a control ray that must
+  be stopped: 2 s. The two bake tests in `hillCountry.test.ts` have 60 s; the tree-seating tests
+  in `valleyRelief.test.ts` and the kerb-crossing test in `perimeterKerbLayout.test.ts` (59 s of
+  its 60) have 180 s.
+
+No assertion changed. Each is one line to undo. Working if a red CI run names a real failure.
+
+The third run passed whole. Its macOS job presented the world in 138.5 s of its 240 s limit,
+against 94 s on the tree before this pass (D-144): one run each, on runners that differ by 1.6
+times. That limit is a budget, not a guard against a hang, and was left alone; the longer
+startup is D-144's open item "Startup compiles more".
+Source: CI runs 49026378942, 49030823309 and 49033419969 on the pull request.

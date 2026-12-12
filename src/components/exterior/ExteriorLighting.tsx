@@ -8,6 +8,11 @@ import { getRuntimeMode } from '../../runtime/runtimeMode';
 import { getStartupSnapshot, startupDrawsOffscreen } from '../../utils/startupReadiness';
 import { logger } from '../../utils/logger';
 import { onVisualTerm } from '../../runtime/visualTerms';
+import {
+  collectLampPrewarmObjects,
+  createLampPrewarm,
+  type LampPrewarmProgram,
+} from './lampPrewarm';
 
 /** Working if the west walk has regularly spaced pools and no posts in its paving. */
 export const WEST_FACTORY_PATH = {
@@ -251,8 +256,9 @@ export function applyLampGain(gain: { value: number }): void {
  * lights were dark lamps, about a quarter of the frame on a slow CPU. So the
  * driver hides them while the lamp level is off and has faded out, and shows
  * them the moment it rises. Hiding changes the light count in three's program
- * key, so the other state's programs are compiled once after startup
- * (LAMP_PREWARM_DELAY_MS) and dusk switches programs instead of compiling them.
+ * key, so the other state's programs are compiled after startup
+ * (LAMP_PREWARM_DELAY_MS), a few at a time (lampPrewarm.ts), and dusk switches
+ * programs instead of compiling them.
  * Working if day and night look as before, and the lamps-on moment does not
  * stall once the prewarm has run.
  */
@@ -261,6 +267,8 @@ let lampLevelOverride: number | null = null;
 let lampVariantsPrewarmed = false;
 const LAMP_FADED_OUT = 0.001;
 const LAMP_PREWARM_DELAY_MS = 5000;
+/** The longest a prewarm slice waits for an idle moment before it runs anyway. */
+const LAMP_PREWARM_SLICE_GAP_MS = 100;
 const showLamps = (shown: boolean): void => {
   lampsShown = shown;
   pointLights.forEach(({ light }) => {
@@ -536,41 +544,119 @@ export const ExteriorLampDriver: React.FC = () => {
   // the lamps as they will be drawn.
   useLayoutEffect(() => showLamps(targetRef.current > 0), []);
 
-  // Compile the other lamp state once, in one synchronous task, so no frame is
-  // drawn with it. Three keeps every variant a material has compiled until the
-  // material is disposed, so dusk and dawn then reuse these programs.
+  // Compile the other lamp state after startup, a slice at a time
+  // (lampPrewarm.ts). Each slice flips the lamps, compiles and flips them back
+  // in one task, so no frame is drawn with it. Three keeps every variant a
+  // material has compiled until the material is disposed, so dusk and dawn then
+  // reuse these programs.
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let idle: number | undefined;
+    let offscreen: THREE.WebGLRenderTarget | null = null;
+    const later = (task: () => void, timeout: number) => {
+      if (typeof window.requestIdleCallback === 'function')
+        idle = window.requestIdleCallback(task, { timeout });
+      else timer = setTimeout(task, LAMP_PREWARM_SLICE_GAP_MS);
+    };
+    const release = () => {
+      offscreen?.dispose();
+      offscreen = null;
+    };
+    const end = (prewarmed: boolean) => {
+      if (prewarmed) lampVariantsPrewarmed = true;
+      release();
+    };
+    // A benchmark page keeps D-030's one task. Nobody is playing it, and its
+    // frame sample has always begun after that task: with slices the sample
+    // fell inside them (18 FPS where the scene holds 60, D-145).
+    const oneTask = getRuntimeMode().benchmark;
     const run = () => {
       if (cancelled || lampVariantsPrewarmed || pointLights.size === 0) return;
       const shown = lampsShown;
-      const previous = gl.getRenderTarget();
-      const cubeFace = gl.getActiveCubeFace();
-      const mipLevel = gl.getActiveMipmapLevel();
+      const lamps = pointLights.size;
       // Any non-XR target keys programs alike, so a 1x1 stands in for the
       // composer's beauty target without touching it.
-      const offscreen = startupDrawsOffscreen() ? new THREE.WebGLRenderTarget(1, 1) : null;
-      showLamps(!shown);
-      try {
-        gl.setRenderTarget(offscreen);
-        gl.compile(scene, camera);
-        lampVariantsPrewarmed = true;
-      } catch (error) {
-        logger.warn('Lamp shader prewarm failed; dusk will compile instead', error);
-      } finally {
-        gl.setRenderTarget(previous, cubeFace, mipLevel);
-        showLamps(shown);
-        offscreen?.dispose();
-      }
+      offscreen = startupDrawsOffscreen() ? new THREE.WebGLRenderTarget(1, 1) : null;
+      // The stand-in scene the slices compile for (lampPrewarm.ts). Beside the
+      // lights, which the chunk supplies, three keys a program on a scene's
+      // fog and environment: both are copied from the drawn scene each slice,
+      // with the environment's rotation, which a material keeps from the scene
+      // it was last compiled for.
+      const standIn = new THREE.Scene();
+      const compileFor = (root: THREE.Object3D, target: THREE.Scene) => {
+        const previous = gl.getRenderTarget();
+        const cubeFace = gl.getActiveCubeFace();
+        const mipLevel = gl.getActiveMipmapLevel();
+        showLamps(!shown);
+        try {
+          gl.setRenderTarget(offscreen);
+          gl.compile(root, camera, target);
+        } finally {
+          gl.setRenderTarget(previous, cubeFace, mipLevel);
+          showLamps(shown);
+        }
+      };
+      const prewarm = createLampPrewarm({
+        root: scene,
+        objects: collectLampPrewarmObjects(scene),
+        programs: () => (gl.info.programs ?? []) as unknown as readonly LampPrewarmProgram[],
+        compile: (chunk) => {
+          standIn.fog = scene.fog;
+          standIn.environment = scene.environment;
+          standIn.environmentRotation.copy(scene.environmentRotation);
+          compileFor(chunk, standIn);
+        },
+        ...(oneTask ? { programsPerSlice: Infinity, sliceMs: Infinity, waitMs: 0 } : {}),
+      });
+      // The shadow pass draws with depth materials of three's own, which no
+      // slice can reach, and three keys those on the light counts as well
+      // (three programs at medium). Three draws a frame's shadows before it
+      // counts the frame's lights, so an empty compile for the drawn scene
+      // leaves the lamps' other counts standing for the next shadow pass, and
+      // that pass compiles them. The sun's shadow is asked to draw in that
+      // frame (SunShadowRig draws it on some frames only). This is the one
+      // frame that looks up a program for every lit material.
+      const prewarmShadowPass = () => {
+        if (!gl.shadowMap.enabled) return;
+        compileFor(new THREE.Object3D(), scene);
+        scene.traverseVisible((object) => {
+          const light = object as THREE.DirectionalLight;
+          if (light.isLight && light.castShadow && light.shadow) light.shadow.needsUpdate = true;
+        });
+      };
+      const slice = () => {
+        idle = undefined;
+        if (cancelled) return;
+        // The lamps came on or went off for real: the state being compiled is
+        // the one now drawn, and the other was compiled at startup.
+        if (lampsShown !== shown) {
+          end(true);
+          return;
+        }
+        // A lamp joined or left: every variant so far is keyed to the old count.
+        if (pointLights.size !== lamps) {
+          release();
+          run();
+          return;
+        }
+        let more = false;
+        try {
+          more = prewarm.step();
+          if (!more) prewarmShadowPass();
+        } catch (error) {
+          logger.warn('Lamp shader prewarm failed; dusk will compile instead', error);
+          end(false);
+          return;
+        }
+        if (!more) end(true);
+        else if (oneTask) slice();
+        else later(slice, LAMP_PREWARM_SLICE_GAP_MS);
+      };
+      slice();
     };
     const schedule = () => {
-      timer = setTimeout(() => {
-        if (typeof window.requestIdleCallback === 'function')
-          idle = window.requestIdleCallback(run, { timeout: 5000 });
-        else run();
-      }, LAMP_PREWARM_DELAY_MS);
+      timer = setTimeout(() => later(run, 5000), LAMP_PREWARM_DELAY_MS);
     };
     if (getStartupSnapshot().ready) schedule();
     else window.addEventListener('millos:startup-ready', schedule, { once: true });
@@ -579,6 +665,7 @@ export const ExteriorLampDriver: React.FC = () => {
       clearTimeout(timer);
       window.removeEventListener('millos:startup-ready', schedule);
       if (idle !== undefined) window.cancelIdleCallback?.(idle);
+      end(false);
     };
   }, [gl, scene, camera]);
 
