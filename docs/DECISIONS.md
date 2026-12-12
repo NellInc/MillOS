@@ -3016,3 +3016,117 @@ would remove it and keep D-004's symmetry whole. A flush threshold rail in
 `rebuild_village_architecture.py` and a rebuilt `townhall.glb` would remove the threshold ramp.
 To reverse: `TOWN_HALL_ENTRANCE`, `TOWN_HALL_FRONT_STEPS` and `TOWN_HALL_RAMP.apron`
 (`src/constants/accessibilityLayout.ts`). Tests: `townHallEntrance.test.ts`.
+
+### D-144 · How the second pass closed: the fidelity rubric passes provisionally; geese, the canal corner, where first person starts and a rebaked lamp atlas; what is open · [proposed] · 2026-12-12
+
+Closes the work D-142 opened and corrects it where it has gone stale. 204 files over b79d32c,
+shipped at Nell's "Commit and push all files please and get everything live." (2026-12-12).
+
+After D-142. Two more rounds on the judge's list, each addition behind a term (148 in all): the
+distant town as modelled forms in place of a flat card (`atmCityTown`), dressing on the hill fields
+(`atmHillDress`), wear on the hall floor and its paint (`halFloorWear`, `halPaintWear`), the hood
+frames (`halHoodFrame`), wear on small props and the silo apron (`frmPropWear`,
+`frmSiloApronWear`), spill from lit signs and a moon fill (`litSignSpill`, `litMoonFill`). The last
+blind read (the tree of round four against `base3`, 34 views, both side orders, D-064): new wins
+both orders 28, tied or split 6, `base3` wins both orders none. It predates round five's fixes.
+
+Against the rubric. `visual-fidelity-judge` on the closing art captures (noon, 17.25 and 22:00; 28
+scenes): PASS, provisional only because the rubric's HUD axis does not apply to art captures; no
+blocking defect. Silhouette 7, surface 7, lighting 8, material response 7, composition 7, artefact
+freedom 7, style coherence 7 (D-142's run: 7, 6, 7, 7, 7, 7, 6 and FAIL). Those frames predate the
+four fixes below. What the judge still lists, in its order: the castle stands behind the elevator
+tower in `overview` (a camera choice, Nell's); the near column in `interior` at 17.25 is mottled
+salmon; the lake tunnel's bore is evenly lit; the tanks are plain at distance; the forklift is flat
+orange; the lake mound's soil ends in a hard edge; a foreground tree at the lake is lit in two
+halves; the hall reads as a glass box on an empty apron; a pale dust patch sits on R.M. 101; the
+packers are primitive forms.
+
+Made on 2026-12-12 at Nell's asking, each from a picture or a report:
+- Geese. The white birds on the lake and the canal were a swan of 516 triangles; each is now a
+  goose of 2,456 with a modelled body, neck and bill (`gooseGeometry.ts`), in the same draw calls,
+  and honks when clicked as the ducks quack (`critterAudio.ts`, voice `goose`). The place keeps its
+  name: the "SWAN LAKE TRAIL" fingerpost and the "SWAN LAKE · MILL SKYLINE" lectern are unchanged,
+  Nell's to rename. The West Pond pair is built and not drawn (`SHOW_EXTENDED_WAYSIDES` is off).
+- The town hall door: D-143.
+- The canal's south-east corner. The front pond's gravel ring, a 14 m circle, ran 1.41 m into the
+  canal's east wall and under its corner. Its west half is now an ellipse 11.1 m across at the
+  pinch (`FRONT_POND_RING`), 1.45 m clear of the stone, and its east end meets the court path, so
+  the ring is one loop. The canal gains a 0.4 m gravel footing along its east wall and south end,
+  and its 3 m towpath, which the terrain drew over, shows for all 220 m (to undo: `depthWrite`
+  false on the towpath). The freeboard stays 0.9 m and the coping has no overhang: two tests fix
+  the water level and the end wall's 12 triangles. One assertion in `GroundAlignment.test.tsx`
+  changed with the shape: the spur laps the ring by under 0.3 m, where the circle allowed 8 cm.
+- Where first person starts. Pressing V was reported as a soft lock. It did not reproduce in
+  headless Chrome through the loading cover, the tour, the AI panel, pause, the shortcuts sheet,
+  rapid presses, pointer lock refused, lost or never settling, the ten presets, forklift driving,
+  low and medium quality, reduced motion or a narrow window; a real Escape keypress and Safari were
+  not covered. What a sweep of every camera position did find: 620 m² of camera positions over the
+  castle started the walker in a walled yard of 183 m² with no way out, and three more started in a
+  1 m pocket at (-100, 136). A start must now be able to walk 60 m away
+  (`src/utils/firstPersonSpawn.ts`, shared by the desktop and phone controllers). The unit sweep is
+  that fix's only proof: in a built page the orbit rig moved the probe's camera off the castle
+  (asked for 246, -321; it stood at 156, -201).
+- What the report most likely was, found late and not fixed here. In a built page on the render
+  box (medium quality) V, the click that captures the mouse, walking and Escape all work, and then
+  the page stops once, a few seconds after the click: 246 fragment shaders compile in one stretch,
+  105 s there. 208 are lit shaders with the lamps on (3 point lights and no spot lights become 35
+  and 27, D-030's other state) and 38 are unlit shaders compiled again under the new light count.
+  The build before this pass does the same with 223 shaders in 61.5 s, so the stall is on the live
+  site already and this pass makes it about 1.7 times longer there. A second and third entry in the
+  same page compile nothing. The caller is D-030's prewarm (`gl.compile` of the whole scene in one
+  task), 5.0 s after the readiness mark, and V is incidental: the box opens through "Open loaded
+  scene (slow)" and reaches strict readiness only once the view is cheap to draw, which the far
+  corner is, with or without first person. Held on the opening view the page never reached
+  readiness and never stalled (240 s, a click, V and a capture click included).
+
+The civic lamp shadows are rebaked for the new entrance, on the Linux render box
+(`export-civic-casters.mjs` takes the platform's GPU arguments now). Two things came with it. The
+lamp housings lost `castShadow` on 2026-12-07 (000e9229) and the exporter kept sun-shadow casters
+only, so a first rebake dropped them: every garden uplight lit the ground under its own cup (16,384
+rays a lamp went clear). The housings now carry `userData.civicOccluder` and the exporter honours
+it. With them, 43,600 of 2,654,208 rays differ from the atlas of 2026-12-05, 10,893 of them at
+`hall-front-east`, beside the new apron. And the baker row-filters the atlas's PNG: 1,543,508
+bytes, was 2,466,883, with the same pixels as the unfiltered encoding of the same bake.
+
+Corrections to D-142. The floor detail key is `millos-floor-detail-v6`. A lamp pool's height is
+`LAMP_POOL_HEIGHT` 0.1 and its mesh stands at 0.045 with the difference in the shared disc's
+vertices; "one height satisfies both" was wrong. New shader contracts:
+`millos-atm-hill-country-v9` and `millos-hill-town-v2`. The `worldSurface.ts` digest in
+`riverbankHedgeGrounding.test.tsx` moved again. `public/assets/horizon_silhouette.png`, which
+nothing referenced, is deleted.
+
+Gates of 2026-12-12, on the Linux render box. On the tree merged with origin/main (0d2221d0):
+typecheck, lint, format, `validate:depth`, `validate:shaders`, the agent typecheck and manifest,
+build, `validate:bundle`, `validate:reachability`, `validate:assets` and `validate:community` pass,
+and so does the whole suite: 1,300 test files and 10,065 tests, with 3 files and 125 tests skipped.
+Five files changed while that suite ran and reached the box about two thirds of the way through it
+(this entry, the ground-cover pins, the baker's docstring, the atlas JSON's baker hash and
+`CIVIC_SHADOW_ASSET_VERSION`). On the final tree the three pin suites (57 tests), typecheck and
+format were run again and pass, and so does the deploy's own path: the `v0.40` build (208,702,917
+bytes, 199.03 of 200 MiB), the bundle budget, `build:pages-staging` with the v0.30 archive and
+`validate:releases` on the staged tree. The ground-cover pins in `floraPlanting.test.ts` hold the
+values Linux computes, which is what CI runs; the Mac's differ, as its tree digest in the same file
+does. CI's macOS UI acceptance job cannot run on the box.
+
+Still open:
+- Nell's: the `overview` camera (the castle behind the tower); the place name "Swan Lake"; D-143's
+  guard rail across the door's axis and its static door.
+- The canal's south end is not finished. The ring no longer runs under the corner, but the end
+  still reads as a stone basin standing about a metre proud of the lawn: the 0.9 m freeboard, a
+  coping with no overhang and no band at the water's edge are as they were.
+- From the readers and the judge, beyond the list above: hedges read thin up close; a white sphere
+  in the `packing` backdrop; cyan sky bands on pipes at night; a pale rectangle in
+  `logistics-close`; yard stains that repeat one per slab; glows at `shipping` at night; the
+  west-apron trailers stay off (`frmApronTrailers` 0).
+- Frame time on the Mac is still not measured against `base3`: the machine ran at a load of 100 to
+  390 from other work throughout.
+- Startup compiles more. Before the cover lifts the built page compiled 309 fragment shaders where
+  the build before this pass compiled 248, and spent 132 s in frames over 250 ms against 65 s: one
+  pair, on the render box at medium quality, with the test suite running beside both. CI's macOS
+  job presents the world in 94 s of its 240 s on the tree before this pass.
+- The shader stall after first person starts (above).
+- The comparison is against `base3`, not HEAD (D-142). The `base3` frames and the judge's verdict
+  file were on scratch storage that a restart of the Mac cleared on 2026-12-12; the scores stand as
+  recorded here.
+Source: the lead's captures `c6-*` to `c11-*`, the read `p9`, the builders' reports of 2026-12-12
+and the gates of the same day.

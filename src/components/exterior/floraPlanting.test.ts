@@ -88,11 +88,17 @@ describe('flora planting', () => {
     // After the c6 blind round (scape): a thin reed fringe either side of the
     // lakeside camera's open arc (357 -> 377 clumps), and a dry-grass bed
     // inside the lake approach turn (+33 longGrass clumps).
+    // Re-pinned 2026-12-12 (canal corner): the canal's towpath and footing and the
+    // flattened front-pond ring are walks now, so the clumps that stood on them
+    // are gone (floats: longGrass -63, wildflowers -81, fern -153) and the ground
+    // character beside them moved; the reeds keep their count and their hash
+    // moved with it. Values are the Linux ones CI computes; the hashes differ on
+    // macOS.
     expect(cover(64)).toBe(
-      'longGrass:266508:3086091475 wildflowers:79497:717152204 reeds:3393:1883627813 fern:88893:320995137'
+      'longGrass:266445:1854725465 wildflowers:79416:143579328 reeds:3393:3513139685 fern:88740:3459648232'
     );
     expect(cover(128)).toBe(
-      'longGrass:266508:1270361893 wildflowers:79497:3280902572 reeds:3393:1883627813 fern:88893:2304485543'
+      'longGrass:266445:2060325380 wildflowers:79416:313138464 reeds:3393:3513139685 fern:88740:2574067506'
     );
   });
 });

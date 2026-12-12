@@ -798,10 +798,10 @@
   "dynamicLocalShadows": false,
   "inputSha256": "bb4fde954d645746d316802acd7f22cd5b20f85ae53de7cd16086152b8a4cb30",
   "atlasSha256": "1e551f2663a0e4563470522aca8f58fc01512c8350f6d0bb30f9b91218cf63b6",
-  "bakerSha256": "8b16bb5b78115b912cfbf418ac2fe19d52b235f3c32b80533761ea3583a05f4c",
+  "bakerSha256": "ababf470229a528d5dbb4f7b0a9c7a6fcad0869122b3a781bde5adc4e886bad2",
   "vertices": 2346630,
   "triangles": 832859,
-  "elapsedSeconds": 20.38,
+  "elapsedSeconds": 21.4,
   "sourceReceipts": [
     {
       "id": "hall-west",

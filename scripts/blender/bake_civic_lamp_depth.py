@@ -82,8 +82,9 @@ def filtered_rows(image):
     """PNG scanlines, each under the filter with the smallest sum of absolute residuals.
 
     Lossless. Depth is two bytes a texel and smooth along a row, so the low byte is
-    near noise unfiltered and near zero as a difference: unfiltered, the 2026-12-12
-    atlas was 2,588,699 bytes, 121,816 more than the build had room for.
+    near noise unfiltered and near zero as a difference. Unfiltered, the 2026-12-12
+    atlas was 2,588,699 bytes: 121,816 more than the one it replaced, where the
+    build's 200 MiB budget had about 101,000 left. Filtered it is 1,543,508.
     """
     bpp = image.shape[2]
     lines = image.reshape(image.shape[0], -1).astype(np.int16)
