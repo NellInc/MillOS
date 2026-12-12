@@ -213,6 +213,23 @@ export class TagRegistry {
   }
 
   /**
+   * Mark every tag of a protocol BAD (its link is down or its read failed),
+   * keeping the last value. Returns the tags whose quality changed, so a
+   * caller broadcasts each loss of quality once rather than every poll.
+   */
+  markProtocolBad(protocol: 'opcua' | 'modbus'): TagValue[] {
+    const changed: TagValue[] = [];
+    for (const tag of this.getTagsByProtocol(protocol)) {
+      const existing = this.values.get(tag.id);
+      if (!existing || existing.quality === 'BAD') continue;
+      const bad = { ...existing, quality: 'BAD', timestamp: Date.now() };
+      this.values.set(tag.id, bad);
+      changed.push(bad);
+    }
+    return changed;
+  }
+
+  /**
    * Get total tag count
    */
   getTagCount(): number {

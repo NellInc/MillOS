@@ -44,17 +44,37 @@ export class ModbusAdapter {
   // Map tagId to Modbus configuration
   private tagConfigMap = new Map<string, ModbusTagConfig>();
 
+  private attempted = false;
+
   constructor(host: string, port: number = 502) {
     this.host = host;
     this.port = port;
-    this.client = new ModbusRTU();
+    this.client = this.createClient();
+  }
+
+  private createClient(): ModbusRTU {
+    return new ModbusRTU();
   }
 
   /**
    * Connect to Modbus TCP device
    */
   async connect(): Promise<void> {
-    if (this.connected) return;
+    // `connected` stays true after the device closes the socket; the open
+    // socket is the truth, so a dropped link can connect again.
+    if (this.isConnected()) return;
+    this.connected = false;
+
+    if (this.attempted) {
+      // Reconnect on a fresh client rather than reopen a closed one.
+      try {
+        this.client.close(() => undefined);
+      } catch {
+        // already closed
+      }
+      this.client = this.createClient();
+    }
+    this.attempted = true;
 
     try {
       await this.client.connectTCP(this.host, { port: this.port });
