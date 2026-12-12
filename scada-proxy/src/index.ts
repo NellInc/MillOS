@@ -26,6 +26,8 @@ import rateLimit from 'express-rate-limit';
 import { OPCUAAdapter } from './adapters/OPCUAAdapter';
 import { ModbusAdapter } from './adapters/ModbusAdapter';
 import { TagRegistry, TagDefinition } from './TagRegistry';
+import { LinkPoller } from './linkPoller';
+import { parseAllowedOrigins, registerAdapterTags } from './tagRegistration';
 
 dotenv.config();
 
@@ -110,12 +112,30 @@ function validateWrite(tag: TagDefinition, value: unknown): { ok: boolean; value
 
 const app = express();
 
-// Configure CORS with restricted origins
-const allowedOrigins = [
-  'http://localhost:3000',
-  'http://localhost:5173',
-  ...(process.env.ALLOWED_ORIGINS?.split(',').map(origin => origin.trim()) ?? [])
-];
+// Configure CORS with restricted origins (honors both ALLOWED_ORIGINS and k8s CORS_ORIGIN)
+const allowedOrigins = parseAllowedOrigins(process.env);
+
+// Health check MUST run ahead of production Origin-required CORS, API-key auth,
+// and IP rate limiting so Kubernetes liveness/readiness probes and Docker
+// HEALTHCHECK (which send no Origin or x-api-key header) succeed with HTTP 200.
+// Browser callers from an allowed origin still receive CORS allow headers.
+app.get('/health', (req: Request, res: Response) => {
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Vary', 'Origin');
+  }
+  res.json({
+    status: linkPollers.every((poller) => poller.isUp()) ? 'ok' : 'degraded',
+    uptime: process.uptime(),
+    connections: {
+      opcua: opcuaAdapter?.isConnected() ?? false,
+      modbus: modbusAdapter?.isConnected() ?? false,
+      websocket: wsClients.size
+    }
+  });
+});
 
 app.use(cors({
   origin: (origin, callback) => {
@@ -321,21 +341,8 @@ function broadcastTagUpdate(tagId: string, value: unknown, quality: string) {
 }
 
 // ============================================================================
-// REST API Routes
+// REST API Routes (/health is registered above middleware for probes)
 // ============================================================================
-
-// Health check
-app.get('/health', (_req: Request, res: Response) => {
-  res.json({
-    status: 'ok',
-    uptime: process.uptime(),
-    connections: {
-      opcua: opcuaAdapter?.isConnected() ?? false,
-      modbus: modbusAdapter?.isConnected() ?? false,
-      websocket: wsClients.size
-    }
-  });
-});
 
 // Get single tag value
 app.get('/tags/:tagId', (req: Request, res: Response) => {
@@ -446,34 +453,20 @@ async function handleTagWrite(tagId: string, value: unknown): Promise<boolean> {
 // ============================================================================
 
 let pollTimeout: NodeJS.Timeout | null = null;
+// One poller per configured link: each reads, marks its tags BAD while down,
+// and reconnects with backoff from POLL_INTERVAL up to HEARTBEAT_MS.
+const linkPollers: LinkPoller[] = [];
 
 async function pollTags() {
   const startTime = Date.now();
 
-  try {
-    // Poll OPC-UA
-    if (opcuaAdapter?.isConnected()) {
-      const opcuaTags = tagRegistry.getTagsByProtocol('opcua');
-      const values = await opcuaAdapter.readValues(opcuaTags.map((t) => t.id));
-
-      values.forEach((v) => {
-        tagRegistry.updateValue(v.tagId, v.value, v.quality);
-        broadcastTagUpdate(v.tagId, v.value, v.quality);
-      });
+  // Each link in its own try: one protocol's failure never skips the other.
+  for (const poller of linkPollers) {
+    try {
+      await poller.poll();
+    } catch (err) {
+      console.error(`[Poll] ${poller.protocol} error:`, err);
     }
-
-    // Poll Modbus
-    if (modbusAdapter?.isConnected()) {
-      const modbusTags = tagRegistry.getTagsByProtocol('modbus');
-      const values = await modbusAdapter.readValues(modbusTags.map((t) => t.id));
-
-      values.forEach((v) => {
-        tagRegistry.updateValue(v.tagId, v.value, v.quality);
-        broadcastTagUpdate(v.tagId, v.value, v.quality);
-      });
-    }
-  } catch (err) {
-    console.error('[Poll] Error:', err);
   }
 
   // Schedule next poll
@@ -518,8 +511,21 @@ async function start() {
     }
   }
 
-  // Load tag definitions
+  // Load tag definitions and wire protocol mappings into initialized adapters
   await tagRegistry.loadTags();
+  const registered = registerAdapterTags(tagRegistry, opcuaAdapter, modbusAdapter);
+  console.log(
+    `[TagRegistry] Registered ${registered.opcuaCount} OPC-UA and ${registered.modbusCount} Modbus adapter mappings`
+  );
+
+  if (opcuaAdapter)
+    linkPollers.push(
+      new LinkPoller('opcua', opcuaAdapter, tagRegistry, broadcastTagUpdate, POLL_INTERVAL, HEARTBEAT_MS)
+    );
+  if (modbusAdapter)
+    linkPollers.push(
+      new LinkPoller('modbus', modbusAdapter, tagRegistry, broadcastTagUpdate, POLL_INTERVAL, HEARTBEAT_MS)
+    );
 
   // Start polling
   pollTags();

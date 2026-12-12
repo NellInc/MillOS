@@ -24,8 +24,9 @@ spec:
       serviceAccountName: scada-proxy
       securityContext:
         runAsNonRoot: true
-        runAsUser: 1000
-        fsGroup: 1000
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
 
       containers:
         - name: scada-proxy
@@ -58,6 +59,8 @@ spec:
                 configMapKeyRef:
                   name: scada-proxy-config
                   key: CORS_ORIGIN
+            - name: TMPDIR
+              value: "/tmp"
             - name: OPCUA_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -81,6 +84,8 @@ spec:
               mountPath: /app/tags.json
               subPath: tags.json
               readOnly: true
+            - name: tmp-storage
+              mountPath: /tmp
 
           resources:
             requests:
@@ -122,6 +127,8 @@ spec:
             items:
               - key: tags.json
                 path: tags.json
+        - name: tmp-storage
+          emptyDir: {}
 
       affinity:
         podAntiAffinity:
