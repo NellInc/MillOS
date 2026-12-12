@@ -106,6 +106,32 @@ function reclaimReason(record) {
 }
 
 /**
+ * Where the lock file for a checkout lives.
+ *
+ * The lock is a whole-machine mutex, but its path was the caller's checkout
+ * root, so a linked git worktree held a lock of its own and two worktrees of
+ * this repository could render at once without either seeing the other. A
+ * linked worktree's `.git` is a file naming `<main>/.git/worktrees/<name>`;
+ * from it this returns the main checkout, so every worktree shares one file.
+ * Anything else (the main checkout, a directory that is not a checkout) keeps
+ * its own root. No subprocess: this runs before every render.
+ */
+export function sharedLockRoot(root) {
+  try {
+    const pointer = readFileSync(path.join(root, '.git'), 'utf8');
+    const gitDirectory = /^gitdir:\s*(.+?)\s*$/m.exec(pointer)?.[1];
+    if (!gitDirectory) return root;
+    const linked = path.resolve(root, gitDirectory).split(path.sep);
+    const worktrees = linked.lastIndexOf('worktrees');
+    if (worktrees < 2 || linked[worktrees - 1] !== '.git') return root;
+    return linked.slice(0, worktrees - 1).join(path.sep) || path.sep;
+  } catch {
+    // `.git` is a directory (the main checkout) or absent: nothing to share.
+    return root;
+  }
+}
+
+/**
  * Take the capture lock, waiting for any current holder to finish.
  *
  * @param {string} tag Short name of the work, shown to whoever is waiting.
@@ -113,7 +139,7 @@ function reclaimReason(record) {
  * @returns {Promise<{release: () => Promise<void>, path: string, reclaimed: string|null}>}
  */
 export async function acquireCaptureLock(tag, config = {}) {
-  const root = config.root ?? process.cwd();
+  const root = sharedLockRoot(config.root ?? process.cwd());
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const lockPath = path.join(root, LOCK_FILENAME);
   await mkdir(root, { recursive: true });

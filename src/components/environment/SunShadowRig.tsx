@@ -3,6 +3,40 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { SHADOW_CONFIG } from '../../constants/renderLayers';
+import { installSunShadowChunks, SHADOW_STASH } from '../../shaders/sunShadowChunks';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
+import { useContactOcclusionBake } from './ContactOcclusionBake';
+import { useGraphicsStore } from '../../stores/graphicsStore';
+import {
+  cascadeBoxTexels,
+  createSunCascadeState,
+  INNER_CASCADE,
+  innerCascadeHalfExtent,
+  innerCascadeLead,
+  installSunCascades,
+  shadowModeValue,
+} from './sunCascades';
+
+// Before any shadow-receiving program compiles: this module is evaluated when
+// the scene chunk loads, ahead of the scene's first render. Called, not left as
+// an import side effect, which a bundler may drop.
+installSunShadowChunks();
+
+// HELD OFF (2026-12-11, `d1`): squared to the sun the box lost the corners the
+// world-aligned square's light window had covered by luck, and `shipping` lit
+// the office facade and the hall interior behind the glazing (5.4% of the frame
+// brighter, up to 86 levels). Coverage there is the camera's frustum, not a
+// square; until the fit follows the frustum this stays off.
+visualTerm('shdBoxAlign').value = 0;
+
+// HELD OFF (2026-12-11): `shdFrustumFit` sharpened the dusk stripes in held
+// frames (`g3`), but its window follows the camera's yaw and pitch, so the
+// quantised extents step 40-86 times in a full turn on the shipping, yard and
+// logistics cameras (offline sweep; the box steps 0 times) and each step
+// re-grids every shadow edge on screen: the crawl rule 2 of the rig header
+// exists to stop. Lever: a window ladder that changes with yaw only past a
+// hysteresis, or extents that do not depend on yaw at all.
+visualTerm('shdFrustumFit').value = 0;
 
 /**
  * Sun shadow rig.
@@ -42,6 +76,15 @@ import { SHADOW_CONFIG } from '../../constants/renderLayers';
 
 const SUN_LIGHT_NAME = 'sun-key-light';
 const WALL_ENVELOPE_NAME = 'persistent-factory-wall-envelope';
+
+/**
+ * Transparent envelope materials that still cast (`shdWireCast`). The glazing's
+ * 80 mm mullions and transoms moved to a wire material that is transparent only
+ * for its sub-pixel coverage (`halThinWire`), so the skip below stopped them
+ * casting and the dusk floor in `milling` lost every other bar of its stripes.
+ * The shadow pass draws them at their true width.
+ */
+export const WIRE_CASTER_MATERIALS: ReadonlySet<string> = new Set(['factory-glazing-mullion']);
 
 /** Interior receiver coverage retains its texel density after bins move outdoors. */
 export const FACTORY_SHADOW_VOLUME = {
@@ -187,6 +230,23 @@ export function rangeCompensatedBias(boxDepthHalf: number, reach: number): numbe
   return (SHADOW_CONFIG.bias * box) / range;
 }
 
+/**
+ * THE FRUSTUM FIT (`shdFrustumFit`, medium; held off, see the module head). The exterior box is a square round
+ * a lead point, and its light window covers ground the camera cannot see: on
+ * the shipping, yard and logistics cameras the visible frustum, cut by the
+ * receiver slab (y -5 to 45) and by the farthest point the box could reach,
+ * spans 0.5-0.9 of that window on one light axis or both, more so at a low sun
+ * along the ray, where the dusk shadows stepped. The window is the
+ * INTERSECTION of the two, so it never covers less than the box did of what
+ * is on screen, never more of what is not, and draws the same casters.
+ */
+export const FRUSTUM_FIT = {
+  /** Vertical slack on the reach: the camera stands up to 74 m above the slab. */
+  verticalMargin: 60,
+  /** A window narrower than this falls back to the box (a degenerate view). */
+  minSpan: 8,
+} as const;
+
 /** Frames between full refits. Repositioning still happens every frame. */
 export const SHADOW_REFIT_INTERVAL = 3;
 
@@ -232,6 +292,15 @@ const _lightSpaceCentre = new THREE.Vector3();
 const _lightPosition = new THREE.Vector3();
 const _worldFromLight = new THREE.Matrix4();
 const _lightFromWorld = new THREE.Matrix4();
+const _innerCentre = new THREE.Vector3();
+const _frustumCorners = new Float64Array(24);
+const _frustumBounds = [0, 0, 0, 0];
+const _cameraRight = new THREE.Vector3();
+const _cameraUp = new THREE.Vector3();
+const _lightAxisX = new THREE.Vector3();
+const _lightAxisY = new THREE.Vector3();
+/** Corner pairs of the frustum's twelve edges (corner i: bit 0 x, bit 1 y, bit 2 far). */
+const FRUSTUM_EDGES = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
 
 /**
  * Half extent of an axis-aligned world box, measured along an arbitrary axis.
@@ -249,6 +318,142 @@ export function projectedHalfExtent(
   halfZ: number
 ): number {
   return Math.abs(axisX) * halfX + Math.abs(axisY) * halfY + Math.abs(axisZ) * halfZ;
+}
+
+/**
+ * {@link projectedHalfExtent} of a box whose horizontal axes are turned to a
+ * unit azimuth (ax, az): its first axis along (ax, 0, az), its third along
+ * (-az, 0, ax). (1, 0) is the world-aligned box.
+ *
+ * WHY THE EXTERIOR BOX FACES THE SUN. The exterior box stands for "about this
+ * far round the lead point", which has no preferred axis, and a square read
+ * along the world axes spends up to 1.41 times its side on the light's
+ * horizontal axis when the sun stands diagonal to the site (|cos| + |sin| of
+ * the azimuth). Squared to the sun's azimuth, the light's x axis meets exactly
+ * one side, and its y axis one side times sin(elevation): every texel is as
+ * fine as that azimuth allows, for the same coverage and no draw cost.
+ */
+export function alignedHalfExtent(
+  axisX: number,
+  axisY: number,
+  axisZ: number,
+  ax: number,
+  az: number,
+  halfX: number,
+  halfY: number,
+  halfZ: number
+): number {
+  return projectedHalfExtent(
+    axisX * ax + axisZ * az,
+    axisY,
+    -axisX * az + axisZ * ax,
+    halfX,
+    halfY,
+    halfZ
+  );
+}
+
+/**
+ * Strength of the penumbra remap (`shdEdge`) for a sun at sin(elevation) `y`.
+ *
+ * Narrowing the tent suits a high sun, whose texels lie square on the ground.
+ * A low sun stretches every texel along the shadow by 1 / sin(elevation), 28 cm
+ * at the 7 degrees of 17.25, and the remap sharpened the tent's contour onto
+ * that grid: the long lattice shadows in `yard` at dusk read as rows of
+ * scallops (`d2`). Full above about 27 degrees, none below about 10.
+ */
+export const EDGE_ELEVATION = [0.17, 0.45] as const;
+
+export function edgeForElevation(sinElevation: number): number {
+  if (!Number.isFinite(sinElevation)) return 0;
+  const t = THREE.MathUtils.clamp(
+    (sinElevation - EDGE_ELEVATION[0]) / (EDGE_ELEVATION[1] - EDGE_ELEVATION[0]),
+    0,
+    1
+  );
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Light-space bounds of what the camera can see within `far` and between
+ * `yMin` and `yMax`: the frustum cut by the receiver slab, from its corners
+ * inside the slab and its twelve edges' crossings of the two planes. Writes
+ * [minX, maxX, minY, maxY] along `axisX` and `axisY` (the light's x and y in
+ * world coordinates) into `out` and returns false when nothing is in the slab.
+ */
+export function frustumSlabBounds(
+  position: THREE.Vector3,
+  forward: THREE.Vector3,
+  right: THREE.Vector3,
+  up: THREE.Vector3,
+  tanX: number,
+  tanY: number,
+  near: number,
+  far: number,
+  yMin: number,
+  yMax: number,
+  axisX: THREE.Vector3,
+  axisY: THREE.Vector3,
+  out: number[]
+): boolean {
+  for (let i = 0; i < 8; i += 1) {
+    const depth = i & 4 ? far : near;
+    const sx = i & 1 ? 1 : -1;
+    const sy = i & 2 ? 1 : -1;
+    for (let k = 0; k < 3; k += 1) {
+      const p = position.getComponent(k);
+      const direction =
+        forward.getComponent(k) +
+        sx * tanX * right.getComponent(k) +
+        sy * tanY * up.getComponent(k);
+      _frustumCorners[i * 3 + k] = p + depth * direction;
+    }
+  }
+  out[0] = Infinity;
+  out[1] = -Infinity;
+  out[2] = Infinity;
+  out[3] = -Infinity;
+  const c = _frustumCorners;
+  for (let i = 0; i < 8; i += 1) {
+    const y = c[i * 3 + 1];
+    if (y >= yMin && y <= yMax) takeLightBound(c[i * 3], y, c[i * 3 + 2], axisX, axisY, out);
+  }
+  for (let e = 0; e < FRUSTUM_EDGES.length; e += 2) {
+    const a = FRUSTUM_EDGES[e] * 3;
+    const b = FRUSTUM_EDGES[e + 1] * 3;
+    for (let side = 0; side < 2; side += 1) {
+      const plane = side === 0 ? yMin : yMax;
+      const da = c[a + 1] - plane;
+      const db = c[b + 1] - plane;
+      if (da * db >= 0) continue;
+      const t = da / (da - db);
+      takeLightBound(
+        c[a] + (c[b] - c[a]) * t,
+        plane,
+        c[a + 2] + (c[b + 2] - c[a + 2]) * t,
+        axisX,
+        axisY,
+        out
+      );
+    }
+  }
+  return out[0] <= out[1];
+}
+
+function takeLightBound(
+  x: number,
+  y: number,
+  z: number,
+  axisX: THREE.Vector3,
+  axisY: THREE.Vector3,
+  out: number[]
+): void {
+  const lx = x * axisX.x + y * axisX.y + z * axisX.z;
+  const ly = x * axisY.x + y * axisY.y + z * axisY.z;
+  out[0] = Math.min(out[0], lx);
+  out[1] = Math.max(out[1], lx);
+  out[2] = Math.min(out[2], ly);
+  out[3] = Math.max(out[3], ly);
 }
 
 /** Round a fitted half extent up to the quantisation grid. */
@@ -321,12 +526,113 @@ export function exteriorLeadDistance(
 
 export function SunShadowRig(): null {
   const scene = useThree((state) => state.scene);
+  // Contact occlusion is baked where the sun casts shadows (`shdContact`).
+  useContactOcclusionBake();
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
   const distanceRef = useRef(SHADOW_DEPTH_MARGIN + EXTERIOR_SHADOW_VOLUME.halfExtent);
   const centreRef = useRef(new THREE.Vector3());
   const frameRef = useRef(0);
   const castersPatchedRef = useRef<THREE.Object3D[]>([]);
+  const wireCastersRef = useRef<THREE.Object3D[]>([]);
+  const wireCastRef = useRef(true);
   const casterAttemptsRef = useRef(0);
+  const cascadeRef = useRef(createSunCascadeState());
+  const uninstallCascadesRef = useRef<(() => void) | null>(null);
+
+  // `shdCascade` and `shdFilter`: one page, one variable. Both take effect on
+  // the next shadow draw, which the listener requests directly so a held frame
+  // (or a dark key at night, which otherwise skips the redraw) still shows it.
+  // The near cascade redraws the casters in its box a second time on every
+  // refit: measured on medium it added 70-82 draw calls and about 420 thousand
+  // shadow triangles, and medium is the tier that holds the frame budget. So it
+  // runs on high and ultra; medium keeps one 2048 map (half the old texel).
+  const quality = useGraphicsStore((state) => state.graphics.quality);
+  const cascadeTier = quality === 'high' || quality === 'ultra';
+  const cascadeTermRef = useRef(true);
+  const boxFitRef = useRef(true);
+  const boxAlignRef = useRef(false);
+  const frustumFitRef = useRef(false);
+  const sunShadowRef = useRef(1);
+  const edgeTermRef = useRef(1);
+  const cascadeTierRef = useRef(cascadeTier);
+  useEffect(() => {
+    const state = cascadeRef.current;
+    cascadeTierRef.current = cascadeTier;
+    state.enabled = cascadeTermRef.current && cascadeTier;
+    const light = lightRef.current;
+    if (light) {
+      light.shadow.matrix.elements[SHADOW_STASH.mode] = shadowModeValue(state);
+      light.shadow.needsUpdate = true;
+    }
+  }, [cascadeTier]);
+
+  useEffect(() => {
+    const state = cascadeRef.current;
+    const redraw = () => {
+      const light = lightRef.current;
+      if (!light) return;
+      light.shadow.matrix.elements[SHADOW_STASH.mode] = shadowModeValue(state);
+      light.shadow.needsUpdate = true;
+    };
+    const stopCascade = onVisualTerm('shdCascade', (value) => {
+      cascadeTermRef.current = value >= 0.5;
+      state.enabled = cascadeTermRef.current && cascadeTierRef.current;
+      redraw();
+    });
+    const stopFilter = onVisualTerm('shdFilter', (value) => {
+      state.smoothFilter = value >= 0.5;
+      redraw();
+    });
+    // `shdBoxFit`: the single map's box fitted per axis (on) or square (off).
+    // The box is refitted on the next refit frame, which a held frame redraws.
+    const stopBoxFit = onVisualTerm('shdBoxFit', (value) => {
+      boxFitRef.current = value >= 0.5;
+      frameRef.current = 0;
+      redraw();
+    });
+    // `shdEdge`: the tent's penumbra remap (`SHADOW_EDGE`), carried in the stash.
+    const stopEdge = onVisualTerm('shdEdge', (value) => {
+      edgeTermRef.current = value;
+      state.edge = value * edgeForElevation(_sunDirection.y);
+      redraw();
+    });
+    // `shdBoxAlign`: the exterior box squared to the sun's azimuth, not the world axes.
+    const stopBoxAlign = onVisualTerm('shdBoxAlign', (value) => {
+      boxAlignRef.current = value >= 0.5;
+      frameRef.current = 0;
+      redraw();
+    });
+    // `shdSunShadow`: an instrument, not a look. The whole sun (or moon) shadow
+    // as `shadow.intensity`, a uniform, so a held frame can bound what the
+    // shadow map contributes to a dark frame without a recompile.
+    const stopSunShadow = onVisualTerm('shdSunShadow', (value) => {
+      sunShadowRef.current = Math.min(1, Math.max(0, value));
+      const light = lightRef.current;
+      if (light) light.shadow.intensity = sunShadowRef.current;
+    });
+    // `shdFrustumFit`: the single map's window cut to the visible frustum.
+    const stopFrustumFit = onVisualTerm('shdFrustumFit', (value) => {
+      frustumFitRef.current = value >= 0.5;
+      frameRef.current = 0;
+      redraw();
+    });
+    // `shdWireCast`: the glazing's wire-drawn bars cast (WIRE_CASTER_MATERIALS).
+    const stopWireCast = onVisualTerm('shdWireCast', (value) => {
+      wireCastRef.current = value >= 0.5;
+      for (const mesh of wireCastersRef.current) mesh.castShadow = wireCastRef.current;
+      redraw();
+    });
+    return () => {
+      stopWireCast();
+      stopFrustumFit();
+      stopCascade();
+      stopFilter();
+      stopBoxFit();
+      stopEdge();
+      stopBoxAlign();
+      stopSunShadow();
+    };
+  }, []);
 
   // The light lives in a sibling component, so it cannot be handed over as a
   // prop without either lifting it or threading a context through
@@ -341,13 +647,18 @@ export function SunShadowRig(): null {
       // off on a light this rig no longer drives freezes the shadow map at
       // whatever it last contained, which is what an HMR swap or a StrictMode
       // remount would otherwise produce.
+      uninstallCascadesRef.current?.();
+      uninstallCascadesRef.current = null;
       if (light) {
         light.shadow.autoUpdate = true;
         light.shadow.bias = SHADOW_CONFIG.bias;
+        light.shadow.intensity = 1;
+        light.shadow.needsUpdate = true;
       }
       lightRef.current = null;
       for (const object of castersPatchedRef.current) object.castShadow = false;
       castersPatchedRef.current = [];
+      wireCastersRef.current = [];
     };
   }, [scene]);
 
@@ -358,6 +669,9 @@ export function SunShadowRig(): null {
       if (!(found instanceof THREE.DirectionalLight)) return;
       light = found;
       lightRef.current = light;
+      uninstallCascadesRef.current?.();
+      uninstallCascadesRef.current = installSunCascades(light.shadow, cascadeRef.current);
+      light.shadow.intensity = sunShadowRef.current;
       // R3F's `<directionalLight>` leaves `light.target` as a detached
       // Object3D. Its `matrixWorld` is never updated by the render loop, so
       // writing `target.position` on a detached target moves nothing at all and
@@ -367,7 +681,12 @@ export function SunShadowRig(): null {
     if (!light.castShadow) return;
 
     const camera = state.camera;
-    const shouldRefit = frameRef.current % SHADOW_REFIT_INTERVAL === 0;
+    // A held frame (`holdFrame`: the clock stopped) refits and redraws on every
+    // advance. One in three left a term flipped under the hold drawn over the
+    // previous map: hiding the west-apron trailers read exactly 0 in `tg6-dusk`
+    // while the floor they shaded stayed dark. Held frames are probes, so the
+    // extra caster pass costs nothing a player sees.
+    const shouldRefit = !state.clock.running || frameRef.current % SHADOW_REFIT_INTERVAL === 0;
     frameRef.current += 1;
 
     // THE WALL ENVELOPE MUST CAST, OR SUN POURS THROUGH SOLID WALLS.
@@ -399,9 +718,11 @@ export function SunShadowRig(): null {
         const transparent = Array.isArray(material)
           ? material.some((entry) => entry.transparent)
           : Boolean(material?.transparent);
-        if (transparent) return;
-        mesh.castShadow = true;
+        const wire = !Array.isArray(material) && WIRE_CASTER_MATERIALS.has(material?.name ?? '');
+        if (transparent && !wire) return;
+        mesh.castShadow = !wire || wireCastRef.current;
         castersPatchedRef.current.push(mesh);
+        if (wire) wireCastersRef.current.push(mesh);
       });
     }
 
@@ -417,6 +738,26 @@ export function SunShadowRig(): null {
       let halfX: number;
       let halfY: number;
       let halfZ: number;
+      // How far the frustum fit looks: the farthest the old box could reach.
+      let farReach = 0;
+
+      camera.getWorldDirection(_forward);
+      // Where the view ray meets the ground, expressed as a horizontal
+      // distance. A ray that never descends yields -1, which the helpers read
+      // as "use the maximum".
+      const groundDistance =
+        _forward.y < -0.05 && camera.position.y > 0
+          ? (-camera.position.y / _forward.y) * Math.hypot(_forward.x, _forward.z)
+          : -1;
+      const planar = Math.hypot(_forward.x, _forward.z);
+
+      // The exterior box's horizontal frame (`shdBoxAlign`): the sun's azimuth,
+      // or the world axes indoors (the envelope is an axis-aligned box) and
+      // for a sun too near vertical to have an azimuth.
+      const sunPlanar = Math.hypot(_sunDirection.x, _sunDirection.z);
+      const aligned = !inside && boxAlignRef.current && sunPlanar > 1e-3;
+      const frameX = aligned ? _sunDirection.x / sunPlanar : 1;
+      const frameZ = aligned ? _sunDirection.z / sunPlanar : 0;
 
       if (inside) {
         _volumeCentre.set(
@@ -428,21 +769,19 @@ export function SunShadowRig(): null {
         halfY = FACTORY_SHADOW_VOLUME.half[1];
         halfZ = FACTORY_SHADOW_VOLUME.half[2];
       } else {
-        camera.getWorldDirection(_forward);
-        // Where the view ray meets the ground, expressed as a horizontal
-        // distance. A ray that never descends yields -1, which both helpers
-        // below read as "use the maximum".
-        const groundDistance =
-          _forward.y < -0.05 && camera.position.y > 0
-            ? (-camera.position.y / _forward.y) * Math.hypot(_forward.x, _forward.z)
-            : -1;
         halfX = exteriorHalfExtent(groundDistance);
         halfY = EXTERIOR_SHADOW_VOLUME.halfY;
         halfZ = halfX;
-        const planar = Math.hypot(_forward.x, _forward.z);
+        // The box's reach along the view, in its own frame.
         const axis =
-          planar > 1e-4 ? Math.max(Math.abs(_forward.x), Math.abs(_forward.z)) / planar : 1;
+          planar > 1e-4
+            ? Math.max(
+                Math.abs(_forward.x * frameX + _forward.z * frameZ),
+                Math.abs(-_forward.x * frameZ + _forward.z * frameX)
+              ) / planar
+            : 1;
         const lead = exteriorLeadDistance(groundDistance, halfX, axis);
+        farReach = Math.abs(lead) + halfX * Math.SQRT2 + FRUSTUM_FIT.verticalMargin;
         const leadX = planar > 1e-4 ? (_forward.x / planar) * lead : 0;
         const leadZ = planar > 1e-4 ? (_forward.z / planar) * lead : 0;
         _volumeCentre.set(
@@ -465,20 +804,94 @@ export function SunShadowRig(): null {
       // Columns of the world-from-light basis are the light-space axes in world
       // coordinates.
       const basis = _worldFromLight.elements;
-      const extentX = projectedHalfExtent(basis[0], basis[1], basis[2], halfX, halfY, halfZ);
-      const extentY = projectedHalfExtent(basis[4], basis[5], basis[6], halfX, halfY, halfZ);
+      const extentX = alignedHalfExtent(
+        basis[0],
+        basis[1],
+        basis[2],
+        frameX,
+        frameZ,
+        halfX,
+        halfY,
+        halfZ
+      );
+      const extentY = alignedHalfExtent(
+        basis[4],
+        basis[5],
+        basis[6],
+        frameX,
+        frameZ,
+        halfX,
+        halfY,
+        halfZ
+      );
       const extentZ = inside
         ? factoryOccluderDepth(basis[8], basis[9], basis[10])
-        : projectedHalfExtent(basis[8], basis[9], basis[10], halfX, halfY, halfZ);
+        : alignedHalfExtent(basis[8], basis[9], basis[10], frameX, frameZ, halfX, halfY, halfZ);
 
-      // One square box keeps a single texel size, which keeps the snap below to
-      // one quantum instead of two.
-      const halfExtent = quantiseExtent(Math.max(extentX, extentY));
-      const texel = (2 * halfExtent) / Math.max(1, light.shadow.mapSize.x);
-
+      // With one cascade the box fits each light-space axis on its own. Light
+      // space y runs up the sun's ray, so a low sun stretches its texels along
+      // the ground by 1 / sin(elevation); at 7 degrees (17.25) the square box
+      // spent 110 m of y on a volume about 38 m deep in y and the long shadows'
+      // edges stepped every 70 cm. Fitted, y texels are about three times finer
+      // there for no draw cost. The atlas keeps a square outer box: the stash
+      // carries one inner scale for both axes.
+      const cascade = cascadeRef.current;
       _lightSpaceCentre.copy(_volumeCentre).applyMatrix4(_lightFromWorld);
-      _lightSpaceCentre.setX(snapToTexel(_lightSpaceCentre.x, texel));
-      _lightSpaceCentre.setY(snapToTexel(_lightSpaceCentre.y, texel));
+      let fitX = extentX;
+      let fitY = extentY;
+      // `shdFrustumFit`: the box's light window cut to what the camera can see
+      // (see FRUSTUM_FIT). Medium only: the atlas keeps one square outer box.
+      const perspective = camera as THREE.PerspectiveCamera;
+      if (
+        frustumFitRef.current &&
+        !inside &&
+        !cascade.enabled &&
+        boxFitRef.current &&
+        perspective.isPerspectiveCamera &&
+        farReach > 0
+      ) {
+        _lightAxisX.set(basis[0], basis[1], basis[2]);
+        _lightAxisY.set(basis[4], basis[5], basis[6]);
+        _cameraRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+        _cameraUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+        const tanY = Math.tan(THREE.MathUtils.degToRad(perspective.fov) / 2) / perspective.zoom;
+        const seen = frustumSlabBounds(
+          camera.position,
+          _forward,
+          _cameraRight,
+          _cameraUp,
+          tanY * perspective.aspect,
+          tanY,
+          perspective.near,
+          farReach,
+          EXTERIOR_SHADOW_VOLUME.centreY - EXTERIOR_SHADOW_VOLUME.halfY,
+          EXTERIOR_SHADOW_VOLUME.centreY + EXTERIOR_SHADOW_VOLUME.halfY,
+          _lightAxisX,
+          _lightAxisY,
+          _frustumBounds
+        );
+        const minX = Math.max(_lightSpaceCentre.x - extentX, _frustumBounds[0]);
+        const maxX = Math.min(_lightSpaceCentre.x + extentX, _frustumBounds[1]);
+        const minY = Math.max(_lightSpaceCentre.y - extentY, _frustumBounds[2]);
+        const maxY = Math.min(_lightSpaceCentre.y + extentY, _frustumBounds[3]);
+        if (seen && maxX - minX > FRUSTUM_FIT.minSpan && maxY - minY > FRUSTUM_FIT.minSpan) {
+          fitX = (maxX - minX) / 2;
+          fitY = (maxY - minY) / 2;
+          _lightSpaceCentre.setX((minX + maxX) / 2);
+          _lightSpaceCentre.setY((minY + maxY) / 2);
+        }
+      }
+      const halfExtent = quantiseExtent(Math.max(extentX, extentY));
+      const fitted = !cascade.enabled && boxFitRef.current;
+      const halfExtentX = fitted ? quantiseExtent(fitX) : halfExtent;
+      const halfExtentY = fitted ? quantiseExtent(fitY) : halfExtent;
+      const boxTexels = cascadeBoxTexels(light.shadow.mapSize.x, cascade.enabled);
+      const texelX = (2 * halfExtentX) / boxTexels;
+      const texelY = (2 * halfExtentY) / boxTexels;
+      const texel = Math.max(texelX, texelY);
+
+      _lightSpaceCentre.setX(snapToTexel(_lightSpaceCentre.x, texelX));
+      _lightSpaceCentre.setY(snapToTexel(_lightSpaceCentre.y, texelY));
       centreRef.current.copy(_lightSpaceCentre).applyMatrix4(_worldFromLight);
 
       // The light sits `reach` farther up-sun, so the near plane clears the
@@ -488,15 +901,64 @@ export function SunShadowRig(): null {
       distanceRef.current = distance;
 
       const shadowCamera = light.shadow.camera;
-      shadowCamera.left = -halfExtent;
-      shadowCamera.right = halfExtent;
-      shadowCamera.top = halfExtent;
-      shadowCamera.bottom = -halfExtent;
+      shadowCamera.left = -halfExtentX;
+      shadowCamera.right = halfExtentX;
+      shadowCamera.top = halfExtentY;
+      shadowCamera.bottom = -halfExtentY;
       shadowCamera.near = SHADOW_DEPTH_MARGIN;
       shadowCamera.far = distance + extentZ;
       shadowCamera.updateProjectionMatrix();
 
-      light.shadow.normalBias = normalBiasForTexel(texel);
+      // INNER CASCADE: a smaller box around what the camera is looking at, in
+      // the same light-space depth as the outer so the two tiles share one
+      // depth range (and one depth bias). Snapped to its own texel grid.
+      const innerWorldHalf = innerCascadeHalfExtent(groundDistance);
+      const innerLead = innerCascadeLead(groundDistance, innerWorldHalf);
+      _innerCentre.set(
+        camera.position.x + (planar > 1e-4 ? (_forward.x / planar) * innerLead : 0),
+        INNER_CASCADE.centreY,
+        camera.position.z + (planar > 1e-4 ? (_forward.z / planar) * innerLead : 0)
+      );
+      const innerHalf = Math.min(
+        halfExtent,
+        quantiseExtent(
+          Math.max(
+            projectedHalfExtent(
+              basis[0],
+              basis[1],
+              basis[2],
+              innerWorldHalf,
+              INNER_CASCADE.halfY,
+              innerWorldHalf
+            ),
+            projectedHalfExtent(
+              basis[4],
+              basis[5],
+              basis[6],
+              innerWorldHalf,
+              INNER_CASCADE.halfY,
+              innerWorldHalf
+            )
+          ),
+          INNER_CASCADE.quantum
+        )
+      );
+      const innerTexel = (2 * innerHalf) / boxTexels;
+      _innerCentre.applyMatrix4(_lightFromWorld);
+      _innerCentre.set(
+        snapToTexel(_innerCentre.x, innerTexel),
+        snapToTexel(_innerCentre.y, innerTexel),
+        _lightSpaceCentre.z
+      );
+      cascade.innerCentre.copy(_innerCentre).applyMatrix4(_worldFromLight);
+      cascade.innerHalf = innerHalf;
+      cascade.distance = distance;
+      cascade.sunDirection.copy(_sunDirection);
+
+      // The normal offset is authored for the finer tile; the shader scales it
+      // by the outer/inner ratio for the outer tile (`shdOuterScale`).
+      cascade.edge = edgeTermRef.current * edgeForElevation(_sunDirection.y);
+      light.shadow.normalBias = normalBiasForTexel(cascade.enabled ? innerTexel : texel);
       light.shadow.bias = rangeCompensatedBias(extentZ, reach);
 
       // THE SHADOW MAP IS RE-RENDERED ON REFIT FRAMES ONLY.

@@ -6,7 +6,10 @@ import {
   createLakeReedLeaf,
   createLakeShoreStone,
   LAKE_REED_REACHES,
+  LAKE_SHINGLE_COUNT,
+  SHORE_PEBBLE_SEGMENTS,
   sampleLakeBank,
+  shoreStoneBurial,
 } from './lakeShoreDetails';
 
 describe('concept lake shore details', () => {
@@ -33,7 +36,7 @@ describe('concept lake shore details', () => {
       expect(hit).toBeDefined();
       expect(hit.point.y - root.y).toBeCloseTo(0.015, 5);
     }
-    for (const seat of [...details.stoneSeats, ...details.gravelSeats]) {
+    for (const seat of [...details.stoneSeats, ...details.gravelSeats, ...details.beachSeats]) {
       const ray = new THREE.Raycaster(
         new THREE.Vector3(seat.x, 4, seat.z),
         new THREE.Vector3(0, -1, 0)
@@ -85,13 +88,18 @@ describe('concept lake shore details', () => {
       triangles += geometry.index!.count / 3;
       geometry.dispose();
     }
+    // Stones: 16 at the 14 x 9 shore-stone sphere (224 triangles; the 8 x 5
+    // facets were a judged defect). Gravel: the 64 path pebbles plus the
+    // waterline shingle, each an 8 x 5 sphere (64 triangles).
+    expect(details.beachSeats.length).toBeGreaterThan(80);
+    expect(details.beachSeats.length).toBeLessThanOrEqual(LAKE_SHINGLE_COUNT);
     expect(
       [details.vegetation, details.stones, details.brush, details.gravel, details.groundcover].map(
         (g) => g.index!.count / 3
       )
-    ).toEqual([10240, 1024, 4032, 4096, 5600]);
+    ).toEqual([10240, 16 * 224, 4032, (64 + details.beachSeats.length) * 64, 5600]);
     expect(details.moss.index!.count / 3).toBeLessThanOrEqual(768);
-    expect(triangles).toBeLessThanOrEqual(32000);
+    expect(triangles).toBeLessThanOrEqual(48000);
     bank.dispose();
   });
 
@@ -154,14 +162,25 @@ it('gives mineral stones asymmetry and actual bank contact rather than a floatin
   const stone = createLakeShoreStone(0.35, 0.28, 0);
   const original = new THREE.SphereGeometry(1, 8, 5).scale(0.35, 0.22, 0.28);
   expect(stone.getAttribute('position').array).not.toEqual(original.getAttribute('position').array);
-  const count = stone.getAttribute('position').count;
-  for (const [geometry, rockCount, burial] of [
-    [details.stones, 16, 0.025],
-    [details.gravel, 64, 0.008],
+  const pebble = createLakeShoreStone(0.1, 0.1, 0, SHORE_PEBBLE_SEGMENTS);
+  // Boulders are set a third into the bank (burial 0.6 x their half-height,
+  // max(0.12, width / 2)); they used to sit 25 mm deep, laid on it.
+  const boulderBurial = [0.35, 0.48, 0.61, 0.23].map((width) =>
+    shoreStoneBurial(Math.max(0.12, width * 0.5))
+  );
+  for (const [geometry, count, rockCount, burialOf] of [
+    [
+      details.stones,
+      stone.getAttribute('position').count,
+      16,
+      (rock: number) => boulderBurial[rock % 4],
+    ],
+    [details.gravel, pebble.getAttribute('position').count, 64, () => 0.008],
   ] as const) {
     const p = geometry.getAttribute('position');
-    expect(p.count).toBe(count * rockCount);
+    expect(p.count).toBeGreaterThanOrEqual(count * rockCount);
     for (let rock = 0; rock < rockCount; rock++) {
+      const burial = burialOf(rock);
       let deepest = Infinity;
       for (let i = rock * count; i < (rock + 1) * count; i++) {
         const hit = new THREE.Raycaster(
@@ -174,6 +193,7 @@ it('gives mineral stones asymmetry and actual bank contact rather than a floatin
     }
   }
   stone.dispose();
+  pebble.dispose();
   original.dispose();
   bank.dispose();
   material.dispose();

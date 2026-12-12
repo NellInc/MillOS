@@ -31,6 +31,7 @@ import { PROCEDURAL_TEXTURES } from '../../utils/sharedMaterials';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { cutLakeBasinFromTerrain } from './lakeBasin';
+import { getGroundCharacterTexture } from './groundCharacter';
 
 interface TerrainGroundProps {
   debug?: boolean;
@@ -229,6 +230,12 @@ export const TerrainGround = React.memo(function TerrainGround({
     () => (surfaceDetail ? getTerrainSurfaceMaps() : null),
     [surfaceDetail]
   );
+  // Where the ground is lush, mown or worn, and its undulation. One tap at the
+  // splat UV; `low` keeps the uniform two-tap ground.
+  const characterMap = useMemo(
+    () => (surfaceDetail ? getGroundCharacterTexture() : undefined),
+    [surfaceDetail]
+  );
 
   // Apply anisotropic filtering to the tiling textures this domain owns. These
   // have a large UV derivative at grazing angles, which is exactly where
@@ -307,13 +314,14 @@ export const TerrainGround = React.memo(function TerrainGround({
           roadColor={TERRAIN_TINTS.road}
           dirtColor={TERRAIN_TINTS.dirt}
           grassTexture={grassTexture}
-          asphaltTexture={PROCEDURAL_TEXTURES.tarmacColor}
+          asphaltTexture={PROCEDURAL_TEXTURES.yardTarmacColor}
           dirtTexture={dirtTexture}
           grassSurface={surfaceMaps?.grass}
           tarmacSurface={surfaceMaps?.tarmac}
           dirtSurface={surfaceMaps?.dirt}
           macroNoise={surfaceMaps?.macro}
           macroNearAmount={macroNearDetail ? 1 : 0}
+          characterMap={characterMap}
           grassScale={6.5}
           // Match the adjacent 60 m yard's eighteen repeats. The former
           // 9 m tile enlarged aggregate into 22.5 cm stones; strong normals

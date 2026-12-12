@@ -19,11 +19,15 @@ export const SHIPPING_TASK_LIGHT = {
     STAGING_LAYOUT.shippingOrigin[2] - ((STAGING_LAYOUT.rows - 1) * STAGING_LAYOUT.pitchZ) / 2,
   ] as const,
   sourceOffset: -0.085,
-  intensity: 2600,
+  // Matched to the yard's own fittings (fidelity judge, c8art-night): at 2600,
+  // #ffe5b9 and penumbra 0.65 the staging pool read as a hard-edged cool-white
+  // disc beside the masts' amber pools, brighter than anything near it. Warmer,
+  // a third less and a soft edge; the cone and its footprint are unchanged.
+  intensity: 1700,
   distance: 50,
   angle: 0.42,
-  penumbra: 0.65,
-  colour: '#ffe5b9',
+  penumbra: 1,
+  colour: '#ffbe6e',
 } as const;
 
 export const SHIPPING_TASK_MAST_TOP_WORLD = new THREE.Vector3(

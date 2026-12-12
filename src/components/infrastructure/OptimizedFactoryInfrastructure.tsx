@@ -1,6 +1,6 @@
 import { GeneratedBoundary } from '../models/GeneratedModel';
 import { GeneratedGeometrySurface } from '../models/GeneratedGeometrySurface';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import * as THREE from 'three';
@@ -21,6 +21,12 @@ import {
   FLOOR_JOINT_TILES_Z,
   FLOOR_WIDTH,
   buildFloorMacroMaps,
+  buildFloorWorkMap,
+  FLOOR_WEAR,
+  FLOOR_WEAR_GLSL_COMMON,
+  FLOOR_WEAR_ROUGHNESS_GLSL,
+  floorWearGlsl,
+  applyFloorPaintWear,
   getFloorMacroMaps,
   sampleFloorMacro,
   type FloorMacroSample,
@@ -32,12 +38,15 @@ import {
 } from '../../textures/normalGenerator';
 import {
   applyWorldSurface,
+  composeWorldSurface,
   type WorldSurfaceOverrides,
   type WorldSurfaceProfileName,
 } from '../../utils/worldSurface';
 import { FLOOR_GRIT_CELL, SURFACE_GRIT_GLSL } from '../../utils/surfaceGrit';
 import { createColorDataTexture } from '../../utils/textureGenerator';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
+import { SUN_OCCLUDED_DEFINE } from '../../shaders/interiorLighting';
 import { WelfareRoofPlantGalleryCraft } from './WaveDLInteriorCraft';
 import { OfficeRoofPlantGalleryCraft } from './WaveDMInteriorCraft';
 
@@ -249,7 +258,37 @@ const FLOOR_DETAIL_UNIFORMS = {
   uFloorJointHalf: { value: 0.004 },
   /** Tangent-space tilt of the groove wall. */
   uFloorJointRelief: { value: 0.12 },
+  /** `halFloorWork`: flour, grime and scuffing, crisp close grain, a quieter detail tile. */
+  uHalFloorWork: visualTerm('halFloorWork'),
+  uHalFloorWorkMap: { value: buildFloorWorkMap() },
+  /** `halFloorWear`: tyre paths, pivot scrub, sealed joints, packed dirt, drifted flour. */
+  uHalFloorWear: visualTerm('halFloorWear'),
 };
+
+/**
+ * The worked floor (2026-12-11). Flour is a pale, dead-matt film, never
+ * brighter than the handbook's white paint; the detail tile's ratio was the
+ * metre-wide soft blotches the night frames showed under the pools, and at
+ * 0.8 it outweighed the slab's own macro, so `halFloorWork` takes it to 0.45
+ * and puts sand-scale grain and pores where the camera is close enough to see
+ * them (each faded out before its cells are two pixels wide).
+ */
+export const FLOOR_WORK = {
+  /** sRGB #cfc8b8, linear: dry flour on concrete. */
+  flour: [0.624, 0.578, 0.479] as const,
+  dustCover: 0.85,
+  dustRoughness: 0.95,
+  grimeDarken: 0.6,
+  scuffDarken: 0.07,
+  detailStrength: 0.45,
+  /** Sand cell, pore cell and exposed-stone cell, metres. */
+  sandCell: 0.0045,
+  poreCell: 0.009,
+  stoneCell: 0.035,
+  // 0.09 left the near slab as soft as before at the forklift camera
+  // (fl-h3 crops): the sand has to carry real tone to read as grit.
+  sandSwing: 0.2,
+} as const;
 
 /**
  * Bump when the injected GLSL changes.
@@ -258,7 +297,9 @@ const FLOOR_DETAIL_UNIFORMS = {
  * a cache key: three uses it to decide whether a program needs rebuilding, and
  * a key that changes recompiles the shader every frame.
  */
-const FLOOR_PROGRAM_CACHE_KEY = 'millos-floor-detail-v3';
+const FLOOR_WORK_DUST_KEEP = FLOOR_WEAR.mapDustKeep.toFixed(2);
+
+const FLOOR_PROGRAM_CACHE_KEY = 'millos-floor-detail-v6';
 
 /**
  * Blend the tiled grain into the macro slab.
@@ -283,16 +324,48 @@ uniform float uFloorDetailPivot;
 uniform float uFloorDetailStrength;
 uniform float uFloorJointHalf;
 uniform float uFloorJointRelief;
-${SURFACE_GRIT_GLSL}`
+uniform float uHalFloorWork;
+uniform sampler2D uHalFloorWorkMap;
+${SURFACE_GRIT_GLSL}
+${FLOOR_WEAR_GLSL_COMMON}`
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
+float halFw = clamp( uHalFloorWork, 0.0, 1.0 );
+float halWear = clamp( uHalFloorWear, 0.0, 1.0 );
+vec3 halWork = texture2D( uHalFloorWorkMap, vMapUv ).rgb * halFw;
+// The map's metre-scale drifts read as cloud; the wear draws the flour that has edges.
+halWork.r *= mix( 1.0, ${FLOOR_WORK_DUST_KEEP}, halWear );
+// Sand and pores in slab metres, at the top level for fwidth.
+vec2 halM = vMapUv * uFloorDetailRepeat * ${FLOOR_JOINT_PITCH.toFixed(1)};
+float halFoot = max( max( fwidth( halM.x ), fwidth( halM.y ) ), 1e-5 );
+// World x and z (u runs -x to +x, v runs +z to -z) and each axis' pixel footprint.
+vec2 halW = vec2( halM.x - ${(FLOOR_WIDTH / 2).toFixed(1)}, ${(FLOOR_DEPTH / 2).toFixed(1)} - halM.y );
+float halFx = max( fwidth( halW.x ), 1e-5 );
+float halFz = max( fwidth( halW.y ), 1e-5 );
+float halFg = sqrt( halFx * halFz );
+vec2 halSandP = halM / ${FLOOR_WORK.sandCell.toFixed(4)};
+float halSand = millosGritHash( floor( halSandP ) ) * 2.0 - 1.0;
+float halSandFade = 1.0 - smoothstep( ${(FLOOR_WORK.sandCell * 0.9).toFixed(4)}, ${(FLOOR_WORK.sandCell * 2.0).toFixed(4)}, halFoot );
+vec2 halPoreP = halM / ${FLOOR_WORK.poreCell.toFixed(4)} + 3.7;
+float halPoreH = millosGritHash( floor( halPoreP ) );
+float halPore = step( 0.94, halPoreH ) * ( 1.0 - smoothstep( 0.18, 0.32, length( fract( halPoreP ) - 0.5 ) ) );
+float halPoreFade = 1.0 - smoothstep( ${(FLOOR_WORK.poreCell * 0.5).toFixed(4)}, ${(FLOOR_WORK.poreCell * 1.1).toFixed(4)}, halFoot );
+// Exposed aggregate: sparse pale and dark stones, round, a cell each.
+vec2 halStoneP = halM / ${FLOOR_WORK.stoneCell.toFixed(4)} + 11.3;
+float halStoneH = millosGritHash( floor( halStoneP ) );
+float halStone = ( step( 0.86, halStoneH ) - step( 0.93, halStoneH ) * 1.8 )
+  * ( 1.0 - smoothstep( 0.22, 0.4, length( fract( halStoneP ) - 0.5 ) ) );
+float halStoneFade = 1.0 - smoothstep( ${(FLOOR_WORK.stoneCell * 0.35).toFixed(4)}, ${(FLOOR_WORK.stoneCell * 0.8).toFixed(4)}, halFoot );
 {
   vec3 millosGrain = texture2D( uFloorDetail, vMapUv * uFloorDetailRepeat ).rgb;
   float millosLum = dot( millosGrain, vec3( 0.2126, 0.7152, 0.0722 ) );
-  float millosRatio = 1.0 + ( millosLum / uFloorDetailPivot - 1.0 ) * uFloorDetailStrength;
+  float millosRatio = 1.0 + ( millosLum / uFloorDetailPivot - 1.0 )
+    * mix( uFloorDetailStrength, ${FLOOR_WORK.detailStrength.toFixed(2)}, halFw );
   diffuseColor.rgb *= clamp( millosRatio, 0.35, 1.8 );
+  diffuseColor.rgb *= 1.0 + halFw * ( halSand * ${FLOOR_WORK.sandSwing.toFixed(2)} * halSandFade
+    - 0.45 * halPore * halPoreFade + 0.16 * halStone * halStoneFade );
   // CLOSE-RANGE GRIT (surfaceGrit.ts). The macro map is ~8 cm a texel and the
   // detail tile's finest octave 6 cm, so near the camera the slab smeared into
   // soft cloud. Sampled in slab metres (the map UV spans the whole slab) and
@@ -302,7 +375,20 @@ ${SURFACE_GRIT_GLSL}`
     ${FLOOR_GRIT_CELL.toFixed(3)}
   );
   diffuseColor.rgb *= 1.0 + millosGritTone * 0.28;
-}`
+  // Flour lies in drifts that break up at the grit scale close to; grime and
+  // tyre scuff darken under it.
+  diffuseColor.rgb *= 1.0 - ${FLOOR_WORK.grimeDarken.toFixed(2)} * halWork.g - ${FLOOR_WORK.scuffDarken.toFixed(2)} * halWork.b;
+  float halDust = clamp( halWork.r * ( 1.0 + 0.7 * millosGritTone ), 0.0, 1.0 ) * ${FLOOR_WORK.dustCover.toFixed(2)};
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${FLOOR_WORK.flour.map((v) => v.toFixed(3)).join(', ')} ), halDust );
+}
+${floorWearGlsl()}`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix( roughnessFactor, ${FLOOR_WORK.dustRoughness.toFixed(2)}, clamp( halWork.r * 1.3, 0.0, 1.0 ) );
+roughnessFactor = mix( roughnessFactor, 0.82, halWork.g * 0.7 );
+${FLOOR_WEAR_ROUGHNESS_GLSL}`
       )
       // EXPANSION-JOINT RELIEF.
       //
@@ -535,6 +621,54 @@ const MATERIALS = {
   roofTrim: new THREE.MeshStandardMaterial({
     name: 'factory-roof-trim',
     color: '#505452',
+    roughness: 0.42,
+    metalness: 0,
+  }),
+  /**
+   * The curtain wall's aluminium: mullions, transoms, pressure caps, copings,
+   * downpipes and corner posts. Powder-coated, so a dielectric. It was the
+   * trusses' dark teal ('#3d555f'): dark lines over the lit hall behind clear
+   * glass, which is exactly what reads as a wireframe box. A light grey grid
+   * over darker tinted glass is how a curtain wall reads from across a yard.
+   */
+  curtainFrame: new THREE.MeshStandardMaterial({
+    name: 'factory-curtain-frame',
+    color: '#3b4246',
+    roughness: 0.38,
+    metalness: 0,
+  }),
+  /**
+   * The plinth under the curtain wall: precast concrete, not the painted
+   * cladding it shared with the wall panels ('#8e9998' with a panel normal
+   * that stretched with every 20-80 m segment).
+   */
+  plinthWall: new THREE.MeshStandardMaterial({
+    name: 'factory-plinth-wall',
+    color: '#97938a',
+    roughness: 0.86,
+    metalness: 0,
+  }),
+  /**
+   * Translucent GRP rooflight sheets laid in the deck's run, eaves to ridge.
+   * From above a milky sheet lighter than the coated deck (outside only).
+   */
+  rooflight: new THREE.MeshStandardMaterial({
+    name: 'factory-rooflight-sheet',
+    // Provisional until the energy contract (D-124): milky GRP, a step above the sheet.
+    color: '#939e9c',
+    roughness: 0.4,
+    metalness: 0,
+  }),
+  /** Reflector trough of a luminaire, lit by its own lamp: emitted. Follows the lens. */
+  fixtureReflector: new THREE.MeshBasicMaterial({
+    name: 'factory-fixture-reflector',
+    color: '#8a8270',
+    toneMapped: true,
+  }),
+  /** The roof trusses' paint: `steelTrim`, plus the roof-space occlusion. */
+  trussSteel: new THREE.MeshStandardMaterial({
+    name: 'factory-roof-truss',
+    color: '#3d555f',
     roughness: 0.42,
     metalness: 0,
   }),
@@ -772,8 +906,215 @@ applyFloorDetailBlend(MATERIALS.floor);
 //
 // GLAZING_V4 is the paired control (0 = exactly v3), shared by reference.
 
+// v5 (2026-12-09; rt6-after "glass has no reflection, dirt or
+// specular break-up anywhere ... curtain wall reads as an empty frame"):
+//
+// v4 changed numbers; what the pane REFLECTED stayed a blurred, featureless
+// sky, and a featureless reflection cannot show a curtain wall's signature,
+// which is the reflection breaking at every mullion. And its per-light seed,
+// tilt and bow were vertex varyings on a one-segment unit box: four vertices a
+// column, so the "per-row" seed was a smooth ramp between the top and bottom
+// rows and the bow (fract of a vertex's row position) was the same at all four
+// corners. Neither ever drew a pane.
+//
+// - PER LIGHT, IN THE FRAGMENT. The row, the seed, the tilt and the pillow bow
+//   are computed from the pane's own metres (`vHalPane`), so every light of
+//   every row has its own reflection.
+// - WHAT A PANE SEES. Outdoors a reflected ray below the horizon meets the
+//   ground: tarmac near, fields far, lit by the same sky irradiance and sun the
+//   ground is lit by, hazing into the horizon sky with distance. Just above the
+//   horizon a ragged band of distant land and trees; above that, the sky. The
+//   horizon and the skyline are sharp features, so a 1-2 degree tilt per light
+//   jogs them light to light: the mosaic every real curtain wall shows. A camera
+//   above the glazing (overview) now sees the yard mirrored, as a drone does,
+//   not v4's pale lifted sky.
+// - TINTED, COATED GLASS. Transmission 0.7 from outside (a solar-control unit's
+//   visible transmission), so the lit hall behind reads as behind glass, with
+//   the film and reflection carrying a faint green-grey body tint.
+// - DIRT. A haze that varies light to light, grime gathered along each sill and
+//   transom, and run-off streaks under each transom, all in pane metres.
+//
+// `halGlazing` (visualTerm) is the paired control: 0 is exactly v4.
+
 /** Constant. Bump by hand when the GLSL below changes. */
-export const GLAZING_FRESNEL_CACHE_KEY = 'millos-glazing-fresnel-v4';
+export const GLAZING_FRESNEL_CACHE_KEY = 'millos-glazing-fresnel-v6b';
+
+/** v5's paired control (0 = exactly v4), shared by reference as `uHalGlazing`. */
+export const GLAZING_V5 = visualTerm('halGlazing');
+/** Paired control for v5's dirt film alone (haze, sill grime, streaks). */
+export const GLAZING_V5_DIRT = visualTerm('halGlassDirt');
+/**
+ * Paired control for the hills band (truck pose): by day the land
+ * band above the mirrored horizon rises 2 to 8 degrees with a tree fringe,
+ * as the valley's hills stand from the hall, and is darker at its foot.
+ * At 0.034 rad at most it was a hairline, so near-level reflections (the
+ * dock camera along the west wall) showed one sky colour. Gated off at night.
+ */
+export const GLAZING_V5_HORIZON = visualTerm('halGlassHorizon');
+// Authored OFF (2026-12-09): it moved `shipping` at noon
+// (changedFraction 0.019) but its named proof, the dock-camera truck pose,
+// was blocked by a parked trailer in the hall tree. Set to 1 to try it.
+GLAZING_V5_HORIZON.value = 0;
+
+/**
+ * v6, the clear pane (2026-12-11; the fidelity judge and the blind readers:
+ * "milky glazing at the dock" that hid the trusses from `logistics-close`, a
+ * dark near-opaque side wall from `overview`, a hall at night whose side
+ * glazing did not show its lit interior). v5 replaced half of what stood
+ * behind a pane even face-on: F0 0.26 over T 0.72, a sunlit film, a body
+ * that glowed with the day's light and a haze of dirt came to a coverage of
+ * 0.50 (`glazingCoverageV5`). The view square-on is now near float glass
+ * (coverage ~0.16), the reflection rises with Schlick's power, the low
+ * mirror is mostly sky (so a grazing wall seen from above mirrors sky, not a
+ * dark band), absorption no longer glows, and at night the outer Fresnel is
+ * capped so a grazing wall still shows the lit hall through it.
+ * `halGlassClear` is the paired control: 0 is exactly v5.
+ */
+export const GLAZING_V6 = visualTerm('halGlassClear');
+export const GLAZING_V6_DESIGN = {
+  outerF0: 0.07,
+  /**
+   * The coat seen from above: a reflected ray that points down (a camera over
+   * the glazing, as `overview`) takes F0 up to this, so the hero shot still
+   * reads glass with the low sky in it, while the dock's level and upward
+   * rays keep the clear pane. An art choice beside `skyLift`, not optics.
+   */
+  // Tried 0.3 with the lifted sky read at 0.35 rad (r2-noon): the front went
+  // to luma 149 but stayed grey (b/r 0.98, rule >= 1.03), a brighter veil and
+  // no sky. The mirrored low sky is the environment's pale band; kept at 0.2.
+  outerF0Above: 0.2,
+  // The overview's front panes reflect at -R.y ~0.21 (top row less): the
+  // ramp is full by 0.25, where 0.05-0.45 left them at ~0.12.
+  aboveFrom: 0,
+  aboveTo: 0.25,
+  fresnelPower: 5,
+  transmissionOut: 0.9,
+  /** Share of v5's lit film, glowing body and clean haze kept outdoors. */
+  filmKeep: 0.3,
+  bodyKeep: 0.2,
+  hazeKeep: 0.35,
+  /** Share of a below-horizon reflection given to the low sky (v5 0.55). */
+  skyLift: 0.8,
+  /** Ceiling of the outer Fresnel at night, so a grazing wall stays a lantern. */
+  nightFresnelCap: 0.2,
+} as const;
+
+/** TS mirror of the v6 day coverage from outside (clean glass, mid seed). */
+export function glazingCoverageV6(opacity: number, cosTheta: number): number {
+  const c = THREE.MathUtils.clamp(Math.abs(cosTheta), 0, 1);
+  const { outerF0, fresnelPower, transmissionOut, filmKeep } = GLAZING_V6_DESIGN;
+  const fresnel = outerF0 + (1 - outerF0) * (1 - c) ** fresnelPower;
+  const film = opacity * GLAZING_REFLECTANCE.filmScale * filmKeep;
+  return 1 - (1 - fresnel) * (1 - film) * transmissionOut;
+}
+
+/** v5 design values (see the block comment above). */
+export const GLAZING_V5_DESIGN = {
+  /** Face-on reflectance of the coated outer face; per light +/- f0Spread of it. */
+  // Art-directed above a real coat's ~0.1-0.16: from the overview a
+  // quarter to a third of a pane's colour should be the mirrored sky.
+  outerF0: 0.26,
+  f0Spread: 0.35,
+  /** Visible transmission seen from outside and from inside. */
+  transmissionOut: 0.72,
+  /**
+   * Exponent of the outer face's Fresnel rise (Schlick's is 5). Lower rises
+   * sooner toward grazing: the long side walls at the overview's ~80 degrees
+   * take ~0.6 of their colour from the mirror while the front, near face-on,
+   * stays see-through. An art choice over a coated pane.
+   */
+  fresnelPower: 3.5,
+  /**
+   * Share of a below-horizon reflection given to the low sky (looked up at
+   * skyLiftFloor + skyLiftRate x the ray's depression) instead of the ground.
+   * Physically the overview's rays mirror the yard; the read the hero shot
+   * needs is sky, so this is a stated art choice, not optics.
+   */
+  skyLift: 0.55,
+  skyLiftFloor: 0.12,
+  skyLiftRate: 1.3,
+  /** Linear albedo of the glass body: what it absorbs shows as cool green-grey. */
+  body: [0.13, 0.17, 0.16] as const,
+  /** Night: share of lights with a part-drawn blind, and the blind's hall-lit radiance (linear). */
+  nightBlindShare: 0.2,
+  // 0.42 read as flat white cards; half the blinds are now lit fabric,
+  // half unlit backs (dark bays), and the fabric lets a little hall through.
+  // At night no pane may be brighter than the lit hall behind it.
+  nightBlind: [0.07, 0.063, 0.052] as const,
+  nightBlindDark: [0.025, 0.025, 0.027] as const,
+  nightBlindCover: 0.88,
+  /** Per-light swing of the coat's reflectance (thickness), either way. */
+  coatSwing: 0.25,
+  // A blind read of `milling`: from the hall floor the glass showed a grey
+  // haze, not the outdoors. Inside, the body absorbs without glowing, the
+  // inner face carries 0.3 of the dirt, and it passes 0.92.
+  transmissionIn: 0.92,
+  dirtInside: 0.3,
+  // Night (EXTERIOR_LAMP_LEVEL 1), seen from outside: the lit hall is a
+  // lantern (D-124). The day's coat and body are an art choice for
+  // a bright sky; at night face-on passes (1 - 0.07) * 0.92 = 0.86 and the
+  // Fresnel rise is Schlick's, so the side walls show the hall too.
+  nightF0: 0.07,
+  /** Hills band (halGlassHorizon), radians of reflected elevation, and its haze (foot, rise to top). */
+  hillsFrom: 0.035,
+  hillsRise: 0.09,
+  treeRise: 0.012,
+  hillsHaze: 0.12,
+  hillsHazeTop: 0.33,
+  transmissionNight: 0.92,
+  /** Per-light tilt of the reflection normal and pillow bow at a light's edge, radians. */
+  tilt: 0.04,
+  bow: 0.016,
+  /** Roughness of the sky lookup. */
+  skyRoughness: 0.06,
+  /** Linear albedo of the mirrored near ground (yard tarmac and concrete) and far land. */
+  nearGround: [0.075, 0.074, 0.072] as const,
+  farLand: [0.045, 0.062, 0.032] as const,
+  /** Distances (m) over which near ground gives way to far land, and land to haze. */
+  farFrom: 40,
+  farTo: 200,
+  hazeFrom: 120,
+  hazeTo: 900,
+  /** Clean haze, sill grime and streak weights of the dirt film. */
+  dirtHaze: 0.018,
+  dirtHazeSpread: 0.03,
+  dirtSill: 0.1,
+  dirtStreak: 0.07,
+  /** Height (m) of the grime band at each sill and transom. */
+  sillBand: 0.45,
+  /** Streak column pitch across a light (m). */
+  streakPitch: 0.16,
+  /** Mirrored ground: patch scales (m) and how far its albedo swings either way. */
+  groundPatch: [7, 29] as const,
+  groundSwing: 0.45,
+  /** The sun's glint: a tight core and a soft halo, as cosine-power lobes. */
+  glintCore: 1800,
+  // D-124's key is 5.1 at noon (1.65x the old): gains cut to match.
+  glintCoreGain: 10,
+  glintHalo: 90,
+  glintHaloGain: 0.12,
+} as const;
+
+/**
+ * TS mirror of the v5 coverage (clean glass, dirt 0): the share of what is
+ * behind the pane that it hides. `outward`: the eye is outside the hall.
+ */
+export function glazingCoverageV5(
+  opacity: number,
+  cosTheta: number,
+  strength = 1,
+  outward = true,
+  seed = 0.5
+): number {
+  const s = THREE.MathUtils.clamp(strength, 0, 1);
+  const c = THREE.MathUtils.clamp(Math.abs(cosTheta), 0, 1);
+  const { outerF0, f0Spread, transmissionOut, transmissionIn, fresnelPower } = GLAZING_V5_DESIGN;
+  const f0 = outerF0 * (1 + f0Spread * (seed - 0.5) * 2);
+  const fresnel = (outward ? f0 + (1 - f0) * (1 - c) ** fresnelPower : innerFresnel(c, 1)) * s;
+  const t = 1 - (1 - (outward ? transmissionOut : transmissionIn)) * s;
+  const film = opacity * lerp(1, GLAZING_REFLECTANCE.filmScale, s);
+  return 1 - (1 - fresnel) * (1 - film) * t;
+}
 
 /** Paired rendered control for the v3 composite (0 = v2 exactly), mirrored on userData. */
 export const GLAZING_V3 = { value: 1 };
@@ -893,6 +1234,25 @@ export function glazingCoverage(
 
 const glsl = (value: number) => value.toFixed(4);
 
+/**
+ * v5's per-light key: the pane origin snapped to 1/GLAZING_KEY_SNAP m, then
+ * the row. The origin arrives as an interpolated varying whose last bits
+ * differ pixel to pixel; hashed raw, that made every per-light choice
+ * per-pixel noise (the speckle and the night "QR" blocks). The GLSL
+ * computes exactly this; hallShell.test.ts pins it. The phase keeps the cell
+ * edges (at k/2 - 0.1355 m) off the quarter-metre grid the origins sit on: an
+ * origin on an edge would flip between two keys pixel to pixel.
+ */
+export const GLAZING_KEY_SNAP = 2;
+export const GLAZING_KEY_PHASE = 0.271;
+export function glazingLightKey(
+  origin: readonly [number, number, number],
+  row: number
+): [number, number, number] {
+  const snap = (v: number) => Math.floor(v * GLAZING_KEY_SNAP + GLAZING_KEY_PHASE);
+  return [snap(origin[0]), snap(origin[1]) + row * 7.31, snap(origin[2])];
+}
+
 const GLAZING_VERTEX_PARS = /* glsl */ `
 varying vec3 vGlazeTilt;
 varying float vGlazeSeed;
@@ -985,6 +1345,223 @@ const GLAZING_FRESNEL_BODY = /* glsl */ `
 }
 `;
 
+const HAL_GLAZING_PARS = /* glsl */ `
+varying vec4 vHalPane;
+varying vec3 vHalOrigin;
+`;
+
+// After <begin_vertex>. The pane's own metres, which interpolate exactly (they
+// are linear in position): x across the light from its centre, y up from its
+// foot, then the light's width and height. Instances carry no rotation.
+const HAL_GLAZING_VERTEX = /* glsl */ `
+{
+  #ifdef USE_INSTANCING
+    vec3 halScale = vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );
+    vHalOrigin = instanceMatrix[ 3 ].xyz;
+  #else
+    vec3 halScale = vec3( 1.0 );
+    vHalOrigin = vec3( 0.0 );
+  #endif
+  bool halFront = halScale.x >= halScale.z;
+  vHalPane = vec4( halFront ? position.x * halScale.x : position.z * halScale.z,
+    ( position.y + 0.5 ) * halScale.y,
+    halFront ? halScale.x : halScale.z,
+    halScale.y );
+}
+`;
+
+const HAL_GLAZING_FRAGMENT_PARS = /* glsl */ `
+uniform float uHalGlazing;
+uniform float uHalGlassDirt;
+uniform float uHalGlassHorizon;
+uniform float uHalGlassClear;
+${HAL_GLAZING_PARS}
+float halHash( vec3 p ) {
+  return fract( sin( dot( p, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
+}
+float halNoise( vec2 p ) {
+  vec2 i = floor( p );
+  vec2 f = p - i;
+  f = f * f * ( 3.0 - 2.0 * f );
+  float a = halHash( vec3( i, 0.0 ) );
+  float b = halHash( vec3( i + vec2( 1.0, 0.0 ), 0.0 ) );
+  float c = halHash( vec3( i + vec2( 0.0, 1.0 ), 0.0 ) );
+  float d = halHash( vec3( i + vec2( 1.0, 1.0 ), 0.0 ) );
+  return mix( mix( a, b, f.x ), mix( c, d, f.x ), f.y );
+}
+`;
+
+const vec3glsl = (v: readonly [number, number, number]) =>
+  `vec3( ${glsl(v[0])}, ${glsl(v[1])}, ${glsl(v[2])} )`;
+
+// After the v4 composite. `halLit` is the pane's lit colour before either
+// composite; `halV4` what v4 wrote. Notes live here, not in the GLSL (it ships):
+// - Row: transoms every <= rowHeight m, as buildFactoryGlazingBars.
+// - The light's key is its origin snapped to 0.5 m: an interpolated varying
+//   differs in its last bits pixel to pixel, and the sin hash amplifies that
+//   into a per-pixel seed (the speckled lights in `logistics-close`).
+// - Out of the hall is away from its centre (the panes ring it).
+// - The mirrored ground is lit by the sky fill (D-124 carries it in the
+//   hemisphere; the PMREM lights nothing diffusely) and the sun.
+// - Glint: the sun's own image in the coat, put on some lights and not their
+//   neighbours by the per-light tilts.
+// - The mirror: ground below the horizon (patches at the point the ray meets
+//   it, so they move as a reflection does and each tilt jogs them, faded where
+//   a patch would go under a few pixels), a ragged band of distant land, sky.
+//   The coat reflects a little cool and its thickness varies light to light.
+// - Indoors the pane reflects the dim hall (v3's neutral 0.15 of its colour).
+// - Dirt in pane metres: haze per light, grime at each sill and transom,
+//   run-off streaks under each transom, gone before a 0.11 m column is under
+//   ~5 pixels (below that it aliases into dots).
+// - The body's absorbed share shows as its own green-grey, lit by the day
+//   outside (the hall indoors), so the view through greys rather than blackens.
+// - No night glow of its own (v4's 2700K wash made every pane one flat amber
+//   under the energy contract's lit hall). One light in five has a pale blind part-drawn
+//   inside, lit by the hall, so lit panes differ at night (EXTERIOR_LAMP_LEVEL).
+const HAL_GLAZING_BODY = /* glsl */ `
+if ( uHalGlazing > 0.001 ) {
+  float halS = clamp( uHalGlazing, 0.0, 1.0 );
+  float halPaired = clamp( uGlazeFresnel, 0.0, 1.0 );
+  float halRows = max( 1.0, ceil( vHalPane.w / ${glsl(GLAZING_REFLECTANCE.rowHeight)} - 1e-4 ) );
+  float halRowH = vHalPane.w / halRows;
+  float halRowF = vHalPane.y / halRowH;
+  float halRow = clamp( floor( halRowF ), 0.0, halRows - 1.0 );
+  float halV = clamp( halRowF - halRow, 0.0, 1.0 );
+  float halU = vHalPane.x / max( vHalPane.z, 1e-3 );
+  vec3 halKey = floor( vHalOrigin * ${glsl(GLAZING_KEY_SNAP)} + ${glsl(GLAZING_KEY_PHASE)} ) + vec3( 0.0, halRow * 7.31, 0.0 );
+  float halSeed = halHash( halKey );
+  float halSeed2 = fract( halSeed * 91.7 + 0.37 );
+  float halSeed3 = fract( halSeed * 57.3 + 0.71 );
+  vec3 halNw = normalize( ( vec4( geometryNormal, 0.0 ) * viewMatrix ).xyz );
+  vec3 halAcross = abs( halNw.z ) > abs( halNw.x ) ? vec3( 1.0, 0.0, 0.0 ) : vec3( 0.0, 0.0, 1.0 );
+  vec3 halTilt = halAcross * ( ( halSeed - 0.5 ) * ${glsl(2 * GLAZING_V5_DESIGN.tilt)} + halU * ${glsl(2 * GLAZING_V5_DESIGN.bow)} )
+    + vec3( 0.0, 1.0, 0.0 ) * ( ( halSeed2 - 0.5 ) * ${glsl(2 * GLAZING_V5_DESIGN.tilt)} + ( halV - 0.5 ) * ${glsl(2 * GLAZING_V5_DESIGN.bow)} );
+  vec3 halN = normalize( halNw + halTilt * halPaired );
+  vec3 halWorld = cameraPosition + ( vec4( -vViewPosition, 0.0 ) * viewMatrix ).xyz;
+  vec3 halEye = normalize( cameraPosition - halWorld );
+  float halCos = saturate( abs( dot( halEye, halN ) ) );
+  float halOut = step( 0.0, dot( halNw.xz, halWorld.xz ) );
+  vec3 halR = reflect( -halEye, halN );
+
+  #ifdef USE_ENVMAP
+    float halEnvScale = 1.0 / max( envMapIntensity, 1e-3 );
+    vec3 halSkyDir = normalize( vec3( halR.x, max( halR.y, 0.0 ) + 0.004, halR.z ) );
+    vec3 halSkyV = normalize( ( viewMatrix * vec4( halSkyDir, 0.0 ) ).xyz );
+    vec3 halSky = min( getIBLRadiance( halSkyV, halSkyV, ${glsl(GLAZING_V5_DESIGN.skyRoughness)} ) * halEnvScale, vec3( 1.5 ) );
+    vec3 halLiftDir = normalize( vec3( halR.x,
+      ${glsl(GLAZING_V5_DESIGN.skyLiftFloor)} + ${glsl(GLAZING_V5_DESIGN.skyLiftRate)} * max( -halR.y, 0.0 ), halR.z ) );
+    vec3 halLiftV = normalize( ( viewMatrix * vec4( halLiftDir, 0.0 ) ).xyz );
+    vec3 halLiftSky = min( getIBLRadiance( halLiftV, halLiftV, ${glsl(GLAZING_V5_DESIGN.skyRoughness)} ) * halEnvScale, vec3( 1.5 ) );
+  #else
+    vec3 halSky = halLit.rgb;
+    vec3 halLiftSky = halLit.rgb;
+  #endif
+  vec3 halUpV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+  vec3 halE = vec3( 0.0 );
+  #if NUM_HEMI_LIGHTS > 0
+    for ( int i = 0; i < NUM_HEMI_LIGHTS; i ++ ) {
+      halE += getHemisphereLightIrradiance( hemisphereLights[ i ], halUpV );
+    }
+  #elif defined( USE_ENVMAP )
+    halE = getIBLIrradiance( halUpV ) * halEnvScale;
+  #endif
+  vec3 halGlint = vec3( 0.0 );
+  #if NUM_DIR_LIGHTS > 0
+    for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
+      vec3 halLd = ( vec4( directionalLights[ i ].direction, 0.0 ) * viewMatrix ).xyz;
+      halE += directionalLights[ i ].color * max( halLd.y, 0.0 );
+      float halToSun = max( dot( halR, normalize( halLd ) ), 0.0 );
+      halGlint += directionalLights[ i ].color * step( 0.0, halR.y )
+        * ( pow( halToSun, ${glsl(GLAZING_V5_DESIGN.glintCore)} ) * ${glsl(GLAZING_V5_DESIGN.glintCoreGain)}
+          + pow( halToSun, ${glsl(GLAZING_V5_DESIGN.glintHalo)} ) * ${glsl(GLAZING_V5_DESIGN.glintHaloGain)} );
+    }
+  #endif
+  float halAA = max( fwidth( halR.y ), 0.0015 );
+  float halAz = atan( halR.z, halR.x );
+  float halRidge = 0.008 + 0.026 * ( 0.5 + 0.5 * sin( halAz * 7.0 + 1.3 ) ) * ( 0.55 + 0.45 * sin( halAz * 29.0 + 0.4 ) );
+  float halHz = clamp( uHalGlassHorizon, 0.0, 1.0 ) * ( 1.0 - clamp( uGlazeNightGlow, 0.0, 1.0 ) );
+  halRidge = mix( halRidge, ${glsl(GLAZING_V5_DESIGN.hillsFrom)}
+    + ${glsl(GLAZING_V5_DESIGN.hillsRise)} * ( 0.5 + 0.5 * sin( halAz * 5.0 + 1.3 ) ) * ( 0.6 + 0.4 * sin( halAz * 23.0 + 0.4 ) )
+    + ${glsl(GLAZING_V5_DESIGN.treeRise)} * ( 0.5 + 0.5 * sin( halAz * 151.0 ) ), halHz );
+  float halAboveHorizon = smoothstep( -halAA, halAA, halR.y );
+  float halAboveRidge = smoothstep( halRidge - halAA, halRidge + halAA, halR.y );
+  float halDist = max( halWorld.y, 0.5 ) / max( -halR.y, 1e-3 );
+  vec3 halGroundAlb = mix( ${vec3glsl(GLAZING_V5_DESIGN.nearGround)}, ${vec3glsl(GLAZING_V5_DESIGN.farLand)},
+    smoothstep( ${glsl(GLAZING_V5_DESIGN.farFrom)}, ${glsl(GLAZING_V5_DESIGN.farTo)}, halDist ) );
+  vec2 halGp = halWorld.xz + halR.xz * min( halDist, 2000.0 );
+  float halGpAA = max( fwidth( halGp.x ), fwidth( halGp.y ) );
+  float halPatch = ( halNoise( halGp / ${glsl(GLAZING_V5_DESIGN.groundPatch[0])} ) - 0.5 )
+      * ( 1.0 - smoothstep( 0.5, 2.5, halGpAA / ${glsl(GLAZING_V5_DESIGN.groundPatch[0])} ) )
+    + ( halNoise( halGp / ${glsl(GLAZING_V5_DESIGN.groundPatch[1])} + 17.0 ) - 0.5 )
+      * ( 1.0 - smoothstep( 0.5, 2.5, halGpAA / ${glsl(GLAZING_V5_DESIGN.groundPatch[1])} ) );
+  halGroundAlb *= 1.0 + ${glsl(2 * GLAZING_V5_DESIGN.groundSwing)} * halPatch;
+  vec3 halGround = mix( halGroundAlb * halE * RECIPROCAL_PI, halSky,
+    0.7 * smoothstep( ${glsl(GLAZING_V5_DESIGN.hazeFrom)}, ${glsl(GLAZING_V5_DESIGN.hazeTo)}, halDist ) );
+  vec3 halLand = mix( ${vec3glsl(GLAZING_V5_DESIGN.farLand)} * halE * RECIPROCAL_PI, halSky,
+    mix( 0.4, ${glsl(GLAZING_V5_DESIGN.hillsHaze)} + ${glsl(GLAZING_V5_DESIGN.hillsHazeTop)} * smoothstep( 0.0, halRidge, halR.y ), halHz ) );
+  float halClear = clamp( uHalGlassClear, 0.0, 1.0 );
+  halGround = mix( halGround, halLiftSky, mix( ${glsl(GLAZING_V5_DESIGN.skyLift)}, ${glsl(GLAZING_V6_DESIGN.skyLift)}, halClear ) );
+  vec3 halMirror = mix( halGround, mix( halLand, halSky, halAboveRidge ), halAboveHorizon );
+  halMirror =( halMirror + halGlint ) * vec3( 0.93, 0.98, 1.0 )
+    * ( 1.0 + ${glsl(2 * GLAZING_V5_DESIGN.coatSwing)} * ( halSeed3 - 0.5 ) )
+    * mix( vec3( 1.0 ), vec3( 0.94, 1.0, 1.04 ), halSeed2 );
+  vec3 halHall = vec3( dot( halLit.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) * ${glsl(GLAZING_REFLECTANCE.interiorReflectV3)};
+  vec3 halRefl = mix( halHall, halMirror, halOut );
+
+  float halNight = clamp( uGlazeNightGlow, 0.0, 1.0 ) * halOut;
+  float halF0 = mix( ${glsl(GLAZING_REFLECTANCE.innerF0)},
+    mix( mix( ${glsl(GLAZING_V5_DESIGN.outerF0)}, mix( ${glsl(GLAZING_V6_DESIGN.outerF0)}, ${glsl(GLAZING_V6_DESIGN.outerF0Above)},
+        smoothstep( ${glsl(GLAZING_V6_DESIGN.aboveFrom)}, ${glsl(GLAZING_V6_DESIGN.aboveTo)}, -halR.y ) ), halClear ),
+      ${glsl(GLAZING_V5_DESIGN.nightF0)}, halNight )
+      * ( 1.0 + ${glsl(GLAZING_V5_DESIGN.f0Spread)} * ( halSeed3 - 0.5 ) * 2.0 ), halOut );
+  float halF = halF0 + ( 1.0 - halF0 ) * pow( 1.0 - halCos,
+    mix( 5.0, mix( ${glsl(GLAZING_V5_DESIGN.fresnelPower)}, ${glsl(GLAZING_V6_DESIGN.fresnelPower)}, halClear ),
+      halOut * ( 1.0 - halNight ) ) );
+  halF = min( halF, mix( ${glsl(GLAZING_REFLECTANCE.innerFresnelCap)},
+    mix( 1.0, ${glsl(GLAZING_V6_DESIGN.nightFresnelCap)}, halNight * halClear ), halOut ) ) * halPaired;
+
+  float halFootM = halV * halRowH;
+  float halHeadM = ( 1.0 - halV ) * halRowH;
+  float halSill = ( 1.0 - smoothstep( 0.0, ${glsl(GLAZING_V5_DESIGN.sillBand)}, halFootM ) ) * ( 0.55 + 0.45 * halSeed3 );
+  float halCol = vHalPane.x / ${glsl(GLAZING_V5_DESIGN.streakPitch)};
+  float halColId = floor( halCol );
+  float halSH = halHash( halKey + vec3( halColId * 3.17, 1.9, halColId * 1.31 ) );
+  float halStreakLen = 0.4 + 1.8 * fract( halSH * 13.7 );
+  float halStreak = step( 0.6, halSH ) * ( 1.0 - smoothstep( 0.0, halStreakLen, halHeadM ) )
+    * ( 1.0 - smoothstep( 0.12, 0.42, abs( fract( halCol ) - 0.5 ) ) );
+  halStreak *= 1.0 - smoothstep( 0.08, 0.2, fwidth( halCol ) );
+  float halOutClear = halClear * halOut;
+  float halDirt = ( ( ${glsl(GLAZING_V5_DESIGN.dirtHaze)} + ${glsl(GLAZING_V5_DESIGN.dirtHazeSpread)} * ( 1.0 - halSeed2 ) )
+      * mix( 1.0, ${glsl(GLAZING_V6_DESIGN.hazeKeep)}, halOutClear )
+    + ${glsl(GLAZING_V5_DESIGN.dirtSill)} * halSill + ${glsl(GLAZING_V5_DESIGN.dirtStreak)} * halStreak ) * halPaired
+    * clamp( uHalGlassDirt, 0.0, 1.0 ) * mix( ${glsl(GLAZING_V5_DESIGN.dirtInside)}, 1.0, halOut );
+  vec3 halDirtCol = vec3( dot( halLit.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) * vec3( 0.66, 0.62, 0.55 );
+
+  float halFilm = halLit.a * mix( 1.0, ${glsl(GLAZING_REFLECTANCE.filmScale)}, halPaired )
+    * mix( 1.0, ${glsl(GLAZING_V6_DESIGN.filmKeep)}, halOutClear );
+  float halT = 1.0 - ( 1.0 - mix( ${glsl(GLAZING_V5_DESIGN.transmissionIn)},
+    mix( mix( ${glsl(GLAZING_V5_DESIGN.transmissionOut)}, ${glsl(GLAZING_V6_DESIGN.transmissionOut)}, halClear ),
+      ${glsl(GLAZING_V5_DESIGN.transmissionNight)}, halNight ), halOut ) ) * halPaired;
+  float halCov = 1.0 - ( 1.0 - halF ) * ( 1.0 - halFilm ) * ( 1.0 - halDirt ) * halT;
+  vec3 halBody = ${vec3glsl(GLAZING_V5_DESIGN.body)} * min( halE * RECIPROCAL_PI, vec3( 2.0 ) ) * halOut
+    * mix( 1.0, ${glsl(GLAZING_V6_DESIGN.bodyKeep)}, halClear );
+  vec3 halCol3 = ( halF * halRefl
+    + ( 1.0 - halF ) * ( halFilm * halLit.rgb * vec3( 0.82, 0.92, 0.88 )
+      + ( 1.0 - halFilm ) * ( halDirt * halDirtCol
+        + ( 1.0 - halDirt ) * ( 1.0 - halT ) * halBody ) ) ) / max( halCov, 1e-4 );
+  float halBlindDrop = 0.25 + 0.6 * fract( halSeed * 17.3 );
+  float halBlind = step( ${glsl(1 - GLAZING_V5_DESIGN.nightBlindShare)}, fract( halSeed * 31.7 + 0.13 ) )
+    * step( 1.0 - halBlindDrop, halV ) * halNight;
+  halBlind *= ${glsl(GLAZING_V5_DESIGN.nightBlindCover)};
+  float halBlindHem = 1.0 - 0.45 * ( 1.0 - smoothstep( 0.0, 0.06, halV - ( 1.0 - halBlindDrop ) ) );
+  vec3 halBlindCol = mix( ${vec3glsl(GLAZING_V5_DESIGN.nightBlindDark)}, ${vec3glsl(GLAZING_V5_DESIGN.nightBlind)},
+    step( 0.5, fract( halSeed * 7.13 ) ) ) * ( 0.75 + 0.25 * halV ) * halBlindHem;
+  float halCovB = 1.0 - ( 1.0 - halCov ) * ( 1.0 - halBlind );
+  halCol3 = ( halCov * halCol3 + ( halCovB - halCov ) * halBlindCol ) / max( halCovB, 1e-4 );
+  gl_FragColor = mix( halV4, vec4( halCol3, halCovB ), halS );
+}
+`;
+
 MATERIALS.glass.userData.glazingFresnel = GLAZING_FRESNEL_STRENGTH;
 MATERIALS.glass.userData.glazingV3 = GLAZING_V3;
 MATERIALS.glass.userData.glazingV4 = GLAZING_V4;
@@ -993,15 +1570,26 @@ MATERIALS.glass.onBeforeCompile = (shader) => {
   shader.uniforms.uGlazeV3 = GLAZING_V3;
   shader.uniforms.uGlazeV4 = GLAZING_V4;
   shader.uniforms.uGlazeNightGlow = EXTERIOR_LAMP_LEVEL;
+  shader.uniforms.uHalGlazing = GLAZING_V5;
+  shader.uniforms.uHalGlassDirt = GLAZING_V5_DIRT;
+  shader.uniforms.uHalGlassHorizon = GLAZING_V5_HORIZON;
+  shader.uniforms.uHalGlassClear = GLAZING_V6;
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\n${GLAZING_VERTEX_PARS}`)
-    .replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLAZING_VERTEX_BODY}`);
+    .replace('#include <common>', `#include <common>\n${GLAZING_VERTEX_PARS}\n${HAL_GLAZING_PARS}`)
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>\n${GLAZING_VERTEX_BODY}\n${HAL_GLAZING_VERTEX}`
+    );
   shader.fragmentShader = shader.fragmentShader
     .replace(
       '#include <common>',
-      `#include <common>\nuniform float uGlazeFresnel;\nuniform float uGlazeV3;\nuniform float uGlazeV4;\nuniform float uGlazeNightGlow;\n${GLAZING_VERTEX_PARS}`
+      `#include <common>\nuniform float uGlazeFresnel;\nuniform float uGlazeV3;\nuniform float uGlazeV4;\nuniform float uGlazeNightGlow;\n${GLAZING_VERTEX_PARS}\n${HAL_GLAZING_FRAGMENT_PARS}`
     )
-    .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${GLAZING_FRESNEL_BODY}`);
+    // v4 runs only while v5 is not fully on; v5 composites from the same lit colour.
+    .replace(
+      '#include <opaque_fragment>',
+      `#include <opaque_fragment>\nvec4 halLit = gl_FragColor;\nif ( uHalGlazing < 0.999 ) ${GLAZING_FRESNEL_BODY}\nvec4 halV4 = gl_FragColor;\n${HAL_GLAZING_BODY}`
+    );
 };
 MATERIALS.glass.customProgramCacheKey = () => GLAZING_FRESNEL_CACHE_KEY;
 
@@ -1078,6 +1666,27 @@ const SHELL_SURFACES: readonly [
   [MATERIALS.wallParapet, 'painted', { weatherWet: true }],
   [MATERIALS.steel, 'painted', { indoorBounce: 0.85, grime: 0.26, grimeHeight: 1.0 }],
   [MATERIALS.steelTrim, 'painted', { indoorBounce: 0.85 }],
+  [MATERIALS.trussSteel, 'painted', { indoorBounce: 0.85 }],
+  // Powder-coated aluminium: no rust (`corrosion` 0, as the envelope note
+  // above records), weathered by the rain like the cladding.
+  [MATERIALS.curtainFrame, 'painted', { indoorBounce: 0.85, corrosion: 0, weatherWet: true }],
+  [MATERIALS.rooflight, 'painted', { corrosion: 0, weatherWet: true, dust: 0.08 }],
+  // Precast concrete: panel joints every 3 m along each run, splash grime at
+  // the foot. Object space, so each segment lays its joints from its centre.
+  [
+    MATERIALS.plinthWall,
+    'masonry',
+    {
+      objectSpace: 1,
+      slabPitch: 3,
+      slabJoint: 0.5,
+      slabTone: 0.08,
+      grime: 0.4,
+      grimeHeight: 0.5,
+      lichen: 0,
+      weatherWet: true,
+    },
+  ],
   // A membrane roof from above (overview, farm): one flat olive plane in
   // final4, the largest surface in the overview frame. Lap seams every 1.8 m
   // parallel to the ridge (they recede from the overview camera, so they keep
@@ -1193,8 +1802,488 @@ const SHELL_SURFACES: readonly [
   [MATERIALS.fixtureHousing, 'metal', { indoorBounce: 0.85 }],
 ];
 
+// ===========================================================================
+// ROOF-SPACE OCCLUSION
+// ===========================================================================
+//
+// rt6-after: "milling ceiling decking is flat grey-brown with no AO under
+// trusses". Nothing darkened the roof space: the deck, the purlins and the
+// trusses were each lit as if free-standing, so the ceiling read as one flat
+// plane with dark lines drawn on it. A real roof space darkens into its
+// corners: where the deck meets a truss, where the purlins sit on the deck,
+// along the walls, and up the trusses toward the deck they hold.
+//
+// Analytic, in world metres, on the three materials alone: no pass, no
+// texture, one varying. It scales the indirect light and 60% of the direct
+// diffuse (the rows' uplight reaches the deck past the trusses only partly).
+// `halRoofAO` is the paired control.
+
+/**
+ * Paired control for the hall's new shell geometry (0 = the hall's parts as
+ * they were): see `InstancedBoxes`' `formBase`. Not a uniform.
+ */
+export const HAL_SHELL_FORM = visualTerm('halShellForm');
+/**
+ * Paired control for the rooflight sheets (outside the deck only; the daylit
+ * undersides were taken out). 0 draws none. Not a uniform.
+ */
+export const HAL_ROOFLIGHTS = visualTerm('halRooflights');
+
+/** Paired control for the roof-space occlusion (0 = none), shared as `uHalRoofAO`. */
+export const HAL_ROOF_AO = visualTerm('halRoofAO');
+
+/** Bump by hand when the GLSL below changes. */
+const HAL_ROOF_AO_CACHE_KEY = 'hal-roof-ao-v2';
+
+/**
+ * Roof-space parts no sun reaches (see `SUN_OCCLUDED_DEFINE`): the purlins hang
+ * 1 to 17 cm under the deck, where the sun's shadow map cannot resolve the deck
+ * above them at a low sun. They compile to a program of their own, so the key
+ * says so. The liner faces down and the trusses hang clear of the deck; both
+ * keep the shadow map's answer.
+ */
+const ROOF_BUILD_UP = new Set<THREE.Material>([MATERIALS.purlin]);
+/** The purlins' sun factor: none while the roof-space term is on. */
+const ROOF_BUILD_UP_SUN = '( 1.0 - clamp( uHalRoofAO, 0.0, 1.0 ) )';
+
+/**
+ * Per material: weight of the truss-line, wall-line, purlin-line and
+ * depth-under-deck occlusion. The liner takes no depth term: it IS the deck,
+ * and every earlier pass fought to keep it light.
+ */
+const ROOF_SPACE_OCCLUSION = new Map<THREE.Material, readonly [number, number, number, number]>([
+  [MATERIALS.roofLiner, [0.4, 0.38, 0.22, 0]],
+  [MATERIALS.purlin, [0.3, 0.3, 0, 0.3]],
+  [MATERIALS.trussSteel, [0.2, 0.3, 0, 0.42]],
+]);
+
+/** TS mirror of the occlusion at world (x, y, z), for the given weights. */
+export function hallRoofOcclusion(
+  x: number,
+  y: number,
+  z: number,
+  weights: readonly [number, number, number, number]
+): number {
+  const az = Math.abs(z);
+  const dz = Math.min(Math.abs(az - 10), Math.abs(az - 30));
+  const truss = 1 - smooth(0.2, 2.6, dz);
+  const dw = Math.min(FLOOR_WIDTH / 2 - Math.abs(x), FLOOR_DEPTH / 2 - az);
+  const wall = 1 - smooth(0.3, 5, dw);
+  const pf = Math.abs(x) / ROOF_PURLIN_PITCH;
+  const dp = Math.abs(pf - Math.floor(pf) - 0.5) * ROOF_PURLIN_PITCH;
+  const purlin = 1 - smooth(0.04, 0.35, dp);
+  const deck = ROOF_DECK_TOP - 0.36 + (ROOF_HALF_CENTRE - Math.abs(x)) * Math.tan(ROOF_PITCH);
+  const depth = 1 - smooth(0, 3.2, deck - y);
+  return (
+    (1 - weights[0] * truss) *
+    (1 - weights[1] * wall) *
+    (1 - weights[2] * purlin) *
+    (1 - weights[3] * depth)
+  );
+}
+
+function applyRoofSpaceOcclusion(
+  material: THREE.MeshStandardMaterial,
+  weights: readonly [number, number, number, number],
+  overrides: WorldSurfaceOverrides | undefined
+): void {
+  const weightUniform = { value: new THREE.Vector4(...weights) };
+  const sunOccluded = ROOF_BUILD_UP.has(material);
+  const sunDefine = sunOccluded ? `\n#define ${SUN_OCCLUDED_DEFINE} ${ROOF_BUILD_UP_SUN}` : '';
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uHalRoofAO = HAL_ROOF_AO;
+    shader.uniforms.uHalRoofAOWeights = weightUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHalWorld;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+{
+  vec4 halP = vec4( transformed, 1.0 );
+  #ifdef USE_INSTANCING
+    halP = instanceMatrix * halP;
+  #endif
+  vHalWorld = ( modelMatrix * halP ).xyz;
+}`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec3 vHalWorld;\nuniform float uHalRoofAO;\nuniform vec4 uHalRoofAOWeights;${sunDefine}`
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+{
+  float halAz = abs( vHalWorld.z );
+  float halTruss = 1.0 - smoothstep( 0.2, 2.6, min( abs( halAz - 10.0 ), abs( halAz - 30.0 ) ) );
+  float halWall = 1.0 - smoothstep( 0.3, 5.0,
+    min( ${glsl(FLOOR_WIDTH / 2)} - abs( vHalWorld.x ), ${glsl(FLOOR_DEPTH / 2)} - halAz ) );
+  float halPf = abs( vHalWorld.x ) / ${glsl(ROOF_PURLIN_PITCH)};
+  float halPurlin = ( 1.0 - smoothstep( 0.04, 0.35, abs( fract( halPf ) - 0.5 ) * ${glsl(ROOF_PURLIN_PITCH)} ) )
+    * ( 1.0 - smoothstep( 0.15, 0.35, fwidth( halPf ) ) );
+  float halDeck = ${glsl(ROOF_DECK_TOP - 0.36)} + ( ${glsl(ROOF_HALF_CENTRE)} - abs( vHalWorld.x ) ) * ${glsl(Math.tan(ROOF_PITCH))};
+  float halDepth = 1.0 - smoothstep( 0.0, 3.2, halDeck - vHalWorld.y );
+  float halOcc = ( 1.0 - uHalRoofAOWeights.x * halTruss ) * ( 1.0 - uHalRoofAOWeights.y * halWall )
+    * ( 1.0 - uHalRoofAOWeights.z * halPurlin ) * ( 1.0 - uHalRoofAOWeights.w * halDepth );
+  halOcc = mix( 1.0, halOcc, clamp( uHalRoofAO, 0.0, 1.0 ) );
+  reflectedLight.indirectDiffuse *= halOcc;
+  reflectedLight.indirectSpecular *= halOcc;
+  reflectedLight.directDiffuse *= mix( 1.0, halOcc, 0.6 );
+}`
+      );
+  };
+  const profile = SHELL_SURFACES.find(([candidate]) => candidate === material);
+  composeWorldSurface(material, profile?.[1] ?? 'painted', {
+    cacheKey: sunOccluded ? `${HAL_ROOF_AO_CACHE_KEY}-nosun` : HAL_ROOF_AO_CACHE_KEY,
+    overrides: overrides ?? profile?.[2],
+  });
+}
+
+// ===========================================================================
+// ROOF WEATHERING
+// ===========================================================================
+//
+// A review: "the roof in overview is still a flat grey slab". The deck is a
+// batten-roll membrane: rolls 4.4 m wide between the battens, eaves to ridge.
+// From the air such a roof reads by its rolls (each weathers its own shade),
+// by the ponding stains toward the low eaves where water stands after rain,
+// and by the silt line along the parapet. Analytic, world metres, on the
+// deck's top only; `halRoofWeather` is the paired control.
+
+/** Paired control for the roof weathering (0 = none), shared as `uHalRoofWeather`. */
+export const HAL_ROOF_WEATHER = visualTerm('halRoofWeather');
+
+/** Bump by hand when the GLSL below changes. */
+const HAL_ROOF_WEATHER_CACHE_KEY = 'hal-roof-weather-v2';
+
+export const ROOF_WEATHER = {
+  /** Roll width (the batten pitch) and how far a roll's shade swings either way. */
+  rollPitch: 4.4,
+  rollSwing: 0.16,
+  /** Ponding stains: patch scale (m), where they start (|x| from the ridge), and how dark. */
+  pondScale: 3.6,
+  pondFrom: 27,
+  pondTo: 36,
+  pondDark: 0.2,
+  /** Silt along the parapet: band width (m) inside the parapet face, and how dark. */
+  siltWidth: 1.4,
+  siltDark: 0.18,
+} as const;
+
+function applyRoofWeathering(
+  material: THREE.MeshStandardMaterial,
+  overrides: WorldSurfaceOverrides | undefined
+): void {
+  const w = ROOF_WEATHER;
+  const parapetInner = FLOOR_WIDTH / 2 - 0.275;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uHalRoofWeather = HAL_ROOF_WEATHER;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vHalRoof;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+{
+  vec4 halP = vec4( transformed, 1.0 );
+  vec3 halNo = objectNormal;
+  #ifdef USE_INSTANCING
+    halP = instanceMatrix * halP;
+    halNo = mat3( instanceMatrix ) * halNo;
+  #endif
+  // xyz world position; w the face's up-facing (the deck's top is 1).
+  vHalRoof = vec4( ( modelMatrix * halP ).xyz, normalize( mat3( modelMatrix ) * halNo ).y );
+}`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec4 vHalRoof;
+uniform float uHalRoofWeather;
+float halRoofHash( vec2 p ) {
+  return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+}
+float halRoofNoise( vec2 p ) {
+  vec2 i = floor( p );
+  vec2 f = p - i;
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( halRoofHash( i ), halRoofHash( i + vec2( 1.0, 0.0 ) ), f.x ),
+    mix( halRoofHash( i + vec2( 0.0, 1.0 ) ), halRoofHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+}`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+float halWet = 0.0;
+{
+  float halTop = smoothstep( 0.7, 0.9, vHalRoof.w ) * clamp( uHalRoofWeather, 0.0, 1.0 );
+  vec2 halXZ = vHalRoof.xz;
+  float halAx = abs( halXZ.x );
+  // Each roll its own shade, per half (rolls stop at the ridge).
+  // A roll per batten gap (the battens lie half a pitch either side of ROOF_BATTEN_GAP_Z).
+  float halRoll = halRoofHash( vec2( floor( ( halXZ.y - ${glsl(ROOF_BATTEN_GAP_Z(0) - w.rollPitch / 2)} ) / ${glsl(w.rollPitch)} ), sign( halXZ.x ) ) );
+  float halShade = 1.0 + ${glsl(2 * w.rollSwing)} * ( halRoll - 0.5 );
+  // Ponding toward the eaves: irregular, soft-edged, two scales.
+  float halPond = halRoofNoise( halXZ / ${glsl(w.pondScale)} ) * 0.65 + halRoofNoise( halXZ / ${glsl(w.pondScale * 0.37)} + 9.0 ) * 0.35;
+  halPond = smoothstep( 0.56, 0.74, halPond ) * smoothstep( ${glsl(w.pondFrom)}, ${glsl(w.pondTo)}, halAx );
+  float halSilt = 1.0 - smoothstep( 0.0, ${glsl(w.siltWidth)}, ${glsl(parapetInner)} - halAx );
+  halWet = halTop * halPond;
+  diffuseColor.rgb *= mix( 1.0, halShade * ( 1.0 - ${glsl(w.pondDark)} * halPond ) * ( 1.0 - ${glsl(w.siltDark)} * halSilt ), halTop );
+}`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix( roughnessFactor, roughnessFactor * 0.7, halWet );`
+      );
+  };
+  const profile = SHELL_SURFACES.find(([candidate]) => candidate === material);
+  composeWorldSurface(material, profile?.[1] ?? 'painted', {
+    cacheKey: HAL_ROOF_WEATHER_CACHE_KEY,
+    overrides: overrides ?? profile?.[2],
+  });
+}
+
+// ===========================================================================
+// GALLERY DECK PLATE
+// ===========================================================================
+//
+// The sifting judge: the mezzanine deck read as "cloud-sized pale blotches"
+// (base3: streaks), "neither is steel plate". Both came from one cause: a
+// 0.85-metal deck mirroring the IBL through a unit-box ORM and panel normal
+// stretched differently on every deck strip. A mill gallery is painted durbar
+// plate: 2 x 1 m plates, raised lozenges at a 30 mm pitch, alternate cells
+// turned 90 degrees, bare steel showing on the lozenge tops along the walkway
+// either side of the sifters. Analytic, world metres, top face only;
+// `halDeckPlate` 0 restores the old deck.
+
+export const HAL_DECK_PLATE = visualTerm('halDeckPlate');
+
+/** Bump by hand when the GLSL below changes. */
+const HAL_DECK_PLATE_CACHE_KEY = 'hal-deck-plate-v4';
+
+export const DECK_PLATE = {
+  /** Lozenge pitch, lozenge half-length and half-width (cell units), relief (m). */
+  pitch: 0.03,
+  lozengeHalf: [0.36, 0.1] as const,
+  relief: 0.0015,
+  /** Plate size (m) and the seam between plates. */
+  plate: [2, 1] as const,
+  seam: 0.005,
+  /** Plate grid origin: the deck's -x, -z corner (buildProcessGallery). */
+  origin: [-21.5, SITE_LAYOUT.factory.zones.sifting - 5.5] as const,
+  /**
+   * Walkways: |z - sifting| between these, a 1.2 m path down the middle of
+   * each side strip (2.3-4.5 covered the whole strip, so no path showed).
+   */
+  walk: [3.4, 4.65] as const,
+  /** Paint over the authored colour, and its roughness; bare steel on worn tops. */
+  // Tone over the authored colour was near white at 0.72 and a pale toy tile
+  // at 0.6 (c6 blind: lost against the white sifters and yellow rails): a
+  // dark grey-green floor paint, linear (sRGB about #4a524f; #525b58 still
+  // read luma 117 against base3's 100 at noon, hl9-r4).
+  paint: [0.064, 0.078, 0.073] as const,
+  paintRoughness: 0.62,
+  bare: [0.3, 0.31, 0.32] as const,
+  bareRoughness: 0.36,
+  /**
+   * The lozenges' sheen at a distance: alternate cells face the light
+   * differently, which from the gallery camera reads as a fine chequer. Drawn
+   * as a box-filtered chequer of `chequer` m squares (fades to its mean, never
+   * moire), a roughness swing and a small alternating tilt.
+   */
+  chequer: 0.1,
+  chequerRoughness: 0.14,
+  chequerTilt: 0.07,
+  /** The worldSurface metal profile's macro drift, ledge dust and meso on the deck, plate on. */
+  surfMacro: 0.02,
+  surfDust: 0,
+  surfMeso: 0.02,
+  /** Plate-to-plate shade swing; the walkway's trodden-in darkening. */
+  plateSwing: 0.14,
+  walkDarken: 0.22,
+} as const;
+
+function applyDeckPlate(material: THREE.MeshStandardMaterial): void {
+  const p = DECK_PLATE;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uHalDeckPlate = HAL_DECK_PLATE;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vHalDeck;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+{
+  vec4 halP = vec4( transformed, 1.0 );
+  vec3 halNo = objectNormal;
+  #ifdef USE_INSTANCING
+    halP = instanceMatrix * halP;
+    halNo = mat3( instanceMatrix ) * halNo;
+  #endif
+  vHalDeck = vec4( ( modelMatrix * halP ).xyz, normalize( mat3( modelMatrix ) * halNo ).y );
+}`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec4 vHalDeck;
+uniform float uHalDeckPlate;
+float halDeckHash( vec2 q ) {
+  return fract( sin( dot( q, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+}
+float halDeckLine( float e, float w, float f ) {
+  return clamp( ( min( e + 0.5 * f, 0.5 * w ) - max( e - 0.5 * f, -0.5 * w ) ) / f, 0.0, 1.0 );
+}`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+float halDp = clamp( uHalDeckPlate, 0.0, 1.0 ) * smoothstep( 0.7, 0.9, vHalDeck.w );
+vec2 halDx = vHalDeck.xz;
+float halDfx = max( fwidth( halDx.x ), 1e-5 );
+float halDfz = max( fwidth( halDx.y ), 1e-5 );
+float halDfoot = sqrt( halDfx * halDfz );
+// Lozenges: cell-local, alternate cells turned 90 degrees (+-45 to the plate).
+vec2 halDP = halDx / ${glsl(p.pitch)};
+vec2 halDq = fract( halDP ) - 0.5;
+float halDs = mod( floor( halDP.x ) + floor( halDP.y ), 2.0 ) * 2.0 - 1.0;
+vec2 halDr = vec2( halDq.x + halDs * halDq.y, halDq.y - halDs * halDq.x ) * 0.70711;
+vec2 halDe = halDr / vec2( ${glsl(p.lozengeHalf[0])}, ${glsl(p.lozengeHalf[1])} );
+float halDd = length( halDe );
+float halDt = clamp( ( halDd - 0.7 ) / 0.3, 0.0, 1.0 );
+float halDh = 1.0 - halDt * halDt * ( 3.0 - 2.0 * halDt );
+vec2 halDg = ( -6.0 * halDt * ( 1.0 - halDt ) / 0.3 )
+  * ( halDe / vec2( ${glsl(p.lozengeHalf[0])}, ${glsl(p.lozengeHalf[1])} ) ) / max( halDd, 1e-4 );
+// Height gradient per metre of slab, in world x and z.
+vec2 halDgrad = vec2( halDg.x - halDs * halDg.y, halDs * halDg.x + halDg.y ) * 0.70711
+  * ${glsl(p.relief / p.pitch)};
+float halDFade = 1.0 - smoothstep( ${glsl(p.pitch * 0.35)}, ${glsl(p.pitch * 0.9)}, halDfoot );
+// Plates and their seams.
+vec2 halDpl = ( halDx - vec2( ${glsl(p.origin[0])}, ${glsl(p.origin[1])} ) ) / vec2( ${glsl(p.plate[0])}, ${glsl(p.plate[1])} );
+vec2 halDse = abs( fract( halDpl + 0.5 ) - 0.5 ) * vec2( ${glsl(p.plate[0])}, ${glsl(p.plate[1])} );
+float halDseam = max( halDeckLine( halDse.x, ${glsl(p.seam)}, halDfx ), halDeckLine( halDse.y, ${glsl(p.seam)}, halDfz ) );
+float halDid = halDeckHash( floor( halDpl ) + 3.0 );
+// The walkways either side of the sifters: paint worn off the lozenge tops.
+float halDz = abs( halDx.y - ${glsl(SITE_LAYOUT.factory.zones.sifting)} );
+float halDwalk = smoothstep( ${glsl(p.walk[0] - 0.15)}, ${glsl(p.walk[0] + 0.15)}, halDz )
+  * ( 1.0 - smoothstep( ${glsl(p.walk[1] - 0.15)}, ${glsl(p.walk[1] + 0.15)}, halDz ) )
+  * ( 0.7 + 0.3 * halDid );
+float halDtop = smoothstep( 0.45, 0.85, halDh );
+float halDbare = halDp * halDwalk * mix( 0.45, halDtop, halDFade );
+// Filtered chequer (iq's box-filtered checker), -1..1, 0 once sub-pixel.
+vec2 halDcq = halDx / ${glsl(p.chequer)};
+vec2 halDcw = max( vec2( fwidth( halDcq.x ), fwidth( halDcq.y ) ), vec2( 1e-4 ) );
+vec2 halDci = 2.0 * ( abs( fract( ( halDcq - 0.5 * halDcw ) * 0.5 ) - 0.5 )
+  - abs( fract( ( halDcq + 0.5 * halDcw ) * 0.5 ) - 0.5 ) ) / halDcw;
+float halDchq = -halDci.x * halDci.y * ( 1.0 - halDFade );
+vec3 halDpaint = vec3( ${p.paint.map(glsl).join(', ')} ) * ( 1.0 + ( halDid - 0.5 ) * ${glsl(p.plateSwing)} ) * ( 1.0 + 0.05 * halDchq )
+  * mix( 1.0, mix( 0.9, 1.06, halDh ), halDFade ) * ( 1.0 - 0.6 * halDseam ) * ( 1.0 - ${glsl(p.walkDarken)} * halDwalk );
+diffuseColor.rgb = mix( diffuseColor.rgb, halDpaint, halDp );
+diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${p.bare.map(glsl).join(', ')} ), halDbare );`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix( roughnessFactor, mix( ${glsl(p.paintRoughness)}, ${glsl(p.paintRoughness - 0.12)}, halDwalk ), halDp );
+roughnessFactor = mix( roughnessFactor, ${glsl(p.bareRoughness)}, halDbare );
+roughnessFactor += ${glsl(p.chequerRoughness)} * halDchq * halDp;`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+metalnessFactor = mix( metalnessFactor, 0.0, halDp );
+metalnessFactor = mix( metalnessFactor, 0.9, halDbare );`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  vec2 halDtilt = ( -halDgrad * halDFade + vec2( 0.70711 ) * ${glsl(p.chequerTilt)} * halDchq ) * halDp;
+  float halDtl = length( halDtilt );
+  halDtilt *= min( 1.0, 0.8 / max( halDtl, 1e-4 ) );
+  vec3 halDtx = normalize( ( viewMatrix * vec4( 1.0, 0.0, 0.0, 0.0 ) ).xyz );
+  vec3 halDtz = normalize( ( viewMatrix * vec4( 0.0, 0.0, 1.0, 0.0 ) ).xyz );
+  normal = normalize( normal + halDtx * halDtilt.x + halDtz * halDtilt.y );
+}`
+      );
+  };
+  const profile = SHELL_SURFACES.find(([candidate]) => candidate === material);
+  composeWorldSurface(material, profile?.[1] ?? 'metal', {
+    cacheKey: HAL_DECK_PLATE_CACHE_KEY,
+    overrides: profile?.[2],
+  });
+  // The old deck's stretched maps and the profile's metre-scale drift and
+  // ledge dust go with the plate on (uniforms, no recompile).
+  const surface = (
+    material.userData as { millosWorldSurface?: { uSurfMask?: { value: THREE.Vector4 } } }
+  ).millosWorldSurface;
+  const mask = surface?.uSurfMask?.value;
+  const detail = (
+    material.userData as { millosWorldSurface?: { uSurfDetail?: { value: THREE.Vector4 } } }
+  ).millosWorldSurface?.uSurfDetail?.value;
+  const authored = {
+    normalScale: material.normalScale.x,
+    aoMapIntensity: material.aoMapIntensity,
+    macro: mask?.w ?? 0,
+    dust: mask?.y ?? 0,
+    meso: detail?.x ?? 0,
+  };
+  onVisualTerm('halDeckPlate', (value) => {
+    const t = Math.min(1, Math.max(0, value));
+    const lerp = (a: number, b: number) => a + (b - a) * t;
+    material.normalScale.setScalar(lerp(authored.normalScale, 0));
+    material.aoMapIntensity = lerp(authored.aoMapIntensity, 0);
+    if (mask) {
+      mask.w = lerp(authored.macro, p.surfMacro);
+      mask.y = lerp(authored.dust, p.surfDust);
+    }
+    if (detail) detail.x = lerp(authored.meso, p.surfMeso);
+  });
+}
+
 SHELL_SURFACES.forEach(([material, profile, overrides]) => {
+  // The roof space's three are finished over their occlusion, below; the
+  // deck over its weathering, the gallery over its plate.
+  if (
+    ROOF_SPACE_OCCLUSION.has(material) ||
+    material === MATERIALS.roof ||
+    material === MATERIALS.gallery
+  ) {
+    return;
+  }
   applyWorldSurface(material, profile, overrides);
+});
+
+applyRoofWeathering(MATERIALS.roof, undefined);
+applyDeckPlate(MATERIALS.gallery);
+
+/**
+ * Worn floor paint (2026-12-12, fidelity judge c8 forklift: "the yellow walkway
+ * paint is flat and unworn next to well-textured concrete"). The lane edges and
+ * aisle lines, and the walkway film between them, wear as the slab does: the
+ * forklift tracks thin them and leave rubber across them, they chip along their
+ * edges and crack over the sawn joints, and carry a little flour
+ * (`applyFloorPaintWear`, `textures/factoryFloorMacro.ts`). The dock threshold
+ * takes the same wear in `OpenDockOpening.tsx`. `halPaintWear` 0 restores the
+ * flat paint. Instanced, so no batch is involved; no draw call is added.
+ */
+export const FLOOR_PAINT_CACHE_KEY = 'hal-floor-paint-v1';
+applyFloorPaintWear(MATERIALS.safetyPaint, {
+  wear: visualTerm('halPaintWear'),
+  plane: 'xz',
+  cacheKey: `${FLOOR_PAINT_CACHE_KEY}-line`,
+});
+applyFloorPaintWear(MATERIALS.walkway, {
+  wear: visualTerm('halPaintWear'),
+  plane: 'xz',
+  film: true,
+  cacheKey: `${FLOOR_PAINT_CACHE_KEY}-film`,
+});
+
+ROOF_SPACE_OCCLUSION.forEach((weights, material) => {
+  applyRoofSpaceOcclusion(material as THREE.MeshStandardMaterial, weights, undefined);
 });
 
 /**
@@ -1248,6 +2337,148 @@ export interface BoxInstance {
   readonly rotation?: readonly [number, number, number];
 }
 
+/**
+ * The generated unit-box surface (`factorySteelUnit`, `factoryConcreteUnit`)
+ * carries a normal atlas laid out on the unit box, so every instance stretches
+ * it by its own scale. On a 0.17 x 22 m pressure cap or a 0.42 x 22 m column it
+ * became a grain 50 times longer than it is wide: the vertically streaked steel
+ * the fidelity judge blocked on at the right edge of `interior` at 17.25 (it
+ * shows only in the sun's light: with `litKey` off the faces are plain). A set
+ * keeps the atlas only if no instance is more than this many times longer on
+ * one axis than on another; the slender sets take the analytic world-space
+ * finish alone (`SHELL_SURFACES`), which is sampled in metres.
+ */
+export const UNIT_ATLAS_MAX_ASPECT = 6;
+
+/** Paired control: 1 strips the unit-box atlas from slender sets, 0 draws it as before. */
+export const HAL_PLAIN_SLENDER = visualTerm('halPlainSlender');
+
+// ===========================================================================
+// SUB-PIXEL MEMBERS
+// ===========================================================================
+//
+// Hanger rods (35 mm), the end bays' roof bracing (60 mm) and the glazing's
+// intermediate mullions (80 mm) are a pixel or less wide from every hall and
+// site camera, and a sub-pixel box rasterises as a dashed, broken line in
+// both builds (the judge: "thin hanger wires, truss bracing and mullions alias
+// into broken lines"). D-129 faded the silo cage to matt grey; a box can do
+// better: each member is drawn at least WIRE_MIN_PIXELS wide and its alpha is
+// the share of that width it really covers, so a far rod is a continuous,
+// fainter line over whatever is behind it, and a near one is unchanged.
+// Transparent with depth writes, so the members still occlude each other.
+
+/** The widest a member is drawn, in pixels, before its coverage takes over. */
+export const WIRE_MIN_PIXELS = 1.4;
+/** Paired control: 0 draws the thin members at their true width, opaque. */
+export const HAL_THIN_WIRE = visualTerm('halThinWire');
+const HAL_WIRE_CACHE_KEY = 'hal-thin-wire-v1';
+/** Drawing-buffer height in pixels, written each frame by `useWirePixels`. */
+const WIRE_PIXELS = { value: 864 };
+const _wireBuffer = new THREE.Vector2();
+
+/**
+ * World metres one pixel spans at view depth `depth`, and the alpha a member
+ * of width `width` keeps once drawn WIRE_MIN_PIXELS wide. TS mirror of the GLSL.
+ */
+export function wireCoverage(width: number, depth: number, projectionYY: number, pixels: number) {
+  const metresPerPixel = (2 * depth) / (projectionYY * pixels);
+  const drawn = Math.max(width, WIRE_MIN_PIXELS * metresPerPixel);
+  return { drawn, cover: width / drawn };
+}
+
+const HAL_WIRE_VERTEX = /* glsl */ `
+#ifdef USE_INSTANCING
+{
+  vec3 halLen = vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );
+  vec4 halCentre = modelViewMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
+  float halMpp = 2.0 * max( -halCentre.z, 0.05 ) / ( projectionMatrix[ 1 ][ 1 ] * uHalWirePixels );
+  float halMin = ${WIRE_MIN_PIXELS.toFixed(2)} * halMpp;
+  float halLong = max( halLen.x, max( halLen.y, halLen.z ) );
+  vec3 halGrow = vec3( 1.0 );
+  float halCov = 1.0;
+  for ( int i = 0; i < 3; i ++ ) {
+    if ( halLen[ i ] < halLong && halLen[ i ] < halMin ) {
+      halGrow[ i ] = halMin / max( halLen[ i ], 1e-4 );
+      halCov = min( halCov, halLen[ i ] / halMin );
+    }
+  }
+  float halW = clamp( uHalThinWire, 0.0, 1.0 );
+  transformed *= mix( vec3( 1.0 ), halGrow, halW );
+  vHalWireCover = mix( 1.0, halCov, halW );
+}
+#endif
+`;
+
+function createWireMaterial(name: string, color: string, roughness: number, metalness = 0) {
+  const material = new THREE.MeshStandardMaterial({
+    name,
+    color,
+    roughness,
+    metalness,
+    transparent: true,
+    depthWrite: true,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uHalWirePixels = WIRE_PIXELS;
+    shader.uniforms.uHalThinWire = HAL_THIN_WIRE;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform float uHalWirePixels;\nuniform float uHalThinWire;\nvarying float vHalWireCover;'
+      )
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${HAL_WIRE_VERTEX}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vHalWireCover;')
+      .replace(
+        '#include <opaque_fragment>',
+        '#include <opaque_fragment>\n#ifdef USE_INSTANCING\ngl_FragColor.a *= vHalWireCover;\n#endif'
+      );
+  };
+  material.customProgramCacheKey = () => HAL_WIRE_CACHE_KEY;
+  return material;
+}
+
+/** The thin members' finishes: the parts they were split from, matt where those were sheeny. */
+export const WIRE_MATERIALS = {
+  hanger: createWireMaterial('factory-hanger-rod', '#48545a', 0.4, 0.7),
+  brace: createWireMaterial('factory-roof-brace', '#3d555f', 0.5),
+  mullion: createWireMaterial('factory-glazing-mullion', '#3b4246', 0.4),
+} as const;
+
+/**
+ * Roof steel in a light grey paint (2026-12-11, routed from `light`): under
+ * the same bounce the '#3d555f' trusses and bracing were about 4x darker than
+ * the liner they cross and drew a black silhouette over the fittings at night.
+ * A light-grey coat, as hall roof steel commonly is, keeps them reading as
+ * structure in front of the liner. `halRoofSteel` 0 restores the teal. Not a
+ * uniform: the listener sets the colour, no recompile.
+ */
+export const ROOF_STEEL_PAINT = { from: '#3d555f', to: '#8a8e92' } as const;
+const _roofSteelFrom = new THREE.Color(ROOF_STEEL_PAINT.from);
+const _roofSteelTo = new THREE.Color(ROOF_STEEL_PAINT.to);
+onVisualTerm('halRoofSteel', (value) => {
+  const t = THREE.MathUtils.clamp(value, 0, 1);
+  for (const material of [MATERIALS.trussSteel, WIRE_MATERIALS.brace]) {
+    material.color.copy(_roofSteelFrom).lerp(_roofSteelTo, t);
+  }
+});
+
+/** Keep the wires' pixel size current; no allocation per frame. */
+function useWirePixels() {
+  useFrame(({ gl }) => {
+    gl.getDrawingBufferSize(_wireBuffer);
+    if (_wireBuffer.y > 0) WIRE_PIXELS.value = _wireBuffer.y;
+  });
+}
+
+/** Whether the unit-box atlas can serve every instance of a set without visible stretch. */
+export function unitAtlasFits(instances: readonly BoxInstance[]): boolean {
+  return instances.every(({ scale }) => {
+    const sizes = scale.map(Math.abs);
+    return Math.max(...sizes) <= UNIT_ATLAS_MAX_ASPECT * Math.max(Math.min(...sizes), 1e-6);
+  });
+}
+
 function InstancedBoxes({
   instances,
   material,
@@ -1255,6 +2486,8 @@ function InstancedBoxes({
   receiveShadow = false,
   renderOrder,
   generatedSurface = true,
+  formBase,
+  formTerm = 'halShellForm',
 }: {
   readonly instances: readonly BoxInstance[];
   readonly material: THREE.Material | readonly THREE.Material[];
@@ -1263,8 +2496,34 @@ function InstancedBoxes({
   readonly renderOrder?: number;
   /** False keeps the plain box: the atlas is fitted to the unit box and stretches with it. */
   readonly generatedSurface?: boolean;
+  /**
+   * How many leading instances the hall had before the new shell parts
+   * (appended after them). With `halShellForm` at 0 only those are drawn: the
+   * paired control for the new geometry, and its draw cost under --termcounts.
+   */
+  readonly formBase?: number;
+  /** The term that cuts back to `formBase` (default `halShellForm`). */
+  readonly formTerm?: 'halShellForm' | 'halRooflights';
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
+  const atlasFits = useMemo(() => unitAtlasFits(instances), [instances]);
+  const [plainSlender, setPlainSlender] = useState(HAL_PLAIN_SLENDER.value > 0.5);
+  useLayoutEffect(
+    () =>
+      atlasFits ? undefined : onVisualTerm('halPlainSlender', (v) => setPlainSlender(v > 0.5)),
+    [atlasFits]
+  );
+
+  useLayoutEffect(() => {
+    if (formBase === undefined) return undefined;
+    return onVisualTerm(formTerm, (value) => {
+      const mesh = ref.current;
+      if (!mesh) return;
+      const count = value > 0.5 ? instances.length : Math.min(formBase, instances.length);
+      mesh.count = count;
+      mesh.visible = count > 0;
+    });
+  }, [formBase, formTerm, instances]);
 
   useLayoutEffect(() => {
     if (!ref.current) return;
@@ -1278,11 +2537,18 @@ function InstancedBoxes({
       ref.current?.setMatrixAt(index, object.matrix);
     });
     ref.current.instanceMatrix.needsUpdate = true;
+    // The sphere covers every instance, whatever `halShellForm` shows now:
+    // computeBoundingSphere reads `count`, and a set drawn short at this moment
+    // must not stay culled to the short set when the term comes back.
+    const shown = ref.current.count;
+    ref.current.count = instances.length;
     ref.current.computeBoundingSphere();
+    ref.current.count = shown;
   }, [instances]);
 
   const generatedAsset =
     generatedSurface &&
+    (atlasFits || !plainSlender) &&
     material instanceof THREE.MeshStandardMaterial &&
     !material.transparent &&
     material.emissive.getHex() === 0
@@ -1292,6 +2558,7 @@ function InstancedBoxes({
           MATERIALS.wallCladding,
           MATERIALS.wallParapet,
           MATERIALS.plinth,
+          MATERIALS.plinthWall,
         ].includes(material)
         ? 'factoryConcreteUnit'
         : 'factorySteelUnit'
@@ -1863,6 +3130,85 @@ export function buildFactoryRoofStructure(): {
   return { frames, purlins, glazingBars };
 }
 
+const _strutQuat = new THREE.Quaternion();
+const _strutEuler = new THREE.Euler();
+const _strutDir = new THREE.Vector3();
+const _strutX = new THREE.Vector3(1, 0, 0);
+
+/** A square-section member between two points, as a unit-box instance. */
+function strut(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+  section: number
+): BoxInstance {
+  _strutDir.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const length = _strutDir.length();
+  _strutQuat.setFromUnitVectors(_strutX, _strutDir.normalize());
+  _strutEuler.setFromQuaternion(_strutQuat);
+  return {
+    position: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
+    scale: [length, section, section],
+    rotation: [_strutEuler.x, _strutEuler.y, _strutEuler.z],
+  };
+}
+
+/**
+ * What the trusses were missing ("trusses with gusset plates, purlins
+ * and bracing; columns with base plates and haunches"): a gusset plate at
+ * every panel node of both chords, a knee brace from each wall column to the
+ * bottom chord, and X-bracing in the roof plane of both end bays. Same
+ * datums as `buildFactoryRoofStructure` (its `lowerY`, `upperY`, nodes).
+ */
+export function buildFactoryRoofSteelDetails(): BoxInstance[] {
+  const parts: BoxInstance[] = [];
+  const halfSpan = FLOOR_WIDTH / 2 - 0.45;
+  const lowerY = SITE_LAYOUT.factory.bounds.maxY - 2.9;
+  const underside = (x: number) => roofDeckTopAt(x) - 0.36;
+  const upperY = (x: number) =>
+    underside(x) - 0.3 - (ROOF_PURLIN_CLEARANCE + ROOF_PURLIN_SECTION.depth + TOP_CHORD_AIR);
+  const nodes = Array.from({ length: 13 }, (_, i) => -halfSpan + (2 * halfSpan * i) / 12);
+  // 0.22 thick: proud of the 0.12 web, the 0.18 posts and the 0.2 diagonals.
+  const plate = 0.22;
+  for (const z of FACTORY_SIDE_COLUMN_Z) {
+    nodes.forEach((x, i) => {
+      const end = i === 0 || i === nodes.length - 1;
+      const inset = end ? -Math.sign(x) * 0.3 : 0;
+      parts.push({ position: [x + inset, lowerY + 0.2, z], scale: [0.7, 0.8, plate] });
+      const slope = Math.atan(Math.tan(ROOF_PITCH)) * (x < 0 ? 1 : x > 0 ? -1 : 0);
+      parts.push({
+        position: [x + inset, upperY(x) - 0.2, z],
+        scale: [0.7, 0.8, plate],
+        rotation: [0, 0, slope],
+      });
+    });
+    // Knee braces, column face to bottom chord.
+    for (const side of [-1, 1] as const) {
+      parts.push(
+        strut(
+          [side * (halfSpan - 0.2), lowerY - 2.3, z],
+          [side * (halfSpan - 2.6), lowerY - 0.29, z],
+          0.16
+        )
+      );
+    }
+  }
+  // End-bay bracing in the roof plane, under the top chords.
+  const braceY = (x: number) => upperY(x) + 0.22;
+  for (const end of [-1, 1] as const) {
+    const z0 = end * 30;
+    const z1 = end * (FLOOR_DEPTH / 2 - 0.3);
+    for (const side of [-1, 1] as const) {
+      const xa = side * 2;
+      const xb = side * (halfSpan - 1.5);
+      parts.push(
+        strut([xa, braceY(xa), z0], [xb, braceY(xb), z1], 0.06),
+        strut([xb, braceY(xb), z0], [xa, braceY(xa), z1], 0.06)
+      );
+    }
+  }
+  return parts;
+}
+
 /** The rendered panes are also the authoritative light-path test targets. */
 export function buildFactoryRoofGlazing(): BoxInstance[] {
   return ([-1, 1] as const).flatMap((side) => {
@@ -2216,6 +3562,503 @@ export function buildFactoryParapetCopeChamfers(): BoxInstance[] {
   ];
 }
 
+// ===========================================================================
+// CURTAIN-WALL TRIM, GABLES, ROOF FURNITURE (2026-12-09)
+// ===========================================================================
+//
+// rt6-after: from outside the hall "reads as a wireframe box":
+// thin flat bars, no plinth, no eaves line, no corner posts, a flat slab roof.
+// Every part below is a box in an instanced set that already exists or in one
+// new set per material, built once at mount.
+
+/** Pressure caps over the mullions and transoms: proud of the glass, outside. */
+export const CURTAIN_CAP = {
+  /** Vertical cap face width, and the depth band it occupies outside the glass centre. */
+  // Sized for the overview camera, ~0.08 m a pixel at the facade: a cap two
+  // pixels wide with a shadowed return reads as a frame, not a wire.
+  mullionWidth: 0.17,
+  mullionFrom: 0.055,
+  // 0.245 (0.19 deep) closed the long side walls into a dark grille at the
+  // overview's ~77 degrees: each cap's side face hid 0.19 m of every 0.7 m of
+  // projected pitch, so neither the sky in the glass by day nor the lit hall
+  // behind it at night showed (2026-12-11). 0.095 deep is still proud of the
+  // 0.08 m frames, and face-on the cap reads as wide as before.
+  mullionTo: 0.15,
+  /** Horizontal cap height and its (shallower) band, so the verticals lead. */
+  transomHeight: 0.13,
+  transomFrom: 0.06,
+  transomTo: 0.13,
+} as const;
+
+interface CapRun {
+  /** Facade key: axis of the facade normal and its glass centre plane. */
+  readonly key: string;
+  /** 0: the run is vertical (along y); 1: horizontal (along the facade). */
+  readonly kind: 0 | 1;
+  /** Position across the run (along-facade for verticals, y for horizontals). */
+  across: number;
+  from: number;
+  to: number;
+  width: number;
+}
+
+/** Merge cap runs that overlap or nearly touch on the same line, so no two caps share a face. */
+function mergeCapRuns(runs: CapRun[], acrossTolerance: number): CapRun[] {
+  const sorted = [...runs].sort(
+    (a, b) =>
+      a.key.localeCompare(b.key) || a.kind - b.kind || a.across - b.across || a.from - b.from
+  );
+  const merged: CapRun[] = [];
+  for (const run of sorted) {
+    const hit = merged.find(
+      (other) =>
+        other.key === run.key &&
+        other.kind === run.kind &&
+        Math.abs(other.across - run.across) < acrossTolerance &&
+        run.from <= other.to + 0.02 &&
+        run.to >= other.from - 0.02
+    );
+    if (!hit) {
+      merged.push({ ...run });
+      continue;
+    }
+    const lo = Math.min(hit.across - hit.width / 2, run.across - run.width / 2);
+    const hi = Math.max(hit.across + hit.width / 2, run.across + run.width / 2);
+    hit.across = (lo + hi) / 2;
+    hit.width = hi - lo;
+    hit.from = Math.min(hit.from, run.from);
+    hit.to = Math.max(hit.to, run.to);
+  }
+  return merged;
+}
+
+/**
+ * Pressure caps for every opening: one over each edge frame and intermediate
+ * mullion, one along each head, sill and transom. Runs that meet on a line
+ * (two lights' shared frame, a column of stacked lights) merge into one cap.
+ */
+export function buildCurtainWallCaps(panes: readonly BoxInstance[]): BoxInstance[] {
+  const runs: CapRun[] = [];
+  for (const pane of panes) {
+    const { axis, columns, rows } = glazingDivisions(pane);
+    const normalAxis = 2 - axis;
+    const plane = pane.position[normalAxis];
+    const key = `${normalAxis}:${plane.toFixed(3)}`;
+    const centre = pane.position[axis];
+    const width = pane.scale[axis];
+    const [y, height] = [pane.position[1], pane.scale[1]];
+    const bottom = y - height / 2 - 0.07;
+    const top = y + height / 2 + 0.07;
+    const verticals = [centre - width / 2 - 0.07, centre + width / 2 + 0.07];
+    for (let i = 1; i < columns; i++) verticals.push(centre - width / 2 + (i * width) / columns);
+    for (const along of verticals) {
+      runs.push({
+        key,
+        kind: 0,
+        across: along,
+        from: bottom,
+        to: top,
+        width: CURTAIN_CAP.mullionWidth,
+      });
+    }
+    const horizontals = [y - height / 2 - 0.07, y + height / 2 + 0.07];
+    for (let j = 1; j < rows; j++) horizontals.push(y - height / 2 + (j * height) / rows);
+    for (const level of horizontals) {
+      runs.push({
+        key,
+        kind: 1,
+        across: level,
+        from: centre - width / 2 - 0.13,
+        to: centre + width / 2 + 0.13,
+        width: CURTAIN_CAP.transomHeight,
+      });
+    }
+  }
+  const caps: BoxInstance[] = [];
+  for (const run of mergeCapRuns(runs, 0.25)) {
+    const [axisText, planeText] = run.key.split(':');
+    const normalAxis = Number(axisText);
+    const plane = Number(planeText);
+    const outward = Math.sign(plane) || 1;
+    const band =
+      run.kind === 0
+        ? [CURTAIN_CAP.mullionFrom, CURTAIN_CAP.mullionTo]
+        : [CURTAIN_CAP.transomFrom, CURTAIN_CAP.transomTo];
+    const normalCentre = plane + (outward * (band[0] + band[1])) / 2;
+    const depth = band[1] - band[0];
+    const along = normalAxis === 2 ? 0 : 2;
+    const position: [number, number, number] = [0, 0, 0];
+    const scale: [number, number, number] = [0, 0, 0];
+    position[normalAxis] = normalCentre;
+    scale[normalAxis] = depth;
+    if (run.kind === 0) {
+      position[along] = run.across;
+      scale[along] = run.width;
+      position[1] = (run.from + run.to) / 2;
+      scale[1] = run.to - run.from;
+    } else {
+      position[1] = run.across;
+      scale[1] = run.width;
+      position[along] = (run.from + run.to) / 2;
+      scale[along] = run.to - run.from;
+    }
+    caps.push({ position, scale });
+  }
+  return caps;
+}
+
+/** Glass centre plane of the side facades (`buildFactoryGlazing`'s 0.31 m set-out). */
+const SIDE_GLASS_X = FLOOR_WIDTH / 2 + 0.31;
+const FRONT_GLASS_Z = FLOOR_DEPTH / 2 + 0.31;
+
+/**
+ * Rainwater goods. The deck falls to box gutters behind the side parapets, so
+ * the downpipes are on the long side walls, one in front of each wall
+ * column's slot, from a hopper head on the parapet to a shoe at the ground,
+ * stood off on brackets back to the column.
+ */
+export function buildFactoryRainwaterGoods(): BoxInstance[] {
+  const parts: BoxInstance[] = [];
+  const pipe = 0.11;
+  const { topBandBottom } = FACTORY_ENVELOPE_SPEC;
+  for (const side of [-1, 1] as const) {
+    // Clear of the mullion caps (out to SIDE_GLASS_X + 0.245).
+    const x = side * (SIDE_GLASS_X + 0.33);
+    for (const z of FACTORY_SIDE_COLUMN_Z) {
+      // Pipe, foot to hopper, through the eaves cornice.
+      const pipeTop = topBandBottom + 0.12;
+      parts.push({ position: [x, (0.1 + pipeTop) / 2, z], scale: [pipe, pipeTop - 0.1, pipe] });
+      // Shoe, kicked out at the foot.
+      parts.push({ position: [x + side * 0.08, 0.1, z], scale: [0.27, 0.09, pipe + 0.01] });
+      // Hopper head on the parapet band above the cornice (top 0.06 over the band foot).
+      parts.push({ position: [x, topBandBottom + 0.29, z], scale: [0.3, 0.36, 0.36] });
+      // From inside the parapet face (40.275) into the hopper.
+      parts.push({
+        position: [side * (SIDE_GLASS_X + 0.33 - 0.22), topBandBottom + 0.36, z],
+        scale: [0.36, 0.12, 0.14],
+      });
+      // Stand-off brackets back to the column through its slot.
+      // From the column's outer face (39.76) to the pipe's centre line.
+      const columnFace = FLOOR_WIDTH / 2 - 0.24;
+      const reach = SIDE_GLASS_X + 0.33 - columnFace;
+      for (let y = 2.2; y < topBandBottom - 0.5; y += 3) {
+        parts.push({
+          position: [side * (columnFace + reach / 2), y, z],
+          scale: [reach, 0.05, 0.05],
+        });
+        parts.push({ position: [x, y, z], scale: [pipe + 0.03, 0.07, pipe + 0.03] });
+      }
+    }
+  }
+  return parts;
+}
+
+/**
+ * The eaves line ("the plinth and eaves line will do as much as the
+ * shader for the wireframe read"): a drip cornice along the foot of the
+ * parapet band on all four sides, 0.45 m proud of the band, so the glass
+ * stops under a shadowed horizontal instead of running into a flat strip.
+ * The gables' run sits 5 mm lower so the two never share a face at a corner.
+ */
+export const EAVES_CORNICE = { from: 0.2, to: 0.72, height: 0.18, overlap: 0.06 } as const;
+
+export function buildFactoryEavesCornice(): BoxInstance[] {
+  const { from, to, height, overlap } = EAVES_CORNICE;
+  const { topBandBottom } = FACTORY_ENVELOPE_SPEC;
+  const y = topBandBottom + overlap - height / 2;
+  const depth = to - from;
+  const parts: BoxInstance[] = [];
+  for (const side of [-1, 1] as const) {
+    parts.push({
+      position: [side * (FLOOR_WIDTH / 2 + (from + to) / 2), y, 0],
+      scale: [depth, height, FLOOR_DEPTH + 2 * to],
+    });
+    // The identity sign hangs over the front run (x -36 to -24): the cornice
+    // stops 0.1 m either side of it.
+    const end = FLOOR_WIDTH / 2 + to - 0.01;
+    const runs: [number, number][] =
+      side > 0
+        ? [
+            [-end, -36.1],
+            [-23.9, end],
+          ]
+        : [[-end, end]];
+    for (const [a, b] of runs) {
+      parts.push({
+        position: [(a + b) / 2, y - 0.005, side * (FLOOR_DEPTH / 2 + (from + to) / 2)],
+        scale: [b - a, height, depth],
+      });
+    }
+  }
+  return parts;
+}
+
+/**
+ * Corner posts: an L of folded aluminium standing off each building corner,
+ * plinth to coping, so the corners read as posts rather than where two
+ * glass planes happen to stop.
+ */
+export function buildFactoryCornerPosts(): BoxInstance[] {
+  const posts: BoxInstance[] = [];
+  const bottom = FACTORY_ENVELOPE_SPEC.baseHeight - 0.02;
+  const top = SITE_LAYOUT.factory.bounds.maxY + 0.24;
+  const y = (bottom + top) / 2;
+  const h = top - bottom;
+  for (const sx of [-1, 1] as const) {
+    for (const sz of [-1, 1] as const) {
+      // Front leaf (faces +/-z) and side leaf (faces +/-x), 1.15 m wide each.
+      // Each leaf ends 2 cm inside the other, so no end face lies on a face.
+      // Leaves 0.2-0.32 outside the glass, over the 0.245 caps.
+      posts.push({
+        position: [sx * (SIDE_GLASS_X + 0.3 - 0.51), y, sz * (FRONT_GLASS_Z + 0.26)],
+        scale: [1.02, h, 0.12],
+      });
+      posts.push({
+        position: [sx * (SIDE_GLASS_X + 0.26), y, sz * (FRONT_GLASS_Z + 0.3 - 0.51)],
+        scale: [0.12, h, 1.02],
+      });
+    }
+  }
+  return posts;
+}
+
+/**
+ * The plinth's sill flashing: a drip that projects past the caps, on every
+ * plinth segment. Side-wall flashings sit 5 mm higher than the gables', so
+ * the two never share a top face where they cross at a corner.
+ */
+export function buildFactoryPlinthFlashing(): BoxInstance[] {
+  const { baseHeight } = FACTORY_ENVELOPE_SPEC;
+  return buildFactoryLowerWallSegments().map((segment) => {
+    const front = segment.scale[0] > segment.scale[2];
+    const wall = front ? segment.position[2] : segment.position[0];
+    const outward = Math.sign(wall) || 1;
+    const lift = front ? 0 : 0.005;
+    const from = -0.3;
+    const to = 0.62;
+    const centre = wall + (outward * (from + to)) / 2;
+    const y = baseHeight + 0.015 + lift;
+    return front
+      ? {
+          position: [segment.position[0], y, centre],
+          scale: [segment.scale[0] + 0.1, 0.06, to - from],
+        }
+      : {
+          position: [centre, y, segment.position[2]],
+          scale: [to - from, 0.06, segment.scale[2] + 0.1],
+        };
+  });
+}
+
+/** Top of the roof deck at world x (both halves pitch down from the ridge at x 0). */
+export function roofDeckTopAt(x: number): number {
+  return ROOF_DECK_TOP + (ROOF_HALF_CENTRE - Math.abs(x)) * Math.tan(ROOF_PITCH);
+}
+
+/** How far the gable parapet stands above the deck it closes. */
+export const GABLE_UPSTAND = 0.25;
+
+/**
+ * The gable parapets. The deck rises 1.6 m above the 22 m parapet at the
+ * ridge, so each gable showed the deck's 0.36 m edge and, under it, open air
+ * into the roof space. A pitched parapet now closes it, standing GABLE_UPSTAND
+ * over the deck, inside the parapet's own depth. One geometry for both.
+ */
+export function buildGableInfillGeometry(): THREE.BufferGeometry {
+  const base = SITE_LAYOUT.factory.bounds.maxY - 0.1;
+  const apex = roofDeckTopAt(0) + GABLE_UPSTAND;
+  const reach =
+    ROOF_HALF_CENTRE +
+    (roofDeckTopAt(ROOF_HALF_CENTRE) + GABLE_UPSTAND - base) / Math.tan(ROOF_PITCH);
+  const positions: number[] = [];
+  const push = (...points: [number, number, number][]) => {
+    for (const point of points) positions.push(...point);
+  };
+  for (const gable of [-1, 1] as const) {
+    const zo = gable * (FLOOR_DEPTH / 2 + 0.26);
+    const zi = gable * (FLOOR_DEPTH / 2 - 0.22);
+    const l: [number, number] = [-reach, base];
+    const t: [number, number] = [0, apex];
+    const r: [number, number] = [reach, base];
+    // Faces wound counter-clockwise seen from outside each face.
+    const outer = (p: [number, number]): [number, number, number] => [p[0], p[1], zo];
+    const inner = (p: [number, number]): [number, number, number] => [p[0], p[1], zi];
+    if (gable > 0) {
+      push(outer(l), outer(r), outer(t));
+      push(inner(l), inner(t), inner(r));
+    } else {
+      push(outer(l), outer(t), outer(r));
+      push(inner(l), inner(r), inner(t));
+    }
+    // The two sloped tops.
+    for (const [a, b] of [
+      [l, t],
+      [t, r],
+    ] as const) {
+      const quad =
+        gable > 0
+          ? [outer(a), inner(a), inner(b), outer(b)]
+          : [inner(a), outer(a), outer(b), inner(b)];
+      push(quad[0], quad[2], quad[1], quad[0], quad[3], quad[2]);
+    }
+  }
+  // The parapet's material carries a normal map, whose tangent frame comes
+  // from UV derivatives: a mesh with no UVs would shade NaN. Planar, in metres.
+  const uvs: number[] = [];
+  for (let i = 0; i < positions.length; i += 3) {
+    uvs.push((positions[i] + positions[i + 2]) / 3, positions[i + 1] / 1.55);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/** Copings: side parapets (level) and the gables (pitched, on the infill's top edges). */
+export function buildFactoryCopings(): BoxInstance[] {
+  const copings: BoxInstance[] = [];
+  const level = SITE_LAYOUT.factory.bounds.maxY + 0.26;
+  for (const side of [-1, 1] as const) {
+    copings.push({
+      position: [side * (FLOOR_WIDTH / 2 + 0.01), level, 0],
+      scale: [0.76, 0.08, FLOOR_DEPTH + 0.72],
+    });
+  }
+  const base = SITE_LAYOUT.factory.bounds.maxY - 0.1;
+  const apex = roofDeckTopAt(0) + GABLE_UPSTAND;
+  const reach =
+    ROOF_HALF_CENTRE +
+    (roofDeckTopAt(ROOF_HALF_CENTRE) + GABLE_UPSTAND - base) / Math.tan(ROOF_PITCH);
+  const slope = Math.atan2(apex - base, reach);
+  const length = Math.hypot(reach, apex - base) + 0.3;
+  for (const gable of [-1, 1] as const) {
+    for (const side of [-1, 1] as const) {
+      copings.push({
+        position: [
+          (side * reach) / 2,
+          (base + apex) / 2 + 0.03 / Math.cos(slope),
+          gable * (FLOOR_DEPTH / 2 + 0.02),
+        ],
+        scale: [length, 0.08, 0.72],
+        rotation: [0, 0, -side * slope],
+      });
+    }
+  }
+  return copings;
+}
+
+/** Deck-local Z gaps between standing seams that carry rooflights (clear of plant and wells). */
+export const ROOFLIGHT_GAPS = [3, 7, 12, 14, 20] as const;
+/**
+ * Rooflight sheets in deck-local X: 3 m sheets every 6.4 m, staggered half a
+ * step on alternate gaps. Continuous eaves-to-ridge runs read from the
+ * overview as painted stripes (2026-12-09); a checker of sheets reads as
+ * rooflights.
+ */
+function rooflightSheets(gapIndex: number): [number, number][] {
+  const sheets: [number, number][] = [];
+  for (let a = -19.3 + (gapIndex % 2) * 3.2; a + 3 <= 19.3; a += 6.4) sheets.push([a, a + 3]);
+  return sheets;
+}
+const ROOFLIGHT_WIDTH = 1.6;
+
+/**
+ * GRP rooflight sheets on the deck, seen from outside only. Daylit undersides
+ * (a 6 mm emitter under the liner, white by day and near-black at night) read
+ * in two blind reads as paired white strips along the ribs at noon and black
+ * dashes at 22:00, and were taken out (2026-12-09): the liner below is plain.
+ */
+export function buildFactoryRooflights(): { top: BoxInstance[] } {
+  const top: BoxInstance[] = [];
+  for (const side of [-1, 1] as const) {
+    const slope = roofSlope(side);
+    const normal = { x: -Math.sin(slope), y: Math.cos(slope) };
+    for (const [gapIndex, gap] of ROOFLIGHT_GAPS.entries()) {
+      const z = ROOF_BATTEN_GAP_Z(gap);
+      for (const [a, b] of rooflightSheets(gapIndex + (side > 0 ? 1 : 0))) {
+        const seat = deckPoint(side, (a + b) / 2);
+        const length = b - a;
+        // 3 mm into the deck, 27 mm proud.
+        top.push({
+          position: [seat.x + normal.x * 0.012, seat.y + normal.y * 0.012, z],
+          scale: [length, 0.03, ROOFLIGHT_WIDTH],
+          rotation: [0, 0, slope],
+        });
+      }
+    }
+  }
+  return { top };
+}
+
+/** Ridge capping and a row of ridge ventilators along it. */
+export function buildFactoryRidge(): BoxInstance[] {
+  const ridge = roofDeckTopAt(0);
+  const parts: BoxInstance[] = [
+    // Centred on the ridge line: 4 cm proud there, still 2 cm into the deck at its edges.
+    { position: [0, ridge, 0], scale: [0.9, 0.08, FLOOR_DEPTH + 0.4] },
+  ];
+  for (let z = -40.5; z <= 40.5; z += 9) {
+    parts.push(
+      { position: [0, ridge + 0.25, z], scale: [1.0, 0.5, 1.7] },
+      { position: [0, ridge + 0.52, z], scale: [1.35, 0.07, 2.05] }
+    );
+  }
+  return parts;
+}
+
+function GableInfill() {
+  const geometry = useMemo(buildGableInfillGeometry, []);
+  const ref = useRef<THREE.Mesh>(null);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useLayoutEffect(
+    () =>
+      onVisualTerm('halShellForm', (value) => {
+        if (ref.current) ref.current.visible = value > 0.5;
+      }),
+    []
+  );
+  return (
+    <mesh
+      ref={ref}
+      name="factory-gable-parapets"
+      geometry={geometry}
+      material={MATERIALS.wallParapet}
+      castShadow
+      receiveShadow
+    />
+  );
+}
+
+const FIXTURE_REFLECTOR_SHARE = 0.42;
+
+/**
+ * The luminaires' reflectors follow their lens: emitted light, so
+ * `meshBasicMaterial`, written only on change.
+ */
+function useHallEmitters(): void {
+  const last = useRef(new THREE.Color(Number.NaN, Number.NaN, Number.NaN));
+  useFrame(() => {
+    if (lensChanged(last.current, MATERIALS.fixtureGlow.color)) {
+      MATERIALS.fixtureReflector.color
+        .copy(MATERIALS.fixtureGlow.color)
+        .multiplyScalar(FIXTURE_REFLECTOR_SHARE);
+    }
+  });
+}
+
+/**
+ * True (and `last` updated) when the lens colour moved. Compares the unclamped
+ * components: the day and night lens colours are both above 1, so `getHex()`
+ * clamps both to ffffff and never saw the change.
+ */
+export function lensChanged(last: THREE.Color, lens: THREE.Color): boolean {
+  if (last.r === lens.r && last.g === lens.g && last.b === lens.b) return false;
+  last.copy(lens);
+  return true;
+}
+
 function FactoryShell() {
   const lowerWallSegments = useMemo(buildFactoryLowerWallSegments, []);
   const parapetSegments = useMemo(buildFactoryParapetSegments, []);
@@ -2237,8 +4080,24 @@ function FactoryShell() {
 
     result.push(...buildFactoryParapetCopeChamfers(), ...buildFactoryRooftopPlantTrim());
 
+    // Last, so `halShellForm` 0 can drop them (formBase).
+    result.push(...buildFactoryRidge());
+
     return result;
   }, [roofEnvelope, roofStructure]);
+
+  // The end bays' 60 mm roof-plane bracing is drawn as wires (sub-pixel members).
+  const steelDetails = useMemo(buildFactoryRoofSteelDetails, []);
+  const trussParts = useMemo(
+    () => [...roofStructure.frames, ...steelDetails.filter((part) => part.scale[1] > 0.1)],
+    [roofStructure, steelDetails]
+  );
+  const roofBracing = useMemo(
+    () => steelDetails.filter((part) => part.scale[1] <= 0.1),
+    [steelDetails]
+  );
+  const rooflights = useMemo(buildFactoryRooflights, []);
+  const ridgeCount = useMemo(() => buildFactoryRidge().length, []);
 
   const roofBattens = useMemo<readonly BoxInstance[]>(() => {
     const result: BoxInstance[] = [];
@@ -2286,9 +4145,20 @@ function FactoryShell() {
   const rooftopPlant = useMemo(buildFactoryRooftopPlant, []);
 
   const windows = useMemo(buildFactoryGlazing, []);
+  const facadeBase = useMemo(() => buildFactoryFacadeFrames(windows).length, [windows]);
   const windowLights = useMemo(() => buildFactoryGlazingLights(windows), [windows]);
+  // The 80 mm intermediate mullions and transoms: sub-pixel from outside, drawn as wires.
+  const glazingBars = useMemo(() => buildFactoryGlazingBars(windows), [windows]);
   const facadeAccents = useMemo(
-    () => [...buildFactoryFacadeFrames(windows), ...buildFactoryGlazingBars(windows)],
+    () => [
+      ...buildFactoryFacadeFrames(windows),
+      ...buildCurtainWallCaps(windows),
+      ...buildFactoryRainwaterGoods(),
+      ...buildFactoryCornerPosts(),
+      ...buildFactoryPlinthFlashing(),
+      ...buildFactoryCopings(),
+      ...buildFactoryEavesCornice(),
+    ],
     [windows]
   );
 
@@ -2305,10 +4175,11 @@ function FactoryShell() {
     <group name="persistent-factory-wall-envelope">
       <InstancedBoxes
         instances={lowerWallSegments}
-        material={MATERIALS.wall}
+        material={MATERIALS.plinthWall}
         castShadow
         receiveShadow
       />
+      <GableInfill />
       <InstancedBoxes
         instances={parapetSegments}
         material={MATERIALS.wallParapet}
@@ -2317,10 +4188,21 @@ function FactoryShell() {
       />
       <InstancedBoxes instances={columns} material={MATERIALS.steel} castShadow receiveShadow />
       <InstancedBoxes
-        instances={roofStructure.frames}
-        material={MATERIALS.steelTrim}
+        instances={trussParts}
+        material={MATERIALS.trussSteel}
         castShadow
         receiveShadow
+        formBase={roofStructure.frames.length}
+      />
+      {/* Receives: split out of the truss set without its shadow flags, the
+          bracing the low sun reaches through the glazing lit up orange under
+          the liner while the truss beside it stayed in the roof's shadow. */}
+      <InstancedBoxes
+        instances={roofBracing}
+        material={WIRE_MATERIALS.brace}
+        receiveShadow
+        formBase={0}
+        generatedSurface={false}
       />
       {/* No shadow casting: under the opaque deck they could only shade the
           deck's own underside, which the sun never reaches. */}
@@ -2336,6 +4218,7 @@ function FactoryShell() {
         material={MATERIALS.roofTrim}
         castShadow
         receiveShadow
+        formBase={roofDetails.length - ridgeCount}
       />
       <RoofBattens instances={roofBattens} />
       <InstancedBoxes
@@ -2346,10 +4229,24 @@ function FactoryShell() {
       />
       <InstancedBoxes instances={roofSkylights} material={MATERIALS.skylight} />
       <InstancedBoxes
+        instances={rooflights.top}
+        material={MATERIALS.rooflight}
+        receiveShadow
+        formBase={0}
+        formTerm="halRooflights"
+      />
+      <InstancedBoxes
         instances={facadeAccents}
-        material={MATERIALS.steelTrim}
+        material={MATERIALS.curtainFrame}
         castShadow
         receiveShadow
+        formBase={facadeBase}
+      />
+      <InstancedBoxes
+        instances={glazingBars}
+        material={WIRE_MATERIALS.mullion}
+        receiveShadow
+        generatedSurface={false}
       />
       <InstancedBoxes
         instances={windowLights}
@@ -2363,6 +4260,15 @@ function FactoryShell() {
 
 /** Peak emissive of the backlit letters at full night. */
 export const IDENTITY_SIGN_GLOW = 1.4;
+
+/**
+ * The sign's face is matt print on a diffusing light-box panel: fully rough,
+ * so its specular is a dim wide lobe that cannot veil panel and letters alike
+ * whatever the hour's light. (`envMapIntensity` would not help: with the
+ * scene's environment and no `material.envMap`, three r186 uses
+ * `scene.environmentIntensity` instead.)
+ */
+export const IDENTITY_SIGN_FACE = { roughness: 1 } as const;
 
 /**
  * Backlit lettering follows the shared exterior lamp clock. The fascia sign
@@ -2413,7 +4319,10 @@ function FactoryIdentitySign() {
     () =>
       new THREE.MeshStandardMaterial({
         map: texture,
-        roughness: 0.42,
+        // A matt sign face (IDENTITY_SIGN_FACE). At 0.42 the low sun and warm
+        // horizon, seen at the shipping camera's grazing angle, laid one sheen
+        // over panel and letters alike and "Mill" vanished at 17.25.
+        roughness: IDENTITY_SIGN_FACE.roughness,
         // The panel stays lit paint; only the letters emit, through this mask.
         emissive: '#ffffff',
         emissiveMap: glowTexture,
@@ -2503,13 +4412,95 @@ export function buildCeilingFixtures(): {
   return { housings, emitters };
 }
 
+/** Reflector wing: width across, flare below horizontal (radians). */
+export const FIXTURE_REFLECTOR = { width: 0.3, flare: 0.7, thickness: 0.015 } as const;
+
+/**
+ * What makes each fitting a luminaire rather than a white bar (rt6-after:
+ * "light fittings that are plain white bars with no housing and no glow"): a
+ * reflector trough flaring down either side of the lens, lit by its own lamp
+ * (`fixtureReflector`), end plates closing the trough, and two drop rods to
+ * the steel above. Rods on a truss row stop under its bottom chord.
+ */
+export function buildCeilingFixtureFittings(): {
+  reflectors: BoxInstance[];
+  hardware: BoxInstance[];
+} {
+  const reflectors: BoxInstance[] = [];
+  const hardware: BoxInstance[] = [];
+  const { width, flare, thickness } = FIXTURE_REFLECTOR;
+  const lowerChordBottom = SITE_LAYOUT.factory.bounds.maxY - 2.9 - 0.3;
+  for (const housing of buildCeilingFixtures().housings) {
+    const [x, y, z] = housing.position;
+    const [length, height, depth] = housing.scale;
+    const lip = y - height / 2 + 0.01;
+    for (const side of [-1, 1] as const) {
+      reflectors.push({
+        position: [
+          x,
+          lip - (Math.sin(flare) * width) / 2,
+          z + side * (depth / 2 - 0.02 + (Math.cos(flare) * width) / 2),
+        ],
+        scale: [length - 0.12, thickness, width],
+        // Rx(+a) turns local +z down: each wing falls away from the lens.
+        rotation: [side * flare, 0, 0],
+      });
+    }
+    for (const end of [-1, 1] as const) {
+      hardware.push({
+        position: [x + end * (length / 2 - 0.08), lip - 0.1, z],
+        scale: [0.03, 0.24, depth + 0.42],
+      });
+    }
+    const onTruss = Math.min(Math.abs(Math.abs(z) - 10), Math.abs(Math.abs(z) - 30)) < 0.5;
+    for (const along of [-1, 1] as const) {
+      const rx = x + along * (length / 2 - 0.6);
+      const rodTop = onTruss
+        ? lowerChordBottom + 0.02
+        : roofDeckTopAt(rx) - 0.36 / Math.cos(ROOF_PITCH) - 0.02;
+      const rodBottom = y + height / 2 - 0.01;
+      hardware.push({
+        position: [rx, (rodTop + rodBottom) / 2, z],
+        scale: [0.035, rodTop - rodBottom, 0.035],
+      });
+    }
+  }
+  return { reflectors, hardware };
+}
+
 function CeilingLighting() {
   useFixtureLensExposure();
+  useHallEmitters();
+  useWirePixels();
   const { housings, emitters } = useMemo(buildCeilingFixtures, []);
+  const fittings = useMemo(buildCeilingFixtureFittings, []);
+  // The drop rods are sub-pixel from every hall camera: drawn as wires.
+  const rods = useMemo(() => fittings.hardware.filter((box) => box.scale[1] > 0.3), [fittings]);
+  const housingParts = useMemo(
+    () => [...housings, ...fittings.hardware.filter((box) => box.scale[1] <= 0.3)],
+    [housings, fittings]
+  );
 
   return (
     <group name="factory-ceiling-fixtures">
-      <InstancedBoxes instances={housings} material={MATERIALS.fixtureHousing} />
+      <InstancedBoxes
+        instances={housingParts}
+        material={MATERIALS.fixtureHousing}
+        formBase={housings.length}
+      />
+      <InstancedBoxes
+        instances={rods}
+        material={WIRE_MATERIALS.hanger}
+        receiveShadow
+        formBase={0}
+        generatedSurface={false}
+      />
+      <InstancedBoxes
+        instances={fittings.reflectors}
+        material={MATERIALS.fixtureReflector}
+        renderOrder={RENDER_ORDER.default + 1}
+        formBase={0}
+      />
       <InstancedBoxes
         instances={emitters}
         material={MATERIALS.fixtureGlow}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WATER_VISUAL_TIME, WATER_WIND } from './waterAppearance';
+import { visualTerm } from '../runtime/visualTerms';
 
 /**
  * Caustics on submerged beds: sunlight focused by the moving surface.
@@ -41,9 +42,21 @@ export const WATER_CAUSTIC_PROFILE = {
   lensCap: 0.45,
   /** Caustics grow in over the first few centimetres below the waterline. */
   shoreFade: 0.06,
-  /** Below `clearDepth` the network blurs out at `blur` per metre. */
-  clearDepth: 0.6,
-  blur: 0.85,
+  /**
+   * Below `clearDepth` the network blurs out at `blur` per metre. It was 0.6 m
+   * and 0.85: the whole 0.12-0.5 m lake bed sat inside the sharp range and the
+   * shallows read as a lit swimming-pool floor seen from above (base-land
+   * lakeside, river). Real inland water scatters the network away within a few
+   * decimetres; it survives only over the shelf.
+   */
+  clearDepth: 0.1,
+  blur: 2.5,
+  /**
+   * Share of the focused network drawn. The full Jacobian gain peaks at 1 / eps
+   * (6.25x the mean), a white net at the site cameras. Linear in (gain - 1), so
+   * the bed's mean light stays at one.
+   */
+  contrast: 0.28,
   /** 1 / sqrt(det^2 + eps^2): eps bounds the fold spike at 1 / eps. */
   eps: 0.16,
   /**
@@ -67,6 +80,8 @@ export const WATER_CAUSTIC_PROFILE = {
 
 /** Shared by every bed: 1 on Medium and up, 0 on Low and in the paired control. */
 export const WATER_CAUSTIC_STRENGTH = { value: 1 };
+/** Same-page control for the wet-silt bed (`WATER_BED_WET`): 0 is the dry bed. */
+export const WATER_BED_WET_STRENGTH = visualTerm('watBedWet');
 
 const TRAIN_DIRECTIONS = WATER_CAUSTIC_TRAINS.map(({ angle }) => {
   const radians = (angle * Math.PI) / 180;
@@ -136,14 +151,14 @@ export function waterCausticGain(
   footprintMetres = 0
 ): number {
   if (!(depth > 0) || strength <= 0) return 1;
-  const { shoreFade, clearDepth, blur, footprint } = WATER_CAUSTIC_PROFILE;
+  const { shoreFade, clearDepth, blur, footprint, contrast } = WATER_CAUSTIC_PROFILE;
   const lens = lensDepth(depth, wind);
   const gain = waterCausticRawGain(x, z, time, lens) / waterCausticMean(lens);
   const fade =
     THREE.MathUtils.smoothstep(depth, 0, shoreFade) *
     Math.exp(-Math.max(0, depth - clearDepth) * blur) *
     (1 - THREE.MathUtils.smoothstep(footprintMetres, footprint[0], footprint[1]));
-  return 1 + (gain - 1) * fade * Math.min(1, strength);
+  return 1 + (gain - 1) * contrast * fade * Math.min(1, strength);
 }
 
 const glslFloat = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
@@ -203,7 +218,57 @@ float millosCausticGain(vec2 world, vec2 footprint, float depth) {
   float gain = inversesqrt(det * det + ${glslFloat(WATER_CAUSTIC_PROFILE.eps ** 2)}) / mean;
   float fade = smoothstep(0.0, ${glslFloat(WATER_CAUSTIC_PROFILE.shoreFade)}, depth)
     * exp(-max(0.0, depth - ${glslFloat(WATER_CAUSTIC_PROFILE.clearDepth)}) * ${glslFloat(WATER_CAUSTIC_PROFILE.blur)});
-  return mix(1.0, gain, fade * network * min(uMillosCausticStrength, 1.0));
+  return mix(1.0, gain, ${glslFloat(WATER_CAUSTIC_PROFILE.contrast)} * fade * network
+    * min(uMillosCausticStrength, 1.0));
+}
+`;
+
+/**
+ * A submerged bed is wet silt: water fills the grain's pores and darkens it,
+ * and whatever the dry ground was (grass on the river's terrain bed, pale
+ * gravel in the lake basin) is under a film of olive-brown sediment. The river
+ * shallows read as a bright lime lattice and the lake bed as pale gravel
+ * (base-land river, lakeside). `darken` multiplies the bed's diffuse light
+ * once it is under `wetDepth`; `silt` of the way toward `siltTint` (unit
+ * luminance, linear) at the same luminance by `siltDepth`. Specular is left
+ * alone. Shared by the lake basin and the river-bed terrain.
+ */
+export const WATER_BED_WET = {
+  wetDepth: 0.05,
+  darken: 0.7,
+  siltDepth: [0.03, 0.35],
+  silt: 0.72,
+  siltTint: [1.19, 0.99, 0.52],
+} as const;
+
+/** CPU mirror of the bed-wet scale on a linear diffuse colour at `depth` metres. */
+export function waterBedWet(colour: THREE.Color, depth: number, strength = 1): THREE.Color {
+  if (!(depth > 0) || strength <= 0) return colour;
+  const { wetDepth, darken, siltDepth, silt, siltTint } = WATER_BED_WET;
+  const s = Math.min(1, strength);
+  const luma = colour.r * 0.2126 + colour.g * 0.7152 + colour.b * 0.0722;
+  const siltMix = THREE.MathUtils.smoothstep(depth, siltDepth[0], siltDepth[1]) * silt * s;
+  colour.setRGB(
+    colour.r + (luma * siltTint[0] - colour.r) * siltMix,
+    colour.g + (luma * siltTint[1] - colour.g) * siltMix,
+    colour.b + (luma * siltTint[2] - colour.b) * siltMix
+  );
+  return colour.multiplyScalar(
+    1 + (darken - 1) * THREE.MathUtils.smoothstep(depth, 0, wetDepth) * s
+  );
+}
+
+const WATER_BED_WET_GLSL = /* glsl */ `
+uniform float uWatBedWet;
+vec3 watBedWet(vec3 light, float depth) {
+  if (uWatBedWet <= 0.0 || depth <= 0.0) return light;
+  float s = min(uWatBedWet, 1.0);
+  float luma = dot(light, vec3(0.2126, 0.7152, 0.0722));
+  float silt = smoothstep(${glslFloat(WATER_BED_WET.siltDepth[0])}, ${glslFloat(WATER_BED_WET.siltDepth[1])}, depth)
+    * ${glslFloat(WATER_BED_WET.silt)} * s;
+  light = mix(light, luma * vec3(${WATER_BED_WET.siltTint.map(glslFloat).join(', ')}), silt);
+  return light * mix(1.0, ${glslFloat(WATER_BED_WET.darken)},
+    smoothstep(0.0, ${glslFloat(WATER_BED_WET.wetDepth)}, depth) * s);
 }
 `;
 
@@ -233,6 +298,7 @@ export function createWaterCausticUniforms(options: WaterCausticOptions): Causti
     uMillosCausticStrength: WATER_CAUSTIC_STRENGTH,
     uMillosCausticLevel: { value: options.waterLevel },
     uMillosCausticSpeed: { value: options.speed },
+    uWatBedWet: WATER_BED_WET_STRENGTH,
   };
 }
 
@@ -257,7 +323,7 @@ export function injectWaterCaustics(
   }
   const region = options.region ?? 'true';
   shader.fragmentShader =
-    `${own ? 'varying vec3 vMillosCausticWorld;\n' : ''}${WATER_CAUSTIC_GLSL}\n${shader.fragmentShader}`.replace(
+    `${own ? 'varying vec3 vMillosCausticWorld;\n' : ''}${WATER_CAUSTIC_GLSL}\n${WATER_BED_WET_GLSL}\n${shader.fragmentShader}`.replace(
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>
     {
@@ -268,6 +334,8 @@ export function injectWaterCaustics(
         float causticGain = millosCausticGain(causticWorld.xz, causticFootprint, causticDepth);
         reflectedLight.directDiffuse *= causticGain;
         reflectedLight.directSpecular *= causticGain;
+        reflectedLight.directDiffuse = watBedWet(reflectedLight.directDiffuse, causticDepth);
+        reflectedLight.indirectDiffuse = watBedWet(reflectedLight.indirectDiffuse, causticDepth);
       }
     }`
     );

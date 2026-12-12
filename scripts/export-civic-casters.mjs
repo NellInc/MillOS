@@ -18,6 +18,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { acquireCaptureLock } from './lib/capture-lock.mjs';
+import { platformGpuArgs, withChromeLeakGuard } from './lib/chrome-launch-args.mjs';
 import {
   assertPreviewBuildIdentity,
   assertPreviewPortAvailable,
@@ -83,7 +84,10 @@ try {
     channel: 'chrome',
     chromiumSandbox: true,
     ignoreDefaultArgs: ['--enable-unsafe-swiftshader'],
-    args: ['--mute-audio', '--enable-automation', '--use-gl=angle', '--use-angle=metal'],
+    // The shared helper picks the platform's GPU backend (Metal on the Mac, the
+    // driver's EGL on a Linux render box under MILLOS_LINUX_GPU=egl) and stops
+    // Chrome cloning its app bundle on each launch.
+    args: withChromeLeakGuard(['--mute-audio', '--enable-automation', ...platformGpuArgs()]),
   });
   const context = await browser.newContext({
     viewport: { width: 1280, height: 720 },

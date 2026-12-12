@@ -86,8 +86,8 @@ const STARTUP_GENERATED_MODELS: readonly GeneratedAssetId[] = [
   'yardExtinguisherBody',
   'yardMaintenanceBody',
   'yardTelemetryBody',
-  'truckCabUnit',
-  'truckTrailerUnit',
+  // The truck cab and trailer are built in code (truckbay/truckCabBody.ts);
+  // their two glbs are no longer drawn, so they are not fetched at startup.
   'forkliftChassisUnit',
   // Perimeter, park, travel stop and roadside.
   'fencePostUnit',

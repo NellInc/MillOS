@@ -73,6 +73,14 @@ describe('startup world asset preload', () => {
       );
   });
 
+  it('does not download the truck cab and trailer glbs now built in code', () => {
+    for (const quality of ['low', 'medium'] as const) {
+      const models = startupAssetManifest(quality).models;
+      expect(models).not.toContain(GENERATED_ASSET_PATHS.truckCabUnit);
+      expect(models).not.toContain(GENERATED_ASSET_PATHS.truckTrailerUnit);
+    }
+  });
+
   it('covers the late village waves the cold-load trace discovered one re-render at a time', () => {
     const manifest = startupAssetManifest('medium');
     for (const id of [

@@ -78,8 +78,34 @@ for row, light in enumerate(data['sources']):
 def chunk(kind, payload):
     return struct.pack('!I', len(payload)) + kind + payload + struct.pack('!I', zlib.crc32(kind + payload) & 0xffffffff)
 
-raw = b''.join(b'\0' + row.tobytes() for row in pixels)
-encoded = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('!2I5B', width, height, 8, 6, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b'')
+def filtered_rows(image):
+    """PNG scanlines, each under the filter with the smallest sum of absolute residuals.
+
+    Lossless. Depth is two bytes a texel and smooth along a row, so the low byte is
+    near noise unfiltered and near zero as a difference: unfiltered, the 2026-12-12
+    atlas was 2,588,699 bytes, 121,816 more than the build had room for.
+    """
+    bpp = image.shape[2]
+    lines = image.reshape(image.shape[0], -1).astype(np.int16)
+    zero = np.zeros(bpp, dtype=np.int16)
+    above = np.zeros_like(lines[0])
+    out = []
+    for line in lines:
+        left = np.concatenate((zero, line[:-bpp]))
+        corner = np.concatenate((zero, above[:-bpp]))
+        estimate = left + above - corner
+        da, db, dc = np.abs(estimate - left), np.abs(estimate - above), np.abs(estimate - corner)
+        paeth = np.where((da <= db) & (da <= dc), left, np.where(db <= dc, above, corner))
+        residuals = [((line - guess) & 255).astype(np.uint8)
+                     for guess in (0, left, above, (left + above) >> 1, paeth)]
+        costs = [int(np.abs(r.astype(np.int8).astype(np.int16)).sum()) for r in residuals]
+        best = costs.index(min(costs))
+        out.append(bytes([best]) + residuals[best].tobytes())
+        above = line
+    return b''.join(out)
+
+raw = filtered_rows(pixels)
+encoded =b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('!2I5B', width, height, 8, 6, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b'')
 output.parent.mkdir(parents=True, exist_ok=True)
 output.write_bytes(encoded)
 metadata = {k: data[k] for k in ['convention', 'faceBases', 'sourceLookup', 'faceSize', 'atlasSize', 'sources', 'objects', 'exclusions', 'dynamicLocalShadows']}

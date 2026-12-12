@@ -143,7 +143,7 @@ export const DEPTH_REGISTRY: readonly DepthRegistryEntry[] = [
     classification: 'transparent-overlay',
     surfaces: ['cab interior meshes', 'windscreen', 'side panes', 'forklift canopy glass'],
     repair:
-      'Panes use the named vehicle glass order so an animating cab cannot swap a pane against the interior behind it, and never write depth.',
+      'Panes use the named vehicle glass order so an animating cab cannot swap a pane against the interior behind it, and never write depth. The truck cab panes are opaque since 2026-12-09 (a dark interior with the environment mirrored over it, shader contract truck-cab-glass); they keep the order and still write no depth. The forklift canopy stays transparent.',
     validationCameras: ['shipping', 'receiving', 'yard', 'first-person'],
     renderOrder: 'vehicleGlass',
     depthWrite: false,

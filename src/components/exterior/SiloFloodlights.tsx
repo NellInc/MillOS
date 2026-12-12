@@ -15,6 +15,7 @@ import {
   EXTERIOR_LAMP_LENS_MATERIAL,
   EXTERIOR_LAMP_LEVEL,
   ExteriorLampPool,
+  NO_LAMP_GLOW,
 } from './ExteriorLighting';
 
 /**
@@ -315,6 +316,7 @@ export function SiloFloodlights() {
       <instancedMesh
         ref={lensesRef}
         args={[LENS_GEOMETRY, EXTERIOR_LAMP_LENS_MATERIAL, fixtures.length]}
+        userData={{ [NO_LAMP_GLOW]: true }}
       />
       {pools.map((pool) => (
         <group key={pool.position.join(':')} position={pool.position}>

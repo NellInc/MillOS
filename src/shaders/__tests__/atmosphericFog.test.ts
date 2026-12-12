@@ -70,6 +70,24 @@ describe('atmospheric fog model', () => {
     );
   });
 
+  it('hazes blue first and red last, and keeps the site clear', () => {
+    // Aerial perspective, not grey fog: the middle distance turns bluer.
+    const red = fogFactorAt(300, 0, CLEAR_DENSITY, 0);
+    const green = fogFactorAt(300, 0, CLEAR_DENSITY, 1);
+    const blue = fogFactorAt(300, 0, CLEAR_DENSITY, 2);
+    expect(blue).toBeGreaterThan(green * 1.2);
+    expect(red).toBeLessThan(green * 0.8);
+    expect(green).toBe(fogFactorAt(300, 0, CLEAR_DENSITY));
+    // Inside 150 m the bluest channel stays under a tenth.
+    expect(fogFactorAt(150, 0, CLEAR_DENSITY, 2)).toBeLessThan(0.12);
+    // The negative-density control is the scalar curve on every channel.
+    expect(fogFactorAt(300, 0, -CLEAR_DENSITY, 2)).toBe(green);
+    expect(fogFactorAt(300, 0, -CLEAR_DENSITY, 0)).toBe(green);
+    installAtmosphericFogChunks();
+    expect(THREE.ShaderChunk.fog_fragment).toContain('abs( fogDensity )');
+    expect(THREE.ShaderChunk.fog_fragment).toContain('vec3( 0.84, 1.0, 1.17 )');
+  });
+
   it('gets thicker with worse weather at a fixed distance', () => {
     const densities = (['clear', 'cloudy', 'rain', 'storm'] as const).map(
       (weather) => sampleAtmosphere(0, 12, weather).fogDensity

@@ -15,7 +15,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
-import { generateTarmac } from '../../../textures/tarmac';
+import { generateTarmac, TARMAC_YARD_BASE, YARD_CONCRETE_GAIN } from '../../../textures/tarmac';
 import {
   generateGrassSurface,
   generateTerrainGrass,
@@ -125,8 +125,8 @@ describe('asphalt tile lattice', () => {
     expect(normal).not.toBeNull();
     const [jxx, jyx, jxy, jyy] = normal!.slice(1).map(Number);
     expect([jxx, jyx, jxy, -jyy]).toEqual([c1x, c2x, c1y, c2y]);
-    // A changed program needs a changed, stable cache key.
-    expect(source).toContain('terrain_v15_');
+    // A changed program needs a changed, stable cache key (v17: concrete wear, 2026-12-11).
+    expect(source).toContain('terrain_v17_');
   });
 });
 
@@ -140,7 +140,7 @@ describe('weathered yard albedo', () => {
    * mean linear albedo's channels over their mean.
    */
   it('lifts the real tarmac to a neutral concrete grey, not a warm tan', () => {
-    const texture = generateTarmac(128);
+    const texture = generateTarmac(128, { baseColor: TARMAC_YARD_BASE });
     const data = texture.image.data as Uint8Array;
     const pixel = new THREE.Color();
     const sum = new THREE.Color(0, 0, 0);
@@ -151,15 +151,15 @@ describe('weathered yard albedo', () => {
     sum.multiplyScalar(4 / data.length);
     const mean = (sum.r + sum.g + sum.b) / 3;
     const chroma = (Math.max(sum.r, sum.g, sum.b) - Math.min(sum.r, sum.g, sum.b)) / mean;
-    expect(chroma).toBeLessThan(0.05);
-    // Weathered concrete albedo is ~0.2-0.3 linear; fresh is brighter, but a
-    // brighter yard would bloom against the noon key.
-    expect(mean).toBeGreaterThan(0.2);
-    expect(mean).toBeLessThan(0.3);
+    // D-124: the handbook's concrete #9a968d (linear 0.32, 0.31, 0.27,
+    // chroma 0.19) displays as authored under the hue-true curve.
+    expect(chroma).toBeLessThan(0.22);
+    expect(mean).toBeGreaterThan(0.25);
+    expect(mean).toBeLessThan(0.35);
   });
 
   it('lifts the real tarmac without exceeding diffuse reflectance', () => {
-    const texture = generateTarmac(128);
+    const texture = generateTarmac(128, { baseColor: TARMAC_YARD_BASE });
     const data = texture.image.data as Uint8Array;
     const pixel = new THREE.Color();
     const sum = new THREE.Color(0, 0, 0);
@@ -174,12 +174,21 @@ describe('weathered yard albedo', () => {
     }
     sum.multiplyScalar(4 / data.length);
     expect(minimum).toBeGreaterThan(0);
-    expect(maximum).toBeLessThan(1);
+    expect(maximum).toBeLessThan(0.85);
     expect(sum.r).toBeGreaterThan(0.2);
     expect(sum.r).toBeLessThan(0.4);
     expect(maximum - minimum).toBeGreaterThan(0.1);
     expect(TERRAIN_TINTS.asphalt).toBe(YARD_PAVING_TINT);
-    expect(TERRAIN_TINTS.road).toBe('#e2e4e6');
+    expect(YARD_PAVING_TINT.toArray()).toEqual(YARD_CONCRETE_GAIN);
+    // Roads share the yard map at their own gain: the worn tarmac, ~0.095.
+    const roadGain = TERRAIN_TINTS.road as THREE.Color;
+    const roadMean =
+      ((sum.r / YARD_PAVING_TINT.r) * roadGain.r +
+        (sum.g / YARD_PAVING_TINT.g) * roadGain.g +
+        (sum.b / YARD_PAVING_TINT.b) * roadGain.b) /
+      3;
+    expect(roadMean).toBeGreaterThan(0.08);
+    expect(roadMean).toBeLessThan(0.11);
   });
 
   it('shares the terrain gain with both yards, leaving them non-emissive', () => {
@@ -504,7 +513,13 @@ describe('terrain-owned close surface detail', () => {
     expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
     const red = channelStats(data, size, 0);
     const green = channelStats(data, size, 1);
+    const blue = channelStats(data, size, 2);
     expect(green.mean).toBeGreaterThan(red.mean);
+    // Olive, not lime: the handbook's #4b5d35-#62753f. Red within 25% of green.
+    expect(red.mean / green.mean).toBeGreaterThan(0.75);
+    expect(green.mean).toBeGreaterThan(0.36);
+    expect(green.mean).toBeLessThan(0.47);
+    expect(blue.mean).toBeLessThan(red.mean);
     expect(green.stdDev).toBeGreaterThan(0.02);
     let fineEnergy = 0;
     let transparent = 0;

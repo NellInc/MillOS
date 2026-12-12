@@ -33,14 +33,25 @@ import { SITE_LAYOUT } from '../constants/siteLayout';
 
 /** Line-source profile shared by the GLSL and its TypeScript mirror. */
 export const BANK_LINE = {
-  /** Half-length along X: the outermost fittings are at +-28 with 3.1 m housings. */
-  halfLength: 31.1,
+  /**
+   * Half-length along X. The outermost fittings are at +-28 with 3.1 m
+   * housings; at 31.1 the walkway between them and the side walls (x 31 to
+   * 40) and the hall's ends stood unlit at 22:00, and that strip is what the
+   * overview and yard sight lines meet through the side glazing, so the lit
+   * hall read dark from outside. 37 stands for the perimeter wall packs a real
+   * hall carries there; the floor under a row's centre is unchanged (the
+   * radiance is normalised there, `lambdaScale`).
+   */
+  halfLength: 37,
   /** Floor drop the under-fixture radiance is matched at. */
   floorDrop: 0,
   /** Near-field clamp, metres. Bounds the 1/d growth beside the tube. */
   minDistance: 5,
-  /** Fade-out beyond each end of the row, metres. Keeps the outdoor silos dark. */
-  endRange: 24,
+  /**
+   * Fade-out beyond each end of the row, metres. Keeps the outdoor silos dark:
+   * 18 with the longer line, so the reach past the hall (55 m) is unchanged.
+   */
+  endRange: 18,
   /** Fraction of the optic's output that is not directed downward. */
   uplight: 0.15,
   /**
@@ -73,7 +84,15 @@ const ROOF = {
 };
 
 /**
- * 3. THE SKY'S INDIRECT LIGHT UNDER THE ROOF (experiment, D-063, off by default).
+ * 3. THE SKY'S INDIRECT LIGHT UNDER THE ROOF (D-063; ON since D-124).
+ *
+ *    The energy contract raised the open-sky fill to carry the contract's shade, and
+ *    every bit of it reached the middle of the hall through an opaque roof.
+ *    The term is now compiled into every program (off only under
+ *    `MILLOS_INDOOR_SKY_OFF`, the `litIndoorSky` control), and the banks hold
+ *    their D-063 level by day. D-063's recorded failure, a brown `packing`
+ *    floor under warm banks, is answered by the neutral bank colour in
+ *    `InteriorLightRig`. The original experiment note follows.
  *
  *    Ambient, hemisphere and diffuse IBL reach every fragment at the open
  *    sky's strength, so at noon the hall took most of its light from a sky it
@@ -115,15 +134,237 @@ export const INDOOR_SKY = {
 } as const;
 
 /**
- * Ceiling-bank multiplier while the experiment is on. The banks are dimmed by
- * day (`zoneWorkLightIntensity`) because the sky fill was lighting the hall;
- * with that fill cut they hold their night level. A starting value, tuned
- * against the interior floor luma target, not derived.
+ * Ceiling-bank multiplier at night (`zoneWorkLightIntensity` ramps to it
+ * from the day gain as daylight goes). Night hall glow (D-124): at 1.85
+ * the night floor read 21-23% display (`milling` at night), dimmer than the yard
+ * lamp pools, and from outside the hall was a grey box (crop luma 40). A
+ * working hall is lit to 300-500 lux against 20-50 under a yard lamp, so at
+ * night the lit interior, seen through the glass, is the brightest large area.
+ * At 3.2 the night floor sits near the day floor's shaded level and the
+ * fixtures' pools stay well under clipping.
  */
-export const INDOOR_SKY_BANK_GAIN = 1.85;
+export const INDOOR_SKY_BANK_GAIN = 3.2;
 
-/** The define `IndoorSkyOcclusion` sets on a material to compile the term in. */
+/**
+ * The define the experiment used to compile the term in. Since D-124 the
+ * term is compiled into every program and this define does nothing; it is kept
+ * because the perfDebug flag still names it.
+ */
 export const INDOOR_SKY_DEFINE = 'MILLOS_INDOOR_SKY';
+/**
+ * The define that compiles the indoor sky term OUT: the same-page control
+ * (`litIndoorSky` at 0, applied by `IndoorSkyOcclusion`).
+ */
+export const INDOOR_SKY_OFF_DEFINE = 'MILLOS_INDOOR_SKY_OFF';
+
+/**
+ * 4. NIGHT POOLS (term `litNightPools`, compiled out by
+ *    `MILLOS_NIGHT_POOLS_OFF`). The night blind read found the hall lit as a
+ *    broad wash: the line integral is uniform along each row, so the floor
+ *    was as bright between fittings as under them, and the uplight plus a 0.3
+ *    floor bounce made the roof deck as bright as the floor.
+ *
+ *    Under the term, a receiver well below the fitting plane takes the row's
+ *    direct light times 1 + depth x cos(2 pi x / pitch) on the real fitting
+ *    grid (`FIXTURE_GRID_X`, pitch 14), whose mean over a bay is exactly 1, so
+ *    the floor mean holds; past the outer fittings it is not modulated (the
+ *    row's end window already falls). A receiver above the fitting plane takes
+ *    no direct bank light: the roof is lit by `bounce` of the slab's light
+ *    alone. At 0.15 the deck sat 4.6 stops under the floor (display luma 17
+ *    against 73 in `interior`) and a blind read lost the trusses in it; a pale
+ *    liner over a lit concrete floor stands 2.5 to 3 stops under, and a real
+ *    fitting spills a little upward as well, which this share stands for.
+ *
+ *    Left open: dark roof steel above the fittings. A blind read found the
+ *    main beam in `sifting` at 8,8,8 (44 with the term off, where the direct
+ *    light reaches it). What the camera sees there is the beam's underside,
+ *    which takes the same bounce as the deck on a far darker paint. Two
+ *    answers were built and withdrawn on their frames: the slab's bounce by a
+ *    face's form factor, (1 - n.up) / 2, moved that patch from 8 to 10 while
+ *    the liner's ribs lit up, the deck's mean rose 45% and its relief went
+ *    flat; half the row's direct light kept on upright faces left the patch
+ *    at 8 and raised the deck 13%. The steel needs a paint that answers the
+ *    bounce, or a term of its own, not more light on everything up there.
+ *
+ *    Night only, with no uniform: the bank colour itself carries the hour
+ *    (`ZONE_LIGHT_DAY_COLOR` linear b/r 0.94, night 0.55), so the weight is
+ *    1 - smoothstep(nightBlueRatio, dayBlueRatio, b/r), exactly 0 at noon.
+ */
+export const NIGHT_POOLS = {
+  pitch: 14,
+  gridHalf: 28,
+  depth: 0.45,
+  bounce: 0.36,
+  /** Receivers this far below the fitting plane get full pools, metres. */
+  fullDepthBelow: 3,
+  /** Linear b/r of the bank colour at which the weight is 1 (night). */
+  nightBlueRatio: 0.6,
+  /** Linear b/r at and above which the weight is 0 (day). */
+  dayBlueRatio: 0.92,
+} as const;
+export const NIGHT_POOLS_OFF_DEFINE = 'MILLOS_NIGHT_POOLS_OFF';
+
+/**
+ * Item 3 of the same term, by day: the noon hall read found roof steel at
+ * luma 0-8 (`sifting` truss band 13.3% at luma 8 or less; 9.8% with
+ * `halRoofAO` off, 0.0% with `litIndoorSky` off). The indoor sky visibility
+ * (0.3 deep inside) is a floor-level figure: steel up at the fitting plane
+ * looks out through the glazed walls over the machines and down onto the lit
+ * floor. In the roof zone (world height `zoneLow` to `zoneHigh`, below the
+ * fitting plane at 17.5 and above every machine) a face that does not look
+ * up at the deck takes `share` of the way back to the open fill, in diffuse
+ * and reflection alike. Up-facing faces, which see only the deck, keep it.
+ */
+export const HALL_BOUNCE = { zoneLow: 14, zoneHigh: 17, share: 0.75 } as const;
+
+/**
+ * 5. THE HALL IS ITS OWN ENVIRONMENT (term `litHallEnv`, compiled out by
+ *    `MILLOS_HALL_ENV_OFF`). Under the roof the indoor sky term leaves 0.3 of
+ *    the open sky, and nothing stood for what fills the rest of a surface's
+ *    view: the lit floor. So at night the steel pipes mirrored only a dimmed
+ *    sky (cyan bands) and every face turned from the rows read black (the right
+ *    third of `interior` at 22:00, 18% under luma 8); by day machines sat flat
+ *    between the sun patches. Each bank's line integral already gives the
+ *    slab's irradiance under any receiver (`millosBankSlab`); summed over the
+ *    banks, in their colour, it is accumulated while the banks are evaluated,
+ *    and the end chunk uses it inside the shell (`litHallInside`, to the wall's
+ *    inner face, so the near columns and mullions take it too):
+ *    - diffuse: a face below the fittings takes the floor's radiance over the
+ *      lower half of its view, `floorAlbedo` x E x (1 - |n.up|) / 2. Up faces
+ *      see the roof and down faces already take the banks' floor bounce, so
+ *      both are left as they were; under the deck ribs only (`sideCeiling`; D-140:
+ *      lighting the roof zone flattened the deck);
+ *    - reflection: the indoor share of what a surface mirrors is the hall, not
+ *      the sky: the floor where its reflected ray points down, the dimmer deck
+ *      (`roofShare`) where it points up, their mean as roughness blurs the view,
+ *      weighted by the indoor share (1 - sky visibility): by the glazing the
+ *      sky is what a pipe sees.
+ *    It follows the hour by construction: the banks' colour and strength are
+ *    the hour's. Exactly 0 outside the footprint.
+ */
+export const HALL_ENV = {
+  /** Albedo of the hall slab (sealed concrete), as the bounce returns it. */
+  floorAlbedo: 0.35,
+  /**
+   * Receivers above this world height take no added diffuse. 20, under the
+   * deck's ribs (about 21.6), so the trusses' side faces take the floor's
+   * light (night truss luma 16 under hall's lighter paint) while the liner,
+   * which faces down, and its ribs do not (D-140's failed form lit the ribs).
+   */
+  sideCeiling: 20,
+  /**
+   * The roof deck's radiance as a share of the floor's, for an upward ray:
+   * lit by the floor's bounce (`NIGHT_POOLS.bounce`) on a paler liner, about
+   * two stops under the slab.
+   */
+  roofShare: 0.25,
+} as const;
+export const HALL_ENV_OFF_DEFINE = 'MILLOS_HALL_ENV_OFF';
+
+/**
+ * 6. THE GALLERY SHADES THE ROWS (term `litMezzanine`, compiled out by
+ *    `MILLOS_MEZZANINE_OFF`). The banks are unshadowed lines, so the floor and
+ *    machines under the sifter gallery took the rows' light as if its deck were
+ *    not there: nothing darkened under the mezzanine. A receiver below the deck
+ *    loses the row's direct light when its ray toward the row crosses the
+ *    deck's plane inside the deck's footprint (`buildProcessGallery`: 43 x 11 m
+ *    at the sifting zone), softened over a metre either side for the length of
+ *    the source. With the rows 10 and 16 m off the deck's centre line that
+ *    takes little: most of what a deck hides is the light from above that is
+ *    not the rows, the roof's bounce, the sky through the glazing and the hall
+ *    around. So a receiver under the footprint also keeps only `indirect` of
+ *    its indirect light (diffuse and reflected), easing back to 1 over
+ *    `soft` metres past the deck's edge.
+ */
+export const MEZZANINE_SHADE = {
+  halfX: 21.5,
+  halfZ: 5.5,
+  z: SITE_LAYOUT.factory.zones.sifting,
+  /** Underside of the deck plate (deck top 8.85, plate 0.16). */
+  underside: SITE_LAYOUT.datum.mezzanine - 0.31,
+  soft: 1,
+  /**
+   * Share of the indirect light a receiver deep under the deck keeps. Second
+   * form: at 0.5, with the rows' direct light cut whole, the floor under the
+   * deck in `sifting` at 22:00 went near black (10.7% of the patch under luma
+   * 8; linear 0.10 against 0.24 without the term). A grated, open-edged
+   * gallery lets light round it: 0.7, and the rows keep `direct`.
+   */
+  indirect: 0.7,
+  /** Share of a row's direct light that still reaches a receiver the deck covers. */
+  direct: 0.4,
+} as const;
+export const MEZZANINE_OFF_DEFINE = 'MILLOS_MEZZANINE_OFF';
+
+/**
+ * 8. A GROUND UPLIGHTER LIGHTS UPWARD (term `litUplight`, compiled out by
+ *    `MILLOS_UPLIGHT_OFF`). The village's garden lamps are point lights 0.44 m
+ *    up at 12 to 50 candela, so the lawn beside each took tens of times the
+ *    lit level and read as a lime-green disc at 22:00, while a real uplighter's
+ *    cowl sends nothing below its lens. A lamp marked with `UPLIGHT_DECAY` (2
+ *    to the eye; the mark costs no uniform and no recompile, as `decay === 0`
+ *    marks the banks) gives a receiver only the share of its light that rises
+ *    toward it: 0 for a ray 9 degrees or more below the lens, 1 from 12 up.
+ */
+export const UPLIGHT_DECAY = 1.999;
+export const UPLIGHT_OFF_DEFINE = 'MILLOS_UPLIGHT_OFF';
+
+/**
+ * 9. THE HALL DOES NOT TAKE THE LOW SUN'S ARM (term `litHallLowSun`).
+ *    `litLowSun` raises the key x2.4 at 17.25 and turns the open sky's fill
+ *    blue; both are for the ground outdoors. Through the facade the raised key
+ *    pushed the hall's saturated paint over the display shoulder, which
+ *    desaturates toward white: the milling barrier went from b/r 0.24 to 0.35
+ *    and safety red read salmon (blind read). Measured on one page: giving
+ *    back the fill's hue alone left that patch unchanged; the key is the cause.
+ *    So inside the shell (`litHallInside`) the key is divided back by the
+ *    applied gain (`key.x` = 1 / gain - 1, so 0 is a no-op), and the fill's
+ *    hue step is given back (sky and ground, before minus after). All zero by
+ *    day, at night and with either term off. Plain {x, y, z} objects, so
+ *    three's uniform cloning shares them with every built-in lit material
+ *    instead of copying them; a material declaring its own uniforms reads 0,
+ *    which is the no-op.
+ */
+export const HALL_FILL_UNDO = {
+  sky: { x: 0, y: 0, z: 0 },
+  ground: { x: 0, y: 0, z: 0 },
+  key: { x: 0, y: 0 },
+};
+
+/** JS mirror: share of an uplighter's light reaching a receiver at this offset from the lens. */
+export function uplightOptic(toReceiver: THREE.Vector3): number {
+  const length = Math.max(toReceiver.length(), 1e-4);
+  return smoothstep(-0.15, 0.2, toReceiver.y / length);
+}
+
+/** JS mirror: share of a row's direct light that passes the gallery deck. */
+export function mezzanineDeckPass(
+  receiver: THREE.Vector3,
+  rowHeight: number,
+  rowZ: number
+): number {
+  const m = MEZZANINE_SHADE;
+  if (!(receiver.y < m.underside)) return 1;
+  const t = (m.underside - receiver.y) / Math.max(rowHeight - receiver.y, 0.1);
+  if (!(t > 0)) return 1;
+  const crossZ = receiver.z + t * (rowZ - receiver.z);
+  const under =
+    (1 - smoothstep(m.halfZ - m.soft, m.halfZ + m.soft, Math.abs(crossZ - m.z))) *
+    (1 - smoothstep(m.halfX - m.soft, m.halfX + m.soft, Math.abs(receiver.x)));
+  return 1 - (1 - m.direct) * under;
+}
+
+/** TypeScript mirror of the floor modulation at world x (weight 1, deep below). */
+export function nightPoolFactor(worldX: number, weight = 1): number {
+  const inside = 1 - smoothstep(NIGHT_POOLS.gridHalf, NIGHT_POOLS.gridHalf + 7, Math.abs(worldX));
+  const w = Math.min(1, Math.max(0, weight)) * inside;
+  return 1 + NIGHT_POOLS.depth * w * Math.cos((2 * Math.PI * worldX) / NIGHT_POOLS.pitch);
+}
+
+/** Night weight from a bank colour's linear blue/red ratio. */
+export function nightPoolWeight(blueOverRed: number): number {
+  return 1 - smoothstep(NIGHT_POOLS.nightBlueRatio, NIGHT_POOLS.dayBlueRatio, blueOverRed);
+}
 
 const smoothstep = (edge0: number, edge1: number, value: number): number => {
   const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
@@ -370,6 +611,28 @@ float millosBankDeckPass( const in vec3 viewPosition ) {
   float deckTop = ${f(INDOOR_SKY.deckTop)} - ( abs( world.x ) - ${f(INDOOR_SKY.deckHalfCentre)} ) * ${f(Math.tan(INDOOR_SKY.deckPitch))};
   return 1.0 - inside * smoothstep( deckTop - 0.2, deckTop, world.y );
 }
+// litHallEnv: the slab's irradiance under this receiver, summed over the banks.
+vec3 litHallFloor = vec3( 0.0 );
+// litHallEnv: 1 when the banks carry their night colour (the night pools' weight), else 0.
+float litHallNight = 0.0;
+// litHallLowSun: what the low sun's arm added to the key and took from the fill (HALL_FILL_UNDO).
+uniform vec3 litHallFillSky;
+uniform vec3 litHallFillGround;
+uniform vec2 litHallKey;
+// litHallEnv: 1 inside the shell and under the deck, 0 from the wall's outer skin out.
+// Out to 0.6 m past the wall line, for faces turned into the hall: the wall's
+// columns and mullions stand on that line, and their inner faces see the floor.
+float litHallInside( const in vec3 viewPosition, const in vec3 viewNormal ) {
+  vec3 world = ( viewPosition - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );
+  vec3 normal = viewNormal * mat3( viewMatrix );
+  float inX = 1.0 - smoothstep( ${f(ROOF.maxX + 0.2)}, ${f(ROOF.maxX + 0.6)}, abs( world.x ) );
+  float inZ = 1.0 - smoothstep( ${f(ROOF.maxZ + 0.2)}, ${f(ROOF.maxZ + 0.6)}, abs( world.z ) );
+  float wallX = smoothstep( ${f(ROOF.maxX - 2)}, ${f(ROOF.maxX - 0.5)}, abs( world.x ) );
+  float wallZ = smoothstep( ${f(ROOF.maxZ - 2)}, ${f(ROOF.maxZ - 0.5)}, abs( world.z ) );
+  inX *= mix( 1.0, clamp( 0.5 - 2.0 * sign( world.x ) * normal.x, 0.0, 1.0 ), wallX );
+  inZ *= mix( 1.0, clamp( 0.5 - 2.0 * sign( world.z ) * normal.z, 0.0, 1.0 ), wallZ );
+  return inX * inZ * millosBankDeckPass( viewPosition );
+}
 #if NUM_POINT_LIGHTS > 0
 // The slab's irradiance from one row at a floor point, given light - point.
 float millosBankSlab( const in PointLight light, const in vec3 wf, const in vec3 d, const in vec3 up, const in float height, const in float lambda ) {
@@ -422,14 +685,35 @@ void millosBankIncident( const in PointLight light, const in vec3 x, const in ve
   float height = dot( light.position - ( viewMatrix[ 3 ].xyz ), up ) - ${f(BANK_LINE.floorDrop)};
   float lambda = height * sqrt( ${f(BANK_LINE.halfLength ** 2)} + height * height ) / ${f(2 * BANK_LINE.halfLength)};
   float endWindow = pow2( saturate( 1.0 - pow4( overshoot / ${f(BANK_LINE.endRange)} ) ) );
+  // Night pools (litNightPools): see NIGHT_POOLS in interiorLighting.ts.
+  float poolDirect = 1.0;
+  float poolBounce = 1.0;
+#ifndef ${NIGHT_POOLS_OFF_DEFINE}
+  {
+    float poolNight = 1.0 - smoothstep( ${f(NIGHT_POOLS.nightBlueRatio)}, ${f(NIGHT_POOLS.dayBlueRatio)}, light.color.b / max( light.color.r, 1e-5 ) );
+    if ( poolNight > 0.0 ) {
+      float poolX = dot( x - viewMatrix[ 3 ].xyz, d );
+      float poolBelow = height - above;
+      float poolInside = 1.0 - smoothstep( ${f(NIGHT_POOLS.gridHalf)}, ${f(NIGHT_POOLS.gridHalf + 7)}, abs( poolX ) );
+      float poolDeep = smoothstep( 0.5, ${f(NIGHT_POOLS.fullDepthBelow)}, poolBelow );
+      poolDirect = 1.0 + ${f(NIGHT_POOLS.depth)} * poolNight * poolInside * poolDeep * cos( ${f((2 * Math.PI) / NIGHT_POOLS.pitch)} * poolX );
+      poolDirect *= 1.0 - poolNight * smoothstep( -0.3, 0.3, -poolBelow );
+      poolBounce = mix( 1.0, ${f(NIGHT_POOLS.bounce / BANK_LINE.floorBounce)}, poolNight );
+    }
+  }
+#endif
   // Floor bounce: the slab under and around the receiver, lit by this row,
   // returned to a down-facing receiver (the roof deck, gantry and platform
   // undersides). Three slab taps across the rows, weighted 1:2:1.
   float bounce = 0.0;
+#ifndef ${HALL_ENV_OFF_DEFINE}
+  litHallFloor += light.color * millosBankSlab( light, w + above * up, d, up, height, lambda );
+  litHallNight = max( litHallNight, 1.0 - smoothstep( ${f(NIGHT_POOLS.nightBlueRatio)}, ${f(NIGHT_POOLS.dayBlueRatio)}, light.color.b / max( light.color.r, 1e-5 ) ) );
+#endif
   if ( hasBounce ) {
     vec3 across = viewMatrix[ 2 ].xyz * ( ${f(BANK_LINE.bounceSpread)} * above );
     vec3 wf = w + above * up;
-    bounce = ${f(BANK_LINE.floorBounce)} * facingDown * (
+    bounce = ${f(BANK_LINE.floorBounce)} * poolBounce * facingDown * (
       0.25 * millosBankSlab( light, wf - across, d, up, height, lambda ) +
       0.5 * millosBankSlab( light, wf, d, up, height, lambda ) +
       0.25 * millosBankSlab( light, wf + across, d, up, height, lambda ) );
@@ -465,7 +749,21 @@ void millosBankIncident( const in PointLight light, const in vec3 x, const in ve
     ? pow2( saturate( 1.0 - pow4( sqrt( perp2 ) / light.distance ) ) )
     : 1.0;
   // The row and the floor bounce as two directional equivalents, summed.
-  vec3 arriving = lineVector * ( emit * endWindow * perpWindow )
+  float litDeckPass = 1.0;
+#ifndef ${MEZZANINE_OFF_DEFINE}
+  {
+    // litMezzanine: see MEZZANINE_SHADE in interiorLighting.ts.
+    vec3 litWorld = ( x - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );
+    float litT = ( ${f(MEZZANINE_SHADE.underside)} - litWorld.y ) / max( height - litWorld.y, 0.1 );
+    if ( litT > 0.0 ) {
+      float litRowZ = ( ( light.position - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix ) ).z;
+      float litCrossZ = litWorld.z + litT * ( litRowZ - litWorld.z );
+      litDeckPass = 1.0 - ${f(1 - MEZZANINE_SHADE.direct)} * ( 1.0 - smoothstep( ${f(MEZZANINE_SHADE.halfZ - MEZZANINE_SHADE.soft)}, ${f(MEZZANINE_SHADE.halfZ + MEZZANINE_SHADE.soft)}, abs( litCrossZ - ${f(MEZZANINE_SHADE.z)} ) ) )
+        * ( 1.0 - smoothstep( ${f(MEZZANINE_SHADE.halfX - MEZZANINE_SHADE.soft)}, ${f(MEZZANINE_SHADE.halfX + MEZZANINE_SHADE.soft)}, abs( litWorld.x ) ) );
+    }
+  }
+#endif
+  vec3 arriving = lineVector * ( emit * endWindow * perpWindow * poolDirect * litDeckPass )
     - up * ( bounce / max( facingDown, 0.05 ) );
   float radiance = length( arriving );
   incident.direction = radiance > 1e-8 ? arriving / radiance : up;
@@ -473,16 +771,92 @@ void millosBankIncident( const in PointLight light, const in vec3 x, const in ve
   incident.visible = radiance > 0.0;
 }
 #endif
+#if NUM_POINT_LIGHTS > 0
+void litUplightOptic( const in PointLight light, const in vec3 x, inout IncidentLight incident ) {
+#ifndef ${UPLIGHT_OFF_DEFINE}
+  if ( abs( light.decay - ${UPLIGHT_DECAY.toFixed(4)} ) > 1e-4 ) return;
+  vec3 toX = x - light.position;
+  float rise = dot( toX, viewMatrix[ 1 ].xyz ) / max( length( toX ), 1e-4 );
+  incident.color *= smoothstep( -0.15, 0.2, rise );
+#endif
+}
+#endif
 `;
 
 const POINT_INCIDENT = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
 const BANK_CALL =
   ' millosBankIncident( pointLight, geometryPosition, nonPerturbedNormal, directLight );';
+const UPLIGHT_CALL = ' litUplightOptic( pointLight, geometryPosition, directLight );';
 const DIRECTIONAL_INCIDENT = 'getDirectionalLightInfo( directionalLight, directLight );';
 const ROOF_TERM = `
 		#ifndef USE_SHADOWMAP
 		directLight.color *= millosRoofOcclusion( geometryPosition );
 		#endif`;
+
+/**
+ * SUN-FACING GATE (D-125). three shades direct light with the PERTURBED
+ * normal, so relief (worldSurface ribs) on a surface facing AWAY from the sun
+ * tilts some texels toward it, and the shadow map cannot stop it: a back-facing
+ * surface is its own nearest caster. Measured at 17.25 it removes
+ * specks on building edges, 0.06-0.21% of a frame; it does NOT touch the
+ * ceiling's orange dashes, which are the purlins' sun-facing sides (see the
+ * purlin rule below). Gated on the geometric normal, symmetric about zero so flat ground keeps full
+ * sun down to an elevation of 1.7 degrees. It only ever removes light.
+ * `MILLOS_SUN_BACKLIT` is foliage's opt-out (wrap and transmitted light);
+ * `MILLOS_SUN_FACING_OFF` is the `litSunFacing` control's.
+ */
+export const SUN_BACKLIT_DEFINE = 'MILLOS_SUN_BACKLIT';
+export const SUN_FACING_OFF_DEFINE = 'MILLOS_SUN_FACING_OFF';
+export const SUN_FACING_BAND = 0.03;
+const SUN_FACING_GATE = `
+		#if !defined( ${SUN_BACKLIT_DEFINE} ) && !defined( ${SUN_FACING_OFF_DEFINE} )
+		directLight.color *= smoothstep( -${f(SUN_FACING_BAND)}, ${f(SUN_FACING_BAND)}, dot( nonPerturbedNormal, directLight.direction ) );
+		#endif`;
+
+/**
+ * ROOF BUILD-UP (D-125). A part that hangs in a roof's build-up defines
+ * `MILLOS_SUN_OCCLUDED` as its own sun factor (the hall's purlins: 0 while the
+ * roof-space term is on). No sun reaches such a part: a ray that lands 17 cm
+ * under the deck crossed the deck's plane within 0.8 m of it, even at 12
+ * degrees of elevation. The shadow map cannot say so. At that elevation the
+ * deck is nearly edge-on to the light and its stored depth steps by more than
+ * a purlin is deep, which lit the purlins' sun-facing sides in orange dashes at
+ * 17.25, on the baseline too. The facing gate above cannot help: those sides
+ * do face the sun.
+ */
+export const SUN_OCCLUDED_DEFINE = 'MILLOS_SUN_OCCLUDED';
+const SUN_OCCLUDED_GATE = `
+		#ifdef ${SUN_OCCLUDED_DEFINE}
+		directLight.color *= ${SUN_OCCLUDED_DEFINE};
+		#endif`;
+
+/**
+ * FACADE GLAZING PASSES LESS SUN THAN THE ROOFLIGHTS (term `litGlazing`,
+ * compiled out by `MILLOS_GLAZING_OFF`). Proven on one page at 17.25: the key
+ * off took `interior` from luma 108.8 to 75.9 and `milling` from 111.9 to
+ * 81.0, so the hall stood brighter at dusk than at noon (95.3, 104.5) because a
+ * 7 degree sun crossed the whole floor through the facade at full strength;
+ * the banks' evening warmth moved it 3. A high sun enters through the
+ * rooflights; a low one only through the facade, whose tinted, mullioned
+ * solar-control glazing passes about `low`. Inside the shell (`litHallInside`)
+ * the key takes `low` at a sun height (sine) of `lowAt` and below, rising to 1
+ * by `fullAt`, so noon (0.62) is exact. Second form 0.4: at 0.55 `interior`
+ * stood at linear luma 0.171 against noon's 0.160 (`milling` 0.183 against
+ * 0.188); the low sun's whole share inside was about 0.062 of it.
+ */
+export const GLAZING = { low: 0.4, lowAt: 0.12, fullAt: 0.55 } as const;
+export const GLAZING_OFF_DEFINE = 'MILLOS_GLAZING_OFF';
+const GLAZING_GATE = `
+		#ifndef ${GLAZING_OFF_DEFINE}
+		directLight.color *= mix( 1.0, mix( ${f(GLAZING.low)}, 1.0, smoothstep( ${f(GLAZING.lowAt)}, ${f(GLAZING.fullAt)}, dot( directLight.direction, viewMatrix[ 1 ].xyz ) ) ), litHallInside( geometryPosition, geometryNormal ) );
+		#endif
+		// litHallLowSun: the low sun's key gain is for the ground outdoors (HALL_FILL_UNDO.key).
+		if ( litHallKey.x != 0.0 ) directLight.color *= 1.0 + litHallKey.x * litHallInside( geometryPosition, geometryNormal );`;
+
+/** JS mirror of the gate: 0 at -0.03, 0.5 at 0, 1 at 0.03. */
+export function sunFacingGate(nDotL: number): number {
+  return THREE.MathUtils.smoothstep(nDotL, -SUN_FACING_BAND, SUN_FACING_BAND);
+}
 
 /** Declarations, appended so `PointLight` and `IncidentLight` already exist. */
 export function patchInteriorLightingPars(source: string): string {
@@ -504,29 +878,113 @@ export function patchInteriorLightingBegin(source: string): string {
       'Three light assembly changed; review interior line lights and roof occlusion.'
     );
   return source
-    .replace(POINT_INCIDENT, `${POINT_INCIDENT}${BANK_CALL}`)
-    .replace(DIRECTIONAL_INCIDENT, `${DIRECTIONAL_INCIDENT}${ROOF_TERM}`);
+    .replace(POINT_INCIDENT, `${POINT_INCIDENT}${BANK_CALL}${UPLIGHT_CALL}`)
+    .replace(
+      DIRECTIONAL_INCIDENT,
+      `${DIRECTIONAL_INCIDENT}${ROOF_TERM}${SUN_FACING_GATE}${SUN_OCCLUDED_GATE}${GLAZING_GATE}`
+    );
 }
 
 const INDOOR_SKY_MARKER = 'millosIndoorSkyVisibility( geometryPosition )';
 const INDIRECT_DIFFUSE_CALL = 'RE_IndirectDiffuse( irradiance,';
 const INDOOR_SKY_TERM = /* glsl */ `
-#if defined( ${INDOOR_SKY_DEFINE} ) && defined( RE_IndirectDiffuse )
+vec3 litHallReflect = vec3( 0.0 );
+#if !defined( ${INDOOR_SKY_OFF_DEFINE} ) && defined( RE_IndirectDiffuse )
 	{
 		float millosSkyVisibility = ${INDOOR_SKY_MARKER};
+		float litIndoor = 1.0 - millosSkyVisibility;
+	#ifndef ${NIGHT_POOLS_OFF_DEFINE}
+		// Roof-zone bounce (litNightPools item 3): see HALL_BOUNCE.
+		{
+			vec3 millosUp = viewMatrix[ 1 ].xyz;
+			float millosHeight = dot( geometryPosition - viewMatrix[ 3 ].xyz, millosUp );
+			float millosRoofZone = smoothstep( ${f(HALL_BOUNCE.zoneLow)}, ${f(HALL_BOUNCE.zoneHigh)}, millosHeight );
+			float millosSees = 1.0 - max( dot( geometryNormal, millosUp ), 0.0 );
+			millosSkyVisibility = mix( millosSkyVisibility, 1.0, ${f(HALL_BOUNCE.share)} * millosRoofZone * millosSees );
+		}
+	#endif
 		irradiance *= millosSkyVisibility;
 		iblIrradiance *= millosSkyVisibility;
+	#if NUM_HEMI_LIGHTS > 0
+		// litHallLowSun: indoors, give back the fill the low sun's hue step took (HALL_FILL_UNDO).
+		if ( dot( abs( litHallFillSky ) + abs( litHallFillGround ), vec3( 1.0 ) ) > 0.0 ) {
+			float litFillUp = 0.5 * dot( geometryNormal, hemisphereLights[ 0 ].direction ) + 0.5;
+			irradiance += mix( litHallFillGround, litHallFillSky, litFillUp ) * ( millosSkyVisibility * litHallInside( geometryPosition, geometryNormal ) );
+		}
+	#endif
+	#if defined( RE_IndirectSpecular )
+		// D-124: under the roof the environment is the hall, not the open
+		// sky. Dim what surfaces reflect by the same visibility as the fill
+		// (0.3 deep inside), metals included.
+		radiance *= millosSkyVisibility;
+	#endif
+	#ifndef ${HALL_ENV_OFF_DEFINE}
+		// litHallEnv: the lit floor fills the lower half of an indoor view (HALL_ENV).
+		float litInside = litHallInside( geometryPosition, geometryNormal );
+		// At night what fill reaches indoors is not the night sky's blue: grey it
+		// (the pale cyan bands on the milling pipes rode this, through the metals'
+		// multiple-scattering term below, which takes the irradiance).
+		irradiance = mix( irradiance, vec3( dot( irradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) ), litIndoor * litHallNight );
+	#if defined( RE_IndirectSpecular )
+		// Nor does a pipe deep in the hall mirror the night sky: there its
+		// reflection is the lit hall alone (litHallReflect, below).
+		radiance *= 1.0 - litIndoor * litHallNight;
+	#endif
+		if ( litInside > 0.0 ) {
+			vec3 litUp = viewMatrix[ 1 ].xyz;
+			vec3 litFloorRadiance = litHallFloor * ${f(HALL_ENV.floorAlbedo / Math.PI)};
+			float litHeight = dot( geometryPosition - viewMatrix[ 3 ].xyz, litUp );
+			float litSide = 1.0 - abs( dot( geometryNormal, litUp ) );
+			irradiance += litFloorRadiance * ( ${f(Math.PI / 2)} * litInside * litSide * ( 1.0 - smoothstep( ${f(HALL_ENV.sideCeiling - 1.5)}, ${f(HALL_ENV.sideCeiling)}, litHeight ) ) );
+		#if defined( STANDARD ) && defined( USE_ENVMAP )
+			vec3 litRay = reflect( -geometryViewDir, geometryNormal );
+			float litSeesFloor = 1.0 - smoothstep( -0.5, 0.25, dot( litRay, litUp ) );
+			litSeesFloor = mix( litSeesFloor + ${f(HALL_ENV.roofShare)} * ( 1.0 - litSeesFloor ), ${f((1 + HALL_ENV.roofShare) / 2)}, material.roughness );
+			litHallReflect = litFloorRadiance * ( min( litIndoor, litInside ) * litSeesFloor );
+		#endif
+		}
+	#endif
+	#ifndef ${MEZZANINE_OFF_DEFINE}
+		{
+			// litMezzanine: what the gallery deck hides from a receiver under it.
+			vec3 litDeckWorld = ( geometryPosition - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );
+			float litUnderDeck = ( 1.0 - smoothstep( ${f(MEZZANINE_SHADE.underside - 0.3)}, ${f(MEZZANINE_SHADE.underside)}, litDeckWorld.y ) )
+				* ( 1.0 - smoothstep( ${f(MEZZANINE_SHADE.halfX)}, ${f(MEZZANINE_SHADE.halfX + MEZZANINE_SHADE.soft)}, abs( litDeckWorld.x ) ) )
+				* ( 1.0 - smoothstep( ${f(MEZZANINE_SHADE.halfZ)}, ${f(MEZZANINE_SHADE.halfZ + MEZZANINE_SHADE.soft)}, abs( litDeckWorld.z - ${f(MEZZANINE_SHADE.z)} ) ) );
+			float litDeckKeep = 1.0 - ${f(1 - MEZZANINE_SHADE.indirect)} * litUnderDeck;
+			irradiance *= litDeckKeep;
+		#if defined( RE_IndirectSpecular )
+			radiance *= litDeckKeep;
+			litHallReflect *= litDeckKeep;
+		#endif
+		}
+	#endif
 	}
+#endif
+#if defined( STANDARD ) && defined( RE_IndirectSpecular )
+	// D-124: the PMREM no longer feeds diffuse irradiance (see
+	// patchDiffuseEnvironment), so a metal's multiple-scattering compensation,
+	// which three weights by iblIrradiance, would have lost its light. Give it
+	// the sky fill, weighted so dielectrics (whose diffuse already took that
+	// fill) gain almost nothing: m^4 is 1 for a metal, 0.06 at 0.5, 0 at 0.15.
+	iblIrradiance += irradiance * pow4( metalnessFactor );
 #endif
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
 	{
-		// Dielectrics inherit scene.environmentIntensity (0.30) to preserve deep diffuse
-		// shadow contrast; restore their specular-only Fresnel reflection lobe on satin/glossy
-		// surfaces (concrete, enamel machinery, storage tanks, slate, wet paving) while
-		// keeping adopted metals (metalness == 1) and matte surfaces (roughness >= 0.92) exact.
+		// D-124: dielectrics reflect at scene.environmentIntensity, which
+		// SceneEnvironmentIBL sets so a ROUGH surface's sheen matches the
+		// hemisphere fill (about 0.5 by day). A SMOOTH one is a mirror and must
+		// show the sky at the brightness the bands (and the dome) have, level 1:
+		// litDomeGain lifts it there, blended in by smoothness. Matte surfaces
+		// (roughness >= 0.92) and metals (adopted at their own envMapIntensity)
+		// are left exact. Replaces a fixed 1 + 1.55 lift (to 0.77).
 		float millosDielectricSpec = ( 1.0 - metalnessFactor ) * ( 1.0 - smoothstep( 0.45, 0.92, roughnessFactor ) );
-		radiance *= 1.0 + 1.55 * millosDielectricSpec;
+		float litDomeGain = metalnessFactor < 0.6 ? clamp( 1.0 / max( envMapIntensity, 1e-3 ), 1.0, 4.0 ) : 1.0;
+		radiance *= mix( 1.0, litDomeGain, millosDielectricSpec );
 	}
+#endif
+#if defined( RE_IndirectSpecular )
+	radiance += litHallReflect;
 #endif
 `;
 
@@ -542,12 +1000,57 @@ export function patchIndoorSkyEnd(source: string): string {
   return `${INDOOR_SKY_TERM}${source}`;
 }
 
+const IBL_DIFFUSE_LINE = 'iblIrradiance += getIBLIrradiance( geometryNormal );';
+const IBL_DIFFUSE_MARKER = 'litDiffuseEnvironment';
+
+/**
+ * D-124: THE PMREM IS A REFLECTION, NOT A FILL.
+ *
+ * three draws a standard material's diffuse sky light from the PMREM at
+ * `scene.environmentIntensity`, the SAME number that sets what it reflects. So
+ * the scene could not have reflections without flooding every shadow: the
+ * intensity was held at 0.3 and the fill topped up with an ambient and a
+ * hemisphere stacked on it (three fills, sun/shade 3.4 at noon). The diffuse
+ * read is removed here for every program; the hemisphere light, whose colours
+ * `SceneEnvironmentIBL` derives from the same sky, is the only daylight fill.
+ * It also saves one cube-UV fetch per lit fragment. `getIBLIrradiance` stays
+ * defined for injections that call it (the hall glazing does).
+ */
+export function patchDiffuseEnvironment(source: string): string {
+  if (source.includes(IBL_DIFFUSE_MARKER)) return source;
+  if (source.split(IBL_DIFFUSE_LINE).length !== 2)
+    throw new Error('Three environment chunk changed; review the diffuse environment removal.');
+  return source.replace(
+    IBL_DIFFUSE_LINE,
+    `// ${IBL_DIFFUSE_MARKER}: diffuse sky light comes from the hemisphere fill only.`
+  );
+}
+
 /** Install after `installPunctualLightCulling`, before any program compiles. */
 export function installInteriorLighting(): void {
+  THREE.ShaderChunk.lights_fragment_maps = patchDiffuseEnvironment(
+    THREE.ShaderChunk.lights_fragment_maps
+  );
   const begin = patchInteriorLightingBegin(THREE.ShaderChunk.lights_fragment_begin);
   THREE.ShaderChunk.lights_pars_begin = patchInteriorLightingPars(
     THREE.ShaderChunk.lights_pars_begin
   );
   THREE.ShaderChunk.lights_fragment_begin = begin;
   THREE.ShaderChunk.lights_fragment_end = patchIndoorSkyEnd(THREE.ShaderChunk.lights_fragment_end);
+  installHallFillUniforms();
+}
+
+/** Every lit built-in shader, and custom ones built later from `UniformsLib.lights`. */
+const HALL_FILL_SHADERS = ['standard', 'physical', 'lambert', 'phong', 'toon'] as const;
+
+/** Share `HALL_FILL_UNDO` (by reference) with every lit built-in material's uniforms. */
+export function installHallFillUniforms(): void {
+  const add = (uniforms: Record<string, THREE.IUniform> | undefined) => {
+    if (!uniforms || uniforms.litHallFillSky) return;
+    uniforms.litHallFillSky = { value: HALL_FILL_UNDO.sky };
+    uniforms.litHallFillGround = { value: HALL_FILL_UNDO.ground };
+    uniforms.litHallKey = { value: HALL_FILL_UNDO.key };
+  };
+  for (const name of HALL_FILL_SHADERS) add(THREE.ShaderLib[name]?.uniforms);
+  add(THREE.UniformsLib.lights as unknown as Record<string, THREE.IUniform>);
 }

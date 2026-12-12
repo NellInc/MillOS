@@ -24,18 +24,20 @@ interface BarkColors {
 }
 
 const BARK_PALETTES: Record<BarkType, BarkColors> = {
+  // D-124: bark is grey-brown, not orange; birch no whiter than the
+  // handbook's white-paint ceiling (#d6d6d1).
   oak: {
-    base: { r: 0.37, g: 0.27, b: 0.18 },
-    dark: { r: 0.18, g: 0.11, b: 0.07 },
-    light: { r: 0.5, g: 0.4, b: 0.3 },
+    base: { r: 0.36, g: 0.31, b: 0.26 },
+    dark: { r: 0.17, g: 0.14, b: 0.11 },
+    light: { r: 0.5, g: 0.45, b: 0.39 },
   },
   birch: {
-    base: { r: 0.85, g: 0.82, b: 0.78 },
+    base: { r: 0.79, g: 0.77, b: 0.73 },
     dark: { r: 0.15, g: 0.12, b: 0.1 },
-    light: { r: 0.95, g: 0.93, b: 0.9 },
+    light: { r: 0.84, g: 0.83, b: 0.8 },
   },
   pine: {
-    base: { r: 0.4, g: 0.28, b: 0.18 },
+    base: { r: 0.4, g: 0.3, b: 0.22 },
     dark: { r: 0.25, g: 0.15, b: 0.1 },
     light: { r: 0.5, g: 0.38, b: 0.28 },
   },

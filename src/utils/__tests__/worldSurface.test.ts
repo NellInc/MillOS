@@ -3,7 +3,15 @@ import * as THREE from 'three';
 import { SURFACE_WETNESS, WET_GROUND_GLSL, wetGroundResponse } from '../../shaders/surfaceWetness';
 import { SHELTER_GLSL, rainReachesPoint } from '../../simulation/rainShelters';
 import {
+  CLASS_TONE,
+  COAT_KNEE,
+  SHEEN_CLASSES,
+  WORLD_SURFACE_CLASS_TONE_STRENGTH,
   WORLD_SURFACE_CACHE_KEY,
+  WORLD_SURFACE_EDGE_STRENGTH,
+  WORLD_SURFACE_FINISH_STRENGTH,
+  WORLD_SURFACE_SHEEN_STRENGTH,
+  edgeRoundHeight,
   WORLD_SURFACE_WEATHER_STRENGTH,
   WORLD_SURFACE_PROFILES,
   WORLD_SURFACE_STRENGTH,
@@ -25,6 +33,7 @@ import {
   ribFilteredValue,
   ribRenderedSwing,
   ribSeamFilteredValue,
+  type WorldSurfaceProfile,
   type WorldSurfaceProfileName,
 } from '../worldSurface';
 
@@ -99,6 +108,162 @@ describe('worldSurface profiles', () => {
       expect(profile.dust + profile.edge + profile.macro + profile.meso).toBeGreaterThan(0.1);
     }
   });
+
+  it('rounds unit-box arrises with a bounded slope that meets at 45 degrees', () => {
+    for (const r of [0.004, 0.01, 0.02]) {
+      let maxSlope = 0;
+      const step = r / 2000;
+      for (let e = 0; e < 1.5 * r; e += step) {
+        const slope = Math.abs(edgeRoundHeight(e + step, r) - edgeRoundHeight(e, r)) / step;
+        maxSlope = Math.max(maxSlope, slope);
+      }
+      // A slope of 1 on each face is 45 degrees: the faces meet with one normal.
+      expect(maxSlope).toBeLessThanOrEqual(1.0001);
+      expect(maxSlope).toBeGreaterThan(0.99);
+      expect(edgeRoundHeight(r, r)).toBeCloseTo(0, 12);
+      expect(edgeRoundHeight(2 * r, r)).toBeCloseTo(0, 12);
+      expect(edgeRoundHeight(0, r)).toBeLessThan(-0.5 * r);
+    }
+    for (const name of profileNames) {
+      const p: WorldSurfaceProfile = WORLD_SURFACE_PROFILES[name];
+      // Built things, not pillows: never more than 25 mm, wear under 10%.
+      expect(p.edgeRadius ?? 0).toBeLessThanOrEqual(0.025);
+      expect(Math.abs(p.edgeWearTint ?? 0)).toBeLessThanOrEqual(0.1);
+    }
+    for (const name of ['skin', 'fabric', 'vegetation'] as const) {
+      expect(WORLD_SURFACE_PROFILES[name].edgeRadius ?? 0).toBe(0);
+    }
+    const shader = compileInjection(applyWorldSurface(new THREE.MeshStandardMaterial(), 'painted'));
+    expect(shader.uniforms.uMatEdge).toBe(WORLD_SURFACE_EDGE_STRENGTH);
+    expect((shader.uniforms.uSurfBevel.value as THREE.Vector4).x).toBe(0.01);
+    // Scoped to unit boxes by geometry, not by profile: every |coordinate| 0.5.
+    expect(shader.vertexShader).toContain('step( 0.499, min( surfAbsPos.x');
+    expect(shader.fragmentShader).toContain('dFdx( surfEdgeHeight )');
+  });
+
+  it('finishes coats, not skin, cloth or leaves, and keeps the chalk restrained', () => {
+    const finish = (name: WorldSurfaceProfileName) => {
+      const p: WorldSurfaceProfile = WORLD_SURFACE_PROFILES[name];
+      return (p.bleach ?? 0) + (p.roughBreakup ?? 0) + (p.shelterGloss ?? 0) + (p.enamel ?? 0);
+    };
+    for (const name of ['skin', 'fabric', 'vegetation'] as const) expect(finish(name)).toBe(0);
+    for (const name of ['painted', 'masonry', 'metal'] as const)
+      expect(finish(name)).toBeGreaterThan(0);
+    for (const name of profileNames) {
+      const p: WorldSurfaceProfile = WORLD_SURFACE_PROFILES[name];
+      // A well-kept working mill, not a ruin: a full sun dose never fades
+      // more than a third of the coat, and the sheen swing stays in reason.
+      expect(p.bleach ?? 0).toBeLessThanOrEqual(0.33);
+      expect(p.roughBreakup ?? 0).toBeLessThanOrEqual(0.3);
+      expect(p.enamel ?? 0).toBeLessThanOrEqual(1);
+    }
+    const shader = compileInjection(applyWorldSurface(new THREE.MeshStandardMaterial(), 'masonry'));
+    expect(shader.uniforms.uMatFinish).toBe(WORLD_SURFACE_FINISH_STRENGTH);
+    expect((shader.uniforms.uSurfFinish.value as THREE.Vector4).w).toBe(
+      WORLD_SURFACE_PROFILES.masonry.enamel
+    );
+    // Exposure is read from the shelters, so the hall's inner faces never chalk.
+    const body = shader.fragmentShader.split('FINISH (matFinish)')[1] ?? '';
+    expect(body).toContain('surfRainSheltered( vSurfWorld + vSurfNormalW * 0.35 )');
+  });
+
+  it('reads a sheen by class under its own term, matt where the substrate is matt', () => {
+    const classOf = (name: WorldSurfaceProfileName) =>
+      compileInjection(applyWorldSurface(new THREE.MeshStandardMaterial(), name)).uniforms
+        .uSurfClass.value as THREE.Vector4;
+    for (const name of ['masonry', 'paving', 'slab', 'exteriorSlab'] as const) {
+      expect(classOf(name).x).toBe(1);
+    }
+    expect(classOf('painted').x).toBe(0);
+    expect(classOf('signage').y).toBe(1);
+    // Only profiles that carry a finish take the class sheen.
+    for (const name of ['skin', 'fabric', 'vegetation'] as const) expect(classOf(name).w).toBe(0);
+    for (const name of ['painted', 'masonry', 'metal', 'vessel'] as const) {
+      expect(classOf(name).w).toBe(1);
+    }
+    // A kerb is never glossier than the roughest coat, and holds its grazing rise down.
+    expect(SHEEN_CLASSES.mineral.lo).toBeGreaterThan(COAT_KNEE.roughness);
+    expect(SHEEN_CLASSES.mineral.f90).toBeLessThan(1);
+    expect(SHEEN_CLASSES.coat.f90).toBe(1);
+    // The four the judge named read as four materials, not one satin: enamel on
+    // steel stays glossier than plastic, and rubber and kerb sit far above both.
+    const { lo } = SHEEN_CLASSES.coat;
+    const enamel = (authored: number) =>
+      lo + (COAT_KNEE.roughness - lo) * (authored / COAT_KNEE.at);
+    expect(enamel(0.4)).toBeLessThan(0.26); // the dock bollard, authored 0.40
+    expect(SHEEN_CLASSES.plastic.lo).toBeGreaterThan(COAT_KNEE.roughness);
+    expect(SHEEN_CLASSES.rubber.lo).toBeGreaterThan(0.8);
+    expect(SHEEN_CLASSES.mineral.lo).toBeGreaterThan(0.8);
+    const shader = compileInjection(applyWorldSurface(new THREE.MeshStandardMaterial(), 'painted'));
+    expect(shader.uniforms.uMatSheen).toBe(WORLD_SURFACE_SHEEN_STRENGTH);
+    // The rubbed steel rim is gated by class, its metalness by metal alone, and
+    // F90 is written where three has set it.
+    expect(shader.fragmentShader).toContain('mix( roughnessFactor, 0.32, surfEdge * surfClsRim )');
+    expect(shader.fragmentShader).toContain('surfEdge * 0.5 * surfClsRimMetal');
+    // Sub-metal metalness on paint (tanks 0.08, bin 0.04) goes to 0 under the term.
+    expect(shader.fragmentShader).toContain(
+      'metalnessFactor *= 1.0 - surfShK * ( 1.0 - surfClsMetal );'
+    );
+    // A rough coat on a mineral profile (kerb paint) is read as the concrete under it.
+    expect(shader.fragmentShader).toContain('surfClsCoat * uSurfClass.x');
+    const lights = shader.fragmentShader.split('#include <lights_physical_fragment>')[1] ?? '';
+    expect(lights).toContain('material.specularF90 *= mix( 1.0, surfSpecF90, surfSpecMatte );');
+    // Gated by the FINAL roughness, so oil, gully frames and wet film stay glossy.
+    expect(lights).toContain('smoothstep( 0.45, 0.75, material.roughness )');
+    // F0 is the handbook's 0.04 on every dielectric: no class writes it.
+    expect(lights).not.toContain('material.specularColor *=');
+  });
+
+  it('decides the class from authored values with continuous edges, never per texel', () => {
+    const frag = compileInjection(
+      applyWorldSurface(new THREE.MeshStandardMaterial(), 'masonry')
+    ).fragmentShader;
+    const classes = frag.split('float surfShK')[1]?.split('float surfClsRim ')[0] ?? '';
+    // The material colour times the batch tint, and the uniforms: no map has touched them.
+    expect(classes).toContain('vec3 surfA0 = diffuse;');
+    expect(classes).toContain('surfA0 *= vColor.rgb;');
+    expect(classes).toContain('float surfR0 = roughness;');
+    expect(classes).toContain('smoothstep( 0.35, 0.65, metalness )');
+    // A hard step on any of them made neighbouring texels flip class (the
+    // milling pier's chevrons), so none is left.
+    expect(classes).not.toMatch(/(^|[^h])step\(/);
+    expect(classes).not.toContain('diffuseColor');
+    expect(classes).not.toContain('metalnessFactor');
+    // The mapped roughness is only ever passed through a class's continuous range.
+    expect(classes).toContain('float surfRMap = roughnessFactor;');
+    expect(frag).toContain('float surfClsR = surfRoughPre - surfRMap +');
+  });
+
+  it('never reads a painted vessel as mineral, whatever its authored roughness', () => {
+    // The tank shells author 0.72 under a roughness map; read off the 0.72 they
+    // went to concrete and the white tanks turned grey at noon.
+    expect(WORLD_SURFACE_PROFILES.vessel.substrate).toBe('paint');
+    const tank = new THREE.MeshStandardMaterial({ roughness: 0.72 });
+    const shader = compileInjection(applyWorldSurface(tank, 'vessel'));
+    expect(shader.uniforms.uSurfClass.value.z).toBe(1);
+    expect(shader.uniforms.uSurfClass.value.w).toBe(1);
+    expect(shader.fragmentShader).toMatch(
+      /float surfClsMineral = [^;]*\* \( 1\.0 - uSurfClass\.z \);/
+    );
+    const kerb = compileInjection(applyWorldSurface(new THREE.MeshStandardMaterial(), 'masonry'));
+    expect(kerb.uniforms.uSurfClass.value.z).toBe(0);
+  });
+
+  it('chips kerb paint through to the concrete under its own term', () => {
+    const shader = compileInjection(applyWorldSurface(new THREE.MeshStandardMaterial(), 'masonry'));
+    expect(shader.uniforms.uMatClassTone).toBe(WORLD_SURFACE_CLASS_TONE_STRENGTH);
+    // A hard cut (ragged flakes, not soft blots), and a restrained share: the
+    // blend of two fields averaging 0.5 must sit well above its mean to cut.
+    expect(CLASS_TONE.wornFrom).toBeLessThan(CLASS_TONE.wornTo);
+    expect(CLASS_TONE.wornTo - CLASS_TONE.wornFrom).toBeLessThanOrEqual(0.05);
+    expect(CLASS_TONE.wornFrom - CLASS_TONE.topBias).toBeGreaterThan(0.55);
+    // A kerb stands 0.15-0.3 m: the wear stops below a painted plate at bench height.
+    expect(CLASS_TONE.kerbHeight).toBeGreaterThanOrEqual(0.3);
+    expect(CLASS_TONE.kerbHeight + 0.3).toBeLessThan(1);
+    // Kerb paint only, faded with the meso field, and skipped whole elsewhere.
+    expect(shader.fragmentShader).toContain('uSurfClass.w * surfClsKerb * surfNear');
+    expect(shader.fragmentShader).toContain('if ( surfCtK > 0.0 )');
+  });
 });
 
 describe('applyWorldSurface', () => {
@@ -112,6 +277,31 @@ describe('applyWorldSurface', () => {
     expect(shader.fragmentShader).toContain('surfPerturbNormal');
     expect(shader.fragmentShader).toContain('surfGrime');
     expect(shader.fragmentShader).toContain('roughnessFactor = mix( roughnessFactor, 0.95');
+  });
+
+  /**
+   * A derivative taken after a discard is undefined, and the relief runs after
+   * the alpha test. Where the driver returns zero, the bent normal is the zero
+   * vector, and normalising that is NaN: on a Tesla T4 every leaf shaded black
+   * (2026-12-08) while Apple GPUs drew the same frame correctly. No GPU is
+   * needed to hold the fix in place: the function must never end in a bare
+   * normalize of the bent vector, on the cutout path or any other.
+   */
+  it('returns the given normal when the bent normal has no length', () => {
+    const cutout = new THREE.MeshStandardMaterial({ alphaTest: 0.4 });
+    for (const material of [
+      applyWorldSurface(new THREE.MeshStandardMaterial(), 'painted'),
+      applyWorldSurface(cutout, 'vegetation'),
+    ]) {
+      const source = compileInjection(material).fragmentShader;
+      const body = source.slice(source.indexOf('vec3 surfPerturbNormal('));
+      const perturb = body.slice(0, body.indexOf('\n}') + 2);
+      expect(perturb).toContain('float surfBentSq = dot( surfBent, surfBent );');
+      expect(perturb).toContain(
+        'return surfBentSq > 0.0 ? surfBent * inversesqrt( surfBentSq ) : surfNorm;'
+      );
+      expect(perturb).not.toMatch(/normalize\s*\(/);
+    }
   });
 
   it('shares one strength uniform object across every material, by reference', () => {

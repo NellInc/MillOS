@@ -81,6 +81,25 @@ describe('LightingLayerIsolation', () => {
     uninstall();
   });
 
+  it('removes the key for litKey without touching the shadow (no program-key change)', () => {
+    const { scene, sun } = rig();
+    const uninstall = installLightingLayerIsolation(scene, {
+      sunShadows: false,
+      sunLight: false,
+      skyFill: false,
+      fog: false,
+      keyIntensity: true,
+    });
+    before(scene);
+    expect(sun.intensity).toBe(0);
+    expect(sun.castShadow).toBe(true);
+    after(scene);
+    expect(sun.intensity).toBe(3.1);
+    expect(readLightingLayerIsolationReport().sunIntensityRemoved).toBe(3.1);
+    expect(readLightingLayerIsolationReport().sunShadowRemoved).toBe(false);
+    uninstall();
+  });
+
   it('lets a per-frame writer change the light between renders', () => {
     const { scene, sun } = rig();
     const uninstall = installLightingLayerIsolation(scene, {

@@ -592,13 +592,18 @@
       "instances": 1
     },
     {
-      "name": "world-public-realm-joinery",
-      "vertices": 19236,
+      "name": "static-batch:authored-factory-exterior:0:71",
+      "vertices": 1622,
       "instances": 1
     },
     {
-      "name": "static-batch:authored-factory-exterior:0:62",
-      "vertices": 1622,
+      "name": "static-merge:authored-factory-exterior:1:32",
+      "vertices": 545424,
+      "instances": 1
+    },
+    {
+      "name": "static-merge:authored-factory-exterior:2:0",
+      "vertices": 214566,
       "instances": 1
     },
     {
@@ -619,6 +624,11 @@
     {
       "name": "PubBody",
       "vertices": 11853,
+      "instances": 1
+    },
+    {
+      "name": "",
+      "vertices": 52,
       "instances": 1
     },
     {
@@ -692,7 +702,7 @@
       "instances": 10
     },
     {
-      "name": "",
+      "name": "civic-lamp-housings",
       "vertices": 2639,
       "instances": 1
     },
@@ -722,53 +732,53 @@
       "instances": 2
     },
     {
-      "name": "static-merge:authored-village:0:2",
-      "vertices": 588,
+      "name": "static-merge:authored-village:0:6",
+      "vertices": 324,
       "instances": 1
     },
     {
-      "name": "static-merge:authored-village:0:3",
-      "vertices": 252,
+      "name": "static-merge:authored-village:0:8",
+      "vertices": 144,
       "instances": 1
     },
     {
-      "name": "static-merge:authored-village:0:5",
-      "vertices": 108,
+      "name": "static-merge:authored-village:0:9",
+      "vertices": 144,
       "instances": 1
     },
     {
-      "name": "static-merge:authored-village:0:11",
-      "vertices": 216,
-      "instances": 1
-    },
-    {
-      "name": "static-merge:authored-village:0:12",
-      "vertices": 360,
-      "instances": 1
-    },
-    {
-      "name": "static-merge:authored-village:0:13",
-      "vertices": 67866,
-      "instances": 1
-    },
-    {
-      "name": "static-merge:authored-village:0:14",
-      "vertices": 24720,
+      "name": "static-merge:authored-village:0:10",
+      "vertices": 391179,
       "instances": 1
     },
     {
       "name": "static-merge:authored-village:0:15",
+      "vertices": 144,
+      "instances": 1
+    },
+    {
+      "name": "static-merge:authored-village:0:16",
+      "vertices": 770178,
+      "instances": 1
+    },
+    {
+      "name": "static-merge:authored-village:0:17",
+      "vertices": 24720,
+      "instances": 1
+    },
+    {
+      "name": "static-merge:authored-village:0:18",
       "vertices": 96636,
       "instances": 1
     },
     {
       "name": "town-hall-ramp",
-      "vertices": 120,
+      "vertices": 174,
       "instances": 1
     },
     {
       "name": "town-hall-ramp-flights",
-      "vertices": 60,
+      "vertices": 432,
       "instances": 1
     },
     {
@@ -778,89 +788,89 @@
     },
     {
       "name": "town-hall-ramp-rails",
-      "vertices": 54528,
+      "vertices": 59616,
       "instances": 1
     }
   ],
   "exclusions": {
-    "alphaOrMoving": 60
+    "alphaOrMoving": 52
   },
   "dynamicLocalShadows": false,
-  "inputSha256": "39bb48d0a6327a3947d5631ab68eddaa143c59490900b6009cddbb1bb81844ad",
-  "atlasSha256": "a30ebc5cd389d6a3ee6519d353de264f6443623aad6fea8fa8630c953ddaec09",
-  "bakerSha256": "e4a1187f642e15650def16479000b54b52c562a1e7af3e1894d40db3aabe7973",
-  "vertices": 507587,
-  "triangles": 219830,
-  "elapsedSeconds": 10.73,
+  "inputSha256": "bb4fde954d645746d316802acd7f22cd5b20f85ae53de7cd16086152b8a4cb30",
+  "atlasSha256": "1e551f2663a0e4563470522aca8f58fc01512c8350f6d0bb30f9b91218cf63b6",
+  "bakerSha256": "8b16bb5b78115b912cfbf418ac2fe19d52b235f3c32b80533761ea3583a05f4c",
+  "vertices": 2346630,
+  "triangles": 832859,
+  "elapsedSeconds": 20.38,
   "sourceReceipts": [
     {
       "id": "hall-west",
-      "blockedRays": 79270,
+      "blockedRays": 80376,
       "rays": 98304
     },
     {
       "id": "hall-east",
-      "blockedRays": 79641,
+      "blockedRays": 80222,
       "rays": 98304
     },
     {
       "id": "hall-sign",
-      "blockedRays": 67106,
+      "blockedRays": 67270,
       "rays": 98304
     },
     {
       "id": "post-left",
-      "blockedRays": 62425,
+      "blockedRays": 64257,
       "rays": 98304
     },
     {
       "id": "post-fountain",
-      "blockedRays": 75122,
+      "blockedRays": 77348,
       "rays": 98304
     },
     {
       "id": "post-garden",
-      "blockedRays": 55111,
+      "blockedRays": 57664,
       "rays": 98304
     },
     {
       "id": "post-right",
-      "blockedRays": 56865,
+      "blockedRays": 58261,
       "rays": 98304
     },
     {
       "id": "shed-wall",
-      "blockedRays": 61127,
+      "blockedRays": 61386,
       "rays": 98304
     },
     {
       "id": "hall-verge",
-      "blockedRays": 88631,
+      "blockedRays": 88748,
       "rays": 98304
     },
     {
       "id": "hall-front-west",
-      "blockedRays": 84026,
+      "blockedRays": 84505,
       "rays": 98304
     },
     {
       "id": "hall-front-east",
-      "blockedRays": 67453,
+      "blockedRays": 78346,
       "rays": 98304
     },
     {
       "id": "hall-side-near",
-      "blockedRays": 95342,
+      "blockedRays": 95354,
       "rays": 98304
     },
     {
       "id": "hall-side-far",
-      "blockedRays": 84248,
+      "blockedRays": 85038,
       "rays": 98304
     },
     {
       "id": "fountain-border",
-      "blockedRays": 45358,
+      "blockedRays": 51257,
       "rays": 98304
     },
     {
@@ -870,62 +880,62 @@
     },
     {
       "id": "gate-inner",
-      "blockedRays": 38925,
+      "blockedRays": 41907,
       "rays": 98304
     },
     {
       "id": "gate-outer",
-      "blockedRays": 39098,
+      "blockedRays": 41744,
       "rays": 98304
     },
     {
       "id": "shed-bed-west",
-      "blockedRays": 41088,
+      "blockedRays": 43596,
       "rays": 98304
     },
     {
       "id": "shed-bed-east",
-      "blockedRays": 34350,
+      "blockedRays": 35075,
       "rays": 98304
     },
     {
       "id": "tree-middle",
-      "blockedRays": 33965,
+      "blockedRays": 34149,
       "rays": 98304
     },
     {
       "id": "tree-near",
-      "blockedRays": 31244,
+      "blockedRays": 31385,
       "rays": 98304
     },
     {
       "id": "verge-near",
-      "blockedRays": 24282,
+      "blockedRays": 25254,
       "rays": 98304
     },
     {
       "id": "hall-front-window--4.3",
-      "blockedRays": 48581,
+      "blockedRays": 52720,
       "rays": 98304
     },
     {
       "id": "hall-front-window-4.3",
-      "blockedRays": 54952,
+      "blockedRays": 55901,
       "rays": 98304
     },
     {
       "id": "hall-side-window-16.8",
-      "blockedRays": 51570,
+      "blockedRays": 51591,
       "rays": 98304
     },
     {
       "id": "hall-side-window-20",
-      "blockedRays": 54328,
+      "blockedRays": 54331,
       "rays": 98304
     },
     {
       "id": "hall-side-window-23.2",
-      "blockedRays": 51033,
+      "blockedRays": 51056,
       "rays": 98304
     }
   ],
@@ -958,6 +968,6 @@
       "e4e6adc351b460e2bb37f89e0b52cace9dbff25e3afcc1cf7fe019d74e409904"
     ],
     "townHallHedgePositions": "0f55a0e257b1841f6046a3484bbf2fdd340611c8b931bfcc29422b8d22f4641b",
-    "townHallRamp": "ca76c12e45a2462cfe1b068f57e982d772d9626e271994706fcf12bc16f63226"
+    "townHallRamp": "937fba34a19251b6c37bd09e2ec7225b1c0dab12d8399a1e73e27f9154524c76"
   }
 }

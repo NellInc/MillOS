@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { createSpoutTubeGeometry, getSpoutRouteMaterials } from './SpoutingSystem';
+import {
+  buildSpoutHangers,
+  createSpoutTubeGeometry,
+  getSpoutRouteMaterials,
+  HANGER_CLAMP,
+  spoutRouteRadii,
+  SPOUT_REFLECT,
+  SPOUT_REFLECT_GLSL,
+  SPOUT_UV,
+  spoutTubeArcLengthUvs,
+} from './SpoutingSystem';
+import { visualTerm } from '../runtime/visualTerms';
 import {
   SITE_LAYOUT,
   MILL_PROCESS_PORTS,
@@ -18,10 +29,11 @@ import { generateMachinePanelNormal, generateProceduralNormal } from '../texture
 describe('process spouting finishes', () => {
   it('keeps distinct paint and galvanised metal finishes at their intended final roughness', () => {
     const materials = getSpoutRouteMaterials();
+    // Weathered galvanised intake and stainless product lines (SPOUT_FINISH).
     for (const [family, expected] of Object.entries({
-      intake: 0.42,
+      intake: 0.5,
       pneumatic: 0.38,
-      finished: 0.32,
+      finished: 0.36,
     })) {
       const material = materials[family as keyof typeof materials];
       expect(material.roughness * ORM_MEAN_ROUGHNESS).toBeCloseTo(expected, 5);
@@ -49,6 +61,84 @@ describe('process spouting finishes', () => {
     expect(PIPE_MATERIALS.lightPipe.roughness).toBe(0.72);
     expect(PIPE_MATERIALS.whitePipe.color.getHexString()).toBe('dde2dc');
     expect(getSpoutRouteMaterials()).toBe(materials);
+  });
+
+  it('straps every run a trapeze carries, on the run itself (knobs in mid-air in packing)', () => {
+    const routes = buildSpoutRoutes(siteMachines);
+    const radii = spoutRouteRadii(routes);
+    const { beams, clamps } = buildSpoutHangers(routes, radii);
+    expect(beams.length).toBeGreaterThan(0);
+    expect(clamps.length).toBeGreaterThanOrEqual(beams.length);
+    const samples = routes.flatMap((route, index) =>
+      route.curve.getSpacedPoints(4000).map((point) => ({ point, radius: radii[index] }))
+    );
+    for (const { start, end, radius } of clamps) {
+      const centre = new THREE.Vector3(...start).add(new THREE.Vector3(...end)).multiplyScalar(0.5);
+      const nearest = samples.reduce((best, sample) =>
+        sample.point.distanceTo(centre) < best.point.distanceTo(centre) ? sample : best
+      );
+      expect(nearest.point.distanceTo(centre)).toBeLessThan(0.05);
+      expect(radius).toBeGreaterThan(nearest.radius);
+      expect(new THREE.Vector3(...start).distanceTo(new THREE.Vector3(...end))).toBeCloseTo(
+        HANGER_CLAMP.width,
+        6
+      );
+    }
+  });
+
+  it('lays u along the tube by length, not by sweep station (pale band per spool)', () => {
+    // A 10 m straight then a tight bend: the bend gets many stations, the straight two.
+    const path = new THREE.CurvePath<THREE.Vector3>();
+    path.add(new THREE.LineCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(10, 0, 0)));
+    path.add(
+      new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(10, 0, 0),
+        new THREE.Vector3(10.5, 0, 0),
+        new THREE.Vector3(10.5, -0.5, 0)
+      )
+    );
+    const tube = spoutTubeArcLengthUvs(createSpoutTubeGeometry(path, 8));
+    const uv = tube.getAttribute('uv');
+    const position = tube.getAttribute('position');
+    const { tubularSegments, radialSegments } = tube.parameters;
+    const ring = radialSegments + 1;
+    // Along the bottom line of vertices, u per metre is the same everywhere.
+    for (let i = 1; i <= tubularSegments; i++) {
+      const a = (i - 1) * ring;
+      const b = i * ring;
+      const du = uv.getX(b) - uv.getX(a);
+      const dx = new THREE.Vector3()
+        .fromBufferAttribute(position, b)
+        .distanceTo(new THREE.Vector3().fromBufferAttribute(position, a));
+      expect(du).toBeGreaterThan(0);
+      if (dx > 0.5) expect(du * SPOUT_UV.metresPerU).toBeCloseTo(dx, 1);
+    }
+    expect(uv.getX(tubularSegments * ring) * SPOUT_UV.metresPerU).toBeGreaterThan(10);
+    tube.dispose();
+  });
+
+  it('mirrors the hall, not the grass or the night sky, on top of the world-surface finish', () => {
+    // `packing` at noon: an olive band under every run; at night cyan patches.
+    const materials = getSpoutRouteMaterials();
+    for (const material of Object.values(materials)) {
+      const shader = {
+        uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms),
+        vertexShader: THREE.ShaderLib.standard.vertexShader,
+        fragmentShader: THREE.ShaderLib.physical.fragmentShader,
+      };
+      material.onBeforeCompile(
+        shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+        null as unknown as THREE.WebGLRenderer
+      );
+      expect(shader.uniforms.uMchSpoutReflect).toBe(visualTerm('mchSpoutReflect'));
+      expect(shader.fragmentShader).toContain(SPOUT_REFLECT_GLSL);
+      // The world surface is still there underneath.
+      expect(material.userData.millosWorldSurface).toBeDefined();
+      expect(material.customProgramCacheKey()).toMatch(new RegExp(`_${SPOUT_REFLECT.cacheKey}$`));
+      expect(material.customProgramCacheKey().length).toBeGreaterThan(
+        SPOUT_REFLECT.cacheKey.length + 1
+      );
+    }
   });
 });
 

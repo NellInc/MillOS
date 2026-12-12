@@ -378,7 +378,11 @@ const grassBladeLayer = (u: number, v: number, cells: number, salt: number) => {
  * Working if the worker seeds this exact key and neighbouring lawns stay unchanged.
  */
 export const generateTerrainGrass = (size = 1024): THREE.DataTexture =>
-  getTexture(`terrain-grass-albedo-v2-${size}`, () => {
+  // v3 (2026-12-09): base moved from (0.275, 0.435, 0.215), a green
+  // whose red sat 37% under its green, to the handbook's olive. Its mean lands
+  // on GRASS_PALETTE.meadow (#566939); lush, dry and mown are the ground
+  // character map's tints over it, not separate textures.
+  getTexture(`terrain-grass-albedo-v3-${size}`, () => {
     const data = new Uint8Array(size * size * 4);
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
@@ -403,13 +407,13 @@ export const generateTerrainGrass = (size = 1024): THREE.DataTexture =>
         const light = (tuft - 0.5) * 0.14 + fine * 0.05 + mottle;
         const blade = sunlit * 0.05 - shaded * 0.055;
         data[i] = Math.round(
-          clamp01(0.275 + light + blade * 0.8 + leaf * (0.065 + dry * 0.075) + ridge * 0.035) * 255
+          clamp01(0.322 + light + blade * 0.8 + leaf * (0.065 + dry * 0.075) + ridge * 0.035) * 255
         );
         data[i + 1] = Math.round(
-          clamp01(0.435 + light + blade + leaf * (0.065 + dry * 0.025) + ridge * 0.025) * 255
+          clamp01(0.398 + light + blade + leaf * (0.065 + dry * 0.025) + ridge * 0.025) * 255
         );
         data[i + 2] = Math.round(
-          clamp01(0.215 + light * 0.8 + blade * 0.55 + leaf * (0.025 + dry * 0.025)) * 255
+          clamp01(0.212 + light * 0.8 + blade * 0.55 + leaf * (0.025 + dry * 0.025)) * 255
         );
         data[i + 3] = 255;
       }

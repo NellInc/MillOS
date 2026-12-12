@@ -2,7 +2,11 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { applyWorldSurface } from '../../utils/worldSurface';
-import { createLakeReedLeaf, createLakeShoreStone } from '../exterior/lakeShoreDetails';
+import {
+  createLakeReedLeaf,
+  createLakeShoreStone,
+  SHORE_PEBBLE_SEGMENTS,
+} from '../exterior/lakeShoreDetails';
 import { MineralFinish } from './MineralFinish';
 
 export const POND_MARGIN_ANGLES = [0.72, 2.65, 4.48] as const;
@@ -126,7 +130,9 @@ export function createPondMarginDetails(
       const rock = createLakeShoreStone(
         index < 2 ? 0.14 : 0.065,
         index < 2 ? 0.12 : 0.055,
-        pocket + index
+        pocket + index,
+        // Hand-sized pond stones: the 8 x 5 sphere is already smooth at this size.
+        SHORE_PEBBLE_SEGMENTS
       )
         .scale(1, index < 2 ? 0.6 : 0.3, 1)
         .rotateY(index + pocket);

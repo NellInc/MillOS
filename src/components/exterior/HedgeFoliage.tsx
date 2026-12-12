@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { GeneratedBoxSurface } from '../models/GeneratedGeometrySurface';
 import { BROADLEAF_DEPTH, BROADLEAF_MATERIAL, createCanopyCage } from '../scenery/InstancedFoliage';
+import { encodeFoliageDepth } from '../scenery/leafCloud';
 
 // Reuse the existing cut-leaf atlas, wind clock and depth shader. One instanced
 // draw per row; the retained generated core supplies density below the leaves.
@@ -16,6 +17,13 @@ const size = HEDGE_CROWN_GEOMETRY.boundingBox!.getSize(new THREE.Vector3());
 const center = HEDGE_CROWN_GEOMETRY.boundingBox!.getCenter(new THREE.Vector3());
 HEDGE_CROWN_GEOMETRY.translate(-center.x, -center.y, -center.z);
 HEDGE_CROWN_GEOMETRY.scale(1 / size.x, 1 / size.y, 1 / size.z);
+// A hedge is dark at its foot and in its heart: sky light reaches the clipped
+// skin, not the stems under it. Encoded after the scale above, which
+// renormalises normals (foliageShading.ts reads the depth from their length).
+encodeFoliageDepth(
+  HEDGE_CROWN_GEOMETRY,
+  (x, y, z) => Math.max(0, 0.42 - y) * 0.75 + Math.max(0, 1 - 2.2 * Math.hypot(x, z)) * 0.3
+);
 const CORE = new THREE.MeshStandardMaterial({ color: '#2d5a27', roughness: 0.95 });
 
 /** Compact clipped shrubs overlap without changing the row endpoints or footprint.

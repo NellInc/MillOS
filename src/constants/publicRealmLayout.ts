@@ -266,14 +266,58 @@ export const WORLD_REALM_PATHS: readonly RealmPath[] = [
 ];
 // Serving fascia at z=102.05 and existing table/stools at z=99/98.5.
 export const CAFE_COURT: RealmPatch = { x: -108, z: 100.4, halfX: 2.4, halfZ: 2.1 };
+/**
+ * The front pond's gravel ring, as `CurvedPath` arcs about the pond at
+ * (-125, 105): east, south, west, north (angles from +x towards +z).
+ * The east-to-south quarter keeps its 14 m circle. West of the pond the canal's
+ * east wall stands 13.5 m out (outer face x -138.5, south-east corner at z 105),
+ * and the old circle ran 1.4 m into it and under that corner (2026-12-12, Nell's
+ * screenshot). The south-to-north half is flattened to an ellipse with the
+ * same 14 m half-depth, so both arcs meet tangent at the south point and the
+ * north end (where the spur below joins) is unchanged. At the pinch the walk's
+ * inner edge tucks 0.3 m under the pond's stone kerb and its outer edge leaves
+ * 1.5 m of lawn to the wall. The east end used to stop at the pond's east
+ * point, 3.6 m of grass short of the court link (the second approach leg); it
+ * now starts on that leg's centre line, so the ring is one loop with the
+ * approach. Working if `frontPondRing.test.ts` finds every rendered segment at
+ * least a metre from the canal stone, none over the pond's water, and both
+ * ends on paving.
+ */
+export const FRONT_POND_RING: ReadonlyArray<{
+  position: [number, number, number];
+  radius: number;
+  radiusZ: number;
+  startAngle: number;
+  endAngle: number;
+  width: number;
+}> = [
+  {
+    position: [-125, 0, 105],
+    radius: 14,
+    radiusZ: 14,
+    startAngle: -Math.asin((105 - CAFE_COURT.z) / 14),
+    endAngle: Math.PI / 2,
+    width: 1.8,
+  },
+  {
+    position: [-125, 0, 105],
+    radius: 11.1,
+    radiusZ: 14,
+    startAngle: Math.PI / 2,
+    endAngle: Math.PI * 1.5,
+    width: 1.8,
+  },
+];
 /** The front-pond approach, in two legs that meet square edges: south from
  * the main path's edge (z 86.5) to the court link at z 98.2, then west from
  * the court's west edge to under the pond kerb (radius 10 of the pond at
  * (-125, 105)). It was one diagonal from (-100, 95), which began in open grass
  * 8.5 m short of the main path, to the pond centre. The third leg joins the
- * north end of the pond's 3/4 ring path (radius 14, 1.8 wide, ending at
+ * north end of the pond's 3/4 ring path (`FRONT_POND_RING`, 1.8 wide, ending at
  * x -125 where it runs east-west) to the main path; that end stopped 3.6 m
  * short of it. The leg lies over the ring (x -127..-125), not past its end.
+ * Its end, z 90.36, is the flattened arc's rendered outer edge at x -127
+ * (90.34) plus 2 cm; at x -125 it laps the ring by 0.26 m.
  */
 export const FRONT_POND_APPROACH: ReadonlyArray<{
   start: [number, number, number];
@@ -286,7 +330,7 @@ export const FRONT_POND_APPROACH: ReadonlyArray<{
     end: [-125 + Math.sqrt(10 ** 2 - (105 - CAFE_COURT.z) ** 2), 0, CAFE_COURT.z],
     width: 2,
   },
-  { start: [-126, 0, 86.5], end: [-126, 0, 90.16], width: 2 },
+  { start: [-126, 0, 86.5], end: [-126, 0, 90.36], width: 2 },
 ];
 /** One matching lantern beside the court, clear of its pond approach.
  * Working if the existing shared pool reveals the seating and route at dusk.

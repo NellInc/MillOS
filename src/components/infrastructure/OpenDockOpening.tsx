@@ -1,11 +1,24 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { SceneText as Text } from '../shared/SceneText';
 import * as THREE from 'three';
 import { FLOOR_LAYERS, POLYGON_OFFSET } from '../../constants/renderLayers';
 import { generateMachineORM, generateMachinePanelNormal } from '../../textures';
 import { useTruckScheduleStore } from '../../stores/truckScheduleStore';
-import { applyWorldSurface, type WorldSurfaceOverrides } from '../../utils/worldSurface';
+import {
+  applyWorldSurface,
+  composeWorldSurface,
+  type WorldSurfaceOverrides,
+} from '../../utils/worldSurface';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
+import { applyFloorPaintWear } from '../../textures/factoryFloorMacro';
+import {
+  ROOF_PITCH,
+  ROOF_PURLIN_CLEARANCE,
+  ROOF_PURLIN_MATERIAL,
+  ROOF_PURLIN_SECTION,
+  roofDeckTopAt,
+} from './OptimizedFactoryInfrastructure';
 
 interface OpenDockOpeningProps {
   position: [number, number, number];
@@ -286,6 +299,85 @@ const MATERIALS = {
   ),
 } as const;
 
+/**
+ * The hood's coat as the class sheen reads it (`halSoffitCoat`, 2026-12-11).
+ * Authored at roughness 1 with the ORM map as the authority, the liner coat
+ * read as MINERAL to `matSheen` (which classes from the authored uniform, and
+ * calls anything plain over 0.6 concrete): its spec went, the panel grid with
+ * it, and the soffit turned a dark flat slab in `milling` and `interior`
+ * (hl9-diag: matSheen off restores base3's luma 72 exactly). Just under the
+ * mineral edge it is classed as paint and keeps its map's variation. 0
+ * restores the authored 1.
+ */
+export const SOFFIT_COAT_ROUGHNESS = 0.59;
+
+/**
+ * The hood as a hung liner soffit (`halHoodFrame`, 2026-12-12, fidelity judge
+ * c8 interior and milling: "the soffit slab has no framing, a hard black edge
+ * and a different finish from the roof sheet, so it looks like it floats").
+ *
+ * Its underside takes the roof liner's own finish: the liner's rib uniforms
+ * (`MATERIALS.roofLiner` in OptimizedFactoryInfrastructure: 0.25 m ribs varying
+ * along world Z, filtered tone 0.24, meso 0.04) and its roughness 0.52, with
+ * the 1.2 m panel normal laid flat, since the ribs and the lap strips carry the
+ * construction now. No GLSL change: uniform values only. At 0 the coat, the
+ * normal and the uniforms are what they were.
+ */
+export const HOOD_LINER_FINISH = {
+  ribPeriod: 0.25,
+  ribDepth: 0.035,
+  ribAxis: 1,
+  ribFilteredTone: 0.24,
+  meso: 0.04,
+  roughness: 0.52,
+} as const;
+const HOOD_SURFACE = MATERIALS.canopy.userData.millosWorldSurface as
+  | {
+      uSurfDeck: { value: THREE.Vector4 };
+      uSurfRib: { value: THREE.Vector4 };
+      uSurfDetail: { value: THREE.Vector4 };
+    }
+  | undefined;
+const HOOD_BASE = {
+  deck: HOOD_SURFACE?.uSurfDeck.value.clone(),
+  rib: HOOD_SURFACE?.uSurfRib.value.clone(),
+  meso: HOOD_SURFACE?.uSurfDetail.value.x ?? 0,
+  normal: MATERIALS.canopy.normalScale.clone(),
+};
+const HAL_SOFFIT_COAT = visualTerm('halSoffitCoat');
+const HAL_HOOD_FRAME = visualTerm('halHoodFrame');
+function applyHoodFinish(): void {
+  const coat = Math.min(1, Math.max(0, HAL_SOFFIT_COAT.value));
+  const t = Math.min(1, Math.max(0, HAL_HOOD_FRAME.value));
+  const on = t > 0.5;
+  const f = HOOD_LINER_FINISH;
+  const coated = 1 + (SOFFIT_COAT_ROUGHNESS - 1) * coat;
+  MATERIALS.canopy.roughness = coated + (f.roughness - coated) * t;
+  MATERIALS.canopy.normalScale.copy(HOOD_BASE.normal).multiplyScalar(1 - t);
+  if (!HOOD_SURFACE || !HOOD_BASE.deck || !HOOD_BASE.rib) return;
+  const deck = HOOD_SURFACE.uSurfDeck.value;
+  deck.x = on ? f.ribPeriod : HOOD_BASE.deck.x;
+  deck.y = HOOD_BASE.deck.y + (f.ribDepth - HOOD_BASE.deck.y) * t;
+  deck.z = on ? f.ribAxis : HOOD_BASE.deck.z;
+  const rib = HOOD_SURFACE.uSurfRib.value;
+  rib.x = HOOD_BASE.rib.x + (f.ribFilteredTone - HOOD_BASE.rib.x) * t;
+  rib.y = on ? 1 : HOOD_BASE.rib.y;
+  HOOD_SURFACE.uSurfDetail.value.x = HOOD_BASE.meso + (f.meso - HOOD_BASE.meso) * t;
+}
+onVisualTerm('halSoffitCoat', applyHoodFinish);
+onVisualTerm('halHoodFrame', applyHoodFinish);
+
+/**
+ * The hood's frame: edge channels, lap strips and hangers. A light galvanised
+ * grey, the purlins' tone (`#c5c6c4`, a shade over the liner because a side
+ * face sees less of the hall than the liner's underside), dielectric and under
+ * 0.6 rough so the class sheen keeps its highlight, with the hall's grey
+ * bounce: the fascia it encloses was slate metal and read as a black edge.
+ */
+const HOOD_FRAME_MATERIAL = steel('#c5c6c4', 0, { roughness: 0.5 }, DOCK_PAINT_MIN_LUMINANCE, {
+  indoorBounce: 0.85,
+});
+
 /** Dusk-legible fascia lettering for exterior dock signs under canopy shadow. */
 const DOCK_SIGN_TEXT_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
@@ -330,38 +422,59 @@ const DOCK_SIGN_STANDOFF = 0.11;
  * These are module-level rather than inline because every one of the dock's
  * openings draws the same paint; an inline material is one object per opening.
  */
-const HAZARD_PAINT_YELLOW = applyWorldSurface(
-  new THREE.MeshStandardMaterial({
-    color: '#eab308',
-    emissive: '#eab308',
-    emissiveIntensity: 0.15,
-    roughness: 0.52,
-    side: THREE.DoubleSide,
-    polygonOffset: true,
-    polygonOffsetFactor: POLYGON_OFFSET.standard.factor,
-    polygonOffsetUnits: POLYGON_OFFSET.standard.units,
-  }),
-  'signage',
-  { weatherWet: true }
-);
+const HAZARD_PAINT_YELLOW = new THREE.MeshStandardMaterial({
+  color: '#eab308',
+  emissive: '#eab308',
+  emissiveIntensity: 0.15,
+  roughness: 0.52,
+  side: THREE.DoubleSide,
+  polygonOffset: true,
+  polygonOffsetFactor: POLYGON_OFFSET.standard.factor,
+  polygonOffsetUnits: POLYGON_OFFSET.standard.units,
+});
 
-const HAZARD_PAINT_BLACK = applyWorldSurface(
-  new THREE.MeshStandardMaterial({
-    color: '#1e293b',
-    roughness: 0.52,
-    side: THREE.DoubleSide,
-    polygonOffset: true,
-    polygonOffsetFactor: POLYGON_OFFSET.moderate.factor,
-    polygonOffsetUnits: POLYGON_OFFSET.moderate.units,
+/**
+ * The threshold's diagonal stripes, drawn in the yellow's own shader.
+ *
+ * They were separate planes ('#1e293b', 0.4 x 1.7 m at 45 degrees, one per
+ * 4 m) laid over the yellow. Worn paint has to wear as one coat: a chip or a
+ * wheel path through the yellow must go through the stripe it meets too, and
+ * a decal over a worn decal cannot. Here each stripe is the same rectangle in
+ * the plane's metres (`vHalPq`), box-filtered, the same count and pitch as
+ * before (`floor((width + 2) / 4)` read back from the plane's own scale), so at
+ * `halPaintWear` 0 the threshold is the old one. One draw per opening, as the
+ * yellow and the batched stripes were two for the pair.
+ */
+const HAZARD_STRIPE_GLSL = /* glsl */ `
+float halStripe = 0.0;
+{
+  float halN = floor( vHalPq.z * 0.5 + 1e-3 );
+  float halI = clamp( floor( ( vHalPq.x + ( halN - 1.0 ) * 2.0 ) / 4.0 + 0.5 ), 0.0, halN - 1.0 );
+  vec2 halC = vHalPq.xy - vec2( ( halI - 0.5 * ( halN - 1.0 ) ) * 4.0, 0.0 );
+  vec2 halU = abs( vec2( halC.x + halC.y, halC.y - halC.x ) * 0.70710678 );
+  float halD = max( halU.x - 0.2, halU.y - 0.85 );
+  halStripe = clamp( 0.5 - halD / max( fwidth( halD ), 1e-5 ), 0.0, 1.0 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.013, 0.0222, 0.0437 ), halStripe );
+}`;
+
+/** Program key of the threshold paint (stripes and wear). */
+export const DOCK_HAZARD_PAINT_CACHE_KEY = 'hal-dock-hazard-paint-v1';
+
+composeWorldSurface(
+  applyFloorPaintWear(HAZARD_PAINT_YELLOW, {
+    wear: visualTerm('halPaintWear'),
+    plane: 'xy',
+    cacheKey: DOCK_HAZARD_PAINT_CACHE_KEY,
+    beforeColor: HAZARD_STRIPE_GLSL,
+    afterEmissive: 'totalEmissiveRadiance *= 1.0 - halStripe;',
   }),
   'signage',
-  { weatherWet: true }
+  { cacheKey: DOCK_HAZARD_PAINT_CACHE_KEY, overrides: { weatherWet: true } }
 );
 
 /** Shared unit box: one geometry for every rectangular member on the dock. */
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
-const WARNING_STRIPE_GEO = new THREE.PlaneGeometry(0.4, 1.7);
 const LAMP_SPHERE = new THREE.SphereGeometry(0.15, 16, 16);
 
 /** Lamp lenses. Emissive only - a lens has no useful albedo detail. */
@@ -633,6 +746,140 @@ export function dockHoodBraces(width: number, height: number) {
 }
 
 /**
+ * Underside of the roof purlin over world x: the deck's lower face
+ * (`roofDeckTopAt` less the 0.36 m deck, measured square to the pitch) less the
+ * purlin's 10 mm air and 160 mm depth, as `buildFactoryRoofPurlins` hangs them.
+ */
+export function dockHangerTopAt(x: number): number {
+  return (
+    roofDeckTopAt(x) -
+    0.36 / Math.cos(ROOF_PITCH) -
+    ROOF_PURLIN_CLEARANCE -
+    ROOF_PURLIN_SECTION.depth
+  );
+}
+
+/**
+ * Purlin lines run across the hall at world |x| = 0.75 + 1.5k. The soffit's lap
+ * strips sit on every other one (3 m sheets); the hangers on every fourth
+ * (hl9-r6: at 3 m the two rows read as a fence from the interior camera).
+ */
+export const DOCK_LAP_PITCH = 3;
+export const DOCK_HANGER_PITCH = 6;
+/** Hanger section: a 80 mm angle, two pixels or more from the interior camera. */
+export const DOCK_HANGER_SECTION = 0.08;
+
+type HoodPart = {
+  position: readonly [number, number, number];
+  scale: readonly [number, number, number];
+};
+
+/**
+ * The hood's frame, in the hood group's metres (origin at the slab centre).
+ *
+ * - Edge channels on the three free sides: a 0.37 m web standing 1 cm clear of
+ *   the old fascia and the slab ends, and a 0.14 m bottom lip turned in under
+ *   the edge, so from below the slab reads as a framed panel, not a sheet.
+ * - Lap strips under the soffit at each hanger line, where the sheets end on
+ *   their support.
+ * - Hangers from the slab top up to the purlins over it, two rows, on every
+ *   other purlin line, each sunk 3 cm into the purlin and 2 cm into the slab.
+ *
+ * `worldX` maps a hood-local x to the hall's x (the openings are turned 0 or
+ * 180 degrees, so the map is a sign and an offset).
+ */
+export function dockHoodFrame(
+  width: number,
+  height: number,
+  worldX: (localX: number) => number
+): { channels: HoodPart[]; laps: HoodPart[]; hangers: HoodPart[] } {
+  const hood = dockHoodSlab(width, height);
+  const [w, t, d] = hood.size;
+  const halfW = w / 2;
+  const halfD = d / 2;
+  const web = 0.05;
+  const lip = 0.025;
+  const endX = halfW + 0.11 + web / 2;
+  const sideZ = -halfD - 0.03 - web / 2;
+  const channels: HoodPart[] = [
+    { position: [0, -0.04, sideZ], scale: [2 * (halfW + 0.11 + web), 0.36, web] },
+    // Wide enough to hide the old fascia's inner face under the slab: from the
+    // milling camera (under the hood's z span) that 9 cm face was the black
+    // edge (hl9-r6), and the batched fascia cannot change its own paint.
+    { position: [0, -0.21, -halfD + 0.11], scale: [2 * (halfW + 0.16), lip, 0.38] },
+  ];
+  for (const side of [-1, 1] as const) {
+    channels.push(
+      { position: [side * endX, -0.04, -0.035], scale: [web, 0.37, d + 0.07] },
+      { position: [side * (halfW + 0.07), -0.205, 0], scale: [0.18, lip, d] }
+    );
+  }
+  const laps: HoodPart[] = [];
+  const hangers: HoodPart[] = [];
+  const top = t / 2;
+  const span = halfW - 0.4;
+  const columns: number[] = [];
+  for (let k = 0; k < 64; k += 1) {
+    const purlin = 0.75 + DOCK_LAP_PITCH * k;
+    let any = false;
+    for (const sign of [-1, 1] as const) {
+      // Solve worldX(lx) = sign * purlin; the map is affine with slope +-1.
+      const slope = worldX(1) - worldX(0);
+      const lx = (sign * purlin - worldX(0)) / slope;
+      if (Math.abs(lx) <= span) {
+        columns.push(lx);
+        any = true;
+      }
+    }
+    if (!any && purlin > Math.abs(worldX(0)) + halfW) break;
+  }
+  columns.sort((a, b) => a - b);
+  const ratio = Math.round(DOCK_HANGER_PITCH / DOCK_LAP_PITCH);
+  for (const x of columns) {
+    laps.push({ position: [x, -t / 2 - 0.007, 0], scale: [0.07, 0.012, d - 0.1] });
+    const line = Math.round((Math.abs(worldX(x)) - 0.75) / DOCK_LAP_PITCH);
+    if (line % ratio !== 0) continue;
+    const rodTop = dockHangerTopAt(worldX(x)) + 0.03 - hood.centre[1];
+    const rodBottom = top - 0.02;
+    for (const z of [-halfD + 1.0, halfD - 1.4]) {
+      hangers.push({
+        position: [x, (rodTop + rodBottom) / 2, z],
+        scale: [DOCK_HANGER_SECTION, rodTop - rodBottom, DOCK_HANGER_SECTION],
+      });
+    }
+  }
+  return { channels, laps, hangers };
+}
+
+/** One instanced draw for a set of boxes (the dock batch skips instanced meshes). */
+function HoodFrameBoxes({
+  parts,
+  material,
+}: {
+  readonly parts: readonly HoodPart[];
+  readonly material: THREE.Material;
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const matrix = new THREE.Matrix4();
+    const quaternion = new THREE.Quaternion();
+    const position = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    parts.forEach((part, index) => {
+      matrix.compose(position.set(...part.position), quaternion, scale.set(...part.scale));
+      mesh.setMatrixAt(index, matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [parts]);
+  return (
+    <instancedMesh ref={ref} args={[UNIT_BOX, material, parts.length]} castShadow receiveShadow />
+  );
+}
+
+/**
  * Open-air dock opening with steel frame structure.
  * Creates a walkthrough/see-through loading dock entrance
  * that visually communicates the exterior beyond.
@@ -651,9 +898,18 @@ export const OpenDockOpening: React.FC<OpenDockOpeningProps> = ({
   const frameDepth = DOCK_FRAME_SECTION.depth;
   const flanges = dockFrameFlangeSpans(height);
   const outerFlangeHeight = flanges.outerPostFlange.y1 - flanges.outerPostFlange.y0;
-  // One diagonal every 4 m across the full `width + 2` threshold band.
-  const stripeCount = Math.floor((width + 2) / 4);
   const postDetail = useMemo(() => dockPostDetailParts(height), [height]);
+  const [hoodFrame, setHoodFrame] = useState(HAL_HOOD_FRAME.value > 0.5);
+  useLayoutEffect(() => onVisualTerm('halHoodFrame', (v) => setHoodFrame(v > 0.5)), []);
+  const px = position[0];
+  const frame = useMemo(() => {
+    const hoodZ = dockHoodSlab(width, height).centre[2];
+    const c = Math.cos(rotation);
+    const s = Math.sin(rotation);
+    // Ry(rotation): the hall's x of a point in the opening's frame.
+    const parts = dockHoodFrame(width, height, (lx) => px + c * lx + s * hoodZ);
+    return { edge: parts.channels, roof: [...parts.laps, ...parts.hangers] };
+  }, [width, height, rotation, px]);
 
   return (
     <group position={position} rotation={[0, rotation, 0]}>
@@ -715,26 +971,18 @@ export const OpenDockOpening: React.FC<OpenDockOpeningProps> = ({
 
       {/* Warning stripes at floor level, wholly inboard of the threshold
           (local z -1.5..0). Centred on it, the outboard half lay under the dock
-          leveler plate (z 0..2, y 0.005-0.155) and stippled through it. */}
+          leveler plate (z 0..2, y 0.005-0.155) and stippled through it. The
+          stripes are drawn in the yellow's shader (HAZARD_STRIPE_GLSL); out of
+          the batch, which would drop that shader on its merged clone. */}
       <mesh
         position={[0, FLOOR_LAYERS.safetyMain, -0.75]}
         rotation={[-Math.PI / 2, 0, 0]}
         scale={[width + 2, 1.5, 1]}
         geometry={UNIT_PLANE}
         material={HAZARD_PAINT_YELLOW}
+        userData={{ noStaticBatch: true }}
         dispose={null}
       />
-      {/* Black diagonal stripes on yellow */}
-      {Array.from({ length: stripeCount }, (_, i) => (
-        <mesh
-          key={`stripe-${i}`}
-          position={[(i - (stripeCount - 1) / 2) * 4, FLOOR_LAYERS.safetyMain + 0.005, -0.75]}
-          rotation={[-Math.PI / 2, 0, Math.PI / 4]}
-          geometry={WARNING_STRIPE_GEO}
-          material={HAZARD_PAINT_BLACK}
-          dispose={null}
-        />
-      ))}
 
       <DockMechanism
         width={width}
@@ -790,6 +1038,19 @@ export const OpenDockOpening: React.FC<OpenDockOpeningProps> = ({
             scale={[width + 4.2, 0.3, 0.2]}
             position={[0, -0.04, -3.92]}
           />
+          {hoodFrame && (
+            <>
+              <HoodFrameBoxes parts={frame.edge} material={HOOD_FRAME_MATERIAL} />
+              {/* The roof steel's own material (c9 dusk and night: in the edge
+                  paint the hangers glowed salmon against the dark roof at
+                  17.25 and streaked it pale at 22:00, and the lap strips'
+                  sides took the low sun in dashes the shadow map cannot stop
+                  under a 0.2 m slab). The purlin's material takes no sun under
+                  the deck (D-125) and the roof-space occlusion, so these read
+                  as the purlins beside them, day and night. */}
+              <HoodFrameBoxes parts={frame.roof} material={ROOF_PURLIN_MATERIAL} />
+            </>
+          )}
         </group>
       )}
 

@@ -27,11 +27,10 @@ import { GeneratedGeometrySurface } from '../models/GeneratedGeometrySurface';
  * - Per-instance colour from the shared `treeJitterFromPosition` hash, so a
  *   given tree looks identical whether the village, the farm or the exterior
  *   draws it, and "every tree is the same green" is fixed for one float3.
- * - `alphaToCoverage` is deliberately OFF: `COMPOSER_MULTISAMPLING === 0`
- *   (src/constants/colorGrade.ts) and the composer owns the render target from
- *   the medium tier up, so there is no MSAA for coverage to modulate. Turning
- *   it on would imply an anti-aliased cut edge that does not exist. SMAA
- *   handles the silhouette instead.
+ * - `alphaToCoverage` is ON (`folCoverage`, foliageShading.ts): the composer
+ *   now draws into a 4-sample target (`COMPOSER_MULTISAMPLING`), so a cut edge
+ *   resolves to coverage levels instead of the one-bit stair it was when that
+ *   constant was 0. The cut-off stays `alphaTest`; SMAA cleans what is left.
  */
 
 import React, { useMemo, useLayoutEffect, useRef } from 'react';
@@ -56,6 +55,19 @@ import { applyWindShader } from './WindDriver';
 import { createTreeMatrix } from './treeForms';
 import { composeWorldSurface } from '../../utils/worldSurface';
 import { useInstanceDistanceLod } from '../performance/DistanceLod';
+import {
+  applyFoliageCoverage,
+  applyFoliageShading,
+  FOLIAGE_SHADING_VERSION,
+} from './foliageShading';
+import {
+  createFarCloud,
+  createLeafCloud,
+  crownClumps,
+  encodeFoliageDepth,
+  foliageDepthAt,
+} from './leafCloud';
+import { onVisualTerm } from '../../runtime/visualTerms';
 
 export type TreeSpecies = 'oak' | 'pine' | 'birch';
 
@@ -572,6 +584,10 @@ const createClutterTuft = (width: number, tall: number): THREE.BufferGeometry =>
   geo.setAttribute('position', new THREE.Float32BufferAttribute(b.position, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.normal, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+  // The foot of a tuft stands in its own blades' shade: depth 0.7 at the root
+  // fading to 0 at the tips, which is what seats a tuft on the turf instead of
+  // pasting it on (read by foliageShading.ts).
+  encodeFoliageDepth(geo, (_x, y) => 0.7 * Math.max(0, 1 - y / (tall * 1.1)));
   geo.computeBoundingSphere();
   return geo;
 };
@@ -628,6 +644,9 @@ export const createFoliageMaterial = (
     strengthScale: 1.0,
     cacheKey: `millos_foliage_${kind}_v1`,
   });
+  // Crown occlusion, light through the leaves and per-tree tone, composed on
+  // the wind and under the world surface (foliageShading.ts).
+  applyFoliageShading(material);
   // COMPOSED, not applied. `applyWorldSurface` declines any material that
   // already owns an `onBeforeCompile`, which is every swaying material in this
   // repo - so `WORLD_SURFACE_PROFILES.vegetation` was authored and reached
@@ -646,10 +665,10 @@ export const createFoliageMaterial = (
   // the leaves every gust. Sampling at the REST vertex keeps the field
   // per-instance distinct AND welded to the plant.
   composeWorldSurface(material, 'vegetation', {
-    cacheKey: `millos_foliage_${kind}_v1`,
+    cacheKey: `millos_foliage_${kind}_v1_${FOLIAGE_SHADING_VERSION}`,
     worldRest: true,
   });
-  return material;
+  return applyFoliageCoverage(material);
 };
 
 const createFoliageDepthMaterial = (
@@ -681,6 +700,25 @@ export const NEEDLE_MATERIAL = createFoliageMaterial('needle');
 export const BROADLEAF_DEPTH = createFoliageDepthMaterial('broadleaf', BROADLEAF_MATERIAL);
 export const NEEDLE_DEPTH = createFoliageDepthMaterial('needle', NEEDLE_MATERIAL);
 
+/**
+ * Shadow proxies. A detailed crown (leaf cloud, pine sprays) is drawn in the
+ * main pass only; its shadow comes from a low crown (the eight-card cage, 32
+ * triangles) drawn with this material, which writes neither colour nor depth
+ * in the main pass and so costs almost nothing there. In the shadow pass three
+ * takes `map` and `alphaTest` from it onto the wind-synced depth material, so
+ * the cage casts the same dappled, swaying leaf shade. Tree shadows are soft
+ * at this scale; the cage's outline on the ground is the crown's.
+ */
+const createShadowProxyMaterial = (source: THREE.MeshStandardMaterial) =>
+  new THREE.MeshBasicMaterial({
+    map: source.map,
+    alphaTest: source.alphaTest,
+    side: source.side,
+    colorWrite: false,
+    depthWrite: false,
+  });
+export const BROADLEAF_SHADOW_PROXY = createShadowProxyMaterial(BROADLEAF_MATERIAL);
+
 const CLUTTER_ALPHA_TEST = 0.45;
 
 const CLUTTER_MATERIAL = new THREE.MeshStandardMaterial({
@@ -697,13 +735,15 @@ applyWindShader(CLUTTER_MATERIAL, {
   strengthScale: 0.9,
   cacheKey: 'millos_clutter_v1',
 });
+applyFoliageShading(CLUTTER_MATERIAL);
+applyFoliageCoverage(CLUTTER_MATERIAL);
 // See `createFoliageMaterial` for why this is composed rather than applied, and
 // why the field is sampled at the rest vertex. The tufts are 0.42 m across and
 // the macro period is 6 m, so the drift plays out across a whole verge rather
 // than within one tuft - which is the term that keeps a Halton-scattered field
 // of one geometry from reading as a stamped pattern.
 composeWorldSurface(CLUTTER_MATERIAL, 'vegetation', {
-  cacheKey: 'millos_clutter_v1',
+  cacheKey: `millos_clutter_v1_${FOLIAGE_SHADING_VERSION}`,
   worldRest: true,
 });
 
@@ -732,6 +772,10 @@ interface SpeciesDef {
   /** Foot, knee and top of `trunk` on 8 sides, past `SPECIES_TRUNK_LOD`. */
   trunkFar: THREE.BufferGeometry;
   canopy: THREE.BufferGeometry;
+  /** The crown this species drew before the leaf cloud, for `folCrownForm`. */
+  canopyBefore: THREE.BufferGeometry | null;
+  /** Far crown level (broadleaf); null where the crown itself is the cage. */
+  canopyFar: THREE.BufferGeometry | null;
   trunkMaterial: THREE.MeshStandardMaterial;
   kind: FoliageKind;
 }
@@ -852,32 +896,123 @@ function farTrunkProfile(profile: readonly (readonly [number, number])[], knee: 
 }
 /** Trunks switch per tree; hysteresis as in `DistanceLod`. */
 export const SPECIES_TRUNK_LOD = { distance: 40, hysteresis: 0.1 } as const;
+/** Broadleaf crown levels in a species field: leaf cloud near, far cloud past 60 m. */
+export const SPECIES_CROWN_LOD = { distance: 60, hysteresis: 0.1 } as const;
+/** Pine sprays: drawn to 90 m, past which the needle cage alone is the crown. */
+export const SPECIES_SPRAY_LOD = { distance: 90, hysteresis: 0.1 } as const;
+
+/**
+ * Broadleaf crowns as leaf clouds (leafCloud.ts): eight masses for the oak's
+ * broad, heavy dome; seven smaller, looser ones for the birch, hung lower so
+ * its crown reads light and open. Both reach a little past the old cages
+ * (oak radius 1.85 -> 2.0), because a cage filled only the ellipse inscribed
+ * in its quads and the cloud fills its envelope: the visible crown is about
+ * the size the old one was drawn at, no longer a third smaller.
+ */
+export const SPECIES_CROWN_HABITS = {
+  oak: {
+    radius: 2.0,
+    height: 1.75,
+    centerY: 3.35,
+    squash: 0.85,
+    seed: 1.3,
+    clumps: crownClumps({
+      count: 8,
+      spread: 0.56,
+      topR: 0.5,
+      ringTop: 0.46,
+      ringBottom: 0.4,
+      lowest: -0.5,
+      seed: 1.3,
+    }),
+  },
+  birch: {
+    radius: 1.35,
+    height: 1.65,
+    centerY: 3.55,
+    squash: 0.95,
+    seed: 2.7,
+    clumps: crownClumps({
+      count: 7,
+      spread: 0.52,
+      topR: 0.44,
+      ringTop: 0.44,
+      ringBottom: 0.36,
+      lowest: -0.62,
+      seed: 2.7,
+    }),
+  },
+} as const;
+
+// Eleven cards at 0.56 of a mass (was eight at 0.68): about the same leaf area
+// in smaller cards, so a mass reads as foliage, not as a few big discs. Thirteen
+// at 0.52 cost `water` and `lake` too many triangles with the reeds (r2).
+const speciesCloud = (habit: (typeof SPECIES_CROWN_HABITS)[keyof typeof SPECIES_CROWN_HABITS]) =>
+  createLeafCloud({ ...habit, shellCards: 11, innerCards: 2, cardScale: 0.56 });
+
+/** The pine keeps its whorled cage; it gains only the crown depth field. */
+const pineCanopy = () =>
+  encodeFoliageDepth(
+    createCanopyCage({ radius: 1.45, height: 1.9, centerY: 3.1, taper: 1 }),
+    (x, y, z) => foliageDepthAt(x, y, z, 3.1, 1.45, 1.9)
+  );
 
 const SPECIES: Record<TreeSpecies, SpeciesDef> = {
   oak: {
     trunk: createTrunkGeometry(OAK_TRUNK_PROFILE),
     trunkFar: createTrunkGeometry(farTrunkProfile(OAK_TRUNK_PROFILE, 5), 8),
-    canopy: createCanopyCage({ radius: 1.85, height: 1.55, centerY: 3.3, taper: 0 }),
+    canopy: speciesCloud(SPECIES_CROWN_HABITS.oak),
+    canopyBefore: createCanopyCage({ radius: 1.85, height: 1.55, centerY: 3.3, taper: 0 }),
+    canopyFar: createFarCloud(SPECIES_CROWN_HABITS.oak),
     trunkMaterial: TREE_MATERIALS.trunk,
     kind: 'broadleaf',
   },
   birch: {
     trunk: createTrunkGeometry(BIRCH_TRUNK_PROFILE),
     trunkFar: createTrunkGeometry(farTrunkProfile(BIRCH_TRUNK_PROFILE, 4), 8),
-    canopy: createCanopyCage({ radius: 1.25, height: 1.5, centerY: 3.6, taper: 0.15 }),
+    canopy: speciesCloud(SPECIES_CROWN_HABITS.birch),
+    canopyBefore: createCanopyCage({ radius: 1.25, height: 1.5, centerY: 3.6, taper: 0.15 }),
+    canopyFar: createFarCloud(SPECIES_CROWN_HABITS.birch),
     trunkMaterial: TREE_MATERIALS.birchTrunk,
     kind: 'broadleaf',
   },
   pine: {
     trunk: createTrunkGeometry(PINE_TRUNK_PROFILE),
     trunkFar: createTrunkGeometry(farTrunkProfile(PINE_TRUNK_PROFILE, 4), 8),
-    canopy: createCanopyCage({ radius: 1.45, height: 1.9, centerY: 3.1, taper: 1 }),
+    canopy: pineCanopy(),
+    canopyBefore: null,
+    canopyFar: null,
     // Pine reuses the oak bark map; there is no dedicated pine trunk material
     // in sharedMaterials and adding one is not this domain's file.
     trunkMaterial: TREE_MATERIALS.trunk,
     kind: 'needle',
   },
 };
+
+/**
+ * `folCrownForm` (visual term): 1 draws the leaf-cloud crowns, 0 swaps each
+ * listed mesh back to the eight-card cage it replaced, on the same page.
+ * Working if the paired stills report a non-zero changedFraction.
+ */
+export function useCrownFormTerm(
+  entries: readonly (readonly [
+    React.RefObject<THREE.InstancedMesh | null>,
+    THREE.BufferGeometry,
+    THREE.BufferGeometry | null,
+  ])[]
+) {
+  useLayoutEffect(
+    () =>
+      onVisualTerm('folCrownForm', (value) => {
+        for (const [ref, after, before] of entries) {
+          const mesh = ref.current;
+          if (!mesh || !before) continue;
+          mesh.geometry = value > 0.5 ? after : before;
+        }
+      }),
+    [entries]
+  );
+}
 
 // ============================================================
 // PER-INSTANCE JITTER
@@ -894,16 +1029,6 @@ export const foliageJitter = (position: readonly [number, number, number]) => {
   const h2 = Math.abs(Math.sin(position[0] * 39.3467 + position[2] * 11.135) * 24634.6345);
   const frac2 = h2 - Math.floor(h2);
   return { frac, frac2, rotY: frac * Math.PI * 2, scaleJitter: 0.88 + frac2 * 0.26 };
-};
-
-/** Hue/lightness spread so a stand of trees is not one flat green. */
-const canopyTint = (frac: number, frac2: number): THREE.Color => {
-  // ~15% of trees shift yellow; the rest ride a narrow hue band.
-  const yellowed = frac2 > 0.85;
-  const hue = yellowed ? 0.13 + frac * 0.03 : 0.26 + (frac - 0.5) * 0.06;
-  const sat = yellowed ? 0.56 : 0.42 + frac2 * 0.2;
-  const light = 0.44 * (0.82 + frac2 * 0.34);
-  return _color.setHSL(hue, sat, light);
 };
 
 // ============================================================
@@ -939,46 +1064,65 @@ const SpeciesGroup: React.FC<{ bucket: SpeciesBucket }> = ({ bucket }) => {
       }),
     [bucket]
   );
-  const trunkNear = useMemo(() => [trunkRef], []);
+  // The limbs go with the near trunk: past 40 m they are inside the crown and
+  // a pixel wide, and leaving them out there is what lets a distant wood cost
+  // two draws a species (far trunk, crown) rather than four.
+  const trunkNear = useMemo(() => [trunkRef, branchRef], []);
   const trunkFar = useMemo(() => [trunkFarRef], []);
   useInstanceDistanceLod({ near: trunkNear, far: trunkFar, matrices, ...SPECIES_TRUNK_LOD });
+  // Broadleaf sprays were sized to the old cage's inscribed ellipse and sit
+  // inside the leaf cloud; only the pine's whorled sprays are still its crown.
+  const drawSprays = def.kind === 'needle';
+  const canopyFarRef = useRef<THREE.InstancedMesh>(null);
+  const proxyRef = useRef<THREE.InstancedMesh>(null);
+  // Crown levels. Broadleaf: the leaf cloud near, its far cloud past 60 m.
+  // Pine: the whorled sprays near, past 90 m the cage alone carries the crown.
+  // No instanceColor on any of them: the LOD rewrites matrices only, so a
+  // stored colour would land on the wrong tree; the crown shader tints each
+  // tree from its root position instead (foliageShading.ts).
+  const crownNear = useMemo(() => (drawSprays ? [sprayRef] : [canopyRef]), [drawSprays]);
+  const crownFar = useMemo(() => (drawSprays ? [] : [canopyFarRef]), [drawSprays]);
+  useInstanceDistanceLod({
+    near: crownNear,
+    far: crownFar,
+    matrices,
+    ...(drawSprays ? SPECIES_SPRAY_LOD : SPECIES_CROWN_LOD),
+  });
+  const crownForm = useMemo(
+    () =>
+      def.canopyFar
+        ? [
+            [canopyRef, def.canopy, def.canopyBefore] as const,
+            [canopyFarRef, def.canopyFar, def.canopyBefore] as const,
+          ]
+        : [[canopyRef, def.canopy, def.canopyBefore] as const],
+    [def.canopy, def.canopyFar, def.canopyBefore]
+  );
+  useCrownFormTerm(crownForm);
 
   useLayoutEffect(() => {
     const trunk = trunkRef.current;
     const canopy = canopyRef.current;
     const branches = branchRef.current;
-    const sprays = sprayRef.current;
-    if (!trunk || !canopy || !branches || !sprays) return;
-
-    bucket.items.forEach((item, i) => {
-      const jit = foliageJitter(item.position);
-      trunk.setMatrixAt(i, matrices[i]);
-      canopy.setMatrixAt(i, matrices[i]);
-      branches.setMatrixAt(i, matrices[i]);
-      sprays.setMatrixAt(i, matrices[i]);
-      sprays.setColorAt(i, canopyTint(jit.frac, jit.frac2));
-      canopy.setColorAt(i, canopyTint(jit.frac, jit.frac2));
-    });
-
-    trunk.instanceMatrix.needsUpdate = true;
-    canopy.instanceMatrix.needsUpdate = true;
-    if (canopy.instanceColor) canopy.instanceColor.needsUpdate = true;
-    for (const mesh of [trunk, canopy, branches, sprays]) {
+    if (!trunk || !canopy || !branches) return;
+    const meshes = [trunk, canopy, branches, sprayRef.current, proxyRef.current].filter(
+      (mesh): mesh is THREE.InstancedMesh => mesh !== null
+    );
+    for (const mesh of meshes) {
+      matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
       mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.computeBoundingBox();
       mesh.computeBoundingSphere();
     }
   }, [bucket, matrices]);
 
-  // The alpha-tested canopy needs a matching custom depth material or its
-  // shadow is a solid card silhouette instead of dappled leaf shade.
+  // Shadows come from the low crown only (the cage: the proxy for broadleaf,
+  // the pine's own canopy), with the wind-synced, alpha-tested depth material
+  // so the shade is dappled and sways with the leaves.
   useLayoutEffect(() => {
-    const canopy = canopyRef.current;
-    if (!canopy) return;
-    canopy.customDepthMaterial = def.kind === 'needle' ? NEEDLE_DEPTH : BROADLEAF_DEPTH;
-    if (sprayRef.current) sprayRef.current.customDepthMaterial = canopy.customDepthMaterial;
-  }, [def.kind]);
+    if (canopyRef.current && drawSprays) canopyRef.current.customDepthMaterial = NEEDLE_DEPTH;
+    if (proxyRef.current) proxyRef.current.customDepthMaterial = BROADLEAF_DEPTH;
+  }, [drawSprays]);
 
   if (count === 0) return null;
 
@@ -1007,7 +1151,8 @@ const SpeciesGroup: React.FC<{ bucket: SpeciesBucket }> = ({ bucket }) => {
         name="tree-trunks-far"
         ref={trunkFarRef}
         args={[def.trunkFar, def.trunkMaterial, count]}
-        castShadow
+        // Past 40 m a bole's shadow is a pixel-wide line under its crown's;
+        // not casting it saves a shadow-pass draw per species in every scene.
         receiveShadow
       />
       <instancedMesh
@@ -1017,32 +1162,41 @@ const SpeciesGroup: React.FC<{ bucket: SpeciesBucket }> = ({ bucket }) => {
         castShadow
         receiveShadow
       />
-      <instancedMesh
-        name="tree-foliage-sprays"
-        ref={sprayRef}
-        args={[details.sprays, def.kind === 'needle' ? NEEDLE_MATERIAL : BROADLEAF_MATERIAL, count]}
-        castShadow
-        receiveShadow
-      />
+      {drawSprays && (
+        <instancedMesh
+          name="tree-foliage-sprays"
+          ref={sprayRef}
+          args={[details.sprays, NEEDLE_MATERIAL, count]}
+          receiveShadow
+        />
+      )}
+      {/* No generated canopy surface: its GLB replaces the geometry with one
+          that carries neither the leaf cloud's masses nor the crown depth
+          encoded in the normals (leafCloud.ts), which is what the crown
+          shading reads. The pine's canopy is its cage, and casts. */}
       <instancedMesh
         name="tree-canopies"
         ref={canopyRef}
-        args={[def.canopy, def.kind === 'needle' ? NEEDLE_MATERIAL : BROADLEAF_MATERIAL, count]}
-        castShadow
+        args={[def.canopy, drawSprays ? NEEDLE_MATERIAL : BROADLEAF_MATERIAL, count]}
+        castShadow={drawSprays}
         receiveShadow
-      >
-        <GeneratedBoundary fallback={null}>
-          <GeneratedGeometrySurface
-            asset={
-              ({ oak: 'oakCanopyUnit', birch: 'birchCanopyUnit', pine: 'pineCanopyUnit' } as const)[
-                bucket.species
-              ]
-            }
-            original={def.canopy}
-            meshRef={canopyRef}
-          />
-        </GeneratedBoundary>
-      </instancedMesh>
+      />
+      {def.canopyFar && (
+        <instancedMesh
+          name="tree-canopies-far"
+          ref={canopyFarRef}
+          args={[def.canopyFar, BROADLEAF_MATERIAL, count]}
+          receiveShadow
+        />
+      )}
+      {def.canopyBefore && (
+        <instancedMesh
+          name="tree-canopy-shadow-proxy"
+          ref={proxyRef}
+          args={[def.canopyBefore, BROADLEAF_SHADOW_PROXY, count]}
+          castShadow
+        />
+      )}
     </group>
   );
 };

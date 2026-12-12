@@ -3,9 +3,12 @@ import * as THREE from 'three';
 import { BrightnessContrastEffect } from 'postprocessing';
 import {
   COLOR_GRADE,
+  DISPLAY_SHOULDER,
+  DISPLAY_SHOULDER_SCALE,
   DISPLAY_TOE,
   composerDisplayLevels,
   gradeContrast,
+  longShoulderPeak,
   neutralToneMap,
   nightToeStrength,
   rendererDisplayLevels,
@@ -27,9 +30,10 @@ describe('display mirror is locked to the shaders it mirrors', () => {
     expect(source).toContain('float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;');
     expect(source).toContain('float newPeak = 1. - d * d / ( peak + d - StartCompression );');
     // Spot values computed by hand from the shader text.
-    const [r] = neutralToneMap([0.05, 0.05, 0.05], 1);
+    // hueTrue 0: the stock operator the mirror locks to.
+    const [r] = neutralToneMap([0.05, 0.05, 0.05], 1, 0, 0);
     expect(r).toBeCloseTo(6.25 * 0.05 * 0.05, 10);
-    const [hi] = neutralToneMap([0.5, 0.5, 0.5], 1);
+    const [hi] = neutralToneMap([0.5, 0.5, 0.5], 1, 0, 0);
     expect(hi).toBeCloseTo(0.46, 10);
   });
 
@@ -39,17 +43,20 @@ describe('display mirror is locked to the shaders it mirrors', () => {
       'vec3 color=inputColor.rgb+vec3(brightness-0.5);if(contrast>0.0){color/=vec3(1.0-contrast);}'
     );
     stock.dispose();
+    // Shoulder 0: the long shoulder's top knee (litShoulder) bends the line above 0.85.
     for (const c of [0, 0.01, 0.03, 0.1, 0.5, 0.9]) {
-      expect(gradeContrast(c, 0)).toBeCloseTo((c - 0.5) / (1 - COLOR_GRADE.contrast) + 0.5, 12);
+      expect(
+        gradeContrast(c, 0, c, COLOR_GRADE.brightness, COLOR_GRADE.contrast, DISPLAY_TOE.knee, 0)
+      ).toBeCloseTo((c - 0.5) / (1 - COLOR_GRADE.contrast) + 0.5, 12);
     }
   });
 });
 
 describe('the grade does not clip night fill to void', () => {
   it('stock contrast clips a fill-only neutral to black (the defect)', () => {
-    expect(composerDisplayLevels([NIGHT_FILL_ONLY, NIGHT_FILL_ONLY, NIGHT_FILL_ONLY], 0)).toEqual([
-      1, 1, 1,
-    ]);
+    expect(
+      composerDisplayLevels([NIGHT_FILL_ONLY, NIGHT_FILL_ONLY, NIGHT_FILL_ONLY], 0, 0)
+    ).toEqual([1, 1, 1]);
   });
 
   it('maps a fill-only neutral at night to at least 3/255 on the composer tiers', () => {
@@ -113,18 +120,24 @@ const NEUTRAL_FILL_ONLY = [0.006, 0.006, 0.006];
 /** FLOUR EXPRESS maroon at noon: one bright channel, two deep ones. */
 const MAROON = [0.2, 0.012, 0.01];
 
-/** Stock display, independent of the toe code: Neutral, sRGB, the stock line. */
-function stockLevels(linear: readonly number[]): number[] {
+/**
+ * Display with the night toe off, independent of the toe code: the operator
+ * (hue-true by default, as shipped; 0 = stock Neutral), sRGB, the stock line.
+ */
+function stockLevels(linear: readonly number[], hueTrue = 1): number[] {
   const gain = 1 / (1 - COLOR_GRADE.contrast);
-  return neutralToneMap(linear, undefined, 0).map((v) =>
+  return neutralToneMap(linear, undefined, 0, hueTrue).map((v) =>
     Math.round(255 * Math.min(1, Math.max(0, (srgbEncode(v) - 0.5) * gain + 0.5)))
   );
 }
 
 describe('fill-only faces at night read as dark, legible, hue-kept surfaces', () => {
-  it('composer: the conveyor side lands at 8-15/255 on its brightest channel, still cool', () => {
+  // D-124: the hue-true toe treats this cool face as a grey of its brightest
+  // channel. Stock spared its blue (keyed on the weak red) to 11/255 while a
+  // neutral face at the same light read 0; now the two sit together near 5-7.
+  it('composer: the conveyor side lands at 5-15/255 on its brightest channel, still cool', () => {
     const [r, g, b] = composerDisplayLevels(CONVEYOR_FILL_ONLY, 1);
-    expect(b).toBeGreaterThanOrEqual(8);
+    expect(b).toBeGreaterThanOrEqual(5);
     expect(b).toBeLessThanOrEqual(15);
     expect(b).toBeGreaterThan(g);
     expect(g).toBeGreaterThan(r);
@@ -172,11 +185,11 @@ describe('fill-only faces at night read as dark, legible, hue-kept surfaces', ()
     }
   });
 
-  it('low: the conveyor side keeps its hue and reaches roughly 8-15/255', () => {
+  it('low: the conveyor side keeps its hue and reaches roughly 5-15/255', () => {
     // Low has no contrast toe after the curve, so it sits a few levels above
-    // the composer on the same face.
+    // the composer on the same face (the hue-true toe: see above).
     const [r, g, b] = rendererDisplayLevels(CONVEYOR_FILL_ONLY);
-    expect(b).toBeGreaterThanOrEqual(8);
+    expect(b).toBeGreaterThanOrEqual(5);
     expect(b).toBeLessThanOrEqual(18);
     expect(b).toBeGreaterThan(g);
     expect(g).toBeGreaterThan(r);
@@ -233,5 +246,133 @@ describe('noon is exactly the stock image', () => {
 
   it('a saturated colour with one bright channel is untouched even at full strength', () => {
     expect(composerDisplayLevels(MAROON, 1)).toEqual(stockLevels(MAROON));
+  });
+});
+
+describe('hue-true toe (D-124)', () => {
+  const luma = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+
+  it('meets stock on greys from the mids up and opens the shadows, monotonic, black at 0', () => {
+    let previous = -1;
+    for (let x = 0; x <= 3; x += 0.001) {
+      // Shoulder 0: this pins the toe; the long shoulder has its own tests below.
+      const [hue] = neutralToneMap([x, x, x], 1, 0, 1, 0);
+      const [stock] = neutralToneMap([x, x, x], 1, 0, 0);
+      expect(hue).toBeGreaterThanOrEqual(previous);
+      previous = hue;
+      if (x >= 0.3) expect(Math.abs(hue - stock), `x ${x}`).toBeLessThan(0.005);
+      // Never darker than stock, and at most about twice as open in shade.
+      expect(hue).toBeGreaterThanOrEqual(stock - 1e-12);
+      if (x >= 0.03) expect(hue).toBeLessThan(2.4 * stock);
+    }
+    expect(neutralToneMap([0, 0, 0], 1, 0, 1)).toEqual([0, 0, 0]);
+  });
+
+  it('keeps a noon-shaded lawn olive, where keyed on max the stock toe made it black', () => {
+    // Handbook grass albedo, linear, under the D-124 noon fill (0.28 exposed).
+    const shaded = [0.0953, 0.1413, 0.0399].map((v) => (v * 0.28) / 1.02);
+    const [, g] = composerDisplayLevels(shaded, 0, 1);
+    expect(g).toBeGreaterThanOrEqual(28);
+    const [, sg, sb] = composerDisplayLevels(shaded, 0, 0);
+    expect(sb).toBeLessThanOrEqual(2);
+    expect(sg).toBeGreaterThan(30);
+  });
+
+  it('keeps a lit lawn olive: chromaticity kept below the shoulder', () => {
+    const grass = [0.1, 0.15, 0.035];
+    const [r, g, b] = neutralToneMap(grass, 1, 0, 1);
+    expect(b / g).toBeCloseTo(0.035 / 0.15, 10);
+    expect(r / g).toBeCloseTo(0.1 / 0.15, 10);
+    // Stock drives the weak channel toward zero: blue down 4.6x.
+    const [, sg, sb] = neutralToneMap(grass, 1, 0, 0);
+    expect(sb / sg).toBeLessThan(0.07);
+  });
+
+  it('keeps saturated signals bright: pure blue and status lamps lose under 10%', () => {
+    for (const colour of [
+      [0, 0, 0.5],
+      [0.8, 0.05, 0.02],
+      [0.05, 0.6, 0.1],
+    ]) {
+      const hue = neutralToneMap(colour, 1, 0, 1);
+      expect(luma(hue)).toBeGreaterThan(0.85 * luma(neutralToneMap(colour, 1, 0, 0)));
+    }
+  });
+
+  it('the composer at hueTrue 0 is stock Neutral, and low takes the hue-true curve', () => {
+    for (const colour of [MAROON, [0.1, 0.15, 0.035], [0.3, 0.3, 0.3]]) {
+      expect(composerDisplayLevels(colour, 0, 0)).toEqual(stockLevels(colour, 0));
+      expect(rendererDisplayLevels(colour)).toEqual(
+        neutralToneMap(colour, undefined, 1, 1).map((v) =>
+          Math.round(255 * Math.min(1, srgbEncode(v)))
+        )
+      );
+    }
+  });
+});
+
+describe('the shipped grade (litGradeLift removed, D-137)', () => {
+  it('is the stock 0.06 / 0.07, and each effect owns its uniform', async () => {
+    expect(COLOR_GRADE.contrast).toBe(0.06);
+    expect(COLOR_GRADE.saturation).toBe(0.07);
+    const { DisplayBrightnessContrastEffect } =
+      await import('../../components/environment/DisplayBrightnessContrast');
+    const { DisplayHueSaturationEffect } =
+      await import('../../components/environment/DisplayHueSaturation');
+    const a = new DisplayBrightnessContrastEffect(COLOR_GRADE);
+    const b = new DisplayBrightnessContrastEffect(COLOR_GRADE);
+    const s = new DisplayHueSaturationEffect(COLOR_GRADE);
+    const t = new DisplayHueSaturationEffect(COLOR_GRADE);
+    expect(a.uniforms.get('contrast')).not.toBe(b.uniforms.get('contrast'));
+    expect(s.uniforms.get('saturation')).not.toBe(t.uniforms.get('saturation'));
+    expect(a.uniforms.get('contrast')?.value).toBe(0.06);
+    expect(s.uniforms.get('saturation')?.value).toBe(0.07);
+  });
+});
+
+describe('display shoulder (litShoulder)', () => {
+  const grey = (x: number, shoulder: number) => composerDisplayLevels([x, x, x], 0, 1, shoulder)[0];
+
+  it('reaches 1 at the white point, with slope 1 at its start', () => {
+    expect(longShoulderPeak(DISPLAY_SHOULDER.white)).toBeCloseTo(1, 5);
+    const s = DISPLAY_SHOULDER.start;
+    expect((longShoulderPeak(s + 1e-6) - s) / 1e-6).toBeCloseTo(1, 4);
+    expect(DISPLAY_SHOULDER_SCALE).toBeGreaterThan(0);
+  });
+
+  it('keeps lit whites off 255 up to a scene value of 3, each step still visible', () => {
+    // Shipped before it: 1.5 and up all displayed 255.
+    expect(grey(1.5, 0)).toBe(255);
+    let previous = -1;
+    for (const x of [1, 1.5, 2, 3]) {
+      const level = grey(x / 1.02, 1);
+      expect(level, `scene ${x}`).toBeLessThan(253);
+      expect(level - previous, `scene ${x}`).toBeGreaterThanOrEqual(3);
+      previous = level;
+    }
+  });
+
+  it('moves no display level at or below 216 and stays monotonic', () => {
+    let previous = -1;
+    for (let x = 0; x <= 12; x += 0.002) {
+      const on = grey(x, 1);
+      const off = grey(x, 0);
+      if (off <= 216) expect(on, `x ${x.toFixed(3)}`).toBe(off);
+      expect(on).toBeGreaterThanOrEqual(previous);
+      previous = on;
+    }
+  });
+
+  it('keeps a lit colour hue-true below its own shoulder and lets the grade reach 1 smoothly', () => {
+    const lawn = [0.1, 0.15, 0.035];
+    expect(neutralToneMap(lawn, 1, 0, 1, 1)).toEqual(neutralToneMap(lawn, 1, 0, 1, 0));
+    let previous = -Infinity;
+    for (let c = 0; c <= 1; c += 0.001) {
+      const value = gradeContrast(c, 0);
+      expect(value).toBeGreaterThanOrEqual(previous);
+      expect(value).toBeLessThanOrEqual(1 + 1e-12);
+      previous = value;
+    }
+    expect(gradeContrast(1, 0)).toBeCloseTo(1, 12);
   });
 });

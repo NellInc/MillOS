@@ -6,6 +6,7 @@
  */
 
 import * as THREE from 'three';
+import { YARD_CONCRETE_GAIN } from '../../textures/tarmac';
 
 /**
  * Terrain material channels in the splat map
@@ -194,12 +195,22 @@ export const TERRAIN_COLORS = {
  * The authored truck yards share this gain so their boundaries do not become
  * unrelated rectangles. Working if both surfaces retain grain and darken at night.
  */
-export const YARD_PAVING_TINT = new THREE.Color(1.79, 1.7, 1.55);
+// Since the worn-asphalt mean moved (D-124), the hardstanding samples
+// `yardTarmacColor` (the map this gain was tuned on, byte for byte)
+// and takes YARD_CONCRETE_GAIN, so the terrain apron and the truck
+// yard land on the same concrete, #9a968d, and never seam.
+export const YARD_PAVING_TINT = new THREE.Color(...YARD_CONCRETE_GAIN);
+
+/**
+ * Roads share the yard map (one sampler) at their own gain: the map's mean
+ * times this is about 0.095 linear, the worn tarmac (sRGB about #57595c).
+ */
+const ROAD_TARMAC_GAIN = new THREE.Color(0.71, 0.68, 0.61);
 
 export const TERRAIN_TINTS = {
   grass: '#ffffff',
   asphalt: YARD_PAVING_TINT,
-  road: '#e2e4e6',
+  road: ROAD_TARMAC_GAIN,
   dirt: '#ffffff',
 } as const;
 

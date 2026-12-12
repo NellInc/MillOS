@@ -83,7 +83,8 @@ describe('machine ORM channel wiring', () => {
   it('shares authored cavity data, while enamel avoids the brushed-stock AO grid', () => {
     for (const [name, material] of standardMaterials) {
       if (!material.roughnessMap) continue;
-      if (['mill', 'sifter', 'packer'].includes(name)) {
+      // millGuard is the mill's enamel in two tones (vertex colour), same maps.
+      if (['mill', 'millGuard', 'sifter', 'packer'].includes(name)) {
         expect(material.aoMap, `${name} has no baked cavities`).toBeNull();
         expect(material.roughnessMap.source).toBe(generateEnamelORM().source);
         continue;

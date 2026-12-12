@@ -38,9 +38,13 @@
 
 import * as THREE from 'three';
 import { SURFACE_WETNESS } from '../shaders/surfaceWetness';
+import { visualTerm } from '../runtime/visualTerms';
 
 /** Bump by hand whenever the injected GLSL changes. Never derive this. */
-const SURFACE_PROGRAM_VERSION = 'v2';
+const SURFACE_PROGRAM_VERSION = 'v3';
+
+/** Same-page control for the road film on every vehicle (term `matVehicleGrime`). */
+export const VEHICLE_GRIME_STRENGTH: { value: number } = visualTerm('matVehicleGrime');
 
 const DRY_VEHICLE_WETNESS = Object.freeze({ value: 0 });
 
@@ -67,6 +71,7 @@ interface VehicleSurfaceUniforms {
   readonly uMillosGrimeColor: { value: THREE.Color };
   readonly uMillosRib: { value: THREE.Vector2 };
   readonly uMillosWetness: { value: number };
+  readonly uMatVehicleGrime: { value: number };
 }
 
 /** Materials carry their live uniforms here so callers can retune at runtime. */
@@ -94,6 +99,7 @@ uniform vec2 uMillosGrimeSpan;
 uniform vec3 uMillosGrimeColor;
 uniform vec2 uMillosRib;
 uniform float uMillosWetness;
+uniform float uMatVehicleGrime;
 varying float vMillosHeight;
 varying vec3 vMillosObject;
 
@@ -105,10 +111,27 @@ float millosSurfaceHash( vec2 p ) {
 // Splash is concentrated at the very bottom and tapers fast, so the falloff is
 // squared rather than linear. The mottle breaks the gradient into patches so it
 // does not read as an airbrushed band.
+//
+// The mottle is VALUE NOISE: the four corner hashes of each 1/6 m cell blended
+// with a smoothstep weight, so it is continuous. It used to be one hash per hard
+// cell (`floor(xz * 6)`), which rendered the trailer's lower side as a staircase
+// of 16 cm blocks. The field runs on (x + z, y), so it varies across
+// every vertical face, side or end, instead of only along one horizontal axis.
+// The blend keeps the hash's 0.5 mean, so the film's average strength and its
+// height falloff are unchanged. `uMatVehicleGrime` is the on/off term.
 const GRIME_INJECTION = /* glsl */ `
+  vec2 millosMp = vec2( vMillosObject.x + vMillosObject.z, vMillosObject.y ) * 6.0;
+  vec2 millosMi = floor( millosMp );
+  vec2 millosMf = fract( millosMp );
+  millosMf = millosMf * millosMf * ( 3.0 - 2.0 * millosMf );
+  float millosNoise = mix(
+    mix( millosSurfaceHash( millosMi ), millosSurfaceHash( millosMi + vec2( 1.0, 0.0 ) ), millosMf.x ),
+    mix( millosSurfaceHash( millosMi + vec2( 0.0, 1.0 ) ), millosSurfaceHash( millosMi + vec2( 1.0, 1.0 ) ), millosMf.x ),
+    millosMf.y );
+  float millosMottle = 0.58 + 0.42 * millosNoise;
   float millosFall = 1.0 - smoothstep( uMillosGrimeSpan.x, uMillosGrimeSpan.y, vMillosHeight );
-  float millosMottle = 0.58 + 0.42 * millosSurfaceHash( floor( vMillosObject.xz * 6.0 ) );
-  float millosGrime = clamp( millosFall * millosFall * uMillosGrime * millosMottle, 0.0, 1.0 );
+  float millosGrime = clamp( millosFall * millosFall * uMillosGrime * millosMottle
+    * max( uMatVehicleGrime, 0.0 ), 0.0, 1.0 );
   float millosRib = 0.0;
   if ( uMillosRib.x > 0.0 ) {
     float millosCell = fract( vMillosObject.z / uMillosRib.x );
@@ -168,6 +191,7 @@ export function applyVehicleSurface<T extends THREE.MeshStandardMaterial>(
       value: new THREE.Vector2(Math.max(0, options.ribPitch ?? 0), options.ribDepth ?? 0.12),
     },
     uMillosWetness: options.weatherWet ? SURFACE_WETNESS : DRY_VEHICLE_WETNESS,
+    uMatVehicleGrime: VEHICLE_GRIME_STRENGTH,
   };
 
   material.onBeforeCompile = (shader) => {

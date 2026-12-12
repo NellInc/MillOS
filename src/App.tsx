@@ -66,6 +66,8 @@ import { installAtmosphericFogChunks } from './shaders/atmosphericFog';
 import { installPunctualLightCulling } from './shaders/punctualLightCulling';
 import { installInteriorLighting } from './shaders/interiorLighting';
 import { installDisplayToeToneMapping } from './shaders/displayToeToneMapping';
+import { installSunShadowChunks } from './shaders/sunShadowChunks';
+import { installContactOcclusion } from './shaders/contactOcclusion';
 import { CURRENT_RELEASE_VERSION } from './config/releaseVersions';
 import { applyFirstVisitQuality } from './utils/firstVisitQuality';
 import { installAssetFetchRetry } from './utils/assetFetchRetry';
@@ -89,6 +91,12 @@ installInteriorLighting();
 // Defines the `low` tier's tone curve (`RENDERER_TONE_MAPPING`) and the lifted
 // operator the composer's tone mapping calls; see `DISPLAY_TOE`.
 installDisplayToeToneMapping();
+// The sun-shadow filter and the contact-occlusion receiver are chunk edits too.
+// Installed here so no program compiled before the lazily loaded scene modules
+// (SunShadowRig, ContactOcclusionBake) keeps three's stock chunks for the session.
+// Both are idempotent, and those modules still call them.
+installSunShadowChunks();
+installContactOcclusion();
 // Cap concurrent Three.js asset downloads and retry transient network/5xx/429
 // failures before `preloadStartupWorldAssets()` begins queuing 150+ assets.
 installAssetFetchRetry();

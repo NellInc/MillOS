@@ -19,6 +19,7 @@ import { SIFTER_LAYOUT } from '../../constants/siteLayout';
 import {
   REDUCED_ZONE_LIGHT_POSITIONS,
   ZONE_LIGHT_DISTANCE,
+  ZONE_LIGHT_HEIGHT,
   ZONE_LIGHT_INTENSITY,
 } from '../../components/environment/InteriorLightRig';
 
@@ -333,5 +334,164 @@ describe('chunk installation', () => {
     installInteriorLighting();
     expect(THREE.ShaderChunk.lights_fragment_begin).toBe(begin);
     expect(THREE.ShaderChunk.lights_pars_begin).toBe(pars);
+  });
+});
+
+describe('sun-facing gate (D-125)', () => {
+  it('mirrors the GLSL band: 0 behind, 0.5 edge-on, 1 facing', async () => {
+    const { sunFacingGate } = await import('../interiorLighting');
+    expect(sunFacingGate(-0.03)).toBe(0);
+    expect(sunFacingGate(-1)).toBe(0);
+    expect(sunFacingGate(0)).toBeCloseTo(0.5, 12);
+    expect(sunFacingGate(0.03)).toBe(1);
+    // Flat ground keeps full sun down to about 1.7 degrees of elevation.
+    expect(sunFacingGate(Math.sin((1.75 * Math.PI) / 180))).toBe(1);
+  });
+
+  it('is inserted once, after the roof term, under both opt-outs', async () => {
+    const { SUN_BACKLIT_DEFINE, SUN_FACING_OFF_DEFINE } = await import('../interiorLighting');
+    const patched = patchInteriorLightingBegin(originalBegin);
+    const gate = 'dot( nonPerturbedNormal, directLight.direction )';
+    expect(patched.split(gate).length).toBe(2);
+    expect(patched.indexOf(gate)).toBeGreaterThan(
+      patched.indexOf('millosRoofOcclusion( geometryPosition )')
+    );
+    const guard = `#if !defined( ${SUN_BACKLIT_DEFINE} ) && !defined( ${SUN_FACING_OFF_DEFINE} )`;
+    expect(patched).toContain(guard);
+    expect(patched.indexOf(guard)).toBeLessThan(patched.indexOf(gate));
+    expect(SUN_BACKLIT_DEFINE).toBe('MILLOS_SUN_BACKLIT');
+    // Idempotent, and the assembly guard is unchanged.
+    expect(patchInteriorLightingBegin(patched)).toBe(patched);
+    expect(() => patchInteriorLightingBegin('void main() {}')).toThrow(/light assembly changed/);
+  });
+
+  it('lets a roof build-up part name its own sun factor, after the facing gate', async () => {
+    const { SUN_OCCLUDED_DEFINE } = await import('../interiorLighting');
+    const patched = patchInteriorLightingBegin(originalBegin);
+    const scale = `directLight.color *= ${SUN_OCCLUDED_DEFINE};`;
+    expect(SUN_OCCLUDED_DEFINE).toBe('MILLOS_SUN_OCCLUDED');
+    expect(patched.split(scale).length).toBe(2);
+    expect(patched).toContain(`#ifdef ${SUN_OCCLUDED_DEFINE}`);
+    expect(patched.indexOf(`#ifdef ${SUN_OCCLUDED_DEFINE}`)).toBeLessThan(patched.indexOf(scale));
+    expect(patched.indexOf(scale)).toBeGreaterThan(
+      patched.indexOf('dot( nonPerturbedNormal, directLight.direction )')
+    );
+    // It scales the sun inside the directional loop, before that light is used:
+    // no RE_Direct sits between the sun's incident and the scale, and one follows.
+    const incident = patched.indexOf('getDirectionalLightInfo( directionalLight, directLight );');
+    expect(incident).toBeGreaterThan(-1);
+    expect(patched.slice(incident, patched.indexOf(scale))).not.toContain('RE_Direct(');
+    expect(patched.indexOf('RE_Direct( directLight', patched.indexOf(scale))).toBeGreaterThan(-1);
+  });
+});
+
+describe('night pools (litNightPools)', () => {
+  it('keeps the bay mean, pools under fittings, and is exactly off by day', async () => {
+    const { nightPoolFactor, nightPoolWeight, NIGHT_POOLS, NIGHT_POOLS_OFF_DEFINE } =
+      await import('../interiorLighting');
+    let sum = 0;
+    const n = 1400;
+    for (let i = 0; i < n; i++) sum += nightPoolFactor(-7 + (14 * (i + 0.5)) / n);
+    expect(sum / n).toBeCloseTo(1, 6);
+    expect(nightPoolFactor(14) / nightPoolFactor(7)).toBeGreaterThan(2.4);
+    expect(nightPoolFactor(60)).toBe(1);
+    const ratio = (hex: string) => {
+      const c = new THREE.Color(hex);
+      return c.b / c.r;
+    };
+    // The bank colours InteriorLightRig writes, day and night (linear).
+    expect(nightPoolWeight(ratio('#fbf9f4'))).toBe(0);
+    expect(nightPoolWeight(ratio('#ffe3c4'))).toBe(1);
+    const pars = patchInteriorLightingPars(originalPars);
+    expect(pars.split(`#ifndef ${NIGHT_POOLS_OFF_DEFINE}`).length).toBe(2);
+    expect(pars).toContain('emit * endWindow * perpWindow * poolDirect');
+    expect(pars).toContain(NIGHT_POOLS.depth.toFixed(4));
+  });
+
+  it('lifts only the roof zone by day, under the same define', async () => {
+    const { patchIndoorSkyEnd, HALL_BOUNCE, NIGHT_POOLS_OFF_DEFINE } =
+      await import('../interiorLighting');
+    const end = patchIndoorSkyEnd(THREE.ShaderChunk.lights_fragment_end);
+    expect(end).toContain(`#ifndef ${NIGHT_POOLS_OFF_DEFINE}`);
+    expect(end).toContain(HALL_BOUNCE.share.toFixed(4));
+    // Every machine stands below the zone; the fitting plane is above it.
+    expect(HALL_BOUNCE.zoneLow).toBeGreaterThan(13);
+    expect(HALL_BOUNCE.zoneHigh).toBeLessThanOrEqual(ZONE_LIGHT_HEIGHT);
+  });
+});
+
+describe('the hall as its own environment, the gallery shade, the uplighters and the glazing', () => {
+  it('compiles each behind its own define and bakes its constants', async () => {
+    const {
+      GLAZING,
+      GLAZING_OFF_DEFINE,
+      HALL_ENV,
+      HALL_ENV_OFF_DEFINE,
+      MEZZANINE_OFF_DEFINE,
+      MEZZANINE_SHADE,
+      UPLIGHT_DECAY,
+      UPLIGHT_OFF_DEFINE,
+      patchIndoorSkyEnd,
+    } = await import('../interiorLighting');
+    const pars = patchInteriorLightingPars(originalPars);
+    const end = patchIndoorSkyEnd(THREE.ShaderChunk.lights_fragment_end);
+    expect(pars).toContain(`#ifndef ${HALL_ENV_OFF_DEFINE}`);
+    expect(pars).toContain('litHallFloor += light.color * millosBankSlab(');
+    expect(pars).toContain(`#ifndef ${MEZZANINE_OFF_DEFINE}`);
+    expect(pars).toContain(MEZZANINE_SHADE.underside.toFixed(4));
+    expect(pars).toContain(`#ifndef ${UPLIGHT_OFF_DEFINE}`);
+    expect(pars).toContain(UPLIGHT_DECAY.toFixed(4));
+    expect(end).toContain((HALL_ENV.floorAlbedo / Math.PI).toFixed(4));
+    expect(end).toContain('radiance += litHallReflect;');
+    // The uplighter optic rides the same single-line incident macro as the bank.
+    const begin = patchInteriorLightingBegin(
+      compactUnshadowedPunctualLoops(cullZeroPunctualContributions(originalBegin))
+    );
+    expect(begin).toContain('litUplightOptic( pointLight, geometryPosition, directLight );');
+    expect(begin).toContain(`#ifndef ${GLAZING_OFF_DEFINE}`);
+    expect(begin).toContain(GLAZING.low.toFixed(4));
+  });
+
+  it('gives the low sun arm back indoors through shared uniforms (litHallLowSun)', async () => {
+    const { HALL_FILL_UNDO, installHallFillUniforms, patchIndoorSkyEnd } =
+      await import('../interiorLighting');
+    const pars = patchInteriorLightingPars(originalPars);
+    const end = patchIndoorSkyEnd(THREE.ShaderChunk.lights_fragment_end);
+    expect(pars).toContain('uniform vec3 litHallFillSky;');
+    expect(end).toContain('mix( litHallFillGround, litHallFillSky, litFillUp )');
+    expect(end).toContain('litHallInside( geometryPosition, geometryNormal )');
+    // The key's gain is divided out inside the shell; 0 (an undeclared uniform) is a no-op.
+    const begin = patchInteriorLightingBegin(originalBegin);
+    expect(pars).toContain('uniform vec2 litHallKey;');
+    expect(begin).toContain('directLight.color *= 1.0 + litHallKey.x * litHallInside(');
+    installHallFillUniforms();
+    // Shared by reference through three's uniform cloning, so one JS write reaches every program.
+    const cloned = THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms);
+    expect(cloned.litHallFillSky.value).toBe(HALL_FILL_UNDO.sky);
+    expect(THREE.ShaderLib.physical.uniforms.litHallFillGround.value).toBe(HALL_FILL_UNDO.ground);
+    expect(cloned.litHallKey.value).toBe(HALL_FILL_UNDO.key);
+  });
+
+  it('an uplighter lights what rises from its lens and nothing on the lawn beside it', async () => {
+    const { uplightOptic } = await import('../interiorLighting');
+    expect(uplightOptic(new THREE.Vector3(1, -0.4, 0))).toBe(0);
+    expect(uplightOptic(new THREE.Vector3(0.5, 3, 0))).toBe(1);
+  });
+
+  it('shades only receivers whose ray to a row crosses the deck', async () => {
+    const { mezzanineDeckPass, MEZZANINE_SHADE } = await import('../interiorLighting');
+    const z = MEZZANINE_SHADE.z;
+    // Above the deck, and far from it: untouched.
+    expect(mezzanineDeckPass(new THREE.Vector3(0, 12, z), ZONE_LIGHT_HEIGHT, 22)).toBe(1);
+    expect(mezzanineDeckPass(new THREE.Vector3(0, 1, z + 30), ZONE_LIGHT_HEIGHT, 22)).toBe(1);
+    // Just under the deck's middle, looking up at a row overhead: down to the deck's `direct` share.
+    expect(mezzanineDeckPass(new THREE.Vector3(0, 7, z), ZONE_LIGHT_HEIGHT, z)).toBeCloseTo(
+      MEZZANINE_SHADE.direct,
+      10
+    );
+    // Past the deck's end along x: clear.
+    expect(
+      mezzanineDeckPass(new THREE.Vector3(MEZZANINE_SHADE.halfX + 2, 7, z), ZONE_LIGHT_HEIGHT, z)
+    ).toBe(1);
   });
 });

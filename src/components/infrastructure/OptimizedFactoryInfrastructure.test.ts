@@ -1013,12 +1013,18 @@ describe('overhead spouting hangers', () => {
     }
     for (const rod of hangers.rods) {
       line.set(new THREE.Vector3(...rod.start), new THREE.Vector3(...rod.end));
+      // The same check as one assertion per sample (every run clears every rod),
+      // taken as the rod's worst clearance: an assertion for each of the rods times
+      // samples pairs ran this test past its time limit on a busy machine.
+      let worstClearance = Infinity;
       for (const { index, point } of samples) {
         line.closestPointToPoint(point, true, near);
-        expect(near.distanceTo(point), `rod ${rod.start}`).toBeGreaterThan(
-          radii[index] + rod.radius
+        worstClearance = Math.min(
+          worstClearance,
+          near.distanceTo(point) - (radii[index] + rod.radius)
         );
       }
+      expect(worstClearance, `rod ${rod.start}`).toBeGreaterThan(0);
     }
     const fixtures = buildCeilingFixtures().housings.map((part) =>
       new THREE.Box3().setFromCenterAndSize(

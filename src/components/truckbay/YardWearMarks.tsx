@@ -1,8 +1,14 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { EXTERIOR_LAYERS } from '../../constants/renderLayers';
-import { createLinearDataTexture, getTexture, hash } from '../../utils/textureGenerator';
-import { buildYardWearLayout, type YardOilStain, type YardTyreTrack } from './yardWear';
+import { onVisualTerm } from '../../runtime/visualTerms';
+import { createLinearDataTexture, fbmNoise, getTexture, hash } from '../../utils/textureGenerator';
+import {
+  buildYardSpill,
+  buildYardWearLayout,
+  type YardOilStain,
+  type YardTyreTrack,
+} from './yardWear';
 import { YARD_WEAR_DEPTH } from './yardSurfaces';
 
 /**
@@ -21,7 +27,7 @@ import { YARD_WEAR_DEPTH } from './yardSurfaces';
 
 /** Metres of track per repeat of the tread texture. */
 const TRACK_TEXTURE_PERIOD = 6;
-const TRACK_OPACITY = 0.14;
+const TRACK_OPACITY = 0.18;
 /**
  * TYRE LANES: the broad darkening a yard's traffic leaves around its tread
  * marks - rubber dust, diesel film and the grit tyres pack into the surface.
@@ -30,8 +36,12 @@ const TRACK_OPACITY = 0.14;
  * back-in line to the dock. Per ribbon it is faint, for the same stacking
  * reason as TRACK_OPACITY.
  */
-const LANE_OPACITY = 0.07;
+const LANE_OPACITY = 0.11;
 const LANE_EXTRA_WIDTH = 1.1;
+/** Below the slab's ~1.0: the polish of packed rubber, not a wet sheen. */
+const LANE_ROUGHNESS = 0.58;
+/** Flour and grain spill, per patch; patches overlap near the doors. */
+const SPILL_OPACITY = 0.85;
 const OIL_OPACITY = 0.55;
 /** The stain mask's edge sits at this fraction of the quad's half-extent. */
 const OIL_MASK_EDGE = 0.8;
@@ -227,65 +237,129 @@ const finishGeometry = (
   return geometry;
 };
 
+/**
+ * A dusting, not a puddle: a soft-edged film broken into drifts and specks,
+ * so it reads as powder worked into the surface. Same quad layout as the oil.
+ */
+const generateSpillMask = (): THREE.DataTexture => {
+  const size = 128;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const dx = ((x + 0.5) / size) * 2 - 1;
+      const dy = ((y + 0.5) / size) * 2 - 1;
+      const distance = Math.hypot(dx, dy);
+      const body = smoothstep(0.98, 0.35, distance);
+      const drift = smoothstep(0.32, 0.72, fbmNoise(x / 22 + 3.1, y / 22 + 7.7, 3));
+      const speck = hash(x + 523, y + 89) > 0.82 ? 0.5 : 0;
+      writeMask(data, (y * size + x) * 4, body * Math.min(1, drift * 0.85 + speck * body));
+    }
+  }
+  const texture = createLinearDataTexture(data, size, size);
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.anisotropy = 8;
+  return texture;
+};
+
+/**
+ * Same-page control for the yard's decal wear (lanes, tracks, oil, spills):
+ * `matYardWear` scales every decal's opacity, 0 removes them all.
+ */
+const YARD_WEAR_TERM = 'matYardWear';
+
 export const YardWearMarks: React.FC = () => {
-  const { trackGeometry, laneGeometry, stainGeometry } = useMemo(() => {
-    const shipping = buildYardWearLayout('shipping');
-    const receiving = buildYardWearLayout('receiving');
-    const tracks = [...shipping.tracks, ...receiving.tracks];
+  const { trackGeometry, laneGeometry, stainGeometry, flourGeometry, grainGeometry } =
+    useMemo(() => {
+      const shipping = buildYardWearLayout('shipping');
+      const receiving = buildYardWearLayout('receiving');
+      const tracks = [...shipping.tracks, ...receiving.tracks];
+      return {
+        trackGeometry: buildTrackGeometry(tracks),
+        laneGeometry: buildTrackGeometry(tracks, LANE_EXTRA_WIDTH),
+        stainGeometry: buildStainGeometry([...shipping.stains, ...receiving.stains]),
+        flourGeometry: buildStainGeometry(buildYardSpill('shipping')),
+        grainGeometry: buildStainGeometry(buildYardSpill('receiving')),
+      };
+    }, []);
+  const materials = useMemo(() => {
+    const treadMask = getTexture('yard-tyre-tread-mask', generateTreadMask);
+    const oilMask = getTexture('yard-oil-drip-mask', generateOilMask);
+    const laneMask = getTexture('yard-tyre-lane-mask', generateLaneMask);
+    const spillMask = getTexture('yard-spill-mask', generateSpillMask);
+    const make = (
+      color: string,
+      alphaMap: THREE.Texture,
+      opacity: number,
+      roughness: number
+    ): { material: THREE.MeshStandardMaterial; opacity: number } => ({
+      material: new THREE.MeshStandardMaterial({
+        color,
+        alphaMap,
+        opacity,
+        vertexColors: true,
+        roughness,
+        metalness: 0,
+        ...YARD_WEAR_DEPTH,
+      }),
+      opacity,
+    });
     return {
-      trackGeometry: buildTrackGeometry(tracks),
-      laneGeometry: buildTrackGeometry(tracks, LANE_EXTRA_WIDTH),
-      stainGeometry: buildStainGeometry([...shipping.stains, ...receiving.stains]),
+      // Rubber dust and diesel film packed in by traffic POLISH the wheel
+      // paths: smoother than the open slab, so the lane catches the sky.
+      lane: make('#262320', laneMask, LANE_OPACITY, LANE_ROUGHNESS),
+      track: make('#201d1a', treadMask, TRACK_OPACITY, 0.82),
+      oil: make('#16120e', oilMask, OIL_OPACITY, 0.4),
+      flour: make('#ddd8cc', spillMask, SPILL_OPACITY, 0.95),
+      grain: make('#a8894f', spillMask, SPILL_OPACITY, 0.9),
     };
   }, []);
-  const treadMask = useMemo(() => getTexture('yard-tyre-tread-mask', generateTreadMask), []);
-  const oilMask = useMemo(() => getTexture('yard-oil-drip-mask', generateOilMask), []);
-  const laneMask = useMemo(() => getTexture('yard-tyre-lane-mask', generateLaneMask), []);
+
+  useEffect(
+    () =>
+      onVisualTerm(YARD_WEAR_TERM, (strength) => {
+        for (const { material, opacity } of Object.values(materials)) {
+          material.opacity = opacity * Math.max(0, strength);
+          material.visible = strength > 0;
+        }
+      }),
+    [materials]
+  );
 
   useEffect(
     () => () => {
       trackGeometry.dispose();
       laneGeometry.dispose();
       stainGeometry.dispose();
+      flourGeometry.dispose();
+      grainGeometry.dispose();
+      for (const { material } of Object.values(materials)) material.dispose();
     },
-    [trackGeometry, laneGeometry, stainGeometry]
+    [trackGeometry, laneGeometry, stainGeometry, flourGeometry, grainGeometry, materials]
   );
 
   return (
     <group name="yard-wear-marks" position={[0, EXTERIOR_LAYERS.groundOverlay, 0]}>
-      <mesh name="yard-tyre-lanes" geometry={laneGeometry} receiveShadow>
-        <meshStandardMaterial
-          color="#2b2723"
-          alphaMap={laneMask}
-          opacity={LANE_OPACITY}
-          vertexColors
-          roughness={0.9}
-          metalness={0}
-          {...YARD_WEAR_DEPTH}
-        />
-      </mesh>
-      <mesh geometry={trackGeometry} receiveShadow>
-        <meshStandardMaterial
-          color="#24211e"
-          alphaMap={treadMask}
-          opacity={TRACK_OPACITY}
-          vertexColors
-          roughness={0.92}
-          metalness={0}
-          {...YARD_WEAR_DEPTH}
-        />
-      </mesh>
-      <mesh geometry={stainGeometry} receiveShadow>
-        <meshStandardMaterial
-          color="#16120e"
-          alphaMap={oilMask}
-          opacity={OIL_OPACITY}
-          vertexColors
-          roughness={0.4}
-          metalness={0}
-          {...YARD_WEAR_DEPTH}
-        />
-      </mesh>
+      <mesh
+        name="yard-tyre-lanes"
+        geometry={laneGeometry}
+        material={materials.lane.material}
+        receiveShadow
+      />
+      <mesh geometry={trackGeometry} material={materials.track.material} receiveShadow />
+      <mesh geometry={stainGeometry} material={materials.oil.material} receiveShadow />
+      <mesh
+        name="yard-flour-tracking"
+        geometry={flourGeometry}
+        material={materials.flour.material}
+        receiveShadow
+      />
+      <mesh
+        name="yard-grain-spill"
+        geometry={grainGeometry}
+        material={materials.grain.material}
+        receiveShadow
+      />
     </group>
   );
 };

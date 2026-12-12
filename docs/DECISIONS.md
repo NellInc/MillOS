@@ -970,6 +970,7 @@ same judge until one passes would overfit the judge. A future arm starts from th
 `packing` hue finding above, with its own rule written first.
 Source: Nell, 2026-11-09, asked for the toggle and the judged A/B on the recommendation;
 whether it becomes the default is hers. Tests: `indoorSky.test.ts`.
+Superseded by: D-124 (proposed; the default is still Nell's to confirm).
 
 ### D-064 · A blind A/B is run in both orders, and one-sided wins count as ties · [proposed] · 2026-11-12
 
@@ -2083,3 +2084,935 @@ Ledger of the 23 studies considered (each closure names its evidence):
   on its banks, `riverGeometry.ts`); volumes/07 searchlight (no sweeping light on site; the
   silo floods are static and `SiloFloodlights.tsx` records an additive volume removed for
   reading as a lit material).
+
+### D-124 · The lighting energy contract: one sun key, one sky fill, a hue-true tone toe; the indoor sky term is always on · [proposed] · 2026-12-09
+
+Daylight diffuse had come from three stacked sources that did not fall with the sun (ambient
+0.22, the hemisphere, the PMREM's diffuse lobe) under a 3.1 key. Now one key, one fill, one curve:
+- Noon: key `SUN_KEY_NOON` 5.1 (`src/simulation/atmosphere.ts`, the old curve scaled whole), warm
+  white `#fff2d6`; `AMBIENT_DAY` 0.02; the hemisphere is the one daylight fill (`daySkyFill`,
+  `skyFillColours` in `SceneEnvironmentIBL.tsx`), luminance 0.62 at noon, intensity 1 with the
+  energy in its colours. A sunlit flat surface receives 1.21 (exposed) against 0.28 in shade: sun
+  to shade 4.3:1 by construction. Measured on one page: yard concrete 3.44 to 4.44, shipping apron
+  about 2 to 4.2 (target 4 to 6.5).
+- The PMREM lights nothing diffusely: `iblIrradiance += getIBLIrradiance( geometryNormal )` is
+  removed from `lights_fragment_maps` (`src/shaders/interiorLighting.ts`, marker
+  `litDiffuseEnvironment`). Reflection level (`environmentReflectionLevel`, term `litEnvLevel`)
+  follows the fill, about 0.49 at noon (was 0.3). The PMREM bands are about 2x brighter than the
+  4.3:1 fill implies, so rough sheen follows the fill, smooth dielectrics are lifted to the dome
+  (`litDomeGain`), metals keep their authored envMapIntensity, and indoors every reflection takes
+  the indoor sky visibility. Mean change 0.9 to 1.5 levels.
+- Tone: stock Khronos PBR Neutral keyed its black offset on the weakest channel, so dark coloured
+  pixels gained saturation (one lake grass pixel: stock (92, 131, 0), hue-true (96, 129, 38)). The
+  hue-true toe (`litHueTrueToe`; `displayToeToneMapping.ts`, `DisplayToneMapping.ts`) scales the
+  pixel by toe(k)/k with k its max channel, toe `k^2 / (k + 0.04)`: the stock asymptote, within
+  0.005 of stock from scene 0.3 up, never darker, about twice as open in shade. Low takes it always.
+- Golden hour: amber late (`keyAmberShare` = goldenHour cubed, about 3800 K at 17.25 with a 7 degree
+  sun), boost `KEY_GOLDEN_GAIN` 0.4 (was 1.2; about 1.33x at 17.25), fill 0.98 of noon at 7 degrees
+  (`SKY_FILL_ELEVATION_SCALE` 0.05), and `goldenExposureLift` (term `litGoldenExposure`): x1.23
+  (+0.3 stop) rising from 25 degrees of sun to 7, held to the horizon, back to 1 by -6. Measured at
+  17.25: meadow g/r 1.08 at luma 94, shaded lawn luma 44.
+- Dusk: `skyFillCeiling` / `capSkyFill` hold the fill under max(contract curve,
+  `DUSK_FILL_PLATEAU` 0.78 x noon); the yard shade bump at 18:00 fell from about +10 luma to +2.
+- Skylight fill: `skyFillColours` clamps r <= g after the golden tint and renormalises luminance,
+  so skylight falls b > g > r; a red horizon had turned the shade magenta. Unit-tested; not
+  rendered at report time.
+- Night: `NIGHT_FILL_NEUTRALISE` 0.3 (was 0.55). Banks (`InteriorLightRig.tsx`) `#fbf9f4` (about
+  4000 K) at `INDOOR_SKY_DAY_BANK_GAIN` 2.4 by day, `#ffe3c4` (was `#ffa63d`) at
+  `INDOOR_SKY_BANK_GAIN` 3.2 at night, so the lit hall is the brightest large area. Night facade
+  crop on `overview`: luma 66, b/r 0.66 (target 65-85, 0.55-0.75). The hall floor misses its 45-55%
+  display target (milling 70-82 luma, interior 79); meeting it needs about 2.5x more bank, which
+  takes the facade past 85. The lead ruled: the lantern outranks a brighter floor, 3.2 stays.
+Supersedes: D-063. The indoor sky term is on in every program (off only under
+`MILLOS_INDOOR_SKY_OFF`, the `litIndoorSky` control), and since energy-2 it also scales reflected
+radiance indoors: the hall takes sky only through its glazing. This reversal is proposed as part of
+the contract; no blind read of the term on its own was run, and D-063 left the default to Nell, so
+it waits on her confirmation. An "off" arm is no longer the old default (the banks and the fill
+are tuned for the term), so the read D-063 asked for is the whole contract against HEAD on the
+hall cameras (`interior`, `milling`, `sifting`, `packing`) at 12:00 and 22:00, in both orders
+(D-064). Rule, written before that read: the contract's hall holds if no camera loses in both
+orders at either hour; a camera that loses both orders gets one more arm before the freeze, and
+if it loses again the loss is reported to Nell with the `litIndoorSky` control.
+The read (2026-12-09, combined build 4 against HEAD, medium, 1280 x 720, four judges, each given one
+hour in one side order): the contract wins every camera at both hours in both orders, 16 verdicts
+of 16. At 22:00 all eight are high confidence: neutral lamp light with materials apart, against
+HEAD's orange cast ("lit surfaces have zero blue under cream lamp faces", maroon aisles, safety
+yellow lost). At noon the eight run from low to medium: crisp sun on the floor, shaded metal pipes
+and a ridged roof, against HEAD's flat light, warm flush strips and plastic-looking pipes. The rule
+is met; the indoor sky default still waits on Nell, as D-063 left it.
+What the same judges held against the contract's frames, and where it went: at noon, roof steel
+crushed to black (up to 14.5% of the `sifting` truss at luma 8 or less, HEAD 0%) and white
+rectangles on the roof liner (D-128's rooflight sheets, read as a light leak); at 22:00, floors lit
+as an even wash with weak pools under the fittings and a roof deck as bright as the floor. The first
+two were sent back to their builders the same day; the night wash is recorded as the contract's
+known weakness. The neutral day banks answer D-063's `packing` finding (warm banks over a cut fill
+browned the floor): `packing` won both orders at both hours. `perfDebug.enableIndoorSkyOcclusion`
+stays in `graphicsStore.ts`; only `indoorSky.test.ts` reads it.
+Undo: each part has its term (`litKey`, `litSkyFill`, `litIndoorSky`, `litHueTrueToe`,
+`litEnvLevel`, `litGoldenExposure`); the old values are named above.
+Source: builder `light`'s energy-1, 1.1, 2, 2.1 and 2.2 contracts (2026-12-09), accepted by the
+lead; `src/simulation/atmosphere.ts`, `src/components/environment/keyLight.ts`,
+`SceneEnvironmentIBL.tsx`, `InteriorLightRig.tsx`, `src/shaders/interiorLighting.ts`,
+`src/constants/colorGrade.ts`. Tests: `indoorSky.test.ts`, `SceneEnvironmentIBL.test.ts`,
+`atmosphere.test.ts`, `colorGrade.test.ts`, `DisplayToneMapping.test.ts`, `InteriorLightRig.test.ts`.
+
+### D-125 · Sun leaks: a sun-facing gate on the geometric normal, and no sun in a roof's build-up · [proposed] · 2026-12-09
+
+three shades direct light with the perturbed normal, and a back-facing surface is its own shadow
+caster, so relief on a face turned away from the sun took sun it cannot receive. The gate, in
+`lights_fragment_begin` after the roof term: `directLight.color *= smoothstep(-0.03, 0.03,
+dot(nonPerturbedNormal, directLight.direction))` (`SUN_FACING_BAND`, JS mirror `sunFacingGate`).
+It only removes light, and is symmetric about zero so flat ground keeps full sun down to 1.7 degrees.
+`MILLOS_SUN_BACKLIT` (`SUN_BACKLIT_DEFINE`) opts out a material meant to take sun from behind: the
+leaf materials (`foliageShading.ts`, `fol7`). The windmill sail cloth needs none: it is two-sided
+standard shading, where stock N.L is already zero where the gate cuts. `MILLOS_SUN_FACING_OFF` is the
+control (term `litSunFacing`, a define switch). Measured at 17.25 (medium): 0.06 to 0.21% of a frame
+(milling 0.0010, interior 0.0006, yard 0.0006, village 0.0021; in village 91 pixels brighter and
+1,879 darker, all on building edges, none on tree crowns). It left the milling ceiling unchanged
+(0 pixels moved by more than 2/255).
+The roof build-up rule: a part that hangs in a roof's build-up defines `MILLOS_SUN_OCCLUDED`
+(`SUN_OCCLUDED_DEFINE`, applied after the gate) as its own sun factor. The hall's purlins
+(`ROOF_BUILD_UP` in `src/components/infrastructure/OptimizedFactoryInfrastructure.tsx`) define it
+as `1 - clamp(uHalRoofAO, 0, 1)`: no sun while `halRoofAO` is on. They compile under
+`hal-roof-ao-v2-nosun`; liner and trusses keep `hal-roof-ao-v2` and the shadow map's answer. Why: at
+a low sun the deck is nearly edge-on to the light and its stored shadow depth steps by more than a
+purlin is deep, so the purlins' sun-facing sides lit up as orange dashes at 17.25, on the untouched
+baseline too. A ray landing 17 cm under the deck crossed the deck's plane within 0.8 m of it even at
+12 degrees. The facing gate cannot reach them: those sides do face the sun.
+Proof (combined build, 2026-12-09, medium, 17.25, one held page): with `halRoofAO` at 0 every purlin
+of the milling ceiling carries the orange dashes, with it at 1 none does; the flip moves 10.3% of
+`milling` (mean 11.2 levels) and 19.6% of `interior` (13.2). To see it again: `?benchmark=milling`
+at 17.25, `__MILLOS_RUNTIME__.holdFrame(true)`, then `setVisualTerm('halRoofAO', 0)`.
+Undo: `litSunFacing` 0 shows the ungated frame; drop `MATERIALS.purlin` from `ROOF_BUILD_UP`.
+Source: `light`'s energy-2.2 and the lead's purlin rule (bulletin, 2026-12-09 13:06);
+`src/shaders/interiorLighting.ts`; tests `indoorSky.test.ts` (gate mirror and insertion).
+
+### D-126 · Sun shadows: a 2048 map on medium with a fitted sun box, a tent filter, the inner cascade as a second viewport of the one sun; the baked contact term is held off · [proposed] · 2026-12-09
+
+- Medium `shadowMapSize` 1024 to 2048 (`graphicsStore.ts`): texel about 8-9 cm against 16-18 cm,
+  map memory 16 MB (was 4), draw calls and shadow triangles equal to the baseline's (milling
+  1254-1263 against 1257). Persist version 7 moves a saved medium 1024 (the old default) to 2048;
+  any other saved size is a choice and is kept.
+- Filter (`src/shaders/sunShadowChunks.ts`, term `shdFilter`): a Castano 4-tap smooth PCF (a 3 x 3
+  tent from four bilinear compares) replaces three's 5-tap IGN Vogel disc; the stock filter returns
+  at term 0, and a changed chunk anchor throws. Milling 0.126, yard 0.055 changed. The tent works at
+  one-texel offsets only: spread wider it banded, so above radius 1.5 (storm) the stock disc, which
+  scales continuously, takes over (`shdFilter` moves exactly 0 there).
+- Cascade (`sunCascades.ts`, `shdCascade`): instance overrides on the ONE sun's
+  `DirectionalLightShadow` draw a second viewport into the same map (atlas 4096 x 2048), an inner
+  box of 14-40 m half-extent ahead of the camera, texel-snapped on the inset viewport, inner texel
+  1.4-3.9 cm. The inner relation rides in row 3 of the shadow matrix (elements 3, 7, 11, 15). One
+  light, one map, one filter, so no double darkening: D-014 holds. As first built the inner tile was
+  drawn and never sampled: three binds the light's `shadowMapSize` uniform to the square tile, so the
+  atlas test was always false. `getShadow` now sizes the atlas from `textureSize( shadowMap, 0 )`,
+  pinned by a test. Proof at high, on against off: `forklift-close` 0.075 changed at noon and 0.304
+  at 17.25 (the forklift's shadow crisp and attached at the wheels, the mullion shadows sharp
+  stripes); no shadow appears past the outer box in `overview` or `farm`. High and ultra only: per
+  shadow redraw (one frame in three) it costs 45-102 calls and 250-390k triangles, since merged
+  batches span the site and the inner viewport redraws them whole.
+- Fitted box (`SunShadowRig.tsx`, `shdBoxFit`; medium, and any tier with the cascade off): the sun's
+  box is fitted per light-space axis, not square. At 17.25 the square box spent 110 m on a volume
+  about 38 m deep along the ray; fitted, texels along the ray are about three times finer for no
+  draw cost. Read blind on against off at 17.25 in six scenes and both orders: on wins farm,
+  shipping, village and yard both times (thin fence and lamp-post shadows keep about twice the
+  contrast); overview split, where one judge saw the shadow climb 2-3 px up the sunlit side of a
+  trailer with a stepped top edge; tank-farm a tie. No loss in both orders, so it is on.
+- Contact occlusion (`contactOcclusion.ts`, `ContactOcclusionBake.tsx`, `shdContact`) is authored
+  OFF (D-136). It is a top-down bake once the world is committed (2048^2 over x -250..190,
+  z -200..240, 21.5 cm a texel), sampled in `aomap_fragment` on near-horizontal receivers within
+  0.5 m of the texel top; it multiplies the fill only, never the sun. Read blind on against off over
+  ten noon scenes in both orders it won yard, lost tank-farm (bands with wavy or stepped edges inside
+  the tank shadows, a slab joint darkened in beads) and tied eight. A second pass (three surfaces
+  peeled from below, an occluder grounded only within 0.6 m of its own underside) still drew dotted
+  bands along the handrail lines there (0.32 of the frame changed), so the four-texel height gate is
+  not proven and the term stays off. Off, nothing is baked and nothing is bound;
+  `setVisualTerm('shdContact', 1)` bakes at once.
+- Still wrong on both arms of the fitted-box read, named by both judges: penumbrae are wide and even,
+  with no hardening at the foot of the caster; rail and fence-wire shadows are faint; lattice shadows
+  break into dashes on the far pads at a low sun. The answer is resolution where the camera is, which
+  is the cascade, and on medium that costs the calls and triangles above.
+On Metal (the Mac's own backend, headless, high tier) the cascade is sampled too: with `shdCascade`
+flipped on one page `overview` changes 0.092 of the frame and `shipping` 0.085, console clean.
+Undo: each term at 0; medium map back to 1024 with its test and the version 7 migration.
+Source: builder `shade`'s two reports and the lead's blind reads (2026-12-09); `SunShadowRig.tsx`;
+tests `sunShadowChunks`, `sunCascades`, `contactOcclusion`, `SunShadowRig`, `graphicsStore.test.ts`.
+
+### D-127 · The far range is an 80 m alpine heightfield; the hill fields are held off after a tied blind read · [proposed] · 2026-12-09
+
+- Range (`src/components/environment/alpineRange.ts`, key `millos-alpine-range-v5`): a polar
+  heightfield of 736 x 40 cells, about 59k triangles (its first build about 113k), one mesh and one
+  material, with land cover, snow (snowline 8 m lower on shaded faces, none below 24 m), sky-view
+  occlusion and a cast-shadow horizon baked in. Summit 80 m; from the ground the cols stand at 1.65
+  degrees, the median skyline 2.44, the highest summit 5.36. One authored fix (`slabPeak`) peaks the
+  flat-topped massif at a bearing of about 218 degrees. The legacy wall is the `atmRange` off arm.
+- Dome `millos-optimized-sky-v15` (`atmSky`), clouds in `skyClouds.ts` (`atmClouds`), per-channel
+  fog extinction 0.84 / 1.0 / 1.17 (`atmosphericFog.ts`, `atmAerial`), ridge material
+  `millos-ridge-aerial-geology-v35` (the builder reported v34; the code moved on during the rework).
+- Blind reads: the first combined read (one order) lost farm, village and huts to the range at
+  215 m, "a streaked grey wall", a blocking defect. It went to 150 m, then 80 m, with 4 noise
+  octaves (6 aliased), near-square cells and isotropic streaks. Read against its own `atmRange` off
+  arm in both orders, the 80 m range won six of seven scenes both times (`shipping` a win once, a
+  tie once). The tall range lost on smeared rock close up, summits cut by the frame and peaks behind
+  the elevator tower: the range is not to be raised. The shipped state adds only `slabPeak`, not
+  read on its own.
+- Hill fields (`atmHills`: hedged strip holdings, woods, stubble, plough, rows, a low-sun hill key):
+  read blind against the plain hills in farm, overview, shipping and village, each order preferred a
+  different arm in all four scenes, a tie under D-064. Both judges named the cells' full contrast up
+  to the ridge, a too-regular grid and some mauve or slate fields. So it is authored off
+  (`ATM_HILLS.value = 0` in `OptimizedSkySystem.tsx`); `setVisualTerm('atmHills', 1)` shows it.
+- Two reworks of the hill fields were read the same way and neither won, so `atmHills` stays off.
+  The second (holdings of one to four per block, copses, crop tones; six pairs, noon and 17.25) won
+  `village` at noon in both orders and lost `overview` and `farm` at noon in both: its boundaries
+  kept full contrast to the crest and read as "a crack network" in sky blue. The third (boundaries
+  in the field's own colour, at most 2 px wide, fading with distance and toward the crest, a third
+  of the fields tan or olive) was read in one order: it won `village` at noon at high confidence and
+  lost the other five pairs. At `overview` and `farm` distance it draws "a plain green dome" where
+  the plain hills keep soft tone patches, and at 17.25 in `village` it is "a dark, murky wall with
+  lines of light dots" (the dots' cause was not found). Held against both arms by every judge: the
+  hills are greyer than the lime lawns in front of them, they take no low sun, nothing reads as a
+  wood, and the join to the lawn is a hard edge. The next attempt should keep the plain hills'
+  patches at distance and bring the fields in on the near slope only.
+- Night air (`atmNightHaze`, authored on): after dark the hills take a share of the night horizon's
+  luminance in front of them, 0.04 near to 0.07 at 550 m, tinted (1.05, 1.15, 2.0), and the far
+  range 0.03 over its own haze. Read blind on against off (`village`, `overview`, both orders) it won
+  both cameras both times: the treeline, roofs and steeple read against the hill. Its first form (a
+  navy tint, nothing on the range) then lost to this one at both cameras in both orders. Still held
+  against it: red is 0.05-0.19 of blue where the sky's is 0.45, and each hill layer is one flat
+  value.
+- Snow: ten snowfields over 101 of the 736 columns, baked into the range's geometry. Not read on
+  its own.
+- Tried and put back: an anchored valley veil of 0.05 (0.16 stands) and a range-foot mist of 0.12
+  (0.42 stands). Neither moved the pale strip between the hill layers in `farm`, which is the mid
+  ring's distance haze. A blend of the near ring's foot into the site's grass (`atmHillFoot`) is in
+  the code and authored off: at noon it took about 20 levels off the step at the village lawn and
+  left a hard edge, and at 17.25 a judge read it as "a yellow-olive band".
+- Found: from the ground at the shipping dock the 80 m range sits below the near hills, so the two
+  snow peaks HEAD shows there are gone, and two judges of the truck called the horizon "empty
+  hills". The range is not to be raised (above), so this is recorded and left.
+Keys now: ridge `millos-ridge-aerial-geology-v38`, range `millos-alpine-range-v6`.
+Undo: `atmRange` 0 draws the legacy wall (`LEGACY_FAR_RIDGE_GEOMETRY`); `atmNightHaze` 0.
+Source: builder `sky`'s report and the lead's bulletin (2026-12-09 12:32); tests
+`alpineRange.test.ts`, `OptimizedSkySystem.test.ts`, `atmosphericFog.test.ts`, `skyClouds.test.ts`.
+
+### D-128 · The hall's glazing reflects by day and glows at night; roof-space occlusion, roof weathering and shell detail · [proposed] · 2026-12-09
+
+- Glazing v5 (`halGlazing`, `GLAZING_FRESNEL_CACHE_KEY` `millos-glazing-fresnel-v5m`, was v4) in
+  `OptimizedFactoryInfrastructure.tsx`. The outer face mirrors ground (lit by fill and sun), a ragged
+  band of distant land and sky, with a sun glint and a per-light coat (+-25%) and hue. By day, an art
+  choice more reflective than float glass so the hall reads as a building from `overview`: F0 0.26,
+  T 0.72, Fresnel exponent 3.5 (long side walls close up with reflection, the front stays
+  see-through), below-horizon rays lifted 0.55 toward the low sky. At night (by
+  `EXTERIOR_LAMP_LEVEL`) near-physical glass, F0 0.07, T 0.92, so the hall reads as a lantern; v4's
+  flat amber wash is gone, and one light in five has a part-drawn blind at 0.07 linear, independent
+  of the bank gain. Inside: T 0.92, the inner face takes 0.3 of the dirt (`halGlassDirt`), which
+  cleared the grey haze in `milling`.
+- The per-pane hash was keyed on `vHalOrigin`, an interpolated varying whose low bits differ pixel to
+  pixel, so every per-light choice became pixel noise (speckle by day, "QR" blocks at night). The key
+  is now the origin snapped to 0.5 m (`GLAZING_KEY_SNAP` 2 per metre) with phase 0.271
+  (`GLAZING_KEY_PHASE`) to keep cell edges off the quarter-metre grid; TS mirror `glazingLightKey`,
+  pinned in `hallShell.test.ts`.
+- Roof: `halRoofAO` (`hal-roof-ao-v2`; purlins D-125) on liner, purlins and trusses; `halRoofWeather`
+  (`hal-roof-weather-v2`) on the deck top: per-roll shade, ponding toward the eaves, a parapet silt
+  line. Shell (`halShellForm`): caps, posts, downpipes, copings, cornice, 60 GRP rooflights (`#939e9c`
+  provisional), ridge vents, braced trusses `#3d555f`, anthracite frames `#3b4246`. Floor macro base
+  `#a09b92`, one step above the handbook's `#9a968d`, to meet the existing separation test (> 0.58)
+  without moving it.
+- Measured (noon): `halGlazing` overview 0.088, shipping 0.126, milling 0.121; `halRoofAO` interior
+  0.183; `halShellForm` interior 0.115. Calls: overview 1688 to 1686, milling 1263 to 1288.
+- After the blind reads of the hall cameras (D-124): the rooflights' daylit undersides (a 6 mm
+  emitter under the liner) read as "paired white strips" at noon and black dashes at 22:00 and were
+  removed. The liner is plain from inside, and the outside sheets ride their own term,
+  `halRooflights`. The fascia sign's face is matt (roughness 1, was 0.42): at 17.25 a sheen washed
+  "Mill" out, and the letters now measure 9.8 times the panel in `shipping`. The luminaire
+  reflectors follow their lens again (`lensChanged` compares the unclamped colour: both lens colours
+  are above 1 and clamp to one hex). Glazing key `millos-glazing-fresnel-v5n`.
+- `halGlassHorizon` (a band of hills with a tree fringe in what the glass mirrors) is authored off.
+  Three of four judges of the truck pose preferred HEAD's glazing there for the land in it, and this
+  band was the answer. Read blind on against off (`shipping` and the truck pose, both orders) it
+  lost both pairs both times: the ridge sits 60-200 px above the real one, restarts at every mullion
+  and ends on hard edges inside the panes. The reflection is mapped per pane; a ridge that crosses
+  the mullions at the camera's horizon needs it mapped across the wall.
+Undo: each term at 0; glazing key back to v4 with `glazingFresnel.test.ts`.
+Source: builder `hall`'s report (2026-12-09); tests `glazingFresnel.test.ts`, `hallShell.test.ts`;
+texture goldens `factoryFloorMacro.albedo` and `.surface`.
+
+### D-129 · Plant anatomy: instanced parts beside the generated shells, weathered silo sheet, full-conductor process metal · [proposed] · 2026-12-09
+
+- Silo, mill and sifter anatomy is separate built-once instanced geometry
+  (`src/components/machines/plantAnatomyGeometry.ts`, drawn by `PlantAnatomy.tsx`: 7 instanced meshes
+  and 1 shadow draw), never a reshape of the generated-asset shells, whose normal atlases need exact
+  topology. Silos: 16 hat-section stiffeners per bin, 32 roof ribs, a ladder safety cage and roof
+  rail in safety yellow (`MATERIALS.siloCage`), and a footing ring 2 cm proud of the pad that reads by
+  tone, not height. Mills carry four service histories (102 a plain replacement handwheel and e-stop
+  shroud, 103 no lifting eyes and a second sensor lead, 104 a grease line).
+- Silo sheet (`MCH_SILO_SHEETS` in `machineSurfaces.ts`, a define inside `machineWear_v7`, key not
+  bumped; other worn materials byte-identical): bolted courses 1.22 m high, 16 bays; sheet tone +-2%
+  and roughness +-0.035 (+-7% and +-0.08 read as a checker from `yard` and `farm`); course +-3%, bin
+  +-5%. Weather (`mchSiloWeather`): zinc brighter and smoother high up, a splash band at the foot,
+  the west face duller, rust weeps from eave and base ring.
+- Mill guard two-tone (`MILL_GUARD_LIVERY`): teal casting kept as identity, light enamel door.
+- Spouting, flanges and idlers are full conductors at neutral F0, no half-metal in the process plant:
+  intake `#a9adad` r 0.50, product stainless `#b9bcbc` r 0.36, flanges `#a3a8a9` r 0.34, idlers
+  `#a4a9ab` r 0.38. The cyan half-metals at r 0.16-0.2 read as white plastic. Packer weigh hoppers
+  stainless; plansifter casing light grey `#c4c3bb` with honey timber frames `#b48f5a` (two
+  near-identical golds before).
+- Measured (noon, energy-2, medium): `mchSiloSheets` silos 0.352, yard 0.316; `mchSiloWeather` silos
+  0.357; `mchSpoutFinish` milling 0.031; every term live where its object is in view. Cost by
+  construction +10 draws, about +45k triangles. The sheet weathering changed after the last Metal
+  run: unproven on ANGLE/Metal.
+- Sub-pixel filter on the silo stiffeners and ladder cage (`mchSeamFilter`, `SILO_SEAM_FILTER`,
+  material `siloStiffener`). At 17.25 the first blind read saw "seams" as columns of white dashes on
+  the shaded drums: the 16 wall stiffeners' flanks, which dip into the corrugation every 0.625 m,
+  and the cage's 2 cm hoops catching the sun. As a flank's drawn width falls from 1.6 px to 0.7 px
+  its normal hands over to the drum's radial normal, and the cage's yellow fades to a matt grey as a
+  pixel's footprint grows (0.09-0.16 m by day; 0.010-0.022 m under a low sun, brought in by the
+  key's low-sun gain). On one page, `yard` at 17.25: 0.050 of the frame changes and the dashes are
+  gone; the cage there is still a beaded line, dimmer. At noon from the close `silos` camera (1280
+  wide) the stiffeners keep a thinner, darker line and the cage keeps its yellow. A first band of 3
+  to 1.2 px took the stiffeners off that camera, and a first single cage band greyed it there.
+Undo: the `mch*` terms at 0; unmount `PlantAnatomy` from `CompactMachines.tsx`.
+Source: builder `plant`'s report (2026-12-09); tests `plantAnatomyGeometry.test.ts`,
+`machineSurfaces.test.ts`, `SpoutingSystem.test.ts`.
+
+### D-130 · The truck's cab and trailer box are built in code; the delivered GLBs stay on disk · [proposed] · 2026-12-09
+
+The `truckCabUnit` GLB was fitted onto a stretched unit box and could not carry a raked screen,
+rounded corners or a deflector; the `truckTrailerUnit` atlas, stretched the same way, drew a stepped
+band along each trailer side. In `truckbay/truckCabBody.ts` and `OptimizedTruckBay.tsx`:
+- Cab: one lofted shell (9 plan slices) replaces the GLB-fitted box and 22 colour parts; a raked,
+  bowed windscreen on a dark backing; a roof air deflector faired to y 4.5 against the trailer top at
+  4.575; ten wheel nuts per rim face. The closed shell drops the cab interior and the screen's centre
+  bar. Trailer box (and parked trailers): a true-metre rounded box with 5 cm edges.
+- Identity kept: footprint (x +-1.275, z 1.4-4.9), wheel layout, hitch, lamp positions, liveries and
+  every trailer part. Nothing generated or bought (D-003).
+- Cab glass (`MATERIALS.glass`, key `millos-truck-cab-glass-v1`, term `frmCabGlass`): an opaque dark
+  interior `#18222a` with the scene environment mirrored over it, Fresnel on the true normal, the
+  reflected ray's height choosing horizon to sky; depthWrite off at `RENDER_ORDER.vehicleGlass`.
+  Measured on the screen, sRGB luma: noon top 117, mid 80, bottom 52 (term off 39-41 flat); 22:00
+  top 26, bottom 9 (off 8). The gradient leans partly on an authored rise with pane height (world y
+  2.0-3.2), not only on the reflection.
+- Cost per tractor-trailer: net -18 colour and -6 shadow draws, about +4.9k triangles.
+- `public/models/world/truck-cab-unit.glb` (52,720 B) and `truck-trailer-unit.glb` (51,576 B) stay on
+  disk, in `public/models/asset-manifest.json` and in `modelLoader.ts`; they are no longer fetched at
+  startup (`startupAssetPreload.ts`). The way back is HEAD's `OptimizedTruckBay.tsx` and those two
+  preload lines.
+Under D-031 a replacement ships only if it beats the original blind in both orders (D-064) or scores
+8 of 10 from an independent judge. It ships on the first test and misses the second. Five passes
+were read at the dock pose at noon, one judge per order, each scoring both lorries out of 10 as a
+hero prop, and every pass beat HEAD in both orders:
+- the shell above: 7 and 6 against 5 and 5;
+- door mirrors on arms, a cab interior behind the glass (a box room traced in the glass shader,
+  replacing the opaque backing), side glass, a banded trailer nose, bumper lamps and a 2048 x 512
+  livery: 7 and 7 against 5 and 5;
+- toned rims, arc guards and mudflaps, amber indicators and markers, reflector bowls: 6.5 and 6
+  against 4.5 and 4.5;
+- a strapped brushed tank, air-line coils, a second step, the fairing's back closed: 6 and 6.5
+  against 4 and 4.5;
+- dark rounded seats, a catwalk, bright step treads, a grab handle, the fairing's sides closed, pale
+  lamp lenses: 6.5 and 6.5 against 4.5 and 4.5.
+Read against each other, the fourth pass tied the third and the fifth beat the fourth in both orders
+(6 against 5.5 twice). No pass reached 8: the score did not climb with the part count, and each pair
+of judges named a different list. Still named after the fifth: no arch cut into the cab skirt, flat
+satin paint with no clearcoat edge, a fairing that reads hollow from the side, lamps that do not
+light, the gap behind the cab, tyres with no sidewall or tread. The grab handle, in chrome, read as
+"a stray white line" down the door; it is now in the black trim and 0.55 m long, not read again.
+Cab glass key `millos-truck-cab-glass-v5`. The passes after the shell cost 2 draws and about 4,300
+triangles per truck. `startupAssetPreload.test.ts` asserted nothing about the two GLBs (it read
+their paths from the wrong table) and now reads `GENERATED_ASSET_PATHS`.
+Source: builder `forms`'s report (2026-12-09); tests `truckCabBody.test.ts` (new), `truckCab.test.ts`
+and `truckCoplanarFaces.test.ts` (re-pointed at the shell, thresholds unchanged).
+
+### D-131 · Windmill canvas per measured lattice, office dressing as a child component, forklift guard; farm fence irregularity deferred · [proposed] · 2026-12-09
+
+- Windmill (`models/windmillDressing.ts`, `GeneratedWindmill.tsx`): canvas on all four sails, fitted
+  per measured lattice, not on the nominal diagonals: the GLB rotor is asymmetric (lattices at 45.2,
+  135, 222.75 and 317.75 degrees, the third 0.085 off the radial line), and cloth on the diagonals sat
+  beside one lattice. A fantail behind the cap; tower render break-up masked to the plaster
+  (`frmMillRender`, colour key `windmill_sails_v1_frm_render_v3`, depth key unchanged). Canvas
+  `#d6ccb4`. These are additions to D-065's model (canvas over the lattice sails, a fantail, render
+  break-up); whether they keep its identity under D-004 has not been judged.
+- Office block (`exterior/apartmentDressing.ts`): the dressing (string courses, coping, plinth,
+  surrounds, stair tower cladding, entrance, roof plant, framed windows) lives in a child component
+  of 4 meshes per block, so `ApartmentFacade.test`'s pinned block bounds stay true. Glass
+  (`frmOfficeGlass`, `millos-generated-apartment-facade-v6`): the window shader painted every daylit
+  pane at least 40% flat sky; facing the camera a pane now shows its room at 70% under a 10% sky film,
+  rising to 80% sky at grazing. The old 0.14 roughness anchor had matched nothing.
+- Forklift (`models/forkliftGuardGeometry.ts`): overhead guard, C-channel mast and carriage hung
+  through an inverse-matrix wrapper so they follow tilt and lift; the GLB roof is hidden; dimensions
+  and footprint held (`FORKLIFT_TIER_FOOTPRINT_LIMITS`).
+- Farm fence irregularity (lean, sag) is deferred: `farmFenceGeometry.test` pins posts and rails
+  exactly (max y 1.05, foot 0.196, rails within 0.046), and that test was not the builder's to loosen.
+None of these was read blind on its own; the first combined read (one order) picked the new offices
+clearly.
+Source: builder `forms`'s report (2026-12-09); tests `windmillDressing.test.ts`,
+`apartmentDressing.test.ts`, `forkliftGuardGeometry` tests.
+
+### D-132 · Foliage: leaf-hued crowns, low proxy shadow casters, binned ground cover, new planting · [proposed] · 2026-12-09
+
+- Crowns are clustered leaf clouds (`scenery/leafCloud.ts`) with near and far LODs; shading in
+  `foliageShading.ts` (`fol7`, `MILLOS_SUN_BACKLIT`, D-125): inner and lower crown darker (the shaded
+  side about a quarter of the lit side), wrap, forward scatter, diffuse transmission, per-tree tone
+  0.8-1.22 and hue hashed from the root. Both specular terms take the leaf's own hue (albedo over its
+  largest channel), sky sheen x0.35, glint x0.6: grey-white sheen under energy-2 had frosted the
+  crowns.
+- Palettes (texture goldens): broadleaf `#3f5c20`-`#62802e` (was lime `#3f6b2a`-`#77a83f`), needle
+  `#28421e`-`#3c5c28`, oak and pine bark grey-brown, birch capped at `#d6d6d1`. Noon patches sit just
+  under the lead's bands: sunlit broadleaf (64, 83, 26), b/r 0.42 against 0.45-0.60, luma 75 against
+  80-105; conifer g/r 1.30 against 1.35-1.50.
+- Only a low crown casts. Every leaf cloud and pine spray is main-pass only; shadows come from the
+  eight-card cage (32 triangles) drawn with `BROADLEAF_SHADOW_PROXY` (colour and depth write off)
+  and the wind-synced alpha-tested depth material, so shade stays dappled and sways. Tree triangles
+  fell from +209k to about +33k in `yard` and +281k to +43k in `lake`, under the 120k medium budget.
+  Proxy shade reads a little lighter than the leaf cloud's.
+- Ground cover (`exterior/GroundCover.tsx`): long grass, wildflowers, reeds and ferns placed by
+  land's `groundCharacterAt` (D-133), tinted by `grassAlbedoAt`; 4 draws, 85 m reach, no shadow.
+  Placements are binned once in 16 m bins with matrices and tints precomputed; `selectGroundCover`
+  visits bins in reach and copies whole bins with one native `set`, with no per-frame allocation.
+  It selects the same set as the old full scan on 24 poses x 4 kinds; reselection 0.15-0.25 ms.
+- Planting (`exterior/floraPlanting.ts`): groves, copses, tree lines, fence belts, seven hedgerow
+  oaks; `MAIN_EXTERIOR_TREES` 299 to about 400; wood over both tunnel hills; pines on the far lake
+  shore; reed clumps that leave the jetty arc open. Existing trees keep position and grounding.
+Shader edits after the last Metal run are unproven there.
+Undo: `folCrown`, `folCrownForm`, `folWoods`, `folGroundCover` at 0.
+Source: builder `flora`'s report (2026-12-09); tests `GroundCover.selection.test.ts`,
+`floraPlanting.test.ts`.
+
+### D-133 · Terrain: true albedo, a hue-free macro term on paving, one ground-character map, one yard paving tint · [proposed] · 2026-12-09
+
+- Albedo is authored as the true colour at its real value (D-124): terrain grass sRGB (0.322, 0.398,
+  0.212), `textures/grass.ts` base `#4f6333` and tip `#787a4a` (was `#546b4a` / `#878f63`; checked,
+  not a compensation), concrete `#9a968d`, worn tarmac mean linear 0.095, white paint at most
+  `#d6d6d1`. The grass "sun-warm gate" in `TerrainMaterial.tsx`, which multiplied sunlit grass by
+  (1.85, 1.52, 0.56) and added yellow, is removed: it was the lime lawn (lake lawn (75, 110, 0) with
+  blue clipped, now (82, 109, 43)).
+- The macro tint's mean (0.97, 1.03, 0.81) multiplied concrete and roads as well as grass: it was the
+  olive yard cast. Paved channels now take only a neutral brightness drift (`pavedMacro`); grass and
+  earth keep the hued tint. Yard concrete reads (160, 151, 130), b/r 0.81, g/r 0.944, matching the
+  truck-yard apron (0.82 / 0.948). `groundCharacter.test.ts` pins the paved factor as a scalar.
+- Ground character (`terrain/groundCharacter.ts`): one 1024^2 bake over x, z in [-280, 280] of lush,
+  kept, wear and parcels (169 Voronoi seeds 52 m apart; amenity, pasture, hay, rough, damp; margins
+  drawn as an unmown strip). The shader and `flora` read the same bytes (`groundCharacterAt`,
+  `grassAlbedoAt`), and any vegetation placement reads it rather than its own noise. It drives mown
+  stripes, wear on the earth weight, grazing sheen (`terSheen`) and a blade-lean normal (`terBlade`,
+  exported as `TER_BLADE` and `GRASS_BLADE_LEAN_GLSL`). Program key `terrain_v16_`; medium taps 5 to 6.
+- One yard paving tint: `YARD_PAVING_TINT` (`terrainTypes.ts`) is `YARD_CONCRETE_GAIN` (2.41, 2.16,
+  1.72), one colour object shared by the terrain's hardstanding and the truck yard over
+  `yardTarmacColor`. Roads use the shared worn-asphalt map at gain (0.71, 0.68, 0.61).
+- Tunnel hill (`scenery/Tunnel.tsx`), as the worktree holds it: material colour white (`#7ab846` multiplied the map to a
+  near-black green), new vertex tints, and knolls, a saddle and crest notches that only lower the hill
+  (crown, bore, footprint, toes and trees hold). It fails the lead's hue target: sunlit flank (98,
+  107, 79), b/r 0.81 against 0.55-0.65. Render is about A x vertex + C with C about (0.096, 0.096,
+  0.074) linear, an additive the albedo cannot steer; cause not found. An arm with roughness 1 and no
+  roughness map (luma 103 to 90, g/r 1.05 to 1.14, b/r still 0.80) was not shipped:
+  `Tunnel.test.ts` pins the map.
+Kept (lead, 2026-12-09): the worktree's hill stays. `lake`, the camera that shows it, won the 17:15
+blind read in both orders, and both judges set its wooded mound against HEAD's bald one. The hue
+target is still missed (b/r 0.81) and the additive's cause is not found: a known weakness, not a
+blocker.
+Source: builder `land`'s report (2026-12-09); tests `terrainSurfaces.test.ts`, `grass.test.ts`,
+`groundCharacter.test.ts`; texture goldens `grassColor`, `terrainGrass`.
+
+### D-134 · Water v38: a low-sun mirror, a key-lit far bank, no metre-scale lattice, lamp reflections · [proposed] · 2026-12-09
+
+The water material (`FactoryExterior.tsx`, `millos-unified-water-v36` to `-v38`, constants in
+`src/utils/waterAppearance.ts`). v37 brought per-body optics, the glitter path, river riffle, the
+canal mirror, the sky mirror by angle, wind lanes and shore wetting. v38 changes:
+- Low-sun mirror (`watSkyMirror`), between 0.55 and 0.3 sun height: near-horizon reflections take
+  the key's hue toward the sun (0.7) and dim away from it (0.55); the body falls to 0.25 and the
+  mirrored sky to 0.45, as the lawn falls with the key.
+- Key-lit far bank (`watBankEcho`): the echo is tint x (0.3 x illumination + 0.75 x sun colour); on
+  a lake or pond at a low sun, rays rising below about 0.25 reflect the land behind, not the sky.
+  That skyline is a fixed elevation round every radial body, not the real hill profile.
+- Lattice breaker (`watLanes`): the metre-scale ripple trains read a coordinate warped by 4.5 m of
+  value noise at 0.09 and 0.118 cycles per metre (no common period), and fade between 0.4 and 1.8 rad
+  per pixel. The canal's regular cells at 17.25 are gone.
+- Lamp reflections (`watGlint`) replace the canal's unconditional 14 m lantern ribbon: each of 13
+  lamp lenses is a point the rippled mirror catches, Fresnel-weighted.
+The water takes no envMap: its reflection is the dome-fed analytic sky, so it cannot stack with the
+PMREM (`litEnvLevel` moved 0.0% of open-water pixels by more than 2 levels). Noon is unchanged (open
+water luma 137.5 to 137.6). At 17.25 the whole lake reads 73.5 against sunlit lawn 75.0 and shaded
+lawn 46.3. Also: `millos-lake-bed-caustics-v2` (faint caustics, wet silt under
+water, `watBedWet`), the new `water-shore-wetness` family, a canal waterline stain mesh
+(`POLYGON_OFFSET.moderate`). No draw calls added.
+The first 17.25 read of the combined build called this water "charcoal", so a second low-sun term
+followed (`watLowSun`, `WATER_SKY_MIRROR` in `waterAppearance.ts`, key now
+`millos-unified-water-v41`): at a low sun the surface mirrors the dome by view angle and the body
+keeps 0.6 of its own light. Three forms were read blind at 17.25 on `farm`, `lake`, `village` and
+`water`, in both orders each time:
+- the first (a mirror at every angle) against none: won `village` and `water`, tied the other two,
+  and was "about a stop too bright", cyan under a near-neutral sky;
+- the second (a mirror share falling with the view angle to 0.38 on ponds and 0.75 on the canal and
+  rivers) against the first: an even split in both orders, ponds from above to the second ("jade"
+  all the same), lake and canal to the first; against none it won `village` and tied the ponds;
+- the third (the ramp widened to about 5-30 degrees, the pond floor 0.28, more zenith in the
+  mirror, a body cooled toward its own luma times (0.86, 0.98, 1.10), the key's warmth kept to the
+  sunward fan on ponds) against the second: won `farm`, `lake` and `water` in both orders; against
+  the first: won all four cameras in both orders. It ships.
+Held against every form by the judges, and open: nothing on or over the water reflects (boats,
+bridge, docks, swans, lamp posts), no warm band or glint from a 7 degree sun, far-bank reflection
+lobes with a hard edge, reflected cumulus the visible sky does not hold, the village fountain's
+basin untouched and cyan, a green lean left in the ponds (g/r 1.17-1.2 under a sky at 1.03), a
+pale waterline rim, and the canal close to its quay paving in value.
+Source: builder `water`'s report (2026-12-09); tests `WaterSurface.test.tsx`, `waterCaustics.test.ts`,
+`lakeShoreDetails.test.ts`.
+
+### D-135 · Surfaces: the arris as close-up detail, vehicle grime as value noise, yard wear, KEEP CLEAR as road lettering · [proposed] · 2026-12-09
+
+- Edge term (`matEdge`, `millos_world_surface_v17` in `src/utils/worldSurface.ts`): a rounded arris
+  scoped by geometry, not by profile. A vertex flags itself a unit-box corner when every |coordinate|
+  is 0.5, and a fragment takes the bevel only when all three vertices are corners of one face
+  (`vSurfBox`), so cylinders, merged batches and non-unit boxes are untouched. Radius by profile
+  (painted 10 mm, masonry and paving 20, metal 8, signage 4, vehicle none), at most a quarter of the
+  smallest dimension; fades below about a pixel (`smoothstep(0.6, 1.6, r / fwidth(e))`). Kept on the
+  lead's test: at walking height it changes 4.3% of the frame at a mean of 8.7 levels, continuous on
+  every arris; from the judged poses about 0.1%, a first-person detail by design. A median-distance
+  version had dotted bottom edges; a 1.5-4 px fade removed the edge with the dots and was reverted.
+- Vehicle grime (`vehicleSurface.ts`, `millos_vehicle_surface_v3`, `matVehicleGrime`): the road film
+  was one hash per hard 16 cm cell, a staircase on the trailer's lower side. It is now value noise
+  (four corner hashes, smoothstep weight) on (x + z, y), with mean, height falloff and strengths
+  unchanged. At the truck pose no step is left from the grime; the stepped reflective tape is geometry.
+- Yard wear (`YardWearMarks.tsx`, `yardWear.ts`, `matYardWear`, +2 draws): polished lanes, tyre
+  tracks, flour tracking at shipping, grain spill at receiving. Hardstanding wear in
+  `concreteSlab.ts` (`matHardstanding`) and the coat finish (`matFinish`, chalk capped at linear 0.64)
+  ride the same program.
+- KEEP CLEAR (`TruckBay.tsx`) was the same red as its box but 0.4 m plain glyphs readable only from
+  above. Now road lettering: 0.58 m, drawn out 1.5x along the approach, an 18 mm same-colour outline,
+  centred, about 3.8 x 0.6 m inside the 4.5 x 1.5 m box.
+- Tarmac: `PROCEDURAL_TEXTURES.tarmacColor` moves to worn asphalt (about 0.095 linear); the yard
+  keeps the old map as `yardTarmacColor` with its own gain (D-133), rather than darkening a texture
+  the terrain also multiplies. The brick recipe override `#8b4513` is removed. A sheet-roof rib
+  finish was built as an owner opt-in and taken out again the same day: the profiled-sheet roofs the
+  cameras see are single-material generated models (ribs would land on their walls too) and the
+  roofs drawn in code are fallbacks, so nothing could call it (D-136: an unused candidate does not
+  ship). The rib branch it would have used stays; the hall's deck liner and the farm furrows use it.
+Source: builder `matter`'s report (2026-12-09); tests `worldSurface.test.ts`, `yardWear.test.ts`,
+`tarmac.test.ts`, `concreteSlab.test.ts`; texture goldens `brickColor`, `tarmacColor`,
+`yardTarmacColor`.
+
+### D-136 · Every visual term is a named shared strength, switched on one page; a candidate that has not won its blind read is authored off · [proposed] · 2026-12-09
+
+`src/runtime/visualTerms.ts`: `visualTerm(name)` returns one `{ value }` object per name, created at
+1 (the authored look) and used by reference as the uniform, multiplied in so that 0 removes the term.
+`window.__MILLOS_RUNTIME__.setVisualTerm(name, v)` changes it between two held frames with no
+recompile or reload, and returns false for an unregistered name or a non-finite value, so a typo
+cannot read as an inert term. `onVisualTerm` serves what a uniform cannot carry (an instance count, a
+visibility). A diagnostic, never a quality setting: nothing persists a value and no preset reads one.
+This generalises `measure:surfaces`'s single shared uniform (CLAUDE.md, "An absent term reads as
+exactly 1.000") to every term by name. The proof run renders each scene with the term at 1 and at 0
+on the same page and prints changedFraction, mean delta, a control that must read about 0, and draw
+calls and triangles per term; a changedFraction of 0 is an inert term to fix, not explain. Define
+switches (`litIndoorSky`, `litSunFacing`, `litNightPools`) recompile.
+Some proof pages log `Startup shader preparation failed` ("Shader was disposed during preparation",
+`StartupReadiness.tsx`). It was first put down to the define switches, then to any move between the
+hall and the site; neither holds. What was reproduced: HEAD logs it with nothing flipped on one page
+(`interior`, `overview`, `sifting`), and so does this tree on the same page. Nine pages of this pass
+logged it, and every one visited `interior` and `sifting` as well as an exterior scene. Six later
+pages that crossed through `milling` alone (three on each tree) were clean, as were pages that
+stayed in the hall or stayed outside. The trigger and the material disposed are not pinned down.
+From reading the file, unverified: a session opened by the slow-device path keeps the preparation
+guard running, so a prepared program released later is reported as a startup failure. No term's
+doing, present on HEAD; recorded as a finding, not fixed here.
+The rule: a candidate that has not won its blind read in both orders (D-064) ships with its term
+authored off at module scope (`<TERM>.value = 0`), code in place, so `setVisualTerm(name, 1)` shows
+it and a later win needs one line. A late fix without its frame, its term-off frame and its numbers
+ships the same way. Authored off at the close of this pass: `atmHills` and `atmHillFoot` (D-127),
+`shdContact` (D-126) and `halGlassHorizon` (D-128). The grade candidate (D-137) was authored on
+while its read was pending, against this rule; it tied and was removed.
+Source: the lead's handbook for this pass (2026-12-09, section 7) and bulletin (12:56);
+`src/runtime/__tests__/visualTerms.test.ts`.
+
+### D-137 · The grade candidate `litGradeLift` (contrast 0.08 and saturation 0.10) tied its blind read and was removed · [proposed] · 2026-12-09
+
+The candidate, as built: `COLOR_GRADE` in `src/constants/colorGrade.ts` held contrast 0.08 and
+saturation 0.10 (the documented caps), against `COLOR_GRADE_BASE` 0.06 / 0.07; `gradeAtLift` blended
+them by the term `litGradeLift` through the shared uniforms `GRADE_CONTRAST` and `GRADE_SATURATION`
+(`DisplayBrightnessContrast.ts`, `DisplayHueSaturation.ts`), with no recompile. Measured at 17.25:
+changedFraction 0.94-0.99, mean delta 1.1-1.3 levels; 2nd and 98th percentile luma, on (off): yard
+26/126 (27/126), village 28/204 (30/202). Stock contrast clipped the night fill by exactly 1/255 at
+0.06 and by 0 at 0.08. Contrast is a line through encoded 0.5, not an S curve, so the caps stop it
+before shade reaches 20% without clipping whites; a true S belongs in the tone stage after the
+hue-true toe, behind its own term.
+Outcome (2026-12-09): read blind in both orders on the combined build at noon, 17.25 and 22:00,
+the candidate tied all 18 scene verdicts; no judge could tell the arms apart. It did not win, so it
+is gone: the grade is back at contrast 0.06 and saturation 0.07, and `COLOR_GRADE_BASE`,
+`gradeAtLift`, `GRADE_CONTRAST`, `GRADE_SATURATION` and the term `litGradeLift` are removed.
+`DisplayBrightnessContrast.ts` and `DisplayHueSaturation.ts` are byte-identical to their state
+before the pass; `colorGrade.test.ts` has its earlier pin back and one new case (each effect owns
+its own uniform). The finding stands for whoever tries again: a linear contrast through encoded 0.5
+is capped before it can be seen, and a true S curve belongs in the tone stage behind its own term.
+Source: builder `light`'s energy-2.2 and its removal note (2026-12-09); `colorGrade.test.ts`.
+
+### D-138 · Open: the silo shells clip in red at 17.25 · [proposed] · 2026-12-09
+
+Measured on `overview` at 17.25, pixels with any channel at 253 or above: 1.24% with the golden
+exposure lift, 0.98% without, 1.61% under energy-1.1. `light` traced it to the silo shell's specular
+lobe under the 5.1 key, one broad band per silo, not to the lift, and proposed a matte galvanised
+roughness (about 0.5 or more) or a lower F0. The worktree holds a different candidate, in no
+builder's report: `SILO_AUREOLE_KEY_RATIO` = 3.1 / 5.1 in `machineSurfaces.ts`, term
+`mchAureoleKey`, which keeps the silos' sky aureole at the level it was tuned at under the 3.1 key;
+its comment says a fifth of each drum's width clipped in red at 17.25, and `galvanisedSilo.test.ts`
+ties it to `SUN_KEY_NOON`. The two diagnoses differ (specular lobe, aureole). Separately, `matter`
+found bright vertical bands on the silo sheet through the glazing in `milling` at 17.25 that stay
+with every surface term off: the low key across the cylinders.
+Outcome (2026-12-09): both causes were real and the specular lobe was much the larger. On one page
+(`overview`, 17.25, medium, 1280 x 720; share of the frame with red at 253 or above; HEAD 0.40%):
+- the low-sun arm (D-140) on and no silo fix: 1.37% (0.95% with the arm off);
+- the sky glow at its tuned level under the 5.1 key (`mchAureoleKey`) and no longer following the
+  key's low-sun gain (`LOW_SUN_KEY_GAIN_APPLIED`, divided back out in the shader): 1.22%, of which
+  the glow accounts for 0.09;
+- a highlight shoulder on the galvanised parts (`SILO_SPEC_SHOULDER`, term `mchSpecShoulder`):
+  0.24%, against 1.22% with the term flipped off on the same page; `farm` 0.05% against 0.29%.
+  Above a knee of 0.5 the specular, direct and reflected together, is compressed as
+  knee + 0.1 ln(1 + over / 0.1), half hue-true and half per channel, weighted by the key's low-sun
+  gain: at noon the term moves 0.0002 of `overview`, the control's own level.
+The band on each drum keeps a gradient and the drum its roundness. Cache key `machineWear_v11`.
+Read blind, on against off (`overview`, `farm` and `yard` at 17.25), that shoulder won overview in
+both orders and tied farm and yard, and one judge found the cone roofs' sun glints gone in `farm`
+(red 237 to 246 down to 191 to 208, "dull grey cones"). Two answers failed on their frames: a knee
+of 0.75 over every face left the drums clipped (1.14% against 1.30%), and a weight by the face's
+tilt spared nothing, because those glints stand on the roof ribs' upright flanks along the cone's
+silhouette. The shoulder now goes by height: full on the drum, gone over the last 0.3 m under the
+wall top (`SILO_SEAM_FILTER.wallTop`, `SILO_SPEC_SHOULDER.roofFade`), so the roof and its ribs are
+untouched. Measured: `overview` 0.24% on and 1.22% off; `farm` 0.06% on and 0.29% off; the band
+across the cone roofs in `farm` identical with the term on and off (peak red 246).
+Read blind again in that form: on won overview in both orders, farm split (one judge for the
+rounded, unclipped edge on the front drum; one for the clipped side, finding the edge 35 levels
+dimmer and chalky under the term), yard tied, and both judges found the cone roofs identical. It
+ships, authored on. What the judges hold against it is a trade the display curve forces: by the
+curve's own formula (`litHueTrueNeutral`) red reaches 250 at an exposed scene value of about 2 and
+253 at about 4, so a band keeps a visible gradient only by sitting lower, paler and less orange than
+the clipped one. The term also dims the sunlit ladder
+strip in `yard` a few levels where nothing clipped.
+Still open: sunlit white walls and sacks clip at this hour under the raised key (`village` 0.57% at
+red 250 or above, 0.16% with the arm off); that is the display curve's short shoulder, not a
+material's.
+Source: builder `light`'s report and the lead's page measurements (2026-12-09);
+`src/components/machines/machineSurfaces.ts`, `src/components/environment/keyLight.ts`,
+`galvanisedSilo.test.ts`.
+
+### D-139 · The truck bay's label gate holds no authored camera · [proposed] · 2026-12-09
+
+The truck bay draws its lettering (TRUCK STAGING, KEEP CLEAR, the dock boards) only near a dock: it
+was shown within 95 m of the nearer dock centre and dropped beyond 110 m, keeping its state between
+the two. The overview camera stands 107.1 m away and `silos` 101.4 m, both inside that band, so the
+yard's lettering was painted when the page opened on overview and missing when the camera arrived
+from the village, the farm or the lake. HEAD has the defect. It made frames of one build disagree by
+capture order, which confounded a blind read of the truck (KEEP CLEAR present in one frame only).
+Found with a probe of the legend's mesh on two page loads: in the tree and visible when overview
+came first, under a hidden ancestor when it came after `village`
+(`__MILLOS_RUNTIME__.inspectObjects`, `visibleInTree`).
+The band is now `YARD_LABEL_GATE` in `src/components/truckbay/dockYardDressingLayout.ts`: shown
+within 110 m, dropped beyond 114 m. Overview and silos draw the lettering however they are reached,
+as they always did on a direct load; `yard` (116.0 m), `water` (190.5 m) and `farm` (180.1 m) never
+do, as before. `dockYardDressingLayout.test.ts` walks `SITE_LAYOUT.cameras` and fails if any
+authored camera stands within 0.75 m of the band, so a camera moved into it is caught.
+Proof on the combined build (2026-12-09): one page, `village` first and `overview` after it. The
+TRUCK STAGING mesh at (-17.6, 75) reports `visible` and `inTree` both true, and the lettering is in
+the frame; before the change the same order left it under a hidden ancestor.
+Undo: set `visible` 95 and `hidden` 110.
+Source: the lead's probe runs (2026-12-09, `legend-a`, `legend-b`); `TruckBay.tsx`,
+`dockYardDressingLayout.test.ts`.
+
+### D-140 · A low-sun arm for the last hour of daylight; the hall at night is lit in pools from its fittings and its roof by the floor · [proposed] · 2026-12-09
+
+Two terms from builder `light`'s second wave, each read blind in both orders (D-064, D-136).
+
+The low-sun arm (`litLowSun`). The blind read of the D-124 contract at 17.25 found golden hour
+reading as mid-afternoon. Level ground takes a 7 degree sun at about 0.12 of its strength, so the
+ground was lit by a fill still at 0.98 of noon, and an amber key with a blue-violet fill in near
+equal parts made lilac paving (overview apron 112,104,111) with sun to shade at 1.4 to 2.2. Below
+7 degrees of sun the arm:
+- raises the key in its colour (`lowSunKeyGain` in `keyLight.ts`, x1.47 at 17.25), so a held frame
+  shows it and every reader of colour x intensity follows;
+- caps the sky fill at `LOW_SUN_FILL_LEVEL` of noon and turns its hue to `LOW_SUN_FILL_COLOUR`, the
+  paler sky away from a low sun, with 0.7 of the ground bounce's orange taken back to neutral
+  (`LOW_SUN_GROUND_NEUTRALISE`);
+- keeps `LOW_SUN_EXPOSURE_SHARE` 0.52 of the golden exposure lift: +0.16 stop where it was +0.3.
+
+It fades out between 7 and 25 degrees and is exactly zero at noon and at night. Four forms, each on
+against off on one page over six scenes:
+- first: fill 0.47, hue (0.62, 0.72, 1), key x1.6 (`LOW_SUN_KEY_GAIN` 0.72). Won farm, overview,
+  shipping and village in both orders; lake and yard tied. Shade crushed where it fills the frame:
+  lake lawn 6,15,5, with 11.7% of that frame under luma 12.
+- second: fill 0.64, the ground bounce neutralised. Not read: the lake lawn stood at luma 19, with
+  4.2% of the frame under luma 12.
+- third: fill 0.72, key x1.47 (gain 0.56). Won farm, overview and shipping; village and yard tied;
+  lost lake in both orders (shaded lawn luma 21 to 23 against 33 to 35).
+- fourth: fill 0.92, hue (0.68, 0.77, 1). Won farm, overview, shipping, village and yard in both
+  orders; lake split.
+
+The fourth ships, authored on. With the shade back near the contract's level, what the arm changes
+is the key, the fill's hue and the exposure. Measured on its page, on against off: sun to shade on
+the overview apron 1.37 against 1.23 and on the shipping apron 1.57 against 1.35; lake shaded lawn
+luma 28 against 33; yard lawn 32 against 37 and yard frame mean 73 against 79; `village` red at 250
+or above 0.57% against 0.16%.
+Held against it by its own judges: shade 10 to 15% darker, darkest on shaded grass (luma 28 to 36
+where shaded paving stands near 70); shade nearly neutral (blue 5 to 8 over red on concrete); the
+sunlit cream tower in `village` clips in red (255,198,147); paving sun to shade about 1.5 where a
+7 degree sun would give 2 to 2.5; and, in both arms, a sky with no warm band toward the sun. The
+silo highlight this arm raised is D-138.
+Undo: author `litLowSun` off (D-136). The first form is its line above, with
+`LOW_SUN_GROUND_NEUTRALISE` and its four-line `groundLum` block in `applyLowSunFill` removed and
+the gain pin in `keyLight.test.ts` back at 1.6.
+
+The hall at night and its roof (`litNightPools`, one define, `MILLOS_NIGHT_POOLS_OFF`). The night
+read found the hall lit as one wash with a roof deck as bright as its floor: the bank's line
+integral is uniform along a row, and the uplight with a 0.3 floor bounce lit the deck. The term
+takes its night weight from the bank colour's own blue to red ratio, with no uniform, and is exactly
+0 at the day colour. Under it:
+- a receiver below the fitting plane takes the row's light times 1 + 0.45 cos(2 pi x / 14) on the
+  real fitting grid, whose mean over a bay is 1;
+- a receiver above the fitting plane takes no direct bank light, and the slab's bounce at
+  `NIGHT_POOLS.bounce`.
+
+By day the same define lifts the roof zone (`HALL_BOUNCE`): between 14 and 17 m a face that does not
+look up at the deck goes 0.75 of the way back to the open fill. The noon hall read had found roof
+steel at luma 0 to 8 where HEAD had none; the indoor sky floor of 0.3 (D-124) is a floor-level
+figure. Reads, on against off on one page:
+- noon roof zone: on won interior, milling and sifting in both orders; packing tied. Roof steel at
+  luma 8 or less: `interior` 0.01% on and 7.69% off, `sifting` 0.00% on and 12.19% off.
+- night, bounce 0.15: on won sifting and packing in both orders; interior and milling split;
+  overview tied. The deck stood at display luma 17 against a floor at 73, and one judge lost the
+  trusses in it.
+- night, bounce 0.36: on won milling and packing in both orders; interior and sifting split;
+  overview tied. Deck luma 28 in `interior`, 41 in `milling` and 27 in `sifting` (33, 60 and 35
+  with the term off). This form ships.
+
+Left open: dark roof steel above the fittings. The judge who chose off in `sifting` found the main
+beam at 8,8,8 (44 with the term off, where the direct light reaches it). What that camera sees is
+the beam's underside, which takes the same bounce as the deck on a far darker paint. Two answers
+were built and withdrawn on their own frames, the code returned to the judged form:
+- the slab's bounce by a face's form factor, (1 - n.up) / 2, for faces above the fittings: the beam
+  patch moved from 8 to 10 while the liner's ribs lit up, the deck patch rose from 35 to 50 and its
+  relief went flat;
+- half of the row's direct light kept on upright faces above the fittings: the beam patch stayed at
+  8 and the deck patch rose from 35 to 39.
+
+The steel needs a paint that answers the bounce, or a term of its own; more light on everything up
+there is the look the term was made to remove.
+
+`FIXTURE_DAY_COLOR` is (2.3, 2.0, 1.55): at (1.36, 1.3, 1.2) the noon read took the nearest
+`sifting` fitting for a grey slab, switched off.
+Held against it: the pools are one pattern of one depth across the hall, with no falloff to the
+walls and no pool that belongs to a fitting; fitting faces are flat clipped slabs; the floor is
+warmer than its lamps (red to blue 1.57 against 1.35); white plansifter cabinets clip more under a
+pool's peak (`interior`: 1,738 pixels at 250 or above against 409); the sifting platform stands 15%
+dimmer in a trough; nothing darkens under the mezzanine.
+Undo: author `litNightPools` off. The noon roof zone goes with it (one define), so keeping the noon
+fix alone needs a define of its own.
+Source: builder `light`'s second-wave report and the lead's page measurements and blind reads
+(2026-12-09); `src/components/environment/SceneEnvironmentIBL.tsx`, `keyLight.ts`,
+`InteriorLightRig.tsx`, `src/shaders/interiorLighting.ts`, `interiorLighting.test.ts`.
+
+### D-141 · How this pass closed: it beats HEAD in every judged view and fails the fidelity rubric; what is open and what is Nell's to choose · [proposed] · 2026-12-10
+
+The state D-124 to D-140 leave behind, measured on the frozen tree (148 files over b79d32c; one
+build, main chunk `main-bzr6VVWp.js`, from the render box and from the Mac alike).
+
+Against HEAD. Art captures at medium, 2560 x 1440: noon 13 scenes, 17.25 nine, 22:00 six. Ten blind
+readers, five groups, both side orders (D-064): the frozen tree won 28 of 28 views in both orders,
+15 of them at high confidence in both; the narrowest were `logistics-close` (medium, low) and
+`forklift` (low, medium). What the readers still credit HEAD with: a warmer key an hour before
+sunset (the frozen tree reads mid-afternoon there, and the hall is brighter at dusk than at noon);
+the depth of the alpine skyline, which no longer shows through the hall's glazing; clearer glazing
+at the dock; a teal pond with a readable shelf; finer silo corrugation; the legible sub-line on the
+dock sign at night.
+
+A first run of that comparison was void, and the rule it leaves: the HEAD frames were captured
+again on a second render box, where HEAD's trees and hedges drew black. That box is Linux with
+ANGLE on GL and Chrome 159.0.8154.58; the first box ran Chrome 158 and drew them green, as does the
+Mac under Metal with Chrome 159.0.8154.59. The boxes differ in more than the browser, so the cause
+is the second box, not shown to be the browser alone. The frozen tree's foliage is green on the
+second box and on the Mac. Ten readers decided on that fault before a patch
+comparison found it (village crown 34.6/59.5/7.3 in the first capture, 20.8/31.9/4.0 in the
+second; lawn identical). The valid comparison uses HEAD's first captures. A baseline capture is
+compared with an earlier capture of the same tree, one foliage patch and one ground patch, before
+any read uses it: an empty diagnostics list says nothing about what was drawn.
+
+Against the rubric. `visual-fidelity-judge` on the frozen tree's frames: FAIL. Lighting 7;
+silhouette, surface, material response, composition, artefact freedom and style coherence 6 each.
+Its ranking of what holds the build back: one satin sheen across unlike materials (bollards, kerbs,
+the bin, interior pipes, tanks); backdrop fidelity (faceted hills, cone peaks, the flat-card city
+through the glazing); the streaked structure at the right edge of `interior`; plain tanks; the
+truck cab; empty apron and the castle behind the headhouse; a soft hall floor at close range;
+uniform lawns and card reeds; a terrain seam in `lake`; hills that do not warm at dusk; drop rods
+in `packing` that end in mid-air (unconfirmed); mast lights in `overview` and the forecourt canopy
+unlit at night.
+
+Causes checked by switching terms on one page, after two were first guessed and one guess was
+wrong:
+- the cross-shaped glint on the glazing bars from `interior` (frame 1705, 440; faint at noon,
+  bright at night) is the finish term `matFinish`: the bar patch peaks at 230 with it and 89
+  without. The same term is the likely owner of the judge's uniform sheen, and the first lever
+  for a next pass (a sheen by material class);
+- the streaks on the steel nearest the `interior` camera (the judge's blocking defect) are
+  unresolved. At native pixels HEAD's frame shows the same faces with a faint, soft vertical
+  grain; the frozen tree's are sharper and stronger. They stay with `matSurface`, `matFinish`,
+  `shdFilter` and `shdBoxFit` off. `halShellForm`, which redraws those faces, was not ruled out;
+- the softer sack print in `milling` is not owned by `matSurface`, `matFinish` or `matEdge`.
+
+Gates on the frozen tree (render box): typecheck, lint, format, depth, shaders, agent typecheck,
+agent manifest, build, reachability, assets and community exit 0; tests exit 0 (1,291 files and
+9,917 tests passed; the three playtest instruments skipped, as `npm test` skips them; no full-suite
+run of HEAD was kept to compare counts against).
+`validate:bundle` exits 1: 209,893,725 bytes (200.170 MiB) against 209,715,200. HEAD stands at
+209,668,641, so this pass adds 225,084 bytes, all of it script, where 46,559 were free. The
+unreferenced `public/assets/horizon_silhouette.png` (476,396 bytes; unreferenced at HEAD too) would
+bring the tree to 199.716 MiB when deleted (arithmetic: the gate was not re-run without it); a hook
+stops an agent deleting it. Nell deleted it on 2026-12-10: rebuilt on the Mac, `validate:bundle`
+reads 199.72 MiB, and the asset, reachability and typecheck gates still pass.
+On the Mac: typecheck, build and reachability pass, and headless Metal pages are clean at medium,
+high and low with every switched term acting. On tree, apron and sky patches of `overview`, the
+frozen tree's frame from the render box and HEAD's first capture each agree with the same tree
+drawn on the Mac to half a level.
+
+Cost. The Mac's frame budget was not measured: the machine ran at a load of 100 to 300 on 10 cores
+throughout (`npm run benchmark:runtime -- --quality=medium` on an idle machine is the check). On
+the render box (T4, 1280 x 720, medium, GPU milliseconds a frame, three interleaved runs a tree):
+overview 28.1 for HEAD and 34.8 frozen; milling 20.0 and 27.2; yard 19.5 and 27.4; village 9.5 and
+11.2; water 34.7 and 39.6; shipping 27.3 and 28.6. The readings are noisy (4 to 15 timer samples
+each; pair ratios from 0.86 to 1.83), and the first two pairs ran beside the test suite. The one
+pair on an idle box reads 1.13, 1.08, 1.31, 0.99, 1.19 and 1.10 in that scene order. `yard` is up
+1.3 to 1.5 times in all three pairs; the rest are within the noise but above 1 on average. A pass
+that switched 18 terms one at a time on `yard` could not resolve any single term's cost: readings
+of one unchanged setup ran from 17 to 30 ms.
+
+Open defects of this pass, by where they show: no far mountains through the hall's glazing, and a
+flat-topped hill edge through the mill door (`milling`, x 2350-2420, y 400-650); milky glazing at
+the dock, dark side glazing at night; white tanks clip in `silos` (12.8% of the tank patch at 250
+or above) and sack tops at the dock; silo panels read quilted and darker at oblique angles, with an
+orange fringe on the ladder rails; a blue decal at the cab and trailer join; the dock sign's dark
+sub-line unreadable at night; grey flat ponds, card reeds that hide a bench, ground-cover clumps
+that read as debris in `water`; hills flat and blotchy, with a hard seam in `lake`; dark roof
+steel above the night fittings (D-140); lamp pools merging into bands in `overview` at night. In
+both trees: cyan sky reflections on pipes at night, thin rails and wires aliasing, the castle's
+plinth, and the startup-readiness fault recorded under D-136.
+
+Nell's to choose, none of it started: the orphan image (or the budget); the indoor sky default
+(D-124); the low range or the alps (D-127), now that readers of the whole picture still credit the
+alps with depth; and which of the rubric's items a next pass takes first.
+Source: the lead's closing captures, gates and reads (2026-12-10; `f1-*` and `fin2-*`), the
+fidelity verdict, and the term-switch pages `tg-dusk`, `tg-night`, `tg-noon`.
+
+### D-142 · The second pass on D-141's open list: what was fixed, what was switched off after losing a blind read, and what is still open · [proposed] · 2026-12-11
+
+Nell asked for everything D-141 left open to be fixed. Eight builders worked the fidelity judge's
+list by owner (surface finish, light, hall, sky and hills, water and planting, plant, forms,
+shadows); the lead integrated, read the result blind against the tree D-141 froze (`base3`), and
+repaired or switched off whatever lost. 166 files over b79d32c; nothing committed.
+
+How it was judged. The integrated tree and `base3` were rendered from the same build box at 39
+views (noon, 17.25, 22:00; exterior and hall), 2560 x 1440. Blind readers took them in groups, both
+side orders (D-064); a view the new tree lost in both orders had its cause isolated by switching
+visual terms one at a time on one page, then was fixed or its term authored off (D-136), and the
+view was rendered and read again. Four rounds. Unblinding is by file hash against the new frames:
+a first unblinding of round three from the key's folder names was wrong and was redone.
+
+Where the frozen tree stands against `base3`, last read of each view, both orders:
+- New wins both orders: `overview` noon, `silos` noon, `silos` 17.25, `village` 22:00,
+  `interior`, `milling` and `packing` 22:00; and from the first round, never lost since,
+  `shipping`, `logistics-close` (one order low), `water`, `village`, `farm`, `tank-farm`, `lake` at
+  noon; `overview`, `farm`, `lake`, `shipping`, `village` at 17.25; `overview`, `forecourt`,
+  `shipping` at 22:00.
+- Split or tied (a tie under D-064): `yard` at all three hours; `water` 17.25; `interior` and
+  `milling` 17.25; every hall view at noon; `sifting` 22:00.
+- New loses both orders: none.
+
+Authored off or reduced after a read (each with a dated note at its declaration):
+- `mchSiloZinc` 0: the lighter, cleaner zinc lost `silos` and `yard` at noon and 17.25.
+- `litEnvSkyHue` 0.35: at 1 the silo rings and roof cones read saturated blue (ring b/r 1.16;
+  1.07 now, `base3` 1.02).
+- `litGlazing` 0 and `litHallDusk` 0: the first took the raking sun off the hall floor at 17.25,
+  the second lifted the hall into a peach wash (frame 124.8/110.9/98.3 against 121.2/104.6/89.2
+  off and `base3` 116.8/104.3/91.1).
+- `litUplight` 0: village uplighters lost their pools on the grass.
+- `atmFarmLights` 0: hard squares on open fields with no building under them.
+- `watNightMirror` 0.5: at 1 the village canal fell to luma 9 at 22:00.
+- `frmApronTrailers` 0 (new term): the parked trailer row on the west apron shaded the hall floor
+  at 8.7 degrees of sun. The skip, pallets, drains and reader island stay.
+- Already off by their builders: `matClassTone`, `shdBoxAlign`, `shdFrustumFit`, `watLampStreak`.
+
+Fixed in place after a read: `matSheen` decided a material's class per texel of a mapped value and
+drew a blocky pattern on the columns nearest the hall cameras; the class now comes from the
+authored colour, roughness and metalness (program v23), and the night glint on the glazing bars
+stays fixed (bar patch peak 92, was 115). Hedgerow trees stamped into the hill fields read as dark
+ovals and are gone (`hedgeTrees` share 0). The forecourt canopy glow is 0.16, was 0.42. The glazing
+mullions cast shadows again (`shdWireCast`), and a held frame redraws the sun shadow map every
+time: before, a term that hides a caster read as no change on a held page.
+
+Departures from earlier entries, each behind a term: `shdContact` on (supersedes D-126's hold);
+`shdContactDirect` 0.35 on direct light (D-124 kept contact to fill); a fifth low-sun form of the
+key (`litLowSun`; D-140's constants are its fallback).
+
+Gates on the frozen tree. Mac: typecheck 0, lint 0, build 0, bundle 199.81 MiB (limit 200),
+reachability pass, shader contracts valid (58 families, 54 keys), prettier clean on every changed
+file, four scenes on Metal with a clean console. Pins moved on purpose: `terrain_v17_`,
+`millos-floor-detail-v5`, three file digests in `riverbankHedgeGrounding.test.tsx`, six texture
+fingerprints in `sceneTextureBake.test.ts`. On the Mac that test's `flourSackCloth.normal`
+fingerprint differs from Linux (`ff917f4c43fb1bf5` against the pinned `36eecf5819f73586`); the pin
+keeps the Linux value CI sees. The depth validator now names `ExteriorLighting.tsx` as a culling
+exception (one instanced lamp-glow quad placed across the site). Every lamp pool sits at
+`LAMP_POOL_HEIGHT`: a new test wanted it above the yard slab, an older one holds a caller's own
+pool geometry to the same transform, and one height satisfies both.
+
+Against the rubric. `visual-fidelity-judge` on the frozen tree's art captures (`c5art-*`, 28
+scenes): FAIL, with no blocking defect. Silhouette, lighting, material response, composition and
+artefact freedom 7; surface 6 (borderline) and style coherence 6. D-141's run scored lighting 7 and
+the other six 6. What holds it at 6, in the judge's order: the distant city is a flat card beside
+modelled trees and buildings (`packing` noon, `overview` and `interior` 17.25); the hall floor has
+grain and joints but no wear (no tyre paths in the forklift lane, no build-up at plinths); the hill
+fields are flat single-colour cells at midday; the lake rails turn to salmon bars at 17.25; small
+props are unworn single-colour paint.
+
+Still open, by the readers' and builders' own lists:
+- The hall at dusk is a trade, not a win: the new tree has the warmer key, deeper shadows and
+  steel that reads as steel; `base3` has the truer paint. Under `litLowSun` every saturated paint in
+  the hall gains 25 to 36 of blue and safety yellow reads salmon (`milling` near barrier b/r 0.35
+  against `base3` 0.26; 0.26 with the term off).
+- A roof brace under the liner catches the low sun and reads as a lit rod; the mezzanine deck has
+  cloud-sized blotches; the canopy soffit is dark at noon; pipes show cyan sky bands at night.
+- Hill fields are flat pastel cells with uniform dark hedge lines; the near hill meets the hazed
+  plain with a hard step; haze leans cyan.
+- The pond's mud shelf is one width all round and its reeds are sparse.
+- Silos: no bolt lines or spangle; yard stains repeat one per slab; yard mast lights light no
+  ground; the trench drain ends in open slab.
+- Frame time on the Mac is still not measured against `base3`; the pass adds about 41,000
+  triangles of reeds and 44 draw calls of yard dressing.
+- The comparison is against `base3`, not against HEAD: HEAD's foliage draws black on the present
+  render box (D-141), so D-141's 28 of 28 is the last valid read against HEAD.
+Source: the lead's pages `c1-*` to `c5-*`, `tg2-*` to `tg7-*`, reads `p2-*` to `p5-*`, the builders'
+reports under `nuts-restore/reports/`, and the gates of 2026-12-11.
+
+### D-143 · The town hall's front door is reached step-free: a turning space, a flush threshold, a push pad and a sign · [proposed] · 2026-12-12
+
+Made under the owner's "Make this truly accessible please." (2026-12-12, with a picture of the
+entrance); Nell's to confirm or reverse.
+Measured before: the ramp itself met Approved Document M (D-101), but the door did not. The landing
+in front of the door was 0.8 m deep, so no 1.5 m turning space; the route squeezed along it past the
+apron's edge rail, which stood between the ramp and the door, with 1.31 m at the column base; the
+door's threshold rail stood 42.5 mm proud and the mat 32 mm on top of the route; the ramp's foot met
+the paving with a 20 mm lip and its landing was 1.25 m; the head hazard paving lay across the route;
+the only sign by the door was the induction loop's; the steps had no handrails and no nosings.
+Built: the apron runs to x +0.9, so a level 1.5 m circle sits on the door's axis at (0, 6.45), clear
+of every rail, kerb, bollard, column, lamp and the privet; its edge guard moves to the steps' edge.
+A threshold ramp at 1:12 meets the threshold rail's top across the left leaf (1.18 m clear, opening
+inward, powered) with a push pad 0.9 m up on the east pier. A sign on the apron's front rail points
+toward the street to the ramp's foot. The foot landing is 1.5 m and falls 18 mm to the paving at
+1:83, and the ramp's solids stand on the paving. The steps beyond the apron (1.95 m wide, five
+0.16 m risers at 0.36 m) gain dark nosings and handrails both sides, 0.9 m over the pitch line and
+0.3 m past its foot; the hazard paving moves onto them. The mat is 4 mm and lies past the threshold
+ramp; the boot scraper, which stood buried in the treads, moves beside the bottom step's cheek. The
+flights and the outer rail are unchanged. Scale 1:1. No draw calls added: every new part merges into
+an existing mesh.
+Supersedes D-101's "Unfinished" line and D-062's 3.75 m steps (now 1.95 m beside the apron).
+Unfinished: the civic lamp shadow bake still holds the old apron, its edge rail and the 1.25 m foot
+landing; `civicLampShadows.test.ts` ("was baked with the town hall ramp…") fails until it is rebaked
+(`docs/VISUAL_FIDELITY_LOOP.md`) and re-pinned. The door is the GLB's static pair: "powered" and
+"inward" are recorded in `TOWN_HALL_ENTRANCE`, the push pad is a fitting, and nothing opens.
+Nell's to settle: the apron's front guard now runs across the door's axis at the apron's open edge,
+0.8 m above the square, so from the square a rail stands in front of the door, although the route
+to the door from the ramp is open. A symmetric full-width terrace with the steps moved forward
+would remove it and keep D-004's symmetry whole. A flush threshold rail in
+`rebuild_village_architecture.py` and a rebuilt `townhall.glb` would remove the threshold ramp.
+To reverse: `TOWN_HALL_ENTRANCE`, `TOWN_HALL_FRONT_STEPS` and `TOWN_HALL_RAMP.apron`
+(`src/constants/accessibilityLayout.ts`). Tests: `townHallEntrance.test.ts`.

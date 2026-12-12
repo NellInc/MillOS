@@ -148,7 +148,7 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { chromium } from '@playwright/test';
-import { withChromeLeakGuard } from './lib/chrome-launch-args.mjs';
+import { platformGpuArgs, withChromeLeakGuard } from './lib/chrome-launch-args.mjs';
 import sharp from 'sharp';
 import { acquireCaptureLock } from './lib/capture-lock.mjs';
 import { changeMask } from './lib/surface-change-mask.mjs';
@@ -237,8 +237,11 @@ const LEVER_READBACK = {
   disableSunLight: (rig) => (rig.isolation.sunIntensityRemoved ?? 0) > 0,
   disableSkyFill: (rig) => rig.isolation.skyFillRemoved !== null,
   disableFog: (rig) => rig.isolation.fogRemoved === true,
-  // An ENABLE flag: its "off" frames are the experiment, its "on" the default.
-  enableIndoorSkyOcclusion: (rig) => rig.indoorSky.tagged > 0,
+  // `enableIndoorSkyOcclusion` was removed here: since the energy contract (D-124)
+  // the indoor sky term is compiled in and that perfDebug flag switches
+  // nothing. Its control is the `litIndoorSky` visual term, which this script
+  // does not toggle; `lightRig().indoorSky.tagged > 0` is the readback that
+  // its off arm took (use `nb stills --terms=litIndoorSky`).
 };
 
 if (!options.label) {
@@ -454,7 +457,7 @@ async function main() {
     args: withChromeLeakGuard([
       '--mute-audio',
       '--enable-automation',
-      ...(process.platform === 'darwin' ? ['--use-gl=angle', '--use-angle=metal'] : []),
+      ...platformGpuArgs(),
       // Headless Chrome paces requestAnimationFrame at 60 Hz, so a scene that
       // finishes inside 16.7 ms reads 16.66 ms in both arms and any layer's cost
       // is hidden under the cap (village did exactly that). The timing arm

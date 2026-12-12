@@ -11,7 +11,77 @@ import {
   WEST_FACTORY_PATH,
   WEST_FACTORY_PATH_LAMPS,
   WEST_FACTORY_PATH_POOL_RADIUS,
+  LAMP_POOL_HEIGHT,
+  lampPoolFootprint,
+  EXTERIOR_LAMP_LENS_MATERIAL,
+  NO_LAMP_GLOW,
+  collectLampGlows,
+  followLampGlows,
+  type LampGlowSource,
 } from './ExteriorLighting';
+
+it('halos only lenses that ask for one, and only while the lens is drawn', () => {
+  const scene = new THREE.Scene();
+  const lens = new THREE.BoxGeometry(0.3, 0.1, 0.3);
+  const post = new THREE.Mesh(lens, EXTERIOR_LAMP_LENS_MATERIAL);
+  post.position.set(0, 4, 0);
+  const uplight = new THREE.Mesh(lens, EXTERIOR_LAMP_LENS_MATERIAL);
+  uplight.userData[NO_LAMP_GLOW] = true;
+  const detail = new THREE.Group();
+  detail.add(post);
+  scene.add(detail, uplight);
+  scene.updateMatrixWorld();
+  const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), undefined, 8);
+  const sources: LampGlowSource[] = [];
+  expect(collectLampGlows(scene, halos, sources)).toBe(1);
+  const scaleOf = () => {
+    const m = new THREE.Matrix4();
+    halos.getMatrixAt(0, m);
+    return new THREE.Vector3().setFromMatrixScale(m).x;
+  };
+  const shown = [true];
+  expect(followLampGlows(sources, shown, scene, halos)).toBe(0);
+  expect(scaleOf()).toBeGreaterThan(0);
+  // A detail level hides the lamp: its halo goes with it, and comes back with it.
+  detail.visible = false;
+  expect(followLampGlows(sources, shown, scene, halos)).toBe(1);
+  expect(scaleOf()).toBe(0);
+  detail.visible = true;
+  followLampGlows(sources, shown, scene, halos);
+  expect(scaleOf()).toBeGreaterThan(0);
+  // Unmounted (or moved into a batch): the caller is told to walk again, and
+  // the walk finds no lens there.
+  scene.remove(detail);
+  expect(followLampGlows(sources, shown, scene, halos)).toBe(-1);
+  expect(collectLampGlows(scene, halos, sources)).toBe(0);
+  expect(sources).toHaveLength(0);
+});
+
+it("halos a yard mast head's 1.55 m lens, at the capped radius", () => {
+  const scene = new THREE.Scene();
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.72), EXTERIOR_LAMP_LENS_MATERIAL));
+  scene.updateMatrixWorld();
+  const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), undefined, 2);
+  expect(collectLampGlows(scene, halos)).toBe(1);
+  const m = new THREE.Matrix4();
+  halos.getMatrixAt(0, m);
+  expect(new THREE.Vector3().setFromMatrixScale(m).x).toBeCloseTo(0.9, 6);
+});
+
+it('draws a pool as a lamp footprint: bright under the head, zero at the rim, clear of the yard slab', () => {
+  expect(lampPoolFootprint(0)).toBe(1);
+  expect(lampPoolFootprint(1)).toBe(0);
+  let previous = Infinity;
+  for (let d = 0; d <= 1; d += 0.01) {
+    const value = lampPoolFootprint(d);
+    expect(value).toBeLessThanOrEqual(previous);
+    previous = value;
+  }
+  // No flat top: half the light is gone by a third of the radius.
+  expect(lampPoolFootprint(1 / 3)).toBeLessThan(0.5);
+  // The truck yard's tarmac slab stands 0.08 above the datum.
+  expect(LAMP_POOL_HEIGHT).toBeGreaterThan(0.08);
+});
 import {
   CANAL_FOOTBRIDGE_ACCESS,
   WORLD_REALM_PATHS,

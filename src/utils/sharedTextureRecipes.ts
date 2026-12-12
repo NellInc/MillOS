@@ -38,7 +38,7 @@ import {
 import { generateStucco, generateStuccoNormal, generateStuccoRoughness } from '../textures/stucco';
 import { generateConcrete, generateConcreteRoughness } from '../textures/concrete';
 import { generateGrass, generateGrassRoughness } from '../textures/grass';
-import { generateTarmac, generateTarmacRoughness } from '../textures/tarmac';
+import { TARMAC_YARD_OPTIONS, generateTarmac, generateTarmacRoughness } from '../textures/tarmac';
 
 const thatchSurfaceOptions = { bundleWidth: 40, density: 0.8 };
 
@@ -49,7 +49,9 @@ export const SHARED_TEXTURE_RECIPES = {
   machinePanelNormal: () => generateMachinePanelNormal(512, 4, 7),
   rust: () => generateRustPattern(256, 0.3, 'down'),
   safetyStripe: () => generateSafetyStripe(256, 32, { primary: '#fbbf24', secondary: '#1f2937' }),
-  brickColor: () => generateBrick(512, { baseColor: '#8b4513', brickWidth: 32, brickHeight: 16 }),
+  // The generator's own re-authored base. '#8b4513' here overrode it and kept
+  // the fierce 37:9:1 orange that `brick.ts` records retiring.
+  brickColor: () => generateBrick(512, { baseColor: '#8b5038', brickWidth: 32, brickHeight: 16 }),
   brickNormal: () => generateBrickNormal(512, 32, 16, 2),
   barkOak: () => generateBark(256, 'oak'),
   barkBirch: () => generateBark(256, 'birch'),
@@ -80,6 +82,9 @@ export const SHARED_TEXTURE_RECIPES = {
   grassColor: () => generateGrass(1024),
   grassRoughness: () => generateGrassRoughness(1024),
   tarmacColor: () => generateTarmac(512),
+  // The truck yard's aggregate map, byte for byte the tarmac map it was tuned
+  // on before the worn-asphalt mean moved (tarmac.ts, TARMAC_YARD_BASE).
+  yardTarmacColor: () => generateTarmac(512, TARMAC_YARD_OPTIONS),
   tarmacRoughness: () => generateTarmacRoughness(512),
 } as const;
 

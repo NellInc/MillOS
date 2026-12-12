@@ -19,6 +19,7 @@ import { useIncidentReplayStore } from '../stores/incidentReplayStore';
 import { useTruckScheduleStore } from '../stores/truckScheduleStore';
 import { useAnnouncementsStore } from '../stores/announcementsStore';
 import { getRuntimeMode, type BenchmarkScene, type RuntimeMode } from '../runtime/runtimeMode';
+import { setVisualTerm, visualTermSnapshot } from '../runtime/visualTerms';
 import { SITE_LAYOUT, landmarkLocalToWorld, type Vec3Tuple } from '../constants/siteLayout';
 import { RAILWAY_STATION } from '../constants/railwayLayout';
 import { inspectWorldIntegrity, type WorldIntegrityReport } from '../constants/worldContract';
@@ -271,7 +272,22 @@ export interface MillOSRuntimeTelemetry {
   checkpointSnapshot: () => RuntimeCheckpointState[];
   namedObjectsSnapshot: (names: string[]) => RuntimeNamedObjectPose[];
   setCameraPose: (position: [number, number, number], target: [number, number, number]) => void;
+  /**
+   * Diagnostic: frame a benchmark scene as a `?benchmark=<scene>` load does,
+   * field of view included, without reloading. For stills of several scenes
+   * from one page; false for a name that is not a benchmark scene.
+   */
+  showBenchmarkScene: (scene: string) => boolean;
   setPerfDebug: (patch: Partial<PerfDebugSettings>) => void;
+  /**
+   * Diagnostic: set a named visual term's strength (0 off, 1 as authored), by
+   * the one `{ value }` object its uniform or component shares
+   * (`runtime/visualTerms`). False when no term of that name is registered, so
+   * a typo cannot pass for an inert term. Never a quality setting.
+   */
+  setVisualTerm: (name: string, value: number) => boolean;
+  /** Every registered visual term and its current strength. */
+  visualTerms: () => Record<string, number>;
   /**
    * Diagnostic: hold the frame clock. `true` stops the render loop where it is
    * and draws one frame at that same instant on every call (delta 0), so two
@@ -2177,6 +2193,25 @@ export const RuntimeController: React.FC<RuntimeControllerProps> = ({
         orbitControls?.target?.set(...target);
         orbitControls?.update?.();
       },
+      showBenchmarkScene: (sceneName) => {
+        if (!Object.hasOwn(BENCHMARK_CAMERAS, sceneName)) return false;
+        const pose = resolveBenchmarkCamera(
+          sceneName as BenchmarkScene,
+          useGameSimulationStore.getState().gameTime,
+          mode.weather
+        );
+        camera.position.set(...pose.position);
+        camera.lookAt(...pose.target);
+        if (camera instanceof THREE.PerspectiveCamera) {
+          // A pose with no field of view of its own is framed at the canvas default.
+          camera.fov = pose.fov ?? SITE_LAYOUT.cameras.overview.fov;
+          camera.updateProjectionMatrix();
+        }
+        const orbitControls = orbitControlsRef?.current ?? (controls as OrbitLikeControls | null);
+        orbitControls?.target?.set(...pose.target);
+        orbitControls?.update?.();
+        return true;
+      },
       setDisplayDiagnostics: (patch) => {
         useGraphicsStore.setState((state) => ({
           graphics: { ...state.graphics, ...patch },
@@ -2193,6 +2228,8 @@ export const RuntimeController: React.FC<RuntimeControllerProps> = ({
           },
         }));
       },
+      setVisualTerm,
+      visualTerms: visualTermSnapshot,
       holdFrame: (hold) => {
         const root = getRootState();
         const { clock } = root;

@@ -22,6 +22,64 @@ function shorelineFactor(angle: number, seed: number): number {
   );
 }
 
+/** The water's outline as a fraction of its radii at `angle` (the geometry's
+ * plane angle, which is minus the world angle: plane y is -world z). */
+export const lakeShorelineFactor = (angle: number, seed = 0.74) => shorelineFactor(angle, seed);
+
+/**
+ * How much bare margin the shore shows at `angle` (plane angle), 0 to 1: 0 is
+ * turf to the water's edge over a dark silt bed, 1 an earth margin of up to
+ * about 1.4 m over a pale sand shelf. Three unrelated periods make bays and
+ * spits of every length. One width all round read as a dug pool lip (D-141).
+ * Phased so the SE angler's deck (world angle 25-55 degrees) lands on turf
+ * over dark water and its skiff does not lie over pale sand; the mean is 0.45.
+ */
+export function lakeMarginAt(angle: number, seed = 0.74): number {
+  const hold = lakeReedHold(angle);
+  const n =
+    0.5 +
+    Math.sin(angle * 2 + seed * 1.9 - 1.5) * 0.3 +
+    Math.sin(angle * 5 - seed * 0.5 + 2.5) * 0.22 +
+    Math.sin(angle * 9 + seed * 3.1) * 0.14;
+  return Math.max(hold, THREE.MathUtils.smoothstep(n, 0.3, 0.8));
+}
+
+/**
+ * Pale sand under the shallows at `angle` (plane angle), 0.15 to 1: the bare
+ * margin's shelf, broken into bars of a few metres with silt between them.
+ * One even pale band, lifted 2.2x, read as a concrete or plastic liner at
+ * the water's edge (`lake` noon, west shore). Bed and bank row 0 share it.
+ */
+export function lakeShelfAt(angle: number, seed = 0.74): number {
+  const bars =
+    0.5 + 0.5 * Math.sin(angle * 13 + seed * 2.3) * Math.sin(angle * 31 - seed * 1.1 + 0.8);
+  return THREE.MathUtils.lerp(0.25, 1, lakeMarginAt(angle, seed)) * (0.4 + 0.6 * bars);
+}
+
+/** Lift on the shelf sand's albedo: pale enough to read through the shallows
+ * (unlifted it was a dark slate ring, D-141), never a bright liner. */
+export const LAKE_SHELF_LIFT = 0.35;
+
+/** Plane angles of the four planted shore reaches (lakeShoreDetails). */
+export const LAKE_REED_REACHES = [0.65, 2.1, 3.8, 5.05] as const;
+
+/**
+ * 1 within 0.17 rad of a planted reach, 0 beyond 0.26. The shore reed beds
+ * (lakeShoreDetails) stand on the bank at rows 1.65-2.85 there, so the bank
+ * (and their roots) stays up over the lawn; sunk, the reeds went under the
+ * turf and the dragonflies lost their perches.
+ */
+export function lakeReedHold(angle: number): number {
+  let hold = 0;
+  for (const centre of LAKE_REED_REACHES) {
+    hold = Math.max(
+      hold,
+      THREE.MathUtils.smoothstep(Math.cos(angle - centre), Math.cos(0.26), Math.cos(0.17))
+    );
+  }
+  return hold;
+}
+
 /**
  * Build a softly irregular lake with concentric radial subdivisions. The extra
  * rings let vertex waves bend continuously across the surface instead of
@@ -102,20 +160,49 @@ export function createOrganicLakeBankGeometry(
   const colors: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
+  // Natural earth, not a pale cream ring: submerged silt, damp waterline earth
+  // (the shore-wetness term darkens it further), dry gravelly crest, then earth
+  // going to grass. The crest was #ebe0c5 and read as a paved path ring around
+  // the water (base-land lake). Each is multiplied by the shore mineral map
+  // (mean ~0.27 linear).
   const rowColors = [
-    new THREE.Color('#8a9a89'),
-    new THREE.Color('#c1b9a1'),
-    new THREE.Color('#ebe0c5'),
-    new THREE.Color('#b3bd94'),
-    new THREE.Color('#a2bd83'),
+    // Row 0 is the submerged slope from the bed's rim to the waterline. It
+    // takes the bed's lifted shelf sand (lakeShelfAt, createOrganicLakeBedGeometry;
+    // the colour is set per segment below, this entry is unused): at #857c62,
+    // unlifted, it showed through the clear shallows as a dark slate ring
+    // between the pale shelf and the bank, the hard dark lip (D-141).
+    new THREE.Color('#b6a483').multiplyScalar(1 + LAKE_SHELF_LIFT),
+    new THREE.Color('#a69478'),
+    new THREE.Color('#c0ad8b'),
+    // The landward rows go to turf, so the earth is a narrow margin and not a
+    // brown ring around the lake (`lake` at noon).
+    new THREE.Color('#8c9660'),
+    new THREE.Color('#7f9a55'),
   ];
+  // Across-bank metres from the waterline (row 1), for the shore-wetness
+  // term: rows 3 and 4 dip back below the water's level landward, so a height
+  // test would wet the grass side.
+  const rowShore = [-0.3, 0, 0.45, 0.9, 1.35] as const;
+  // Pale gravel beaches, dark mud and greener reaches alternate along the shore.
+  const beach = new THREE.Color('#b3a482');
+  const mud = new THREE.Color('#7d6f58');
+  const shore: number[] = [];
   // The bank is placed at world y=0.08. Sink its outside edge through the
   // ground datum (-0.02), rather than leaving a raised cut edge above the lawn.
-  // A shallow gravel shoulder rises above the .15m water line. The old .175m
-  // maximum left only 25mm exposed, so the shoreline read as submerged lawn.
-  const rowHeights = [-0.05, 0.07, 0.19, 0.075, -0.12] as const;
+  // No berm: the crest stands 25 mm over the .15 m water line (it was 120 mm,
+  // a raised tube whose landward face read as a dark band at 17.25), and
+  // where the margin is turf (lakeMarginAt) rows 2 and 3 go under the lawn,
+  // so the terrain's own grass meets the water. Sunk rows dive 1.1 m under it:
+  // the terrain's exteriorBase polygon offset (factor 6) is worth about 0.2 m
+  // of depth at the `water` camera's 45 m and 29 degrees, so a bank sunk 0.2 m
+  // still drew over the lawn, out to its full width: a bladeless olive crescent
+  // (grass vertex colour x the mineral map) that no terrain term moved.
+  const rowHeights = [-0.05, 0.07, 0.095, 0.03, -1.2] as const;
+  const sunkRow = -1.2;
   const grassEdge = rowColors[4];
   const colour = new THREE.Color();
+  const silt = new THREE.Color('#7a7256');
+  const gravel = new THREE.Color('#b6a483');
 
   for (let segment = 0; segment <= safeSegments; segment += 1) {
     const progress = segment === safeSegments ? 0 : segment / safeSegments;
@@ -129,7 +216,32 @@ export function createOrganicLakeBankGeometry(
     const width = 0.65 + Math.sin(angle * 3 + seed) * 0.2 + Math.sin(angle * 7 - seed) * 0.1;
     const bankRadiusX = THREE.MathUtils.lerp(waterRadiusX, shoreRadiusX, width);
     const bankRadiusZ = THREE.MathUtils.lerp(waterRadiusZ, shoreRadiusZ, width);
-    const vegetation = (Math.sin(angle * 3 - seed * 2) * 0.5 + 0.5) * 0.65;
+    const margin = lakeMarginAt(angle, seed);
+    const shelf = lakeShelfAt(angle, seed);
+    // Turf creeping onto the bare earth in tongues a few metres apart, so the
+    // margin is broken ground, not an exposed ring (`water` 17.25).
+    const creep = THREE.MathUtils.smoothstep(
+      Math.sin(angle * 17 + seed) * 0.6 + Math.sin(angle * 29 - 1.3) * 0.4,
+      0.3,
+      0.8
+    );
+    const heights = [
+      rowHeights[0],
+      rowHeights[1],
+      THREE.MathUtils.lerp(sunkRow, rowHeights[2], THREE.MathUtils.smoothstep(margin, 0, 0.35)),
+      // Row 3 is under the lawn everywhere but the planted reaches, so the
+      // earth shows only as far as row 2 stands (lakeMarginAt): no margin to
+      // about 0.7 m of it, and the terrain's turf beyond.
+      THREE.MathUtils.lerp(sunkRow, rowHeights[3], lakeReedHold(angle)),
+      rowHeights[4],
+    ];
+    const grassy = [
+      0,
+      Math.max(1 - margin, 0.4 * creep),
+      Math.max(1 - margin, 0.85 * creep),
+      1 - 0.7 * margin,
+      1,
+    ];
 
     for (let row = 0; row < rows; row += 1) {
       const baseRatio = row / (rows - 1);
@@ -146,14 +258,28 @@ export function createOrganicLakeBankGeometry(
       positions.push(
         Math.cos(angle) * radiusX * factor,
         Math.sin(angle) * radiusZ * factor,
-        rowHeights[row] +
+        heights[row] +
           (row > 1 ? Math.sin(angle * 5 + seed) * 0.018 * Math.sin(Math.PI * baseRatio) : 0)
       );
       // World-metre grain density follows the bank, independent of ring width.
       uvs.push((Math.cos(angle) * radiusX * factor) / 2, (Math.sin(angle) * radiusZ * factor) / 2);
-      colour.copy(rowColors[row]).lerp(grassEdge, vegetation * Math.sin(Math.PI * baseRatio));
-      const shade = 0.94 + 0.06 * Math.sin(angle * 4 + seed + baseRatio * 2);
+      if (row === 0) {
+        // The bed's own rim colour (createOrganicLakeBedGeometry), so the joint is seamless.
+        colour
+          .copy(silt)
+          .lerp(gravel, shelf)
+          .multiplyScalar(1 + LAKE_SHELF_LIFT * shelf);
+      } else colour.copy(rowColors[row]);
+      if (row >= 1 && row <= 2) {
+        const reach = Math.sin(angle * 5 + seed * 3.1) * 0.6 + Math.sin(angle * 11 - seed) * 0.4;
+        colour.lerp(reach > 0 ? beach : mud, Math.min(1, Math.abs(reach)) * 0.45);
+      }
+      // The waterline earth is wet, a shade darker than the crest behind it.
+      if (row === 1) colour.multiplyScalar(0.72);
+      colour.lerp(grassEdge, grassy[row]);
+      const shade = 0.9 + 0.1 * Math.sin(angle * 4 + seed + baseRatio * 2);
       colors.push(colour.r * shade, colour.g * shade, colour.b * shade);
+      shore.push(rowShore[row] * (0.75 + width * 0.4));
     }
   }
 
@@ -171,8 +297,22 @@ export function createOrganicLakeBankGeometry(
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('watShore', new THREE.Float32BufferAttribute(shore, 1));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  // Shade the bank as the level ground it stands for: its 0.2 m of fall from
+  // the water line to the lawn over a metre or so is a modelling necessity
+  // (the water stands over the lawn datum), and lit as a slope it drew a dark
+  // band on the grass at a low sun. The waterline row keeps its own normal.
+  const normal = geometry.getAttribute('normal');
+  for (let i = 0; i < normal.count; i += 1) {
+    if (i % rows < 2) continue;
+    const nx = normal.getX(i) * 0.2;
+    const ny = normal.getY(i) * 0.2;
+    const nz = normal.getZ(i) * 0.2 + 0.8;
+    const length = Math.hypot(nx, ny, nz) || 1;
+    normal.setXYZ(i, nx / length, ny / length, nz / length);
+  }
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -185,14 +325,27 @@ export function createOrganicLakeBedGeometry(radiusX: number, radiusZ: number, d
   const p = geometry.getAttribute('position'),
     uv = geometry.getAttribute('uv');
   const colors: number[] = [];
-  const silt = new THREE.Color('#869581'),
-    gravel = new THREE.Color('#d1c19c'),
+  // Olive-brown silt in the middle, gravel over the shelf; the caustic
+  // injection's wet-silt term darkens both further under water. The pale
+  // grey-green silt and cream gravel read as a pool floor (base-land lakeside).
+  const silt = new THREE.Color('#7a7256'),
+    gravel = new THREE.Color('#b6a483'),
     c = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     const r = Math.min(1, Math.hypot(uv.getX(i) - 0.5, uv.getY(i) - 0.5) * 2);
     p.setXYZ(i, p.getX(i) * LAKE_BED_RIM, p.getY(i) * LAKE_BED_RIM, -lakeBedDepth(r, depth));
     uv.setXY(i, p.getX(i) / 1.7, p.getY(i) / 1.7);
-    c.copy(silt).lerp(gravel, THREE.MathUtils.smoothstep(r, 0.45, 0.95));
+    // Pale sand only where the margin is bare earth (lakeMarginAt); under the
+    // turfed reaches the silt runs dark to the edge, as below a vegetated bank.
+    const angle = Math.atan2(p.getY(i) / radiusZ, p.getX(i) / radiusX);
+    const shelf = THREE.MathUtils.smoothstep(r, 0.45, 0.95) * lakeShelfAt(angle);
+    // The bed shares the shore mineral map (mean ~0.27 linear), which left the
+    // shelf sand a dark olive under the water (`lake` at noon). Lift the shelf
+    // toward the real albedo of pale sand (~0.28 linear after the map), so the
+    // shallows read pale and warm within metres of the bank.
+    c.copy(silt)
+      .lerp(gravel, shelf)
+      .multiplyScalar(1 + LAKE_SHELF_LIFT * shelf);
     const shade = 0.94 + 0.06 * Math.sin(p.getX(i) * 0.8 + p.getY(i) * 0.47);
     colors.push(c.r * shade, c.g * shade, c.b * shade);
   }

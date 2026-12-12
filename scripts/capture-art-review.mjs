@@ -38,7 +38,12 @@
  *   --duration=<seconds>  Sample seconds per scene. Default 6.
  *   --warmup=<seconds>    Warmup seconds per scene. Default 4.
  *   --settle-timeout=<s>  How long to wait for the scene graph to settle. Default 30.
+ *   --screenshot-timeout=<s>  How long each screenshot may take. Default 30; raise it on a loaded machine.
+ *   --device-scale-factor=<n> Browser device scale factor, 1 to 3. Default 2; 1 gives fast iteration frames.
  *   --perf-gate           Also run a non-art budget run on the same scenes.
+ *   --slow-host           For a rented box too slow to hold the readiness frame window: open the
+ *                         loaded world through the app's "Open loaded scene" door. Frames only;
+ *                         it cannot be combined with --perf-gate.
  *   --skip-build          Reuse the existing dist/ (records the risk in the manifest).
  *   --headed              Show the browser window. Not needed for real-GPU frames: on macOS headless runs ANGLE over Metal and the benchmark refuses a software renderer. Checks must stay headless (Nell, 2026-11-06).
  *   --help
@@ -119,6 +124,8 @@ if (hasFlag('help') || hasFlag('h')) {
       '  --duration=<seconds>  Sample seconds per scene (default 6)',
       '  --warmup=<seconds>    Warmup seconds per scene (default 4)',
       '  --settle-timeout=<s>  Scene-graph settle wait in seconds (default 30)',
+      '  --screenshot-timeout=<s>  Per-screenshot wait in seconds (default 30)',
+      '  --device-scale-factor=<n> Browser device scale factor 1-3 (default 2)',
       '  --perf-gate           Also run the non-art budget gate on the same scenes',
       '  --skip-build          Reuse existing dist/',
       '  --headed              Show the browser window',
@@ -301,10 +308,18 @@ async function main() {
     duration: readArgument('duration', '6'),
     warmup: readArgument('warmup', '4'),
     settleTimeout: readArgument('settle-timeout', '30'),
+    screenshotTimeout: readArgument('screenshot-timeout', '30'),
+    deviceScaleFactor: readArgument('device-scale-factor', '2'),
     perfGate: hasFlag('perf-gate'),
+    slowHost: hasFlag('slow-host'),
     skipBuild: hasFlag('skip-build'),
     headed: hasFlag('headed'),
   };
+  if (options.slowHost && options.perfGate) {
+    throw new Error(
+      '--slow-host cannot be combined with --perf-gate: a degraded start is not budget evidence.'
+    );
+  }
 
   const outputDirectory = path.join(OUTPUT_ROOT, label);
   await mkdir(outputDirectory, { recursive: true });
@@ -332,6 +347,8 @@ async function main() {
     `--duration=${options.duration}`,
     `--warmup=${options.warmup}`,
     `--settle-timeout=${options.settleTimeout}`,
+    `--screenshot-timeout=${options.screenshotTimeout}`,
+    `--device-scale-factor=${options.deviceScaleFactor}`,
     `--output=${outputDirectory}`,
     '--art',
     '--motion',
@@ -341,6 +358,7 @@ async function main() {
     '--report-only',
   ];
   if (options.headed) benchmarkArgs.push('--headed');
+  if (options.slowHost) benchmarkArgs.push('--slow-host');
 
   console.log(`Capturing ${scenes.length} scenes at ${options.quality}...`);
   await run(process.execPath, benchmarkArgs, 'art capture');
@@ -360,6 +378,8 @@ async function main() {
       `--duration=${options.duration}`,
       `--warmup=${options.warmup}`,
       `--settle-timeout=${options.settleTimeout}`,
+      `--screenshot-timeout=${options.screenshotTimeout}`,
+      `--device-scale-factor=${options.deviceScaleFactor}`,
       `--output=${perfDirectory}`,
       '--report-only',
       ...(options.headed ? ['--headed'] : []),
@@ -395,12 +415,32 @@ async function main() {
   const artDiagnostics = (artReport?.results ?? []).flatMap((entry) =>
     (entry.budget?.diagnosticTriage?.actionable ?? []).map((text) => `${entry.scene}: ${text}`)
   );
+  const degradedScenes = (artReport?.results ?? [])
+    .filter((entry) => entry.startupDegraded === true)
+    .map((entry) => entry.scene);
+
+  // Which machine drew the frames. The capture run writes gpu-admission.json
+  // before its first frame; a run that predates the field reads as null.
+  const admission = await readFile(path.join(outputDirectory, 'gpu-admission.json'), 'utf8')
+    .then(JSON.parse)
+    .catch(() => null);
+  const renderHost = admission
+    ? {
+        platform: admission.platform ?? null,
+        gpuBackend: admission.gpuBackend ?? null,
+        glRenderer: admission.gpu?.auxAttributes?.glRenderer ?? null,
+        gpuSandboxed: admission.gpu?.auxAttributes?.sandboxed ?? null,
+        browserVersion: admission.browserVersion ?? null,
+      }
+    : null;
 
   const manifest = {
     label,
     capturedAt: new Date().toISOString(),
     git: provenance,
     options,
+    renderHost,
+    degradedStarts: degradedScenes,
     diagnostics: artDiagnostics,
     scenes: scenes.map((scene) => ({
       scene,
@@ -427,6 +467,22 @@ async function main() {
           ]
         : []),
       ...(options.skipBuild ? ['Captured with --skip-build; dist/ may predate the tree.'] : []),
+      ...(degradedScenes.length > 0
+        ? [
+            `${degradedScenes.length} scene(s) opened through the slow-device door ` +
+              `(${degradedScenes.join(', ')}): the world was complete, but the host could not ` +
+              'hold the readiness frame window. The frames are valid stills and no evidence of ' +
+              'pacing.',
+          ]
+        : []),
+      ...(renderHost?.platform && renderHost.platform !== 'darwin'
+        ? [
+            `Rendered on ${renderHost.platform} through ${renderHost.gpuBackend} ` +
+              `(${renderHost.glRenderer}), not on the Mac and Metal that MillOS ships on. ` +
+              'Compare these frames only with frames from the same host. They say nothing ' +
+              'about the Mac frame budget.',
+          ]
+        : []),
       ...(perfGate
         ? []
         : [

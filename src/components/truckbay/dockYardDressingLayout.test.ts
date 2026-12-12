@@ -6,17 +6,29 @@ import { protectedEgressApproaches, stagingBounds } from '../../simulation/layou
 import { STAGING_LAYOUT } from './palletStagingLayout';
 import { buildYardWearLayout, YARD_WEAR_PAVING } from './yardWear';
 import {
+  APRON_CAR_BAYS,
+  APRON_CORNER_BOLLARDS,
+  APRON_STAGING_BAYS,
+  APRON_WHEEL_STOP,
   DOCK_APRON_ITEMS,
+  DOCK_ISLAND_BOLLARD,
   DOCK_ISLAND_BOLLARDS,
   DOCK_ISLAND_ITEMS,
   DOCK_PALLET_ISLAND,
   PARKED_TRAILER_HALF,
+  READER_ISLAND,
   TRAILER_DROP_YARD,
+  WEST_APRON_PALLET_STACKS,
+  WEST_APRON_TRAILERS,
   TRUCK_STAGING_LETTERING,
+  YARD_DRAIN_END_GULLIES,
+  YARD_LABEL_GATE,
+  YARD_TRENCH_DRAINS,
   dockDressingBounds,
   dockDressingFootprints,
   dockIslandBoxes,
   paintedLegendBounds,
+  yardLabelDistance,
   type DressingBox,
   type PlanRect,
 } from './dockYardDressingLayout';
@@ -256,6 +268,37 @@ describe('TRUCK STAGING legend', () => {
   });
 });
 
+describe('truck bay label gate', () => {
+  it('holds no authored camera between its two distances', () => {
+    // Between them a label keeps the state it arrived in, so a camera standing
+    // there draws the yard lettering or not by where it came from.
+    const margin = 0.75;
+    const inBand = Object.entries(SITE_LAYOUT.cameras)
+      .filter(([, camera]) => {
+        const [x, y, z] = camera.position;
+        const distance = yardLabelDistance(x, y, z);
+        return (
+          distance > YARD_LABEL_GATE.visible - margin && distance < YARD_LABEL_GATE.hidden + margin
+        );
+      })
+      .map(([name]) => name);
+    expect(inBand).toEqual([]);
+    expect(YARD_LABEL_GATE.hidden).toBeGreaterThan(YARD_LABEL_GATE.visible);
+  });
+
+  it('paints the legend for the overview camera however it arrives', () => {
+    const [x, y, z] = SITE_LAYOUT.cameras.overview.position;
+    expect(yardLabelDistance(x, y, z)).toBeCloseTo(107.1, 1);
+    expect(yardLabelDistance(x, y, z)).toBeLessThan(YARD_LABEL_GATE.visible);
+  });
+
+  it('is the gate TruckBay applies', () => {
+    const source = readFileSync('src/components/TruckBay.tsx', 'utf8');
+    expect(source).toMatch(/labelsVisible \? YARD_LABEL_GATE\.hidden : YARD_LABEL_GATE\.visible/);
+    expect(source).not.toMatch(/LABEL_VISIBLE_DISTANCE|LABEL_HIDDEN_DISTANCE/);
+  });
+});
+
 describe('trailer drop yard', () => {
   const underATrailer = (x: number) =>
     TRAILER_DROP_YARD.trailers.some(
@@ -280,5 +323,85 @@ describe('trailer drop yard', () => {
 
   it('rejects the old lines, which ran down each trailer centreline', () => {
     for (const x of [-6, 0, 6]) expect(underATrailer(x)).toBe(true);
+  });
+});
+
+/**
+ * The apron dressing (`frmYardDressing`) fills the empty apron in overview and
+ * shipping without standing in another graded view or on a lane.
+ */
+describe('apron dressing', () => {
+  const camera = (name: 'offices' | 'overview') => {
+    const view = SITE_LAYOUT.cameras[name] as {
+      position: readonly number[];
+      target: readonly number[];
+      fov?: number;
+    };
+    const c = new THREE.PerspectiveCamera(view.fov ?? 45, 16 / 9, 0.5, 300);
+    c.position.set(view.position[0], view.position[1], view.position[2]);
+    c.lookAt(view.target[0], view.target[1], view.target[2]);
+    c.updateMatrixWorld();
+    return c;
+  };
+  const west = dockDressingFootprints().filter((r) => r.id.startsWith('west-apron'));
+
+  it('keeps the west apron row out of the offices view and inside the overview frame', () => {
+    expect(west.length).toBe(WEST_APRON_TRAILERS.length + 1 + WEST_APRON_PALLET_STACKS.length);
+    const offices = camera('offices');
+    const overview = camera('overview');
+    const p = new THREE.Vector3();
+    for (const r of west)
+      for (const x of [r.minX, r.maxX])
+        for (const z of [r.minZ, r.maxZ])
+          for (const y of [0, 4.7]) {
+            p.set(x, y, z).project(offices);
+            const inOffices = p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
+            expect(inOffices, `${r.id} in the offices frame`).toBe(false);
+            p.set(x, 0, z).project(overview);
+            expect(Math.abs(p.x) < 1 && Math.abs(p.y) < 1, `${r.id} in overview`).toBe(true);
+          }
+  });
+
+  it('stands the reader island round the reader post, clear of the inbound lane', () => {
+    // The card reader post at (18, 100); the inbound lane's trucks reach x 21.15.
+    expect(READER_ISLAND.minX).toBeLessThan(17.9);
+    expect(READER_ISLAND.maxX).toBeGreaterThan(18.2);
+    expect(READER_ISLAND.minZ).toBeLessThan(99.3);
+    expect(READER_ISLAND.maxZ).toBeGreaterThan(100.7);
+    expect(READER_ISLAND.maxX + 0.5).toBeLessThan(21.15);
+  });
+
+  it('ends every trench drain at a gully', () => {
+    for (const { from, to } of YARD_TRENCH_DRAINS)
+      for (const end of [from, to])
+        expect(
+          YARD_DRAIN_END_GULLIES.some(([x, z]) => Math.hypot(x - end[0], z - end[1]) < 0.05),
+          `drain end ${end}`
+        ).toBe(true);
+  });
+
+  it('keeps the apron work flat, off the legend and out of the low sun', () => {
+    const legend = paintedLegendBounds(TRUCK_STAGING_LETTERING);
+    const staging = {
+      minX: APRON_STAGING_BAYS.xs[0],
+      maxX: APRON_STAGING_BAYS.xs[APRON_STAGING_BAYS.xs.length - 1],
+      minZ: APRON_STAGING_BAYS.z0,
+      maxZ: APRON_STAGING_BAYS.z1,
+    };
+    expect(meets(staging, legend)).toBe(false);
+    // West of the x -18 lane line, where no truck wheel runs.
+    expect(staging.maxX).toBeLessThanOrEqual(-18);
+    const cars = {
+      minX: APRON_CAR_BAYS.x0,
+      maxX: APRON_CAR_BAYS.x0 + APRON_CAR_BAYS.count * APRON_CAR_BAYS.pitch,
+      minZ: APRON_CAR_BAYS.z0,
+      maxZ: APRON_CAR_BAYS.z1,
+    };
+    expect(cars.maxX).toBeLessThan(-30);
+    expect(APRON_WHEEL_STOP.size[1]).toBeLessThan(0.15);
+    // The two standing things are 1.17 m bollards on the ground, east of the
+    // low-sun band (x -68 to -40, z 50 to 66).
+    for (const [x] of APRON_CORNER_BOLLARDS) expect(x).toBeGreaterThan(-40);
+    expect(DOCK_ISLAND_BOLLARD.height).toBeLessThan(1.2);
   });
 });

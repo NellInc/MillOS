@@ -111,6 +111,57 @@ describe('critterAudio lifecycle safety', () => {
     expect(firstGain.disconnect).toHaveBeenCalledTimes(1);
   });
 
+  it('honks a two-part goose call below the duck, ending at 0.35 s, on the master bus', () => {
+    vi.spyOn(audioManager, 'muted', 'get').mockReturnValue(false);
+    vi.spyOn(audioManager, 'resume').mockResolvedValue(undefined);
+    const oscs: FakeNode[] = [];
+    const gains: FakeNode[] = [];
+    const out = makeGain();
+    const ctx = {
+      state: 'running',
+      currentTime: 3,
+      createOscillator: vi.fn(() => {
+        const osc = makeOsc();
+        oscs.push(osc);
+        return osc;
+      }),
+      createGain: vi.fn(() => {
+        const gain = makeGain();
+        gains.push(gain);
+        return gain;
+      }),
+    } as unknown as AudioContext;
+    vi.spyOn(audioManager, 'getAudioContext').mockReturnValue(ctx);
+    vi.spyOn(audioManager, 'getAnalyzerMasterGain').mockReturnValue(out as unknown as GainNode);
+
+    playCritterSound('goose');
+
+    expect(oscs).toHaveLength(2);
+    expect(oscs.map((o) => o.type)).toEqual(['sawtooth', 'square']);
+    for (const gain of gains) expect(gain.connect).toHaveBeenCalledWith(out);
+    // "ha" then "ronk": the second starts after the first has stopped.
+    const [ha, ronk] = oscs;
+    expect(ha.start).toHaveBeenCalledWith(3);
+    expect(ha.stop?.mock.calls[0][0]).toBeCloseTo(3.09);
+    expect(ronk.start?.mock.calls[0][0]).toBeCloseTo(3.11);
+    expect(ronk.stop?.mock.calls[0][0]).toBeCloseTo(3.35);
+    // Every frequency it sets stays below the duck quack's 400 Hz start.
+    const frequencies = oscs.flatMap((o) => [
+      ...(o.frequency?.setValueAtTime.mock.calls ?? []),
+      ...(o.frequency?.linearRampToValueAtTime.mock.calls ?? []),
+      ...(o.frequency?.exponentialRampToValueAtTime.mock.calls ?? []),
+    ]);
+    expect(frequencies.length).toBeGreaterThan(0);
+    for (const [hz] of frequencies) expect(hz).toBeLessThan(400);
+  });
+
+  it('a muted goose makes no sound (D-098)', () => {
+    vi.spyOn(audioManager, 'muted', 'get').mockReturnValue(true);
+    const ctxSpy = vi.spyOn(audioManager, 'getAudioContext');
+    playCritterSound('goose');
+    expect(ctxSpy).not.toHaveBeenCalled();
+  });
+
   it('disconnects the gain node on ended even if oscillator disconnect throws', () => {
     vi.spyOn(audioManager, 'muted', 'get').mockReturnValue(false);
     vi.spyOn(audioManager, 'resume').mockResolvedValue(undefined);

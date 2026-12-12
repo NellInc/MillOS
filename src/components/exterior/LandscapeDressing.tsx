@@ -29,9 +29,25 @@ import {
   BROADLEAF_DEPTH,
   BROADLEAF_MATERIAL,
   InstancedGrassClutter,
+  InstancedTreeField,
   useVegetationDensity,
   type ClutterSpec,
+  type TreeInstance,
 } from '../scenery/InstancedFoliage';
+import { ROAD_TUNNEL_HILL, ROAD_TUNNEL_TREES } from '../scenery/Tunnel';
+import { floraTreeFields } from './floraPlanting';
+import { GroundCover } from './GroundCover';
+import { onVisualTerm } from '../../runtime/visualTerms';
+
+let floraFields: TreeInstance[][] | null = null;
+/**
+ * The tunnel-hill woods and the lake's conifers (floraPlanting.ts), one field
+ * per place. Planted on first use (the first mount), never at import.
+ */
+export function getFloraTreeFields(): TreeInstance[][] {
+  floraFields ??= floraTreeFields(ROAD_TUNNEL_HILL, ROAD_TUNNEL_TREES);
+  return floraFields;
+}
 import { HEDGE_CROWN_GEOMETRY, hedgeCrownTransforms } from './HedgeFoliage';
 import { treeSeed } from '../scenery/treeForms';
 import { applyWorldSurface } from '../../utils/worldSurface';
@@ -390,6 +406,15 @@ export function LandscapeDressing() {
   const stones = useMemo(() => meadowTransforms(getTerrainGridSegments(quality), true), [quality]);
   const ref = useRef<THREE.InstancedMesh>(null);
   const stoneRef = useRef<THREE.InstancedMesh>(null);
+  const woodsRef = useRef<THREE.Group>(null);
+  // `folWoods` (visual term): the tunnel-hill woods and lake conifers on or off.
+  useLayoutEffect(
+    () =>
+      onVisualTerm('folWoods', (value) => {
+        if (woodsRef.current) woodsRef.current.visible = value > 0.5;
+      }),
+    []
+  );
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
@@ -421,6 +446,14 @@ export function LandscapeDressing() {
   }, [crowns, stones]);
   return (
     <>
+      <group name="flora-tree-fields" ref={woodsRef}>
+        {getFloraTreeFields().map((trees, index) => (
+          <group key={index} name="flora-tree-field">
+            <InstancedTreeField trees={trees} />
+          </group>
+        ))}
+      </group>
+      <GroundCover />
       <InstancedGrassClutter spec={grass} />
       <instancedMesh
         name="landscape-garden-field-hedges"

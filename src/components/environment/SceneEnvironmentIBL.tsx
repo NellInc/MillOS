@@ -8,7 +8,12 @@ import {
   createCelestialState,
   sampleAtmosphere,
   sampleCelestial,
+  SUN_KEY_NOON,
 } from '../../simulation/atmosphere';
+import { visualTerm } from '../../runtime/visualTerms';
+import { TONE_EXPOSURE } from '../../constants/colorGrade';
+import { HALL_FILL_UNDO } from '../../shaders/interiorLighting';
+import { LOW_SUN_KEY_GAIN_APPLIED } from './keyLight';
 
 /**
  * Scene environment (image-based lighting) and hemisphere fill.
@@ -80,6 +85,12 @@ export const HEMISPHERE_LIGHT_NAME = 'environment-hemisphere-fill';
  * whose own `envMap` is null. Set an `envMapIntensity` on a material with no
  * `envMap` and it is dead config.
  *
+ * D-124 (2026-12-09): REFLECTION ONLY NOW. The shader no longer takes
+ * diffuse irradiance from the PMREM (`shaders/interiorLighting.ts`,
+ * `lights_fragment_maps`); the hemisphere carries the sky fill. This value now
+ * sets only what non-adopted materials reflect, and is held at 0.3 so the energy
+ * contract leaves every reflection as it was. The history below explains why it was low.
+ *
  * ON THE FILL SIDE, WHICH IS WHY IT IS LOW. At a typical daytime sky radiance
  * around 0.35 linear, 0.3 contributes roughly 0.33 of irradiance. Added to
  * ambient 0.22 and the hemisphere's 0.22, total fill is about 0.77 against a
@@ -97,6 +108,65 @@ export const HEMISPHERE_LIGHT_NAME = 'environment-hemisphere-fill';
  * `envMapIntensity` live and takes them off this dampener.
  */
 export const ENVIRONMENT_INTENSITY = 0.3;
+
+/**
+ * D-124 (2026-12-09): THE REFLECTION LEVEL FOLLOWS THE FILL.
+ *
+ * `ENVIRONMENT_INTENSITY` above is now the reference arm's level and the
+ * `litEnvLevel` control's. With the term on, the level is set each time the
+ * PMREM is rebuilt so that a rough surface reflects the sky the hemisphere
+ * fill implies: the PMREM's cosine-weighted mean radiance over the upper
+ * hemisphere, times the level, equals the up-facing fill irradiance over pi
+ * (`environmentReflectionLevel`). The bands are about twice as bright as that
+ * fill at noon (the fill is held low for the 4.3:1 sun:shade of the contract), so
+ * the level comes out near 0.5 by day, not 1. The shader
+ * (`shaders/interiorLighting.ts`, `litDomeGain`) lifts SMOOTH dielectrics the
+ * rest of the way to the bands themselves, so a mirror shows the sky at the
+ * brightness the dome draws while rough sheen stays inside the fill budget.
+ * Adopted metals keep their own authored `envMapIntensity` (about 1 = the
+ * dome), as before.
+ */
+export const ENVIRONMENT_LEVEL_TERM = visualTerm('litEnvLevel');
+
+/** Where `writeEnvironmentBands` finishes the horizon-to-zenith blend, as sin(elevation). */
+export const ZENITH_BAND_SPAN = 0.55;
+
+/**
+ * The horizon band's share of the cosine-weighted mean over the upper
+ * hemisphere: the integral of 2mu (1 - smoothstep(0, span, mu)) over mu in
+ * [0, 1], which is span^2 x 0.3. The zenith band takes the rest. The sun disc
+ * is left out: the key carries the sun.
+ */
+export const ENVIRONMENT_HORIZON_WEIGHT = ZENITH_BAND_SPAN * ZENITH_BAND_SPAN * 0.3;
+
+/** Bounds on the level. The top bound keeps a reflection from out-shining the sky it reflects. */
+export const ENVIRONMENT_LEVEL_MIN = 0.05;
+export const ENVIRONMENT_LEVEL_MAX = 1;
+
+const colourLuminance = (color: THREE.Color): number =>
+  0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+
+/**
+ * The environment level that makes the PMREM's mean sky radiance equal the
+ * hemisphere's up-facing irradiance over pi.
+ *
+ * @param skyFill the hemisphere's sky colour at intensity 1 (its irradiance on an up-facing surface)
+ * @param top the zenith band written to the PMREM
+ * @param horizon the horizon band written to the PMREM
+ */
+export function environmentReflectionLevel(
+  skyFill: THREE.Color,
+  top: THREE.Color,
+  horizon: THREE.Color
+): number {
+  const bandMean =
+    (1 - ENVIRONMENT_HORIZON_WEIGHT) * colourLuminance(top) +
+    ENVIRONMENT_HORIZON_WEIGHT * colourLuminance(horizon);
+  if (!(bandMean > 1e-5)) return ENVIRONMENT_LEVEL_MAX;
+  const level = colourLuminance(skyFill) / Math.PI / bandMean;
+  if (!Number.isFinite(level)) return ENVIRONMENT_INTENSITY;
+  return THREE.MathUtils.clamp(level, ENVIRONMENT_LEVEL_MIN, ENVIRONMENT_LEVEL_MAX);
+}
 
 /**
  * Metalness at or above which a material takes the environment at its own
@@ -121,6 +191,380 @@ export const METALLIC_ENVMAP_THRESHOLD = 0.6;
 export const HEMISPHERE_INTENSITY = 0.22;
 
 /**
+ * THE ENERGY CONTRACT'S SKY FILL (D-124, 2026-12-09).
+ *
+ * Three fills used to stack on every shadow: ambient 0.22, this hemisphere at
+ * 0.22 and the PMREM's diffuse lobe at `ENVIRONMENT_INTENSITY`, about 0.24 of
+ * albedo on flat open ground against a 0.54 sun term (yard: sun/shade 3.4).
+ * Now the hemisphere is the ONLY daylight sky fill: `lights_fragment_maps`
+ * no longer reads diffuse irradiance from the PMREM (shaders/interiorLighting.ts),
+ * so the environment is reflection only and the fill can be set per hour
+ * without touching what glass and metal reflect.
+ *
+ * `SKY_FILL_NOON` is the up-facing irradiance at clear noon, colour luminance 1:
+ * 0.86 / PI * 1.02 exposure = 0.28 of albedo, against the 0.93 sun term that
+ * `SUN_KEY_NOON` gives: 4.3:1 sun to shade on flat ground. 4.3 rather than 5
+ * because the contract's own display targets (sun 62-72%, shade 26-36%) meet only
+ * between about 2.5 and 5 once Neutral's black offset and the grade's
+ * contrast are applied; 4.3 keeps shaded concrete above 25%.
+ */
+export const SKY_FILL_NOON = 0.86;
+/**
+ * The contract first shaped the noon level as `SKY_FILL_NOON x e^0.7`; the noon value it
+ * gives is kept exactly (`skyFillNoonLevel`).
+ */
+export const SKY_FILL_ELEVATION_EXPONENT = 0.7;
+/**
+ * As the sun sinks the sky's share of the light RISES. A 7 degree
+ * sun (17.25) still leaves the sky about 0.8 of its noon diffuse on flat
+ * ground while the beam on flat ground falls to an eighth, so golden hour is
+ * the SOFTEST light of the day, not the hardest. The first `e^0.7` cut the
+ * fill to 0.44 of noon there, and lawns and shaded concrete read as dusk.
+ * The curve is now `1 - exp(-e / scale)`, normalised to noon. At 0.105
+ * it gave 0.85 of noon at 7 degrees; 0.05 gives 0.98
+ * of noon at 7 degrees and 0.63 at 3, falling to 0 on the horizon, where the
+ * legacy dusk path has taken over (`skyFillContractWeight`, `skyFillCeiling`).
+ * On level ground at a 7 degree sun the sky gives about as much light as the
+ * sun, so shaded lawn sits at about half the sunlit lawn beside it. At 0.85,
+ * with the old key, it was a quarter.
+ */
+export const SKY_FILL_ELEVATION_SCALE = 0.05;
+const SKY_FILL_NOON_ELEVATION = THREE.MathUtils.clamp(
+  sampleAtmosphere(0, 12, 'clear').solarElevation,
+  0.05,
+  1
+);
+const skyFillShape = (e: number) => 1 - Math.exp(-e / SKY_FILL_ELEVATION_SCALE);
+/** The clear-noon sky fill, unchanged since the energy contract (D-124). */
+export const skyFillNoonLevel =
+  SKY_FILL_NOON * Math.pow(SKY_FILL_NOON_ELEVATION, SKY_FILL_ELEVATION_EXPONENT);
+/** Ground bounce relative to the sky's luminance, at a high and a low sun. */
+export const GROUND_BOUNCE_HIGH = 0.6;
+export const GROUND_BOUNCE_LOW = 0.35;
+/** How much of the zenith's blue the noon fill keeps (1 = fully neutral). */
+export const SKY_FILL_ZENITH_NEUTRALISE = 0.75;
+/**
+ * Golden-hour fill hue: the sky opposite a low sun is blue-violet, and the
+ * horizon band the fill otherwise takes is the warm or teal glow near the sun.
+ * Linear RGB; mixed in by `SKY_FILL_GOLDEN_TINT_AMOUNT x goldenHour`.
+ */
+export const SKY_FILL_GOLDEN_TINT = new THREE.Color(0.52, 0.56, 1);
+export const SKY_FILL_GOLDEN_TINT_AMOUNT = 0.6;
+/**
+ * COOL SHADE (term `litCoolFill`). The daylight fill was pulled most of the
+ * way to grey (`SKY_FILL_ZENITH_NEUTRALISE`, `DAYLIGHT_FILL_NEUTRALISE`) because
+ * stock Neutral crushed a dark pixel's weak channel and turned blue shade navy;
+ * the hue-true toe (D-124) removed that crush, and noon shade on concrete read
+ * neutral (blue 0 to 7 over red; readers asked for cool sky fill). The fill's
+ * chroma about its own luminance is raised by this factor, luminance kept, so
+ * the energy contract does not move.
+ */
+export const COOL_FILL_CHROMA = 1.8;
+export const COOL_FILL_TERM = visualTerm('litCoolFill');
+/** The share of the old PMREM diffuse lobe folded into the legacy (sun-down) fill. */
+export const LEGACY_DIFFUSE_ENVIRONMENT = 0.3;
+
+/**
+ * THE DUSK CEILING (D-124). The legacy dusk path took over from the contract
+ * at daylight 0.5 with a fill brighter than the contract's 0.85 of noon at a
+ * 7 degree sun: measured on the yard's shaded concrete (scene-linear), 0.077 at
+ * 17.25, 0.069 at 17.5, then 0.094 at 18 and 0.103 at 18.25 while the sun was
+ * still going down, and 0.070 at 19. The whole fill is now held under
+ * `skyFillCeiling`: the contract's own curve by day (so noon and golden do not
+ * move), and never under this share of noon, which is where the legacy blue
+ * hour already sits at 19. The shade then falls into a plateau through sunset
+ * instead of brightening as the sun goes. Night and blue hour sit under it.
+ */
+export const DUSK_FILL_PLATEAU = 0.78;
+
+/**
+ * GOLDEN-HOUR EXPOSURE (D-124, 2026-12-09). The camera opens
+ * up as the light goes: a scalar on `toneMappingExposure`, before the tone
+ * curve, keyed on the sun's true height (`sunDirection[1]`, the sine of its
+ * elevation). 1 at and above 25 degrees, rising to `GOLDEN_EXPOSURE_LIFT`
+ * (+0.3 stop) by 7 degrees, held to the horizon while the light keeps
+ * falling, and back to 1 by the end of civil twilight (-6 degrees), so noon
+ * and night do not move. Measured at 17.25 on the combined build before it:
+ * village, yard and lake at 22-26% of full scale against noon's 41-54%.
+ * `litGoldenExposure` is its paired control.
+ */
+export const GOLDEN_EXPOSURE_LIFT = 1.23;
+export const GOLDEN_EXPOSURE_TERM = visualTerm('litGoldenExposure');
+const SIN_DEG = (degrees: number) => Math.sin((degrees * Math.PI) / 180);
+
+/** Exposure multiplier at a sun height given as the sine of its elevation. */
+export function goldenExposureLift(sunHeight: number): number {
+  if (!Number.isFinite(sunHeight)) return 1;
+  const rise = 1 - THREE.MathUtils.smoothstep(sunHeight, SIN_DEG(7), SIN_DEG(25));
+  const release = THREE.MathUtils.smoothstep(sunHeight, SIN_DEG(-6), 0);
+  return 1 + (GOLDEN_EXPOSURE_LIFT - 1) * rise * release;
+}
+
+/**
+ * THE LOW-SUN ARM (term `litLowSun`). The blind read of the combined
+ * contract at 17.25 found the contract's fill, held at 0.98 of noon by a 7 degree
+ * sun, made golden hour read as mid-afternoon: level ground takes the key at
+ * sin(7 deg), about 0.12 of it, so the ground was fill-lit, and an amber key
+ * plus a blue-violet fill in near-equal parts summed to lilac paving (overview
+ * apron 112,104,111) with sun:shade 1.4-2.2:1 and nothing dark in the frame.
+ *
+ * Skylight at that height is about half of noon's diffuse, and paler and
+ * warmer than the noon zenith. So below 7 degrees the fill is held under
+ * `LOW_SUN_FILL_LEVEL` of noon, easing to 0.8 of that by 4 degrees below the
+ * horizon so the dusk sweep keeps falling, and its hue goes to
+ * `LOW_SUN_FILL_COLOUR` (b > g > r), released by 10 degrees down so the blue
+ * hour keeps its own colour. Both fade out between 7 and 25 degrees, so noon
+ * is untouched; the level cap only ever lowers a fill above it, so night is
+ * untouched too.
+ */
+export const LOW_SUN_TERM = visualTerm('litLowSun');
+/**
+ * At 0.47 shade-filled frames crushed (lake shaded lawn 6,15,5; 11.7% of the
+ * frame under luma 12); 0.64 left that lawn at luma 19. At 0.72, with the key
+ * at x1.47, the arm won farm, overview and shipping in a blind read and lost
+ * lake in both orders: shaded lawn at luma 21-23 against 33-35 without the
+ * arm, and the display toe is steep there. 0.92 keeps the shade near the
+ * contract's level, so what the arm changes is the key (its strength and
+ * colour), the fill's hue and the exposure. Fifth form 0.98, the contract's own
+ * level at 7 degrees, so the cap no longer bites there: it gives back the
+ * shade the dropped exposure lift takes (`LOW_SUN_EXPOSURE_SHARE`), so the
+ * shaded lawn holds while the sky and the sunlit faces come down.
+ */
+export const LOW_SUN_FILL_LEVEL = 0.98;
+export const LOW_SUN_DUSK_FLOOR = 0.8;
+/**
+ * v2: share of the ground bounce's hue taken back to neutral (luminance
+ * kept). The golden ground palette is orange, and a shaded wall takes half
+ * its fill from it: v1 village shaded cream wall read 63,58,55, brown.
+ */
+export const LOW_SUN_GROUND_NEUTRALISE = 0.7;
+/**
+ * Linear RGB, b > g > r: the sky away from a low sun. First arm at (0.83,
+ * 0.87, 1) left overview shade neutral (b/r 0.97 display); the key's amber and
+ * the haze take more blue out than the hue suggests. (0.62, 0.72, 1) gave
+ * shaded paving blue 12 over red at a fill of 0.72; with the fill at 0.92 that
+ * much blue would turn sunlit ground lilac again, so the hue is paler. Fifth
+ * form (0.58, 0.7, 1): the fourth left shaded apron blue only 5 to 10 over red,
+ * and the warmer, stronger key (keyLight.ts) now outweighs the fill on sunlit
+ * ground, which is what had turned it lilac.
+ */
+export const LOW_SUN_FILL_COLOUR = new THREE.Color(0.58, 0.7, 1);
+/**
+ * Share of the golden exposure lift the arm keeps. With the key raised in its
+ * colour (`lowSunKeyGain`, keyLight.ts) the camera need not open as far, and
+ * the shade and the sky come down with it: +0.16 stop instead of +0.3. More
+ * would lift the shade, but every sunlit white face clips with it. Fifth form
+ * 0: the last hour read over-exposed, the key at x2.4 (keyLight.ts) carries the
+ * sunlit ground, and the hall, lit by its own banks, took the same lift and
+ * stood brighter than at noon. The arm off keeps the contract's whole lift.
+ * Only while the key is up: the cut fades out as the sun sets (2 degrees up to
+ * 2 down), so twilight keeps the contract's lift (`litGoldenExposure`).
+ */
+export const LOW_SUN_EXPOSURE_SHARE = 0;
+
+/** The share of the golden lift the arm removes at this sun height (a sine). */
+export function lowSunExposureCut(sunHeight: number): number {
+  if (!Number.isFinite(sunHeight)) return 0;
+  return (
+    (1 - LOW_SUN_EXPOSURE_SHARE) * THREE.MathUtils.smoothstep(sunHeight, SIN_DEG(-2), SIN_DEG(2))
+  );
+}
+const _lowSunHue = new THREE.Color();
+
+/** 1 at and below a 7 degree sun, 0 from 25 degrees (sun height as a sine). */
+export function lowSunWeight(sunHeight: number): number {
+  if (!Number.isFinite(sunHeight)) return 0;
+  return 1 - THREE.MathUtils.smoothstep(sunHeight, SIN_DEG(7), SIN_DEG(25));
+}
+
+/** The hue share: the level's weight, released between 4 and 10 degrees down. */
+export function lowSunHueWeight(sunHeight: number): number {
+  if (!Number.isFinite(sunHeight)) return 0;
+  return lowSunWeight(sunHeight) * THREE.MathUtils.smoothstep(sunHeight, SIN_DEG(-10), SIN_DEG(-4));
+}
+
+/** The most sky-fill luminance the low-sun arm allows at this sun. */
+export function lowSunFillCeiling(sunHeight: number, lightMultiplier = 1): number {
+  const weather = Number.isFinite(lightMultiplier) ? Math.max(0, lightMultiplier) : 1;
+  const h = Number.isFinite(sunHeight) ? sunHeight : 1;
+  const dusk = THREE.MathUtils.smoothstep(h, SIN_DEG(-4), SIN_DEG(7));
+  return (
+    skyFillNoonLevel *
+    LOW_SUN_FILL_LEVEL *
+    weather *
+    (LOW_SUN_DUSK_FLOOR + (1 - LOW_SUN_DUSK_FLOOR) * dusk)
+  );
+}
+
+/**
+ * Indoors the arm is given back (term `litHallLowSun`, see `HALL_FILL_UNDO` in
+ * interiorLighting.ts): the key's low-sun gain is divided out and the fill's
+ * hue step restored, so the hall's saturated paint keeps its colour at dusk.
+ */
+export const HALL_LOW_SUN_TERM = visualTerm('litHallLowSun');
+// Authored at half: in full (key back to x1 indoors) it matches litGlazing at
+// 0.4, which took the raking sun off the floor and lost the hall's dusk blind
+// read (D-142). Half keeps the key at x1.7 indoors.
+HALL_LOW_SUN_TERM.value = 0.5;
+const _hueSkyBefore = new THREE.Color();
+const _hueTaken = { sky: new THREE.Color(), ground: new THREE.Color() };
+const _hueGroundBefore = new THREE.Color();
+
+/**
+ * Apply the low-sun arm at `strength` (the term) to a sky and ground fill pair.
+ * With `hueTaken`, also write what the hue step alone changed (before minus
+ * after) into it; zero when the hue step does nothing.
+ */
+export function applyLowSunFill(
+  sky: THREE.Color,
+  ground: THREE.Color,
+  sunHeight: number,
+  lightMultiplier: number,
+  strength: number,
+  hueTaken?: { sky: THREE.Color; ground: THREE.Color }
+): void {
+  hueTaken?.sky.setRGB(0, 0, 0);
+  hueTaken?.ground.setRGB(0, 0, 0);
+  const s = Number.isFinite(strength) ? Math.max(0, Math.min(1, strength)) : 0;
+  if (!(s > 0)) return;
+  const level = lowSunWeight(sunHeight) * s;
+  if (level > 0) {
+    const lum = colourLuminance(sky);
+    const ceiling = lowSunFillCeiling(sunHeight, lightMultiplier);
+    if (lum > ceiling && ceiling >= 0) {
+      const scale = 1 + (ceiling / lum - 1) * level;
+      sky.multiplyScalar(scale);
+      ground.multiplyScalar(scale);
+    }
+  }
+  const hue = lowSunHueWeight(sunHeight) * s;
+  if (hue > 0) {
+    _hueSkyBefore.copy(sky);
+    _hueGroundBefore.copy(ground);
+    const lum = colourLuminance(sky);
+    if (lum > 0) {
+      _lowSunHue
+        .copy(LOW_SUN_FILL_COLOUR)
+        .multiplyScalar(lum / colourLuminance(LOW_SUN_FILL_COLOUR));
+      sky.lerp(_lowSunHue, hue);
+    }
+    const groundLum = colourLuminance(ground);
+    if (groundLum > 0) {
+      _lowSunHue.setRGB(groundLum, groundLum, groundLum);
+      ground.lerp(_lowSunHue, hue * LOW_SUN_GROUND_NEUTRALISE);
+    }
+    if (hueTaken) {
+      // Signed: three's Color.sub clamps each channel at 0.
+      const b = _hueSkyBefore;
+      const g = _hueGroundBefore;
+      hueTaken.sky.setRGB(b.r - sky.r, b.g - sky.g, b.b - sky.b);
+      hueTaken.ground.setRGB(g.r - ground.r, g.g - ground.g, g.b - ground.b);
+    }
+  }
+}
+
+/** The most sky-fill luminance allowed at this sun (see `DUSK_FILL_PLATEAU`). */
+export function skyFillCeiling(solarElevation: number, lightMultiplier = 1): number {
+  const weather = Number.isFinite(lightMultiplier) ? Math.max(0, lightMultiplier) : 1;
+  return Math.max(
+    daySkyFill(solarElevation, lightMultiplier),
+    skyFillNoonLevel * DUSK_FILL_PLATEAU * weather
+  );
+}
+
+/** Scale a sky and ground fill pair down so the sky's luminance is at most `ceiling`. */
+export function capSkyFill(sky: THREE.Color, ground: THREE.Color, ceiling: number): void {
+  const lum = 0.2126 * sky.r + 0.7152 * sky.g + 0.0722 * sky.b;
+  if (!(lum > ceiling) || !(ceiling >= 0)) return;
+  const scale = ceiling / lum;
+  sky.multiplyScalar(scale);
+  ground.multiplyScalar(scale);
+}
+
+/**
+ * Weight of the contract fill against the legacy curve: 1 while the sun is
+ * about 10 degrees up or more (daylight 0.8), 0 once it is on the horizon
+ * (0.5), where the dusk shoulder, the blue hour and the night lift take over
+ * unchanged.
+ */
+export function skyFillContractWeight(daylight: number): number {
+  if (!Number.isFinite(daylight)) return 1;
+  return THREE.MathUtils.smoothstep(daylight, 0.5, 0.8);
+}
+
+/** Up-facing sky fill (colour luminance 1) for a sun at this elevation sine. */
+export function daySkyFill(solarElevation: number, lightMultiplier = 1): number {
+  const e = Number.isFinite(solarElevation) ? THREE.MathUtils.clamp(solarElevation, 0, 1) : 1;
+  const weather = Number.isFinite(lightMultiplier) ? Math.max(0, lightMultiplier) : 1;
+  return ((skyFillNoonLevel * skyFillShape(e)) / skyFillShape(SKY_FILL_NOON_ELEVATION)) * weather;
+}
+
+const _fillHorizon = new THREE.Color();
+const _fillTop = new THREE.Color();
+
+/**
+ * The contract's hemisphere colours, energy included. Chroma comes from the
+ * live sky (horizon and zenith, so the fill follows the sky's palette);
+ * ENERGY comes from `daySkyFill`, never from the sky's luminance, so a retuned
+ * sky cannot move the contract. At golden hour the fill leans to the zenith and
+ * keeps more of its blue: the cool side of a warm key.
+ */
+export function skyFillColours(
+  sky: THREE.Color,
+  ground: THREE.Color,
+  horizon: THREE.Color,
+  top: THREE.Color,
+  groundAlbedo: THREE.Color,
+  daylight: number,
+  solarElevation: number,
+  lightMultiplier: number,
+  goldenHour: number
+): void {
+  const golden = Number.isFinite(goldenHour) ? THREE.MathUtils.clamp(goldenHour, 0, 1) : 0;
+  _fillHorizon.copy(horizon);
+  _fillTop.copy(top);
+  neutraliseDaylightFill(_fillTop, daylight, SKY_FILL_ZENITH_NEUTRALISE * (1 - 0.7 * golden));
+  sky.copy(_fillHorizon).lerp(_fillTop, 0.5 + 0.3 * golden);
+  sky.lerp(SKY_FILL_GOLDEN_TINT, SKY_FILL_GOLDEN_TINT_AMOUNT * golden);
+  const coolFill = 1 + (COOL_FILL_CHROMA - 1) * clamp01(COOL_FILL_TERM.value);
+  if (coolFill !== 1) {
+    const lum = colourLuminance(sky);
+    sky.setRGB(
+      lum + (sky.r - lum) * coolFill,
+      lum + (sky.g - lum) * coolFill,
+      lum + (sky.b - lum) * coolFill
+    );
+  }
+  // Skylight falls b > g > r: a red horizon glow must not leave the fill magenta
+  // (D-124; golden-hour shade on #363b40 tarmac read r = g, so the fill had r > g).
+  if (sky.r > sky.g) sky.r = sky.g;
+  if (sky.r < 0) sky.r = 0;
+  const energy = daySkyFill(solarElevation, lightMultiplier);
+  normaliseLuminance(sky, energy);
+  applyGroundBouncePalette(ground, groundAlbedo, daylight);
+  const e = Number.isFinite(solarElevation) ? solarElevation : 1;
+  const bounce = THREE.MathUtils.lerp(
+    GROUND_BOUNCE_LOW,
+    GROUND_BOUNCE_HIGH,
+    THREE.MathUtils.smoothstep(e, 0.1, 0.6)
+  );
+  normaliseLuminance(ground, energy * bounce);
+}
+
+/** Scale a colour to the given Rec.709 luminance; a black colour becomes grey. */
+function normaliseLuminance(target: THREE.Color, luminance: number): THREE.Color {
+  const current = 0.2126 * target.r + 0.7152 * target.g + 0.0722 * target.b;
+  if (!(current > 1e-6)) return target.setRGB(luminance, luminance, luminance);
+  return target.multiplyScalar(luminance / current);
+}
+
+function addScaledColour(target: THREE.Color, source: THREE.Color, scale: number): void {
+  target.r += source.r * scale;
+  target.g += source.g * scale;
+  target.b += source.b * scale;
+}
+
+/**
  * Reveal night silhouettes using the existing blue sky fill, with no extra
  * light or shadow pass. Daytime key/fill stays unchanged. Working if paired
  * night captures reveal surfaces while this intensity term is unchanged at noon.
@@ -142,6 +586,23 @@ export function hemisphereFillIntensity(
   const shoulder = HEMISPHERE_INTENSITY + 1.38 * night + 1.6 * dusk * (1 - 0.45 * sunUp);
   const sky = Number.isFinite(blueHour) ? THREE.MathUtils.clamp(blueHour, 0, 1) : 0;
   return Math.max(shoulder, BLUE_HOUR_FILL_INTENSITY * sky);
+}
+
+/**
+ * MOONLIT FILL (term `litMoonFill`). At 22:00 the forecourt's foreground
+ * (grass, the layby, a blue car) read 27-34% near-black (fidelity judge,
+ * c8art-night): the night lift fills open paving but leaves dark albedos at
+ * luma 5-11. This adds `MOON_FILL_LIFT` to the night hemisphere, by darkness,
+ * so day and dusk are exactly unchanged. No light, no pass, no recompile.
+ * At 0.5 the lift took the forecourt's bottom quarter from 24% to 19% of
+ * pixels under luma 6 and the shipping foreground from luma 21 to 24.
+ */
+export const MOON_FILL_LIFT = 0.8;
+const MOON_FILL_TERM = visualTerm('litMoonFill');
+export function moonFillLift(daylight: number): number {
+  const t = THREE.MathUtils.clamp(Number.isFinite(daylight) ? daylight : 1, 0, 1);
+  const night = 1 - t * t * (3 - 2 * t);
+  return MOON_FILL_LIFT * Math.min(1, Math.max(0, MOON_FILL_TERM.value)) * night;
 }
 
 /**
@@ -174,8 +635,13 @@ export function blueHourFillWeight(solarElevation: number, twilight: number): nu
   );
 }
 
-/** How much of the night fill's colour is pulled to neutral at full dark. */
-export const NIGHT_FILL_NEUTRALISE = 0.55;
+/**
+ * How much of the night fill's colour is pulled to neutral at full dark. 0.55
+ * until the energy contract (D-124); both of its causes (the fill reaching inside the hall, and
+ * stock Neutral zeroing a weak channel) are gone, and at 0.55 the night apron
+ * measured (23, 22, 25): grey, where the target is dark blue.
+ */
+export const NIGHT_FILL_NEUTRALISE = 0.3;
 
 /**
  * Pull the night sky's blue toward its own luminance, by darkness.
@@ -260,6 +726,46 @@ export function neutraliseDaylightFill(
   return target.lerp(_neutral.setRGB(luminance, luminance, luminance), weight);
 }
 
+/**
+ * THE REFLECTED SKY KEEPS ITS COLOUR (term `litEnvSkyHue`). The PMREM's bands
+ * were the FILL's colours, pulled most of the way to grey (horizon 0.65 via the
+ * ambient, zenith 0.9) for the old toe's sake, so glass and water mirrored a
+ * grey veil: the hall's front glazing from `overview` at noon read blue/red
+ * 0.98. Since D-124 the PMREM lights nothing diffusely and indoors its
+ * reflection takes the sky visibility, so it can carry the sky's own hue:
+ * under the term the zenith band skips its neutralisation and the horizon band
+ * has the ambient's undone (luminance kept, so the reflection level holds).
+ */
+export const ENV_SKY_HUE_TERM = visualTerm('litEnvSkyHue');
+// At full strength the silo stiffener rings and roof cones read saturated blue
+// (ring patch b/r 1.16 against 1.00 with the term off, bluer than the sky's own
+// reflection could be) and both silo views lost their blind read (D-142).
+ENV_SKY_HUE_TERM.value = 0.35;
+
+/** Undo `neutraliseDaylightFill` (at its default amount) on a colour, by `strength`. */
+export function restoreDaylightHue(
+  target: THREE.Color,
+  daylight: number,
+  strength: number
+): THREE.Color {
+  const s = Number.isFinite(strength) ? Math.min(1, Math.max(0, strength)) : 0;
+  const d = Number.isFinite(daylight) ? daylight : 1;
+  const t = THREE.MathUtils.clamp((d - 0.35) / 0.45, 0, 1);
+  const w =
+    t *
+    t *
+    (3 - 2 * t) *
+    DAYLIGHT_FILL_NEUTRALISE *
+    THREE.MathUtils.clamp(DAYLIGHT_FILL_NEUTRALISE_STRENGTH.value, 0, 1);
+  if (!(s > 0) || !(w > 0) || w >= 0.95) return target;
+  const luminance = 0.2126 * target.r + 0.7152 * target.g + 0.0722 * target.b;
+  const k = (s * w) / (1 - w);
+  target.r = Math.max(0, target.r + (target.r - luminance) * k);
+  target.g = Math.max(0, target.g + (target.g - luminance) * k);
+  target.b = Math.max(0, target.b + (target.b - luminance) * k);
+  return target;
+}
+
 const HEMISPHERE_USER_DATA = { daylightFillNeutralise: DAYLIGHT_FILL_NEUTRALISE_STRENGTH };
 
 /** How much of the twilight fill's colour is pulled to a warm neutral. */
@@ -300,7 +806,7 @@ export const SUN_DISC_RADIANS = (6 * Math.PI) / 180;
 export const SUN_DISC_GAIN = 7.5;
 
 /** Sun intensity that counts as full daylight when scaling the disc. */
-export const SUN_REFERENCE_INTENSITY = 3.1;
+export const SUN_REFERENCE_INTENSITY = SUN_KEY_NOON;
 
 /** Terrain albedo the hemisphere bounces, and the warm it takes at golden hour. */
 const GROUND_ALBEDO = new THREE.Color('#6f806c');
@@ -376,6 +882,11 @@ const _sunDirection = new THREE.Vector3();
 const _sampleDirection = new THREE.Vector3();
 const _celestial = createCelestialState();
 const _neutral = new THREE.Color();
+const _legacySky = new THREE.Color();
+const _legacyGround = new THREE.Color();
+const _envBand = new THREE.Color();
+const _contractSky = new THREE.Color();
+const _contractGround = new THREE.Color();
 
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
 
@@ -445,7 +956,7 @@ export function writeEnvironmentBands(
 
     _band.copy(horizon);
     if (dirY >= 0) {
-      _band.lerp(top, smoothstep(0, 0.55, dirY));
+      _band.lerp(top, smoothstep(0, ZENITH_BAND_SPAN, dirY));
     } else {
       _band.lerp(ground, smoothstep(0, -0.35, dirY));
     }
@@ -640,6 +1151,8 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
   const lastSunRef = useRef(new THREE.Vector3(0, 1, 0));
   const lastTopRef = useRef(new THREE.Color(0, 0, 0));
   const lastGeneratedRef = useRef(0);
+  const levelRef = useRef(ENVIRONMENT_INTENSITY);
+  const lastHorizonRef = useRef(new THREE.Color(0, 0, 0));
   const lastAdoptedRef = useRef(0);
   const adoptIntervalRef = useRef(ADOPT_INTERVAL_MS);
   const adoptedTextureRef = useRef<THREE.Texture | null>(null);
@@ -742,6 +1255,15 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
       lastKey.weather = weather;
     }
     const celestial = _celestial;
+    // Both tone paths read the renderer's exposure: three binds
+    // `toneMappingExposure` into every program that tone maps, the composer's
+    // included. A scalar write, no recompile.
+    gl.toneMappingExposure =
+      TONE_EXPOSURE *
+      (1 +
+        (goldenExposureLift(celestial.sunDirection[1]) - 1) *
+          clamp01(GOLDEN_EXPOSURE_TERM.value) *
+          (1 - lowSunExposureCut(celestial.sunDirection[1]) * clamp01(LOW_SUN_TERM.value)));
     _ground.copy(GROUND_ALBEDO).lerp(GROUND_GOLDEN, celestial.goldenHour);
     // Without this the nadir band stays at daylight brightness all night and
     // lights the world from below under a black sky.
@@ -753,32 +1275,91 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
     const referenceLighting = useGraphicsStore.getState().graphics.perfDebug.disableLightingPolish;
     const hemisphere = hemisphereRef.current;
     if (hemisphere) {
+      // THE PRE-CONTRACT FILL, kept for the sun-down hours it was tuned for
+      // (dusk shoulder, D-037 blue hour, night lift) and for the reference
+      // arm. Its intensity is folded into the colours, and so is the diffuse
+      // share the environment used to add at `LEGACY_DIFFUSE_ENVIRONMENT`,
+      // which the shader no longer draws from the PMREM.
       const sunAboveHorizon = THREE.MathUtils.smoothstep(atmosphere.solarElevation, -0.1, 0.04);
-      hemisphere.intensity = referenceLighting
+      let legacyIntensity = referenceLighting
         ? HEMISPHERE_INTENSITY
         : hemisphereFillIntensity(
             atmosphere.daylight,
             sunAboveHorizon,
             blueHourFillWeight(atmosphere.solarElevation, atmosphere.twilight)
           );
-      hemisphere.color.copy(_horizon);
+      legacyIntensity += referenceLighting ? 0 : moonFillLift(atmosphere.daylight);
+      _legacySky.copy(_horizon);
       if (!referenceLighting) {
-        neutraliseNightFill(hemisphere.color, atmosphere.daylight);
-        neutraliseTwilightFill(hemisphere.color, atmosphere.solarElevation);
+        neutraliseNightFill(_legacySky, atmosphere.daylight);
+        neutraliseTwilightFill(_legacySky, atmosphere.solarElevation);
         // Preserve a crisp cool-azure sky fill against warm 3600K golden-hour sun
         // (exact zero change at noon when goldenHour == 0, or on overcast decks).
         const goldenCoolSplit = celestial.goldenHour * (1 - atmosphere.cloudCoverage * 0.85) * 0.28;
         if (goldenCoolSplit > 0.001) {
-          hemisphere.color.lerp(_top, goldenCoolSplit);
+          _legacySky.lerp(_top, goldenCoolSplit);
         }
       }
-      if (referenceLighting) hemisphere.groundColor.copy(_ground);
+      if (referenceLighting) _legacyGround.copy(_ground);
       else {
-        applyGroundBouncePalette(hemisphere.groundColor, _ground, atmosphere.daylight);
+        applyGroundBouncePalette(_legacyGround, _ground, atmosphere.daylight);
         const gain = daylightHemisphereGain(atmosphere.daylight);
-        hemisphere.color.multiplyScalar(gain);
-        hemisphere.groundColor.multiplyScalar(gain);
+        _legacySky.multiplyScalar(gain);
+        _legacyGround.multiplyScalar(gain);
       }
+      _legacySky.multiplyScalar(legacyIntensity);
+      _legacyGround.multiplyScalar(legacyIntensity);
+      // What the PMREM's diffuse lobe gave an up- and a down-facing surface.
+      _envBand.copy(_top).lerp(_horizon, 0.5);
+      if (!referenceLighting) neutraliseNightFill(_envBand, atmosphere.daylight);
+      addScaledColour(_legacySky, _envBand, LEGACY_DIFFUSE_ENVIRONMENT * Math.PI);
+      addScaledColour(_legacyGround, _ground, LEGACY_DIFFUSE_ENVIRONMENT * Math.PI);
+
+      const contract = referenceLighting ? 0 : skyFillContractWeight(atmosphere.daylight);
+      if (contract > 0) {
+        skyFillColours(
+          _contractSky,
+          _contractGround,
+          _horizon,
+          _top,
+          _ground,
+          atmosphere.daylight,
+          atmosphere.solarElevation,
+          atmosphere.lightMultiplier,
+          celestial.goldenHour
+        );
+        _legacySky.lerp(_contractSky, contract);
+        _legacyGround.lerp(_contractGround, contract);
+      }
+      if (!referenceLighting) {
+        capSkyFill(
+          _legacySky,
+          _legacyGround,
+          skyFillCeiling(atmosphere.solarElevation, atmosphere.lightMultiplier)
+        );
+        applyLowSunFill(
+          _legacySky,
+          _legacyGround,
+          celestial.sunDirection[1],
+          atmosphere.lightMultiplier,
+          LOW_SUN_TERM.value,
+          _hueTaken
+        );
+      }
+      // Indoors the arm is given back (litHallLowSun); zero outside its hours.
+      const giveBack = referenceLighting ? 0 : clamp01(HALL_LOW_SUN_TERM.value);
+      const undo = HALL_FILL_UNDO;
+      undo.sky.x = _hueTaken.sky.r * giveBack;
+      undo.sky.y = _hueTaken.sky.g * giveBack;
+      undo.sky.z = _hueTaken.sky.b * giveBack;
+      undo.ground.x = _hueTaken.ground.r * giveBack;
+      undo.ground.y = _hueTaken.ground.g * giveBack;
+      undo.ground.z = _hueTaken.ground.b * giveBack;
+      const keyGain = LOW_SUN_KEY_GAIN_APPLIED.value;
+      undo.key.x = keyGain > 0 ? (1 / keyGain - 1) * giveBack : 0;
+      hemisphere.intensity = 1;
+      hemisphere.color.copy(_legacySky);
+      hemisphere.groundColor.copy(_legacyGround);
     }
 
     if (hdriEnvironmentActive) return;
@@ -792,7 +1373,13 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
       neutraliseTwilightFill(_horizon, atmosphere.solarElevation);
       // The horizon arrives already day-neutralised from the ambient
       // (`applySkyAmbientPalette`); the zenith band is the raw sky top.
-      neutraliseDaylightFill(_top, atmosphere.daylight, DAYLIGHT_ZENITH_FILL_NEUTRALISE);
+      const skyHue = clamp01(ENV_SKY_HUE_TERM.value);
+      neutraliseDaylightFill(
+        _top,
+        atmosphere.daylight,
+        DAYLIGHT_ZENITH_FILL_NEUTRALISE * (1 - skyHue)
+      );
+      restoreDaylightHue(_horizon, atmosphere.daylight, skyHue);
     }
 
     const now = performance.now();
@@ -803,9 +1390,13 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
       _sunDirection.normalize();
 
       const moved = _sunDirection.dot(lastSunRef.current) < REGENERATE_SUN_DOT;
+      // The horizon band is half of what a pipe mirrors; a change of horizon
+      // alone never rebuilt it.
       const recoloured =
         colorDistanceSquared(_top, lastTopRef.current) >
-        REGENERATE_COLOR_DELTA * REGENERATE_COLOR_DELTA;
+          REGENERATE_COLOR_DELTA * REGENERATE_COLOR_DELTA ||
+        colorDistanceSquared(_horizon, lastHorizonRef.current) >
+          REGENERATE_COLOR_DELTA * REGENERATE_COLOR_DELTA;
       const stale = lastGeneratedRef.current === 0;
       const settled = now - lastGeneratedRef.current >= REGENERATE_MIN_INTERVAL_MS;
 
@@ -829,25 +1420,42 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
         const generated = generator.fromEquirectangular(source, previous);
         targetRef.current = generated;
         scene.environment = generated.texture;
-        // Written here and nowhere else, which is load-bearing on the Ultra
-        // path: drei's `<Environment>` captures `scene.environment` and
-        // `scene.environmentIntensity` at mount and restores both on unmount,
-        // and this rig reclaims them because the effect above resets
-        // `lastGeneratedRef` to 0 on the way back, forcing `stale` here. Drop
-        // that reset and Ultra silently keeps whatever the HDRI left behind.
-        // (Its restore of `scene.environment` is only safe because the target
-        // below is reused - the pointer it captured is still the live one.)
-        scene.environmentIntensity = ENVIRONMENT_INTENSITY;
+        // `scene.environment` is written here and nowhere else, which is
+        // load-bearing on the Ultra path: drei's `<Environment>` captures
+        // `scene.environment` and `scene.environmentIntensity` at mount and
+        // restores both on unmount, and this rig reclaims them because the
+        // effect above resets `lastGeneratedRef` to 0 on the way back, forcing
+        // `stale` here. Drop that reset and Ultra silently keeps whatever the
+        // HDRI left behind. (Its restore of `scene.environment` is only safe
+        // because the target below is reused - the pointer it captured is
+        // still the live one.) The intensity is written below the early
+        // return for the HDRI, so it never fights `<Environment>` either.
         if (previous !== null && previous !== generated) previous.dispose();
 
         lastSunRef.current.copy(_sunDirection);
         lastTopRef.current.copy(_top);
+        lastHorizonRef.current.copy(_horizon);
         lastGeneratedRef.current = now;
       }
     }
 
     const target = targetRef.current;
     if (!target) return;
+
+    // D-124: the level that matches the bands last written to this frame's
+    // fill. Per frame (scalars), so a fill control such as `litLowSun` moves
+    // the reflections with it under a held frame, with no rebuild.
+    levelRef.current =
+      hemisphere && !referenceLighting
+        ? environmentReflectionLevel(hemisphere.color, lastTopRef.current, lastHorizonRef.current)
+        : ENVIRONMENT_INTENSITY;
+
+    // Written every frame (a scalar), so the `litEnvLevel` control and the
+    // reference arm take effect without waiting for a rebuild.
+    scene.environmentIntensity = referenceLighting
+      ? ENVIRONMENT_INTENSITY
+      : ENVIRONMENT_INTENSITY +
+        (levelRef.current - ENVIRONMENT_INTENSITY) * clamp01(ENVIRONMENT_LEVEL_TERM.value);
 
     // A REGENERATION IS NOT A REASON TO RE-WALK THE GRAPH.
     //

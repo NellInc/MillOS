@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AMBIENT_DAY,
+  SUN_KEY_NOON,
   getOvercastWeight,
   overcastKeyScatter,
   SITE_LATITUDE_DEG,
@@ -99,7 +101,8 @@ describe('atmosphere sampling', () => {
     expect(noon.sunOpacity).toBeGreaterThan(0.8);
     expect(noon.moonOpacity).toBe(0);
     expect(noon.starOpacity).toBe(0);
-    expect(noon.sunLightIntensity).toBeCloseTo(3.1, 5);
+    // D-124 raised the key from 3.1 to SUN_KEY_NOON (sun/shade 3.4 -> 4.3 at noon).
+    expect(noon.sunLightIntensity).toBeCloseTo(SUN_KEY_NOON, 5);
     expect(noon.moonLightIntensity).toBe(0);
 
     expect(dusk.sunOpacity).toBeGreaterThan(0);
@@ -124,7 +127,8 @@ describe('atmosphere sampling', () => {
     const noon = sampleCelestial(sampleAtmosphere(0, 12, 'clear'));
     const morning = sampleCelestial(sampleAtmosphere(0, 9, 'clear'));
 
-    expect(noon.ambientLightIntensity).toBeCloseTo(0.22, 5);
+    // D-124: the hemisphere is the daylight sky fill; ambient is only a floor.
+    expect(noon.ambientLightIntensity).toBeCloseTo(AMBIENT_DAY, 5);
     expect(noon.ambientLightIntensity / noon.sunLightIntensity).toBeLessThan(0.15);
     expect(morning.ambientLightIntensity / morning.sunLightIntensity).toBeLessThan(0.2);
 
@@ -182,7 +186,7 @@ describe('overcast weather', () => {
     const clear = sampleCelestial(sampleAtmosphere(0, 12, 'clear'));
     const rain = sampleCelestial(sampleAtmosphere(0, 12, 'rain'));
     expect(getOvercastWeight(0.2)).toBe(0);
-    expect(clear.sunLightIntensity).toBeCloseTo(3.1, 10);
+    expect(clear.sunLightIntensity).toBeCloseTo(SUN_KEY_NOON, 10);
     // Clear rain key was 2.10: crisp full-strength shadows under a rain sky.
     expect(rain.sunLightIntensity).toBeLessThan(1.4);
     expect(rain.ambientLightIntensity / rain.sunLightIntensity).toBeGreaterThan(0.22);
@@ -200,7 +204,10 @@ describe('overcast weather', () => {
     // At most a quarter of the rain sun stays direct.
     expect(1 - scatter).toBeLessThanOrEqual(0.27);
     const rain = sampleCelestial(rainAtmosphere);
-    const unscattered = 0.15 + rainAtmosphere.daylight * rainAtmosphere.lightMultiplier * 2.95;
+    // D-124 scales the whole key curve by SUN_KEY_NOON / 3.1.
+    const unscattered =
+      (SUN_KEY_NOON / 3.1) *
+      (0.15 + rainAtmosphere.daylight * rainAtmosphere.lightMultiplier * 2.95);
     expect(rain.sunLightIntensity).toBeCloseTo(unscattered * (1 - scatter), 10);
     // The scattered light comes back as fill: the deck is brighter than the key.
     expect(rain.ambientLightIntensity).toBeGreaterThan(rain.sunLightIntensity * 0.75);

@@ -580,6 +580,10 @@ const tarmacColorTexture = RECIPES.tarmacColor();
 // the lower frame of `shipping`), the car parks 25 x 25. See the concrete note.
 markSurfaceSubstrate(tarmacColorTexture, 'paving');
 const tarmacRoughnessTexture = RECIPES.tarmacRoughness();
+// The yard's aggregate map (the pre-energy tarmac, unchanged), lifted to
+// concrete by YARD_CONCRETE_GAIN in the truck yard and the terrain.
+const yardTarmacColorTexture = RECIPES.yardTarmacColor();
+configureTexture(yardTarmacColorTexture, 16);
 configureTexture(tarmacColorTexture, 16);
 configureTexture(tarmacRoughnessTexture, 16);
 
@@ -692,6 +696,7 @@ export const PROCEDURAL_TEXTURES = {
   grassColor: grassColorTexture,
   grassRoughness: grassRoughnessTexture,
   tarmacColor: tarmacColorTexture,
+  yardTarmacColor: yardTarmacColorTexture,
   tarmacRoughness: tarmacRoughnessTexture,
   rust: rustTexture,
   safetyStripe: safetyStripeTexture,

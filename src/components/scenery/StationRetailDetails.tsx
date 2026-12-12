@@ -435,16 +435,21 @@ function createPrintGeometry() {
   // radius 0.022, axis y 1.1): troughs at z -0.668, -0.5 and -0.332, where a
   // 0.038 m sausage touching both rollers centres at y 1.1 + 0.0428. At z
   // +-0.15 and y 1.15 two of them sat half on a roller crown (rt6-base).
-  for (const z of [-0.168, 0, 0.168]) {
-    parts.push(
-      styled(
-        new THREE.CapsuleGeometry(0.038, 0.33, farDetail ? 2 : 4, segments(10))
-          .rotateZ(Math.PI / 2)
-          .translate(-10, 1.1428, -0.5 + z),
-        '#ae6441'
-      )
+  // A full grill, one in every trough (2026-12-09: three sausages in a
+  // six-roller grill read as a toast rack, station-shop rt6). Each is a
+  // slightly different cook, with the scorch bands the rollers leave and a
+  // darker underside, so they read as food rather than three orange pills.
+  const cooks = ['#a65a37', '#b8693f', '#9b4f30', '#b06240', '#a35835'];
+  [-0.168, -0.084, 0, 0.084, 0.168].forEach((z, k) => {
+    const sausage = styled(
+      new THREE.CapsuleGeometry(0.037, 0.33, farDetail ? 2 : 6, segments(12))
+        .rotateZ(Math.PI / 2)
+        .translate(-10, 1.1428, -0.5 + z),
+      cooks[k]
     );
-  }
+    if (!farDetail) scorchSausage(sausage, -0.5 + z);
+    parts.push(sausage);
+  });
   const geometry = joined(parts);
   // ImageTexture rows run top to bottom; the original DataTexture helper runs
   // bottom to top. Reverse tile rows, preserve each label's upright local V.
@@ -455,6 +460,19 @@ function createPrintGeometry() {
     uv.setY(i, (3 - row + (v - row)) / 4);
   }
   return geometry;
+}
+
+/** Roller scorch bands round a sausage lying along x, and a shaded underside. */
+function scorchSausage(g: THREE.BufferGeometry, z: number) {
+  const pos = g.getAttribute('position'),
+    col = g.getAttribute('color');
+  for (let i = 0; i < pos.count; i++) {
+    const across = Math.atan2(pos.getY(i) - 1.1428, pos.getZ(i) - z);
+    const band = Math.pow(Math.max(0, Math.cos(across * 3)), 6) * 0.32;
+    const under = Math.max(0, -(pos.getY(i) - 1.1428) / 0.037) * 0.18;
+    const f = 1 - band - under;
+    col.setXYZ(i, col.getX(i) * f, col.getY(i) * f, col.getZ(i) * f);
+  }
 }
 
 function createHardwareGeometry() {
@@ -881,23 +899,68 @@ function createGlassGeometry() {
   );
   return joined(p);
 }
+/**
+ * The auger's churn, painted into the slush: pale frozen ribbons winding up
+ * the bowl. Flat pink and blue cylinders read as painted posts behind 0.14
+ * glass (2026-12-09, station-shop rt6); the ribbons are what says
+ * "turning ice".
+ */
+function churnSlush(g: THREE.BufferGeometry, x: number, pale: string) {
+  const pos = g.getAttribute('position'),
+    col = g.getAttribute('color'),
+    ice = new THREE.Color(pale),
+    c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const theta = Math.atan2(pos.getZ(i) + 1.9, pos.getX(i) - x);
+    const ribbon = Math.pow(0.5 + 0.5 * Math.sin(theta * 2 + pos.getY(i) * 34), 5) * 0.7;
+    c.fromArray(col.array, i * 3).lerp(ice, ribbon);
+    col.setXYZ(i, c.r, c.g, c.b);
+  }
+  return g;
+}
+/** Wet bowl highlight: a bright sliver on the +x (customer) quarter of each bowl. */
+function bowlGlint(x: number, start: number, width: number) {
+  return styled(
+    new THREE.CylinderGeometry(0.1235, 0.1235, 0.44, 3, 1, true, start, width).translate(
+      x,
+      1.3,
+      -1.9
+    ),
+    '#eef4f3'
+  );
+}
 function createSlushGeometry() {
+  const fill: [number, number][] = [
+    [0, 1.042],
+    [0.095, 1.042],
+  ];
+  for (let y = 1.064; y < 1.5; y += 0.022) fill.push([0.107, y]);
+  fill.push([0.107, 1.5], [0, 1.5]);
   return joined(
     [-10.15, -9.85]
       .map((x) => x + STATION_APPLIANCE_SHIFT.slush)
       .flatMap((x, i) => [
         // Filled to just under the collar, as a running machine is: at 1.493
         // a 10 cm band of empty glass separated the slush from the lid.
+        churnSlush(
+          lathe(fill, i === 0 ? '#b94743' : '#407f9e', [x, 0, -1.9], 24),
+          x,
+          i === 0 ? '#e7b1aa' : '#b4dbe9'
+        ),
+        bowlGlint(x, Math.PI / 2 - 0.62, 0.11),
+        bowlGlint(x, Math.PI / 2 - 0.42, 0.04),
+        // The auger's chrome spindle nose standing through the frozen crown.
         lathe(
           [
-            [0, 1.042],
-            [0.095, 1.042],
-            [0.107, 1.064],
-            [0.107, 1.5],
-            [0, 1.5],
+            [0, 1.53],
+            [0.016, 1.53],
+            [0.016, 1.575],
+            [0.01, 1.586],
+            [0, 1.588],
           ],
-          i === 0 ? '#b94743' : '#407f9e',
-          [x, 0, -1.9]
+          '#c9cfcc',
+          [x, 0, -1.9],
+          10
         ),
         // A paler frozen crown, so the contents read as ice rather than paint.
         lathe(

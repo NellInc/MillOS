@@ -176,14 +176,20 @@ interface Leaflet {
 }
 
 const PALETTES: Record<FoliageKind, { dark: number[]; light: number[]; autumn: number[] }> = {
+  // Leaf green, not olive-grey. The D-124 olive (#485b2b-#6d7d3b, g/r 1.2
+  // in sRGB) measured g/r 1.07-1.17 on lit crowns at noon once sky fill and
+  // sheen were added: grey, "frosted". A lit leaf is about sRGB (63, 89, 48),
+  // g/r 1.4; these sit there with blue low, so lighting cannot push them grey.
   broadleaf: {
-    dark: [0.247, 0.42, 0.165], // #3f6b2a
-    light: [0.467, 0.659, 0.247], // #77a83f
-    autumn: [0.63, 0.55, 0.19],
+    dark: [0.247, 0.361, 0.125], // #3f5c20
+    light: [0.384, 0.502, 0.18], // #62802e
+    autumn: [0.48, 0.47, 0.17],
   },
   needle: {
-    dark: [0.129, 0.302, 0.176], // #214d2d
-    light: [0.267, 0.475, 0.263], // #447943
+    // Darker than broadleaf and a little bluer, never grey: the #2f4230
+    // pair carried blue equal to red (b/r 1.0) and read pale grey-green.
+    dark: [0.157, 0.259, 0.118], // #28421e
+    light: [0.235, 0.361, 0.157], // #3c5c28
     autumn: [0.35, 0.4, 0.22],
   },
 };
@@ -223,9 +229,11 @@ const buildLeaflets = (kind: FoliageKind, cell: number, count: number): Leaflet[
       rot = rnd(seed, i * 7 + 4) * Math.PI;
     }
 
-    // Colour: dark->light ramp, with a minority of yellowed leaves.
+    // Colour: dark->light ramp, with a few yellowed leaves. One in eight at a
+    // bright straw read as a posterised yellow speckle over every crown; one in
+    // twenty-five, at a muted olive-gold, reads as a summer crown's odd old leaf.
     const t = rnd(seed, i * 7 + 5);
-    const autumn = rnd(seed, i * 7 + 6) > 0.88;
+    const autumn = rnd(seed, i * 7 + 6) > 0.96;
     const target = autumn ? palette.autumn : palette.light;
     let r = palette.dark[0] + (target[0] - palette.dark[0]) * t;
     let g = palette.dark[1] + (target[1] - palette.dark[1]) * t;
@@ -677,6 +685,231 @@ export const generateGrassBladeAtlas = (size: number = 256): THREE.DataTexture =
             data[i + 2] = Math.round(Math.min(1, (baseB + (tipB - baseB) * tn) * shade) * 255);
             data[i + 3] = 255;
           }
+        }
+      }
+    }
+
+    fillCellBackground(data, size, bleedColor(data, size, 3), 2);
+    dilateAlpha(data, size, 0.6);
+
+    const texture = createColorDataTexture(data, size, size);
+    texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.anisotropy = 8;
+    return texture;
+  });
+};
+
+/** Cells of `generateMeadowAtlas`, in its 2x2 order. */
+export const MEADOW_CELLS = { longGrass: 0, wildflowers: 1, reeds: 2, fern: 3 } as const;
+/** Texels at 512 left round each plant inside its meadow-atlas cell. */
+export const MEADOW_CELL_PAD = 4;
+
+/**
+ * RGBA 2x2 atlas for the ground cover (GroundCover.tsx): long grass with seed
+ * heads, a wildflower sward, reeds and rushes with bulrush heads, and a fern.
+ * Every plant roots on its cell's v=0 edge, as the grass atlas does, so a card
+ * stands flush in the turf. Colours are authored sRGB albedo: the grass sits
+ * just above the turf's own #4b5d35-#62753f, so a drift reads as the same
+ * sward grown long rather than a second green laid on it.
+ */
+export const generateMeadowAtlas = (size: number = 512): THREE.DataTexture => {
+  return getTexture(`foliage-meadow-${size}`, () => {
+    const data = new Uint8Array(size * size * 4);
+    const cell = size >> 1;
+    // Each plant is painted inside its cell less `MEADOW_CELL_PAD` on every
+    // side (scaled to the size), so far mips average a cell with its own
+    // background rather than its neighbour; the clump's UVs inset to match.
+    const pad = Math.round((MEADOW_CELL_PAD * size) / 512);
+    const inner = cell - 2 * pad;
+    // No stroke narrower than 3 px at 512: thinner aliases at the base level
+    // and is gone one mip down.
+    const minRadius = (1.5 * size) / 512;
+    const hex = (value: number): [number, number, number] => [
+      ((value >> 16) & 255) / 255,
+      ((value >> 8) & 255) / 255,
+      (value & 255) / 255,
+    ];
+    // One disc of paint at cell-relative (u, v), radius in cell units.
+    const dab = (c: number, u: number, v: number, r: number, rgb: readonly number[]) => {
+      const ox = (c % 2) * cell;
+      const oy = (c >> 1) * cell;
+      const pr = Math.max(minRadius, r * inner);
+      const cx = pad + u * inner;
+      const cy = pad + v * inner;
+      for (let y = Math.floor(cy - pr); y <= Math.ceil(cy + pr); y++)
+        for (let x = Math.floor(cx - pr); x <= Math.ceil(cx + pr); x++) {
+          if (x < pad || x > cell - pad - 1 || y < pad || y > cell - pad - 1) continue;
+          if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > pr * pr) continue;
+          const i = ((oy + y) * size + ox + x) * 4;
+          data[i] = Math.round(Math.min(1, rgb[0]) * 255);
+          data[i + 1] = Math.round(Math.min(1, rgb[1]) * 255);
+          data[i + 2] = Math.round(Math.min(1, rgb[2]) * 255);
+          data[i + 3] = 255;
+        }
+    };
+    // A tapering stroke along a quadratic bend, coloured base -> tip.
+    const blade = (
+      c: number,
+      rootU: number,
+      lean: number,
+      tall: number,
+      width: number,
+      base: readonly number[],
+      tip: readonly number[],
+      taper = 0.85
+    ): [number, number] => {
+      const steps = Math.ceil(tall * cell * 1.2);
+      let u = rootU;
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        u = rootU + lean * t * t;
+        const shade = 0.74 + 0.26 * t;
+        dab(
+          c,
+          u,
+          t * tall,
+          width * (1 - t * taper),
+          base.map((b, k) => (b + (tip[k] - b) * t) * shade)
+        );
+      }
+      return [u, tall];
+    };
+    const GREEN_BASE = hex(0x3a4a26);
+    const GREEN_TIP = hex(0x7a8c4a);
+    const STRAW_BASE = hex(0x6a6034);
+    const STRAW_TIP = hex(0xb8a868);
+
+    // 0: long grass, a third of it gone to seed.
+    {
+      const seed = 211.7;
+      for (let b = 0; b < 34; b++) {
+        const dry = rnd(seed, b * 7) > 0.85;
+        blade(
+          0,
+          0.08 + rnd(seed, b * 7 + 1) * 0.84,
+          (rnd(seed, b * 7 + 2) - 0.5) * 0.5,
+          0.5 + rnd(seed, b * 7 + 3) * 0.46,
+          0.011 + rnd(seed, b * 7 + 4) * 0.01,
+          dry ? STRAW_BASE : GREEN_BASE,
+          dry ? STRAW_TIP : GREEN_TIP
+        );
+      }
+      for (let h = 0; h < 7; h++) {
+        const [u, v] = blade(
+          0,
+          0.12 + rnd(seed, 300 + h) * 0.76,
+          (rnd(seed, 320 + h) - 0.5) * 0.3,
+          0.78 + rnd(seed, 340 + h) * 0.18,
+          0.004,
+          STRAW_BASE,
+          STRAW_TIP,
+          0.2
+        );
+        for (let k = 0; k < 6; k++)
+          dab(0, u + (k % 2 ? 0.006 : -0.006), v - k * 0.012, 0.009, hex(0xc2b077));
+      }
+    }
+
+    // 1: a wildflower sward: ox-eye daisy, buttercup, knapweed, red campion, cornflower.
+    {
+      const seed = 377.1;
+      for (let b = 0; b < 22; b++)
+        blade(
+          1,
+          0.08 + rnd(seed, b * 5) * 0.84,
+          (rnd(seed, b * 5 + 1) - 0.5) * 0.45,
+          0.32 + rnd(seed, b * 5 + 2) * 0.4,
+          0.011 + rnd(seed, b * 5 + 3) * 0.008,
+          GREEN_BASE,
+          GREEN_TIP
+        );
+      // Every channel at or under #d6, the albedo ceiling: the #f2efe2 daisy and
+      // #e8c22c buttercup glowed pale over dark turf at 22:00 (`forecourt`).
+      const flowers: [number, number][] = [
+        [0xd6d3c6, 0xd0a828], // ox-eye daisy, gold eye
+        [0xd6d3c6, 0xd0a828],
+        [0xd4b02a, 0xc99d1c], // buttercup
+        [0xd4b02a, 0xc99d1c],
+        [0x8c4f92, 0x6e3a76], // knapweed
+        [0xd2668a, 0xb44c70], // red campion
+        [0x5a7cc8, 0x3f5ea8], // cornflower
+      ];
+      for (let f = 0; f < 15; f++) {
+        const [petal, eye] = flowers[Math.floor(rnd(seed, 500 + f) * flowers.length)];
+        const [u, v] = blade(
+          1,
+          0.1 + rnd(seed, 520 + f) * 0.8,
+          (rnd(seed, 540 + f) - 0.5) * 0.25,
+          0.42 + rnd(seed, 560 + f) * 0.48,
+          0.0045,
+          hex(0x40552a),
+          hex(0x5d7436),
+          0.1
+        );
+        const r = 0.02 + rnd(seed, 580 + f) * 0.014;
+        dab(1, u, v, r, hex(petal));
+        dab(1, u, v, r * 0.42, hex(eye));
+      }
+    }
+
+    // 2: reeds and rushes, near vertical, with a few bulrush heads.
+    {
+      const seed = 613.3;
+      for (let b = 0; b < 24; b++)
+        blade(
+          2,
+          0.1 + rnd(seed, b * 5) * 0.8,
+          (rnd(seed, b * 5 + 1) - 0.5) * 0.22,
+          0.62 + rnd(seed, b * 5 + 2) * 0.36,
+          0.012 + rnd(seed, b * 5 + 3) * 0.008,
+          hex(0x34482a),
+          rnd(seed, b * 5 + 4) > 0.8 ? hex(0xa49a5c) : hex(0x6f8a48),
+          0.9
+        );
+      for (let h = 0; h < 4; h++) {
+        const [u, v] = blade(
+          2,
+          0.2 + rnd(seed, 400 + h) * 0.6,
+          (rnd(seed, 420 + h) - 0.5) * 0.08,
+          0.82 + rnd(seed, 440 + h) * 0.14,
+          0.005,
+          hex(0x4a5a30),
+          hex(0x5a6a38),
+          0
+        );
+        for (let k = 0; k < 9; k++) dab(2, u, v - 0.04 - k * 0.009, 0.014, hex(0x5b3a22));
+      }
+    }
+
+    // 3: a fern, fronds arching out of one crown, pinnae shortening to the tip.
+    {
+      const seed = 811.9;
+      const fronds = 7;
+      for (let f = 0; f < fronds; f++) {
+        const side = (f / (fronds - 1)) * 2 - 1;
+        const reach = 0.32 + rnd(seed, f) * 0.08;
+        const rise = 0.55 + rnd(seed, f + 20) * 0.35 - Math.abs(side) * 0.25;
+        const steps = 60;
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          // Rachis: out along `side`, up, then drooping at the tip.
+          const u = 0.5 + side * reach * t;
+          const v = rise * (2 * t - 1.35 * t * t) + 0.02;
+          const green = hex(0x3b6228).map((c, k) => c + (hex(0x6e9a40)[k] - c) * t);
+          dab(3, u, v, 0.006, green);
+          if (s % 3 !== 0 || t < 0.08) continue;
+          const pinna = 0.075 * (1 - t) + 0.012;
+          for (const dir of [-1, 1])
+            for (let p = 1; p <= 5; p++) {
+              const q = (p / 5) * pinna;
+              dab(
+                3,
+                u - dir * q * 0.35 * Math.sign(side || 1),
+                v + dir * q,
+                0.008 * (1 - p / 7),
+                green
+              );
+            }
         }
       }
     }

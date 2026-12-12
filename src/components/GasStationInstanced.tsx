@@ -7,10 +7,17 @@ import {
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { DeadDinoPylonFace, BusinessBrandMark } from './scenery/HeritageSignage';
 import {
+  applyLampGain,
   ExteriorDownlight,
   ExteriorLampPool,
   EXTERIOR_LAMP_LENS_MATERIAL,
+  EXTERIOR_LAMP_LEVEL,
+  LAMP_GLOW_MATERIAL,
+  LAMP_GLOW_QUAD,
 } from './exterior/ExteriorLighting';
+import { useFrame } from '@react-three/fiber';
+import { onVisualTerm, visualTerm } from '../runtime/visualTerms';
+import { createLinearDataTexture } from '../utils/textureGenerator';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET } from '../constants/renderLayers';
@@ -841,7 +848,227 @@ export const STATION_CANOPY_LIGHTS = [-2.8, 2.8].map((z) => ({
   intensity: 72,
   distance: 11.5,
   color: '#ffe4c4',
+  // Term `litCanopyLight`: each bank aimed at the pump on its side (its face at
+  // 0.6 m), not straight down. Straight down, the 71 degree cone put its hot
+  // spot 1.5 m out from the island and spilled 6 m past the canopy edge, so the
+  // forecourt's one pool lay in front of the pumps and their tops stayed dark.
+  aim: [-Math.sign(z) * 2, -3.6, -Math.sign(z) * 2] as const,
 }));
+/**
+ * THE CANOPY AT NIGHT (2026-12-11, term `frmCanopyGlow`). The judge read the
+ * forecourt canopy as unlit at 22:00: the six soffit lenses are small, the
+ * downlights light the pumps and the ground, and nothing lit the canopy
+ * itself, so from the yard it was a dark slab over a lit forecourt. A real
+ * forecourt canopy at night shows a backlit fascia and a soffit washed around
+ * each fitting. This is that emitted and spilled light, unlit and additive
+ * (light pools and spill are `meshBasicMaterial` by the house rule), one
+ * draw, faded with the exterior lamp level and hidden by day.
+ *
+ * Canopy-local metres: fascia faces at x +-8.25 and z +-6.25, y 4.40-4.80
+ * (the keyline sits on the long faces at z +-6.251); the soffit at 4.40.
+ */
+export const STATION_CANOPY_GLOW = {
+  fascia: { halfX: 8.25, halfZ: 6.25, bottom: 4.42, top: 4.78, standoff: 0.006 },
+  /** Soffit spill quad round each lens, and its height just under the soffit. */
+  spill: { width: 3.6, depth: 2.2, y: 4.396 },
+  /** Opacity at full lamp level: fascia, then soffit spill (texture alpha). */
+  // 0.42 read as a light box at luma 125 that lit nothing under it and washed
+  // the logo's green badge out (blind read, night forecourt).
+  strength: 0.16,
+  color: '#ffd9a6',
+} as const;
+/** The six soffit lenses (`createStationDetailLayout`, 'soffit-lens'). */
+const STATION_CANOPY_LENSES = [-5, 0, 5].flatMap((x) =>
+  [-2.8, 2.8].map((z) => ({ position: [x, 4.255, z] as const }))
+);
+const CANOPY_GLOW_TERM = visualTerm('frmCanopyGlow');
+/**
+ * THE CANOPY LIGHTS ITS OWN GROUND (term `litCanopyLight`, round 3, judge #6).
+ * With the fascia held at luma 70, the canopy still read dark at 22:00: from
+ * the forecourt camera (9 degrees up) the soffit and its lenses are hidden
+ * behind the fascia, and the two banks' one pool lay in front of the pumps.
+ * So, with the banks aimed at the pumps (`STATION_CANOPY_LIGHTS.aim`):
+ *  - a soft pool on the apron under each of the six fittings, drawn in the
+ *    glow's own draw (a vertex colour lifts it from the fascia's strength to
+ *    `wash.peak`), so the whole canopy footprint reads lit from above;
+ *  - a halo round each fitting (the lamp heads' `exterior-lamp-glow` shader,
+ *    one instanced draw at night), whose lower half shows under the fascia
+ *    edge from the yard and in full from under the canopy.
+ */
+export const STATION_CANOPY_LIGHT = {
+  /** Apron pool under each lens: x by z metres, and its height over the apron. */
+  wash: { width: 6.4, depth: 5.2, y: 0.04, peak: 0.3 },
+  /** Halo centre just under each lens, and its radius. */
+  halo: { y: 4.12, radius: 1.4 },
+} as const;
+const CANOPY_LIGHT_TERM = visualTerm('litCanopyLight');
+/** Vertices of the glow mesh that belong to the apron pools (the last six quads). */
+const CANOPY_WASH_VERTICES = STATION_CANOPY_LENSES.length * 4;
+const CANOPY_GLOW_GEOMETRY = (() => {
+  const G = STATION_CANOPY_GLOW;
+  const F = G.fascia;
+  const parts: THREE.BufferGeometry[] = [];
+  const h = F.top - F.bottom;
+  const y = (F.top + F.bottom) / 2;
+  // The fascia band takes the texture's flat centre (u, v 0.5): an even glow.
+  const flat = (g: THREE.BufferGeometry) => {
+    const uv = g.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.5);
+    return g;
+  };
+  for (const side of [-1, 1]) {
+    parts.push(
+      flat(new THREE.PlaneGeometry(2 * F.halfX, h))
+        .rotateY(side > 0 ? 0 : Math.PI)
+        .translate(0, y, side * (F.halfZ + F.standoff))
+    );
+    parts.push(
+      flat(new THREE.PlaneGeometry(2 * F.halfZ, h))
+        .rotateY((side * Math.PI) / 2)
+        .translate(side * (F.halfX + F.standoff), y, 0)
+    );
+  }
+  for (const { position } of STATION_CANOPY_LENSES)
+    parts.push(
+      new THREE.PlaneGeometry(G.spill.width, G.spill.depth)
+        .rotateX(Math.PI / 2)
+        .translate(position[0], G.spill.y, position[2])
+    );
+  const W = STATION_CANOPY_LIGHT.wash;
+  for (const { position } of STATION_CANOPY_LENSES)
+    parts.push(
+      new THREE.PlaneGeometry(W.width, W.depth)
+        .rotateX(-Math.PI / 2)
+        .translate(position[0], W.y, position[2])
+    );
+  const merged = mergeGeometries(
+    parts.map((g) => {
+      g.deleteAttribute('normal');
+      const white = new Float32Array(g.getAttribute('position').count * 3).fill(1);
+      g.setAttribute('color', new THREE.BufferAttribute(white, 3));
+      return g;
+    }),
+    false
+  );
+  parts.forEach((g) => g.dispose());
+  if (!merged) throw new Error('Could not merge the canopy glow');
+  merged.computeBoundingSphere();
+  return merged;
+})();
+/** A soft-edged spill: full in the middle, falling to nothing at the rim. */
+const CANOPY_GLOW_TEXTURE = (() => {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size - 0.5;
+      const v = (y + 0.5) / size - 0.5;
+      const r = Math.min(1, Math.hypot(u, v) * 2);
+      const a = Math.pow(1 - r, 1.6);
+      const i = (y * size + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = 255;
+      data[i + 3] = Math.round(a * 255);
+    }
+  const texture = createLinearDataTexture(data, size, size);
+  texture.needsUpdate = true;
+  return texture;
+})();
+const CANOPY_GLOW_MATERIAL = new THREE.MeshBasicMaterial({
+  name: 'station-canopy-glow',
+  color: STATION_CANOPY_GLOW.color,
+  map: CANOPY_GLOW_TEXTURE,
+  transparent: true,
+  opacity: 0,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  side: THREE.FrontSide,
+  polygonOffset: true,
+  polygonOffsetFactor: POLYGON_OFFSET.moderate.factor,
+  polygonOffsetUnits: POLYGON_OFFSET.moderate.units,
+  // Each part's share rides its vertex colour: fascia and spill at their term,
+  // the apron pools at theirs (`writeCanopyGlowShares`).
+  vertexColors: true,
+});
+/**
+ * Write each part's share into the glow's vertex colours: fascia and soffit
+ * spill at `frmCanopyGlow` (the same light as scaling the opacity by it, as
+ * before), the apron pools at `litCanopyLight` times `wash.peak` over the
+ * fascia's strength. Returns whether anything is lit.
+ */
+export function writeCanopyGlowShares(
+  geometry: THREE.BufferGeometry,
+  glow: number,
+  light: number
+): boolean {
+  const colour = geometry.getAttribute('color') as THREE.BufferAttribute;
+  const washFrom = colour.count - CANOPY_WASH_VERTICES;
+  const wash = (STATION_CANOPY_LIGHT.wash.peak / STATION_CANOPY_GLOW.strength) * Math.max(0, light);
+  for (let i = 0; i < colour.count; i++) {
+    const share = i < washFrom ? Math.max(0, glow) : wash;
+    colour.setXYZ(i, share, share, share);
+  }
+  colour.needsUpdate = true;
+  return glow > 0 || light > 0;
+}
+const CANOPY_HALOS = (() => {
+  const H = STATION_CANOPY_LIGHT.halo;
+  const matrix = new THREE.Matrix4();
+  return STATION_CANOPY_LENSES.map(({ position }) =>
+    matrix
+      .clone()
+      .makeScale(H.radius, H.radius, H.radius)
+      .setPosition(position[0], H.y, position[2])
+  );
+})();
+const StationCanopyGlow: React.FC = () => {
+  const ref = useRef<THREE.Mesh>(null);
+  const halosRef = useRef<THREE.InstancedMesh>(null);
+  const shares = useRef({ glow: Number.NaN, light: Number.NaN, lit: false });
+  useLayoutEffect(() => {
+    const halos = halosRef.current;
+    if (!halos) return;
+    CANOPY_HALOS.forEach((matrix, index) => halos.setMatrixAt(index, matrix));
+    halos.instanceMatrix.needsUpdate = true;
+  }, []);
+  useFrame(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const glow = CANOPY_GLOW_TERM.value;
+    const light = CANOPY_LIGHT_TERM.value;
+    const last = shares.current;
+    if (glow !== last.glow || light !== last.light) {
+      last.lit = writeCanopyGlowShares(CANOPY_GLOW_GEOMETRY, glow, light);
+      last.glow = glow;
+      last.light = light;
+    }
+    const level = EXTERIOR_LAMP_LEVEL.value;
+    mesh.visible = last.lit && level > 0.001;
+    CANOPY_GLOW_MATERIAL.opacity = STATION_CANOPY_GLOW.strength * level;
+    const halos = halosRef.current;
+    if (halos) halos.visible = level > 0.001 && light > 0;
+  });
+  return (
+    <>
+      <mesh
+        ref={ref}
+        name="station-canopy-glow"
+        geometry={CANOPY_GLOW_GEOMETRY}
+        material={CANOPY_GLOW_MATERIAL}
+        visible={false}
+        userData={{ noStaticBatch: true }}
+      />
+      <instancedMesh
+        ref={halosRef}
+        name="station-canopy-halos"
+        args={[LAMP_GLOW_QUAD, LAMP_GLOW_MATERIAL, CANOPY_HALOS.length]}
+        frustumCulled={false}
+        visible={false}
+        userData={{ noStaticBatch: true }}
+      />
+    </>
+  );
+};
+
 // One shielded porch fitting makes the side entrance readable without lighting
 // the surrounding meadow. The existing driver owns clear-noon zero and dusk.
 // Working if its seated lens washes the door/threshold and casts no shadow map.
@@ -851,6 +1078,31 @@ export const STATION_DOOR_LIGHT = {
   distance: 3.5,
   color: '#ffe1a8',
 };
+/**
+ * THE SIGN LIGHTS THE LAYBY (term `litSignSpill`). At 22:00 the forecourt's
+ * foreground read 27-34% near-black and the blue car on the layby, 6.5 m in
+ * front of the pylon's camera-side face, was unreadable (fidelity judge,
+ * c8art-night). A backlit 4 x 5 m face throws a broad, soft spill forward and
+ * down; this is that spill, one shadowless spot at the face's centre aimed
+ * across the layby. Sign-group-local metres; colour taken from the cream and
+ * emerald face. The light always exists (a term changes its gain, never the
+ * light count), so no program permutation moves.
+ */
+export const STATION_SIGN_SPILL = {
+  position: [0, 7.2, -0.45] as [number, number, number],
+  aim: [2, -6.7, -6.05] as const,
+  // 80 took the car from luma 5 to 14 (c8art-night against lt9-c8).
+  intensity: 130,
+  distance: 18,
+  angle: 1.0,
+  penumbra: 1,
+  color: '#e6f0d6',
+};
+const SIGN_SPILL_GAIN = { value: 1 };
+onVisualTerm('litSignSpill', (value) => {
+  SIGN_SPILL_GAIN.value = Math.min(1, Math.max(0, value));
+  applyLampGain(SIGN_SPILL_GAIN);
+});
 export const STATION_DETAIL_GEOMETRY = new THREE.BoxGeometry(1, 1, 1);
 const STATION_DETAIL_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
@@ -1949,8 +2201,14 @@ export const GasStation = React.memo<GasStationProps>(
         </mesh>
         <group name="station-canopy-light-banks" visible={!referenceLighting}>
           <ExteriorDownlight name="station-door-light" {...STATION_DOOR_LIGHT} />
+          <StationCanopyGlow />
           {STATION_CANOPY_LIGHTS.map((light, index) => (
-            <ExteriorDownlight key={index} name={`station-canopy-light-${index}`} {...light} />
+            <ExteriorDownlight
+              key={index}
+              name={`station-canopy-light-${index}`}
+              aimTerm="litCanopyLight"
+              {...light}
+            />
           ))}
         </group>
 
@@ -2120,6 +2378,13 @@ export const GasStation = React.memo<GasStationProps>(
               <DeadDinoPylonFace />
             </group>
           ))}
+          <group visible={!referenceLighting}>
+            <ExteriorDownlight
+              name="station-sign-spill"
+              gain={SIGN_SPILL_GAIN}
+              {...STATION_SIGN_SPILL}
+            />
+          </group>
         </group>
 
         {/* Match the current terrain datum. Polygon offset separates the asphalt;

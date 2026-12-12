@@ -344,6 +344,15 @@ export const DOC_M_RAMP = Object.freeze({
  * (2026-11-07); the steps keep x -0.9..2.85, 3.75 m wide. The apron runs
  * 0.3 m further out than the head landing so that 1.5 m stays clear between
  * the column base and its kerb.
+ *
+ * 2026-12-12 (D-143): the apron runs on across the door to x +0.9, so the
+ * door has a level 1.5 m turning space on its own axis (TOWN_HALL_ENTRANCE)
+ * and the rail that stood between the ramp and the door (x -0.95) is now the
+ * steps' edge on the far side of the door. Its back edge meets the portico
+ * landing's nosing exactly (z 5.865, rebuild_village_architecture.py), with no
+ * slot down to the first tread. The steps keep x 0.9..2.85. The foot landing
+ * is 1.5 m long and falls 18 mm to the street's paving, so neither end has a
+ * lip.
  */
 export const TOWN_HALL_RAMP = Object.freeze({
   landingY: 0.8,
@@ -352,8 +361,8 @@ export const TOWN_HALL_RAMP = Object.freeze({
    * Its front stands 2 cm proud of the bottom riser (z 7.3), not in its plane.
    */
   top: Object.freeze({ minX: -7.67, maxX: -3.05, minZ: 5.0, maxZ: 7.32 }),
-  /** The apron over the steps' east end, in front of the column: same level as the landing. */
-  apron: Object.freeze({ minX: -3.45, maxX: -0.9, minZ: 5.9, maxZ: 7.63 }),
+  /** The apron over the steps in front of the column and the door: same level as the landing. */
+  apron: Object.freeze({ minX: -3.45, maxX: 0.9, minZ: 5.865, maxZ: 7.63 }),
   /** The flights run along x in [minX, maxX], down toward -Z: kerb's outer face to the wall. */
   minX: -7.67,
   maxX: -6.0,
@@ -370,8 +379,12 @@ export const TOWN_HALL_RAMP = Object.freeze({
   ]),
   /** The level landing between the flights. */
   midLanding: Object.freeze({ fromZ: -1.8, toZ: -3.35, y: 0.4 }),
-  /** The paved landing at the foot, on the ground. */
-  footLanding: Object.freeze({ fromZ: -10.15, toZ: -11.4 }),
+  /**
+   * The paved landing at the foot: level with the flight's toe (y 0) where it
+   * meets it, falling 1:83 to 2 mm above the street's -0.02 m paving at its far
+   * end (level is 1:60 or flatter), across x minX..clearMaxX + kerb.width.
+   */
+  footLanding: Object.freeze({ fromZ: -10.15, toZ: -11.65, endY: -0.018 }),
   railHeight: 0.9,
   /** Handrail centre lines: over the outer kerb, and 73 mm off the plastered wall. */
   outerRailX: -7.62,
@@ -396,6 +409,9 @@ export function townHallRampHeight(x: number, z: number): number | null {
   const r = TOWN_HALL_RAMP;
   for (const level of [r.top, r.apron])
     if (x >= level.minX && x <= level.maxX && z >= level.minZ && z <= level.maxZ) return r.landingY;
+  const foot = r.footLanding;
+  if (x >= r.minX && x <= r.clearMaxX + r.kerb.width && z < foot.fromZ && z >= foot.toZ)
+    return (foot.endY * (foot.fromZ - z)) / (foot.fromZ - foot.toZ);
   if (x < r.minX || x > r.maxX) return null;
   for (const flight of r.flights) {
     const hi = Math.max(flight.fromZ, flight.toZ),
@@ -520,22 +536,171 @@ export const TOWN_HALL_RAMP_LAMPS: readonly {
 })();
 
 /**
+ * The front entrance (D-143), town hall frame. Door numbers are
+ * rebuild_village_architecture.py's `frame('Civic oak double door', 0, 2.55,
+ * 5.04, 2.6, 3.5)` through `door_frame`: an opening 2 x 1.2575 m wide in two
+ * leaves, its architrave and threshold rail 0.15 m proud of the frame plane
+ * (to z 5.19), the rail's top 0.0425 m above the 0.8 m landing.
+ *
+ * - The leaves open inward and are powered: the push pad is on the pier
+ *   beside the plaque, 0.9 m above the landing, on the side the ramp comes in.
+ * - The rail's 42.5 mm is more than a threshold may have (15 mm), so a stone
+ *   threshold ramp rises to its top at 1:12 across the left leaf and the meeting
+ *   stiles (x -1.2575..0.4), hipped down at its sides at the same pitch. The
+ *   right flare stops short of the steps' head paving (x 0.95). The real fix is
+ *   a flush rail in the generator; once townhall.glb is rebuilt with one, the
+ *   wedge goes.
+ * - The 1.5 m turning circle sits on the door's axis beyond the wedge, on the
+ *   portico landing and the apron: level, clear of the door swing (inward) and
+ *   of every rail, kerb and fitting (townHallEntrance.test.ts).
+ * - The direction sign hangs on the apron's front rail facing the square, its
+ *   arrow toward the street (-x) that leads to the ramp's foot.
+ */
+export const TOWN_HALL_ENTRANCE = Object.freeze({
+  door: Object.freeze({
+    /** Half the opening between the architrave's jambs. */
+    halfOpening: 1.2575,
+    /** One leaf's width, and its thickness standing open (DOOR_MEMBER_W depth with the panel). */
+    leafWidth: 1.2575,
+    leafThickness: 0.075,
+    opens: 'inward' as const,
+    powered: true,
+    thresholdTop: 0.8425,
+    /** The front of the threshold rail and the architrave. */
+    faceZ: 5.19,
+  }),
+  /** Threshold ramp: its full-height top edge, its run and rise. */
+  threshold: Object.freeze({ minX: -1.2575, maxX: 0.4, run: 0.51, rise: 0.0425 }),
+  turning: Object.freeze({ x: 0, z: 6.45, radius: 0.75 }),
+  pushPad: Object.freeze({ x: -1.98, y: 1.7, z: 5.0275, size: 0.12, depth: 0.065 }),
+  /** On the apron's front rail (z 7.58), between its rails at 1.4 and 1.7. */
+  routeSign: Object.freeze({ x: 0.32, y: 1.55, z: 7.605, width: 0.36, height: 0.26, arrow: -1 }),
+  /** The welcome mat (VillageArea civic craft 8a): 4 mm, under the 5 mm a chair crosses as level. */
+  mat: Object.freeze({ x: 0, z: 6.2, width: 1.62, depth: 0.68, thickness: 0.004 }),
+});
+
+/** The threshold ramp's walking height at a point in front of the door, or null off it. */
+export function townHallThresholdHeight(x: number, z: number): number | null {
+  const { door, threshold: t } = TOWN_HALL_ENTRANCE;
+  const y = TOWN_HALL_RAMP.landingY;
+  if (z < TOWN_HALL_PORTICO.wallZ) return null;
+  if (z <= door.faceZ) return Math.abs(x) <= door.halfOpening ? door.thresholdTop : null;
+  if (z > door.faceZ + t.run || x < t.minX - t.run || x > t.maxX + t.run) return null;
+  const k = Math.min(door.faceZ + t.run - z, x - (t.minX - t.run), t.maxX + t.run - x) / t.run;
+  return y + t.rise * Math.max(0, Math.min(1, k));
+}
+
+/**
+ * The front steps that remain beside the apron, x from the apron's edge to
+ * each tread's end, as townhall.glb builds them (rebuild_village_architecture.py
+ * 'Civic ascending stair': five 0.16 m risers, treads 0.77 m deep at 0.36 m
+ * centres, 5.7 m wide narrowing 0.15 m a step). Nosing k is the front edge of
+ * the surface k risers down from the landing; the last one (k 4) has the
+ * bottom riser under it. TOWN_HALL_PORTICO keeps the rounded figures the
+ * walker uses.
+ *
+ * Contrasting nosings (dark granite, 55 mm on the tread, 40 mm down the riser)
+ * and a handrail each side, 0.9 m above the pitch line, run on 0.3 m level
+ * past where the pitch line meets the ground. The left rail is bracketed off
+ * the apron's edge guard and starts at the landing's nosing: a 0.3 m extension
+ * onto the landing would stand in front of the right leaf. The right rail starts
+ * on the first tread, where the portico column's base (radius 0.4 at x 2.6,
+ * z 5.62) leaves it room.
+ */
+export const TOWN_HALL_FRONT_STEPS = Object.freeze({
+  minX: TOWN_HALL_RAMP.apron.maxX,
+  topNosingZ: 5.865,
+  going: 0.36,
+  riser: 0.16,
+  risers: 5,
+  /** Half-width of the surface at nosing k (k 0 is the landing). */
+  halfWidth: (k: number) => 2.55 + 0.075 * k,
+  nosing: Object.freeze({ tread: 0.055, riser: 0.04, proud: 0.003 }),
+  railHeight: 0.9,
+  railRadius: 0.022,
+  rails: Object.freeze([
+    Object.freeze({ x: 0.92, fromZ: 5.85 }),
+    Object.freeze({ x: 2.5, fromZ: 6.05 }),
+  ]),
+  /** Level extension past the point where the pitch line meets the ground. */
+  railExtension: 0.3,
+});
+
+/** Nosing k of the front steps: [z, y]. */
+export function townHallStepNosing(k: number): [number, number] {
+  const s = TOWN_HALL_FRONT_STEPS;
+  return [s.topNosingZ + s.going * k, TOWN_HALL_RAMP.landingY - s.riser * k];
+}
+
+/** The pitch line through the front steps' nosings at z, clamped to the landing and the ground. */
+export function townHallStepPitch(z: number): number {
+  const s = TOWN_HALL_FRONT_STEPS;
+  const y = TOWN_HALL_RAMP.landingY - ((z - s.topNosingZ) * s.riser) / s.going;
+  return Math.max(0, Math.min(TOWN_HALL_RAMP.landingY, y));
+}
+
+/** Where a front-step handrail ends: its level extension past the pitch line's foot. */
+export const TOWN_HALL_STEP_RAIL_END_Z =
+  TOWN_HALL_FRONT_STEPS.topNosingZ +
+  (TOWN_HALL_RAMP.landingY * TOWN_HALL_FRONT_STEPS.going) / TOWN_HALL_FRONT_STEPS.riser +
+  TOWN_HALL_FRONT_STEPS.railExtension;
+
+/** The drawn front steps' surface at (x, z), from townhall.glb's own numbers, or null off them. */
+export function townHallFrontStepHeight(x: number, z: number): number | null {
+  const s = TOWN_HALL_FRONT_STEPS;
+  if (x < s.minX || z < s.topNosingZ) return null;
+  const k = Math.ceil((z - s.topNosingZ) / s.going + 1e-9);
+  if (k > s.risers - 1 || x > s.halfWidth(k)) return null;
+  return townHallStepNosing(k)[1];
+}
+
+/** A front-step handrail's top at z: 0.9 m over the pitch line, level past its foot. */
+export function townHallStepRailY(z: number): number {
+  return townHallStepPitch(z) + TOWN_HALL_FRONT_STEPS.railHeight;
+}
+
+/**
+ * Lantern bollards on the forecourt, town hall frame (VillageArea civic craft
+ * 6c, 8f), as x, z; each base is TOWN_HALL_BOLLARD_RADIUS round.
+ */
+export const TOWN_HALL_FORECOURT_BOLLARDS: readonly (readonly [number, number])[] = Object.freeze([
+  Object.freeze([3.28, 7.55] as const),
+  Object.freeze([5.75, 7.55] as const),
+  Object.freeze([-3.2, 8.05] as const),
+]);
+export const TOWN_HALL_BOLLARD_RADIUS = 0.14;
+
+/**
+ * The other standing props on the front forecourt (VillageArea civic craft 2-4),
+ * town hall frame, as plan circles that cover each prop's footprint.
+ */
+export const TOWN_HALL_FORECOURT_FIXTURES = Object.freeze({
+  noticeboard: Object.freeze({ x: 4.55, z: 6.15, r: 0.72 }),
+  urns: Object.freeze([
+    Object.freeze({ x: 3.45, z: 5.85, r: 0.37 }),
+    Object.freeze({ x: 5.65, z: 5.85, r: 0.37 }),
+  ]),
+  /** On the paving beside the bottom step's east cheek, off the stair. */
+  bootScraper: Object.freeze({ x: 3.05, z: 6.9, r: 0.16 }),
+});
+
+/**
  * The step-free way from the front door to the street, in the town hall
- * frame (y is the surface): along the portico landing, round the front of the
- * east column on the apron (midway between the column base and the apron's
- * kerb), along the ramp's landing, down both flights on the middle of the
- * surface and across the foot landing. It keeps a wheelchair's half-width plus
- * 0.1 m off the column base and the rails, and a chair on the portico landing
- * (0.8 m deep, z 5.1..5.9) stays on it (agreedAdjustments.test.ts holds both).
+ * frame (y is the surface): out from the door's threshold ramp across the
+ * turning space, along the apron in front of the east column (midway between
+ * the column base and the apron's kerb), along the ramp's landing, down both
+ * flights on the middle of the surface and across the foot landing. It keeps
+ * a wheelchair's half-width plus 0.1 m off the column base and the rails
+ * (agreedAdjustments.test.ts) and meets the door head on (D-143).
  */
 export const TOWN_HALL_STEP_FREE_ROUTE: readonly (readonly [number, number, number])[] = (() => {
   const r = TOWN_HALL_RAMP;
+  const e = TOWN_HALL_ENTRANCE;
   const rampX = (r.clearMinX + r.clearMaxX) / 2;
   const [f1, f2] = r.flights;
   return Object.freeze([
-    [0, r.landingY, 5.5],
-    [-1.55, r.landingY, 5.5],
-    [-1.55, r.landingY, 6.75],
+    [0, r.landingY, e.door.faceZ + e.threshold.run + 0.05],
+    [0, r.landingY, 6.75],
     [rampX, r.landingY, 6.75],
     [rampX, f1.fromY, f1.fromZ],
     [rampX, f1.toY, f1.toZ],
@@ -570,6 +735,8 @@ export const TOWN_HALL_PORTICO = Object.freeze({
 /** The portico landing or step height at a point in the town hall frame, or null. */
 export function townHallPorticoHeight(x: number, z: number): number | null {
   const p = TOWN_HALL_PORTICO;
+  const threshold = z > 0 ? townHallThresholdHeight(x, z) : null;
+  if (threshold !== null) return threshold;
   const depth = Math.abs(z);
   if (depth >= p.wallZ && depth <= p.nosingZ && Math.abs(x) <= p.landingHalfX)
     return TOWN_HALL_RAMP.landingY;
@@ -627,18 +794,26 @@ export function townHallBlocks(x: number, z: number, feet: number, radius = 0.4)
     if (Math.hypot(lx - px, lz - pz) >= radius + TOWN_HALL_RAIL_HALF_WIDTH) continue;
     if (feet < (townHallRampHeight(px, pz) ?? 0) + TOWN_HALL_RAMP.railHeight) return true;
   }
+  // The front steps' handrails, along z from their top end to their level extension.
+  for (const rail of TOWN_HALL_FRONT_STEPS.rails) {
+    const pz = Math.max(rail.fromZ, Math.min(TOWN_HALL_STEP_RAIL_END_Z, lz));
+    if (Math.hypot(lx - rail.x, lz - pz) >= radius + TOWN_HALL_RAIL_HALF_WIDTH) continue;
+    if (feet < townHallStepRailY(pz)) return true;
+  }
   return false;
 }
 
 /**
  * Corduroy hazard paving across the head and the foot of the front steps, over
- * the width the steps still have beside the ramp's apron (x from -0.85).
+ * the width the steps still have beside the apron (x from 0.95, D-143). The
+ * head pad stops 5 cm short of the west column's base (x 2.2) and clear of the
+ * threshold ramp's flare (x <= 0.91). A pad at y 0 lies on the paving (-0.02).
  */
 export const TOWN_HALL_STEP_TACTILE = Object.freeze([
   // Foot of the flight, a tread's depth out from the bottom nosing (local z 7.3).
-  Object.freeze({ minX: -0.85, maxX: 2.85, minZ: 7.6, maxZ: 8.0, y: 0 }),
+  Object.freeze({ minX: 0.95, maxX: 2.85, minZ: 7.6, maxZ: 8.0, y: 0 }),
   // Head of the flight, on the landing behind the top nosing (local z 5.9).
-  Object.freeze({ minX: -0.85, maxX: 2.6, minZ: 5.35, maxZ: 5.75, y: 0.8 }),
+  Object.freeze({ minX: 0.95, maxX: 2.15, minZ: 5.35, maxZ: 5.75, y: 0.8 }),
 ]);
 
 /** The front door, in the town hall frame: the landing's back edge. */

@@ -8,6 +8,7 @@ type CritterType =
   | 'cat'
   | 'dog'
   | 'duck'
+  | 'goose'
   | 'frog'
   | 'chicken'
   | 'pig'
@@ -84,6 +85,33 @@ export const playCritterSound = (type: CritterType) => {
         osc.start(t);
         osc.stop(t + 0.15);
         break;
+
+      case 'goose': {
+        // Honk: two-part "ha-ronk", lower than the duck's 400 to 300 Hz quack.
+        // A short sawtooth "ha", then a longer square "ronk": the square's odd
+        // harmonics give it the nasal edge. The whole call ends at t + 0.35.
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(300, t);
+        osc.frequency.linearRampToValueAtTime(260, t + 0.09);
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(vol * 0.8, t + 0.02);
+        gain.gain.linearRampToValueAtTime(0, t + 0.09);
+        osc.start(t);
+        osc.stop(t + 0.09);
+
+        const { osc: ronk, gain: ronkGain } = createVoice();
+        ronk.type = 'square';
+        ronk.frequency.setValueAtTime(330, t + 0.11);
+        ronk.frequency.linearRampToValueAtTime(345, t + 0.16);
+        ronk.frequency.exponentialRampToValueAtTime(220, t + 0.35);
+        ronkGain.gain.setValueAtTime(0, t + 0.11);
+        ronkGain.gain.linearRampToValueAtTime(vol, t + 0.14);
+        ronkGain.gain.linearRampToValueAtTime(vol * 0.6, t + 0.28);
+        ronkGain.gain.linearRampToValueAtTime(0, t + 0.35);
+        ronk.start(t + 0.11);
+        ronk.stop(t + 0.35);
+        break;
+      }
 
       case 'frog': {
         // Ribbit: Low square wave, short

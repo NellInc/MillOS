@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import * as surfaces from './machineSurfaces';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { setVisualTerm, visualTerm } from '../../runtime/visualTerms';
+import { SUN_KEY_NOON } from '../../simulation/atmosphere';
+import { LOW_SUN_KEY_GAIN_APPLIED, keyLightColour, lowSunKeyGain } from '../environment/keyLight';
 
 const { MACHINE_MATERIALS } = surfaces;
 
@@ -44,7 +47,16 @@ describe('galvanised silo skin (final-med-12: matte pale-cyan paint, no form sha
 
   it('keeps every other worn material on its own byte-identical, define-free program', () => {
     for (const [name, material] of Object.entries(MACHINE_MATERIALS)) {
-      if (name === 'silo' || name === 'siloRoof' || name === 'siloSkirt' || name === 'siloRing')
+      // siloStiffener: the ring stock plus the sub-pixel seam filter.
+      // siloCage: the bin axis and pad-lit reflection only (SILO_CAGE_FADE).
+      if (
+        name === 'silo' ||
+        name === 'siloRoof' ||
+        name === 'siloSkirt' ||
+        name === 'siloRing' ||
+        name === 'siloStiffener' ||
+        name === 'siloCage'
+      )
         continue;
       const defines = (material as THREE.Material & { defines?: Record<string, unknown> }).defines;
       expect(defines?.MACHINE_GALVANISED, name).toBeUndefined();
@@ -425,6 +437,77 @@ describe('silo drums at distance (final4-med-12 overview and farm: five drums as
       'reflectedLight.indirectDiffuse *= galvValley;'
     );
   });
+
+  it('holds the aureole at the level it was tuned at under the 3.1 key', () => {
+    // The ratio's 5.1 is the energy contract's noon key (D-124).
+    expect(surfaces.SILO_AUREOLE_KEY_RATIO).toBeCloseTo(3.1 / SUN_KEY_NOON, 9);
+    const skin = (MACHINE_MATERIALS.silo.userData.machineGalvanised as { value: THREE.Vector4 })
+      .value;
+    const ring = (MACHINE_MATERIALS.siloRing.userData.machineGalvanised as { value: THREE.Vector4 })
+      .value;
+    const scaled = skin.z;
+    expect(scaled).toBeGreaterThan(0.1);
+    expect(scaled).toBeLessThan(0.2);
+    // The term gives the unscaled fraction back, on every galvanised part at once.
+    expect(setVisualTerm('mchAureoleKey', 0)).toBe(true);
+    expect(skin.z).toBeCloseTo(scaled / surfaces.SILO_AUREOLE_KEY_RATIO, 9);
+    expect(ring.z).toBe(skin.z);
+    expect(setVisualTerm('mchAureoleKey', 1)).toBe(true);
+    expect(skin.z).toBeCloseTo(scaled, 9);
+    expect(ring.z).toBe(skin.z);
+  });
+
+  it('divides the low-sun gain on the key back out of the sky glow', () => {
+    // The glow is the sky round the sun. Raising the key at a low sun widened the
+    // band of the drum that clips in red (1.37% of `overview` at 17.25 against 0.95%).
+    const shader = compile(MACHINE_MATERIALS.silo);
+    expect(shader.fragmentShader).toContain(
+      'uMachineGalv.z / mix( 1.0, uKeyLowSunGain, uMchAureoleKey )'
+    );
+    // Shared objects: the key light's one write reaches every galvanised part.
+    expect(shader.uniforms.uKeyLowSunGain).toBe(LOW_SUN_KEY_GAIN_APPLIED);
+    expect(shader.uniforms.uMchAureoleKey).toBe(visualTerm('mchAureoleKey'));
+    expect(setVisualTerm('litLowSun', 1)).toBe(true);
+    const colour = new THREE.Color();
+    keyLightColour(colour, 0, 0);
+    expect(LOW_SUN_KEY_GAIN_APPLIED.value).toBe(1);
+    keyLightColour(colour, 0.83, 0);
+    expect(LOW_SUN_KEY_GAIN_APPLIED.value).toBeGreaterThan(1);
+    expect(LOW_SUN_KEY_GAIN_APPLIED.value).toBeCloseTo(lowSunKeyGain(0.83), 9);
+    // Moonlight carries none of it.
+    keyLightColour(colour, 0.83, 1);
+    expect(LOW_SUN_KEY_GAIN_APPLIED.value).toBe(1);
+    keyLightColour(colour, 0, 0);
+  });
+
+  it('compresses the specular above a knee, and only under the low-sun gain', () => {
+    // At 17.25 the drums clipped in red, one flat band each (1.2% of `overview`).
+    const shader = compile(MACHINE_MATERIALS.silo);
+    const { knee, soft, hue, fullGain, roofFade } = surfaces.SILO_SPEC_SHOULDER;
+    const { wallTop } = surfaces.SILO_SEAM_FILTER;
+    // Weight 0 while the key carries no low-sun gain: noon and night are untouched.
+    expect(shader.fragmentShader).toContain(
+      `clamp( ( uKeyLowSunGain - 1.0 ) / ${fullGain.toFixed(3)}, 0.0, 1.0 ) * uMchSpecShoulder * galvWall`
+    );
+    // The drum only: the roof and its ribs, above the wall top, keep their glints.
+    expect(shader.fragmentShader).toContain(
+      `float galvWall = 1.0 - smoothstep( ${(wallTop - roofFade).toFixed(2)}, ${wallTop.toFixed(2)}, vMachineWorldPos.y );`
+    );
+    expect(roofFade).toBeGreaterThan(0);
+    expect(roofFade).toBeLessThan(1);
+    expect(shader.fragmentShader).toContain(`galvLow > 0.0 && galvPeak > ${knee.toFixed(3)}`);
+    // After the floods, so nothing specular is added behind it.
+    expect(shader.fragmentShader.indexOf('float galvLow =')).toBeGreaterThan(
+      shader.fragmentShader.indexOf('RE_Direct( galvFlood')
+    );
+    expect(shader.uniforms.uMchSpecShoulder).toBe(visualTerm('mchSpecShoulder'));
+    expect(knee).toBeGreaterThan(0);
+    expect(knee).toBeLessThan(1);
+    expect(soft).toBeGreaterThan(0);
+    expect(soft).toBeLessThan(knee);
+    expect(hue).toBeGreaterThanOrEqual(0);
+    expect(hue).toBeLessThanOrEqual(1);
+  });
 });
 
 describe('silo cast shadow (final5-med-12 yard and silos: the battery lost its plinth shadow)', () => {
@@ -449,5 +532,119 @@ describe('silo cast shadow (final5-med-12 yard and silos: the battery lost its p
     expect(infra).toMatch(
       /instances=\{plinths\}\s*material=\{MATERIALS\.plinth\}\s*castShadow\s*receiveShadow/
     );
+  });
+});
+
+describe('sub-pixel seam filter (stiffeners and cage as dashes at distance)', () => {
+  it('declares the cage fade uniforms outside the galvanised block, and binds them', () => {
+    // The cage is not galvanised: a uniform declared under MACHINE_GALVANISED
+    // is undeclared there, and the program fails to link.
+    const fragment = compile(MACHINE_MATERIALS.siloCage).fragmentShader;
+    const declared = fragment.indexOf('uniform vec2 uMchFadeWidth;');
+    expect(declared).toBeGreaterThan(-1);
+    expect(declared).toBeLessThan(fragment.indexOf('#ifdef MACHINE_GALVANISED'));
+    // The low-sun band and the gain that brings it in are the cage's too.
+    for (const line of ['uniform vec2 uMchFadeWidthLow;', 'uniform float uKeyLowSunGain;']) {
+      expect(fragment.indexOf(line), line).toBeGreaterThan(-1);
+      expect(fragment.indexOf(line), line).toBeLessThan(
+        fragment.indexOf('#ifdef MACHINE_GALVANISED')
+      );
+    }
+    const cage = compile(MACHINE_MATERIALS.siloCage);
+    expect(cage.uniforms.uKeyLowSunGain).toBe(LOW_SUN_KEY_GAIN_APPLIED);
+    const day = (cage.uniforms.uMchFadeWidth as { value: THREE.Vector2 }).value;
+    const low = (cage.uniforms.uMchFadeWidthLow as { value: THREE.Vector2 }).value;
+    // By day the cage keeps its colour to a coarser footprint than under a low sun.
+    expect(day.x).toBeGreaterThan(low.y);
+    expect(day.y).toBeGreaterThan(day.x);
+    expect(low.y).toBeGreaterThan(low.x);
+    expect(MACHINE_MATERIALS.siloCage.defines?.MCH_SUBPIXEL_FADE).toBe('');
+    expect(MACHINE_MATERIALS.siloStiffener.defines?.MCH_SEAM_FILTER).toBe('');
+  });
+
+  it('hands a sub-pixel bar over to the drum, and leaves the paint alone until then', () => {
+    // D-129: matt grey dots still beaded the cage at 17.25 from `yard`.
+    const cage = MACHINE_MATERIALS.siloCage;
+    expect(cage.defines?.MACHINE_GALVANISED).toBe('');
+    expect(cage.vertexColors).toBe(true);
+    const galv = (cage.userData.machineGalvanised as { value: THREE.Vector4 }).value;
+    // No patina, no spangle change, no glow, no run-off: the paint as authored.
+    expect(galv.toArray()).toEqual([0, 1, 0, 0]);
+    const shader = compile(cage);
+    expect(shader.uniforms.uMchCageDrum).toBe(visualTerm('mchCageDrum'));
+    const fragment = shader.fragmentShader;
+    expect(fragment).toContain('normal = normalize( mix( normal, mchRadialS, mchDrumS ) );');
+    expect(fragment).toContain(
+      `metalnessFactor = mix( metalnessFactor, ${surfaces.SILO_CAGE_FADE.metalness.toFixed(3)} * uMchCageDrum, mchFadeS );`
+    );
+  });
+});
+
+describe('bolted zinc (second pass: quilted panels, orange weeps, louvred ribs)', () => {
+  it('gives the first pass back at 0 and the authored zinc at 1', () => {
+    const { siloZincFactors, SILO_ZINC } = surfaces;
+    const before = siloZincFactors(0);
+    expect([before.tone, before.lap, before.weep, before.lapFade]).toEqual([1, 1, 1, 0]);
+    expect(before.rust).toEqual([...SILO_ZINC.rust.before]);
+    const after = siloZincFactors(1);
+    expect(after.tone).toBe(SILO_ZINC.tone.after);
+    expect(after.lapFade).toBe(1);
+    // Weeps toward a grey-brown run-off, not an orange rust.
+    const [r, g, b] = after.rust;
+    expect((r - b) / r).toBeLessThan(0.25);
+  });
+
+  it('switches the drum, skirt and stiffeners on one page', () => {
+    const { silo, siloSkirt, siloStiffener } = MACHINE_MATERIALS;
+    const { SILO_ZINC, SILO_SKIRT_ZINC } = surfaces;
+    expect(setVisualTerm('mchSiloZinc', 0)).toBe(true);
+    expect(silo.color.getHexString()).toBe(SILO_ZINC.colour.before.slice(1));
+    expect(siloSkirt.color.getHexString()).toBe(SILO_SKIRT_ZINC.before.slice(1));
+    expect(silo.normalScale.x).toBe(SILO_ZINC.normalScale.before);
+    expect(setVisualTerm('mchSiloZinc', 1)).toBe(true);
+    expect(silo.color.getHexString()).toBe(SILO_ZINC.colour.after.slice(1));
+    expect(silo.normalScale.x).toBe(SILO_ZINC.normalScale.after);
+    const stiffener = (siloStiffener.userData.machineGalvanised as { value: THREE.Vector4 }).value;
+    expect(stiffener.y).toBe(SILO_ZINC.stiffenerRoughness.after);
+    // The skirt's seam with the drum stays unseen.
+    const l = (c: THREE.Color) => c.getHSL({ h: 0, s: 0, l: 0 }).l;
+    expect(Math.abs(l(siloSkirt.color) - l(silo.color))).toBeLessThan(0.03);
+    const shader = compile(silo);
+    expect(shader.uniforms.uMchZinc).toBe(compile(siloSkirt).uniforms.uMchZinc);
+    expect(shader.fragmentShader).toContain('mchTint * uMchRust');
+  });
+
+  it('mirrors the lit pad below the horizon, through the environment BRDF', () => {
+    const shader = compile(MACHINE_MATERIALS.silo);
+    expect(shader.uniforms.uMchGroundLit).toBe(visualTerm('mchSiloGroundLit'));
+    const fragment = shader.fragmentShader;
+    expect(fragment).toContain('EnvironmentBRDF( geometryNormal, geometryViewDir');
+    expect(fragment).toContain(
+      'reflectedLight.indirectSpecular = mix( reflectedLight.indirectSpecular, galvGroundSpec, galvGround );'
+    );
+    expect(surfaces.SILO_GROUND_LIT.sunShare).toBeGreaterThan(0);
+    expect(surfaces.SILO_GROUND_LIT.sunShare).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('silo sheet fasteners (second pass: white speck pairs mid-bay)', () => {
+  it('draws the anchor shoes without the 45-degree fastener pairs while mchSiloSpecks is on', async () => {
+    const { SILO_ANCHOR_SHOES, SILO_HARDWARE } = await import('./CompactMachines');
+    const count = (g: THREE.BufferGeometry) => g.index?.count ?? g.getAttribute('position').count;
+    // 2 seams x 12 rows x 2 heads, 8 triangles each.
+    expect(count(SILO_HARDWARE) - count(SILO_ANCHOR_SHOES)).toBe(48 * 8 * 3);
+    const source = readFileSync('src/components/machines/CompactMachines.tsx', 'utf8');
+    expect(source).toContain(
+      'args={[SILO_ANCHOR_SHOES, MATERIALS.hardware, subsets.silos.length]}'
+    );
+  });
+});
+
+describe('specular anti-aliasing on the worn machines', () => {
+  it('widens the lobe by the shading normal spread, on every worn material', () => {
+    const fragment = compile(MACHINE_MATERIALS.mill).fragmentShader;
+    expect(fragment).toContain('vec3 mchDnx = dFdx( normal );');
+    expect(compile(MACHINE_MATERIALS.mill).uniforms.uMchSpecAA).toBe(visualTerm('mchSpecAA'));
+    expect(surfaces.MCH_SPEC_AA.cap).toBeLessThan(0.5);
   });
 });

@@ -38,6 +38,15 @@ import { useWindmillLearningStore } from '../../stores/windmillLearningStore';
 import { useCameraStore } from '../CameraController';
 import { createWindmillCutawayGeometry } from './windmillCutaway';
 import { WindmillInterior } from './WindmillInterior';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
+import {
+  createFantailGeometry,
+  createSailBarTexture,
+  createSailClothGeometry,
+  WINDMILL_RENDER_FRAGMENT,
+  WINDMILL_RENDER_PARS,
+  WINDMILL_RENDER_VERTEX,
+} from './windmillDressing';
 
 /** Mesh-local Y of the sail axis. */
 export const SAIL_HUB_Y = 0.0948;
@@ -185,6 +194,28 @@ function injectSailRotation(
  */
 const SAIL_CACHE_KEY = 'windmill_sails_v1';
 
+/** Same-page control for the tower's render break-up (`windmillDressing.ts`). */
+const TOWER_RENDER_STRENGTH = visualTerm('frmMillRender');
+const TOWER_RENDER_KEY = 'frm_render_v4';
+/** Colour material only: the depth material has no fragment colour to break up. */
+function injectTowerRender(shader: {
+  vertexShader: string;
+  fragmentShader?: string;
+  uniforms: Record<string, THREE.IUniform>;
+}): void {
+  if (!shader.fragmentShader) return;
+  shader.uniforms.frmMillRender = TOWER_RENDER_STRENGTH;
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      '#include <common>',
+      '#include <common>\nvarying vec3 vFrmMillPos;\nvarying float vFrmMillSail;'
+    )
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\n${WINDMILL_RENDER_VERTEX}`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\n${WINDMILL_RENDER_PARS}`)
+    .replace('#include <map_fragment>', `#include <map_fragment>\n${WINDMILL_RENDER_FRAGMENT}`);
+}
+
 /** Owned copies retain shared maps; disposing a lesson never disposes the GLTF cache. */
 export function prepareWindmillModel(scene: THREE.Group, angle: THREE.IUniform<number>) {
   const model = scene.clone(true);
@@ -208,8 +239,11 @@ export function prepareWindmillModel(scene: THREE.Group, angle: THREE.IUniform<n
     geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     mesh.geometry = geometry;
     const material = (mesh.material as THREE.Material).clone();
-    material.onBeforeCompile = (shader) => injectSailRotation(shader, angle);
-    material.customProgramCacheKey = () => SAIL_CACHE_KEY;
+    material.onBeforeCompile = (shader) => {
+      injectSailRotation(shader, angle);
+      injectTowerRender(shader);
+    };
+    material.customProgramCacheKey = () => `${SAIL_CACHE_KEY}_${TOWER_RENDER_KEY}`;
     mesh.material = material;
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     depth.onBeforeCompile = (shader) => injectSailRotation(shader, angle);
@@ -316,6 +350,93 @@ const WindmillHub: React.FC<{
   );
 };
 
+/** Registered at load so the probe can find it before the farm mounts. */
+visualTerm('frmSailCloth');
+const SAIL_CLOTH_GEOMETRY = createSailClothGeometry();
+const FANTAIL_GEOMETRY = createFantailGeometry();
+/**
+ * Weathered sail canvas: matte, both faces, its seams and tip wear in vertex
+ * colour, and a little sky through the weave.
+ */
+const SAIL_CLOTH_MATERIAL = new THREE.MeshStandardMaterial({
+  name: 'windmill-sail-cloth',
+  vertexColors: true,
+  roughness: 0.93,
+  metalness: 0,
+  transparent: true,
+  opacity: 0.9,
+  side: THREE.DoubleSide,
+});
+/**
+ * The lattice drawn through the cloth (`frmSailBars`, 2026-12-11): the GLB's
+ * sail bars are a few centimetres across, under a pixel from the farm, so
+ * the canvas filled each lattice as one pale board. Real sail cloth is laced
+ * behind the bars and they shadow it, so the bars and the two uplongs are a
+ * darker line pattern in the cloth's map (`createSailBarTexture`), aligned
+ * to the full lattice whatever the reef.
+ */
+const SAIL_BAR_TEXTURE = createSailBarTexture();
+onVisualTerm('frmSailBars', (value) => {
+  SAIL_CLOTH_MATERIAL.map = value > 0.5 ? SAIL_BAR_TEXTURE : null;
+  SAIL_CLOTH_MATERIAL.needsUpdate = true;
+});
+/** Tarred timber, the frame and fan of the fantail. */
+const FANTAIL_MATERIAL = new THREE.MeshStandardMaterial({
+  name: 'windmill-fantail-timber',
+  color: '#4a3a2c',
+  roughness: 0.82,
+  metalness: 0,
+});
+
+/**
+ * Canvas on the sail lattices, turned with them about the hub, and the fantail
+ * off the back of the cap (`windmillDressing.ts`). The canvas is a mesh of its
+ * own, so `frmSailCloth` takes it out by visibility.
+ */
+const WindmillSailDressing: React.FC<{
+  angle: THREE.IUniform<number>;
+  modelScale: number;
+  modelOrigin: number[];
+}> = ({ angle, modelScale, modelOrigin }) => {
+  const clothRef = useRef<THREE.Group>(null);
+  const meshRef = useRef<THREE.Mesh>(null);
+  useEffect(
+    () =>
+      onVisualTerm('frmSailCloth', (value) => {
+        if (meshRef.current) meshRef.current.visible = value > 0.5;
+      }),
+    []
+  );
+  useFrame(() => {
+    if (clothRef.current) clothRef.current.rotation.x = angle.value;
+  });
+  return (
+    <group
+      name="windmill-sail-dressing"
+      position={modelOrigin as [number, number, number]}
+      scale={modelScale}
+    >
+      <group ref={clothRef} position={[0, SAIL_HUB_Y, SAIL_HUB_Z]}>
+        <mesh
+          ref={meshRef}
+          name="windmill-sail-cloth"
+          geometry={SAIL_CLOTH_GEOMETRY}
+          material={SAIL_CLOTH_MATERIAL}
+          castShadow
+          receiveShadow
+        />
+      </group>
+      <mesh
+        name="windmill-fantail"
+        geometry={FANTAIL_GEOMETRY}
+        material={FANTAIL_MATERIAL}
+        castShadow
+        receiveShadow
+      />
+    </group>
+  );
+};
+
 export const GeneratedWindmillModel: React.FC = () => {
   const { scene } = useDracoGLTF(GENERATED_ASSET_PATHS.windmill);
   const angleRef = useRef<THREE.IUniform<number>>({ value: 0 });
@@ -400,6 +521,13 @@ export const GeneratedWindmillModel: React.FC = () => {
       <primitive object={prepared.model} />
       {frame && (
         <WindmillHub angle={angleRef.current} modelScale={frame.scale} modelOrigin={frame.origin} />
+      )}
+      {frame && (
+        <WindmillSailDressing
+          angle={angleRef.current}
+          modelScale={frame.scale}
+          modelOrigin={frame.origin}
+        />
       )}
       {open && frame && (
         <WindmillInterior

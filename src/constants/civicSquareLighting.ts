@@ -5,7 +5,7 @@ type Point = [number, number, number];
 // Version both requests together so stale-cache recovery cannot mix revisions.
 export const CIVIC_SHADOW_BAKE_READY = true;
 export const CIVIC_SHADOW_ASSET_VERSION =
-  '99c04e2f742f452b4b7e03dc119b31f3253bab3e85bb441ae694944c1bac19b5';
+  'b9ae74451fa61d8aaf58514a60862ad79905511df0ffca2131718f1c20aea3bb';
 // One spelling for the loader hook and the startup preload, so both share a cache entry.
 export const CIVIC_SHADOW_DEPTH_URL = `${import.meta.env.BASE_URL}textures/civic-square-lamp-depth.png?v=${CIVIC_SHADOW_ASSET_VERSION}`;
 export const CIVIC_SHADOW_METADATA_URL = `${import.meta.env.BASE_URL}textures/civic-square-lamp-depth.json?v=${CIVIC_SHADOW_ASSET_VERSION}`;

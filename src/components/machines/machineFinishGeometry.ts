@@ -251,15 +251,49 @@ function millRecess(): THREE.BufferGeometry {
   return finish(parts, 'mill-panel-gasket-and-recess');
 }
 
+/**
+ * Two-tone livery for the mill guard, drawn through `MATERIALS.millGuard`
+ * (white base, `vertexColors`). The teal is the mill body's own colour so the
+ * casting stays one piece; the service door is a light enamel, as on real
+ * roller mills, so the door, its slots and the frame read apart at the
+ * milling camera's distance instead of one teal block. Plates and legs under
+ * the motor are bare dark steel. sRGB hexes, decoded by `THREE.Color`.
+ */
+export const MILL_GUARD_LIVERY = {
+  casting: '#2d6872',
+  door: '#b4b3a8',
+  steel: '#3a4145',
+  motor: '#385c68',
+} as const;
+
+/**
+ * Vertex colour for every part pushed since `from`, kept indexed: the guard is
+ * merged from indexed parts, and its tests read the merged index.
+ */
+function paintFrom(parts: THREE.BufferGeometry[], from: number, hex: string): number {
+  const colour = new THREE.Color(hex);
+  for (let p = from; p < parts.length; p++) {
+    const count = parts[p].getAttribute('position').count;
+    const values = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) colour.toArray(values, i * 3);
+    parts[p].setAttribute('color', new THREE.BufferAttribute(values, 3));
+  }
+  return parts.length;
+}
+
 function millGuard(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
+  const L = MILL_GUARD_LIVERY;
+  let painted = 0;
   // Deep painted cheeks join the service door to the casting. The moving rolls
   // remain behind the slotted inspection grille, enclosed by the casting.
   frontFrame(parts, [0, 2.64, 2.295], 4.25, 2.6, 0.13, 0.75);
   for (const side of [-1, 1]) {
     box(parts, [side * 1.675, 2.62, 2.595], [0.65, 2.35, 0.085]);
   }
+  painted = paintFrom(parts, painted, L.casting);
   parts.push(millServicePanel());
+  painted = paintFrom(parts, painted, L.door);
   // A narrow folded painted land inside the dark gasket; the slots stay open.
   frontFrame(parts, [0, 2.64, 2.67], 4.03, 2.4, 0.03, 0.09);
   // Closed cast wedge: the shoulder must meet the cheek at oblique views.
@@ -304,15 +338,19 @@ function millGuard(): THREE.BufferGeometry {
   }
   castCover(parts, [2.425, 2.65, 0], [0.08, 1.92, 3.04]);
   castCover(parts, [2.4, 1.66, MILL_DRIVE_Z], [0.21, 1.63, 1.58]);
+  painted = paintFrom(parts, painted, L.casting);
   // Motor base plate, 0.18 m: at 0.16 its top lay flush with the milling
   // plinth's and the two z-fought over the plate's full 2.3 m^2.
   box(parts, [3.02, 0.09, MILL_DRIVE_Z], [1.5, 0.18, 1.55]);
   for (const x of [2.65, 3.35]) box(parts, [x, 0.58, MILL_DRIVE_Z], [0.22, 0.84, 1.12]);
+  painted = paintFrom(parts, painted, L.steel);
   for (const centre of MILL_INSPECTION_COVERS) cylinder(parts, centre, 0.31, 0.12, 'x', 16);
+  painted = paintFrom(parts, painted, L.casting);
   // The terminal base overlaps the fixed motor by20mm at rest, retaining
   // 8..32mm of contact through the existing vibration sweep.
   motorTerminalPart(parts, [2.95, 2.42, MILL_DRIVE_Z], [0.45, 0.22, 0.5]);
   motorTerminalPart(parts, [2.95, 2.5525, MILL_DRIVE_Z], [0.47, 0.035, 0.52]);
+  paintFrom(parts, painted, L.motor);
   return finish(parts, 'mill-cast-inspection-guard');
 }
 
@@ -542,7 +580,10 @@ function packerHardware(): THREE.BufferGeometry {
  * The existing base gets four small anchor shoes, clear of ladder and hatch.
  * Working if every fastener back contacts the shell and feet remain on the slab.
  */
-export function createSiloHardwareGeometry(shell: THREE.BufferGeometry): THREE.BufferGeometry {
+export function createSiloHardwareGeometry(
+  shell: THREE.BufferGeometry,
+  fasteners = true
+): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const material = new THREE.MeshBasicMaterial();
   const drum = new THREE.Mesh(shell, material);
@@ -550,7 +591,11 @@ export function createSiloHardwareGeometry(shell: THREE.BufferGeometry): THREE.B
   drum.scale.set(2.25, 12.5, 2.25);
   drum.updateMatrixWorld(true);
   const ray = new THREE.Raycaster();
-  for (const seam of [Math.PI / 4, -Math.PI / 4]) {
+  // Second pass (`mchSiloSpecks`): the 45-degree "seams" these marked are no
+  // seams now. The sheet seams sit under the sixteen stiffeners (k + 0.5
+  // sixteenths), and the pairs, alone mid-bay in bright zinc, read as columns
+  // of white specks on every bin and through the hall glazing.
+  for (const seam of fasteners ? [Math.PI / 4, -Math.PI / 4] : []) {
     for (let row = 0; row < 12; row++) {
       const y = 2.8 + row * 1.08;
       for (const side of [-1, 1]) {

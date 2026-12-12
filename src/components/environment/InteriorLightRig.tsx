@@ -13,6 +13,8 @@ import { FLOOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/rend
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { useGraphicsStore, type GraphicsQuality } from '../../stores/graphicsStore';
 import { INDOOR_SKY_BANK_GAIN } from '../../shaders/interiorLighting';
+import { INDOOR_SKY_TERM } from '../performance/IndoorSkyOcclusion';
+import { visualTerm } from '../../runtime/visualTerms';
 
 /**
  * Fifteen real ceiling fittings and additive floor pools, lit by one source per
@@ -40,10 +42,22 @@ export const ZONE_LIGHT_INTENSITY = 380 / ZONE_LIGHT_HEIGHT ** 2;
 export const ZONE_LIGHT_DECAY = 0;
 /** Keep every actual outdoor silo surface beyond the source spheres. */
 export const ZONE_LIGHT_DISTANCE = 44;
-export const ZONE_LIGHT_COLOR = '#ffebd0';
+/**
+ * 4000 K fluorescent, near neutral. Was `#ffebd0`, which with the sky fill cut
+ * under the roof turned the `packing` floor brown (D-063's recorded failure).
+ */
+export const ZONE_LIGHT_COLOR = '#fbf9f4';
 
 const REFERENCE_GRID_Z = [-8, 30] as const;
 const REFERENCE_LIGHT_INTENSITY = 380;
+
+/**
+ * Bank gain by day while the indoor sky term is on (D-124). The hall no
+ * longer takes the open sky's fill through its roof, so the banks carry the
+ * interior: brighter under the rows, dimmer between them, instead of one wash.
+ * Night holds D-063's `INDOOR_SKY_BANK_GAIN`.
+ */
+export const INDOOR_SKY_DAY_BANK_GAIN = 2.4;
 
 /** Existing continuous daylight compensation; invalid input stays at noon.
  * Every tier draws the same two rows, so there is no per-tier gain.
@@ -55,15 +69,43 @@ export function zoneWorkLightIntensity(
   daylight: number,
   _quality: GraphicsQuality = 'medium',
   referenceBanks = false,
-  indoorSkyOcclusion = false
+  indoorSky = true
 ): number {
-  // With the indoor sky experiment on (D-063) nothing lights the hall by day
-  // for the banks to give way to, so they hold one level around the clock.
-  if (indoorSkyOcclusion && !referenceBanks) return ZONE_LIGHT_INTENSITY * INDOOR_SKY_BANK_GAIN;
   const t = Number.isFinite(daylight) ? THREE.MathUtils.clamp(daylight, 0, 1) : 1;
   const darkness = 1 - t * t * (3 - 2 * t);
+  if (indoorSky && !referenceBanks)
+    return (
+      ZONE_LIGHT_INTENSITY *
+      (INDOOR_SKY_DAY_BANK_GAIN + (INDOOR_SKY_BANK_GAIN - INDOOR_SKY_DAY_BANK_GAIN) * darkness)
+    );
   const base = referenceBanks ? REFERENCE_LIGHT_INTENSITY : ZONE_LIGHT_INTENSITY;
   return base * (1 + 0.65 * darkness);
+}
+
+/**
+ * THE HALL KEEPS ITS DAY LIGHTING UNTIL THE SUN IS DOWN (term `litHallDusk`).
+ * The banks' evening warmth followed `twilight`, a bell centred on 18:00 that
+ * is 0.84 at 17.25, and golden hour: with the sun still 7 degrees up the hall
+ * had gone three quarters of the way to night (warm banks, floor pools at 1.7x,
+ * the night pool pattern on) and read brighter and warmer than at noon from
+ * the same camera. The tubes do not change colour with the sky. Both warmth
+ * shares now wait for the sun to reach the horizon: 1 from sunset down, 0 from
+ * solar elevation sine 0.052 up (the sun about 2 degrees up, 17:48). Noon and
+ * night are unchanged.
+ */
+export const HALL_DUSK_TERM = visualTerm('litHallDusk');
+// Authored off: with it the hall at 17.25 read lifted and peach, its metals
+// flat cream (frame 124.8/110.9/98.3, spread 42.2 in green; off 121.2/104.6/89.2
+// and 45.0, the baseline 116.8/104.3/91.1 and 46.0). `interior` and `milling`
+// lost their blind read at dusk in both orders with it on (D-142).
+HALL_DUSK_TERM.value = 0;
+const SIN_3_DEG = Math.sin((3 * Math.PI) / 180);
+
+/** Share of the evening warmth the hall takes at this solar elevation (a sine). */
+export function hallDuskHold(solarElevation: number, strength = HALL_DUSK_TERM.value): number {
+  const s = Number.isFinite(strength) ? THREE.MathUtils.clamp(strength, 0, 1) : 0;
+  if (!Number.isFinite(solarElevation)) return 1;
+  return 1 - s * THREE.MathUtils.smoothstep(solarElevation, 0, SIN_3_DEG);
 }
 
 /** Floor pool footprint. The housings are 6.2 x 0.78; light spreads. */
@@ -195,14 +237,21 @@ const _beamSpinAxis = new THREE.Vector3(0, 1, 0);
 const _beamPos = new THREE.Vector3();
 const _beamScale = new THREE.Vector3();
 const _beamMat = new THREE.Matrix4();
-const POOL_DAY_COLOR = new THREE.Color('#ffedce');
-const POOL_WARM_COLOR = new THREE.Color('#ffad48');
+// Night is neutral-warm (about 3500 K), not sodium: `#ffa63d` turned the whole
+// hall one amber at 22:00 and took the hue out of every machine (D-124).
+const POOL_DAY_COLOR = new THREE.Color('#fbf8f2');
+const POOL_WARM_COLOR = new THREE.Color('#ffd5a0');
 const POOL_REF_COLOR = new THREE.Color('#ffe0a0');
 const ZONE_LIGHT_DAY_COLOR = new THREE.Color(ZONE_LIGHT_COLOR);
-const ZONE_LIGHT_NIGHT_COLOR = new THREE.Color('#ffa63d');
+const ZONE_LIGHT_NIGHT_COLOR = new THREE.Color('#ffe3c4');
 const ZONE_LIGHT_REF_COLOR = new THREE.Color('#ffe8b0');
-const FIXTURE_DAY_COLOR = new THREE.Color(1.42, 1.08, 0.62);
-const FIXTURE_NIGHT_COLOR = new THREE.Color(2.95, 1.82, 0.72);
+// A blind read of the hall at noon: at (1.36, 1.3, 1.2) the nearest `sifting`
+// fitting read as "a flat grey slab ... switched off", no brighter than the
+// sunlit liner behind it, and its reflector (lens x 0.42) as plain grey. About
+// 4000 K and 1.7x: the lens tone-maps near white with warmth, and the
+// reflector reads warm. Night is unchanged.
+const FIXTURE_DAY_COLOR = new THREE.Color(2.3, 2.0, 1.55);
+const FIXTURE_NIGHT_COLOR = new THREE.Color(2.6, 2.05, 1.4);
 
 /** Shared overhead bay-light lens material driven by interior warmth (zero noon drift). */
 export const FACTORY_FIXTURE_GLOW_MATERIAL = new THREE.MeshBasicMaterial({
@@ -228,9 +277,6 @@ export function InteriorLightRig() {
   const referenceBanks = useGraphicsStore(
     (state) => state.graphics.perfDebug.disableInteriorLightBanks
   );
-  const indoorSkyOcclusion = useGraphicsStore(
-    (state) => state.graphics.perfDebug.enableIndoorSkyOcclusion
-  );
   const zoneLights = zoneLightPositions(quality, referenceBanks);
   const poolsRef = useRef<THREE.InstancedMesh>(null);
   const beamsRef = useRef<THREE.InstancedMesh>(null);
@@ -247,13 +293,14 @@ export function InteriorLightRig() {
     referenceLighting: false,
     referenceBanks: false,
     indoorSkyOcclusion: false,
+    hallDusk: Number.NaN,
   });
   const positions = useMemo(() => floorPoolPositions(), []);
   const poolMaterial = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
         map: LIGHT_POOL_TEXTURE,
-        color: '#ffedce',
+        color: POOL_DAY_COLOR.getHex(),
         transparent: true,
         opacity: FLOOR_POOL_OPACITY,
         blending: THREE.AdditiveBlending,
@@ -283,8 +330,11 @@ export function InteriorLightRig() {
   useFrame(() => {
     const { gameDay, gameTime, weather, isTabVisible } = useGameSimulationStore.getState();
     if (!isTabVisible) return;
+    // The indoor sky term and its control (`litIndoorSky`, IndoorSkyOcclusion).
+    const indoorSkyOcclusion = INDOOR_SKY_TERM.value > 0;
     const prev = lastSampleRef.current;
     if (
+      prev.hallDusk === HALL_DUSK_TERM.value &&
       prev.gameDay === gameDay &&
       prev.gameTime === gameTime &&
       prev.weather === weather &&
@@ -295,6 +345,7 @@ export function InteriorLightRig() {
     ) {
       return;
     }
+    prev.hallDusk = HALL_DUSK_TERM.value;
     prev.gameDay = gameDay;
     prev.gameTime = gameTime;
     prev.weather = weather;
@@ -350,8 +401,9 @@ export function InteriorLightRig() {
       }
     }
     const intensity = zoneWorkLightIntensity(daylight, quality, referenceBanks, indoorSkyOcclusion);
-    const goldenWarmth = referenceLighting ? 0 : sampledCelestial.goldenHour * 0.48;
-    const twilightWarmth = referenceLighting ? 0 : sampledAtmo.twilight * 0.88;
+    const duskHold = hallDuskHold(sampledAtmo.solarElevation);
+    const goldenWarmth = referenceLighting ? 0 : sampledCelestial.goldenHour * 0.48 * duskHold;
+    const twilightWarmth = referenceLighting ? 0 : sampledAtmo.twilight * 0.88 * duskHold;
     const stormWarmth = referenceLighting ? 0 : overcast * 0.42;
     const warmth = referenceLighting
       ? 0
@@ -388,7 +440,7 @@ export function InteriorLightRig() {
   useEffect(() => {
     lastIntensityRef.current = Number.NaN;
     lastWarmthRef.current = Number.NaN;
-    poolMaterial.color.set(referenceLighting ? '#ffe0a0' : '#ffedce');
+    poolMaterial.color.copy(referenceLighting ? POOL_REF_COLOR : POOL_DAY_COLOR);
     if (referenceLighting) {
       FACTORY_FIXTURE_GLOW_MATERIAL.color.copy(FIXTURE_DAY_COLOR);
     }

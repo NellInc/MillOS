@@ -97,6 +97,20 @@ export const FOG_HORIZON_START = 780;
 export const FOG_HORIZON_END = 952;
 
 /**
+ * AERIAL PERSPECTIVE IS PER CHANNEL. Rayleigh extinction runs as lambda^-4,
+ * so blue goes to the haze first and red last: middle distance turns bluer
+ * and paler before it disappears, while the site's own colours (inside 150 m
+ * the factor is still under 0.1) keep their contrast. One scalar factor faded
+ * everything toward the horizon colour at one rate, which reads as grey fog
+ * rather than as air. Density is scaled per channel by these weights (green
+ * is the reference, so `fogFactorAt` with no channel is the old curve).
+ *
+ * A NEGATIVE fogDensity turns the spread off (the `atmAerial` paired control,
+ * written by OptimizedSkySystem's frame loop); its magnitude is the density.
+ */
+export const FOG_SPECTRAL_WEIGHTS = [0.84, 1.0, 1.17] as const;
+
+/**
  * CPU twin of the fragment-stage fog function.
  *
  * The GLSL below is the shipping implementation and cannot be unit tested
@@ -105,13 +119,19 @@ export const FOG_HORIZON_END = 952;
  * and fully saturated before the far plane. If the two ever disagree, the test
  * is asserting a fiction - change both.
  */
-export function fogFactorAt(distance: number, height: number, density: number): number {
+export function fogFactorAt(
+  distance: number,
+  height: number,
+  density: number,
+  channel: 0 | 1 | 2 = 1
+): number {
   const safeDistance = Math.max(0, distance);
   const heightFactor = Math.max(
     Math.exp(-Math.max(height, 0) * FOG_HEIGHT_FALLOFF),
     FOG_HEIGHT_FLOOR
   );
-  const scaled = density * heightFactor * safeDistance;
+  const spectral = density < 0 ? 1 : FOG_SPECTRAL_WEIGHTS[channel];
+  const scaled = Math.abs(density) * spectral * heightFactor * safeDistance;
   const exponential = 1 - Math.exp(-scaled * scaled);
   const guardRange = FOG_HORIZON_END - FOG_HORIZON_START;
   const t = Math.max(0, Math.min(1, (safeDistance - FOG_HORIZON_START) / guardRange));
@@ -197,19 +217,22 @@ const FOG_FRAGMENT = /* glsl */ `
 	#ifdef FOG_EXP2
 
 		float fogHeightFactor = max( exp( - max( vFogWorldY, 0.0 ) * ${glslNumber(FOG_HEIGHT_FALLOFF)} ), ${glslNumber(FOG_HEIGHT_FLOOR)} );
-		float fogScaled = fogDensity * fogHeightFactor * vFogDepth;
-		float fogFactor = 1.0 - exp( - fogScaled * fogScaled );
+		float fogScaled = abs( fogDensity ) * fogHeightFactor * vFogDepth;
+		// Per-channel extinction (FOG_SPECTRAL_WEIGHTS); off when the density is negative.
+		vec3 fogSpectral = fogDensity < 0.0 ? vec3( 1.0 ) : vec3( ${FOG_SPECTRAL_WEIGHTS.map(glslNumber).join(', ')} );
+		vec3 fogScaledRgb = fogScaled * fogSpectral;
+		vec3 fogFactor = 1.0 - exp( - fogScaledRgb * fogScaledRgb );
 
 	#else
 
-		float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+		vec3 fogFactor = vec3( smoothstep( fogNear, fogFar, vFogDepth ) );
 
 	#endif
 
 	// Far-plane guard. Outside the FOG_EXP2 branch on purpose: it is a
 	// property of the frustum, not of the density model, and it is harmless
 	// under linear fog, which already saturates before this range.
-	fogFactor = max( fogFactor, smoothstep( ${glslNumber(FOG_HORIZON_START)}, ${glslNumber(FOG_HORIZON_END)}, vFogDepth ) );
+	fogFactor = max( fogFactor, vec3( smoothstep( ${glslNumber(FOG_HORIZON_START)}, ${glslNumber(FOG_HORIZON_END)}, vFogDepth ) ) );
 
 	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
 

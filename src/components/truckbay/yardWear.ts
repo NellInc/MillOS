@@ -297,6 +297,100 @@ const turnHalfRevolution = (layout: YardWearLayout): YardWearLayout => ({
   })),
 });
 
+/**
+ * WHAT THE DOCKS LEAVE ON THE GROUND. Flour goes out of the shipping door on
+ * forklift tyres and pallet bases, toward the staging bays east of the dock
+ * (`STAGING_LAYOUT.shippingOrigin`, columns from x 16, rows back to z 55), so
+ * a pale film lies thickest at the door and thins along that route. Inbound
+ * grain arrives in bulk at the receiving door, and what the discharge spills
+ * lies in front of it, golden and patchy. Both start at the forklift channel's
+ * mouth: the 2 m dock platforms either side of it stand on the dock face.
+ *
+ * Each route is a polyline in world metres; patches are laid along it at
+ * `SPILL_SPACING` with a seeded scatter, wider and fainter as they leave the
+ * door. Working if the film reads as worked-in dust under the forklift route,
+ * not as paint, and no patch reaches the open edges of the paving.
+ */
+export interface YardSpillPatch {
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+  readonly stretch: number;
+  readonly rotation: number;
+  readonly opacity: number;
+}
+
+const SPILL_SPACING = 0.9;
+
+const SPILL_ROUTES = {
+  // From the mouth of the forklift channel (the 2 m platforms either side of
+  // it hid a route laid along the dock face), out to the bays.
+  shipping: [
+    [0, 54.4],
+    [2.8, 55.6],
+    [6.5, 57.2],
+    [10.5, 59.2],
+    [13.6, 61.6],
+    [14.6, 64.5],
+  ],
+  receiving: [
+    [0, -54.4],
+    [-2.6, -55.4],
+    [-5.5, -56.4],
+    [-9, -57.2],
+  ],
+} as const satisfies Record<'shipping' | 'receiving', readonly (readonly [number, number])[]>;
+
+/** Seeded 0-1 sequence: the layout is the same in every session. */
+const spillRandom = (seed: number): number => {
+  const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+export function buildYardSpill(dock: 'shipping' | 'receiving'): YardSpillPatch[] {
+  const route = SPILL_ROUTES[dock];
+  const patches: YardSpillPatch[] = [];
+  let total = 0;
+  const lengths: number[] = [];
+  for (let i = 1; i < route.length; i += 1) {
+    const length = Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]);
+    lengths.push(length);
+    total += length;
+  }
+  let seed = dock === 'shipping' ? 1 : 101;
+  for (let along = 0; along <= total; along += SPILL_SPACING) {
+    let rest = along;
+    let segment = 0;
+    while (segment < lengths.length - 1 && rest > lengths[segment]) {
+      rest -= lengths[segment];
+      segment += 1;
+    }
+    const t = Math.min(1, rest / lengths[segment]);
+    const [ax, az] = route[segment];
+    const [bx, bz] = route[segment + 1];
+    const heading = Math.atan2(bx - ax, bz - az);
+    const progress = along / total;
+    // Thickest at the door, thinning along the route.
+    for (let k = 0; k < 2; k += 1) {
+      seed += 1;
+      const spread = 0.6 + 1.6 * progress;
+      const across = (spillRandom(seed) - 0.5) * 2 * spread;
+      const ahead = (spillRandom(seed + 0.5) - 0.5) * SPILL_SPACING;
+      const x = ax + (bx - ax) * t + Math.cos(heading) * across + Math.sin(heading) * ahead;
+      const z = az + (bz - az) * t - Math.sin(heading) * across + Math.cos(heading) * ahead;
+      patches.push({
+        x,
+        z,
+        radius: (0.55 + 0.75 * spillRandom(seed + 0.25)) * (1 + 0.6 * progress),
+        stretch: 1.2 + 0.9 * spillRandom(seed + 0.75),
+        rotation: heading + (spillRandom(seed + 0.125) - 0.5) * 0.9,
+        opacity: (0.55 - 0.35 * progress) * (0.6 + 0.4 * spillRandom(seed + 0.375)),
+      });
+    }
+  }
+  return patches;
+}
+
 let shippingLayout: YardWearLayout | null = null;
 
 /** The wear layout for one yard, in world metres. Traced once, on first use. */

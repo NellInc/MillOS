@@ -6,7 +6,6 @@ import { FLOOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/rend
 import {
   FLOUR_SACK_PRINT_GEOMETRY,
   FLOUR_STRIPE_MATERIAL,
-  PALLET_PRINT_ALPHA_TEST,
   PALLET_SACK_LAYOUT,
   getFlourPalletGeometry,
   getFlourSackGeometry,
@@ -314,10 +313,16 @@ const PALLET_BOARDS = applyWorldSurface(
   'masonry',
   { grime: 0.12, edge: 0, indoorBounce: 0.85, lichen: 0 }
 );
+/** The hall stacks' print alpha test: the pallet loads' 0.08 (0.3 broke the strokes). */
+export const SACK_INK_ALPHA_TEST = 0.08;
 const SACK_INK = FLOUR_STRIPE_MATERIAL.clone();
 SACK_INK.name = 'hall-sack-ink';
-SACK_INK.color.set('#39352d');
-SACK_INK.alphaTest = PALLET_PRINT_ALPHA_TEST;
+// A darker ink (2026-12-11): '#39352d' sat too close to the cloth under the
+// indoor bounce and "MillOS" read as a smudge in `milling` (D-141). Still
+// blended: cut opaque at 0.3 (r5-noon) the strokes broke into black blobs at
+// the stacks' distance, because the print's mips thin the letters' alpha.
+SACK_INK.color.set('#211e19');
+SACK_INK.alphaTest = SACK_INK_ALPHA_TEST;
 SACK_INK.transparent = true;
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);

@@ -9,7 +9,9 @@ import {
   TRAILER_DOOR_HARDWARE,
   TRAILER_DOOR_LEAVES,
   TRAILER_FRAME_DETAILS,
+  TRAILER_FRONT_RAILS,
   TRAILER_IDENTITY_PANEL,
+  TRAILER_LOWER_RAILS,
   TRAILER_LAMP_BEZELS,
   TRAILER_MUDFLAP_HANGERS,
   TRAILER_MUDFLAPS,
@@ -20,16 +22,17 @@ import {
   TRAILER_TOP_RAILS,
   TRAILER_UNDERFRAME,
   TRUCK_CAB_PARTS,
-  TRUCK_CAB_SHELL,
   TRUCK_CAB_SIDE_GLASS,
-  TRUCK_CAB_SIDE_PANELS,
-  TRUCK_CAB_WINDOW_LINERS,
   TRUCK_CHASSIS_RAILS,
   TRUCK_CROSSMEMBER,
   TRUCK_GRILLE_BAR_PARTS,
   TRUCK_GRILLE_PLATE,
   TRUCK_GRILLE_POSTS,
   TRUCK_HEADLAMPS,
+  TRUCK_MIRROR_GLASS,
+  TRUCK_LAMP_CATCHLIGHTS,
+  TRUCK_CAB_AMBER_LAMPS,
+  TRUCK_STEP_TREADS,
   type DetailInstance,
 } from './OptimizedTruckBay';
 
@@ -74,6 +77,8 @@ const PARTS: Part[] = [
   ...boxes('mudflap hanger', TRAILER_MUDFLAP_HANGERS),
   ...boxes('corner post', TRAILER_CORNER_POSTS),
   ...boxes('top rail', TRAILER_TOP_RAILS),
+  ...boxes('front rail', TRAILER_FRONT_RAILS),
+  ...boxes('lower rail', TRAILER_LOWER_RAILS),
   ...boxes('lamp housing', TRAILER_LAMP_BEZELS),
   ...boxes('rear lamp', TRAILER_REAR_LAMPS),
   ...boxes(
@@ -94,15 +99,13 @@ const PARTS: Part[] = [
   ),
   ...boxes('door leaf', TRAILER_DOOR_LEAVES),
   ...TRAILER_DOOR_HARDWARE.map((part, i) => box(`${part.leaf} ${part.part}[${i}]`, part)),
-  // Tractor.
-  box('cab shell', TRUCK_CAB_SHELL, true),
-  box('roof accent', TRUCK_CAB_PARTS.roofAccent, true),
-  box('cab back wall', TRUCK_CAB_PARTS.backWall),
-  ...boxes('cab pillar', TRUCK_CAB_PARTS.pillars),
-  box('windscreen', TRUCK_CAB_PARTS.windscreen),
-  box('windscreen bar', TRUCK_CAB_PARTS.windscreenBar),
+  // Tractor. The shell, roof, deflector, windscreen and trim are lofted, not
+  // boxes (`truckCabBody.ts`, tested in `truckCabBody.test.ts`).
   box('bumper', TRUCK_CAB_PARTS.bumper, true),
-  ...boxes('mirror head', TRUCK_CAB_PARTS.mirrorHeads),
+  ...boxes('mirror glass', TRUCK_MIRROR_GLASS),
+  ...boxes('lamp catchlight', TRUCK_LAMP_CATCHLIGHTS),
+  ...boxes('step tread', TRUCK_STEP_TREADS),
+  ...boxes('cab amber lamp', TRUCK_CAB_AMBER_LAMPS),
   ...boxes('tank strap', TRUCK_CAB_PARTS.tankStraps),
   ...[-1, 1].map((side) =>
     box(`side glass ${side}`, {
@@ -112,14 +115,12 @@ const PARTS: Part[] = [
         (TRUCK_CAB_SIDE_GLASS.z[0] + TRUCK_CAB_SIDE_GLASS.z[1]) / 2,
       ],
       scale: [
-        0.06,
+        TRUCK_CAB_SIDE_GLASS.thickness,
         TRUCK_CAB_SIDE_GLASS.y[1] - TRUCK_CAB_SIDE_GLASS.y[0],
         TRUCK_CAB_SIDE_GLASS.z[1] - TRUCK_CAB_SIDE_GLASS.z[0],
       ],
     })
   ),
-  ...boxes('cab side panel', TRUCK_CAB_SIDE_PANELS),
-  ...boxes('window liner', TRUCK_CAB_WINDOW_LINERS),
   box('grille plate', TRUCK_GRILLE_PLATE),
   ...boxes('grille bar', TRUCK_GRILLE_BAR_PARTS),
   ...boxes('grille post', TRUCK_GRILLE_POSTS),

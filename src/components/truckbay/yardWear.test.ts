@@ -16,9 +16,34 @@ import {
   TRUCK_OIL_DRIP_POINTS,
   TRUCK_WHEEL_LINES,
   YARD_WEAR_PAVING,
+  buildYardSpill,
   buildYardWearLayout,
   wheelLineContact,
 } from './yardWear';
+
+describe('dock spill', () => {
+  it('lies on the paving, thickest at the door and thinning along the route', () => {
+    for (const dock of ['shipping', 'receiving'] as const) {
+      const patches = buildYardSpill(dock);
+      expect(patches.length).toBeGreaterThan(20);
+      const sign = dock === 'shipping' ? 1 : -1;
+      for (const patch of patches) {
+        expect(Math.abs(patch.x) + patch.radius * patch.stretch).toBeLessThan(
+          YARD_WEAR_PAVING.maxX
+        );
+        expect(sign * patch.z).toBeGreaterThan(YARD_WEAR_PAVING.minZ - 1);
+        expect(sign * patch.z).toBeLessThan(YARD_WEAR_PAVING.maxZ - 30);
+        expect(patch.opacity).toBeGreaterThan(0);
+        expect(patch.opacity).toBeLessThanOrEqual(0.55);
+      }
+      expect(patches[0].opacity + patches[1].opacity).toBeGreaterThan(
+        patches[patches.length - 1].opacity + patches[patches.length - 2].opacity
+      );
+      // Seeded: the same layout every session.
+      expect(buildYardSpill(dock)).toEqual(patches);
+    }
+  });
+});
 
 interface VisitStep {
   readonly pose: TruckAnimState;

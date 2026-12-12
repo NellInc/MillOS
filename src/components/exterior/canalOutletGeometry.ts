@@ -354,6 +354,136 @@ export function createCanalWallGeometry(size: readonly [number, number, number])
   return geometry;
 }
 
+/**
+ * The paved footing along the canal's outside, canal-local x/z rectangles
+ * `[minX, maxX, minZ, maxZ]`: the 3 m west towpath it always had, and a gravel
+ * mowing strip `strip` wide along the east bank's foot and the closed head's,
+ * wrapping the towpath's end, so no bank rises straight out of the lawn
+ * (2026-12-12, Nell's screenshot). They meet edge to edge, none overlapping.
+ */
+export const CANAL_FOOTING = { towpath: 3, strip: 0.4 } as const;
+export function canalFootingRects(width: number, length: number, eastStart: number) {
+  const outer = width / 2 + 0.5;
+  const { towpath, strip } = CANAL_FOOTING;
+  return [
+    [-outer - towpath, -outer, -length / 2, length / 2],
+    [outer, outer + strip, eastStart, length / 2],
+    [-outer - towpath, outer + strip, length / 2, length / 2 + strip],
+  ] as const;
+}
+
+/** One up-facing mesh of the footing rectangles, with the towpath map's old
+ * texel density (u over 3 m, v over 220 m, as its scaled unit plane had).
+ * Vertices sit about a metre apart at `ground(x, z)`, canal-local, so the
+ * footing lies on the rendered terrain as the footpaths do
+ * (`createGroundPathGeometry`): held flat, it hung 0.25-0.34 m over the dip
+ * at the north head and sank 0.16 m under the rise just south of it on the
+ * 64 grid. */
+export function createCanalFootingGeometry(
+  width: number,
+  length: number,
+  eastStart: number,
+  ground: (x: number, z: number) => number = () => 0
+) {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (const [x0, x1, z0, z1] of canalFootingRects(width, length, eastStart)) {
+    const base = positions.length / 3;
+    const nx = Math.max(1, Math.ceil(x1 - x0));
+    const nz = Math.max(1, Math.ceil(z1 - z0));
+    for (let i = 0; i <= nx; i++)
+      for (let j = 0; j <= nz; j++) {
+        const x = x0 + ((x1 - x0) * i) / nx;
+        const z = z0 + ((z1 - z0) * j) / nz;
+        positions.push(x, ground(x, z), z);
+        uvs.push(x / CANAL_FOOTING.towpath, -z / 220);
+      }
+    // Wound so each face looks up (+y).
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < nz; j++) {
+        const a = base + i * (nz + 1) + j;
+        const c = a + nz + 1;
+        indices.push(a, a + 1, c, c, a + 1, c + 1);
+      }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.name = 'canal-footing';
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/** The waterline stain on a canal wall (`watCanalStain`): a wet, algae-dark
+ * band from just below the water up a wandering `height`, opaque at the water
+ * (`alpha[0]`) and fading out at its top (`alpha[1]`), `standoff` off the wall. */
+export const CANAL_WALL_STAIN = {
+  below: 0.06,
+  height: [0.26, 0.5],
+  alpha: [0.75, 0],
+  standoff: 0.004,
+  step: 0.5,
+} as const;
+
+/**
+ * One merged strip of waterline stain along each canal wall face. A face is
+ * `[x, zStart, zEnd, facing]` in the canal group's frame, `facing` +1 for a
+ * face looking toward +x. A fifth element `'z'` reads the face across the
+ * canal instead (a head): `[z, xStart, xEnd, facing]`, `facing` +1 toward +z.
+ * Vertex colour carries the stain's tint and alpha (RGBA): a lit, transparent
+ * decal, so the masonry no longer meets the water on a clean ruler line.
+ * Working if the walls and both heads carry a dark wet band at the waterline
+ * whose top edge wanders.
+ */
+export function createCanalWallStainGeometry(
+  faces: readonly (readonly [number, number, number, number, ('x' | 'z')?])[],
+  waterY: number,
+  tint: THREE.Color
+) {
+  const { below, height, alpha, standoff, step } = CANAL_WALL_STAIN;
+  const positions: number[] = [],
+    normals: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [];
+  for (const [x, zStart, zEnd, facing, axis = 'x'] of faces) {
+    const across = axis === 'z';
+    const segments = Math.max(1, Math.ceil(Math.abs(zEnd - zStart) / step));
+    const base = positions.length / 3;
+    for (let s = 0; s <= segments; s++) {
+      const z = zStart + ((zEnd - zStart) * s) / segments;
+      const wander = 0.5 + 0.3 * Math.sin(z * 0.71 + x) + 0.2 * Math.sin(z * 2.3 - x * 0.5);
+      const top = waterY + height[0] + (height[1] - height[0]) * wander;
+      const wx = x + facing * standoff;
+      if (across) {
+        positions.push(z, waterY - below, wx, z, top, wx);
+        normals.push(0, 0, facing, 0, 0, facing);
+      } else {
+        positions.push(wx, waterY - below, z, wx, top, z);
+        normals.push(facing, 0, 0, facing, 0, 0);
+      }
+      colors.push(tint.r, tint.g, tint.b, alpha[0], tint.r, tint.g, tint.b, alpha[1]);
+      if (s < segments) {
+        const a = base + s * 2;
+        // Wound so the face looks along `facing` (for zEnd > zStart); swapping
+        // the axes for a head mirrors the winding.
+        if (facing > 0 !== across) indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        else indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.name = 'canal-wall-stain';
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+  geometry.setIndex(indices);
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 export function createCanalClosedEndGeometry(width: number) {
   return createCanalWallGeometry(canalClosedEndSpec(width, 1).size);
 }

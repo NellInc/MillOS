@@ -38,6 +38,7 @@ import * as THREE from 'three';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { SHADOW_STASH } from '../../shaders/sunShadowChunks';
 
 /** The sun light `SunShadowRig` owns, found by name. */
 const SUN_LIGHT_NAME = 'sun-key-light';
@@ -79,6 +80,18 @@ export function henyeyGreenstein(mu: number, g: number): number {
 }
 
 const f = (v: number) => v.toFixed(4);
+
+/** The outer cascade's tile in the 2 x 1 shadow atlas ends at this u (sunCascades.ts). */
+export const SHAFT_OUTER_TILE_U = 0.5;
+
+/**
+ * The u limit the march reads under, from the light's shadow matrix: the
+ * outer tile's edge when a second cascade is stashed in row 3, else the whole
+ * map. Mirrors the GLSL `uLimit`.
+ */
+export function shaftShadowULimit(shadowMatrix: THREE.Matrix4): number {
+  return shadowMatrix.elements[SHADOW_STASH.scale] > 0.5 ? SHAFT_OUTER_TILE_U : 1;
+}
 
 const FRAGMENT = /* glsl */ `
 uniform sampler2DShadow uShadow;
@@ -150,8 +163,12 @@ void mainImage( const in vec4 inputColor, const in vec2 uv, const in float depth
     vec3 p = uCameraPosition + rd * ( tNear + ( float( i ) + jitter ) * stepLength );
     vec3 s = ( uShadowMatrix * vec4( p, 1.0 ) ).xyz;
     // Outside the shadow map nothing is known: no beam rather than a wall of light.
-    float known = step( 0.0, s.x ) * step( s.x, 1.0 ) * step( 0.0, s.y ) * step( s.y, 1.0 ) * step( s.z, 1.0 );
-    float sunlit = textureLod( uShadow, vec3( s.xy, s.z + uShadowBias ), 0.0 ) * known;
+    // With two cascades (stash scale in row 3, sunShadowChunks.ts) the outer
+    // tile is u in [0, 0.5]; the right half is the inner cascade's, in other
+    // coordinates, so the march clamps there and reads it as unknown.
+    float uLimit = uShadowMatrix[ 0 ][ 3 ] > 0.5 ? ${f(SHAFT_OUTER_TILE_U)} : 1.0;
+    float known = step( 0.0, s.x ) * step( s.x, uLimit ) * step( 0.0, s.y ) * step( s.y, 1.0 ) * step( s.z, 1.0 );
+    float sunlit = textureLod( uShadow, vec3( min( s.x, uLimit ), s.y, s.z + uShadowBias ), 0.0 ) * known;
     float density = ${f(SUN_SHAFTS.densityFloor)}
       + ${f(SUN_SHAFTS.densitySwing)} * sunShaftGrain( p / ${f(SUN_SHAFTS.densityPeriod)} + drift );
     float t = tNear + ( float( i ) + jitter ) * stepLength;

@@ -5,6 +5,10 @@ import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { readFileSync } from 'node:fs';
 import {
   NEAR_CITY_AERIAL_CACHE_KEY,
+  NEAR_CITY_CROWN_CLUMPS,
+  NEAR_CITY_FORM,
+  buildNearCityLayout,
+  createNearCityCloudCrown,
   buildNearCitySpecs,
   buildNearCityTrees,
   buildNearCityWindows,
@@ -273,6 +277,74 @@ describe('near horizon city layout', () => {
         expect(chimney.y + chimney.height / 2).toBeGreaterThan(ridge + 0.9);
         expect(chimney.y - chimney.height / 2).toBeLessThan(ridge);
       }
+    });
+  });
+
+  // Judge #1 (c5art packing, overview, interior): "a flat card". Every lot
+  // faced the mill, so the site saw one wall per building, all in one light.
+  describe('the formed town (atmCityForm)', () => {
+    const plain = buildNearCityLayout(false);
+    const formed = buildNearCityLayout(true);
+
+    it('leaves the plain town exactly as it was', () => {
+      expect(plain.buildings).toEqual(buildNearCitySpecs());
+      expect(plain.buildings.every((b) => b.spire === 0)).toBe(true);
+    });
+
+    it('turns lots off the mill so two walls show, on the same lots', () => {
+      expect(formed.buildings).toHaveLength(42);
+      const turns = formed.buildings.map((b, i) => Math.abs(b.yaw - plain.buildings[i].yaw));
+      expect(turns.filter((t) => t > 0.12).length).toBeGreaterThan(14);
+      formed.buildings.forEach((b, i) => {
+        expect(b.x).toBe(plain.buildings[i].x);
+        expect(Math.abs(b.yaw - Math.atan2(-b.x, -b.z))).toBeLessThanOrEqual(0.45 + 1e-9);
+      });
+    });
+
+    it('keeps the hill out of every turned wall and every pane above grade', () => {
+      for (const building of formed.buildings) {
+        const ground = nearCityGroundSamples(building).map(([x, z]) =>
+          sampleFoothillGroundHeight(x, z)
+        );
+        expect(Math.max(...ground)).toBeLessThanOrEqual(building.baseY + 1e-6);
+        expect(building.footingY).toBeLessThanOrEqual(Math.min(...ground) + 1e-6);
+        expect(Math.hypot(building.x, building.z)).toBeGreaterThanOrEqual(350);
+        expect(Math.hypot(building.x, building.z)).toBeLessThanOrEqual(390);
+      }
+      expect(formed.windows.length).toBeLessThan(1100);
+      for (const w of formed.windows) {
+        const outside = sampleFoothillGroundHeight(
+          w.x + Math.sin(w.yaw) * 0.6,
+          w.z + Math.cos(w.yaw) * 0.6
+        );
+        expect(w.y - w.height / 2).toBeGreaterThanOrEqual(outside + 0.25);
+      }
+    });
+
+    it('breaks the roofline with a spired church tower and a mill stack', () => {
+      const church = formed.buildings.filter((b) => b.spire === 1);
+      expect(church).toHaveLength(1);
+      expect(nearCityRoofRise(church[0])).toBe(NEAR_CITY_FORM.church.spireRise);
+      // Two crossed fins over the tower, and only belfry panes on it.
+      const fins = formed.roofs.filter((r) => r.x === church[0].x && r.z === church[0].z);
+      expect(fins).toHaveLength(2);
+      expect(Math.abs(fins[1].yaw - fins[0].yaw)).toBeCloseTo(Math.PI / 2, 6);
+      expect(buildNearCityWindows(church).length).toBeLessThanOrEqual(3);
+      expect(nearCityChimneys(church)).toEqual([]);
+      const tallest = Math.max(...formed.stacks.map((s) => s.height));
+      expect(tallest).toBe(NEAR_CITY_FORM.millStack[0]);
+      expect(Math.max(...plain.stacks.map((s) => s.height))).toBeLessThan(4);
+    });
+
+    it('builds crowns as clumps on a trunk that reaches into the ground', () => {
+      const crown = createNearCityCloudCrown();
+      crown.computeBoundingBox();
+      // The tree is seated with its unit centre 0.8 of its height above ground.
+      expect(crown.boundingBox!.min.y).toBeLessThan(-0.8);
+      expect(crown.boundingBox!.max.y).toBeLessThanOrEqual(1.05);
+      expect(crown.getAttribute('color').count).toBe(crown.getAttribute('position').count);
+      expect(crown.index!.count / 3).toBeLessThanOrEqual(NEAR_CITY_CROWN_CLUMPS.length * 80 + 12);
+      crown.dispose();
     });
   });
 });

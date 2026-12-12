@@ -47,6 +47,7 @@ import {
   CAFE_COURT,
   CAFE_COURT_LANTERN,
   FRONT_POND_APPROACH,
+  FRONT_POND_RING,
   WORLD_REALM_PATHS,
   WORLD_REALM_PATCHES,
   inRealmPatch,
@@ -185,16 +186,35 @@ it('meets the canal west walk with paving across its whole width', () => {
 
 it('runs the pond approach from the main path to the court and on to the pond kerb', () => {
   const [south, west, ring] = FRONT_POND_APPROACH;
-  // The ring path's north end (radius 14, 1.8 wide about the pond) reaches the
-  // main path: the spur runs from the path edge to the ring's outer edge,
-  // within 8 cm across its whole width, lying over the ring rather than past
-  // its end at x -125.
+  // The ring path's north end (FRONT_POND_RING's last arc, 1.8 wide about the
+  // pond) reaches the main path: the spur runs from the path edge onto the
+  // ring's outer edge, lapping it by under 0.3 m across its whole width, lying
+  // over the ring rather than past its end at x -125. The arc was a 14 m circle
+  // (8 cm tolerance); flattened clear of the canal (2026-12-12) its outer edge
+  // falls 0.21 m across the spur, so no single end lies within 8 cm of both.
+  // frontPondRing.test.ts checks the drawn segments for a gap.
+  const arc = FRONT_POND_RING[FRONT_POND_RING.length - 1];
+  const outerEdgeZ = (x: number) => {
+    let best = Infinity;
+    let edgeZ = 0;
+    for (let i = 0; i <= 4000; i++) {
+      const t = Math.PI + (i / 4000) * (Math.PI / 2);
+      const [ex, ez] = [Math.cos(t) * arc.radius, Math.sin(t) * arc.radiusZ];
+      const [gx, gz] = [ex / arc.radius ** 2, ez / arc.radiusZ ** 2];
+      const g = Math.hypot(gx, gz);
+      const ox = arc.position[0] + ex + ((gx / g) * arc.width) / 2;
+      if (Math.abs(ox - x) < best) {
+        best = Math.abs(ox - x);
+        edgeZ = arc.position[2] + ez + ((gz / g) * arc.width) / 2;
+      }
+    }
+    return edgeZ;
+  };
   expect(ring.start[2]).toBe(86.5);
   for (const x of [ring.start[0] - ring.width / 2, ring.start[0] + ring.width / 2]) {
     expect(x).toBeLessThanOrEqual(-125);
-    expect(Math.abs(ring.end[2] - (105 - Math.sqrt(14.9 ** 2 - (x + 125) ** 2)))).toBeLessThan(
-      0.08
-    );
+    expect(ring.end[2]).toBeGreaterThanOrEqual(outerEdgeZ(x));
+    expect(ring.end[2] - outerEdgeZ(x)).toBeLessThan(0.3);
   }
   // Starts on the main path's south edge (z 85 +- 1.5), within its x span.
   expect(south.start[2]).toBe(86.5);

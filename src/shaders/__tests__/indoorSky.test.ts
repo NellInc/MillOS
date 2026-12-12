@@ -3,11 +3,12 @@ import * as THREE from 'three';
 import {
   INDOOR_SKY,
   INDOOR_SKY_BANK_GAIN,
-  INDOOR_SKY_DEFINE,
+  INDOOR_SKY_OFF_DEFINE,
   bankDeckPass,
   indoorSkyDeckTop,
   indoorSkyVisibility,
   installInteriorLighting,
+  patchDiffuseEnvironment,
   patchIndoorSkyEnd,
 } from '../interiorLighting';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
@@ -17,6 +18,7 @@ import {
   ROOF_PITCH,
 } from '../../components/infrastructure/OptimizedFactoryInfrastructure';
 import {
+  INDOOR_SKY_DAY_BANK_GAIN,
   ZONE_LIGHT_INTENSITY,
   zoneWorkLightIntensity,
 } from '../../components/environment/InteriorLightRig';
@@ -36,7 +38,9 @@ const bounds = SITE_LAYOUT.factory.bounds;
 const originalEnd = THREE.ShaderChunk.lights_fragment_end;
 const originalBegin = THREE.ShaderChunk.lights_fragment_begin;
 const originalPars = THREE.ShaderChunk.lights_pars_begin;
+const originalMaps = THREE.ShaderChunk.lights_fragment_maps;
 afterEach(() => {
+  THREE.ShaderChunk.lights_fragment_maps = originalMaps;
   THREE.ShaderChunk.lights_fragment_end = originalEnd;
   THREE.ShaderChunk.lights_fragment_begin = originalBegin;
   THREE.ShaderChunk.lights_pars_begin = originalPars;
@@ -91,16 +95,23 @@ describe('indoor sky visibility (D-063)', () => {
 });
 
 describe('indoor sky chunk patch', () => {
-  it('scales the indirect diffuse before three reads it, behind the define', () => {
+  // D-124: compiled into every program; only the control's define takes it out.
+  it('scales the indirect diffuse before three reads it, unless the control compiles it out', () => {
     const patched = patchIndoorSkyEnd(originalEnd);
     const term = patched.indexOf('millosIndoorSkyVisibility( geometryPosition )');
     expect(term).toBeGreaterThanOrEqual(0);
     expect(term).toBeLessThan(patched.indexOf('RE_IndirectDiffuse( irradiance,'));
     expect(patched).toContain(
-      `#if defined( ${INDOOR_SKY_DEFINE} ) && defined( RE_IndirectDiffuse )`
+      `#if !defined( ${INDOOR_SKY_OFF_DEFINE} ) && defined( RE_IndirectDiffuse )`
     );
-    // Diffuse only: the sky's specular reflection is a separate experiment.
-    expect(patched.slice(0, patched.indexOf('#endif'))).not.toMatch(/(^|[^A-Za-z])radiance \*=/m);
+    // D-124 (2026-12-09): indoors the environment must be the hall or
+    // dimmed by the indoor sky term, never the open sky at full strength, so
+    // the reflection takes the same visibility as the fill, inside the same
+    // control. (Was: diffuse only, while the specular was an experiment.)
+    const block = patched.slice(0, patched.indexOf('#if defined( STANDARD )'));
+    expect(block).toMatch(
+      /#if defined\( RE_IndirectSpecular \)\s+[^#]*radiance \*= millosSkyVisibility;/
+    );
   });
 
   it('is idempotent and installed with the rest of the interior lighting', () => {
@@ -116,18 +127,35 @@ describe('indoor sky chunk patch', () => {
 });
 
 describe('indoor sky banks', () => {
-  it('hold one level around the clock while the experiment is on', () => {
-    const level = ZONE_LIGHT_INTENSITY * INDOOR_SKY_BANK_GAIN;
-    for (const daylight of [0, 0.5, 1, NaN]) {
-      expect(zoneWorkLightIntensity(daylight, 'medium', false, true)).toBe(level);
+  // D-124: the term is on by default, so the banks carry the hall by day
+  // (INDOOR_SKY_DAY_BANK_GAIN) and hold D-063's level at night.
+  it('carry the hall by day and hold the D-063 level at night', () => {
+    expect(zoneWorkLightIntensity(1)).toBeCloseTo(ZONE_LIGHT_INTENSITY * INDOOR_SKY_DAY_BANK_GAIN);
+    expect(zoneWorkLightIntensity(NaN)).toBeCloseTo(
+      ZONE_LIGHT_INTENSITY * INDOOR_SKY_DAY_BANK_GAIN
+    );
+    expect(zoneWorkLightIntensity(0)).toBeCloseTo(ZONE_LIGHT_INTENSITY * INDOOR_SKY_BANK_GAIN);
+    // Continuous and bounded by its two ends through the day.
+    const low = Math.min(INDOOR_SKY_DAY_BANK_GAIN, INDOOR_SKY_BANK_GAIN) * ZONE_LIGHT_INTENSITY;
+    const high = Math.max(INDOOR_SKY_DAY_BANK_GAIN, INDOOR_SKY_BANK_GAIN) * ZONE_LIGHT_INTENSITY;
+    let previous = zoneWorkLightIntensity(0);
+    for (let i = 1; i <= 100; i += 1) {
+      const value = zoneWorkLightIntensity(i / 100);
+      expect(value).toBeGreaterThanOrEqual(low - 1e-9);
+      expect(value).toBeLessThanOrEqual(high + 1e-9);
+      expect(Math.abs(value - previous)).toBeLessThan(ZONE_LIGHT_INTENSITY * 0.02);
+      previous = value;
     }
   });
 
-  it('leave the reference banks and the default curve alone', () => {
+  it('leave the reference banks alone, and fall back to the old curve with the term off', () => {
     expect(zoneWorkLightIntensity(1, 'medium', true, true)).toBe(
       zoneWorkLightIntensity(1, 'medium', true, false)
     );
-    expect(zoneWorkLightIntensity(1)).toBe(ZONE_LIGHT_INTENSITY);
+    expect(zoneWorkLightIntensity(1, 'medium', false, false)).toBe(ZONE_LIGHT_INTENSITY);
+    expect(zoneWorkLightIntensity(0, 'medium', false, false)).toBeCloseTo(
+      ZONE_LIGHT_INTENSITY * 1.65
+    );
   });
 });
 
@@ -147,9 +175,9 @@ describe('IndoorSkyOcclusion tagging', () => {
 
     expect(sweepIndoorSkyOcclusion(scene)).toBe(2);
     expect(readIndoorSkyOcclusionReport().tagged).toBe(2);
-    expect(standard.defines?.[INDOOR_SKY_DEFINE]).toBe('');
+    expect(standard.defines?.[INDOOR_SKY_OFF_DEFINE]).toBe('');
     expect((lambert as THREE.Material & { defines?: object }).defines).toEqual({
-      [INDOOR_SKY_DEFINE]: '',
+      [INDOOR_SKY_OFF_DEFINE]: '',
     });
     expect((basic as THREE.Material & { defines?: object }).defines).toBeUndefined();
     // A second sweep finds nothing new.
@@ -165,7 +193,10 @@ describe('IndoorSkyOcclusion tagging', () => {
   });
 });
 
-describe('the experiment ships off (D-063)', () => {
+// D-124 reverses D-063's "off": the term is compiled in and the old perfDebug
+// flag no longer switches it. The flag's own defaults (in graphicsStore)
+// are still pinned so a stale save cannot change anything.
+describe('the old experiment flag (D-063)', () => {
   it('is off in the defaults, every tier, a fresh store and a save written before it existed', () => {
     expect(DEFAULT_PERF_DEBUG.enableIndoorSkyOcclusion).toBe(false);
     for (const preset of Object.values(GRAPHICS_PRESETS)) {
@@ -181,14 +212,24 @@ describe('the experiment ships off (D-063)', () => {
     expect(restored.perfDebug.enableIndoorSkyOcclusion).toBe(false);
   });
 
-  it('leaves the banks on the default curve and tags nothing while off', () => {
+  it('ships the term on: banks on the indoor curve and nothing tagged off', () => {
     expect(zoneWorkLightIntensity(1, 'medium', false)).toBe(
-      zoneWorkLightIntensity(1, 'medium', false, false)
-    );
-    expect(zoneWorkLightIntensity(1, 'medium', false)).not.toBe(
-      ZONE_LIGHT_INTENSITY * INDOOR_SKY_BANK_GAIN
+      zoneWorkLightIntensity(1, 'medium', false, true)
     );
     expect(readIndoorSkyOcclusionReport().tagged).toBe(0);
+  });
+});
+
+describe('diffuse environment removal (D-124)', () => {
+  it('drops the PMREM diffuse read once and refuses an unknown chunk', () => {
+    const patched = patchDiffuseEnvironment(originalMaps);
+    expect(patched).not.toContain('iblIrradiance += getIBLIrradiance( geometryNormal );');
+    // The specular read is untouched: reflections stay.
+    expect(patched).toContain('getIBLRadiance(');
+    expect(patchDiffuseEnvironment(patched)).toBe(patched);
+    expect(() => patchDiffuseEnvironment('void main() {}')).toThrow(/diffuse environment/);
+    installInteriorLighting();
+    expect(THREE.ShaderChunk.lights_fragment_maps).toBe(patched);
   });
 });
 

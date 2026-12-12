@@ -13,6 +13,8 @@ import {
   PARKED_TRAILER_HALF,
   TRAILER_DROP_YARD,
   TRUCK_STAGING_LETTERING,
+  YARD_LABEL_GATE,
+  yardLabelDistance,
 } from './truckbay/dockYardDressingLayout';
 import { YardWearMarks } from './truckbay/YardWearMarks';
 import { SECTIONAL_DOOR_MATERIAL, buildSectionalDoorGeometry } from './truckbay/sectionalDoor';
@@ -531,8 +533,10 @@ const YARD_BOLLARD = createYardBollardGeometry();
  * in the truck bay that `StaticMeshBatch` can never absorb: `isSupportedMaterial`
  * only accepts the five built-in mesh materials, so each label survives batching
  * as its own draw call (two, for the outlined ones). There are 33 of them, and
- * the exterior benchmark cameras sit 116 to 190 m from the nearest dock, where a
- * 0.5-unit glyph is under 4 px tall and a 2-unit one is a smudge.
+ * the far exterior cameras (yard, water, farm) sit 116 to 190 m from the nearest
+ * dock, where a 0.5-unit glyph is under 4 px tall and a 2-unit one is a smudge.
+ * The two distances, and why no authored camera may stand between them, are
+ * `YARD_LABEL_GATE` in truckbay/dockYardDressingLayout.ts.
  *
  * WHY `visible` AND NOT UNMOUNTING. `StaticMeshBatch` waits for the mesh count
  * under its root to hold still across three polls before it batches anything.
@@ -546,14 +550,7 @@ const YARD_BOLLARD = createYardBollardGeometry();
  * crossing. The gate is instead applied by writing `Group.visible` directly, so
  * a crossing costs one Set iteration and no React work at all.
  */
-const LABEL_VISIBLE_DISTANCE = 95;
-const LABEL_HIDDEN_DISTANCE = 110;
 const LABEL_CHECK_INTERVAL_FRAMES = 15;
-/** Ground positions the label distance is measured from: the two dock centres. */
-const LABEL_ANCHORS = [
-  [0, 50],
-  [0, -50],
-] as const;
 
 /**
  * DECORATIVE YARD LAMPS ARE A SCENE-WIDE FILL COST, NOT A LOCAL ONE.
@@ -3224,15 +3221,9 @@ export const TruckBay: React.FC = () => {
     // back never spends a frame with 33 labels drawn from 180 m away.
     labelFrameRef.current += 1;
     if (labelFrameRef.current % LABEL_CHECK_INTERVAL_FRAMES === 0) {
-      let nearestSquared = Infinity;
-      for (const [anchorX, anchorZ] of LABEL_ANCHORS) {
-        const dx = camera.position.x - anchorX;
-        const dy = camera.position.y;
-        const dz = camera.position.z - anchorZ;
-        nearestSquared = Math.min(nearestSquared, dx * dx + dy * dy + dz * dz);
-      }
-      const threshold = labelsVisible ? LABEL_HIDDEN_DISTANCE : LABEL_VISIBLE_DISTANCE;
-      setLabelsVisible(nearestSquared <= threshold * threshold);
+      const { x, y, z } = camera.position;
+      const threshold = labelsVisible ? YARD_LABEL_GATE.hidden : YARD_LABEL_GATE.visible;
+      setLabelsVisible(yardLabelDistance(x, y, z) <= threshold);
     }
 
     if (!isTabVisible) return;
@@ -3643,7 +3634,8 @@ export const TruckBay: React.FC = () => {
           dock="shipping"
           title="SHIPPING"
           subtitle="DOCK 1 - OUTBOUND"
-          subtitleColor="#22c55e"
+          // Lit paint: #22c55e reflects too little to read at 22:00 (forms' request).
+          subtitleColor="#9fe3b4"
         />
 
         {/* Wheel chocks - deployed when truck is docked (centered bay) */}
@@ -6016,14 +6008,21 @@ const DockFloorMarkings: React.FC = () => (
     {[...DOCK_FLOOR_MARKINGS, ...DOCK_KEEP_CLEAR_OUTLINE].map((mark) => (
       <DockMarkingPlane key={mark.id} mark={mark} />
     ))}
-    {/* Reads from the yard: the glyph tops face the dock. */}
+    {/* Reads from the yard: the glyph tops face the dock. Lettered as road
+        paint is: large, heavy and drawn out 1.5x along the approach, so it
+        still reads at a driver's grazing angle (0.4 m plain glyphs were
+        legible only from above). About 3.8 m by 0.6 m inside the 4.5 m by 1.5 m box. */}
     <Text
       surface="painted-ground"
       position={[DOCK_KEEP_CLEAR.x, EXTERIOR_LAYERS.groundOverlay, spanOf(DOCK_KEEP_CLEAR).centre]}
       rotation={[-Math.PI / 2, 0, 0]}
-      fontSize={0.4}
+      scale={[1, 1.5, 1]}
+      fontSize={0.58}
+      outlineWidth={0.018}
+      outlineColor={DOCK_PAINT.red}
       color={DOCK_PAINT.red}
       anchorX="center"
+      anchorY="middle"
       renderOrder={RENDER_ORDER.floorText}
     >
       KEEP CLEAR

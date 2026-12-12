@@ -1,30 +1,59 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { generateTarmac, generateTarmacRoughness } from '../tarmac';
+import {
+  TARMAC_YARD_OPTIONS,
+  YARD_CONCRETE_GAIN,
+  generateTarmac,
+  generateTarmacRoughness,
+} from '../tarmac';
 
-const meanRgb = (data: Uint8Array): [number, number, number] => {
-  let red = 0;
-  let green = 0;
-  let blue = 0;
+const srgbToLinear = (byte: number): number => {
+  const c = byte / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+
+/** Mean and maximum of each channel, decoded to linear as the GPU sees it. */
+const linearStats = (data: Uint8Array) => {
+  const mean = [0, 0, 0];
+  const max = [0, 0, 0];
   const pixels = data.length / 4;
   for (let offset = 0; offset < data.length; offset += 4) {
-    red += data[offset];
-    green += data[offset + 1];
-    blue += data[offset + 2];
+    for (let channel = 0; channel < 3; channel++) {
+      const value = srgbToLinear(data[offset + channel]);
+      mean[channel] += value / pixels;
+      max[channel] = Math.max(max[channel], value);
+    }
   }
-  return [red / pixels, green / pixels, blue / pixels];
+  return { mean, max };
 };
 
 describe('procedural tarmac', () => {
-  it('declares colour space and retains visible weathered-asphalt albedo', () => {
-    const texture = generateTarmac(64, { oilStains: false });
-    const mean = meanRgb(texture.image.data as Uint8Array);
+  it('declares colour space and lands its mean on worn asphalt', () => {
+    // Energy contract (D-124, 2026-12-09): worn tarmac is a texture MEAN of
+    // about linear 0.095 (#57595c), displaying ~32% sunlit beside ~61% for
+    // #9a968d concrete. The old pin (sRGB red 96-140) described the 0.134 map
+    // that read too pale beside concrete.
+    const texture = generateTarmac(512);
+    const { mean } = linearStats(texture.image.data as Uint8Array);
+    const luma = 0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2];
 
     expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
-    expect(mean[0]).toBeGreaterThan(96);
-    expect(mean[0]).toBeLessThan(140);
+    expect(luma).toBeGreaterThan(0.085);
+    expect(luma).toBeLessThan(0.105);
     expect(mean[1]).toBeGreaterThanOrEqual(mean[0]);
     expect(mean[2]).toBeGreaterThan(mean[1]);
+  });
+
+  it('keeps the yard map, and its concrete gain lands on #9a968d without over-reflecting', () => {
+    const { mean, max } = linearStats(
+      generateTarmac(512, TARMAC_YARD_OPTIONS).image.data as Uint8Array
+    );
+    const target = [0.3231, 0.305, 0.2664]; // #9a968d, linear
+    for (let channel = 0; channel < 3; channel++) {
+      const lit = mean[channel] * YARD_CONCRETE_GAIN[channel];
+      expect(Math.abs(lit / target[channel] - 1)).toBeLessThan(0.04);
+      expect(max[channel] * YARD_CONCRETE_GAIN[channel]).toBeLessThan(0.85);
+    }
   });
 
   it('keeps roughness data linear and writes every sampled channel', () => {

@@ -105,7 +105,12 @@ for (const file of files) {
   const relative = file.slice(root.length + 1);
   for (const match of source.matchAll(/frustumCulled=\{false\}/g)) {
     const line = source.slice(0, match.index).split('\n').length;
-    if (relative !== 'src/components/environment/OptimizedSkySystem.tsx') {
+    // ExteriorLighting: the lamp glow is one instanced quad whose instances are
+    // placed across the whole site each frame; its unit-quad bounds would cull it.
+    if (
+      relative !== 'src/components/environment/OptimizedSkySystem.tsx' &&
+      relative !== 'src/components/exterior/ExteriorLighting.tsx'
+    ) {
       failures.push(`${relative}:${line} disables culling without a registered exception`);
     }
   }

@@ -13,8 +13,14 @@ import {
   WET_GROUND_GLSL,
   WET_PUDDLE_REFLECTION_GLSL,
 } from '../../shaders/surfaceWetness';
+import { visualTerm } from '../../runtime/visualTerms';
 import { SHELTER_GLSL } from '../../simulation/rainShelters';
-import { CONCRETE_SLAB_GLSL, SLAB_JOINT_PITCH, SLAB_JOINT_WIDTH } from '../../utils/concreteSlab';
+import {
+  CONCRETE_SLAB_GLSL,
+  HARDSTANDING_STRENGTH,
+  SLAB_JOINT_PITCH,
+  SLAB_JOINT_WIDTH,
+} from '../../utils/concreteSlab';
 import { AGEING_BODY_GLSL, AGEING_PARS_GLSL } from '../../utils/surfaceAgeing';
 
 // Execute current source declarations, actual manager and actual batcher on one
@@ -81,6 +87,9 @@ const surfaces = evaluate(
     WET_PUDDLE_REFLECTION_GLSL,
     SHELTER_GLSL,
     CONCRETE_SLAB_GLSL,
+    // worldSurface.ts imports these two as well; the evaluation binds every import.
+    HARDSTANDING_STRENGTH,
+    visualTerm,
     SLAB_JOINT_PITCH,
     SLAB_JOINT_WIDTH,
     AGEING_BODY_GLSL,

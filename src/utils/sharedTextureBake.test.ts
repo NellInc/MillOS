@@ -37,10 +37,14 @@ const GOLDEN_D9533672: Record<string, string> = {
   machinePanelNormal: '512x512::ba9019d43e433d74',
   rust: '256x256:srgb:4b444eb470defa98',
   safetyStripe: '256x256:srgb:3f8bddb42bcba25b',
-  brickColor: '512x512:srgb:e204951f519aa57e',
+  // Changed on purpose (2026-12-09): the recipe's '#8b4513' override
+  // gave way to the generator's re-authored '#8b5038', with wider brick spread.
+  brickColor: '512x512:srgb:885c326e34cf7f2a',
   brickNormal: '512x512::c4ab1a44689ab53b',
-  barkOak: '256x256:srgb:bb78977d941f0e97',
-  barkBirch: '256x256:srgb:7f9d3f36687a21da',
+  // Changed on purpose (2026-12-09, true albedo under D-124): bark is grey-brown,
+  // not orange, and birch no whiter than the white-paint ceiling (#d6d6d1).
+  barkOak: '256x256:srgb:5af705c2c352c357',
+  barkBirch: '256x256:srgb:1e8ae37b5ce847b5',
   barkOakRoughness: '256x256::3fff9265d8116ae9',
   barkNormal: '256x256::8f238f363249ca19',
   cobblestoneColor: '512x512:srgb:7f65ea2198f3d29b',
@@ -61,9 +65,16 @@ const GOLDEN_D9533672: Record<string, string> = {
   paintedMetalNormal: '256x256::28c7b5549c55f287',
   concreteColor: '512x512:srgb:691319272f2d3d50',
   concreteRoughness: '512x512::06485ed8f2a2642b',
-  grassColor: '1024x1024:srgb:f65008817dbfcb1f',
+  // Changed on purpose (2026-12-09, D-133): the meadow base moved to the terrain's
+  // olive (GRASS_PALETTE.meadow), so lawns and banks meet the valley floor
+  // without a seam; the old base carried blue at 0.29 and read grey-green.
+  grassColor: '1024x1024:srgb:01a9da7b8cef8504',
   grassRoughness: '1024x1024::337881e9afcc1511',
-  tarmacColor: '512x512:srgb:b7eb3ff3bac74a60',
+  // Deliberate (energy contract D-124, 2026-12-09): the road map's mean moved to
+  // worn asphalt, linear ~0.095. The yard keeps the old map byte for byte
+  // under `yardTarmacColor`, whose hash is the old tarmac golden.
+  tarmacColor: '512x512:srgb:f4a41269b9acb924',
+  yardTarmacColor: '512x512:srgb:b7eb3ff3bac74a60',
   tarmacRoughness: '512x512::2eafe8b927460e39',
 };
 

@@ -23,6 +23,7 @@ import {
   validateCivicShadowBake,
 } from '../../shaders/civicLampShadows';
 import { getRuntimeMode } from '../../runtime/runtimeMode';
+import { UPLIGHT_DECAY } from '../../shaders/interiorLighting';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { isWindDeformedMaterial } from './WindDriver';
 import { SKY_AFTERGLOW_STRENGTH } from '../environment/OptimizedSkySystem';
@@ -73,6 +74,8 @@ export const CIVIC_FITTING_GEOMETRY = mergeGeometries(fittings)!;
 export const CIVIC_LENS_GEOMETRY = mergeGeometries(lenses)!;
 [...fittings, ...lenses].forEach((g) => g.dispose());
 const metal = new THREE.MeshStandardMaterial({ color: '#35443c', roughness: 0.6, metalness: 0.45 });
+/** Marks a mesh as a baked lamp-shadow caster even where it casts no sun shadow. */
+const CIVIC_OCCLUDER = { civicOccluder: true };
 
 /** Export rigid actual triangles only; alpha/windy crowns and people stay live. */
 export function exportCivicOccluders(scene: THREE.Scene) {
@@ -97,7 +100,10 @@ export function exportCivicOccluders(scene: THREE.Scene) {
   }
   scene.traverse((object) => {
     const mesh = object as THREE.Mesh;
-    if (!mesh.isMesh || !mesh.castShadow) return;
+    // `civicOccluder` keeps a mesh in the bake whatever its sun-shadow flag says. The lamp
+    // housings stopped casting sun shadows after the atlas was last baked and would have left
+    // the next bake with them: a garden uplight then lights the ground under its own cup.
+    if (!mesh.isMesh || !(mesh.castShadow || mesh.userData.civicOccluder)) return;
     let ancestor: THREE.Object3D | null = object;
     while (ancestor) {
       if (
@@ -320,7 +326,13 @@ export function CivicSquareLighting() {
   const exporting = import.meta.env.VITE_CIVIC_BAKE_EXPORT === '1';
   return (
     <group name="civic-square-concept-lighting">
-      <mesh geometry={CIVIC_FITTING_GEOMETRY} material={metal} receiveShadow />
+      <mesh
+        name="civic-lamp-housings"
+        geometry={CIVIC_FITTING_GEOMETRY}
+        material={metal}
+        userData={CIVIC_OCCLUDER}
+        receiveShadow
+      />
       <mesh geometry={CIVIC_LENS_GEOMETRY} material={EXTERIOR_LAMP_LENS_MATERIAL} />
       {CIVIC_LAMPS.map((lamp) => (
         <ExteriorPointLight
@@ -331,6 +343,7 @@ export function CivicSquareLighting() {
           intensity={disabled ? 0 : lamp.intensity}
           distance={lamp.distance}
           color={CIVIC_LIGHT_COLOR}
+          decay={lamp.kind === 'garden' ? UPLIGHT_DECAY : 2}
         />
       ))}
       {exporting || !CIVIC_SHADOW_BAKE_READY ? (

@@ -2,22 +2,14 @@ import React, { useRef, useEffect } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Forklift, Hand, Move } from 'lucide-react';
-import {
-  createMachineObstacles,
-  createConveyorObstacles,
-  DOCK_PLATFORM_OBSTACLES,
-} from '../../constants/factoryObstacles';
 import { useMobileControlStore } from '../../stores/mobileControlStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import {
   sampleWalkingGroundHeight,
-  isWithinWalkingDomain,
   clampWalkingSpawn,
   moveWalkingPosition,
-  walkingBlocks,
-  isDryWalkingGround,
 } from '../../utils/castleNavigation';
-import { walkingObstacleBlocks } from '../../utils/walkingObstacles';
+import { findFreeWalkingSpawn, walkingCollides } from '../../utils/firstPersonSpawn';
 import { getTerrainGridSegments } from '../terrain/terrainTypes';
 import { FIRST_PERSON_EYE_HEIGHT, clampNavigationDelta } from '../../utils/cameraNavigation';
 import { useT } from '../../i18n';
@@ -70,63 +62,15 @@ export function activateMobileAim(): boolean {
   return activateAimedInteractable(aimCamera.position, _aimDirection);
 }
 
-// Share the actual machine anchors with desktop navigation and Rapier.
-const COLLISION_BOXES = [
-  ...createMachineObstacles(0),
-  ...createConveyorObstacles(),
-  ...DOCK_PLATFORM_OBSTACLES,
-];
-
 /** True when a player standing at (x, z) would overlap the world edge or an obstacle. */
-const collides = (x: number, z: number): boolean => {
-  if (!isWithinWalkingDomain(x, z, PLAYER_RADIUS)) return true;
-  // Cottages, garden walls, the perimeter fence and the station shop.
-  if (walkingObstacleBlocks(x, z, PLAYER_RADIUS)) return true;
-  for (const box of COLLISION_BOXES) {
-    if (
-      x + PLAYER_RADIUS > box.minX &&
-      x - PLAYER_RADIUS < box.maxX &&
-      z + PLAYER_RADIUS > box.minZ &&
-      z - PLAYER_RADIUS < box.maxZ
-    ) {
-      return true;
-    }
-  }
-  return false;
-};
+const collides = walkingCollides;
 
 /**
- * Nearest walkable point to (x, z). Movement tests only the destination, so a
- * spawn inside a box rejects every step and freezes the player.
+ * Nearest point to (x, z) the player can stand on and walk away from
+ * (utils/firstPersonSpawn.ts, shared with the desktop controller).
  */
-const findFreeSpawn = (x: number, z: number): [number, number] => {
-  const free = (a: number, b: number) =>
-    !collides(a, b) &&
-    isDryWalkingGround(
-      a,
-      b,
-      getTerrainGridSegments(useGraphicsStore.getState().graphics.quality)
-    ) &&
-    !walkingBlocks(
-      a,
-      b,
-      sampleWalkingGroundHeight(
-        a,
-        b,
-        getTerrainGridSegments(useGraphicsStore.getState().graphics.quality)
-      )
-    );
-  if (free(x, z)) return [x, z];
-  for (let r = 1; r <= 64; r++) {
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const cx = x + r * Math.cos(a);
-      const cz = z + r * Math.sin(a);
-      if (free(cx, cz)) return [cx, cz];
-    }
-  }
-  return [x, z];
-};
+const findFreeSpawn = (x: number, z: number): [number, number] =>
+  findFreeWalkingSpawn(x, z, getTerrainGridSegments(useGraphicsStore.getState().graphics.quality));
 
 /**
  * Mobile-friendly first-person controller.

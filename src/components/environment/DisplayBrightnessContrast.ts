@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { BrightnessContrastEffect } from 'postprocessing';
 import { wrapEffect } from '@react-three/postprocessing';
-import { DISPLAY_TOE, DISPLAY_TOE_STRENGTH } from '../../constants/colorGrade';
+import {
+  DISPLAY_SHOULDER,
+  DISPLAY_SHOULDER_STRENGTH,
+  DISPLAY_TOE,
+  DISPLAY_TOE_STRENGTH,
+} from '../../constants/colorGrade';
 
 const STOCK_HEAD = 'uniform float brightness;uniform float contrast;';
 const STOCK_OUTPUT = 'outputColor=vec4(color+vec3(0.5),inputColor.a);';
@@ -27,9 +32,14 @@ export class DisplayBrightnessContrastEffect extends BrightnessContrastEffect {
     }
     this.uniforms.set('toeKnee', new THREE.Uniform(DISPLAY_TOE.knee));
     this.uniforms.set('toeStrength', DISPLAY_TOE_STRENGTH);
+    this.uniforms.set('litShoulder', DISPLAY_SHOULDER_STRENGTH);
+    const top = DISPLAY_SHOULDER.contrastKnee.toFixed(4);
     this.setFragmentShader(
       source
-        .replace(STOCK_HEAD, `${STOCK_HEAD}uniform float toeKnee;uniform float toeStrength;`)
+        .replace(
+          STOCK_HEAD,
+          `${STOCK_HEAD}uniform float toeKnee;uniform float toeStrength;uniform float litShoulder;`
+        )
         .replace(
           STOCK_OUTPUT,
           'vec3 graded=color+vec3(0.5);' +
@@ -49,6 +59,17 @@ export class DisplayBrightnessContrastEffect extends BrightnessContrastEffect {
             'toeWeight*=1.0-t*t*(3.0-2.0*t);' +
             'vec3 below=vec3(lessThan(inputColor.rgb,vec3(k)));' +
             'graded=mix(graded,toe,below*toeWeight);' +
+            '}' +
+            // The shoulder's top knee (DISPLAY SHOULDER, gradeContrast's mirror).
+            'float litTopWeight=clamp(litShoulder,0.0,1.0);' +
+            'if(litTopWeight>0.0){' +
+            `vec3 litT=clamp((inputColor.rgb-vec3(${top}))/(1.0-${top}),0.0,1.0);` +
+            `float litY0=${top}*gain+lift;` +
+            `float litM0=gain*(1.0-${top});` +
+            'vec3 litBent=(2.0*litT*litT*litT-3.0*litT*litT+1.0)*litY0+' +
+            '(litT*litT*litT-2.0*litT*litT+litT)*litM0+(3.0-2.0*litT)*litT*litT;' +
+            `vec3 litAbove=vec3(greaterThan(inputColor.rgb,vec3(${top})));` +
+            'graded=mix(graded,litBent,litAbove*litTopWeight);' +
             '}' +
             'outputColor=vec4(graded,inputColor.a);'
         )

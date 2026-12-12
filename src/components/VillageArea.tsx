@@ -7,7 +7,12 @@ import {
   inRealmPatch,
 } from '../constants/publicRealmLayout';
 import { communityChimneyLevel } from '../simulation/communityLife';
-import { TOWN_HALL_RAMP } from '../constants/accessibilityLayout';
+import {
+  TOWN_HALL_ENTRANCE,
+  TOWN_HALL_FORECOURT_BOLLARDS,
+  TOWN_HALL_FORECOURT_FIXTURES,
+  TOWN_HALL_RAMP,
+} from '../constants/accessibilityLayout';
 import { FORGE_HEAT_LEVEL } from './models/GeneratedOfficeModel';
 import { VillagePublicRealm } from './scenery/WorldPublicRealm';
 import React, { useRef, useEffect, useMemo } from 'react';
@@ -3645,7 +3650,7 @@ function TownHallLanterns() {
  * teal-and-gold Millbrook parish banner, a brass-framed oak Parish Council public
  * noticeboard (`[+4.55, 0, +6.15]`), twin fluted Cotswold-limestone bay-laurel urn
  * planters (`[+3.45, 0, +5.85]` & `[+5.65, 0, +5.85]`), and a wrought-iron boot scraper
- * tucked beside the right portico step cheek (`[+2.05, 0, +6.65]`).
+ * beside the bottom step's east cheek (`[+3.05, 0, +6.90]`); all in TOWN_HALL_FORECOURT_FIXTURES.
  */
 const SHOW_EXTENDED_VILLAGE_WAYSIDES: boolean = false;
 function lazyGeometry<T>(factory: () => T): () => T {
@@ -3691,8 +3696,7 @@ function createTownHallCivicCraftGeometry(): THREE.BufferGeometry {
   }
 
   // 2. Brass-framed oak Parish Council Public Noticeboard ([+4.55, 0, +6.15], facing +Z)
-  const nx = 4.55;
-  const nz = 6.15;
+  const { x: nx, z: nz } = TOWN_HALL_FORECOURT_FIXTURES.noticeboard;
   for (const dx of [-0.56, 0.56] as const) {
     g.box([0.1, 1.72, 0.1], [nx + dx, 0.86, nz], oakDark);
   }
@@ -3710,8 +3714,7 @@ function createTownHallCivicCraftGeometry(): THREE.BufferGeometry {
   );
 
   // 3. Twin fluted Cotswold-limestone civic urn planters with bay-laurel topiaries & floral rings
-  for (const ux of [3.45, 5.65] as const) {
-    const uz = 5.85;
+  for (const { x: ux, z: uz } of TOWN_HALL_FORECOURT_FIXTURES.urns) {
     g.box([0.52, 0.14, 0.52], [ux, 0.07, uz], stoneShade);
     g.add(new THREE.CylinderGeometry(0.16, 0.21, 0.26, 12).translate(ux, 0.27, uz), stone);
     g.add(new THREE.CylinderGeometry(0.28, 0.18, 0.3, 12).translate(ux, 0.54, uz), stone);
@@ -3756,12 +3759,14 @@ function createTownHallCivicCraftGeometry(): THREE.BufferGeometry {
     }
   }
 
-  // 4. Wrought-iron boot scraper tucked cleanly beside the right portico step cheek
-  g.box([0.28, 0.04, 0.16], [2.05, 0.02, 6.65], stoneShade);
+  // 4. Wrought-iron boot scraper on the paving beside the bottom step's east cheek, off the
+  // stair (it stood at [+2.05, +6.65], inside the treads, until D-143)
+  const { x: scx, z: scz } = TOWN_HALL_FORECOURT_FIXTURES.bootScraper;
+  g.box([0.28, 0.04, 0.16], [scx, 0.02, scz], stoneShade);
   for (const dx of [-0.11, 0.11] as const) {
-    g.box([0.025, 0.22, 0.025], [2.05 + dx, 0.14, 6.65], iron);
+    g.box([0.025, 0.22, 0.025], [scx + dx, 0.14, scz], iron);
   }
-  g.box([0.24, 0.055, 0.018], [2.05, 0.14, 6.65], iron);
+  g.box([0.24, 0.055, 0.018], [scx, 0.14, scz], iron);
 
   // 5. Rear South Civic Portico & Ramp Approach Craft (local z < -5.0, facing south village green,
   // strictly clear of the Approved Document M ramp on -X and buffer-pinned privet hedges):
@@ -3899,9 +3904,9 @@ function createTownHallCivicCraftGeometry(): THREE.BufferGeometry {
   );
   g.add(new THREE.TorusGeometry(0.16, 0.026, 8, 16).translate(0, 4.95, 6.5), brass);
 
-  // 6c. Twin Forged Wrought-Iron Front Civic Plaza Dusk Lantern Bollards (`[+3.28, 0, +7.55]` & `[+5.75, 0, +7.55]`)
-  for (const bx2 of [3.28, 5.75] as const) {
-    const bz2 = 7.55;
+  // 6c. Twin Forged Wrought-Iron Front Civic Plaza Dusk Lantern Bollards
+  // (TOWN_HALL_FORECOURT_BOLLARDS[0..1], `[+3.28, 0, +7.55]` & `[+5.75, 0, +7.55]`)
+  for (const [bx2, bz2] of TOWN_HALL_FORECOURT_BOLLARDS.slice(0, 2)) {
     g.add(new THREE.CylinderGeometry(0.11, 0.14, 0.12, 8).translate(bx2, 0.06, bz2), iron);
     g.add(new THREE.CylinderGeometry(0.065, 0.08, 0.88, 8).translate(bx2, 0.54, bz2), iron);
     g.box([0.24, 0.035, 0.24], [bx2, 1.0, bz2], iron);
@@ -4027,13 +4032,19 @@ function createTownHallCivicCraftGeometry(): THREE.BufferGeometry {
     );
   }
 
-  // 8. Wave CF Front Georgian Portico & Civic Forecourt Craft (strictly clear of ramp apron `z <= 7.63, x <= -0.9`,
-  // steps `x in [-0.9, +2.85]`, noticeboard `z = 6.15`, and buffer-pinned `TOWN_HALL_HEDGE_GEOMETRY`):
-  // 8a. Woven coir & heritage-teal bordered civic welcome mat seated flush on front portico landing (`[0, 0.815, 5.46]`)
-  g.box([1.62, 0.024, 0.68], [0, 0.812, 5.46], bannerTeal);
-  g.box([1.46, 0.028, 0.54], [0, 0.815, 5.46], '#9c7848');
-  g.box([1.28, 0.03, 0.05], [0, 0.817, 5.66], bannerGold);
-  g.box([1.28, 0.03, 0.05], [0, 0.817, 5.26], bannerGold);
+  // 8. Wave CF Front Georgian Portico & Civic Forecourt Craft (strictly clear of ramp apron `z <= 7.63, x <= +0.9`,
+  // steps `x in [+0.9, +2.85]`, noticeboard `z = 6.15`, and buffer-pinned `TOWN_HALL_HEDGE_GEOMETRY`):
+  // 8a. Woven coir & heritage-teal bordered civic welcome mat (TOWN_HALL_ENTRANCE.mat): in the
+  // door's turning space past the threshold ramp, at most 9 mm proud so a chair rolls over it.
+  {
+    const { x: mx, z: mz, width: mw, depth: md, thickness: mt } = TOWN_HALL_ENTRANCE.mat;
+    const floor = TOWN_HALL_RAMP.landingY;
+    g.box([mw, mt - 0.003, md], [mx, floor + (mt - 0.003) / 2, mz], bannerTeal);
+    g.box([mw - 0.16, mt - 0.001, md - 0.14], [mx, floor + (mt - 0.001) / 2, mz], '#9c7848');
+    for (const side of [-1, 1] as const) {
+      g.box([mw - 0.34, mt, 0.05], [mx, floor + mt / 2, mz + side * 0.2], bannerGold);
+    }
+  }
 
   // 8b. Twin Framed Burnished-Brass & Slate Civic Heritage Plaques on front portico piers (`[+-1.54, 1.98, 5.06]`)
   for (const px of [-1.54, 1.54] as const) {
@@ -4090,9 +4101,9 @@ function createTownHallCivicCraftGeometry(): THREE.BufferGeometry {
     }
   }
 
-  // 8f. Third Symmetrical Forged Wrought-Iron Civic Dusk Lantern Bollard framing ramp apron & left steps (`[-3.20, 0, +8.05]`)
-  const lbx = -3.2;
-  const lbz = 8.05;
+  // 8f. Third Symmetrical Forged Wrought-Iron Civic Dusk Lantern Bollard framing the ramp apron
+  // (TOWN_HALL_FORECOURT_BOLLARDS[2], `[-3.20, 0, +8.05]`)
+  const [lbx, lbz] = TOWN_HALL_FORECOURT_BOLLARDS[2];
   g.add(new THREE.CylinderGeometry(0.11, 0.14, 0.12, 8).translate(lbx, 0.06, lbz), iron);
   g.add(new THREE.CylinderGeometry(0.065, 0.08, 0.88, 8).translate(lbx, 0.54, lbz), iron);
   g.box([0.24, 0.035, 0.24], [lbx, 1.0, lbz], iron);
@@ -4626,10 +4637,9 @@ const TOWNHALL_REAR_LENS_GEOMETRY = (() => {
   for (const lx of [-1.78, 1.78] as const) {
     lens.box([0.26, 0.38, 0.26], [lx, 3.5, -5.48], '#ffe6ba');
   }
-  for (const bx2 of [3.28, 5.75] as const) {
-    lens.box([0.15, 0.2, 0.15], [bx2, 1.14, 7.55], '#ffe6ba');
+  for (const [bx2, bz2] of TOWN_HALL_FORECOURT_BOLLARDS) {
+    lens.box([0.15, 0.2, 0.15], [bx2, 1.14, bz2], '#ffe6ba');
   }
-  lens.box([0.15, 0.2, 0.15], [-3.2, 1.14, 8.05], '#ffe6ba');
   for (const [rbx2, rbz2] of [
     [2.95, -8.05],
     [-5.45, -9.75],

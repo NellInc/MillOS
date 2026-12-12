@@ -4,14 +4,21 @@ import * as THREE from 'three';
 import { applyWorldSurface } from '../../utils/worldSurface';
 import { EXTERIOR_LAMP_LEVEL } from './ExteriorLighting';
 import { apartmentFacadeLayout, type ApartmentFloors } from './apartmentFacadeLayout';
+import { createApartmentDressing, type ApartmentDressingGeometry } from './apartmentDressing';
 
 const SLAB = applyWorldSurface(
   new THREE.MeshStandardMaterial({ color: '#a29d93', roughness: 0.8, metalness: 0 }),
   'masonry',
   { lichen: 0, weatherWet: true }
 );
+/**
+ * The stair tower's body. It is clad in jointed precast panels
+ * (`apartmentDressing.ts`), so only the 18 mm joints between them show this:
+ * a dark mortar tone, where it was the whole tan face the judge read as "a
+ * blank tan plaster slab" (rt6-after offices).
+ */
 const RENDER = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#b9a98f', roughness: 0.78, metalness: 0 }),
+  new THREE.MeshStandardMaterial({ color: '#57544f', roughness: 0.9, metalness: 0 }),
   'masonry',
   { lichen: 0, weatherWet: true }
 );
@@ -29,10 +36,12 @@ const RAIL = applyWorldSurface(
   'painted',
   { weatherWet: true }
 );
-// Powder-coated slate-silver balcony infill panels: matte dielectric so they
-// hold their separation from the shaded wall without catching sky washout.
+// Balcony infill: laminated obscured glass between stainless posts. The matte
+// slate-silver steel it replaces sat at the wall's own value and roughness, so
+// the judge read the galleries as having no railings at all (rt6-after offices).
+// A smooth dielectric picks up the sky at the oblique the site sees.
 const PANEL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ color: '#8a9397', roughness: 0.46, metalness: 0.08 }),
+  new THREE.MeshStandardMaterial({ color: '#93a6ab', roughness: 0.14, metalness: 0 }),
   'painted',
   { weatherWet: true }
 );
@@ -70,6 +79,44 @@ const STAIR_GLAZING = new THREE.MeshStandardMaterial({
 export const stairLightIntensity = (level: number) => 0.3 * THREE.MathUtils.clamp(level, 0, 1);
 const UNBATCHED = { noStaticBatch: true } as const;
 const BOX = new THREE.BoxGeometry(1, 1, 1);
+
+/** Precast trim, panels, plinth, landing: one vertex-coloured masonry finish. */
+const DRESS_STONE = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }),
+  'masonry',
+  { lichen: 0, weatherWet: true }
+);
+/** Painted steel and plant: canopy, louvres, downpipe, condensers. */
+const DRESS_PAINT = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 }),
+  'painted',
+  { weatherWet: true }
+);
+/** Brushed stainless and anodised frames: door, slot mullions, handrails, posts. */
+const DRESS_METAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ color: '#b6babc', roughness: 0.34, metalness: 1 }),
+  'metal'
+);
+const DRESSING: Record<ApartmentFloors, ApartmentDressingGeometry> = {
+  3: createApartmentDressing(3),
+  4: createApartmentDressing(4),
+};
+
+/** Trim, tower cladding, entrance and roof plant (`apartmentDressing.ts`). */
+const ApartmentDressing: React.FC<{ floors: ApartmentFloors }> = ({ floors }) => {
+  const d = DRESSING[floors];
+  return (
+    <group name="apartment-dressing">
+      <mesh geometry={d.stone} material={DRESS_STONE} castShadow receiveShadow dispose={null} />
+      <mesh geometry={d.paint} material={DRESS_PAINT} castShadow receiveShadow dispose={null} />
+      {/* Rails, rods and pipes: too thin to shadow at this range; no shadow
+          pass keeps the block within +6 calls (4 colour + 2 shadow). */}
+      <mesh geometry={d.metal} material={DRESS_METAL} receiveShadow dispose={null} />
+      {/* The lobby glass glows with the stair at night: out of the batch. */}
+      <mesh geometry={d.glass} material={STAIR_LIGHT_GLAZING} userData={UNBATCHED} dispose={null} />
+    </group>
+  );
+};
 
 const Block: React.FC<{
   min: [number, number, number];
@@ -186,6 +233,7 @@ export const ApartmentFacade: React.FC<{ floors: ApartmentFloors }> = ({ floors 
         material={COPING}
       />
       <StairLightDriver />
+      <ApartmentDressing floors={floors} />
       {/* The slot storey by storey, lit where the flats are (stairStoreys);
           each pane meets the landings, which stand over its ends. */}
       {layout.stairStoreys.map(({ storey, bottom, top, lit }) => (

@@ -95,7 +95,8 @@ describe('GraphicsStore', () => {
       // Grain in the spouting is legibility, not ornament: one `<points>` draw
       // call so the pipes between machines do not read as dead geometry.
       expect(graphics.enableGrainFlow).toBe(true);
-      expect(graphics.shadowMapSize).toBe(1024);
+      // Per cascade tile of the sun's 2 x 1 atlas (sunCascades.ts): 8-9 cm outer texels.
+      expect(graphics.shadowMapSize).toBe(2048);
       // Medium buys the composer for the tone curve, grade, vignette and SMAA
       // only - the effects that merge into a single pass.
       expect(graphics.enableAmbientOcclusion).toBe(false);
@@ -163,7 +164,8 @@ describe('GraphicsStore', () => {
       // the >1.0 emissives, because `<Bloom>` runs before `<ToneMapping>` and
       // would otherwise fire on them.
       expect(preset.enableBloom).toBe(false);
-      expect(preset.shadowMapSize).toBe(1024);
+      // Raised from 1024 by the two-cascade sun atlas; cost stated on the preset.
+      expect(preset.shadowMapSize).toBe(2048);
       expect(preset.resolutionScale).toBe(0.6);
     });
 
@@ -518,8 +520,22 @@ describe('GraphicsStore', () => {
         graphics: Record<string, unknown>;
       };
 
-    it('is versioned past 5', () => {
-      expect(persistOptions.version).toBe(6);
+    it('is versioned past 6', () => {
+      expect(persistOptions.version).toBe(7);
+    });
+
+    it('moves a saved medium sun map at the old 1024 default to 2048, and nothing else', () => {
+      const medium = runMigrate({ graphics: { quality: 'medium', shadowMapSize: 1024 } }, 6);
+      expect(medium.graphics.shadowMapSize).toBe(2048);
+      expect(GRAPHICS_PRESETS.medium.shadowMapSize).toBe(2048);
+      // A size the player picked, and other tiers, are left alone.
+      const chosen = runMigrate({ graphics: { quality: 'medium', shadowMapSize: 4096 } }, 6);
+      expect(chosen.graphics.shadowMapSize).toBe(4096);
+      const low = runMigrate({ graphics: { quality: 'low', shadowMapSize: 1024 } }, 6);
+      expect(low.graphics.shadowMapSize).toBe(1024);
+      // Already on v7: a 1024 saved since is a choice.
+      const current = runMigrate({ graphics: { quality: 'medium', shadowMapSize: 1024 } }, 7);
+      expect(current.graphics.shadowMapSize).toBe(1024);
     });
 
     // Nell, 2026-11-07: "Don't switch graphics mode please. There was a

@@ -32,8 +32,11 @@ export const generateGrass = (
   options: GrassOptions = {}
 ): THREE.DataTexture => {
   const {
-    baseColor = [0.33, 0.42, 0.29], // Mixed meadow grasses
-    tipColor = [0.53, 0.56, 0.39], // Sun-dried blade tips
+    // The terrain's olive (GRASS_PALETTE.meadow, #566939, in groundCharacter.ts)
+    // so village lawns and banks meet the valley floor without a seam. The old
+    // base carried blue at 0.29, which read as a grey-green beside the terrain.
+    baseColor = [0.31, 0.39, 0.2], // Mixed meadow grasses
+    tipColor = [0.47, 0.48, 0.29], // Sun-dried blade tips
     density = 0.7,
     variation = 0.16,
     seed = 42,

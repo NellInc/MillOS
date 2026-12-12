@@ -555,6 +555,23 @@ describe('source-correct static occlusion composition', () => {
     expect(exportData.vertices[0]).toBeLessThan(-180);
     expect(exportData.dynamicLocalShadows).toBe(false);
   });
+  it('bakes the lamp housings although they cast no sun shadow', () => {
+    // The housings lost `castShadow` after the atlas was last baked. A bake without them lets
+    // a garden uplight light the ground under its own cup: 16,384 rays a lamp went clear.
+    const scene = new THREE.Scene();
+    const plain = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshStandardMaterial());
+    plain.position.set(-190, 1, 8);
+    scene.add(plain);
+    expect(exportCivicOccluders(scene).objects).toHaveLength(0);
+    plain.userData.civicOccluder = true;
+    expect(exportCivicOccluders(scene).objects).toHaveLength(1);
+    const source = readFileSync('src/components/scenery/CivicSquareLighting.tsx', 'utf8');
+    expect(source).toMatch(/name="civic-lamp-housings"[\s\S]{0,160}userData=\{CIVIC_OCCLUDER\}/);
+    if (!CIVIC_SHADOW_BAKE_READY) return;
+    const meta = JSON.parse(readFileSync('public/textures/civic-square-lamp-depth.json', 'utf8'));
+    const names = (meta.objects as { name: string }[]).map((o) => o.name);
+    expect(names).toContain('civic-lamp-housings');
+  });
   it('fails when the retained Standard lighting assembly is missing', () => {
     const s = shader();
     s.fragmentShader = 'void main() {}';

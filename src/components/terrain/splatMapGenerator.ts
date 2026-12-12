@@ -456,6 +456,45 @@ export function generateSplatMap(
   resolution: number = 1024,
   bounds: TerrainBounds = SPLAT_BOUNDS
 ): THREE.DataTexture {
+  const data =
+    regions === MILLOS_TERRAIN_REGIONS && resolution === 1024 && bounds === SPLAT_BOUNDS
+      ? getMillosSplatData()
+      : paintSplatData(regions, resolution, bounds);
+
+  // Blend weights are DATA, never colour - createLinearDataTexture states that
+  // explicitly instead of relying on THREE.DataTexture's NoColorSpace default.
+  // It also turns on the mipmap chain: without it, thin road and verge
+  // boundaries alias and crawl frame to frame at grazing angles, which is the
+  // classic "shimmering edges" tell.
+  const texture = createLinearDataTexture(data, resolution, resolution);
+  // createLinearDataTexture defaults to RepeatWrapping. Clamping is
+  // load-bearing here: it is what makes SPLAT_BOUNDS' restricted domain
+  // resolve to pure grass everywhere outside instead of tiling the whole site.
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.needsUpdate = true;
+
+  return texture;
+}
+
+let millosSplatData: Uint8Array | null = null;
+
+/**
+ * The site's own splat bytes (MILLOS_TERRAIN_REGIONS, 1024, SPLAT_BOUNDS),
+ * painted once: the terrain's texture and the ground character bake
+ * (`groundCharacter.ts`) both read them, and painting costs ~0.3 s. Read-only.
+ */
+export function getMillosSplatData(): Uint8Array {
+  if (!millosSplatData)
+    millosSplatData = paintSplatData(MILLOS_TERRAIN_REGIONS, 1024, SPLAT_BOUNDS);
+  return millosSplatData;
+}
+
+function paintSplatData(
+  regions: TerrainRegion[],
+  resolution: number,
+  bounds: TerrainBounds
+): Uint8Array {
   // Create RGBA buffer (4 bytes per pixel)
   const data = new Uint8Array(resolution * resolution * 4);
 
@@ -559,20 +598,7 @@ export function generateSplatMap(
     }
   }
 
-  // Blend weights are DATA, never colour - createLinearDataTexture states that
-  // explicitly instead of relying on THREE.DataTexture's NoColorSpace default.
-  // It also turns on the mipmap chain: without it, thin road and verge
-  // boundaries alias and crawl frame to frame at grazing angles, which is the
-  // classic "shimmering edges" tell.
-  const texture = createLinearDataTexture(data, resolution, resolution);
-  // createLinearDataTexture defaults to RepeatWrapping. Clamping is
-  // load-bearing here: it is what makes SPLAT_BOUNDS' restricted domain
-  // resolve to pure grass everywhere outside instead of tiling the whole site.
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.needsUpdate = true;
-
-  return texture;
+  return data;
 }
 
 /**

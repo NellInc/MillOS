@@ -88,6 +88,43 @@ function valueNoise(u: number, v: number, frequency: number, seed: number): numb
  * weather change into an all-or-nothing sky. Remapping against the measured
  * extent restores usable range on both sides of the threshold.
  */
+/**
+ * Billows: inverted cellular (Worley F1) distance on a wrapped lattice, so the
+ * cloud outline is a run of rounded lobes rather than value noise's smooth
+ * blob. `frequency` cells per tile; the wrap keeps it tiling like the rest.
+ */
+function billowNoise(u: number, v: number, frequency: number, seed: number): number {
+  const x = u * frequency;
+  const y = v * frequency;
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  let nearest = Infinity;
+  for (let oy = -1; oy <= 1; oy += 1) {
+    for (let ox = -1; ox <= 1; ox += 1) {
+      const cx = ix + ox;
+      const cy = iy + oy;
+      const px = cx + 0.15 + 0.7 * latticeHash(cx, cy, frequency, seed);
+      const py = cy + 0.15 + 0.7 * latticeHash(cx, cy, frequency, seed + 977);
+      const distance = (px - x) * (px - x) + (py - y) * (py - y);
+      if (distance < nearest) nearest = distance;
+    }
+  }
+  return 1 - Math.min(1, Math.sqrt(nearest) / 0.85);
+}
+
+/**
+ * CUMULUS, NOT FOG. The field is a coverage term (the octaves below, which
+ * decide where cloud is) with cellular billows layered on its upper half, so
+ * the threshold cuts a cauliflower outline of rounded lobes and the cores
+ * gather density for the thickness shading. Value noise alone thresholded to
+ * smooth soap-film streaks (the baseline overview).
+ */
+const CLOUD_BILLOWS: readonly (readonly [number, number])[] = [
+  [8, 0.55],
+  [16, 0.3],
+  [32, 0.15],
+];
+
 function buildCloudNoise(size: number): Float32Array {
   const data = new Float32Array(size * size);
   let minimum = Infinity;
@@ -96,11 +133,20 @@ function buildCloudNoise(size: number): Float32Array {
     const v = y / size;
     for (let x = 0; x < size; x += 1) {
       const u = x / size;
-      let sum = 0;
+      let coverage = 0;
       for (let octave = 0; octave < CLOUD_OCTAVES.length; octave += 1) {
         const [frequency, weight] = CLOUD_OCTAVES[octave];
-        sum += valueNoise(u, v, frequency, octave * 7 + 3) * weight;
+        coverage += valueNoise(u, v, frequency, octave * 7 + 3) * weight;
       }
+      let billows = 0;
+      for (let octave = 0; octave < CLOUD_BILLOWS.length; octave += 1) {
+        const [frequency, weight] = CLOUD_BILLOWS[octave];
+        billows += billowNoise(u, v, frequency, octave * 13 + 41) * weight;
+      }
+      // Billows count only where coverage already leans toward cloud, so the
+      // clear sky between banks stays clean.
+      const lean = Math.max(0, Math.min(1, (coverage - 0.38) / 0.24));
+      const sum = coverage + (billows - 0.45) * 0.34 * lean;
       data[y * size + x] = sum;
       if (sum < minimum) minimum = sum;
       if (sum > maximum) maximum = sum;
@@ -180,6 +226,13 @@ export function getCloudNoiseTexture(): THREE.DataTexture {
 }
 
 /**
+ * Cloud-top plane over cloud-base plane. Fair-weather cumulus stand about as
+ * tall as their base is high; 1.16 keeps the towers' parallax within a cloud
+ * width at the 4-10 degree elevations the exterior cameras see.
+ */
+export const CLOUD_TOWER_SCALE = 1.16;
+
+/**
  * Fragment-stage cloud layer.
  *
  * Expects `uCloudNoise` (sampler2D), `uCloudDrift` and `uCirrusDrift` (vec2,
@@ -194,6 +247,7 @@ uniform vec2 uCloudDrift;
 uniform vec2 uCirrusDrift;
 uniform vec3 uCloudLit;
 uniform vec3 uCloudShadow;
+uniform float uAtmClouds;
 
 vec4 millosSkyClouds( vec3 dir, float cloudAmount, vec3 sunDir, vec3 sunTint ) {
 	// Branch-cut-free projection compresses distant banks toward the horizon.
@@ -201,12 +255,27 @@ vec4 millosSkyClouds( vec3 dir, float cloudAmount, vec3 sunDir, vec3 sunTint ) {
 
 	vec2 cloudUv = p * 1.1 + uCloudDrift;
 	float cumulus = texture2D( uCloudNoise, cloudUv ).r;
-	float cirrus = texture2D( uCloudNoise, p * 0.19 + uCirrusDrift + vec2( 0.37, 0.11 ) ).r;
+	// Cirrus is combed out by the wind aloft: the tap is stretched along one
+	// axis (uAtmClouds), so the veil runs in long streaks converging on the
+	// horizon instead of a second layer of round blots.
+	vec2 cirrusScale = mix( vec2( 0.19 ), vec2( 0.07, 0.3 ), uAtmClouds );
+	float cirrus = texture2D( uCloudNoise, p * cirrusScale + uCirrusDrift + vec2( 0.37, 0.11 ) ).r;
 	float shape = cumulus * 0.78 + cirrus * 0.22;
 
 	// COVERAGE, not opacity: the threshold moves, the blend stays near opaque.
 	float cover = mix( ${cloudCoverThreshold(0).toFixed(2)}, ${cloudCoverThreshold(1).toFixed(2)}, clamp( cloudAmount, 0.0, 1.0 ) );
 	float mask = smoothstep( cover, cover + 0.09, shape );
+
+	// CUMULUS HAVE HEIGHT (uAtmClouds). The field above is where a ray from
+	// the ground meets the cloud BASE plane. The same ray meets a plane
+	// ${CLOUD_TOWER_SCALE.toFixed(2)}x higher farther out (uv scales with distance), and where only the
+	// thick cores reach that plane the ray sees a cloud's lit side and top. A
+	// base hit hides what is behind it, so overhead you see flat grey bases and
+	// toward the horizon the banks stack up as sunlit towers over darker
+	// bases: the perspective of a real cumulus field, for one extra tap.
+	vec2 towerUv = p * ${(1.1 * CLOUD_TOWER_SCALE).toFixed(3)} + uCloudDrift;
+	float towerField = texture2D( uCloudNoise, towerUv ).r * 0.78 + cirrus * 0.22;
+	float tower = smoothstep( cover + 0.07, cover + 0.2, towerField ) * uAtmClouds;
 
 	// The projection already pinches toward the zenith, so only the horizon
 	// needs a fade, and it has to be SHALLOW. A cut at 0.14 looks reasonable in
@@ -215,17 +284,30 @@ vec4 millosSkyClouds( vec3 dir, float cloudAmount, vec3 sunDir, vec3 sunTint ) {
 	// a 0.14 fade deletes every cloud from the money shot. Real cloud decks run
 	// all the way to the horizon, compressed - which is exactly what the
 	// projection already does.
-	mask *= smoothstep( -0.06, 0.045, dir.y );
+	float horizonFade = smoothstep( -0.06, 0.045, dir.y );
+	mask *= horizonFade;
+	tower *= horizonFade;
 
 	float mu = max( dot( dir, sunDir ), 0.0 );
 
 	// Shape-dependent self-shading makes each bank read as volume even away
 	// from the sun. One offset tap lights its sunward slope; thicker cores shade.
+	// With the towers the tap moves to the tower plane, where the lit faces are.
 	vec2 sunward = sunDir.xz / max( length( sunDir.xz ), 0.01 );
-	float slope = texture2D( uCloudNoise, cloudUv + sunward * 0.008 ).r - cumulus;
+	vec2 slopeUv = mix( cloudUv, towerUv, uAtmClouds );
+	float slopeBase = mix( cumulus, towerField, uAtmClouds );
+	float slope = texture2D( uCloudNoise, slopeUv + sunward * 0.008 ).r - slopeBase;
 	float thickness = smoothstep( cover, cover + 0.28, shape );
 	float faceLight = clamp( 0.80 - thickness * 0.28 + slope * 3.0, 0.32, 0.96 );
 	vec3 lit = mix( uCloudShadow, uCloudLit, faceLight );
+	// Sides and tops: bright, lit from the sunward slope, hardly self-shaded.
+	vec3 towerLit = mix( uCloudShadow, uCloudLit, clamp( 0.9 + slope * 3.2, 0.55, 1.0 ) );
+	// Bases: flat, grey and darkest under thick cores, paler at thin edges
+	// where light comes through.
+	vec3 baseLit = mix( uCloudShadow, uCloudLit, 0.22 + 0.5 * ( 1.0 - thickness ) );
+	vec3 volumeLit = mix( towerLit, baseLit, mask / max( mask + tower * ( 1.0 - mask ), 0.001 ) );
+	lit = mix( lit, volumeLit, uAtmClouds );
+	mask = mask + ( 1.0 - mask ) * tower;
 
 	// Silver lining. rim is high exactly where the field is just BELOW the
 	// coverage threshold, i.e. at the ragged edge of a cloud, so the blow-out
@@ -233,6 +315,9 @@ vec4 millosSkyClouds( vec3 dir, float cloudAmount, vec3 sunDir, vec3 sunTint ) {
 	float rim = 1.0 - smoothstep( cover, cover + 0.05, shape );
 	float lowSun = ( 1.0 - smoothstep( 0.06, 0.42, sunDir.y ) ) * smoothstep( -0.04, 0.04, sunDir.y );
 	lit += sunTint * ( rim * mask * pow( mu, 9.0 ) * 1.22 + lowSun * mask * pow( mu, 2.2 ) * 0.24 );
+	// A low sun lights cloud from the side and below: warm bases and towers on
+	// the sun's half of the sky at golden hour, none at noon (lowSun is 0).
+	lit += sunTint * lowSun * mask * ( 0.18 + 0.42 * pow( mu, 1.6 ) ) * uAtmClouds;
 
 	// High-altitude wispy cirrus streaks reuse the existing cirrus tap (zero
 	// extra fetches), softening empty clear-sky domes and catching warm dawn/dusk glow.

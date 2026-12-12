@@ -25,8 +25,10 @@ const GOLDEN_0B899E77: Record<string, string> = {
   // Re-pinned 2026-11-06 for the slab's contraction cuts and per-panel cure
   // (factoryFloorMacro.ts, runtime-triage-20261106); still sRGB / linear.
   // Re-pinned 2026-12-06 (Wave IK): forklift-aisle polish and poured slab roughness variation.
-  'factoryFloorMacro.albedo': '1024x1024:srgb:2e6e19de6de709bf',
-  'factoryFloorMacro.surface': '1024x1024::cf719e1034f068c1',
+  // Re-pinned 2026-12-09 (D-128): slab base #a09b92 under the energy contract, tyre
+  // arcs at the route corners, shunt swirls on the dock aprons, mopped spills.
+  'factoryFloorMacro.albedo': '1024x1024:srgb:67e5137ff63ddabf',
+  'factoryFloorMacro.surface': '1024x1024::2f9cfbeb40e3642d',
   // Re-pinned 2026-12-06 (Wave II): concrete aggregate grain and panel-joint relief.
   floorDetailConcrete: '512x512:srgb:3b5460a8689bee96',
   machineOrmVertical: '512x512::f0278619a49da4fa',
@@ -47,10 +49,12 @@ const GOLDEN_0B899E77: Record<string, string> = {
  */
 const GOLDEN_4DD77779: Record<string, string> = {
   tankFarmPadColor: '512x1024:srgb:888cd9ca3d8fb526',
-  broadleafAtlas: '384x384:srgb:4014bda28d6a8ba8:mips9:33e2fe97d9ea8b2d',
+  // Leaf atlases re-pinned 2026-12-09 (D-132): leaf green with blue held low
+  // (lit crowns had measured g/r 1.07-1.17 at noon, grey and "frosted").
+  broadleafAtlas: '384x384:srgb:c978360dee576393:mips9:2cdcd45f8f973682',
   tankFarmPadRoughness: '256x512::d05cf09a78a3af06',
   broadleafNormal: '384x384::27125166e3b2812f',
-  needleAtlas: '256x256:srgb:b8ebdfbce4e10fef:mips9:35ad66e7f3d75cb2',
+  needleAtlas: '256x256:srgb:396d297b9a2f2e7c:mips9:7a7da13c39f36a60',
   needleNormal: '256x256::8c079fc272f8d3b6',
   // Re-pinned in cee862a0 for matte leaf roughness [0.8, 0.98] (textures/foliage.ts).
   leafRoughness: '256x256::22bc10cb16d80146',
@@ -72,7 +76,9 @@ const GOLDEN_0DBB4ED6: Record<string, string> = {
   // Grass albedo v2 (2026-11-06, maps2 near-grass pass): jittered blade layers
   // replace the v1 leaf grid; re-pinned with Nell's 2026-11-06 instruction.
   // Re-pinned 2026-12-06 (Wave HR): velvety emerald meadow grass palette.
-  terrainGrass: '1024x1024:srgb:ed64817d13f0b01d',
+  // Re-pinned 2026-12-09 (D-133): grass albedo v3, base on GRASS_PALETTE.meadow
+  // (#566939); the old base's red sat 37% under its green.
+  terrainGrass: '1024x1024:srgb:57ad28877e65d24d',
   'flourSackCloth.map': '256x256:srgb:37ea388885e8abd3',
   // Re-pinned 2026-12-06 (Wave IJ): enriched burlap weave/crease/hem relief.
   'flourSackCloth.normal': '256x256::36eecf5819f73586',
@@ -116,12 +122,15 @@ const GOLDEN_0DBB4ED6: Record<string, string> = {
   facilityCeilingGrid: '256x256:srgb:583d3b76cc7baa1f',
   facilityPaint: '128x128:srgb:135a8259a45e0dee',
   // Horizontal utility tank-farm painted-steel shell maps (1024 x 768 RGBA, 2 sizes).
-  'storageTankShell_3x10.map': '1024x768:srgb:c82dee6310f3fcdb',
-  'storageTankShell_3x10.roughnessMap': '1024x768::60597600ea0a0f1e',
-  'storageTankShell_3x10.normalMap': '1024x768::de9a8699b60c2767',
-  'storageTankShell_2_5x8.map': '1024x768:srgb:116f798dec1e38fa',
-  'storageTankShell_2_5x8.roughnessMap': '1024x768::6c555f9d0757757c',
-  'storageTankShell_2_5x8.normalMap': '1024x768::2b98502701bd3096',
+  'storageTankShell_3x10.map': '1024x768:srgb:3997577685bf9c1b',
+  'storageTankShell_3x10.roughnessMap': '1024x768::a21569b9c7254ab6',
+  'storageTankShell_3x10.normalMap': '1024x768::ee93d28b5830e270',
+  'storageTankShell_2_5x8.map': '1024x768:srgb:496b3988e96ff36a',
+  'storageTankShell_2_5x8.roughnessMap': '1024x768::335d4c46504f23fd',
+  'storageTankShell_2_5x8.normalMap': '1024x768::c6fa849c51c04d93',
+  'storageTankShell_3x10_diesel.map': '1024x768:srgb:4def057a06187cff',
+  'storageTankShell_3x10_diesel.roughnessMap': '1024x768::a21569b9c7254ab6',
+  'storageTankShell_3x10_diesel.normalMap': '1024x768::ee93d28b5830e270',
   // Canal lock gate oak/iron maps (512 x 256 RGBA) and village allotment crop atlas (256 x 256 RGBA).
   'lockGateSurface.map': '512x256:srgb:2169b6891f46cfad',
   'lockGateSurface.bumpMap': '512x256::973c3d1dd174715b',

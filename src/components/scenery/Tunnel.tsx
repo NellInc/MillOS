@@ -509,27 +509,79 @@ function roadTunnelHillOutline(): THREE.Vector2[] {
   });
 }
 
-const ROAD_HILL_GRASS_TINT = new THREE.Color('#95ad77');
-const ROAD_HILL_MEADOW_TINT = new THREE.Color('#78915d');
-const ROAD_HILL_SOIL_TINT = new THREE.Color('#5e6d4b');
-const _hillTintScratch = new THREE.Color();
+// Vertex colours are linear multipliers on the shared lawn map, the same
+// convention as the valley floor's ground character: rough grass drier on
+// the crown and the knolls, lusher in the saddle and at the toes. The two earth ratios turn
+// that lawn map into bare soil (toes) and the sawn rock of the portal
+// cutting; each is the target linear albedo over the map's mean
+// (about 0.12, 0.15, 0.045 linear).
+const ROAD_HILL_SOIL_RATIO = [1.2, 0.68, 1.3] as const; // #6a5a45
+const ROAD_HILL_ROCK_RATIO = [1.6, 0.96, 2.0] as const; // #7a6a55
+const ROAD_HILL_LITTER_RATIO = [0.62, 0.55, 0.28] as const; // leaf litter
+// Rough grass, a meadow one step drier than the lawn, and the lusher foot.
+// Solved from the noon lake frame (render / vertex / map per channel was
+// 1.29, 1.15, 2.2: the sky lights this mound's blue far more than its albedo
+// says), aiming the sunlit flank at about sRGB 92,111,55.
+const ROAD_HILL_ROUGH_RATIO = [0.7, 0.93, 0.35] as const;
+const ROAD_HILL_FOOT_RATIO = [0.62, 0.92, 0.3] as const;
+
+/**
+ * How far (m) the crown is let down below the v0.30 envelope at (x, z): a
+ * knoll-and-saddle ridge instead of one even loaf. Only ever downward, so
+ * the 15 m crown, the bore and the footprint stay; zero at both rows that
+ * meet a cap or the tail, and on the toes.
+ */
+function roadHillLetDown(x: number, z: number, heightFraction: number): number {
+  const ends = THREE.MathUtils.smoothstep(-z, 4, 14) * (1 - THREE.MathUtils.smoothstep(-z, 80, 88));
+  const lump = (cx: number, cz: number, sx: number, sz: number) =>
+    Math.exp(-((x - cx) ** 2) / (2 * sx * sx) - (z - cz) ** 2 / (2 * sz * sz));
+  const saddle = 2.4 * Math.exp(-((z + 64) ** 2) / (2 * 7 * 7));
+  const eastSag = 1.6 * lump(11, -18, 6, 6);
+  const westSag = 1.9 * lump(-12, -47, 7, 8);
+  // Small notches that break the crest line between the knolls.
+  const notches =
+    1.0 * lump(-3, -27, 3.5, 4) + 0.8 * lump(4, -44, 3, 3.5) + 0.9 * lump(-2, -76, 4, 3);
+  // The graded toes (the lowest tenth of the height) are left exactly as built.
+  return (
+    (saddle + eastSag + westSag + notches) *
+    ends *
+    THREE.MathUtils.smoothstep(heightFraction, 0.1, 0.6)
+  );
+}
 
 function sampleRoadHillColor(
   x: number,
   y: number,
   z: number,
   cuttingWeight: number,
-  target: number[]
+  target: number[],
+  letDown = 0
 ): void {
-  const undulation = 0.5 + 0.5 * Math.sin(x * 0.17 + z * 0.055) * Math.cos(z * 0.09 - x * 0.11);
-  const toeWeight = THREE.MathUtils.smoothstep(1.2 - y, 0, 1.5) * 0.24;
-  const earthMix = Math.min(0.42, cuttingWeight * 0.34 + toeWeight);
-  _hillTintScratch
-    .copy(ROAD_HILL_GRASS_TINT)
-    .lerp(ROAD_HILL_MEADOW_TINT, undulation * 0.65)
-    .lerp(ROAD_HILL_SOIL_TINT, earthMix)
-    .multiplyScalar(0.95 + 0.05 * Math.sin(x * 0.31 - z * 0.08));
-  target.push(_hillTintScratch.r, _hillTintScratch.g, _hillTintScratch.b);
+  const undulation = Math.sin(x * 0.17 + z * 0.055) * Math.cos(z * 0.09 - x * 0.11);
+  const heightFraction = THREE.MathUtils.clamp((y + 0.5) / 15.5, 0, 1);
+  const crown = THREE.MathUtils.smoothstep(heightFraction, 0.55, 1);
+  const toe = 1 - THREE.MathUtils.smoothstep(y, 0, 2.2);
+  const lush = THREE.MathUtils.clamp(
+    0.35 + 0.5 * toe + 0.3 * Math.min(1, letDown / 1.5) + 0.2 * undulation - 0.15 * crown,
+    0,
+    1
+  );
+  const soil = Math.min(0.5, toe * 0.18);
+  // A slip scar on the steep west flank: bare soil going to rock at its head.
+  const scar =
+    Math.exp(-((x + 14.5) ** 2) / 8 - (z + 29) ** 2 / 18) *
+    THREE.MathUtils.smoothstep(heightFraction, 0.25, 0.45) *
+    (1 - THREE.MathUtils.smoothstep(heightFraction, 0.7, 0.85));
+  const rock = Math.min(0.9, Math.max(cuttingWeight, scar * 0.85));
+  const shade = 0.95 + 0.05 * Math.sin(x * 0.31 - z * 0.08);
+  // A touch of leaf litter on the crest among the oaks, never above a quarter.
+  const litter = 0.25 * THREE.MathUtils.smoothstep(heightFraction, 0.75, 0.95);
+  for (let ch = 0; ch < 3; ch++) {
+    const meadow = THREE.MathUtils.lerp(ROAD_HILL_ROUGH_RATIO[ch], ROAD_HILL_FOOT_RATIO[ch], lush);
+    const grass = THREE.MathUtils.lerp(meadow, ROAD_HILL_LITTER_RATIO[ch], litter);
+    const ground = THREE.MathUtils.lerp(grass, ROAD_HILL_SOIL_RATIO[ch], soil);
+    target.push(THREE.MathUtils.lerp(ground, ROAD_HILL_ROCK_RATIO[ch], rock) * shade);
+  }
 }
 
 function createRoadTunnelTailGeometry(start: number): THREE.BufferGeometry {
@@ -651,11 +703,13 @@ export function createRoadTunnelHillGeometry(depth = 90): THREE.BufferGeometry {
         ? 0.35 * envelope * (0.6 + 0.4 * Math.sin(point.x * 0.23 + z * 0.045))
         : 0;
       const vx = point.x + widthDrift * (point.x / 21);
-      const vy = point.y - crestDrift * ((point.y + 0.5) / 15.5);
+      const heightFraction = THREE.MathUtils.clamp((point.y + 0.5) / 15.5, 0, 1);
+      const letDown = top ? roadHillLetDown(vx, z, heightFraction) : 0;
+      const vy = point.y - crestDrift * heightFraction - letDown;
       const vz = z - (top ? entranceRetreat(point) * entranceBlend : 0);
       positions.push(vx, vy, vz);
       uvs.push(arc[column], -z);
-      sampleRoadHillColor(vx, vy, vz, entranceBlend * 0.65, colours);
+      sampleRoadHillColor(vx, vy, vz, entranceBlend * 0.65, colours, letDown);
     });
   }
   // The buried underside must not contribute its downward normal to the
@@ -744,7 +798,10 @@ roadTunnelNormal.repeat.set(1 / 4, 1 / 4);
 roadTunnelNormal.anisotropy = Math.max(roadTunnelNormal.anisotropy, 8);
 export const ROAD_TUNNEL_EARTH_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
-    color: '#7ab846',
+    // White: the vertex colours carry the whole tint (sampleRoadHillColor).
+    // '#7ab846' on top of them multiplied the olive lawn map down to a
+    // near-black saturated green, the dark loaf beside the lake.
+    color: '#ffffff',
     vertexColors: true,
     map: roadTunnelGrass,
     normalMap: roadTunnelNormal,

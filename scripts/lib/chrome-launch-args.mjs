@@ -44,3 +44,41 @@ export function withChromeLeakGuard(args = []) {
   disabled.push('MacAppCodeSignClone');
   return [...kept, PREFIX + [...new Set(disabled.filter(Boolean))].join(',')];
 }
+
+// Headless Chrome draws WebGL on SwiftShader unless it is told which ANGLE
+// backend to use. The Mac uses Metal. Linux is opt-in through
+// MILLOS_LINUX_GPU=egl, for a rented NVIDIA box when the Mac is too loaded to
+// render: ANGLE on the driver's own EGL keeps Chrome's GPU process sandboxed,
+// which the benchmark's admission requires. ANGLE's Vulkan backend reaches the
+// same GPU, but Chrome then runs the GPU process unsandboxed.
+// Probed 2026-12-08 on a Tesla T4 (driver 580.82.07, Chrome 158): EGL reported
+// sandboxed true and Vulkan false, and a 160-step full-screen draw took 18.5 ms
+// on EGL against 10,335 ms on SwiftShader.
+// Without the variable a Linux launch gets no backend flags, so CI is unchanged
+// and the admission check still refuses software WebGL.
+// Working if gpu-admission.json from a Linux run names an NVIDIA renderer with
+// sandboxed true, and a Linux run without the variable gets no backend flags.
+const GPU_BACKEND_ARGS = {
+  'angle-metal': ['--use-gl=angle', '--use-angle=metal'],
+  'angle-egl': ['--use-gl=angle', '--use-angle=gl-egl'],
+  default: [],
+};
+
+/** Names the ANGLE backend a launch on this platform asks for. */
+export function platformGpuBackend({
+  platform = process.platform,
+  headed = false,
+  linuxGpu = process.env.MILLOS_LINUX_GPU,
+} = {}) {
+  if (platform === 'darwin') return headed ? 'default' : 'angle-metal';
+  if (platform !== 'linux' || !linuxGpu) return 'default';
+  if (linuxGpu !== 'egl') {
+    throw new Error(`MILLOS_LINUX_GPU must be "egl" or unset, not "${linuxGpu}".`);
+  }
+  return headed ? 'default' : 'angle-egl';
+}
+
+/** Returns the Chrome switches that select that backend. */
+export function platformGpuArgs(config) {
+  return GPU_BACKEND_ARGS[platformGpuBackend(config)];
+}

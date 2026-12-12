@@ -8,18 +8,24 @@ import {
   TRAILER_REAR_LAMPS,
   TRAILER_TOP_RAILS,
   TRUCK_CAB_BEVELS,
-  TRUCK_CAB_SHELL,
   TRUCK_CAB_SIDE_GLASS,
-  TRUCK_CAB_SIDE_PANELS,
-  TRUCK_CAB_WINDOW_LINERS,
   TRUCK_WHEEL_LAYOUT,
-  TRUCK_CORNER_DEFLECTORS,
   TRUCK_RIM_PROFILE,
   TRUCK_TYRE_PROFILE,
   TRUCK_TYRE_WIDTH,
   TRUCK_WHEEL_RADIUS,
   type DetailInstance,
 } from './OptimizedTruckBay';
+import {
+  TRUCK_CAB_BODY,
+  TRUCK_ROOF_DEFLECTOR,
+  truckCabFrontZ,
+  truckCabSideX,
+  truckCabSliceAt,
+} from './truckCabBody';
+
+/** The lofted shell's footprint: x +/-1.275, z 1.4-4.9, from y 0.475. */
+const CAB_FOOTPRINT = TRUCK_CAB_BODY[0];
 
 const lo = (d: DetailInstance, axis: 0 | 1 | 2) => d.position[axis] - d.scale[axis] / 2;
 const hi = (d: DetailInstance, axis: 0 | 1 | 2) => d.position[axis] + d.scale[axis] / 2;
@@ -94,7 +100,7 @@ describe('tractor cab front', () => {
   it('slopes a hood lip between the grille and the windscreen, across the cab', () => {
     const hood = TRUCK_CAB_BEVELS.find((bevel) => bevel.part === 'hood');
     expect(hood).toBeDefined();
-    expect(hood!.scale[0]).toBeGreaterThanOrEqual(0.85 * TRUCK_CAB_SHELL.scale[0]);
+    expect(hood!.scale[0]).toBeGreaterThanOrEqual(0.85 * 2 * CAB_FOOTPRINT.halfWidth);
     // Between the grille plate top (1.51) and the windscreen base (1.925).
     expect(hood!.position[1]).toBeGreaterThan(1.51);
     expect(hood!.position[1]).toBeLessThan(1.925);
@@ -105,18 +111,24 @@ describe('tractor cab front', () => {
 
   it('bevels the grille surround and the roof fairing nose', () => {
     expect(TRUCK_CAB_BEVELS.some((bevel) => bevel.part === 'grille-surround')).toBe(true);
-    const nose = TRUCK_CAB_BEVELS.find((bevel) => bevel.part === 'fairing-nose');
-    expect(nose).toBeDefined();
-    expect(nose!.rotationX).toBeLessThan(-0.25);
+    // The fairing nose is the lofted roof's roll-over and the deflector's
+    // rake: tipped back further than the 0.25 rad the nose plate had to beat.
+    const roof = TRUCK_CAB_BODY.slice(-4);
+    const rollOver = Math.atan2(roof[0].front - roof[3].front, roof[3].y - roof[0].y);
+    expect(rollOver).toBeGreaterThan(0.25);
+    const d = TRUCK_ROOF_DEFLECTOR;
+    expect(
+      Math.atan2(d[0].front - d[d.length - 1].front, d[d.length - 1].y - d[0].y)
+    ).toBeGreaterThan(0.25);
     for (const bevel of TRUCK_CAB_BEVELS)
       expect(Math.abs(bevel.position[0]) + bevel.scale[0] / 2).toBeLessThanOrEqual(1.36);
   });
 });
 
 const cab = {
-  halfWidth: TRUCK_CAB_SHELL.scale[0] / 2,
-  back: TRUCK_CAB_SHELL.position[2] - TRUCK_CAB_SHELL.scale[2] / 2,
-  front: TRUCK_CAB_SHELL.position[2] + TRUCK_CAB_SHELL.scale[2] / 2,
+  halfWidth: CAB_FOOTPRINT.halfWidth,
+  back: CAB_FOOTPRINT.back,
+  front: CAB_FOOTPRINT.front,
 };
 
 describe('tractor cab', () => {
@@ -133,13 +145,17 @@ describe('tractor cab', () => {
   });
 
   it('chamfers both front corners back to the cab sides', () => {
-    expect(TRUCK_CORNER_DEFLECTORS).toHaveLength(2);
-    for (const { x, z, yaw } of TRUCK_CORNER_DEFLECTORS) {
-      expect(Math.sign(x) * yaw).toBeLessThan(0);
-      expect(Math.abs(x)).toBeLessThan(cab.halfWidth);
-      expect(z).toBeLessThan(cab.front);
-      expect(z).toBeGreaterThan(cab.front - 0.6);
+    // The corner plates were 0.62 m chamfers ending inside the last 0.6 m of
+    // the cab; the lofted shell rounds every slice's front corners instead.
+    // Up to the roof's roll-over, where the slice itself narrows.
+    for (const s of TRUCK_CAB_BODY.filter(({ y }) => y < 3.6)) {
+      expect(s.frontRadius).toBeGreaterThanOrEqual(0.2);
+      expect(s.frontRadius).toBeLessThan(0.6);
     }
+    // Inboard of the corner the front is set back: at the cab side it is the
+    // corner's full radius behind the face.
+    const low = truckCabSliceAt(TRUCK_CAB_BODY, 1.2);
+    expect(truckCabFrontZ(low.halfWidth - low.frontRadius, 1.2)).toBeLessThanOrEqual(cab.front);
   });
 });
 
@@ -151,27 +167,24 @@ describe('tractor cab', () => {
  * and at the tail, where a semi-trailer runs a rear tandem.
  */
 describe('tractor cab sides', () => {
-  const inside = (d: DetailInstance, y: number, z: number) =>
-    y >= lo(d, 1) && y <= hi(d, 1) && z >= lo(d, 2) && z <= hi(d, 2);
-
   it('closes each upper side in paint, with the glass backed by a solid liner', () => {
-    for (const side of [-1, 1]) {
-      const panels = TRUCK_CAB_SIDE_PANELS.filter((p) => Math.sign(p.position[0]) === side);
-      const liners = TRUCK_CAB_WINDOW_LINERS.filter((p) => Math.sign(p.position[0]) === side);
-      const glass = TRUCK_CAB_SIDE_GLASS;
-      expect(liners).toHaveLength(1);
-      // From the shell top to the roof, from the back wall to the A pillar.
-      for (let y = 2.05; y <= 3.55; y += 0.05)
-        for (let z = 1.6; z <= 4.7; z += 0.05) {
-          const glazed = y >= glass.y[0] && y <= glass.y[1] && z >= glass.z[0] && z <= glass.z[1];
-          const closed = glazed
-            ? liners.some((liner) => inside(liner, y, z))
-            : panels.some((panel) => inside(panel, y, z));
-          expect(closed, `side ${side} open at y ${y.toFixed(2)}, z ${z.toFixed(2)}`).toBe(true);
-        }
-      // Panels flush inside the glass plane, liners behind it.
-      for (const panel of panels) expect(Math.abs(hi(panel, 0) * side)).toBeLessThanOrEqual(1.3);
-      for (const liner of liners) expect(Math.abs(liner.position[0])).toBeLessThan(glass.x - 0.05);
+    // The shell is one closed loft, so from the shell top to the roof and
+    // from the back wall to the A pillar its side is paint at the cab's full
+    // width; each pane sits just outside it, so the paint (under the dark
+    // backing in the trim draw) is the liner.
+    const glass = TRUCK_CAB_SIDE_GLASS;
+    for (let y = 2.05; y <= 3.55; y += 0.05) {
+      const s = truckCabSliceAt(TRUCK_CAB_BODY, y);
+      expect(s.halfWidth, `side narrows at y ${y.toFixed(2)}`).toBeGreaterThan(1.2);
+      expect(s.back + s.backRadius).toBeLessThanOrEqual(1.6);
+      expect(s.front - s.frontRadius).toBeGreaterThanOrEqual(4.2);
+    }
+    for (const y of glass.y) {
+      expect(glass.x - glass.thickness / 2).toBeGreaterThan(truckCabSideX(y));
+      expect(glass.x + glass.thickness / 2).toBeLessThanOrEqual(1.3);
+      const s = truckCabSliceAt(TRUCK_CAB_BODY, y);
+      expect(glass.z[0]).toBeGreaterThan(s.back + s.backRadius);
+      expect(glass.z[1]).toBeLessThanOrEqual(s.front - s.frontRadius + 0.05);
     }
   });
 });

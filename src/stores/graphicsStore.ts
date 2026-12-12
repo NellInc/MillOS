@@ -463,7 +463,13 @@ const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsSettings> = {
     // `count = 30`, so 24 left six allocated particles permanently inactive and
     // any value above 30 is inert. 30 makes the store agree with reality.
     dustParticleCount: 30,
-    shadowMapSize: 1024,
+    // Medium runs no near cascade (`SunShadowRig`), so this is one 2048 x 2048
+    // depth texture (16 MB), drawn on the rig's refit frames only (one in
+    // three). At 1024 the map was 16-18 cm a texel; at 2048 it is 8-9 cm, with
+    // the same casters and draw calls. No Settings control sets it, so a saved
+    // value is a copy of the preset: persist v7 moves a saved medium 1024 to
+    // 2048. To bisect, `setGraphicsSetting('shadowMapSize', 1024)` (same page).
+    shadowMapSize: 2048,
     aoQuality: 0,
     // Machine visual enhancements
     enableMachineTextures: false, // See the hold documented on the low preset.
@@ -870,7 +876,8 @@ export const useGraphicsStore = create<GraphicsStore>()(
       // `resolutionScale` at v3 - so a value the user actually chose survives.
       // v5: retire two persisted toggles that never had a live reader.
       // v6: adaptive quality is off; the tier changes only when someone picks it.
-      version: 6,
+      // v7: a saved medium sun map at the old 1024 default moves to 2048.
+      version: 7,
       migrate: (persisted: unknown, version: number) => {
         const p =
           persisted && typeof persisted === 'object' && !Array.isArray(persisted)
@@ -967,6 +974,14 @@ export const useGraphicsStore = create<GraphicsStore>()(
         // persisted `true` is the old default, not a choice.
         if (version < 6 && graphics) {
           graphics.enableAdaptiveQuality = false;
+        }
+        // v7: medium's sun map went 1024 -> 2048 (2026-12-09, D-126). No
+        // Settings control sets the size, so a saved medium 1024 is the old
+        // preset, not a choice. Other values (set by a probe) are left alone.
+        if (version < 7 && graphics) {
+          if (graphics.quality === 'medium' && graphics.shadowMapSize === 1024) {
+            graphics.shadowMapSize = GRAPHICS_PRESETS.medium.shadowMapSize;
+          }
         }
         return persisted as GraphicsStore;
       },

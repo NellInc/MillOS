@@ -5,11 +5,25 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RENDER_ORDER } from '../../constants/renderLayers';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getExteriorLampLevel } from '../exterior/ExteriorLighting';
 import { sampleAtmosphere } from '../../simulation/atmosphere';
 import { sampleFoothillGroundHeight } from './foothillGround';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
+import {
+  ATM_HAZE_WARM,
+  HILL_BACKDROP_AIR_GLSL,
+  addHillDressPatches,
+  hillDressLayout,
+} from './hillCountry';
+import {
+  TOWN_CROWN,
+  TOWN_LAMP,
+  buildHillTown,
+  createHillFoliageMaterial,
+  createHillTownMaterial,
+} from './hillTown';
 import {
   RIDGE_ALPINE_PROFILE,
   RIDGE_ANCHORED_AERIAL,
@@ -35,7 +49,31 @@ export interface NearCityBuildingSpec {
   readonly baseY: number;
   /** The lowest ground under the footprint, which the stone plinth reaches down to. */
   readonly footingY: number;
+  /** 1 for the church tower, roofed with a spire (formed town only). */
+  readonly spire: number;
 }
+
+/**
+ * THE TOWN AS BUILT FORM (term `atmCityForm`, judge #1: "a flat card").
+ *
+ * Every lot was turned square-on to the mill (`yaw = atan2(-x, -z)`), so from
+ * the site each building showed one wall, every wall one normal and one light:
+ * at noon the sun stands south and all of them were in the same shade. Turned
+ * off that line by up to a quarter turn, lots show two walls lit differently,
+ * and which one is lit changes with the hour. A church tower with a spire
+ * (lot 22, mid-town) and a mill stack break the roofline. Windows vary pane
+ * by pane and lose contrast with distance; trees are clumps of crowns, not
+ * spheres; the street rows stand in air by how far back the row is.
+ */
+export const NEAR_CITY_FORM = {
+  /** Most a lot turns off facing the mill (rad): terraces, slabs, towers. */
+  turn: [0.14, 0.32, 0.45],
+  churchLot: 22,
+  /** Church tower: footprint (m), wall height (m), spire rise (m) and fin thickness (m). */
+  church: { side: 5.2, height: 18, spireRise: 9, finThickness: 0.75 },
+  /** A mill chimney on the first flat-roofed lot of the back row: height (m), side (m). */
+  millStack: [15, 1.3],
+} as const;
 
 const deterministicNoise = (index: number, channel: number): number => {
   const value = Math.sin(index * 91.731 + channel * 37.117 + 8.913) * 43758.5453;
@@ -45,7 +83,8 @@ const deterministicNoise = (index: number, channel: number): number => {
 /** A compact, world-anchored hill town on the eastern foothills. */
 export const buildNearCitySpecs = (
   count = 42,
-  groundAt: (x: number, z: number) => number = sampleFoothillGroundHeight
+  groundAt: (x: number, z: number) => number = sampleFoothillGroundHeight,
+  formed = false
 ): NearCityBuildingSpec[] =>
   Array.from({ length: count }, (_, index) => {
     const districtBand = index % 3;
@@ -60,29 +99,37 @@ export const buildNearCitySpecs = (
     // corner hangs in the air and the slope takes the uphill side.
     // Working if every footprint sample is at or above the base.
     const radius = 350 + districtBand * 14 + deterministicNoise(index, 0) * 6;
-    const landmark = deterministicNoise(index, 1) > 0.93;
+    // About one lot in seven rises well over its neighbours: at one in
+    // fourteen and 6 m the town read through the glazing as one flat card
+    // with a level roofline (packing, 2026-12-11).
+    const landmark = deterministicNoise(index, 1) > 0.86;
     // A town is towers, mid-rise slabs and terraces. One tall gable-ended
     // tower repeated 27 of 42 times read as a single asset stamped along the
     // skyline (packing, final-med-12). The bands keep their order; only the
     // massing within each lot varies.
     // Working if the packing skyline mixes long eaves, gable ends and flat tops.
     const massingRoll = deterministicNoise(index, 18);
-    const massing = massingRoll < 0.34 ? 0 : massingRoll < 0.68 ? 1 : 2;
+    const church = formed && index === NEAR_CITY_FORM.churchLot;
+    const massing = church ? 0 : massingRoll < 0.34 ? 0 : massingRoll < 0.68 ? 1 : 2;
     const shape = deterministicNoise(index, 3);
     const rise = deterministicNoise(index, 2);
-    const [width, depth, height] =
-      massing === 0
+    const [width, depth, height] = church
+      ? [NEAR_CITY_FORM.church.side, NEAR_CITY_FORM.church.side, NEAR_CITY_FORM.church.height]
+      : massing === 0
         ? [5.5 + shape * 3, 5.5 + deterministicNoise(index, 4) * 3, 12 + rise * 9]
         : massing === 1
           ? [12 + shape * 4, 7 + deterministicNoise(index, 4) * 3, 8.5 + rise * 5]
           : [13 + shape * 5, 6 + deterministicNoise(index, 4) * 2, 6.5 + rise * 3];
-    const roofStyle =
-      massing === 2
+    const roofStyle = church
+      ? 0
+      : massing === 2
         ? Math.floor(deterministicNoise(index, 7) * 2)
         : Math.floor(deterministicNoise(index, 7) * 3);
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
-    const yaw = Math.atan2(-x, -z);
+    const yaw =
+      Math.atan2(-x, -z) +
+      (formed ? (deterministicNoise(index, 40) * 2 - 1) * NEAR_CITY_FORM.turn[2 - massing] : 0);
     // Seated at its lowest corner, the uphill side sank 1.3-4.4 m and the hill
     // cut across the ground floors. The walls start above the highest ground
     // under the footprint and a stone plinth takes the slope, as a hill town is
@@ -98,7 +145,13 @@ export const buildNearCitySpecs = (
       width,
       depth,
       // The plinth takes the slope, so the walls keep their authored height.
-      height: height + districtBand * 1.25 + (landmark ? 6 : 0),
+      // Up to 9 m, never past 1.55 x its width: a lifted lot must not become
+      // one more thin tower of the kind that once repeated across the skyline.
+      height: church
+        ? height
+        : height +
+          districtBand * 1.25 +
+          (landmark ? Math.max(0, Math.min(9, width * 1.55 - height - districtBand * 1.25)) : 0),
       yaw,
       tone: deterministicNoise(index, 5),
       roofStyle,
@@ -109,6 +162,7 @@ export const buildNearCitySpecs = (
       ridgeAxis: deterministicNoise(index, 19) < (massing === 0 ? 0.3 : 0.85) ? 1 : 0,
       baseY,
       footingY,
+      spire: church ? 1 : 0,
     };
   });
 
@@ -182,12 +236,14 @@ export function createNearCityPitchedRoof(): THREE.BufferGeometry {
 }
 /** Rise scales with the span the rafters actually cross. */
 export const nearCityRoofRise = (building: NearCityBuildingSpec): number =>
-  THREE.MathUtils.clamp(
-    (building.ridgeAxis === 1 ? building.depth : building.width) *
-      (building.roofStyle === 0 ? 0.32 : 0.2),
-    1.5,
-    3.6
-  );
+  building.spire
+    ? NEAR_CITY_FORM.church.spireRise
+    : THREE.MathUtils.clamp(
+        (building.ridgeAxis === 1 ? building.depth : building.width) *
+          (building.roofStyle === 0 ? 0.32 : 0.2),
+        1.5,
+        3.6
+      );
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_PITCHED_ROOF = createNearCityPitchedRoof();
@@ -274,6 +330,9 @@ const CITY_TREE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
   roughness: 1,
   metalness: 0,
+  // Both crowns carry a colour attribute (the sphere's is white), so the
+  // instance colour is never multiplied by an absent attribute's zero.
+  vertexColors: true,
 });
 const CITY_TREE_COLOURS = [
   new THREE.Color('#3c5532'),
@@ -304,10 +363,23 @@ export const NEAR_CITY_AERIAL = {
   /** Metres above the instance's lowest face over which the shade recovers. */
   contactMetres: [0.6, 3.4],
 } as const;
-export const NEAR_CITY_AERIAL_CACHE_KEY = 'millos-near-city-aerial-v1';
+export const NEAR_CITY_AERIAL_CACHE_KEY = 'millos-near-city-aerial-v4';
 const CITY_CLEAR_AIR = { value: 1 };
+const ATM_COUNTRY = visualTerm('atmCountry');
+const ATM_CITY_FORM = visualTerm('atmCityForm');
 const nearCityClearAir = (weather: Parameters<typeof sampleAtmosphere>[2]): number =>
   getRidgeClearAir(sampleAtmosphere(0, 12, weather).cloudCoverage);
+
+/** Pane fade with distance and the row air by lot radius (atmCityForm). */
+export const NEAR_CITY_ROW_AIR = { from: 352, to: 386, air: 0.22 } as const;
+const NEAR_CITY_FORM_GLSL = {
+  paneFade: '0.6',
+  paneFadeFrom: '330.0',
+  paneFadeTo: '460.0',
+  rowAirFrom: NEAR_CITY_ROW_AIR.from.toFixed(1),
+  rowAirTo: NEAR_CITY_ROW_AIR.to.toFixed(1),
+  rowAir: NEAR_CITY_ROW_AIR.air.toFixed(2),
+} as const;
 
 function applyNearCityAerial(material: THREE.MeshStandardMaterial, contact: boolean): void {
   const contactStrength = { value: contact ? 1 : 0 };
@@ -319,20 +391,32 @@ function applyNearCityAerial(material: THREE.MeshStandardMaterial, contact: bool
     shader.uniforms.uCityClearAir = CITY_CLEAR_AIR;
     shader.uniforms.uCityContact = contactStrength;
     shader.uniforms.uCityWindowMode = windowMode;
+    shader.uniforms.uAtmCountry = ATM_COUNTRY;
+    shader.uniforms.uAtmHillAir = visualTerm('atmHillAir');
+    shader.uniforms.uAtmHazeWarm = ATM_HAZE_WARM;
+    shader.uniforms.uAtmCityForm = ATM_CITY_FORM;
     shader.vertexShader =
-      `varying float vCityLift;\nvarying float vCityWinSeed;\n${shader.vertexShader}`.replace(
+      `varying float vCityLift;\nvarying float vCityWinSeed;\nvarying float vCityRadius;\n${shader.vertexShader}`.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
       #ifdef USE_INSTANCING
         // Metres above the instance's lowest face (unit box, y -0.5 to 0.5).
         vCityLift = (position.y + 0.5) * length(instanceMatrix[1].xyz);
         vCityWinSeed = fract(sin(dot(instanceMatrix[3].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        // The lot's distance from the mill, which says which street row it is in.
+        vCityRadius = length((modelMatrix * instanceMatrix[3]).xz);
       #else
         vCityLift = 1000.0;
         vCityWinSeed = 0.5;
+        vCityRadius = length((modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz);
       #endif`
       );
     shader.fragmentShader = `uniform vec3 uCityAerial;
+      uniform float uAtmCountry;
+      uniform float uAtmHillAir;
+      uniform float uAtmHazeWarm;
+      uniform float uAtmCityForm;
+      varying float vCityRadius;
       uniform float uCityClearAir;
       uniform float uCityContact;
       uniform float uCityWindowMode;
@@ -343,7 +427,16 @@ function applyNearCityAerial(material: THREE.MeshStandardMaterial, contact: bool
         `#include <color_fragment>
         diffuseColor.rgb *= mix(1.0, mix(${NEAR_CITY_AERIAL.contactShade.toFixed(2)}, 1.0,
           smoothstep(${NEAR_CITY_AERIAL.contactMetres[0].toFixed(2)}, ${NEAR_CITY_AERIAL.contactMetres[1].toFixed(2)}, vCityLift)),
-          uCityContact);`
+          uCityContact);
+        // Panes (atmCityForm): some dark, some catching the sky, and the
+        // rhythm fading into the wall with distance. One dark blue-grey on
+        // every pane printed as a regular grid of dots on a card.
+        if (uCityWindowMode > 0.5) {
+          vec3 cityPane = diffuseColor.rgb * mix(0.75, 2.6, fract(vCityWinSeed * 5.31));
+          cityPane = mix(cityPane, vec3(0.2, 0.19, 0.17),
+            ${NEAR_CITY_FORM_GLSL.paneFade} * smoothstep(${NEAR_CITY_FORM_GLSL.paneFadeFrom}, ${NEAR_CITY_FORM_GLSL.paneFadeTo}, length(vViewPosition)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, cityPane, uAtmCityForm);
+        }`
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -358,7 +451,21 @@ function applyNearCityAerial(material: THREE.MeshStandardMaterial, contact: bool
       )
       .replace(
         '#include <fog_fragment>',
-        `#ifdef USE_FOG
+        `// Lit as farmed country (atmCountry, hillCountry.ts), the hill takes the
+        // scene fog, and so does the town on it: one air for both.
+        if (uAtmCountry > 0.5) {
+        #include <fog_fragment>
+        ${HILL_BACKDROP_AIR_GLSL}
+        // Each street back stands in a little more air, so the three bands
+        // layer instead of printing as one card. Keyed on the camera, the
+        // three rows stood in one air from any camera far from the town;
+        // keyed on the row (atmCityForm), they layer from every camera.
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor,
+          mix(smoothstep(345.0, 405.0, length(vFogViewPosition)) * 0.14,
+            smoothstep(${NEAR_CITY_FORM_GLSL.rowAirFrom}, ${NEAR_CITY_FORM_GLSL.rowAirTo}, vCityRadius) * ${NEAR_CITY_FORM_GLSL.rowAir},
+            uAtmCityForm) * uAtmHillAir);
+        } else {
+        #ifdef USE_FOG
         // The anchored ridge's distance haze (OptimizedSkySystem ridge shader).
         // Radial view distance from atmosphericFog's varying, as the ridge's
         // vRidgeDistance is (three's vFogDepth is replaced there).
@@ -368,7 +475,8 @@ function applyNearCityAerial(material: THREE.MeshStandardMaterial, contact: bool
           max(0.0, mix(uCityAerial.x, uCityAerial.y, cityRun)));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor,
           clamp(cityAerial * vec3(0.80, 1.00, 1.20), 0.0, 1.0));
-        #endif`
+        #endif
+        }`
       );
   };
   material.customProgramCacheKey = () => NEAR_CITY_AERIAL_CACHE_KEY;
@@ -394,6 +502,72 @@ function createNearCityTreeCrown(): THREE.BufferGeometry {
   return crown;
 }
 const UNIT_TREE_CROWN = createNearCityTreeCrown();
+UNIT_TREE_CROWN.setAttribute(
+  'color',
+  new THREE.Float32BufferAttribute(
+    new Float32Array(UNIT_TREE_CROWN.getAttribute('position').count * 3).fill(1),
+    3
+  )
+);
+
+/**
+ * A crown as four clumps (atmCityForm), each shaded round on its own, darker
+ * underneath and toward the core, inside the unit sphere the single crown
+ * filled: the town's trees took the leaf-cloud read of the nearer planting
+ * (scenery/leafCloud.ts) instead of one smooth lollipop. 4 x 80 triangles
+ * and a 12-triangle trunk.
+ */
+export const NEAR_CITY_CROWN_CLUMPS = [
+  [0, 0.3, 0, 0.62],
+  [0.42, -0.12, 0.16, 0.52],
+  [-0.3, -0.06, 0.38, 0.5],
+  [-0.12, -0.2, -0.44, 0.48],
+] as const;
+export function createNearCityCloudCrown(): THREE.BufferGeometry {
+  const parts = NEAR_CITY_CROWN_CLUMPS.map(([x, y, z, r], index) => {
+    const ico = new THREE.IcosahedronGeometry(1, 1);
+    ico.deleteAttribute('uv');
+    ico.deleteAttribute('normal');
+    const clump = mergeVertices(ico, 1e-4);
+    ico.dispose();
+    const position = clump.getAttribute('position');
+    const colour = new Float32Array(position.count * 3);
+    for (let v = 0; v < position.count; v++) {
+      // A lumpy skin: each vertex pushed in or out by up to 12%.
+      const jitter = 1 + (deterministicNoise(index * 97 + v, 41) - 0.5) * 0.24;
+      const px = position.getX(v) * r * jitter + x,
+        py = position.getY(v) * r * jitter + y,
+        pz = position.getZ(v) * r * jitter + z;
+      position.setXYZ(v, px, py, pz);
+      // Dark under the crown and toward its core, open sky on its top.
+      const shade =
+        (0.55 + 0.45 * THREE.MathUtils.smoothstep(py, -0.75, 0.7)) *
+        (0.8 + 0.2 * Math.min(1, Math.hypot(px, pz) / 0.7));
+      colour.set([shade, shade, shade], v * 3);
+    }
+    clump.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
+    clump.computeVertexNormals();
+    return clump;
+  });
+  // The clumps stop short of the buried fifth the sphere filled: a trunk
+  // carries them down into the ground, so no crown floats.
+  const trunk = new THREE.BoxGeometry(0.14, 0.62, 0.14);
+  trunk.translate(0, -0.74, 0);
+  trunk.deleteAttribute('uv');
+  trunk.setAttribute(
+    'color',
+    new THREE.Float32BufferAttribute(
+      new Float32Array(trunk.getAttribute('position').count * 3).fill(0.4),
+      3
+    )
+  );
+  parts.push(trunk);
+  const crown = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  crown.computeBoundingSphere();
+  return crown;
+}
+const CLOUD_TREE_CROWN = createNearCityCloudCrown();
 
 export interface NearCityTreeSpec {
   readonly x: number;
@@ -512,12 +686,14 @@ export function buildNearCityWindows(
     const addFace = (yaw: number, span: number, reach: number, face: number) => {
       const normalX = Math.sin(yaw),
         normalZ = Math.cos(yaw);
-      const columns =
-        face === 0
+      // A church tower shows one belfry opening a face, not a block of flats.
+      const columns = building.spire
+        ? 1
+        : face === 0
           ? Math.max(3, Math.min(6, Math.floor(span / 2.7)))
           : Math.max(2, Math.floor((span - 1) / 2.5));
       const firstOnFace = result.length;
-      for (let floor = 0; floor < floors; floor++) {
+      for (let floor = building.spire ? floors - 1 : 0; floor < floors; floor++) {
         for (let column = 0; column < columns; column++) {
           const across = (column + 0.5) / columns - 0.5;
           const pane = {
@@ -554,7 +730,7 @@ export function buildNearCityWindows(
 export function nearCityChimneys(buildings: readonly NearCityBuildingSpec[]): RooftopSpec[] {
   const result: RooftopSpec[] = [];
   buildings.forEach((building, index) => {
-    if (building.roofStyle === 2 || deterministicNoise(index, 33) > 0.6) return;
+    if (building.roofStyle === 2 || building.spire || deterministicNoise(index, 33) > 0.6) return;
     const along = building.ridgeAxis === 1;
     const ridgeYaw = building.yaw + (along ? Math.PI / 2 : 0);
     const ridgeLength = along ? building.width : building.depth;
@@ -578,55 +754,162 @@ export function nearCityChimneys(buildings: readonly NearCityBuildingSpec[]): Ro
   return result;
 }
 
-export const NearHorizonCity: React.FC = () => {
-  const buildings = useMemo(() => buildNearCitySpecs(), []);
-  const pitchedBuildings = useMemo(() => buildings.filter((b) => b.roofStyle !== 2), [buildings]);
-  const flatBuildings = useMemo(() => buildings.filter((b) => b.roofStyle === 2), [buildings]);
-  const windows = useMemo(() => buildNearCityWindows(buildings), [buildings]);
-  const rooftopEquipment = useMemo<RooftopSpec[]>(
-    () =>
-      buildings
-        .filter((building) => building.roofStyle === 2)
-        .map((building, index) => ({
+interface RoofSpec {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly width: number;
+  readonly rise: number;
+  readonly length: number;
+  readonly colour: THREE.Color;
+}
+
+const SPIRE_SLATE = new THREE.Color('#4a535a');
+
+/** Every instance the town draws, for the plain (`formed` false) or formed town. */
+export function buildNearCityLayout(
+  formed: boolean,
+  groundAt: (x: number, z: number) => number = sampleFoothillGroundHeight
+) {
+  const buildings = buildNearCitySpecs(42, groundAt, formed);
+  const flat = buildings.filter((b) => b.roofStyle === 2);
+  const roofs: RoofSpec[] = [];
+  for (const building of buildings) {
+    if (building.roofStyle === 2) continue;
+    const y = building.baseY + building.height - 0.85;
+    if (building.spire) {
+      // Two crossed gable fins: a triangle against the sky from any bearing.
+      const { side, finThickness } = NEAR_CITY_FORM.church;
+      for (const turn of [0, Math.PI / 2])
+        roofs.push({
           x: building.x,
-          y: building.baseY + building.height + 0.34,
+          y,
           z: building.z,
-          width: building.width * (0.22 + deterministicNoise(index, 11) * 0.16),
-          height: 0.65 + deterministicNoise(index, 12) * 0.55,
-          depth: building.depth * (0.2 + deterministicNoise(index, 13) * 0.14),
-          yaw: building.yaw,
-        })),
-    [buildings]
+          yaw: building.yaw + turn,
+          width: side + 0.3,
+          rise: nearCityRoofRise(building),
+          length: finThickness,
+          colour: SPIRE_SLATE,
+        });
+      continue;
+    }
+    // The unit roof's ridge runs along local Z. A quarter turn lays it along
+    // the facade, with the overhangs swapped to match.
+    const along = building.ridgeAxis === 1;
+    roofs.push({
+      x: building.x,
+      y,
+      z: building.z,
+      yaw: building.yaw + (along ? Math.PI / 2 : 0),
+      width: (along ? building.depth : building.width) + 0.32,
+      rise: nearCityRoofRise(building),
+      length: (along ? building.width : building.depth) + 0.3,
+      colour: nearCityRoofColour(building),
+    });
+  }
+  const equipment: RooftopSpec[] = flat.map((building, index) => ({
+    x: building.x,
+    y: building.baseY + building.height + 0.34,
+    z: building.z,
+    width: building.width * (0.22 + deterministicNoise(index, 11) * 0.16),
+    height: 0.65 + deterministicNoise(index, 12) * 0.55,
+    depth: building.depth * (0.2 + deterministicNoise(index, 13) * 0.14),
+    yaw: building.yaw,
+  }));
+  // The first flat-roofed lot of the back row is a mill, with its stack.
+  const mill = formed ? flat.find((b) => b.districtBand === 2) : undefined;
+  const stacks: RooftopSpec[] = [
+    ...flat.map((building, index) => {
+      const radialLength = Math.hypot(building.x, building.z);
+      const inwardX = -building.x / radialLength;
+      const inwardZ = -building.z / radialLength;
+      const tangentX = -inwardZ;
+      const tangentZ = inwardX;
+      const offset = building.width * (deterministicNoise(index, 14) - 0.5) * 0.45;
+      const isMill = building === mill;
+      const height = isMill
+        ? NEAR_CITY_FORM.millStack[0]
+        : 1.8 + deterministicNoise(index, 15) * 2.1;
+      const side = isMill
+        ? NEAR_CITY_FORM.millStack[1]
+        : 0.22 + deterministicNoise(index, 16) * 0.18;
+      return {
+        x: building.x + tangentX * offset,
+        y: building.baseY + building.height + height / 2,
+        z: building.z + tangentZ * offset,
+        width: side,
+        height,
+        depth: isMill ? side : 0.22 + deterministicNoise(index, 17) * 0.18,
+        yaw: building.yaw,
+      };
+    }),
+    // Chimney stacks through the pitched roofs, so the roofline steps and
+    // breaks instead of running as one clean run of ridges.
+    ...nearCityChimneys(buildings),
+  ];
+  return {
+    buildings,
+    flat,
+    roofs,
+    windows: buildNearCityWindows(buildings, groundAt),
+    equipment,
+    stacks,
+    trees: buildNearCityTrees(buildings, groundAt),
+  };
+}
+type NearCityLayout = ReturnType<typeof buildNearCityLayout>;
+
+/**
+ * The town as the village is built (`atmCityTown`, hillTown.ts) on the formed
+ * lots, with the near hill's farmsteads, gates and trees (`atmHillDress`),
+ * and their footprints, crowns and gardens painted into the hill's dress.
+ */
+export function buildNearCityTown(
+  formed: NearCityLayout,
+  groundAt: (x: number, z: number) => number = sampleFoothillGroundHeight
+) {
+  const town = buildHillTown(
+    formed.buildings,
+    formed.trees,
+    hillDressLayout(),
+    groundAt,
+    NEAR_CITY_FORM.churchLot
   );
-  const trees = useMemo(() => buildNearCityTrees(buildings), [buildings]);
-  const stacks = useMemo<RooftopSpec[]>(
-    () => [
-      ...buildings
-        .filter((building) => building.roofStyle === 2)
-        .map((building, index) => {
-          const radialLength = Math.hypot(building.x, building.z);
-          const inwardX = -building.x / radialLength;
-          const inwardZ = -building.z / radialLength;
-          const tangentX = -inwardZ;
-          const tangentZ = inwardX;
-          const offset = building.width * (deterministicNoise(index, 14) - 0.5) * 0.45;
-          const height = 1.8 + deterministicNoise(index, 15) * 2.1;
-          return {
-            x: building.x + tangentX * offset,
-            y: building.baseY + building.height + height / 2,
-            z: building.z + tangentZ * offset,
-            width: 0.22 + deterministicNoise(index, 16) * 0.18,
-            height,
-            depth: 0.22 + deterministicNoise(index, 17) * 0.18,
-            yaw: building.yaw,
-          };
-        }),
-      // Chimney stacks through the pitched roofs, so the roofline steps and
-      // breaks instead of running as one clean run of ridges.
-      ...nearCityChimneys(buildings),
-    ],
-    [buildings]
-  );
+  addHillDressPatches(town.patches);
+  return town;
+}
+const HILL_TOWN_MATERIAL = createHillTownMaterial();
+const HILL_FOLIAGE_MATERIAL = createHillFoliageMaterial();
+const TOWN_TREE_TINTS = [
+  new THREE.Color('#f2f6e8'),
+  new THREE.Color('#e2ecd2'),
+  new THREE.Color('#fbf3dc'),
+  new THREE.Color('#d6e2cc'),
+] as const;
+
+export const NearHorizonCity: React.FC = () => {
+  // Both towns are laid out once; `atmCityForm` picks the one the instances
+  // draw (0 restores the plain town on the same page). Each mesh holds the
+  // larger of the two counts and draws `count` of it.
+  const layouts = useMemo(() => [buildNearCityLayout(false), buildNearCityLayout(true)], []);
+  const town = useMemo(() => buildNearCityTown(layouts[1]), [layouts]);
+  const oldTownRef = useRef<THREE.Group>(null);
+  const townMeshRef = useRef<THREE.Mesh>(null);
+  const townTreesRef = useRef<THREE.InstancedMesh>(null);
+  const capacity = useMemo(() => {
+    const most = (pick: (layout: NearCityLayout) => readonly unknown[]) =>
+      Math.max(...layouts.map((layout) => pick(layout).length));
+    return {
+      buildings: most((l) => l.buildings),
+      flat: most((l) => l.flat),
+      roofs: most((l) => l.roofs),
+      windows: most((l) => l.windows),
+      equipment: most((l) => l.equipment),
+      stacks: most((l) => l.stacks),
+      trees: most((l) => l.trees),
+    };
+  }, [layouts]);
   const bodiesRef = useRef<THREE.InstancedMesh>(null);
   const plinthsRef = useRef<THREE.InstancedMesh>(null);
   const roofsRef = useRef<THREE.InstancedMesh>(null);
@@ -665,93 +948,146 @@ export const NearHorizonCity: React.FC = () => {
     const scale = new THREE.Vector3();
     const euler = new THREE.Euler();
 
-    buildings.forEach((building, index) => {
-      position.set(building.x, building.baseY + building.height / 2 - 0.8, building.z);
-      rotation.setFromEuler(euler.set(0, building.yaw, 0));
-      scale.set(building.width, building.height, building.depth);
-      bodies.setMatrixAt(index, matrix.compose(position, rotation, scale));
-      bodies.setColorAt(index, nearCityBodyColour(building));
-      // The plinth runs from below the lowest ground to just above the highest.
-      const plinthBottom = building.footingY - PLINTH_BURY;
-      const plinthTop = building.baseY + 0.15;
-      position.set(building.x, (plinthBottom + plinthTop) / 2, building.z);
-      scale.set(
-        building.width + PLINTH_MARGIN * 2,
-        plinthTop - plinthBottom,
-        building.depth + PLINTH_MARGIN * 2
+    const place = (
+      mesh: THREE.InstancedMesh,
+      index: number,
+      at: { readonly x: number; readonly y: number; readonly z: number },
+      yaw: number,
+      sx: number,
+      sy: number,
+      sz: number
+    ) => {
+      position.set(at.x, at.y, at.z);
+      rotation.setFromEuler(euler.set(0, yaw, 0));
+      scale.set(sx, sy, sz);
+      mesh.setMatrixAt(index, matrix.compose(position, rotation, scale));
+    };
+    const draw = (layout: NearCityLayout) => {
+      layout.buildings.forEach((building, index) => {
+        const { x, z, yaw, width, height, depth } = building;
+        place(
+          bodies,
+          index,
+          { x, y: building.baseY + height / 2 - 0.8, z },
+          yaw,
+          width,
+          height,
+          depth
+        );
+        bodies.setColorAt(index, nearCityBodyColour(building));
+        // The plinth runs from below the lowest ground to just above the highest.
+        const plinthBottom = building.footingY - PLINTH_BURY;
+        const plinthTop = building.baseY + 0.15;
+        place(
+          plinths,
+          index,
+          { x, y: (plinthBottom + plinthTop) / 2, z },
+          yaw,
+          width + PLINTH_MARGIN * 2,
+          plinthTop - plinthBottom,
+          depth + PLINTH_MARGIN * 2
+        );
+      });
+      layout.flat.forEach((building, index) =>
+        place(
+          roofs,
+          index,
+          { x: building.x, y: building.baseY + building.height - 0.35, z: building.z },
+          building.yaw,
+          building.width * 0.66,
+          0.7,
+          building.depth * 0.66
+        )
       );
-      plinths.setMatrixAt(index, matrix.compose(position, rotation, scale));
-    });
-    flatBuildings.forEach((building, index) => {
-      position.set(building.x, building.baseY + building.height - 0.35, building.z);
-      rotation.setFromEuler(euler.set(0, building.yaw, 0));
-      scale.set(building.width * 0.66, 0.7, building.depth * 0.66);
-      roofs.setMatrixAt(index, matrix.compose(position, rotation, scale));
-    });
-    pitchedBuildings.forEach((building, index) => {
-      position.set(building.x, building.baseY + building.height - 0.85, building.z);
-      // The unit roof's ridge runs along local Z. A quarter turn lays it along
-      // the facade, with the overhangs swapped to match.
-      const along = building.ridgeAxis === 1;
-      rotation.setFromEuler(euler.set(0, building.yaw + (along ? Math.PI / 2 : 0), 0));
-      scale.set(
-        (along ? building.depth : building.width) + 0.32,
-        nearCityRoofRise(building),
-        (along ? building.width : building.depth) + 0.3
+      layout.roofs.forEach((roof, index) => {
+        place(pitchedRoofs, index, roof, roof.yaw, roof.width, roof.rise, roof.length);
+        pitchedRoofs.setColorAt(index, roof.colour);
+      });
+      layout.windows.forEach((pane, index) =>
+        place(windowMesh, index, pane, pane.yaw, pane.width, pane.height, 0.09)
       );
-      pitchedRoofs.setMatrixAt(index, matrix.compose(position, rotation, scale));
-      pitchedRoofs.setColorAt(index, nearCityRoofColour(building));
-    });
-    windows.forEach((window, index) => {
-      position.set(window.x, window.y, window.z);
-      rotation.setFromEuler(euler.set(0, window.yaw, 0));
-      scale.set(window.width, window.height, 0.09);
-      windowMesh.setMatrixAt(index, matrix.compose(position, rotation, scale));
-    });
-    rooftopEquipment.forEach((equipment, index) => {
-      position.set(equipment.x, equipment.y, equipment.z);
-      rotation.setFromEuler(euler.set(0, equipment.yaw, 0));
-      scale.set(equipment.width, equipment.height, equipment.depth);
-      equipmentMesh.setMatrixAt(index, matrix.compose(position, rotation, scale));
-    });
-    stacks.forEach((stack, index) => {
-      position.set(stack.x, stack.y, stack.z);
-      rotation.setFromEuler(euler.set(0, stack.yaw, 0));
-      scale.set(stack.width, stack.height, stack.depth);
-      stackMesh.setMatrixAt(index, matrix.compose(position, rotation, scale));
-    });
-    trees.forEach((tree, index) => {
-      position.set(tree.x, tree.y, tree.z);
-      rotation.setFromEuler(euler.set(0, tree.tone * Math.PI * 2, 0));
-      scale.set(tree.radius, tree.height, tree.radius);
-      treeMesh.setMatrixAt(index, matrix.compose(position, rotation, scale));
-      treeMesh.setColorAt(
-        index,
-        CITY_TREE_COLOURS[
-          Math.floor(tree.tone * CITY_TREE_COLOURS.length) % CITY_TREE_COLOURS.length
-        ]
+      layout.equipment.forEach((item, index) =>
+        place(equipmentMesh, index, item, item.yaw, item.width, item.height, item.depth)
       );
+      layout.stacks.forEach((stack, index) =>
+        place(stackMesh, index, stack, stack.yaw, stack.width, stack.height, stack.depth)
+      );
+      layout.trees.forEach((tree, index) => {
+        place(
+          treeMesh,
+          index,
+          tree,
+          tree.tone * Math.PI * 2,
+          tree.radius,
+          tree.height,
+          tree.radius
+        );
+        treeMesh.setColorAt(
+          index,
+          CITY_TREE_COLOURS[
+            Math.floor(tree.tone * CITY_TREE_COLOURS.length) % CITY_TREE_COLOURS.length
+          ]
+        );
+      });
+      const counts: Array<[THREE.InstancedMesh, number]> = [
+        [bodies, layout.buildings.length],
+        [plinths, layout.buildings.length],
+        [roofs, layout.flat.length],
+        [pitchedRoofs, layout.roofs.length],
+        [windowMesh, layout.windows.length],
+        [equipmentMesh, layout.equipment.length],
+        [stackMesh, layout.stacks.length],
+        [treeMesh, layout.trees.length],
+      ];
+      for (const [mesh, count] of counts) {
+        mesh.count = count;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.computeBoundingSphere();
+      }
+    };
+    return onVisualTerm('atmCityForm', (value) => {
+      const formed = value > 0.5;
+      draw(layouts[formed ? 1 : 0]);
+      treeMesh.geometry = formed ? CLOUD_TREE_CROWN : UNIT_TREE_CROWN;
     });
-    treeMesh.instanceMatrix.needsUpdate = true;
-    if (treeMesh.instanceColor) treeMesh.instanceColor.needsUpdate = true;
-    treeMesh.computeBoundingSphere();
-    bodies.instanceMatrix.needsUpdate = true;
-    plinths.instanceMatrix.needsUpdate = true;
-    plinths.computeBoundingSphere();
-    bodies.instanceColor!.needsUpdate = true;
-    roofs.instanceMatrix.needsUpdate = true;
-    pitchedRoofs.instanceMatrix.needsUpdate = true;
-    pitchedRoofs.instanceColor!.needsUpdate = true;
-    windowMesh.instanceMatrix.needsUpdate = true;
-    equipmentMesh.instanceMatrix.needsUpdate = true;
-    stackMesh.instanceMatrix.needsUpdate = true;
-    bodies.computeBoundingSphere();
-    roofs.computeBoundingSphere();
-    pitchedRoofs.computeBoundingSphere();
-    windowMesh.computeBoundingSphere();
-    equipmentMesh.computeBoundingSphere();
-    stackMesh.computeBoundingSphere();
-  }, [buildings, flatBuildings, pitchedBuildings, rooftopEquipment, stacks, trees, windows]);
+  }, [layouts]);
+
+  // The built town replaces the instanced one (`atmCityTown`); the near
+  // hill's own buildings and trees follow `atmHillDress`. Trees switched off
+  // are scaled to nothing, so one instanced draw serves both terms.
+  useLayoutEffect(() => {
+    const treeMesh = townTreesRef.current;
+    const townMesh = townMeshRef.current;
+    const oldTown = oldTownRef.current;
+    if (!treeMesh || !townMesh || !oldTown) return;
+    const matrix = new THREE.Matrix4();
+    const position = new THREE.Vector3();
+    const rotation = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    const apply = () => {
+      const showTown = visualTerm('atmCityTown').value > 0.5;
+      const showDress = visualTerm('atmHillDress').value > 0.5;
+      oldTown.visible = !showTown;
+      townMesh.visible = showTown || showDress;
+      town.trees.forEach((tree, index) => {
+        const shown = tree.dress ? showDress : showTown;
+        position.set(tree.x, tree.y - 0.25, tree.z);
+        rotation.setFromAxisAngle(up, tree.tone * Math.PI * 2);
+        const s = shown ? tree.scale : 0;
+        scale.set(s, s * (0.92 + 0.16 * tree.tone), s);
+        treeMesh.setMatrixAt(index, matrix.compose(position, rotation, scale));
+        treeMesh.setColorAt(index, TOWN_TREE_TINTS[Math.floor(tree.tone * 4) % 4]);
+      });
+      treeMesh.instanceMatrix.needsUpdate = true;
+      if (treeMesh.instanceColor) treeMesh.instanceColor.needsUpdate = true;
+      treeMesh.computeBoundingSphere();
+      treeMesh.visible = showTown || showDress;
+    };
+    const off = [onVisualTerm('atmCityTown', apply), onVisualTerm('atmHillDress', apply)];
+    return () => off.forEach((unsubscribe) => unsubscribe());
+  }, [town]);
 
   useEffect(() => {
     CITY_CLEAR_AIR.value = nearCityClearAir(useGameSimulationStore.getState().weather);
@@ -779,95 +1115,111 @@ export const NearHorizonCity: React.FC = () => {
     if (nextEmissive !== lastEmissiveRef.current) {
       lastEmissiveRef.current = nextEmissive;
       CITY_WINDOW_MATERIAL.emissiveIntensity = nextEmissive;
+      TOWN_LAMP.value = nextEmissive;
     }
   });
 
   return (
     <group name="near-horizon-city" dispose={null}>
-      <instancedMesh
-        ref={plinthsRef}
-        name="near-city-plinths"
-        args={[UNIT_BOX, CITY_PLINTH_MATERIAL, buildings.length]}
+      <mesh
+        ref={townMeshRef}
+        name="near-city-town"
+        geometry={town.geometry}
+        material={HILL_TOWN_MATERIAL}
         renderOrder={RENDER_ORDER.cityNear}
       />
       <instancedMesh
-        ref={bodiesRef}
-        name="near-city-buildings"
-        args={[UNIT_BOX, CITY_BODY_MATERIAL, buildings.length]}
-        renderOrder={RENDER_ORDER.cityNear}
-      >
-        <GeneratedBoundary fallback={null}>
-          <GeneratedGeometrySurface
-            fitEnvelope
-            asset="cityMasonryUnit"
-            original={UNIT_BOX}
-            meshRef={bodiesRef}
-          />
-        </GeneratedBoundary>
-      </instancedMesh>
-      <instancedMesh
-        ref={roofsRef}
-        name="near-city-roofs"
-        args={[UNIT_BOX, CITY_ROOF_MATERIAL, flatBuildings.length]}
-        renderOrder={RENDER_ORDER.cityNear + 1}
-      >
-        <GeneratedBoundary fallback={null}>
-          <GeneratedGeometrySurface
-            fitEnvelope
-            asset="factorySteelUnit"
-            original={UNIT_BOX}
-            meshRef={roofsRef}
-          />
-        </GeneratedBoundary>
-      </instancedMesh>
-      <instancedMesh
-        ref={pitchedRoofsRef}
-        name="near-city-pitched-roofs"
-        args={[UNIT_PITCHED_ROOF, CITY_PITCHED_ROOF_MATERIAL, pitchedBuildings.length]}
-        renderOrder={RENDER_ORDER.cityNear + 1}
-      />
-      <instancedMesh
-        ref={windowsRef}
-        name="near-city-windows"
-        args={[UNIT_BOX, CITY_WINDOW_MATERIAL, windows.length]}
-        renderOrder={RENDER_ORDER.cityNear + 2}
-      />
-      <instancedMesh
-        ref={equipmentRef}
-        name="near-city-rooftop-equipment"
-        args={[UNIT_BOX, CITY_MECHANICAL_MATERIAL, rooftopEquipment.length]}
-        renderOrder={RENDER_ORDER.cityNear + 1}
-      >
-        <GeneratedBoundary fallback={null}>
-          <GeneratedGeometrySurface
-            fitEnvelope
-            asset="factorySteelUnit"
-            original={UNIT_BOX}
-            meshRef={equipmentRef}
-          />
-        </GeneratedBoundary>
-      </instancedMesh>
-      <instancedMesh
-        ref={treesRef}
-        name="near-city-trees"
-        args={[UNIT_TREE_CROWN, CITY_TREE_MATERIAL, trees.length]}
+        ref={townTreesRef}
+        name="near-city-town-trees"
+        args={[TOWN_CROWN, HILL_FOLIAGE_MATERIAL, town.trees.length]}
         renderOrder={RENDER_ORDER.cityNear}
       />
-      <instancedMesh
-        ref={stacksRef}
-        name="near-city-stacks"
-        args={[UNIT_BOX, CITY_STACK_MATERIAL, stacks.length]}
-        renderOrder={RENDER_ORDER.cityNear + 1}
-      >
-        <GeneratedBoundary fallback={null}>
-          <GeneratedGeometrySurface
-            fitEnvelope
-            asset="factorySteelUnit"
-            original={UNIT_BOX}
-            meshRef={stacksRef}
-          />
-        </GeneratedBoundary>
-      </instancedMesh>
+      <group ref={oldTownRef} name="near-city-instanced">
+        <instancedMesh
+          ref={plinthsRef}
+          name="near-city-plinths"
+          args={[UNIT_BOX, CITY_PLINTH_MATERIAL, capacity.buildings]}
+          renderOrder={RENDER_ORDER.cityNear}
+        />
+        <instancedMesh
+          ref={bodiesRef}
+          name="near-city-buildings"
+          args={[UNIT_BOX, CITY_BODY_MATERIAL, capacity.buildings]}
+          renderOrder={RENDER_ORDER.cityNear}
+        >
+          <GeneratedBoundary fallback={null}>
+            <GeneratedGeometrySurface
+              fitEnvelope
+              asset="cityMasonryUnit"
+              original={UNIT_BOX}
+              meshRef={bodiesRef}
+            />
+          </GeneratedBoundary>
+        </instancedMesh>
+        <instancedMesh
+          ref={roofsRef}
+          name="near-city-roofs"
+          args={[UNIT_BOX, CITY_ROOF_MATERIAL, capacity.flat]}
+          renderOrder={RENDER_ORDER.cityNear + 1}
+        >
+          <GeneratedBoundary fallback={null}>
+            <GeneratedGeometrySurface
+              fitEnvelope
+              asset="factorySteelUnit"
+              original={UNIT_BOX}
+              meshRef={roofsRef}
+            />
+          </GeneratedBoundary>
+        </instancedMesh>
+        <instancedMesh
+          ref={pitchedRoofsRef}
+          name="near-city-pitched-roofs"
+          args={[UNIT_PITCHED_ROOF, CITY_PITCHED_ROOF_MATERIAL, capacity.roofs]}
+          renderOrder={RENDER_ORDER.cityNear + 1}
+        />
+        <instancedMesh
+          ref={windowsRef}
+          name="near-city-windows"
+          args={[UNIT_BOX, CITY_WINDOW_MATERIAL, capacity.windows]}
+          renderOrder={RENDER_ORDER.cityNear + 2}
+        />
+        <instancedMesh
+          ref={equipmentRef}
+          name="near-city-rooftop-equipment"
+          args={[UNIT_BOX, CITY_MECHANICAL_MATERIAL, capacity.equipment]}
+          renderOrder={RENDER_ORDER.cityNear + 1}
+        >
+          <GeneratedBoundary fallback={null}>
+            <GeneratedGeometrySurface
+              fitEnvelope
+              asset="factorySteelUnit"
+              original={UNIT_BOX}
+              meshRef={equipmentRef}
+            />
+          </GeneratedBoundary>
+        </instancedMesh>
+        <instancedMesh
+          ref={treesRef}
+          name="near-city-trees"
+          args={[UNIT_TREE_CROWN, CITY_TREE_MATERIAL, capacity.trees]}
+          renderOrder={RENDER_ORDER.cityNear}
+        />
+        <instancedMesh
+          ref={stacksRef}
+          name="near-city-stacks"
+          args={[UNIT_BOX, CITY_STACK_MATERIAL, capacity.stacks]}
+          renderOrder={RENDER_ORDER.cityNear + 1}
+        >
+          <GeneratedBoundary fallback={null}>
+            <GeneratedGeometrySurface
+              fitEnvelope
+              asset="factorySteelUnit"
+              original={UNIT_BOX}
+              meshRef={stacksRef}
+            />
+          </GeneratedBoundary>
+        </instancedMesh>
+      </group>
     </group>
   );
 };

@@ -49,9 +49,12 @@ describe('water caustics', () => {
     }
   });
 
-  it('draws a real network in the lake shallows and fades it with depth', () => {
+  it('draws a faint network in the lake shallows and fades it with depth', () => {
     const lake = bedStats(0.4, 0.2);
-    expect(lake.sd).toBeGreaterThan(0.3);
+    // Faint by design (WATER_CAUSTIC_PROFILE.contrast): at full contrast the
+    // network peaked at ~6x and read as a swimming-pool floor.
+    expect(lake.sd).toBeGreaterThan(0.05);
+    expect(lake.sd).toBeLessThan(0.3);
     const deep = bedStats(3, 0.2);
     expect(deep.sd).toBeLessThan(lake.sd * 0.3);
     const shoreline = bedStats(0.01, 0.2);

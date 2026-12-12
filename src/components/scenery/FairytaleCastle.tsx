@@ -641,20 +641,69 @@ PalaceFallback.displayName = 'PalaceFallback';
  * Inset slightly so it never shows through the authored rock above grade.
  */
 export const CASTLE_PLINTH_DEPTH = 8;
+/**
+ * The footing is battered, not a straight drop (2026-12-11). Extruded straight
+ * down at 0.97 of the rock outline, it stood a 3% lip inside the rock above it,
+ * and from the overview the castle read as standing on an overhanging pale
+ * tray over the hillside. It now starts at the rock's own edge (0.99, so the
+ * authored rock still covers it above grade) and flares out to `flare` of the
+ * outline at its foot, weathering from limestone to earth as it goes into the
+ * hill. Under D-004 the castle stays white and blue; this is its foundation.
+ */
+export const CASTLE_FOOTING = {
+  top: 0.99,
+  flare: 1.22,
+  stone: '#b8b6ae',
+  foot: '#6f6a5c',
+} as const;
 const PLINTH_GEOMETRY = (() => {
-  const shape = new THREE.Shape(
-    CASTLE_ROCK_OUTLINE.map(([x, z]) => new THREE.Vector2(x * 0.97, z * 0.97))
-  );
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: CASTLE_PLINTH_DEPTH,
-    bevelEnabled: false,
-  });
-  // A quarter turn about X lays the outline on the ground plane, keeping its x
-  // and z, and points the extrusion straight down.
-  geometry.rotateX(Math.PI / 2);
-  geometry.translate(0, -CASTLE_ROCK_SINK, 0);
+  const { top, flare } = CASTLE_FOOTING;
+  const rows = [0, 0.35, 1];
+  const n = CASTLE_ROCK_OUTLINE.length;
+  const stone = new THREE.Color(CASTLE_FOOTING.stone);
+  const foot = new THREE.Color(CASTLE_FOOTING.foot);
+  const positions: number[] = [];
+  const colours: number[] = [];
+  const index: number[] = [];
+  for (const t of rows) {
+    // The batter is concave: steep under the rock, easing out into the hill.
+    const s = top + (flare - top) * t * t;
+    const y = -CASTLE_ROCK_SINK - CASTLE_PLINTH_DEPTH * t;
+    const c = stone.clone().lerp(foot, Math.min(1, t * 1.6));
+    for (const [x, z] of CASTLE_ROCK_OUTLINE) {
+      positions.push(x * s, y, z * s);
+      colours.push(c.r, c.g, c.b);
+    }
+  }
+  // The outline runs clockwise seen from above (+y), so (next - this) x down
+  // faces out.
+  for (let r = 0; r + 1 < rows.length; r++)
+    for (let i = 0; i < n; i++) {
+      const a = r * n + i;
+      const b = r * n + ((i + 1) % n);
+      index.push(a, b, b + n, a, b + n, a + n);
+    }
+  // The top: a flat cap at the rock's foot, under the authored rock.
+  const centre = positions.length / 3;
+  positions.push(0, -CASTLE_ROCK_SINK, 0);
+  colours.push(stone.r, stone.g, stone.b);
+  for (let i = 0; i < n; i++) index.push(centre, (i + 1) % n, i);
+  const indexed = new THREE.BufferGeometry();
+  indexed.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  indexed.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  indexed.setIndex(index);
+  // Unshared, so each face of the outline shades flat, as dressed stone does.
+  const geometry = indexed.toNonIndexed();
+  indexed.dispose();
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
   return geometry;
 })();
+const CASTLE_FOOTING_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.9 }),
+  'masonry',
+  { lichen: 0.2, grime: 0.3, grimeHeight: 1.0, weatherWet: true }
+);
 
 /**
  * Romanesque corbel mouldings beneath both overhanging round bartizan turrets
@@ -3170,7 +3219,7 @@ export const FairytaleCastle: React.FC<FairytaleCastleProps> = React.memo(
       <mesh
         name="castle-plinth"
         geometry={PLINTH_GEOMETRY}
-        material={CASTLE_PLINTH_MATERIAL}
+        material={CASTLE_FOOTING_MATERIAL}
         receiveShadow
         dispose={null}
       />

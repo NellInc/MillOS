@@ -17,7 +17,11 @@ import {
   createTreeCrownDetails,
   createFoliageMaterial,
   BROADLEAF_DEPTH,
+  BROADLEAF_SHADOW_PROXY,
+  useCrownFormTerm,
 } from '../scenery/InstancedFoliage';
+import { createCrownLevels, crownClumps, type CrownHabit } from '../scenery/leafCloud';
+import { clearOfFarm, clearOfSightlines, FLORA_GROVES, HEDGEROW_TREES } from './floraPlanting';
 import { WindDriver } from '../scenery/WindDriver';
 import { createTreeMatrix, treeSeed } from '../scenery/treeForms';
 import { GeneratedBoundary } from '../models/GeneratedModel';
@@ -86,6 +90,87 @@ export const TREE_FOLIAGE_VARIANTS = [
   createCanopyCage({ radius: 2.75, height: 2.25, centerY: 5.7, taper: 0 }),
   createCanopyCage({ radius: 2.2, height: 1.8, centerY: 5.0, taper: 0.12 }),
 ];
+
+/**
+ * The parkland crowns as drawn: three leaf-cloud habits (leafCloud.ts), each a
+ * NEAR and a FAR cloud of the same masses.
+ *
+ *   0  spreading (oak): ten masses pushed wide and low, a broad flat-bottomed
+ *      dome, y 2.8-7.4 m.
+ *   1  tall and full (beech, lime): ten masses stacked high, y 2.9-8.5 m.
+ *   2  ovate and open (ash, field maple): eight smaller masses hung lower, so
+ *      the sky shows between them.
+ *
+ * The crowns now start at 2.8-2.9 m, below the 3 m bole top, where the cages
+ * hovered from 3.15-3.4 m: the lowest masses hang round the scaffold forks, the
+ * underside stays open between them, and the limbs show there. Radii stay
+ * inside the 3.1 m per unit scale that `treeSiteClear` and the woodland filter
+ * already clear around every trunk.
+ *
+ * `TREE_FOLIAGE_VARIANTS` (the eight-card cages above) stays exported unchanged
+ * for FactoryExterior's individual `SimpleTree`, whose generated surface must
+ * match that topology, and as the `folCrownForm` before-state.
+ */
+export const PARK_CROWN_HABITS: readonly CrownHabit[] = [
+  {
+    radius: 2.9,
+    height: 2.3,
+    centerY: 5.1,
+    squash: 0.8,
+    seed: 3.7,
+    clumps: crownClumps({
+      count: 10,
+      spread: 0.6,
+      topR: 0.44,
+      ringTop: 0.44,
+      ringBottom: 0.38,
+      lowest: -0.5,
+      seed: 3.7,
+    }),
+  },
+  {
+    radius: 2.6,
+    height: 2.8,
+    centerY: 5.7,
+    squash: 0.95,
+    seed: 5.1,
+    clumps: crownClumps({
+      count: 10,
+      spread: 0.52,
+      topR: 0.46,
+      ringTop: 0.46,
+      ringBottom: 0.4,
+      lowest: -0.55,
+      seed: 5.1,
+    }),
+  },
+  {
+    radius: 2.3,
+    height: 2.2,
+    centerY: 5.1,
+    squash: 0.88,
+    seed: 6.3,
+    clumps: crownClumps({
+      count: 8,
+      spread: 0.56,
+      topR: 0.44,
+      ringTop: 0.42,
+      ringBottom: 0.36,
+      lowest: -0.58,
+      seed: 6.3,
+    }),
+  },
+];
+
+export const PARK_CROWN_LEVELS = PARK_CROWN_HABITS.map(createCrownLevels);
+
+/**
+ * Crowns and their scaffold limbs switch level per tree. Past 70 m a tree
+ * draws the far cloud (same masses, a third of the cards) and no limbs: the
+ * limbs are inside the crown and under two pixels wide there, and dropping
+ * them is what pays for the near cloud's cards.
+ */
+export const PARK_CROWN_LOD = { distance: 70, hysteresis: 0.1 } as const;
 
 /** Peripheral leaf sprays preserve the generated crown's authored topology.
  * Working if individual and instanced parkland trees share these same variants.
@@ -402,7 +487,7 @@ export const SimpleTreeInstances: React.FC<{
     const all: InstanceData[] = [];
     const buckets: InstanceData[][] = [[], [], []];
     trees.forEach((t) => {
-      const { variant, colorVariant, rotY, jitter } = treeJitterFromPosition(t.position);
+      const { variant, rotY, jitter } = treeJitterFromPosition(t.position);
       const item: InstanceData = {
         position: groundedTreePosition(t.position, quality),
         matrix: createTreeMatrix(
@@ -412,8 +497,11 @@ export const SimpleTreeInstances: React.FC<{
         ),
       };
       all.push(item);
-      // Only crowns get instanceColor; wood retains the shared bark material.
-      buckets[variant].push({ ...item, color: TREE_FOLIAGE_MATERIALS[colorVariant].color });
+      // No instanceColor on crowns: distance LOD rewrites matrices only, so a
+      // per-instance colour would land on the wrong tree after the first swap.
+      // Each tree's tone comes from its root position in the crown shader
+      // (foliageShading.ts) instead, identically at both levels.
+      buckets[variant].push(item);
     });
     return { allTrees: all, byVariant: buckets };
   }, [trees, quality]);
@@ -433,28 +521,79 @@ export const SimpleTreeInstances: React.FC<{
     matrices: trunkMatrices,
     ...PARK_TRUNK_LOD,
   });
-  const canopy0Ref = useInstances(byVariant[0].length, byVariant[0]);
-  const canopy1Ref = useInstances(byVariant[1].length, byVariant[1]);
-  const canopy2Ref = useInstances(byVariant[2].length, byVariant[2]);
-  const spray0Ref = useInstances(byVariant[0].length, byVariant[0]);
-  const spray1Ref = useInstances(byVariant[1].length, byVariant[1]);
-  const spray2Ref = useInstances(byVariant[2].length, byVariant[2]);
-  const sprayRefs = useMemo(
-    () => [spray0Ref, spray1Ref, spray2Ref],
-    [spray0Ref, spray1Ref, spray2Ref]
+  // The limbs follow the crown's level and have no far form.
+  const branchNear = useMemo(() => [branchRef], [branchRef]);
+  const noFar = useMemo(() => [], []);
+  useInstanceDistanceLod({
+    near: branchNear,
+    far: noFar,
+    matrices: trunkMatrices,
+    ...PARK_CROWN_LOD,
+  });
+  const near0Ref = useInstances(byVariant[0].length, byVariant[0]);
+  const near1Ref = useInstances(byVariant[1].length, byVariant[1]);
+  const near2Ref = useInstances(byVariant[2].length, byVariant[2]);
+  const far0Ref = useRef<THREE.InstancedMesh>(null);
+  const far1Ref = useRef<THREE.InstancedMesh>(null);
+  const far2Ref = useRef<THREE.InstancedMesh>(null);
+  const nearRefs = useMemo(() => [near0Ref, near1Ref, near2Ref], [near0Ref, near1Ref, near2Ref]);
+  const farRefs = useMemo(() => [far0Ref, far1Ref, far2Ref], []);
+  const variantMatrices = useMemo(
+    () => byVariant.map((bucket) => bucket.map((tree) => tree.matrix ?? new THREE.Matrix4())),
+    [byVariant]
   );
-  const canopyRefs = useMemo(
-    () => [canopy0Ref, canopy1Ref, canopy2Ref],
-    [canopy0Ref, canopy1Ref, canopy2Ref]
+  const near0 = useMemo(() => [near0Ref], [near0Ref]);
+  const near1 = useMemo(() => [near1Ref], [near1Ref]);
+  const near2 = useMemo(() => [near2Ref], [near2Ref]);
+  const far0 = useMemo(() => [far0Ref], []);
+  const far1 = useMemo(() => [far1Ref], []);
+  const far2 = useMemo(() => [far2Ref], []);
+  useInstanceDistanceLod({
+    near: near0,
+    far: far0,
+    matrices: variantMatrices[0],
+    ...PARK_CROWN_LOD,
+  });
+  useInstanceDistanceLod({
+    near: near1,
+    far: far1,
+    matrices: variantMatrices[1],
+    ...PARK_CROWN_LOD,
+  });
+  useInstanceDistanceLod({
+    near: near2,
+    far: far2,
+    matrices: variantMatrices[2],
+    ...PARK_CROWN_LOD,
+  });
+  const crownForm = useMemo(
+    () =>
+      [0, 1, 2].flatMap((v) => [
+        [nearRefs[v], PARK_CROWN_LEVELS[v].near, TREE_FOLIAGE_VARIANTS[v]] as const,
+        [farRefs[v], PARK_CROWN_LEVELS[v].far, TREE_FOLIAGE_VARIANTS[v]] as const,
+      ]),
+    [nearRefs, farRefs]
   );
+  useCrownFormTerm(crownForm);
 
   // Wind-synced shadows: three copies map/alphaTest onto the depth material by
   // itself, but not the vertex sway, so leaves would move under a rigid shadow.
+  // Only the proxies cast: the eight-card cage per tree (32 triangles), drawn
+  // invisibly in the main pass (BROADLEAF_SHADOW_PROXY). The leaf clouds are
+  // drawn in the main pass only, so the shadow cascades no longer redraw
+  // every crown's cards.
+  const proxy0Ref = useInstances(byVariant[0].length, byVariant[0]);
+  const proxy1Ref = useInstances(byVariant[1].length, byVariant[1]);
+  const proxy2Ref = useInstances(byVariant[2].length, byVariant[2]);
+  const proxyRefs = useMemo(
+    () => [proxy0Ref, proxy1Ref, proxy2Ref],
+    [proxy0Ref, proxy1Ref, proxy2Ref]
+  );
   useLayoutEffect(() => {
-    [...canopyRefs, ...sprayRefs].forEach((ref) => {
+    proxyRefs.forEach((ref) => {
       if (ref.current) ref.current.customDepthMaterial = BROADLEAF_DEPTH;
     });
-  }, [canopyRefs, sprayRefs, byVariant]);
+  }, [proxyRefs, byVariant]);
 
   if (trees.length === 0) return null;
 
@@ -492,39 +631,34 @@ export const SimpleTreeInstances: React.FC<{
         castShadow
         receiveShadow
       />
+      {/* Leaf-cloud crowns, near and far per habit. The peripheral sprays and
+          the generated canopy surfaces are gone from this path: the sprays
+          were sized to the cage's inscribed ellipse and sat inside the cloud,
+          and the generated surface swaps in a geometry with the cage's
+          topology. Both crowns RECEIVE shadow now, so a crown in a building's
+          shadow, or a lower mass under an upper one, is no longer lit. */}
       {byVariant.map((bucket, variant) =>
         bucket.length > 0 ? (
-          <instancedMesh
-            key={`sprays-${variant}`}
-            name="parkland-foliage-sprays"
-            ref={sprayRefs[variant]}
-            args={[TREE_FOLIAGE_SPRAY_VARIANTS[variant], TREE_FOLIAGE_MATERIALS[1], bucket.length]}
-            castShadow
-            receiveShadow
-          />
-        ) : null
-      )}
-      {byVariant.map((bucket, variant) =>
-        bucket.length > 0 ? (
-          <instancedMesh
-            key={variant}
-            name="tree-canopies"
-            ref={canopyRefs[variant]}
-            args={[TREE_FOLIAGE_VARIANTS[variant], TREE_FOLIAGE_MATERIALS[1], bucket.length]}
-            castShadow
-          >
-            <GeneratedBoundary fallback={null}>
-              <GeneratedGeometrySurface
-                asset={
-                  (['parkCanopyZeroUnit', 'parkCanopyOneUnit', 'parkCanopyTwoUnit'] as const)[
-                    variant
-                  ]
-                }
-                original={TREE_FOLIAGE_VARIANTS[variant]}
-                meshRef={canopyRefs[variant]}
-              />
-            </GeneratedBoundary>
-          </instancedMesh>
+          <React.Fragment key={variant}>
+            <instancedMesh
+              name="tree-canopies"
+              ref={nearRefs[variant]}
+              args={[PARK_CROWN_LEVELS[variant].near, TREE_FOLIAGE_MATERIALS[1], bucket.length]}
+              receiveShadow
+            />
+            <instancedMesh
+              name="tree-canopies-far"
+              ref={farRefs[variant]}
+              args={[PARK_CROWN_LEVELS[variant].far, TREE_FOLIAGE_MATERIALS[1], bucket.length]}
+              receiveShadow
+            />
+            <instancedMesh
+              name="tree-canopy-shadow-proxy"
+              ref={proxyRefs[variant]}
+              args={[TREE_FOLIAGE_VARIANTS[variant], BROADLEAF_SHADOW_PROXY, bucket.length]}
+              castShadow
+            />
+          </React.Fragment>
         ) : null
       )}
     </group>
@@ -741,27 +875,40 @@ function spaceTrunks<T extends TreeInstanceData>(trees: readonly T[], spacing: n
   return kept;
 }
 
-const WOODLAND_SEEDS: TreeInstanceData[] = VALLEY_GROVES.flatMap(
-  ([x, z, radiusX, radiusZ, count], grove) =>
-    Array.from({ length: count }, (_, index) => {
-      const seed: [number, number, number] = [x + index * 3.7, 0, z + grove * 5.3];
-      // Break the spiral's regular spacing while retaining the grove envelope.
-      const angle = index * 2.3999632297 + grove * 1.31 + (treeSeed(seed, 7) - 0.5) * 0.6;
-      const radius = Math.sqrt((index + 0.5) / count) * (0.78 + treeSeed(seed, 8) * 0.22);
-      const age = treeSeed(seed, 9);
-      return {
-        position: [
-          Math.round((x + Math.cos(angle) * radiusX * radius) * 10) / 10,
-          0,
-          Math.round((z + Math.sin(angle) * radiusZ * radius) * 10) / 10,
-        ] as [number, number, number],
-        // Saplings amongst mature trees, rather than one evenly aged plantation.
-        scale: age < 0.2 ? 0.7 + age * 1.75 : 1.1 + ((age - 0.2) / 0.8) * 0.75,
-      };
-    })
-).filter(({ position, scale }) => {
+const ALL_GROVES = [...VALLEY_GROVES, ...FLORA_GROVES];
+const WOODLAND_KEPT = ALL_GROVES.flatMap(([x, z, radiusX, radiusZ, count], grove) =>
+  Array.from({ length: count }, (_, index) => {
+    const seed: [number, number, number] = [x + index * 3.7, 0, z + grove * 5.3];
+    // Break the spiral's regular spacing while retaining the grove envelope.
+    const angle = index * 2.3999632297 + grove * 1.31 + (treeSeed(seed, 7) - 0.5) * 0.6;
+    const radius = Math.sqrt((index + 0.5) / count) * (0.78 + treeSeed(seed, 8) * 0.22);
+    const age = treeSeed(seed, 9);
+    return {
+      position: [
+        Math.round((x + Math.cos(angle) * radiusX * radius) * 10) / 10,
+        0,
+        Math.round((z + Math.sin(angle) * radiusZ * radius) * 10) / 10,
+      ] as [number, number, number],
+      // Saplings amongst mature trees, rather than one evenly aged plantation.
+      scale: age < 0.2 ? 0.7 + age * 1.75 : 1.1 + ((age - 0.2) / 0.8) * 0.75,
+      added: grove >= VALLEY_GROVES.length,
+    };
+  })
+).filter(({ position, scale, added }) => {
   const [x, , z] = position;
   const crownRadius = 3.1 * scale * treeJitterFromPosition(position).jitter;
+  // The groves this pass added (floraPlanting.ts) also keep off the farm, a
+  // wider verge off the walks (their hedges stand beside them), and out of
+  // every camera's line to its subject. The original groves are unchanged.
+  if (
+    added &&
+    !(
+      clearOfFarm(x, z, crownRadius + 2) &&
+      !onRealmWalk(x, z, 3.5) &&
+      clearOfSightlines(x, z, sampleTerrainGroundHeight(x, z, 128) + 8.6 * scale * 1.1, crownRadius)
+    )
+  )
+    return false;
   // Test the terrain's own river and road fields. A grove seed may fall on a
   // bank or road verge; rejecting that seed keeps the trunk on undisturbed land.
   const dry =
@@ -781,6 +928,10 @@ const WOODLAND_SEEDS: TreeInstanceData[] = VALLEY_GROVES.flatMap(
     )
   );
 });
+const WOODLAND_SEEDS: TreeInstanceData[] = WOODLAND_KEPT.map(({ position, scale }) => ({
+  position,
+  scale,
+}));
 
 /** Connected woodland opens into the village, castle, river banks and service approaches.
  * Working if the ground-map test keeps every trunk dry and outside the square,
@@ -846,6 +997,13 @@ export const MAIN_EXTERIOR_TREES: TreeInstanceData[] = [
   { position: [169.4, 0, 110], scale: 1.0 },
   { position: [171, 0, 136], scale: 1.2 },
   { position: [100, 0, 145], scale: 0.9 },
+  // Hedgerow oaks in the crop field's hedges (floraPlanting.ts), kept to the
+  // same site rules as every other tree here.
+  ...HEDGEROW_TREES.filter(
+    ({ position: [x, , z], scale }) =>
+      treeSiteClear(x, z, 3.1 * scale) &&
+      clearOfSightlines(x, z, sampleTerrainGroundHeight(x, z, 128) + 8.6 * scale * 1.1, 3.1 * scale)
+  ).map(({ position, scale }) => ({ position: [...position] as [number, number, number], scale })),
 ];
 
 // Benches directly in FactoryExterior main component

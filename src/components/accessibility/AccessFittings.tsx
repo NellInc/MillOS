@@ -5,9 +5,12 @@
  * - The hall: a sit-stand quality bench and a table for the seated quality
  *   technician, a glazed quiet room, visual alarm devices (sounder and strobe)
  *   on the walls, and a visual alert lamp at the east roller mill's workpost.
- * - The town hall: a two-flight 1:12 ramp from the front landing down the
- *   east side, with handrails both sides; corduroy hazard paving at the head
- *   and foot of the front steps; an induction-loop sign by the door.
+ * - The town hall: a two-flight ramp to Approved Document M from the front
+ *   landing down the east side, with handrails both sides and a flush foot
+ *   landing; a level turning space on the door's axis, a threshold ramp to the
+ *   door's rail and a push pad for its powered leaves (D-143); handrails,
+ *   contrasting nosings and corduroy hazard paving on the front steps; an
+ *   induction-loop sign by the door and a sign pointing to the ramp.
  * - The railway road's zebra: red blister paving on both dropped kerbs.
  * - The station car park: an accessible bay with a transfer zone.
  * - The hall's gables: a level personnel door beside each dock, its protected
@@ -28,16 +31,23 @@ import {
   QC_BENCH,
   QC_BREAK_TABLE,
   QUIET_ROOM,
+  TOWN_HALL_ENTRANCE,
   TOWN_HALL_FRAME,
+  TOWN_HALL_FRONT_STEPS,
   TOWN_HALL_LOOP_SIGN,
+  TOWN_HALL_PORTICO,
   TOWN_HALL_RAMP,
   TOWN_HALL_RAMP_FINISH,
   TOWN_HALL_RAMP_KERBS,
   TOWN_HALL_RAMP_RAILS,
+  TOWN_HALL_STEP_RAIL_END_Z,
   TOWN_HALL_STEP_TACTILE,
   WORKPOST_ALERT_LAMP,
+  townHallFrontStepHeight,
   townHallRailPosts,
   townHallRampHeight,
+  townHallStepNosing,
+  townHallStepRailY,
 } from '../../constants/accessibilityLayout';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET } from '../../constants/renderLayers';
 import { crossingTactilePads } from './accessGeometry';
@@ -747,10 +757,13 @@ function VisualAlarms() {
 // The town hall ramp, step paving and loop sign
 // ---------------------------------------------------------------------------
 
+/** The village paving's height: the ramp's solids stand on it, not 2 cm above it. */
+const GROUND = EXTERIOR_LAYERS.ground;
+
 /**
  * A solid under a side profile in (z, y), extruded across x in [minX, maxX].
  * The profile runs from `fromZ` to `toZ` along `top(z)`, through every z in
- * `breaks` between them, and closes on the ground.
+ * `breaks` between them, and closes on the paving.
  */
 function sideSolid(
   minX: number,
@@ -762,9 +775,9 @@ function sideSolid(
 ) {
   const zs = [fromZ, ...breaks.filter((z) => z < fromZ && z > toZ), toZ];
   const profile = new THREE.Shape();
-  profile.moveTo(fromZ, 0);
+  profile.moveTo(fromZ, GROUND);
   for (const z of zs) profile.lineTo(z, top(z));
-  profile.lineTo(toZ, 0);
+  profile.lineTo(toZ, GROUND);
   profile.closePath();
   const solid = new THREE.ExtrudeGeometry(profile, { depth: maxX - minX, bevelEnabled: false });
   // Shape x -> world z, extrusion -> world -x.
@@ -772,6 +785,142 @@ function sideSolid(
   const flat = solid.toNonIndexed();
   solid.dispose();
   return flat;
+}
+
+/** Flat-shaded triangles of a convex solid, each turned to face away from its centre. */
+function convexSolid(triangles: readonly (readonly THREE.Vector3Tuple[])[]) {
+  const centre = new THREE.Vector3();
+  let count = 0;
+  for (const t of triangles)
+    for (const p of t) {
+      centre.add(new THREE.Vector3(...p));
+      count++;
+    }
+  centre.divideScalar(Math.max(1, count));
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  for (const [p0, p1, p2] of triangles) {
+    a.set(...p0);
+    b.set(...p1);
+    c.set(...p2);
+    n.subVectors(b, a).cross(c.clone().sub(a));
+    const out = a.clone().add(b).add(c).divideScalar(3).sub(centre).dot(n) >= 0;
+    for (const p of [p0, out ? p1 : p2, out ? p2 : p1]) {
+      positions.push(...p);
+      // Plan metres, like the extruded parts it merges with.
+      uvs.push(p[0], p[2]);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * The foot landing (TOWN_HALL_RAMP.footLanding): level with the flight's toe
+ * where it meets it, falling to 2 mm above the paving at its far end, its two
+ * sides chamfered at 45 degrees down to the paving.
+ */
+function createFootLanding() {
+  const r = TOWN_HALL_RAMP;
+  const f = r.footLanding;
+  const x0 = r.minX,
+    x1 = r.clearMaxX + r.kerb.width;
+  const cn = 0 - GROUND,
+    cf = f.endY - GROUND;
+  const b: THREE.Vector3Tuple[] = [
+    [x0, GROUND, f.fromZ],
+    [x1, GROUND, f.fromZ],
+    [x1, GROUND, f.toZ],
+    [x0, GROUND, f.toZ],
+  ];
+  const t: THREE.Vector3Tuple[] = [
+    [x0 + cn, 0, f.fromZ],
+    [x1 - cn, 0, f.fromZ],
+    [x1 - cf, f.endY, f.toZ],
+    [x0 + cf, f.endY, f.toZ],
+  ];
+  const tris: THREE.Vector3Tuple[][] = [
+    [t[0], t[1], t[2]],
+    [t[0], t[2], t[3]],
+  ];
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    tris.push([b[i], b[j], t[j]], [b[i], t[j], t[i]]);
+  }
+  return convexSolid(tris);
+}
+
+/**
+ * The threshold ramp (TOWN_HALL_ENTRANCE.threshold): from the landing up at
+ * 1:12 to the top of the door's threshold rail, hipped down at both sides at
+ * the same pitch, so its height is townHallThresholdHeight's.
+ */
+function createThresholdRamp() {
+  const { door, threshold: t } = TOWN_HALL_ENTRANCE;
+  const y0 = TOWN_HALL_RAMP.landingY,
+    yt = door.thresholdTop;
+  const zf = door.faceZ,
+    ze = door.faceZ + t.run;
+  const xll = t.minX - t.run,
+    xrr = t.maxX + t.run;
+  const tl: THREE.Vector3Tuple = [t.minX, yt, zf],
+    tr: THREE.Vector3Tuple = [t.maxX, yt, zf];
+  const bl: THREE.Vector3Tuple = [t.minX, y0, ze],
+    br: THREE.Vector3Tuple = [t.maxX, y0, ze];
+  const ll: THREE.Vector3Tuple = [xll, y0, zf],
+    rr: THREE.Vector3Tuple = [xrr, y0, zf];
+  const cl: THREE.Vector3Tuple = [xll, y0, ze],
+    cr: THREE.Vector3Tuple = [xrr, y0, ze];
+  return convexSolid([
+    [tl, tr, br],
+    [tl, br, bl],
+    [ll, tl, cl],
+    [tl, bl, cl],
+    [rr, tr, cr],
+    [tr, br, cr],
+    [ll, tl, tr],
+    [ll, tr, rr],
+  ]);
+}
+
+/**
+ * Contrasting nosings on the front steps beside the apron (TOWN_HALL_FRONT_STEPS):
+ * a strip on each nosing's tread and down its riser, 3 mm proud. The landing's
+ * nosing stops at the west column's base.
+ */
+function createStepNosings() {
+  const s = TOWN_HALL_FRONT_STEPS;
+  const n = s.nosing;
+  const parts: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < s.risers; k++) {
+    const [z, y] = townHallStepNosing(k);
+    const maxX =
+      k === 0 ? TOWN_HALL_PORTICO.columnX - TOWN_HALL_PORTICO.columnRadius : s.halfWidth(k) - 0.005;
+    const w = maxX - s.minX,
+      cx = (maxX + s.minX) / 2;
+    parts.push(
+      box(
+        w,
+        n.proud + 0.001,
+        n.tread + n.proud,
+        cx,
+        y + (n.proud - 0.001) / 2,
+        z - (n.tread - n.proud) / 2
+      )
+    );
+    parts.push(box(w, n.riser, n.proud + 0.001, cx, y - n.riser / 2, z + (n.proud - 0.001) / 2));
+  }
+  return parts;
+}
+
+/** The surface under a point of the front steps' handrails: a tread, the landing or the paving. */
+function stepRailFoot(x: number, z: number) {
+  if (z <= TOWN_HALL_FRONT_STEPS.topNosingZ) return TOWN_HALL_RAMP.landingY;
+  return townHallFrontStepHeight(x, z) ?? GROUND;
 }
 
 /**
@@ -787,14 +936,16 @@ export function createTownHallRamp() {
   const w = r.kerb.width;
   const breaks = [f1.fromZ, f1.toZ, f2.fromZ, f2.toZ];
   const surfaceAt = (x: number, z: number) => townHallRampHeight(x, z) ?? 0;
-  // The flights, between the outer kerb and the wall (or the inner kerb).
-  const flights = merge(
-    r.flights.map((f) =>
+  // The flights, between the outer kerb and the wall (or the inner kerb), and
+  // the front steps' dark nosings in the same granite.
+  const flights = merge([
+    ...r.flights.map((f) =>
       sideSolid(r.clearMinX, r.maxX, f.fromZ, f.toZ, [], (z) =>
         surfaceAt((r.clearMinX + r.clearMaxX) / 2, z)
       )
-    )
-  );
+    ),
+    ...createStepNosings(),
+  ]);
   // The head landing and the apron in front of the east column as one slab
   // (their union outline in plan; shape y is -z), and the mid landing.
   const outline = new THREE.Shape();
@@ -814,19 +965,25 @@ export function createTownHallRamp() {
   ])
     outline.lineTo(x, -z);
   outline.closePath();
-  const slab = new THREE.ExtrudeGeometry(outline, { depth: r.landingY, bevelEnabled: false });
-  slab.rotateX(-Math.PI / 2);
+  const slab = new THREE.ExtrudeGeometry(outline, {
+    depth: r.landingY - GROUND,
+    bevelEnabled: false,
+  });
+  slab.rotateX(-Math.PI / 2).translate(0, GROUND, 0);
   const mid = r.midLanding;
+  // The foot landing and the door's threshold ramp are landing stone too.
   const landings = merge([
     slab.toNonIndexed(),
     box(
       r.maxX - r.clearMinX,
-      mid.y,
+      mid.y - GROUND,
       mid.fromZ - mid.toZ,
       (r.maxX + r.clearMinX) / 2,
-      mid.y / 2,
+      (mid.y + GROUND) / 2,
       (mid.fromZ + mid.toZ) / 2
     ),
+    createFootLanding(),
+    createThresholdRamp(),
   ]);
   slab.dispose();
   // Kerbs: the side ones follow the surface beside them, the rest are level.
@@ -836,10 +993,10 @@ export function createTownHallRamp() {
         ? sideSolid(k.minX, k.maxX, k.maxZ, k.minZ, breaks, (z) => surfaceAt(r.clearMinX, z) + w)
         : box(
             k.maxX - k.minX,
-            r.landingY + r.kerb.height,
+            r.landingY + r.kerb.height - GROUND,
             k.maxZ - k.minZ,
             (k.minX + k.maxX) / 2,
-            (r.landingY + r.kerb.height) / 2,
+            (r.landingY + r.kerb.height + GROUND) / 2,
             (k.minZ + k.maxZ) / 2
           )
     )
@@ -894,6 +1051,43 @@ export function createTownHallRamp() {
       rails.push(knuckle(x, y + 0.6, z, r.railRadius * 1.12));
     }
   }
+
+  // The front steps' handrails (TOWN_HALL_FRONT_STEPS): 0.9 m over the pitch
+  // line, level on the landing and past the pitch line's foot. The left one is
+  // bracketed off the apron edge guard's posts; each has a post at either end.
+  const s = TOWN_HALL_FRONT_STEPS;
+  const pitchFootZ = TOWN_HALL_STEP_RAIL_END_Z - s.railExtension;
+  const guard = TOWN_HALL_RAMP_RAILS[TOWN_HALL_RAMP_RAILS.length - 1];
+  for (const [index, rail] of s.rails.entries()) {
+    const zs = [rail.fromZ, s.topNosingZ, pitchFootZ, TOWN_HALL_STEP_RAIL_END_Z].filter(
+      (z, i, all) => z >= rail.fromZ && (i === 0 || z > all[i - 1])
+    );
+    for (let i = 1; i < zs.length; i++) {
+      const a: THREE.Vector3Tuple = [rail.x, townHallStepRailY(zs[i - 1]), zs[i - 1]],
+        b: THREE.Vector3Tuple = [rail.x, townHallStepRailY(zs[i]), zs[i]];
+      rails.push(rod(a, b, s.railRadius), knuckle(...b, s.railRadius * 1.12));
+    }
+    const ends = [rail.fromZ, TOWN_HALL_STEP_RAIL_END_Z];
+    const length = ends[1] - ends[0];
+    const mids =
+      index === 0
+        ? []
+        : Array.from(
+            { length: Math.max(0, Math.round(length / 1.2) - 1) },
+            (_, i) => ends[0] + (length * (i + 1)) / Math.round(length / 1.2)
+          );
+    for (const z of [...ends, ...mids]) {
+      const y = townHallStepRailY(z);
+      const foot = stepRailFoot(rail.x, z);
+      rails.push(cylinder(0.04, 0.012, rail.x, foot + 0.006, z, 12));
+      rails.push(rod([rail.x, foot, z], [rail.x, y, z], 0.018));
+    }
+    if (index === 0)
+      for (const [gx, gz] of townHallRailPosts(guard)) {
+        const y = townHallStepRailY(gz);
+        rails.push(rod([gx, y, gz], [rail.x, y, gz], 0.012));
+      }
+  }
   return { landings, flights, kerbs, rails: merge(rails) };
 }
 
@@ -904,16 +1098,16 @@ function createCorduroy() {
   for (const pad of TOWN_HALL_STEP_TACTILE) {
     const w = pad.maxX - pad.minX,
       d = pad.maxZ - pad.minZ;
-    parts.push(
-      box(w, 0.008, d, (pad.minX + pad.maxX) / 2, pad.y + 0.004, (pad.minZ + pad.maxZ) / 2)
-    );
+    // A pad at y 0 lies on the paving, not 2 cm above it.
+    const y = pad.y > 0 ? pad.y : GROUND;
+    parts.push(box(w, 0.008, d, (pad.minX + pad.maxX) / 2, y + 0.004, (pad.minZ + pad.maxZ) / 2));
     for (let z = pad.minZ + 0.025; z < pad.maxZ; z += 0.05)
-      bars.push(box(w - 0.02, 0.006, 0.02, (pad.minX + pad.maxX) / 2, pad.y + 0.011, z));
+      bars.push(box(w - 0.02, 0.006, 0.02, (pad.minX + pad.maxX) / 2, y + 0.011, z));
   }
   return { slab: merge(parts), bars: merge(bars) };
 }
 
-function createLoopSign() {
+export function createLoopSign() {
   const s = TOWN_HALL_LOOP_SIGN.size;
   const plate = rbox(s, s, 0.014, 0, 0, 0, 0.004, 1);
   // The ear: an open ring and a smaller inner curl, the international loop symbol,
@@ -935,9 +1129,55 @@ function createLoopSign() {
         .toNonIndexed()
     )
   );
+  // The door's push pad and the direction sign share these two meshes; the
+  // group sits at the loop sign, so they are placed relative to it.
+  const [ox, oy, oz] = TOWN_HALL_LOOP_SIGN.position;
+  const { pushPad: pad, routeSign: rs } = TOWN_HALL_ENTRANCE;
+  const symbolAt = (facing: 1 | -1, height: number, x: number, y: number, z: number) => {
+    const scale = height / 1.12;
+    return merge(accessSymbolParts(facing))
+      .scale(scale, scale, 1)
+      .translate(x - ox, y - oy, z - oz);
+  };
+  const padFront = pad.z + pad.depth / 2,
+    signFront = rs.z + 0.007;
+  const arrowLength = rs.width * 0.36,
+    arrowX = rs.x + rs.arrow * rs.width * 0.24;
+  const arrow = [
+    [-0.5, -0.09],
+    [0.12, -0.09],
+    [0.12, -0.26],
+    [0.5, 0],
+    [0.12, 0.26],
+    [0.12, 0.09],
+    [-0.5, 0.09],
+  ].map(([x, y]) => new THREE.Vector2(x * arrowLength * rs.arrow, y * arrowLength));
+  if (rs.arrow < 0) arrow.reverse();
   return {
-    plate,
-    symbol: merge([ear.toNonIndexed(), curl.toNonIndexed(), lobe.toNonIndexed(), ...screws]),
+    plate: merge([
+      plate,
+      rbox(pad.size, pad.size, pad.depth, pad.x - ox, pad.y - oy, pad.z - oz, 0.006, 1),
+      rbox(rs.width, rs.height, 0.014, rs.x - ox, rs.y - oy, rs.z - oz, 0.006, 1),
+    ]),
+    symbol: merge([
+      ear.toNonIndexed(),
+      curl.toNonIndexed(),
+      lobe.toNonIndexed(),
+      ...screws,
+      symbolAt(1, pad.size * 0.72, pad.x, pad.y, padFront + 0.0015),
+      symbolAt(
+        rs.arrow,
+        rs.height * 0.72,
+        rs.x - rs.arrow * rs.width * 0.2,
+        rs.y,
+        signFront + 0.0015
+      ),
+      new THREE.ShapeGeometry(new THREE.Shape(arrow)).translate(
+        arrowX - ox,
+        rs.y - oy,
+        signFront + 0.0015 - oz
+      ),
+    ]),
   };
 }
 
@@ -1106,30 +1346,31 @@ function CrossingBlisters() {
   );
 }
 
-/** The International Symbol of Access, flat in the XZ plane, about 1.1 m tall, head toward +Z. */
-function createAccessSymbol(): THREE.BufferGeometry {
+/**
+ * The International Symbol of Access upright in the XY plane, facing +Z, about
+ * 1.1 m tall, the figure facing +X (`facing` 1) or -X (-1).
+ */
+function accessSymbolParts(facing: 1 | -1): THREE.BufferGeometry[] {
   const parts: THREE.BufferGeometry[] = [];
-  const flat = (geometry: THREE.BufferGeometry) => geometry.rotateX(-Math.PI / 2).toNonIndexed();
-  // Wheel, open where the frame meets it.
-  parts.push(
-    flat(
-      new THREE.RingGeometry(0.3, 0.38, 32, 1, Math.PI * 0.62, Math.PI * 1.55).translate(
-        0,
-        -0.18,
-        0
-      )
-    )
-  );
-  parts.push(flat(new THREE.CircleGeometry(0.085, 20).translate(-0.05, 0.47, 0)));
+  // Wheel, open where the frame meets it (mirrored: theta -> pi - theta).
+  const arc = Math.PI * 1.55;
+  const start = facing > 0 ? Math.PI * 0.62 : Math.PI - Math.PI * 0.62 - arc;
+  parts.push(new THREE.RingGeometry(0.3, 0.38, 32, 1, start, arc).translate(0, -0.18, 0));
+  parts.push(new THREE.CircleGeometry(0.085, 20).translate(-0.05 * facing, 0.47, 0));
   const bar = (x: number, y: number, w: number, h: number, angle = 0) =>
-    flat(new THREE.PlaneGeometry(w, h).rotateZ(angle).translate(x, y, 0));
+    new THREE.PlaneGeometry(w, h).rotateZ(angle * facing).translate(x * facing, y, 0);
   parts.push(bar(-0.06, 0.15, 0.1, 0.42)); // back
   parts.push(bar(0.08, 0.0, 0.3, 0.09)); // seat
   parts.push(bar(0.24, -0.16, 0.09, 0.36, 0.32)); // shin
   parts.push(bar(0.31, -0.33, 0.16, 0.08)); // foot
   parts.push(bar(0.07, 0.2, 0.22, 0.07)); // arm
-  // Turn so the symbol's head points along +Z on the ground.
-  return merge(parts.map((part) => part.rotateY(Math.PI)));
+  return parts;
+}
+
+/** The International Symbol of Access, flat in the XZ plane, about 1.1 m tall, head toward +Z. */
+function createAccessSymbol(): THREE.BufferGeometry {
+  // Lay it on the ground, then turn so the head points along +Z.
+  return merge(accessSymbolParts(1).map((part) => part.rotateX(-Math.PI / 2).rotateY(Math.PI)));
 }
 
 function AccessibleBays() {

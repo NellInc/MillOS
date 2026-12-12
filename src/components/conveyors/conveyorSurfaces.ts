@@ -68,6 +68,7 @@
 import * as THREE from 'three';
 import { METAL_MATERIALS, SAFETY_MATERIALS, MACHINE_MATERIALS } from '../../utils/sharedMaterials';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import { onVisualTerm } from '../../runtime/visualTerms';
 import type { WorldSurfaceOverrides, WorldSurfaceProfileName } from '../../utils/worldSurface';
 
 /**
@@ -178,17 +179,40 @@ export const CONVEYOR_MATERIALS = {
    * albedo map, so `color` IS its albedo and, at metalness 0.85, its F0 tint.
    */
   roller: applyWorldSurface(
+    // Finish from CONVEYOR_ROLLER_FINISH (term `mchConveyorRoller`, below).
     new THREE.MeshStandardMaterial({
       name: 'conveyor-roller',
-      color: '#b8c2c6',
-      metalness: 0.88,
-      roughness: 0.2,
+      color: '#a4a9ab',
+      metalness: 1,
+      roughness: 0.38,
       envMapIntensity: 1.42,
     }),
     'metal',
     { objectSpace: 1, indoorBounce: 0.85 }
   ),
 } as const;
+
+/**
+ * Idler drums (visual term `mchConveyorRoller`). Before: #b8c2c6 at metalness
+ * 0.88 and roughness 0.2, a half-metal mirror of the glazing that read as a bed
+ * of white plastic tubes in the packing frame. After: a full conductor at
+ * neutral galvanised F0, rough enough that each drum carries a soft highlight.
+ */
+export const CONVEYOR_ROLLER_FINISH = {
+  after: { color: '#a4a9ab', metalness: 1, roughness: 0.38 },
+  before: { color: '#b8c2c6', metalness: 0.88, roughness: 0.2 },
+} as const;
+
+const _rollerBefore = new THREE.Color();
+const _rollerAfter = new THREE.Color();
+onVisualTerm('mchConveyorRoller', (strength) => {
+  const t = THREE.MathUtils.clamp(strength, 0, 1);
+  const { before, after } = CONVEYOR_ROLLER_FINISH;
+  const roller = CONVEYOR_MATERIALS.roller;
+  roller.color.copy(_rollerBefore.set(before.color)).lerp(_rollerAfter.set(after.color), t);
+  roller.metalness = THREE.MathUtils.lerp(before.metalness, after.metalness, t);
+  roller.roughness = THREE.MathUtils.lerp(before.roughness, after.roughness, t);
+});
 
 /**
  * The belt surface itself.

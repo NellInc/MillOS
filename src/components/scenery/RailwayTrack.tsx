@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   createAlignmentSample,
   RAILWAY,
@@ -20,6 +21,7 @@ import {
   generateSleeperWoodRoughness,
 } from '../../textures/railwayBallast';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
 import { metreTiled } from './railwayGeometry';
 
 /**
@@ -70,7 +72,8 @@ function sweepProfile(
   profile: readonly (readonly [number, number])[],
   offsets: readonly number[],
   stations: readonly number[],
-  edgeColour?: (edge: number) => THREE.Color
+  edgeColour?: (edge: number) => THREE.Color,
+  keepEdge: (edge: number) => boolean = () => true
 ): THREE.BufferGeometry {
   const sample = createAlignmentSample();
   const positions: number[] = [];
@@ -79,6 +82,7 @@ function sweepProfile(
   const indices: number[] = [];
   for (const offset of offsets) {
     for (let edge = 0; edge < profile.length - 1; edge++) {
+      if (!keepEdge(edge)) continue;
       const [ua, ya] = profile[edge];
       const [ub, yb] = profile[edge + 1];
       const across = Math.hypot(ub - ua, yb - ya);
@@ -114,14 +118,26 @@ export function createBallastGeometry(): THREE.BufferGeometry {
   return sweepProfile(BALLAST_PROFILE, [0], railwaySweepStations(1.5));
 }
 
+/**
+ * Four rails, in two groups: 0 the rusty web and foot, 1 the running head, so
+ * each carries its own finish (`RAIL_BODY_MATERIAL`, `RAIL_HEAD_MATERIAL`).
+ */
 export function createRailGeometry(): THREE.BufferGeometry {
   const offsets = ([1, 2] as const).flatMap((track) => [
     trackOffset(track) - RAIL_CENTRE,
     trackOffset(track) + RAIL_CENTRE,
   ]);
-  return sweepProfile(RAIL_PROFILE, offsets, railwaySweepStations(1), (edge) =>
-    edge === RAIL_HEAD_EDGE ? RAIL_HEAD : RAIL_RUST
-  );
+  const stations = railwaySweepStations(1);
+  const colour = (edge: number) => (edge === RAIL_HEAD_EDGE ? RAIL_HEAD : RAIL_RUST);
+  const body = sweepProfile(RAIL_PROFILE, offsets, stations, colour, (e) => e !== RAIL_HEAD_EDGE);
+  const head = sweepProfile(RAIL_PROFILE, offsets, stations, colour, (e) => e === RAIL_HEAD_EDGE);
+  const merged = mergeGeometries([body, head], true);
+  body.dispose();
+  head.dispose();
+  if (!merged) throw new Error('Could not merge the rails');
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return merged;
 }
 
 /** Sleeper centres and yaws for both tracks, every 0.7 m from cap to cap. */
@@ -180,16 +196,40 @@ const SLEEPER_GEOMETRY = new THREE.BoxGeometry(2.6, 0.16, 0.25).translate(
   0
 );
 // Rusty web and foot, polished running head, from vertex colour.
-const RAIL_MATERIAL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.16,
-    metalness: 0.92,
-    envMapIntensity: 1.45,
-  }),
-  'metal',
-  { weatherWet: true }
-);
+const RAIL_SHEEN = { roughness: 0.16, metalness: 0.92, envMapIntensity: 1.45 } as const;
+const railMaterial = () =>
+  applyWorldSurface(
+    new THREE.MeshStandardMaterial({ vertexColors: true, ...RAIL_SHEEN }),
+    'metal',
+    {
+      weatherWet: true,
+    }
+  );
+const RAIL_BODY_MATERIAL = railMaterial();
+const RAIL_HEAD_MATERIAL = railMaterial();
+const RAIL_MATERIALS = [RAIL_BODY_MATERIAL, RAIL_HEAD_MATERIAL];
+/**
+ * RAILS AT DUSK (round 3, #3). At 17.25 the line read as four wide salmon
+ * bars in `lake`. They are the rails' west faces, web and head side: about
+ * 0.15 m tall, so 3 to 4 px from that camera, and square to a sun 9 degrees
+ * up, where at noon the same faces see only sky and the rail reads as its thin
+ * head. The rust was a near-mirror (metalness 0.92, roughness 0.16,
+ * environment 1.45) at an albedo near 0.15. `frmRailFinish` makes the web and
+ * foot matt dielectric rust at about 0.3 of that albedo (real rail oxide is
+ * 0.05 to 0.1), so a lit side reads dark brown, and keeps the glint on the
+ * running head (bright steel, metalness 1, roughness 0.3). At 0 the old values
+ * return. (A darker sleeper was tried first and moved the bars by 1%.)
+ */
+visualTerm('frmRailFinish');
+onVisualTerm('frmRailFinish', (value) => {
+  const on = value > 0.5;
+  RAIL_BODY_MATERIAL.color.set(on ? '#959595' : '#ffffff');
+  RAIL_BODY_MATERIAL.roughness = on ? 0.82 : RAIL_SHEEN.roughness;
+  RAIL_BODY_MATERIAL.metalness = on ? 0 : RAIL_SHEEN.metalness;
+  RAIL_BODY_MATERIAL.envMapIntensity = on ? 1 : RAIL_SHEEN.envMapIntensity;
+  RAIL_HEAD_MATERIAL.roughness = on ? 0.3 : RAIL_SHEEN.roughness;
+  RAIL_HEAD_MATERIAL.metalness = on ? 1 : RAIL_SHEEN.metalness;
+});
 
 export const RailwayTrack: React.FC = React.memo(() => {
   const ballast = useMemo(createBallastGeometry, []);
@@ -232,7 +272,7 @@ export const RailwayTrack: React.FC = React.memo(() => {
         args={[SLEEPER_GEOMETRY, SLEEPER_MATERIAL, sleepers.length]}
         receiveShadow
       />
-      <mesh name="railway-rails" geometry={rails} material={RAIL_MATERIAL} receiveShadow />
+      <mesh name="railway-rails" geometry={rails} material={RAIL_MATERIALS} receiveShadow />
     </group>
   );
 });

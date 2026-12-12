@@ -13,8 +13,14 @@ import {
   WET_GROUND_GLSL,
   WET_PUDDLE_REFLECTION_GLSL,
 } from '../../shaders/surfaceWetness';
+import { visualTerm } from '../../runtime/visualTerms';
 import { SHELTER_GLSL } from '../../simulation/rainShelters';
-import { CONCRETE_SLAB_GLSL, SLAB_JOINT_PITCH, SLAB_JOINT_WIDTH } from '../../utils/concreteSlab';
+import {
+  CONCRETE_SLAB_GLSL,
+  HARDSTANDING_STRENGTH,
+  SLAB_JOINT_PITCH,
+  SLAB_JOINT_WIDTH,
+} from '../../utils/concreteSlab';
 import { AGEING_BODY_GLSL, AGEING_PARS_GLSL } from '../../utils/surfaceAgeing';
 
 // One Three identity for R3F and unchanged source declarations. No GPU is created.
@@ -79,6 +85,9 @@ const surfaces = evaluate(
     WET_PUDDLE_REFLECTION_GLSL,
     SHELTER_GLSL,
     CONCRETE_SLAB_GLSL,
+    // worldSurface.ts imports these two as well; the evaluation binds every import.
+    HARDSTANDING_STRENGTH,
+    visualTerm,
     SLAB_JOINT_PITCH,
     SLAB_JOINT_WIDTH,
     AGEING_BODY_GLSL,
@@ -126,6 +135,10 @@ const exteriorLamp = evaluate(
     'createLampPoolTexture',
     'EXTERIOR_LAMP_LENS_MATERIAL',
     'LAMP_POOL_MATERIAL',
+    // The shared disc is lifted to LAMP_POOL_HEIGHT in its own vertices; the mesh sits at
+    // LAMP_POOL_MESH_HEIGHT. Both are read before the geometry is built.
+    'LAMP_POOL_HEIGHT',
+    'LAMP_POOL_MESH_HEIGHT',
     'LAMP_POOL_GEOMETRY',
     'ExteriorLampPool',
   ]),

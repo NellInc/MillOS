@@ -5,6 +5,7 @@ import { useDracoGLTF } from '../../utils/dracoLoader';
 import { GENERATED_ASSET_PATHS } from '../../utils/modelLoader';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import { composeWorldSurface } from '../../utils/worldSurface';
+import { visualTerm } from '../../runtime/visualTerms';
 
 /** Default-one, same-program visual control for the small office only. */
 export const OFFICE_INTERIOR_STRENGTH = { value: 1 };
@@ -226,7 +227,7 @@ export function applyApartmentWindows(
        float apartmentDay = 1.0 - clamp(villageNight, 0.0, 1.0);
        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.10, 0.095),
          apartmentGlassMask * (1.0 - glazing));
-       float apartmentFacing = abs(dot(normalize(vViewPosition), normal));
+       float apartmentFacing = min(abs(dot(normalize(vViewPosition), normal)), 1.0);
        float apartmentFresnel = 0.40 + 0.55 * pow(1.0 - apartmentFacing, 2.6);
        float apartmentGlass = apartmentGlassMask * apartmentDay;
        diffuseColor.rgb = mix(diffuseColor.rgb, apartmentSky, apartmentFresnel * apartmentGlass);
@@ -249,7 +250,7 @@ export const APARTMENT_GLASS_SKY = '#8aa4bb';
 export const APARTMENT_FACADE_LIFT = 2.2;
 
 /** Program key for the apartment windows plus the composed facade finish. */
-export const APARTMENT_FACADE_CACHE_KEY = 'millos-generated-apartment-facade-v4';
+export const APARTMENT_FACADE_CACHE_KEY = 'millos-generated-apartment-facade-v6';
 
 /**
  * Bay rhythm on the apartment masonry, appended after the daylight glazing in
@@ -262,6 +263,33 @@ export const APARTMENT_FACADE_CACHE_KEY = 'millos-generated-apartment-facade-v4'
  * the sills. Masonry only: the glass mask, the tan stair core (red over
  * blue) and the roof line are left as they were.
  */
+/** Same-page control for the bay rhythm (`frmFacadeRhythm`). */
+const FACADE_RHYTHM_STRENGTH = visualTerm('frmFacadeRhythm');
+/** The line of `applyApartmentWindows` the rhythm is appended after. */
+export const APARTMENT_GLASS_ROUGHNESS_LINE =
+  'roughnessFactor = mix(roughnessFactor, 0.06, apartmentGlass);';
+
+/** Same-page control for the deeper office glass (`frmOfficeGlass`). */
+const OFFICE_GLASS_STRENGTH = visualTerm('frmOfficeGlass');
+/** The window shader's flat sky-albedo line, which the deeper glass replaces. */
+export const APARTMENT_GLASS_SKY_LINE =
+  'diffuseColor.rgb = mix(diffuseColor.rgb, apartmentSky, apartmentFresnel * apartmentGlass);';
+/**
+ * GLASS THAT TAKES THE SKY, OVER A DARK ROOM (2026-12-09). The window
+ * shader painted every daylit pane at least 40% flat sky blue, so at noon the
+ * block's glazing read as light-blue paint (the target: "a dark
+ * interior with blinds or hinted rooms, glass that takes the sky"). Facing the
+ * camera the pane now shows its room and blinds at 70% of their daylit value
+ * under a 10% sky film; toward grazing the sky takes over (Schlick-like cube),
+ * and the 0.06 roughness the next line writes lets the environment add the
+ * actual reflection.
+ */
+const APARTMENT_GLASS_DEPTH = /* glsl */ `
+       float frmSkyFilm = mix(apartmentFresnel, 0.10 + 0.70 * pow(1.0 - apartmentFacing, 3.0),
+         frmOfficeGlass);
+       vec3 frmRoom = diffuseColor.rgb * mix(1.0, 0.70, frmOfficeGlass * apartmentGlass);
+       diffuseColor.rgb = mix(frmRoom, apartmentSky, frmSkyFilm * apartmentGlass);`;
+
 const APARTMENT_FACADE_RHYTHM = /* glsl */ `
        {
          float rhythmSide = step(0.25, abs(vOfficePosition.x))
@@ -282,7 +310,7 @@ const APARTMENT_FACADE_RHYTHM = /* glsl */ `
          float pier = smoothstep(0.66, 0.78, bay);
          float spandrel = (1.0 - step(0.36, inStorey)) * (1.0 - pier);
          float rhythm = 1.0 - 0.30 * reveal - 0.32 * sill - 0.10 * spandrel + 0.12 * pier;
-         diffuseColor.rgb *= mix(1.0, rhythm, wall);
+         diffuseColor.rgb *= mix(1.0, rhythm, wall * frmFacadeRhythm);
        }`;
 
 /**
@@ -308,10 +336,18 @@ export function applyApartmentFacade(material: THREE.MeshStandardMaterial) {
   const glazing = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     glazing.call(material, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace(
-      'roughnessFactor = mix(roughnessFactor, 0.14, apartmentGlass);',
-      `roughnessFactor = mix(roughnessFactor, 0.14, apartmentGlass);${APARTMENT_FACADE_RHYTHM}`
-    );
+    // The anchor is the window shader's own glass-roughness line. It read 0.14
+    // while that line wrote 0.06, so this replace matched nothing and the
+    // rhythm never ran from v7 of the window shader on (found 2026-12-09).
+    shader.uniforms.frmFacadeRhythm = FACADE_RHYTHM_STRENGTH;
+    shader.uniforms.frmOfficeGlass = OFFICE_GLASS_STRENGTH;
+    shader.fragmentShader =
+      `uniform float frmFacadeRhythm;\nuniform float frmOfficeGlass;\n${shader.fragmentShader}`
+        .replace(APARTMENT_GLASS_SKY_LINE, APARTMENT_GLASS_DEPTH)
+        .replace(
+          APARTMENT_GLASS_ROUGHNESS_LINE,
+          `${APARTMENT_GLASS_ROUGHNESS_LINE}${APARTMENT_FACADE_RHYTHM}`
+        );
   };
   return composeWorldSurface(material, 'masonry', {
     cacheKey: APARTMENT_FACADE_CACHE_KEY,

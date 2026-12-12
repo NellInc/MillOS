@@ -5,7 +5,14 @@ import {
   sampleTerrainGroundHeight,
   type RiverChannelConfig,
 } from '../terrain/splatMapGenerator';
-import { createLakeReedLeaf, createLakeShoreStone } from './lakeShoreDetails';
+import {
+  createLakeReedLeaf,
+  createLakeShoreStone,
+  SHORE_PEBBLE_SEGMENTS,
+  weatherShoreStone,
+} from './lakeShoreDetails';
+
+const riverStoneColour = new THREE.Color();
 
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import {
@@ -285,7 +292,10 @@ export function createRiverShoreDetails(
       const geometry = createLakeShoreStone(
         pebble ? 0.045 + (rock % 4) * 0.016 : [0.24, 0.34, 0.19][rock],
         pebble ? 0.04 + (rock % 3) * 0.02 : 0.2 + reach * 0.01,
-        reach + rock
+        reach + rock,
+        // River stones are at most 0.34 m and seen from 30 m or more: the
+        // 8 x 5 sphere, now with seam-smoothed normals, is enough.
+        SHORE_PEBBLE_SEGMENTS
       )
         .scale(1, pebble ? 0.22 : 1, 1)
         .rotateY(reach * 0.9 + rock * 0.4);
@@ -298,13 +308,26 @@ export function createRiverShoreDetails(
       const colours = geometry.getAttribute('color'),
         normals = geometry.getAttribute('normal');
       for (let v = 0; v < p.count; v++) {
-        const seam = 0.94 + 0.06 * Math.sin(p.getX(v) * 16 + p.getZ(v) * 11 + p.getY(v) * 7);
-        colours.setXYZ(
-          v,
+        const x = p.getX(v),
+          y = p.getY(v),
+          z = p.getZ(v);
+        const seam = 0.94 + 0.06 * Math.sin(x * 16 + z * 11 + y * 7);
+        riverStoneColour.setRGB(
           colours.getX(v) * seam,
           colours.getY(v) * (0.97 + 0.03 * normals.getY(v)),
           colours.getZ(v) * seam
         );
+        // Contact shade, a wet band and algae at the river's level, moss on top.
+        weatherShoreStone(
+          riverStoneColour,
+          y,
+          normals.getY(v),
+          y - ground(x, z),
+          x,
+          z,
+          config.waterLevel
+        );
+        colours.setXYZ(v, riverStoneColour.r, riverStoneColour.g, riverStoneColour.b);
       }
       if (!pebble) {
         const index = geometry.index!;

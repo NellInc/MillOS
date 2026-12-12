@@ -22,8 +22,24 @@ import {
 } from '../../shaders/skyClouds';
 import { WORLD_SURFACE_STRENGTH } from '../../utils/worldSurface';
 import { SURFACE_WETNESS, dampSurfaceWetness } from '../../shaders/surfaceWetness';
-import { FOG_HORIZON_START, FOG_HORIZON_END } from '../../shaders/atmosphericFog';
+import {
+  FOG_HEIGHT_FALLOFF,
+  FOG_HEIGHT_FLOOR,
+  FOG_HORIZON_START,
+  FOG_HORIZON_END,
+  FOG_SPECTRAL_WEIGHTS,
+} from '../../shaders/atmosphericFog';
 import { neutraliseDaylightFill } from './SceneEnvironmentIBL';
+import { KEY_LIGHT_START, keyGoldenBoost, keyLightColour } from './keyLight';
+import { ALPINE_HORIZON_DIRECTIONS, buildAlpineRange, type AlpineRangeSpec } from './alpineRange';
+import {
+  createHillCountryMaterial,
+  hillCanopyAt,
+  hillKeepOut,
+  hillMoundAt,
+  hillReliefAt,
+} from './hillCountry';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
 
 /** Shared sunset tint for the sky and its mountain/terrain inscatter. */
 export function getSkyTwilightWeight(solarElevation: number, twilight: number): number {
@@ -235,6 +251,9 @@ uniform float uAfterglow;
 uniform float uSkyAfterglowStrength;
 uniform vec3 uAfterglowColor;
 uniform vec3 sunDirection;
+uniform float uAtmSky;
+uniform float uAtmDusk;
+uniform float uAtmNightSky;
 varying vec3 vDirection;
 
 ${SKY_CLOUD_GLSL}
@@ -247,6 +266,43 @@ void main() {
 
   float upperBlend = smoothstep(-0.02, 0.46, height);
   vec3 sky = mix(horizonColor, topColor, upperBlend);
+  // THE DOME'S SHAPE, NOT ITS PALETTE (uAtmSky). topColor and horizonColor
+  // feed the fill light, the IBL, the fog and the water, so the rendered
+  // gradient is shaped here instead: the clear sky deepens and saturates
+  // toward the zenith (the path through air is shortest there), and a milky
+  // band lies along the horizon, where the long path whitens it. The
+  // mountains stand against that band, which is what separates them from it.
+  // The exterior cameras see 0-25 degrees of sky, so the deepening has to
+  // begin low (started at 0.3 it moved only 0.8% of the village frame).
+  float zenithDeep = smoothstep(0.1, 0.85, height) * daylight * (1.0 - uOvercastDeck);
+  vec3 atmSky = mix(sky, topColor * vec3(0.72, 0.83, 1.0), zenithDeep * 0.8);
+  float hazeBand = (1.0 - smoothstep(0.0, 0.2, height)) * smoothstep(-0.04, 0.0, height);
+  float horizonLuma = dot(horizonColor, vec3(0.2126, 0.7152, 0.0722));
+  vec3 milky = mix(horizonColor, vec3(horizonLuma), 0.4) * 1.1;
+  atmSky = mix(atmSky, milky, hazeBand * 0.7 * daylight);
+  // The sun's half of the horizon warms as the sun drops, before twilight:
+  // light skimming the haze layer from a low sun.
+  float sunAzimuthal = max(dot(normalize(direction.xz + vec2(0.0001)),
+    normalize(sunDir.xz + vec2(0.0001))), 0.0);
+  float lowSunSky = (1.0 - smoothstep(0.05, 0.45, sunDir.y)) * smoothstep(-0.08, 0.02, sunDir.y);
+  atmSky += uSunTint * pow(sunAzimuthal, 3.0) * (1.0 - smoothstep(0.0, 0.32, height))
+    * smoothstep(-0.04, 0.02, height) * lowSunSky * 0.32 * uSunOpacity;
+  sky = mix(sky, atmSky, uAtmSky);
+  // THE SUN'S HALF OF A LOW-SUN SKY IS GOLD (uAtmDusk). The term above adds
+  // the halo tint to a pale horizon, which at 17.25 read as milky white, not
+  // as an evening sky. Toward a low sun the band takes the sun's own hue at
+  // the horizon's brightness, part-way to grey so it is peach, not orange.
+  float atmGoldBand = (1.0 - smoothstep(-0.01, 0.24, height)) * smoothstep(-0.05, 0.0, height)
+    * sunAzimuthal * sunAzimuthal * lowSunSky * uSunOpacity;
+  vec3 atmGold = mix(vec3(horizonLuma), uSunTint * horizonLuma * 1.5, 0.6);
+  sky = mix(sky, atmGold, atmGoldBand * 0.6 * uAtmDusk);
+  // NIGHT SKY (uAtmNightSky): one navy gradient read as a painted ceiling.
+  // The zenith falls toward black, and a low glow of the valley's lamps lies
+  // along the horizon, warm-grey under the navy.
+  float atmNight = 1.0 - smoothstep(0.0, 0.25, daylight);
+  sky *= 1.0 - 0.45 * smoothstep(0.12, 0.75, height) * atmNight * uAtmNightSky;
+  sky += vec3(0.034, 0.029, 0.022) * (1.0 - smoothstep(0.0, 0.14, height))
+    * smoothstep(-0.04, 0.0, height) * atmNight * uAtmNightSky;
   // Widened from a ~10 degree cut: the old edge read as a hard line wherever
   // the terrain did not reach the bottom of the dome.
   sky = mix(groundColor, sky, smoothstep(-0.35, 0.03, height));
@@ -269,6 +325,11 @@ void main() {
   sky = mix(sky, uAfterglowColor * 0.45 + vec3(0.0, 0.03, 0.06), afterglow * 0.55);
   sky += uAfterglowColor * afterglow * 0.96;
   vec4 clouds = millosSkyClouds(direction, cloudAmount, sunDir, uSunTint);
+  // Cloud lit by the hour (uAtmDusk): the deck kept the noon white body at
+  // 17.25 with a warm rim. A low sun lights the whole body cream-gold.
+  vec3 atmCloudWarm = mix(vec3(1.0), uSunTint / max(uSunTint.r, 0.001),
+    lowSunSky * uSunOpacity * 0.42 * uAtmDusk);
+  clouds.rgb *= atmCloudWarm;
   // High cloud shoulders keep seeing the hidden sun after the low air cools.
   // Reuse coverage for rim/core separation: no extra cloud texture samples.
   // Working if warm edges sit above a cool horizon without orange cloud cores.
@@ -276,9 +337,14 @@ void main() {
     smoothstep(-0.02, 0.06, height) * (1.0 - smoothstep(0.32, 0.70, height));
   float cloudRim = 4.0 * clouds.a * (1.0 - clouds.a);
   clouds.rgb += uAfterglowColor * cloudAfterglow * (0.14 + cloudRim * 0.96);
+  // Distant cloud sits behind more air: low banks fade toward the horizon
+  // colour, so the field recedes instead of ending in a pasted edge.
+  clouds.rgb = mix(clouds.rgb, horizonColor * 1.04,
+    (1.0 - smoothstep(0.0, 0.22, height)) * 0.5 * uAtmClouds);
   float fieldStrength = mix( 1.0, 0.26 + smoothstep( 0.4, 0.85, cloudAmount ) * 0.74, uCloudAtlasReady );
   sky = mix(sky, clouds.rgb, clouds.a * fieldStrength);
   vec4 banks = millosCumulusBanks( direction, cloudAmount, sunDir, uSunTint );
+  banks.rgb *= atmCloudWarm;
   float bankRim = 4.0 * banks.a * (1.0 - banks.a);
   banks.rgb += uAfterglowColor * cloudAfterglow * (0.12 + bankRim * 0.94);
   sky = mix( sky, banks.rgb, banks.a );
@@ -565,6 +631,108 @@ export const RIDGE_FIELD_PROFILE = {
 } as const;
 
 /**
+ * What the near hills' parcels are, beyond green and hay (term `atmHills`).
+ * Linear albedo, authored true: stubble is pale straw, the
+ * plough dark loam. Rows are mown or drilled lines `rowMetres` apart that
+ * fade between `rowFootprint` metres per pixel (so the period never falls
+ * under about five pixels); `damp` is the share of tone a ~40 m soil-moisture
+ * field moves.
+ */
+export const ATM_HILL_PROFILE = {
+  // v3: "mostly one green" (a blind read). About a third of holdings
+  // now read tan (stubble) or olive against the pasture, near the camera.
+  stubbleShare: 0.18,
+  oliveShare: 0.16,
+  olive: [0.105, 0.112, 0.042],
+  // An earlier 9% of dark loam at 0.085/0.062/0.04 read as purple blots under
+  // the blue haze: rarer, and a warmer, lighter brown.
+  ploughShare: 0.05,
+  // Straw and one warm loam: under the blue haze the old 0.12/0.088/0.05 read
+  // as maroon and mauve (a blind read). Every crop keeps b well under r.
+  stubble: [0.22, 0.19, 0.1],
+  plough: [0.16, 0.118, 0.056],
+  rowMetres: 4,
+  rowFootprint: [0.35, 0.8],
+  rowTone: 0.07,
+  furrowTone: 0.16,
+  // Soft moisture tone was airbrush at 0.16 ("nothing airbrushed").
+  damp: 0.06,
+  dampScale: 0.025,
+  /** Hedgerow with its trees, metres wide; tone kept from the crop; far keep. */
+  // An earlier 1.3 m half-width at tone 0.15 drew a leaded-window network.
+  hedgeMetres: 0.55,
+  hedgeTone: 0.3,
+  hedgeFarKeep: 0.55,
+  /** Holdings left as hedged woods (the steep folds stay woodland anyway). */
+  woodShare: 0.12,
+  /**
+   * Holding block, as a multiple of parcelCraft.cell (82 x 46 m). Each block
+   * is split by hash: across the slope at 0.3-0.7 and each half again along
+   * it, or along it once, or left whole, so holdings run from a quarter block
+   * to a whole one (4x in area) and meet in T-junctions, not a grid
+   * (a blind read: "too regular", "rows of equal height").
+   */
+  block: [2.4, 1.7],
+  /** Row heights vary 0.66x-2x: a monotonic warp of the across-slope axis, in block heights. */
+  rowBend: 0.25,
+  /** Field-to-field contrast kept at the crest (vRidgeHeight ramp), full at the foot. */
+  crestContrast: [0.2, 0.85, 0.2],
+  /** Field tone jitter (was 0.18): with flat fills it read as a quilt up close. */
+  parcelJitter: 0.1,
+  /** Copses at block corners: chance, radius range in metres. */
+  copse: [0.3, 7, 13],
+  /** Hedge trees: lattice spacing (m), crown radius (m), chance per site. */
+  hedgeTrees: [7, 1.7, 0.55],
+  /**
+   * v3, BOUNDARIES OBEY DISTANCE (a blind read: blue-grey lines at full
+   * darkness to the crest, blobs at junctions, runnels and sparkle far off).
+   * A hedge is its own field's crop darkened (`hedgeDark`, so never bluer
+   * than the field); its strength falls with view distance over `hedgeFade`
+   * metres, to `midRingKeep` on the mid ring and to `crestKeep` at the crest;
+   * on screen it draws at most `hedgePixels[2]` px wide and fades out between
+   * `hedgePixels[1]` and `hedgePixels[0]` px of true width.
+   */
+  hedgeDark: 0.55,
+  hedgeFade: [250, 450],
+  midRingKeep: 0.25,
+  crestKeep: 0.3,
+  hedgePixels: [0.7, 1.2, 2],
+} as const;
+
+/**
+ * The site's grass at the world edge: `GRASS_PALETTE.meadow`
+ * (terrain/groundCharacter.ts), copied rather than imported so this module
+ * keeps out of the terrain graph; the test pins the two equal. The near
+ * hill's foot blends to it over `HILL_FOOT_METRES` of its slope.
+ */
+export const HILL_FOOT_GRASS_HEX = '#566939';
+const HILL_FOOT_GRASS = new THREE.Color(HILL_FOOT_GRASS_HEX);
+const HILL_FOOT_METRES = [4, 46] as const;
+/** Radiance lift at the foot, toward the lit lawn beside it. */
+const HILL_FOOT_LIFT = 0.6;
+/**
+ * The hill-foot blend is a CANDIDATE, held off (2026-12-09). At noon it took
+ * about 20 levels off the step between the village lawn and the hill behind
+ * it, but the edge stayed hard: most of the visible hill lies beyond the
+ * blend. At 17.25 a blind read saw the lifted foot as a yellow-olive band,
+ * brighter and warmer than the lawn below it. `setVisualTerm('atmHillFoot', 1)`
+ * shows the candidate.
+ */
+const ATM_HILL_FOOT = visualTerm('atmHillFoot');
+ATM_HILL_FOOT.value = 0;
+
+/**
+ * The hill fields are a CANDIDATE, held off (2026-12-09). Read blind against the
+ * plain hills in farm, overview, shipping and village, each order preferred a
+ * different arm in all four scenes: a tie under D-064. Both reads gave the same
+ * reasons: the cells keep full contrast up to the ridge, the grid is too regular
+ * and some fields are mauve or slate. `setVisualTerm('atmHills', 1)` shows the
+ * candidate; delete the assignment once a rework wins both orders.
+ */
+const ATM_HILLS = visualTerm('atmHills');
+ATM_HILLS.value = 0;
+
+/**
  * Distance haze on the two fixed foothill rings. Their clear-air weights (near
  * 0.1, mid 0.2, weather-damped by `getRidgeAerialWeight`) are pinned at
  * `distances`, the metres from the village camera to the middle of each ring's
@@ -572,6 +740,25 @@ export const RIDGE_FIELD_PROFILE = {
  * rings evaluate the same function, so where the near crest stands in front of
  * the mid ring the two meet at nearly one value instead of a 0.1 step.
  */
+/** Night air on the hills: navy in-scatter from the night horizon, by distance. */
+const ATM_NIGHT_HAZE = visualTerm('atmNightHaze');
+export const RIDGE_NIGHT_AIR = {
+  /** Camera distances (m) over which the veil grows from `near` to `far`. */
+  distances: [200, 550],
+  /** Share of the night horizon's luminance added at each end. */
+  // v38: the navy tint (0.25, 0.5, 1.0) on 0.09-0.17 read red 0 at (0,14,34),
+  // "more saturated than the sky that lights it", and lifted the near hill to
+  // the far peaks' level (a blind read at night). The air now takes the hue of
+  // the sky just above the horizon (red about 0.4 and green about 0.65 of blue
+  // on screen, over the hill's own dark), and less of it near.
+  near: 0.04,
+  far: 0.07,
+  /** The alpine range's share, over its own haze: one law, farther is paler. */
+  alpine: 0.03,
+  /** Air colour as a multiple of the horizon's luminance (linear). */
+  air: [1.05, 1.15, 2.0],
+} as const;
+
 export const RIDGE_ANCHORED_AERIAL = {
   // Village camera probe (r4-land, base-village-19): the near ring's visible
   // slope spans 206-351 m, the mid ring's 329-453 m.
@@ -707,6 +894,10 @@ uniform float uSnowStrength;
 uniform float uWorldAnchored;
 uniform float uWoodlandStrength;
 uniform float uParcelCraftStrength;
+uniform float uAtmHills;
+uniform float uAtmNightHaze;
+uniform float uAtmHillFoot;
+uniform float uHedgeRingKeep;
 uniform float uAlpineStrength;
 uniform float uSnowDatum;
 uniform float uRingRadius;
@@ -844,6 +1035,10 @@ void main() {
     vec2 neighbourId = fieldId;
     float neighbourShare = 0.0, parcelContrast = 1.0;
     float hedgeLine = edge;
+    // Set by the atmHills holdings: corner copses and the frame hedge trees sit in.
+    float hillCopse = 0.0;
+    float hillKeep = 1.0;
+    vec2 hillQ = vec2(0.0);
     if (uParcelCraftStrength > 0.5) {
       // Nine nearby, seeded holdings replace the unbroken rectangular grid.
       // Coordinates and bisector distances stay in metres on the rest mesh.
@@ -909,12 +1104,89 @@ void main() {
       hedgeRelief = ${RIDGE_FIELD_PROFILE.parcelCraft.hedgeReliefMetres.toFixed(2)} * (1.0 - smoothstep(0.3, 1.2, footprint));
       parcelJitter = ${RIDGE_FIELD_PROFILE.parcelCraft.parcelJitter.toFixed(2)};
       woodShare = ${RIDGE_FIELD_PROFILE.parcelCraft.woodShare.toFixed(2)};
+      if (uAtmHills > 0.5) {
+        // HEDGEROWS ARE THE PATTERN (ATM_HILL_PROFILE). Seen from the site
+        // cameras farmland is a network of dark hedge lines; a 0.45 m seam
+        // pulled two thirds toward the crop vanished below a pixel and left
+        // only soft tone patches: camouflage (lake and village).
+        hedgeWidth = ${ATM_HILL_PROFILE.hedgeMetres.toFixed(2)};
+        hedgeTone = ${ATM_HILL_PROFILE.hedgeTone.toFixed(2)};
+        hedgeKeep = mix(1.0, ${ATM_HILL_PROFILE.hedgeFarKeep.toFixed(2)}, smoothstep(0.8, 2.5, footprint));
+        hedgeRelief = 0.0;
+        woodShare = ${ATM_HILL_PROFILE.woodShare.toFixed(2)};
+        // HOLDINGS OF MANY SIZES (ATM_HILL_PROFILE.block). A block grid with
+        // offset rows read as a regular grid (a blind read). Rows now
+        // vary in height (a monotonic warp across the slope, bent along it),
+        // each row is offset along the contour, and each block is split by
+        // hash into one to four holdings meeting in T-junctions, so no hedge
+        // runs more than a block unbroken. No blend across a hedge.
+        vec2 block = fieldSize * vec2(${ATM_HILL_PROFILE.block[0].toFixed(2)}, ${ATM_HILL_PROFILE.block[1].toFixed(2)});
+        float rowPhase = parcelQ.y * ${((2 * Math.PI) / 3).toFixed(4)} / block.y
+          + 1.7 * sin(parcelQ.x * 0.004);
+        float bentY = parcelQ.y + ${ATM_HILL_PROFILE.rowBend.toFixed(2)} * block.y * sin(rowPhase);
+        float blockRow = floor(bentY / block.y);
+        vec2 blockQ = vec2(parcelQ.x + ridgeHash(vec2(blockRow, 4.2)) * block.x, bentY);
+        vec2 blockId = vec2(floor(blockQ.x / block.x), blockRow);
+        vec2 local = (blockQ - blockId * block) / block;
+        float holdingEdge = min(min(local.x, 1.0 - local.x) * block.x, min(local.y, 1.0 - local.y) * block.y);
+        vec2 holdingId = blockId * 8.0;
+        if (ridgeHash(blockId + vec2(9.1, 2.2)) < 0.6) {
+          float across = 0.3 + 0.4 * ridgeHash(blockId + vec2(2.7, 5.3));
+          float upper = step(across, local.y);
+          holdingEdge = min(holdingEdge, abs(local.y - across) * block.y);
+          holdingId.y += 1.0 + upper;
+          vec2 halfId = blockId + vec2(upper * 7.1, upper * 3.3);
+          if (ridgeHash(halfId + vec2(6.6, 1.1)) < 0.55) {
+            float along = 0.25 + 0.5 * ridgeHash(halfId + vec2(8.8, 0.4));
+            holdingEdge = min(holdingEdge, abs(local.x - along) * block.x);
+            holdingId.x += 1.0 + step(along, local.x);
+          }
+        } else if (ridgeHash(blockId + vec2(3.3, 9.9)) < 0.5) {
+          float along = 0.3 + 0.4 * ridgeHash(blockId + vec2(1.2, 7.7));
+          holdingEdge = min(holdingEdge, abs(local.x - along) * block.x);
+          holdingId.x += 3.0 + step(along, local.x);
+        }
+        // Copses where holdings meet: a ragged wood on some block corners.
+        vec2 corner = floor(local + 0.5);
+        vec2 cornerId = blockId + corner;
+        float copseRadius = ${ATM_HILL_PROFILE.copse[1].toFixed(1)} + ${(ATM_HILL_PROFILE.copse[2] - ATM_HILL_PROFILE.copse[1]).toFixed(1)} * ridgeHash(cornerId + vec2(4.9, 0.7));
+        float copseRag = (ridgeNoise(parcelQ * 0.16 + cornerId) - 0.5) * 6.0;
+        hillCopse = step(ridgeHash(cornerId + vec2(0.3, 5.8)), ${ATM_HILL_PROFILE.copse[0].toFixed(2)})
+          * (1.0 - smoothstep(copseRadius - 3.0, copseRadius + 1.0, length((local - corner) * block) + copseRag));
+        hillQ = parcelQ;
+        fieldId = holdingId;
+        neighbourId = holdingId;
+        neighbourShare = 0.0;
+        edge = holdingEdge;
+        hedgeLine = holdingEdge;
+        parcelJitter = ${ATM_HILL_PROFILE.parcelJitter.toFixed(2)};
+        // Aerial fade up the hill: strong at the foot, nearly gone at the crest.
+        parcelContrast *= mix(1.0, ${ATM_HILL_PROFILE.crestContrast[2].toFixed(2)},
+          smoothstep(${ATM_HILL_PROFILE.crestContrast[0].toFixed(2)}, ${ATM_HILL_PROFILE.crestContrast[1].toFixed(2)}, vRidgeHeight));
+        // v3: boundaries, copses and crop contrast fade as the haze takes the hill.
+        hillKeep = uHedgeRingKeep
+          * (1.0 - smoothstep(${ATM_HILL_PROFILE.hedgeFade[0].toFixed(1)}, ${ATM_HILL_PROFILE.hedgeFade[1].toFixed(1)}, vRidgeDistance))
+          * mix(1.0, ${ATM_HILL_PROFILE.crestKeep.toFixed(2)},
+            smoothstep(${ATM_HILL_PROFILE.crestContrast[0].toFixed(2)}, ${ATM_HILL_PROFILE.crestContrast[1].toFixed(2)}, vRidgeHeight));
+        parcelContrast *= mix(0.35, 1.0, hillKeep);
+        hillCopse *= hillKeep;
+      }
     }
     float edgeAa = max(fwidth(edge), 0.05);
     // Coverage-weighted: once a hedge is under a pixel wide it thins in tone
     // rather than widening into a dark road across the hill.
     float hedge = (1.0 - smoothstep(hedgeWidth - edgeAa, hedgeWidth + edgeAa, hedgeLine))
       * min(1.0, hedgeWidth / edgeAa) * hedgeKeep;
+    if (uAtmHills > 0.5) {
+      // v3 FOOTPRINT. Drawn at most hedgePixels[2] px wide, a flat coverage
+      // with one pixel of antialias, faded out as its true width falls under
+      // a pixel, so it cannot alias into dashes, runnels or sparkle.
+      float hedgePx = 2.0 * hedgeWidth / edgeAa;
+      float drawHalf = min(hedgeWidth, ${(ATM_HILL_PROFILE.hedgePixels[2] * 0.5).toFixed(2)} * edgeAa);
+      hedge = (1.0 - smoothstep(drawHalf - 0.5 * edgeAa, drawHalf + 0.5 * edgeAa, hedgeLine))
+        * smoothstep(${ATM_HILL_PROFILE.hedgePixels[0].toFixed(2)}, ${ATM_HILL_PROFILE.hedgePixels[1].toFixed(2)}, hedgePx)
+        * hillKeep;
+    }
     float parcelUse = ridgeHash(fieldId + vec2(3.7, 11.1));
     // Farmed/wooded edge across the terrace rows (RIDGE_FIELD_PROFILE.slopeGate).
     // The fbm's working range is about 0.3-0.7, so 2.5 normalises it to +/-1.
@@ -938,6 +1210,13 @@ void main() {
       + 0.12 - margin * 0.3 + rag;
     float woods = woodParcel * smoothstep(${RIDGE_FIELD_PROFILE.woodsEdge[0].toFixed(2)},
       ${RIDGE_FIELD_PROFILE.woodsEdge[1].toFixed(2)}, woodsField);
+    if (uAtmHills > 0.5) {
+      // Woods are copses where holdings meet (hillCopse), not a holding inset
+      // from its hedge: that drew dark rectangles with a pale rim, "tile
+      // borders" (a blind read). The free-standing copse blots go.
+      woods = 0.0;
+      copse = hillCopse;
+    }
     // Outside each stand line a lighter fringe of scrub with scattered trees
     // thins out into the field, instead of the canopy stopping on a dark rim.
     float fringe = max(woodParcel * smoothstep(${(RIDGE_FIELD_PROFILE.woodsEdge[0] - RIDGE_FIELD_PROFILE.fringe).toFixed(3)},
@@ -945,6 +1224,8 @@ void main() {
       smoothstep(${(RIDGE_FIELD_PROFILE.copse[0] - RIDGE_FIELD_PROFILE.fringe).toFixed(3)},
         ${(RIDGE_FIELD_PROFILE.copse[0] + 0.01).toFixed(3)}, copseField))
       * (1.0 - max(copse, woods));
+    // Scrub halos follow the old soft stand outlines; hedged woods have none.
+    fringe *= 1.0 - step(0.5, uAtmHills);
     float strays = fringe * smoothstep(0.58, 0.74, ridgeNoise(grove * 0.2 + vec2(8.8, 3.1)))
       * (1.0 - smoothstep(${RIDGE_FIELD_PROFILE.strayFootprint[0].toFixed(2)},
         ${RIDGE_FIELD_PROFILE.strayFootprint[1].toFixed(2)}, footprint));
@@ -963,9 +1244,38 @@ void main() {
     parcelTone *= parcelContrast;
     vec3 crop = mix(${glslVec3(RIDGE_FIELD_PROFILE.pasture)}, ${glslVec3(RIDGE_FIELD_PROFILE.hay)}, hayShare);
     crop *= 0.9 + stand * 0.14 + parcelTone;
+    if (uAtmHills > 0.5) {
+      // FARMED, NOT PAINTED (ATM_HILL_PROFILE). A parcel was one flat tone
+      // with a soft edge: a quilt. Each holding now has a use beyond pasture
+      // and hay (stubble, ploughland), blended across its boundary like the
+      // crops, a broad damp-and-dry variation across it, and while the lines
+      // resolve, the work's direction: mown or drilled rows, or furrows.
+      float stubbleOwn = step(${(1 - ATM_HILL_PROFILE.stubbleShare).toFixed(3)}, ridgeHash(fieldId + vec2(1.9, 6.6)));
+      float ploughOwn = step(${(1 - ATM_HILL_PROFILE.ploughShare).toFixed(3)}, ridgeHash(fieldId + vec2(8.3, 2.9))) * (1.0 - stubbleOwn);
+      float stubbleNext = step(${(1 - ATM_HILL_PROFILE.stubbleShare).toFixed(3)}, ridgeHash(neighbourId + vec2(1.9, 6.6)));
+      float ploughNext = step(${(1 - ATM_HILL_PROFILE.ploughShare).toFixed(3)}, ridgeHash(neighbourId + vec2(8.3, 2.9))) * (1.0 - stubbleNext);
+      float stubble = mix(stubbleOwn, stubbleNext, neighbourShare) * parcelContrast;
+      float plough = mix(ploughOwn, ploughNext, neighbourShare) * parcelContrast;
+      float rowAngle = ridgeHash(fieldId + vec2(4.4, 7.7)) * 3.14159;
+      float rowWave = sin(dot(p.xz, vec2(cos(rowAngle), sin(rowAngle))) * ${((2 * Math.PI) / ATM_HILL_PROFILE.rowMetres).toFixed(3)});
+      // Rows fade out before their period drops under about five pixels.
+      float rowVisible = (1.0 - smoothstep(${ATM_HILL_PROFILE.rowFootprint[0].toFixed(2)}, ${ATM_HILL_PROFILE.rowFootprint[1].toFixed(2)}, footprint))
+        * (1.0 - neighbourShare * 2.0 * (1.0 - neighbourShare) * 2.0);
+      float damp = ridgeNoise(p.xz * ${ATM_HILL_PROFILE.dampScale.toFixed(3)} + vec2(3.3, 9.1));
+      vec3 worked = crop * (1.0 - ${ATM_HILL_PROFILE.damp.toFixed(2)} * 0.5 + ${ATM_HILL_PROFILE.damp.toFixed(2)} * damp);
+      worked = mix(worked, ${glslVec3(ATM_HILL_PROFILE.stubble)} * (0.9 + 0.2 * damp), stubble);
+      worked = mix(worked, ${glslVec3(ATM_HILL_PROFILE.plough)} * (0.82 + 0.36 * damp), plough);
+      float olive = step(${(1 - ATM_HILL_PROFILE.oliveShare).toFixed(3)}, ridgeHash(fieldId + vec2(6.1, 3.4)))
+        * (1.0 - stubbleOwn) * (1.0 - ploughOwn) * parcelContrast;
+      worked = mix(worked, ${glslVec3(ATM_HILL_PROFILE.olive)} * (0.9 + 0.2 * damp), olive);
+      worked *= 1.0 + rowWave * rowVisible * mix(${ATM_HILL_PROFILE.rowTone.toFixed(2)}, ${ATM_HILL_PROFILE.furrowTone.toFixed(2)}, plough);
+      crop = worked;
+    }
     crop = mix(crop, ${glslVec3(RIDGE_FIELD_PROFILE.scrub)} * (0.9 + needles * 0.2), fringe * 0.75);
     float openField = farmed * (1.0 - hedge);
     vec3 hedgerow = mix(${glslVec3(RIDGE_FIELD_PROFILE.woodland)} * (0.85 + needles * 0.2), crop, hedgeTone);
+    // v3: the hedge is its own field darkened, never bluer than the field.
+    if (uAtmHills > 0.5) hedgerow = crop * ${ATM_HILL_PROFILE.hedgeDark.toFixed(2)};
     if (uParcelCraftStrength > 0.5) {
       // One coverage blend: the hedge drawn over its field's crop. The two-step
       // mix left hedge * (1 - hedge) of woodland albedo, and the woodland's
@@ -977,6 +1287,23 @@ void main() {
       detailedAlbedo = mix(detailedAlbedo, hedgerow, farmed * hedge);
       detailedAlbedo = mix(detailedAlbedo, crop, openField);
       relief = mix(relief, 0.0, openField) + farmed * hedge * hedgeRelief * uDetailStrength;
+    }
+    if (uAtmHills > 0.5) {
+      // HEDGE TREES (ATM_HILL_PROFILE.hedgeTrees). A hedge line with no trees
+      // read as a drawn line. Crowns swell out of the hedge at irregular
+      // spacing (a noise along it), dark, each with a soft shade around it on
+      // the field; under about a pixel they thin in tone with the hedge.
+      float treeSwell = smoothstep(${(1 - ATM_HILL_PROFILE.hedgeTrees[2]).toFixed(2)}, 0.9,
+        ridgeNoise(hillQ * ${(1.3 / ATM_HILL_PROFILE.hedgeTrees[0]).toFixed(4)} + vec2(3.7, 8.2)));
+      float crownRadius = ${ATM_HILL_PROFILE.hedgeTrees[1].toFixed(2)} * treeSwell;
+      // v3: crowns obey the hedge's footprint and distance fade, and take
+      // the field's own hue darkened (the woodland green read blue far off).
+      float crownCover = smoothstep(${ATM_HILL_PROFILE.hedgePixels[0].toFixed(2)}, ${ATM_HILL_PROFILE.hedgePixels[1].toFixed(2)},
+        2.0 * crownRadius / edgeAa) * hillKeep;
+      float crown = (1.0 - smoothstep(crownRadius - 0.5 * edgeAa, crownRadius + 0.5 * edgeAa, hedgeLine)) * crownCover;
+      float shade = (1.0 - smoothstep(crownRadius, crownRadius + 1.6, hedgeLine)) * crownCover * (1.0 - crown);
+      detailedAlbedo *= 1.0 - 0.3 * shade * farmed;
+      detailedAlbedo = mix(detailedAlbedo, crop * ${(ATM_HILL_PROFILE.hedgeDark * 0.8).toFixed(3)} * (0.85 + needles * 0.3), crown * farmed);
     }
     // Moonlight and dusk carry tone, not hue (RIDGE_FIELD_PROFILE.night). Hay
     // and pasture differ mostly in red, which a dim blue key under a warm
@@ -1147,6 +1474,13 @@ void main() {
     relief = mix(forest * 0.32, veins * 0.7 + scree * 0.16, rock) * uDetailStrength * (1.0 - snow * 0.8);
   }
   vec3 albedo = mix(vRidgeColor, detailedAlbedo, uDetailStrength);
+  // THE HILL FOOT MEETS THE SITE'S GRASS. The near ring rose from the lawn as
+  // a darker, hazier hill along a hard seam (village). Over its first tens of
+  // metres of slope the foot takes the terrain's edge grass and sheds most of
+  // its own haze; the mid ring's foot lies behind the near ring, past the ramp.
+  float hillFoot = uAtmHillFoot * uWorldAnchored * (1.0 - smoothstep(${HILL_FOOT_METRES[0].toFixed(1)}, ${HILL_FOOT_METRES[1].toFixed(1)},
+    length(p.xz) - ${(SITE_LAYOUT.world.radius + 16).toFixed(1)}));
+  albedo = mix(albedo, ${glslVec3([HILL_FOOT_GRASS.r, HILL_FOOT_GRASS.g, HILL_FOOT_GRASS.b])}, hillFoot * 0.85);
   vec3 dx = dFdx(p), dy = dFdy(p);
   vec3 rx = cross(dy, normal), ry = cross(normal, dx);
   float determinant = dot(dx, rx);
@@ -1174,9 +1508,24 @@ void main() {
     // so twilight hills shift to cool dusk/dawn sky bounce rather than muddy orange.
     float twilightShadow = 1.0 - smoothstep(-0.02, 0.12, uSunDirection.y);
     ridgeSun = mix(ridgeSun, uShadowTint * vec3(1.12, 1.14, 1.26), twilightShadow * 0.74);
+    if (uAtmHills > 0.5) {
+      // THE HILLS TAKE THE LOW SUN. With the wrapped term every slope got
+      // about half the key at 17:15, so the hills went one dark olive.
+      // Toward a low sun the key goes un-wrapped: sunward slopes lit warm,
+      // the far sides in cool sky shade. This is the shape; the levels
+      // follow the energy contract (D-124).
+      float lowSun = (1.0 - smoothstep(0.1, 0.4, uSunDirection.y)) * smoothstep(-0.02, 0.06, uSunDirection.y);
+      ndl = mix(ndl, min(1.0, max(0.0, dot(normal, uSunDirection)) * 1.15), lowSun * 0.8);
+      ridgeSun *= mix(vec3(1.0), vec3(1.22, 1.05, 0.88), lowSun);
+      ridgeShadow *= mix(vec3(1.0), vec3(0.9, 0.96, 1.08), lowSun);
+    }
   }
   float ndlGamma = (uWorldAnchored < 0.5 && uAlpineStrength > 0.5) ? 1.28 : 1.05;
   vec3 lit = albedo * mix(ridgeShadow, ridgeSun, pow(ndl, ndlGamma));
+  // The terrain's grass takes the scene's full sun, sky and environment light;
+  // this model gives the same albedo about 60% of it (measured at the village
+  // seam: hill 79/89/48 against lawn 121/159/47). The foot meets it.
+  lit *= 1.0 + ${HILL_FOOT_LIFT.toFixed(2)} * hillFoot;
 
   // The fixed foothills take their haze from distance, not from which ring
   // they are (RIDGE_ANCHORED_AERIAL). A constant 0.1 / 0.2 per ring drew a
@@ -1199,6 +1548,7 @@ void main() {
     anchoredAerial = mix(anchoredAerial, max(anchoredAerial, uAnchoredAerial.z), behindRange);
     aerial = mix(uAerial, anchoredAerial, uDistanceAerialStrength);
   }
+  aerial *= 1.0 - 0.7 * hillFoot;
   lit.r = mix(lit.r, uInscatter.r, clamp(aerial * aerialScale * 0.80, 0.0, 1.0));
   lit.g = mix(lit.g, uInscatter.g, clamp(aerial * aerialScale * 1.00, 0.0, 1.0));
   lit.b = mix(lit.b, uInscatter.b, clamp(aerial * aerialScale * 1.20, 0.0, 1.0));
@@ -1211,6 +1561,9 @@ void main() {
   // the valley veil and lets the lowland geology through.
   // Fixed wooded hills keep more contrast than the remote range.
   float twilightMist = (1.0 - smoothstep(0.06, 0.28, uSunDirection.y)) * smoothstep(-0.14, 0.02, uSunDirection.y);
+  // The pale strip between the hill layers in farm is not this veil: at 0.05
+  // here the strip did not move (2026-12-09). It is the mid ring's distance
+  // haze (RIDGE_ANCHORED_AERIAL).
   float valleyAir = (1.0 - smoothstep(0.18, 0.82, vRidgeHeight)) *
     aerial * mix(0.20 + 0.18 * twilightMist, 0.16 + 0.12 * twilightMist, uWorldAnchored);
   lit = mix(lit, uInscatter, valleyAir);
@@ -1221,6 +1574,16 @@ void main() {
   float horizonFade = uWorldAnchored * smoothstep(
     ${FOG_HORIZON_START.toFixed(1)}, ${(FOG_HORIZON_END - 32).toFixed(1)}, vRidgeDistance);
   lit = mix(lit, uInscatter, horizonFade);
+  // NIGHT AIR (atmNightHaze). After dark the hills fell to black and lost
+  // their shape against the sky (a blind read, village at 22:00). The
+  // air in front of them still scatters the night sky: a navy veil that grows
+  // with distance, so each ring stands as a silhouette, the far one palest.
+  // The lawns are terrain and the hill foot keeps the lawn's dark.
+  float nightAir = uAtmNightHaze * (1.0 - uFieldDaylight) * (1.0 - hillFoot) * mix(
+    ${RIDGE_NIGHT_AIR.near.toFixed(2)}, ${RIDGE_NIGHT_AIR.far.toFixed(2)},
+    uWorldAnchored * clamp((vRidgeDistance - ${RIDGE_NIGHT_AIR.distances[0].toFixed(1)}) / ${(RIDGE_NIGHT_AIR.distances[1] - RIDGE_NIGHT_AIR.distances[0]).toFixed(1)}, 0.0, 1.0)
+      + (1.0 - uWorldAnchored));
+  lit += dot(uInscatter, vec3(0.2126, 0.7152, 0.0722)) * ${glslVec3(RIDGE_NIGHT_AIR.air)} * nightAir;
   gl_FragColor = vec4(lit, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -1416,7 +1779,11 @@ const moonHaloMaterial = new THREE.SpriteMaterial({
   fog: false,
 });
 
-function createStarGeometry(count: number, angleOffset: number): THREE.BufferGeometry {
+function createStarGeometry(
+  count: number,
+  angleOffset: number,
+  faintest = 0.22
+): THREE.BufferGeometry {
   const positions = new Float32Array(count * 3);
   const colours = new Float32Array(count * 3);
   const tints = [
@@ -1426,18 +1793,24 @@ function createStarGeometry(count: number, angleOffset: number): THREE.BufferGeo
     new THREE.Color('#c8dcff'),
   ];
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  // A golden-angle lattice laid every star the same distance from its
+  // neighbours at one brightness: a pegboard, not a sky (night, village).
+  // Each is jittered off the lattice and given a magnitude, most of them faint.
+  const jitter = (index: number, channel: number) =>
+    Math.abs(Math.sin(index * 127.1 + channel * 311.7 + angleOffset) * 43758.5453) % 1;
   for (let index = 0; index < count; index += 1) {
-    const normalizedY = count === 1 ? 0.5 : index / (count - 1);
-    const vertical = 0.02 + normalizedY * 0.96;
+    const normalizedY = count === 1 ? 0.5 : (index + jitter(index, 0) - 0.5) / (count - 1);
+    const vertical = Math.min(0.99, Math.max(0.02, 0.02 + normalizedY * 0.96));
     const radial = Math.sqrt(1 - vertical * vertical);
-    const angle = index * goldenAngle + angleOffset;
+    const angle = index * goldenAngle + angleOffset + (jitter(index, 1) - 0.5) * 1.4;
     positions[index * 3] = Math.cos(angle) * radial * STAR_RADIUS;
     positions[index * 3 + 1] = vertical * STAR_RADIUS;
     positions[index * 3 + 2] = Math.sin(angle) * radial * STAR_RADIUS;
     const tint = tints[index % tints.length];
-    colours[index * 3] = tint.r;
-    colours[index * 3 + 1] = tint.g;
-    colours[index * 3 + 2] = tint.b;
+    const magnitude = faintest + (1 - faintest) * jitter(index, 2) ** 3;
+    colours[index * 3] = tint.r * magnitude;
+    colours[index * 3 + 1] = tint.g * magnitude;
+    colours[index * 3 + 2] = tint.b * magnitude;
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -1446,8 +1819,9 @@ function createStarGeometry(count: number, angleOffset: number): THREE.BufferGeo
   return geometry;
 }
 
-const starGeometry = createStarGeometry(640, 0);
-const brightStarGeometry = createStarGeometry(48, 0.73);
+// 640 faint stars over the whole dome read as a sparse grid at 22:00.
+const starGeometry = createStarGeometry(2200, 0);
+const brightStarGeometry = createStarGeometry(48, 0.73, 0.7);
 
 interface MountainRidgeSpec {
   radius: number;
@@ -1464,7 +1838,37 @@ interface MountainRidgeSpec {
   rollingHills?: boolean;
   /** Broad far-face basin depth; the original foot, crest and envelope stay exact. */
   alpineReliefMetres?: number;
+  /** Rows from foot to crest (MOUNTAIN_RIDGE_ROWS unless set). */
+  rows?: number;
+  /** Share of maxHeight at a column's angle (rolling hills only). */
+  heightScale?: (angle: number) => number;
+  /** Metres this ring's copy of the castle mound lies under it (rolling hills only). */
+  moundDrop?: number;
 }
+
+/**
+ * The mid ring's crest, as a share of its former 72 m: 72 m put it at 4-8
+ * degrees from the hall, over the whole far range (median skyline 2.4
+ * degrees), so no mountains showed through the glazing and the high cameras
+ * saw only summit tips, "small cones on the ridge". Lowered to 48 m, except
+ * behind the castle, which stands partly on this ring (castleSeat.test.ts):
+ * there the old hill stays, rising behind it.
+ */
+export function midRingHeightScale(angle: number): number {
+  const castle = Math.atan2(
+    SITE_LAYOUT.landmarks.castle.position[2],
+    SITE_LAYOUT.landmarks.castle.position[0]
+  );
+  const off = Math.abs(((angle - castle + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+  return THREE.MathUtils.lerp(1, 48 / 72, THREE.MathUtils.smoothstep(off, 0.2, 0.36));
+}
+
+/**
+ * Rows from foot to crest on the two site-anchored rings. At 17 a row was
+ * 6.6-8.8 m of slope, too coarse for the ground undulation and the wood
+ * canopy they now carry (`hillCountry.ts`); this halves it.
+ */
+export const HILL_RIDGE_ROWS = 34;
 
 /**
  * Angular resolution of one ridge ring.
@@ -1520,10 +1924,13 @@ export function createMountainRidgeGeometry({
   colors,
   rollingHills = false,
   alpineReliefMetres = 0,
+  rows: frontRows = MOUNTAIN_RIDGE_ROWS,
+  heightScale,
+  moundDrop = 0,
 }: MountainRidgeSpec): THREE.BufferGeometry {
   const segments = MOUNTAIN_RIDGE_SEGMENTS;
-  const backRows = rollingHills ? 6 : 0;
-  const rows = MOUNTAIN_RIDGE_ROWS + backRows;
+  const backRows = rollingHills ? Math.round((frontRows * 6) / 17) : 0;
+  const rows = frontRows + backRows;
   const positions: number[] = [];
   const vertexColors: number[] = [];
   const ridgeHeights: number[] = [];
@@ -1591,7 +1998,11 @@ export function createMountainRidgeGeometry({
       floor +
       (rollingHills ? hill : (crestField(angle) / crestPeak) * FAR_RIDGE_CREST.peakShare) *
         (0.98 - floor);
-    const height = THREE.MathUtils.lerp(minHeight, maxHeight, profile);
+    const height = THREE.MathUtils.lerp(
+      minHeight,
+      maxHeight * (heightScale?.(angle) ?? 1),
+      profile
+    );
     // The buttresses root in the massif's own summits, not in crest notches.
     const buttressHeight = rollingHills
       ? height
@@ -1638,8 +2049,8 @@ export function createMountainRidgeGeometry({
     const { angle, profile, height, buttressHeight, baseRadius, facetTint } =
       columns[index % segments];
     for (let row = 0; row < rows; row += 1) {
-      const risingRatio = Math.min(row, MOUNTAIN_RIDGE_ROWS - 1) / (MOUNTAIN_RIDGE_ROWS - 1);
-      const descent = Math.max(0, row - MOUNTAIN_RIDGE_ROWS + 1) / Math.max(1, backRows);
+      const risingRatio = Math.min(row, frontRows - 1) / (frontRows - 1);
+      const descent = Math.max(0, row - frontRows + 1) / Math.max(1, backRows);
       const heightRatio = risingRatio * (1 - THREE.MathUtils.smoothstep(descent, 0, 1));
       const radialRatio = rollingHills ? risingRatio : Math.pow(risingRatio, 1.55);
       // The former sinusoidal radial ripple reversed some lower terraces by
@@ -1684,7 +2095,7 @@ export function createMountainRidgeGeometry({
           faceHeight *
           Math.sin(heightRatio * Math.PI);
       let basin = 0;
-      if (peaks.length && row > 0 && row < MOUNTAIN_RIDGE_ROWS - 1) {
+      if (peaks.length && row > 0 && row < frontRows - 1) {
         let support = 0;
         const widening = Math.pow(1 - heightRatio, 0.8);
         for (const peak of peaks) {
@@ -1703,11 +2114,40 @@ export function createMountainRidgeGeometry({
           Math.sin(heightRatio * Math.PI) ** 2 *
           THREE.MathUtils.smoothstep(originalHeight, 30, 90);
       }
-      const terraceHeight = originalHeight - basin;
       // The 0.6 coupling preserves outward radial progress even where the
       // asymmetric branches turn into a basin. Working if every visible row
       // advances in both radius and altitude inside the original envelope.
       const carvedRadius = localRadius + basin * 0.6;
+      // GROUND AND WOODS (hillCountry.ts). The foothills were one smooth sweep
+      // of four harmonics per column: domes with no fold in them. They take a
+      // broad undulation, faded in off the foot so the join to the valley
+      // terrain stays where it was, and their woods stand as canopy. Woods on
+      // the near ring's high ground lose height toward its 40 m ceiling (the
+      // overview keeps the elevator above the hill).
+      let terraceHeight = originalHeight - basin;
+      if (rollingHills && row > 0) {
+        const wx = Math.cos(angle) * carvedRadius,
+          wz = Math.sin(angle) * carvedRadius;
+        // Zero at the foot, and gone half way down the back slope, which no
+        // site camera sees, so the skyline seen past the crest stays the
+        // range's (RIDGE_BEHIND_RANGE_HAZE).
+        const lift =
+          THREE.MathUtils.smoothstep(heightRatio, 0.04, 0.35) *
+          (1 - THREE.MathUtils.smoothstep(descent, 0, 0.5));
+        const ground = Math.min(
+          terraceHeight + hillReliefAt(wx, wz) * lift,
+          Math.max(terraceHeight, baseY + maxHeight - 0.6)
+        );
+        // Woods swell over the ground; near the ceiling they lose the swell
+        // rather than being cut flat (clamped, a wooded crest drew a mesa).
+        const room = baseY + maxHeight - 0.6 - ground;
+        terraceHeight =
+          ground + hillCanopyAt(wx, wz) * lift * THREE.MathUtils.smoothstep(room, 4, 12);
+        // The castle's mound (hillMoundAt); the mid ring's copy lies 0.6 m
+        // under the near ring's, so the two never share a surface.
+        if (descent < 0.75)
+          terraceHeight = Math.max(terraceHeight, hillMoundAt(wx, wz) - moundDrop);
+      }
       positions.push(
         Math.cos(angle) * carvedRadius,
         row === 0 && baseClosureY !== undefined ? baseClosureY : terraceHeight,
@@ -1721,11 +2161,10 @@ export function createMountainRidgeGeometry({
       // Altitude forms continuous caps instead of multiplying two dilute
       // summit masks. The fragment finish adds an irregular narrow snow edge.
       // Working if high visible peaks have cap interiors and low hills stay bare.
-      const snowAmount = THREE.MathUtils.clamp(
-        (terraceHeight - (baseY + maxHeight * snowLine)) / 12 + 0.5,
-        0,
-        1
-      );
+      // The foothills carry no snow at any height their canopy reaches.
+      const snowAmount = rollingHills
+        ? 0
+        : THREE.MathUtils.clamp((terraceHeight - (baseY + maxHeight * snowLine)) / 12 + 0.5, 0, 1);
       ridgeSnow.push(snowAmount);
       const color = palette[0]
         .clone()
@@ -1797,10 +2236,13 @@ const midMountainGeometry = createMountainRidgeGeometry({
   baseY: -3,
   minHeight: 3,
   maxHeight: 72,
+  heightScale: midRingHeightScale,
+  moundDrop: 0.6,
   slopeDepth: 150,
   valleyFloor: 0.07,
   snowLine: 1.1,
   rollingHills: true,
+  rows: HILL_RIDGE_ROWS,
   seed: 1.83,
   colors: ['#465d40', '#647451', '#c5cdbc'],
 });
@@ -1817,16 +2259,159 @@ const nearHillGeometry = createMountainRidgeGeometry({
   valleyFloor: 0.025,
   snowLine: 1.1,
   rollingHills: true,
+  rows: HILL_RIDGE_ROWS,
   seed: 3.41,
   colors: ['#435536', '#62704d', '#93a08f'],
 });
 
+/**
+ * The far range as drawn: a deep alpine heightfield (`alpineRange.ts`) from
+ * the old ring's foot out to 848 m, in place of the 55 m wall above. That wall
+ * (`farMountainGeometry`) stays built as the `atmRange` paired control only.
+ * 736 x 40 cells is about 59k triangles. It was 1024 x 54 (111k) with rows
+ * crowded toward the foot, which the near hills hide from every site camera
+ * once the crest was set back; measured, the range was the third
+ * largest addition in the programme, drawn in every scene. Rows now run
+ * evenly (ALPINE_RANGE_SHAPE.rowExponent 1) and the columns stay fine enough
+ * that a 700 m summit is about 5 m per segment.
+ */
+export const FAR_RANGE_SPEC: AlpineRangeSpec = {
+  radius: FAR_MOUNTAIN_SPEC.radius,
+  // Deeper and lower than before (330 m, 255 m): from the level village
+  // camera the range filled the frame top with no sky over any saddle.
+  depth: 360,
+  // 736 x 40, not 896 x 32: 4 x 11 m cells, slope-stretched to 4 x 30 m on
+  // the steep faces, interpolated as vertical streaks; 5-7 x 9 m cells are
+  // closer to square for the same ~59k triangles.
+  columns: 736,
+  rows: 40,
+  baseY: FAR_MOUNTAIN_SPEC.baseY,
+  closureY: FAR_MOUNTAIN_SPEC.baseClosureY ?? -100,
+  // The tallest summit stands under 11 degrees from the site (at
+  // 215 m the farm and village cameras cropped every summit and showed a
+  // wall). The farm and lake frames end 6.3 degrees above the horizon, so
+  // the range keeps the baseline's angular scale (2026-12-09): measured
+  // from the ground, cols 1.65, median ridge 2.45, p90 3.9, highest summit
+  // 5.4 degrees. The ring is camera-locked, so these hold on every camera.
+  peakMetres: 80,
+  seed: FAR_MOUNTAIN_SPEC.seed,
+};
+
+export function createAlpineRangeGeometry(spec: AlpineRangeSpec): THREE.BufferGeometry {
+  const data = buildAlpineRange(spec);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
+  geometry.setAttribute('ridgeHeight', new THREE.BufferAttribute(data.ridgeHeight, 1));
+  geometry.setAttribute('ridgeSnow', new THREE.BufferAttribute(data.ridgeSnow, 1));
+  geometry.setAttribute('atmOcclusion', new THREE.BufferAttribute(data.occlusion, 1));
+  geometry.setAttribute('atmHorizonA', new THREE.BufferAttribute(data.horizonA, 4));
+  geometry.setAttribute('atmHorizonB', new THREE.BufferAttribute(data.horizonB, 4));
+  geometry.setIndex(new THREE.BufferAttribute(data.indices, 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+const farAlpineGeometry = createAlpineRangeGeometry(FAR_RANGE_SPEC);
+
 /** Actual backdrop meshes, shared with the site-visibility regression check. */
 export const MOUNTAIN_RIDGE_GEOMETRIES = [
-  farMountainGeometry,
+  farAlpineGeometry,
   midMountainGeometry,
   nearHillGeometry,
 ] as const;
+
+/**
+ * Farmsteads' lamps on the hills after dark (term `atmFarmLights`): at night
+ * the valley's own lights stopped at the site edge and the hills were one
+ * unlit mass. A few dozen warm points on open slopes of both rings, never in
+ * a wood or on the castle's or town's ground. One draw, no light sources.
+ */
+export function createFarmLightGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const colours: number[] = [];
+  const warm = new THREE.Color('#ffc67a'),
+    cool = new THREE.Color('#e8e4d6');
+  [nearHillGeometry, midMountainGeometry].forEach((geometry, ring) => {
+    const p = geometry.getAttribute('position');
+    const rows = p.count / (MOUNTAIN_RIDGE_SEGMENTS + 1);
+    for (let column = 0; column < MOUNTAIN_RIDGE_SEGMENTS; column++) {
+      const seed = Math.abs(Math.sin(column * 12.9898 + ring * 78.233) * 43758.5453) % 1;
+      // 0.085 and 2.2 px read as a few dim specks at 22:00 (c5-night).
+      if (seed > 0.13) continue;
+      const row = 5 + Math.floor(((seed * 97.13) % 1) * (HILL_RIDGE_ROWS - 12));
+      const i = column * rows + row;
+      const x = p.getX(i),
+        z = p.getZ(i);
+      if (hillCanopyAt(x, z) > 0.3 || hillKeepOut(x, z) > 0.2) continue;
+      positions.push(x, p.getY(i) + 2.2, z);
+      (seed * 13 > 0.25 ? warm : cool).toArray(colours, colours.length);
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  return geometry;
+}
+const farmLightGeometry = createFarmLightGeometry();
+const farmLightMaterial = new THREE.PointsMaterial({
+  vertexColors: true,
+  size: 3.2,
+  sizeAttenuation: false,
+  transparent: true,
+  opacity: 0,
+  depthWrite: false,
+  fog: false,
+  toneMapped: false,
+});
+const ATM_FARM_LIGHTS = visualTerm('atmFarmLights');
+// Authored off: three blind readers saw hard squares on open fields with no
+// glow and no building under them (night village, forecourt). They come back
+// when there are farmsteads to carry them (D-142).
+ATM_FARM_LIGHTS.value = 0;
+
+/** Paired control for the fog chunk's per-channel extinction. */
+const ATM_AERIAL = visualTerm('atmAerial');
+
+/** The superseded far wall, drawn only while `atmRange` is 0. */
+export const LEGACY_FAR_RIDGE_GEOMETRY = farMountainGeometry;
+
+/**
+ * Per-frame weights over the eight baked horizon directions for a sun
+ * azimuth: linear between the two nearest, summing to 1. Written into `target`
+ * (A = directions 0-3, B = 4-7) so the vertex stage reads its horizon with two
+ * dot products and no dynamic indexing.
+ */
+export function alpineHorizonWeights(
+  sunX: number,
+  sunZ: number,
+  targetA: THREE.Vector4,
+  targetB: THREE.Vector4
+): void {
+  const count = ALPINE_HORIZON_DIRECTIONS;
+  let azimuth = Math.atan2(sunZ, sunX) / (Math.PI * 2);
+  azimuth = ((azimuth % 1) + 1) % 1;
+  const position = azimuth * count;
+  targetA.set(
+    horizonWeight(position, 0, count),
+    horizonWeight(position, 1, count),
+    horizonWeight(position, 2, count),
+    horizonWeight(position, 3, count)
+  );
+  targetB.set(
+    horizonWeight(position, 4, count),
+    horizonWeight(position, 5, count),
+    horizonWeight(position, 6, count),
+    horizonWeight(position, 7, count)
+  );
+}
+
+function horizonWeight(position: number, direction: number, count: number): number {
+  let distance = Math.abs(position - direction);
+  distance = Math.min(distance, count - distance);
+  return Math.max(0, 1 - distance);
+}
 
 const dayTop = new THREE.Color('#70aed8');
 const nightTop = new THREE.Color('#071426');
@@ -1850,8 +2435,6 @@ const blueHourCloud = new THREE.Color('#7184a2');
 const dayCloudShadow = new THREE.Color('#93a0ad');
 const nightCloudShadow = new THREE.Color('#28303f');
 const blueHourCloudShadow = new THREE.Color('#293b5d');
-const lightDay = new THREE.Color('#fff1cf');
-const lightGolden = new THREE.Color('#ff963a');
 const sunCoreNoon = new THREE.Color('#fffdf6');
 const sunCoreGolden = new THREE.Color('#ffd064');
 const sunHaloNoon = new THREE.Color('#ffe6a6');
@@ -1900,7 +2483,6 @@ const inscatterScratch = new THREE.Color();
 const sunDirectionScratch = new THREE.Vector3();
 const moonDirectionScratch = new THREE.Vector3();
 const keyDirectionScratch = new THREE.Vector3();
-const keyMoonColour = new THREE.Color('#9bbce5');
 const cameraForwardScratch = new THREE.Vector3();
 
 /**
@@ -1964,10 +2546,261 @@ export function createRidgeMaterial(
       uDistanceAerialStrength: { value: 1 },
       // 1 in fair weather, toward 0 under rain cloud (getRidgeClearAir).
       uClearAir: { value: 1 },
+      // Countryside inside each parcel (ATM_HILL_PROFILE): a candidate, held off.
+      uAtmHills: ATM_HILLS,
+      // Navy night air in front of the hills (RIDGE_NIGHT_AIR), authored on.
+      uAtmNightHaze: ATM_NIGHT_HAZE,
+      // The near ring's foot blended to the site's grass: a candidate, held off.
+      uAtmHillFoot: ATM_HILL_FOOT,
+      // atmHills boundaries: full on the near ring, a quarter on the mid ring.
+      uHedgeRingKeep: { value: aerial <= 0.15 ? 1 : ATM_HILL_PROFILE.midRingKeep },
     },
   });
   material.userData.clearAerial = aerial;
-  material.customProgramCacheKey = () => 'millos-ridge-aerial-geology-v32';
+  material.customProgramCacheKey = () => 'millos-ridge-aerial-geology-v38';
+  return material;
+}
+
+/**
+ * Light and air on the alpine heightfield. The form is in the geometry and the
+ * land cover in the vertex colours, so this stays cheap: three value-noise
+ * taps of sub-vertex breakup, a lambert key gated by the baked cast shadow, a
+ * sky fill scaled by baked sky view, and per-channel aerial extinction that
+ * grows with distance and thins with altitude (crisp summits over hazy
+ * valleys, the cue that layers a range).
+ */
+export const ALPINE_RANGE_PROFILE = {
+  /** Aerial weight multiplier at the foot (480 m) and back (900 m) of the range. */
+  // At 0.85-1.4 the range stood darker than the green foothills in front of
+  // it from the village and lake cameras: a slate wall, the depth cue inverted.
+  // At 1.2-1.8 the air hazed the forest belt and spurs out of the lower flanks.
+  aerialSpan: [0.95, 1.55],
+  /**
+   * Altitudes over which the air thins, and the share it loses by the top:
+   * pale at the foot, defined rock toward the crest.
+   */
+  aerialThin: [6, 75, 0.42],
+  /** Share of the haze colour pulled to grey, and its lift over the fog colour. */
+  hazeGrey: 0.38,
+  hazeLift: 1.06,
+  /** Valley mist: fully thick below the first altitude, gone by the second; strength. */
+  mist: [-8, 16, 0.42],
+  /** Haze pooled in the low hollows, as a share of the aerial weight. */
+  valleyHaze: 0.22,
+} as const;
+
+const alpineRangeVertexShader = `
+#include <common>
+#include <logdepthbuf_pars_vertex>
+attribute float ridgeHeight;
+attribute float ridgeSnow;
+attribute float atmOcclusion;
+attribute vec4 atmHorizonA;
+attribute vec4 atmHorizonB;
+uniform vec3 uSunDirection;
+uniform vec4 uAtmHorizonWeightA;
+uniform vec4 uAtmHorizonWeightB;
+uniform float uAtmRangeShadow;
+varying vec3 vAtmAlbedo;
+varying vec3 vAtmNormal;
+varying vec3 vAtmPosition;
+varying float vAtmSnow;
+varying float vAtmSun;
+varying float vAtmSky;
+varying float vAtmValley;
+varying float vAtmDistance;
+varying vec3 vAtmView;
+
+void main() {
+  vAtmAlbedo = color;
+  // The ring only translates with the camera, so object normals are world normals.
+  vAtmNormal = normal;
+  vAtmPosition = position;
+  vAtmSnow = ridgeSnow;
+  vAtmSky = atmOcclusion;
+  vAtmValley = ridgeHeight;
+  // The range's own cast shadow: the baked horizon toward the sun, against
+  // the sun's elevation (both as sines). Soft over about two degrees, which
+  // the 4-6 m vertex spacing would blur to anyway.
+  float horizon = dot(atmHorizonA, uAtmHorizonWeightA) + dot(atmHorizonB, uAtmHorizonWeightB);
+  vAtmSun = mix(1.0, smoothstep(horizon - 0.012, horizon + 0.03, uSunDirection.y), uAtmRangeShadow);
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  vAtmDistance = length(mvPosition.xyz);
+  vAtmView = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <logdepthbuf_vertex>
+}
+`;
+
+const alpineRangeFragmentShader = `
+#include <common>
+#include <dithering_pars_fragment>
+#include <logdepthbuf_pars_fragment>
+uniform vec3 uSunDirection;
+uniform vec3 uSunColor;
+uniform vec3 uShadowTint;
+uniform vec3 uInscatter;
+uniform float uAerial;
+uniform float uDetailStrength;
+uniform float uSnowStrength;
+uniform float uClearAir;
+uniform float uAtmNightHaze;
+uniform float uFieldDaylight;
+uniform float uFogDensity;
+uniform float uAtmRangeAir;
+varying vec3 vAtmAlbedo;
+varying vec3 vAtmNormal;
+varying vec3 vAtmPosition;
+varying float vAtmSnow;
+varying float vAtmSun;
+varying float vAtmSky;
+varying float vAtmValley;
+varying float vAtmDistance;
+varying vec3 vAtmView;
+
+float atmHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float atmNoise(vec2 p) {
+  vec2 cell = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(atmHash(cell), atmHash(cell + vec2(1.0, 0.0)), f.x),
+    mix(atmHash(cell + vec2(0.0, 1.0)), atmHash(cell + vec2(1.0)), f.x), f.y);
+}
+
+void main() {
+  #include <logdepthbuf_fragment>
+  vec3 p = vAtmPosition;
+  vec3 normal = normalize(vAtmNormal);
+  // No discard in this material, so the derivatives are defined.
+  vec3 dx = dFdx(p), dy = dFdy(p);
+  float footprint = max(length(dx), length(dy));
+  float fine = 1.0 - smoothstep(1.5, 6.0, footprint);
+  // Sub-vertex breakup. Fall-line streaks on two vertical projections (no
+  // seam round the ring) and a broad blot that breaks the snow edge.
+  float faceWeight = abs(normal.x) / max(0.001, abs(normal.x) + abs(normal.z));
+  // Near-isotropic: a 4:1 fall-line stretch read as rain from the high cameras.
+  float streak = mix(atmNoise(p.xy * vec2(0.12, 0.07)), atmNoise(p.zy * vec2(0.12, 0.07)), faceWeight);
+  streak = mix(0.5, streak, fine);
+  float blot = atmNoise(p.xz * 0.055 + p.y * 0.021);
+  float snow = smoothstep(0.3, 0.7, vAtmSnow + (blot - 0.5) * 0.42 + (streak - 0.5) * 0.3) * uSnowStrength;
+  // Streaks belong to steep rock; on forest and meadow at full strength they
+  // hung the whole range like a curtain (village and lake cameras).
+  float steep = smoothstep(0.86, 0.55, normal.y);
+  // On a steep face snow lies in the gullies and the rock ribs between show
+  // through: cut paper otherwise.
+  snow *= mix(1.0, smoothstep(0.4, 0.62, streak), steep * 0.85);
+  vec3 albedo = vAtmAlbedo * (0.9 + 0.12 * streak * steep + 0.16 * blot);
+  albedo = mix(albedo, vec3(0.66, 0.68, 0.71) * (0.95 + 0.07 * blot), snow);
+  albedo = mix(vAtmAlbedo, albedo, uDetailStrength);
+  // Relief in METRES (perturbNormalArb units): ~0.35 m over a 6 m streak and
+  // ~1.2 m over a 20 m blot keep every slope under 0.12.
+  float relief = (streak * 0.35 * steep + blot * 1.2) * (1.0 - snow * 0.65) * uDetailStrength;
+  vec3 rx = cross(dy, normal), ry = cross(normal, dx);
+  float determinant = dot(dx, rx);
+  if (abs(determinant) > 0.000001) {
+    vec3 bumped = abs(determinant) * normal - sign(determinant) * (dFdx(relief) * rx + dFdy(relief) * ry);
+    float bumpedLength = length(bumped);
+    if (bumpedLength > 0.000001) normal = bumped / bumpedLength;
+  }
+
+  float sunUp = smoothstep(-0.03, 0.05, uSunDirection.y);
+  // Low sun: the direct beam has crossed the most air and arrives warm, and
+  // the shade takes the blue of the open sky (the legacy wall's golden-hour
+  // split, kept so the range glows on its sunward faces at 17:00).
+  float lowSunGlow = (1.0 - smoothstep(0.08, 0.38, uSunDirection.y))
+    * smoothstep(-0.14, 0.04, uSunDirection.y);
+  vec3 sunColor = uSunColor * mix(vec3(1.04, 1.02, 0.99), vec3(1.4, 1.08, 0.9), lowSunGlow);
+  vec3 shadeColor = uShadowTint * mix(vec3(0.9, 0.95, 1.04), vec3(0.7, 0.8, 1.14), lowSunGlow);
+  vec3 direct = sunColor * max(dot(normal, uSunDirection), 0.0) * vAtmSun * sunUp;
+  // A shaded face is lit by the whole sky, so gully-to-gully normal changes
+  // move it little; 0.62 + 0.38 n.y striped the village camera's shaded wall.
+  vec3 sky = shadeColor * vAtmSky * (0.76 + 0.24 * normal.y);
+  vec3 lit = albedo * (direct + sky);
+
+  float distanceAir = clamp((vAtmDistance - 480.0) / 420.0, 0.0, 1.0);
+  float thin = 1.0 - ${ALPINE_RANGE_PROFILE.aerialThin[2].toFixed(2)} * smoothstep(${ALPINE_RANGE_PROFILE.aerialThin[0].toFixed(1)}, ${ALPINE_RANGE_PROFILE.aerialThin[1].toFixed(1)}, p.y);
+  float aerial = uAerial * mix(${ALPINE_RANGE_PROFILE.aerialSpan[0].toFixed(2)}, ${ALPINE_RANGE_PROFILE.aerialSpan[1].toFixed(2)}, distanceAir) * thin;
+  // The air in front of a range is paler and greyer than the sky above it
+  // (ALPINE_RANGE_PROFILE.hazeGrey): mixing toward the full fog blue painted
+  // the flanks one saturated mid-blue curtain from the high cameras.
+  float hazeLuma = dot(uInscatter, vec3(0.2126, 0.7152, 0.0722));
+  vec3 haze = mix(uInscatter, vec3(hazeLuma), ${ALPINE_RANGE_PROFILE.hazeGrey.toFixed(2)}) * ${ALPINE_RANGE_PROFILE.hazeLift.toFixed(2)};
+  // NEVER CLEARER THAN THE AIR IN FRONT (uAtmRangeAir). The site's hills
+  // take the scene fog (hillCountry.ts), about 0.3-0.5 of the horizon colour
+  // at 300-470 m; this range took 0.3 at 600 m, so its forest belt stood
+  // darker and greener than the hills before it: the green slab through the
+  // mill's door. It takes at least the fog chunk's own extinction at its
+  // distance and height, so its foot is paler than any hill and its summits,
+  // high in thinner air, keep their rock.
+  float atmFogScaled = uFogDensity * vAtmDistance
+    * max(exp(-max(p.y, 0.0) * ${FOG_HEIGHT_FALLOFF.toFixed(4)}), ${FOG_HEIGHT_FLOOR.toFixed(2)});
+  vec3 atmFogRgb = atmFogScaled * ${glslVec3(FOG_SPECTRAL_WEIGHTS)};
+  vec3 atmAerial = max(aerial * vec3(0.85, 1.0, 1.12),
+    (1.0 - exp(-atmFogRgb * atmFogRgb)) * uAtmRangeAir);
+  lit = mix(lit, haze, clamp(atmAerial, 0.0, 1.0));
+  float valley = (1.0 - smoothstep(0.06, 0.42, vAtmValley)) * aerial * ${ALPINE_RANGE_PROFILE.valleyHaze.toFixed(2)};
+  lit = mix(lit, haze, valley);
+  // Valley mist where the range meets the hills: the thickest air lies in
+  // the lowest metres, and it hides the join with the site's foothills.
+  float mist = (1.0 - smoothstep(${ALPINE_RANGE_PROFILE.mist[0].toFixed(1)}, ${ALPINE_RANGE_PROFILE.mist[1].toFixed(1)}, p.y)) * ${ALPINE_RANGE_PROFILE.mist[2].toFixed(2)} * uClearAir;
+  lit = mix(lit, haze * 1.05, mist * sunUp);
+  // Forward scatter: toward a low sun the air between here and the range
+  // glows, so a backlit range stands in warm haze rather than grey shade.
+  float forward = pow(max(dot(normalize(vAtmView), uSunDirection), 0.0), 3.0);
+  lit += sunColor * forward * lowSunGlow * sunUp * aerial * 0.35;
+  // Night air (atmNightHaze, RIDGE_NIGHT_AIR): the hills' law carried onto
+  // the range, so the peaks stand paler than the near hill in front of them.
+  lit += hazeLuma * ${glslVec3(RIDGE_NIGHT_AIR.air)} * ${RIDGE_NIGHT_AIR.alpine.toFixed(3)}
+    * uAtmNightHaze * (1.0 - uFieldDaylight);
+  gl_FragColor = vec4(lit, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <dithering_fragment>
+}
+`;
+
+/**
+ * The alpine range's material. Carries every uniform the frame loop writes on
+ * the ridge materials, so it rides the same loop; the field and anchoring
+ * uniforms it does not read stay inert.
+ */
+export function createAlpineRangeMaterial(aerial: number): THREE.ShaderMaterial {
+  const material = new THREE.ShaderMaterial({
+    name: 'MillOS Alpine Range',
+    vertexShader: alpineRangeVertexShader,
+    fragmentShader: alpineRangeFragmentShader,
+    vertexColors: true,
+    side: THREE.FrontSide,
+    transparent: false,
+    depthWrite: true,
+    fog: false,
+    toneMapped: true,
+    uniforms: {
+      uSunDirection: { value: new THREE.Vector3(0.5, 0.75, -0.4).normalize() },
+      uSunColor: { value: ridgeSunDay.clone() },
+      uShadowTint: { value: ridgeShadowDay.clone() },
+      uInscatter: { value: new THREE.Color('#b9dce7') },
+      uAerial: { value: aerial },
+      uDetailStrength: WORLD_SURFACE_STRENGTH,
+      uSnowStrength: RIDGE_SNOW_STRENGTH,
+      uAtmHorizonWeightA: { value: new THREE.Vector4(1, 0, 0, 0) },
+      uAtmHorizonWeightB: { value: new THREE.Vector4() },
+      uAtmRangeShadow: visualTerm('atmRangeShadow'),
+      uFieldDaylight: { value: 1 },
+      uFieldTone: { value: 1 },
+      uClearAir: { value: 1 },
+      uAtmNightHaze: ATM_NIGHT_HAZE,
+      // The scene fog's density, written each frame (uAtmRangeAir).
+      uFogDensity: { value: 0.002 },
+      uAtmRangeAir: visualTerm('atmRangeAir'),
+    },
+  });
+  material.userData.clearAerial = aerial;
+  material.customProgramCacheKey = () => 'millos-alpine-range-v7';
   return material;
 }
 
@@ -2052,11 +2885,15 @@ export function OptimizedSkySystem() {
         uSkyAfterglowStrength: SKY_AFTERGLOW_STRENGTH,
         uAfterglowColor: { value: new THREE.Color('#ff9068') },
         cloudAmount: { value: 0.2 },
+        uAtmSky: visualTerm('atmSky'),
+        uAtmClouds: visualTerm('atmClouds'),
+        uAtmDusk: visualTerm('atmDusk'),
+        uAtmNightSky: visualTerm('atmNightSky'),
         daylight: { value: 1 },
         sunDirection: { value: new THREE.Vector3(0.5, 0.75, -0.4).normalize() },
       },
     });
-    material.customProgramCacheKey = () => 'millos-optimized-sky-v14';
+    material.customProgramCacheKey = () => 'millos-optimized-sky-v16';
     return material;
   }, []);
 
@@ -2066,18 +2903,59 @@ export function OptimizedSkySystem() {
     const far = createRidgeMaterial(0.32, 'MillOS Ridge Aerial: Far');
     const mid = createRidgeMaterial(0.2, 'MillOS Ridge Aerial: Mid', true);
     const near = createRidgeMaterial(0.1, 'MillOS Ridge Aerial: Near', true);
+    // The drawn far range. `far` keeps feeding the anchored hills' haze span
+    // and draws the legacy wall while `atmRange` is 0.
+    const alpine = createAlpineRangeMaterial(0.32);
     // `all` is materialised here rather than built per frame: iterating a
     // freshly constructed array inside useFrame is an allocation at animation
     // rate, which is what the GC rules in CLAUDE.md exist to prevent.
-    return { far, mid, near, all: [far, mid, near] as const };
+    return { far, mid, near, alpine, all: [far, mid, near, alpine] as const };
   }, []);
+
+  // `atmRange`: 1 draws the alpine heightfield, 0 the former far wall, in the
+  // same page and frame (the paired control for the geometry swap).
+  const alpineRangeRef = useRef<THREE.Mesh>(null);
+  const legacyFarRef = useRef<THREE.Mesh>(null);
+  useEffect(
+    () =>
+      onVisualTerm('atmRange', (value) => {
+        if (alpineRangeRef.current) alpineRangeRef.current.visible = value > 0.5;
+        if (legacyFarRef.current) legacyFarRef.current.visible = value <= 0.5;
+      }),
+    []
+  );
+
+  // `atmCountry`: 1 lights the two site rings as farmed country with the
+  // site's own light and fog (hillCountry.ts), 0 draws them with the ridge
+  // shader, on the same geometry and page.
+  const country = useMemo(
+    () => ({
+      near: createHillCountryMaterial('MillOS Hill Country: Near'),
+      mid: createHillCountryMaterial('MillOS Hill Country: Mid'),
+    }),
+    []
+  );
+  const nearHillRef = useRef<THREE.Mesh>(null);
+  const midHillRef = useRef<THREE.Mesh>(null);
+  useEffect(
+    () =>
+      onVisualTerm('atmCountry', (value) => {
+        if (nearHillRef.current)
+          nearHillRef.current.material = value > 0.5 ? country.near : ridgeMaterials.near;
+        if (midHillRef.current)
+          midHillRef.current.material = value > 0.5 ? country.mid : ridgeMaterials.mid;
+      }),
+    [country, ridgeMaterials]
+  );
 
   useEffect(() => {
     const materials = ridgeMaterials;
     return () => {
       for (const material of materials.all) material.dispose();
+      country.near.dispose();
+      country.mid.dispose();
     };
-  }, [ridgeMaterials]);
+  }, [ridgeMaterials, country]);
 
   useEffect(() => () => skyMaterial.dispose(), [skyMaterial]);
 
@@ -2314,8 +3192,10 @@ export function OptimizedSkySystem() {
       moonRef.current.visible = moonMaterial.uniforms.opacity.value > 0.005;
     }
     if (sunLightRef.current) {
-      const clearGoldenBoost =
-        1 + 0.14 * celestial.goldenHour * (1 - getOvercastWeight(atmosphere.cloudCoverage));
+      const clearGoldenBoost = keyGoldenBoost(
+        celestial.goldenHour,
+        getOvercastWeight(atmosphere.cloudCoverage)
+      );
       const totalKey =
         celestial.sunLightIntensity * clearGoldenBoost + celestial.moonLightIntensity;
       celestialKeyDirection(
@@ -2336,9 +3216,13 @@ export function OptimizedSkySystem() {
         response,
         delta
       );
-      colorScratch.copy(lightDay).lerp(lightGolden, celestial.goldenHour);
-      colorScratch.lerp(keyMoonColour, celestial.moonLightIntensity / Math.max(0.00001, totalKey));
-      sunLightRef.current.color.copy(colorScratch);
+      sunLightRef.current.color.copy(
+        keyLightColour(
+          colorScratch,
+          celestial.goldenHour,
+          celestial.moonLightIntensity / Math.max(0.00001, totalKey)
+        )
+      );
       // An overcast deck is a broad source: widen the penumbra with the same
       // weight that moves the key into fill. A uniform, never a recompile.
       sunLightRef.current.shadow.radius = overcastShadowRadius(atmosphere.cloudCoverage);
@@ -2408,6 +3292,8 @@ export function OptimizedSkySystem() {
       _overcastRidgeScratch.copy(ridgeShadowScratch).multiplyScalar(1.18);
       ridgeSunScratch.lerp(_overcastRidgeScratch, ridgeOvercastDeck * 0.72);
     }
+    farmLightMaterial.opacity =
+      (1 - THREE.MathUtils.smoothstep(atmosphere.daylight, 0.06, 0.3)) * ATM_FARM_LIGHTS.value;
     const fieldDaylight = getRidgeFieldDaylight(atmosphere.daylight);
     const fieldTone = getRidgeFieldTone(atmosphere.daylight);
     const clearAir = getRidgeClearAir(atmosphere.cloudCoverage);
@@ -2426,6 +3312,12 @@ export function OptimizedSkySystem() {
         delta
       );
     }
+    alpineHorizonWeights(
+      sunDirectionScratch.x,
+      sunDirectionScratch.z,
+      ridgeMaterials.alpine.uniforms.uAtmHorizonWeightA.value,
+      ridgeMaterials.alpine.uniforms.uAtmHorizonWeightB.value
+    );
     RIDGE_ANCHORED_AERIAL_SPAN.value.set(
       ridgeMaterials.near.uniforms.uAerial.value,
       ridgeMaterials.mid.uniforms.uAerial.value,
@@ -2437,7 +3329,16 @@ export function OptimizedSkySystem() {
       fog.color.lerp(inscatterScratch, colourAlpha);
       const targetFogDensity =
         atmosphere.fogDensity * (1 + 0.46 * atmosphere.twilight * (1 - ridgeOvercastDeck));
-      fog.density = THREE.MathUtils.damp(fog.density, targetFogDensity, response, delta);
+      // The sign carries the `atmAerial` control into the fog chunk, which
+      // has no uniform of its own (FOG_SPECTRAL_WEIGHTS); the magnitude damps.
+      const density = THREE.MathUtils.damp(
+        Math.abs(fog.density),
+        targetFogDensity,
+        response,
+        delta
+      );
+      fog.density = ATM_AERIAL.value > 0.5 ? density : -density;
+      ridgeMaterials.alpine.uniforms.uFogDensity.value = density;
     }
   });
 
@@ -2531,26 +3432,45 @@ export function OptimizedSkySystem() {
         {/* The remote horizon retains its own air rather than receiving
             saturated scene fog. Fixed foothills share the far-plane guard. */}
         <mesh
+          ref={alpineRangeRef}
           name="far-mountain-ring"
-          geometry={farMountainGeometry}
+          geometry={farAlpineGeometry}
+          material={ridgeMaterials.alpine}
+          renderOrder={RENDER_ORDER.mountains - 20}
+          frustumCulled={false}
+        />
+        <mesh
+          ref={legacyFarRef}
+          name="far-mountain-ring-legacy"
+          geometry={LEGACY_FAR_RIDGE_GEOMETRY}
           material={ridgeMaterials.far}
           renderOrder={RENDER_ORDER.mountains - 20}
           frustumCulled={false}
+          visible={false}
         />
       </group>
       <group name="site-foothills" dispose={null}>
         <mesh
+          ref={midHillRef}
           name="mid-mountain-ring"
           geometry={midMountainGeometry}
-          material={ridgeMaterials.mid}
+          material={country.mid}
           renderOrder={RENDER_ORDER.mountains - 10}
           frustumCulled={false}
         />
         <mesh
+          ref={nearHillRef}
           name="near-hill-ring"
           geometry={nearHillGeometry}
-          material={ridgeMaterials.near}
+          material={country.near}
           renderOrder={RENDER_ORDER.mountains}
+          frustumCulled={false}
+        />
+        <points
+          name="hill-farm-lights"
+          geometry={farmLightGeometry}
+          material={farmLightMaterial}
+          renderOrder={RENDER_ORDER.mountains + 1}
           frustumCulled={false}
         />
       </group>
@@ -2558,7 +3478,7 @@ export function OptimizedSkySystem() {
       <ambientLight
         ref={ambientLightRef}
         name="celestial-ambient-light"
-        intensity={0.22}
+        intensity={KEY_LIGHT_START.ambient}
         color="#c9e7f4"
       />
       {/* The single shadow-casting light in the scene, per CLAUDE.md. Its
@@ -2570,7 +3490,7 @@ export function OptimizedSkySystem() {
         ref={sunLightRef}
         name="sun-key-light"
         position={[70, 120, -55]}
-        intensity={3.1}
+        intensity={KEY_LIGHT_START.key}
         color="#fff1cf"
         castShadow={enableSceneShadows}
         shadow-mapSize={[shadowMapSize, shadowMapSize]}

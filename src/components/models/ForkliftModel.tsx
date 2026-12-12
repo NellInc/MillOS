@@ -47,6 +47,13 @@ import { RENDER_ORDER } from '../../constants/renderLayers';
 import type { ForkliftLoadKind } from '../../simulation/forkliftCargoStations';
 import { SuppliesLoad } from './forkliftLoads';
 import {
+  createForkliftCarriageGeometry,
+  createForkliftGuardGeometry,
+  createForkliftMastGeometry,
+  FORKLIFT_COUNTERWEIGHT_TOP,
+} from './forkliftGuardGeometry';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
+import {
   getFlourPalletGeometry,
   getFlourSackMaterial,
   FLOUR_STRIPE_MATERIAL,
@@ -1092,15 +1099,19 @@ const AUTHORED_FORKLIFT_REAR = (() => {
     return g;
   };
   const merge = (parts: THREE.BufferGeometry[]) => {
-    const merged = mergeGeometries(parts, false);
-    parts.forEach((p) => p.dispose());
+    // RoundedBoxGeometry has no index: a list holding one merges unindexed.
+    const plain = parts.some((p) => !p.index)
+      ? parts.map((p) => (p.index ? p.toNonIndexed() : p))
+      : parts;
+    const merged = mergeGeometries(plain, false);
+    new Set([...parts, ...plain]).forEach((p) => p.dispose());
     if (!merged) throw new Error('Could not build authored forklift rear trim');
     merged.computeBoundingSphere();
     return merged;
   };
 
   // Dark cast-iron counterweight louver grille + tail-lamp bezels + lower steel bumper cap.
-  const trimParts: THREE.BufferGeometry[] = [
+  const trimParts = (cast: boolean): THREE.BufferGeometry[] => [
     // Radiator intake recess backing plate on the raked counterweight rear.
     rakedBox(0.37, 0.19, 0.01, 0, 0.685, -0.002),
     // Five angled horizontal louver slats across the counterweight grille.
@@ -1112,9 +1123,36 @@ const AUTHORED_FORKLIFT_REAR = (() => {
     }),
     // Left and right dark rubber tail-lamp housing bezels seated in the recesses.
     ...[-1, 1].map((side) => rakedBox(0.068, 0.214, 0.012, side * 0.298, 0.69, 0.01)),
-    // Lower dark cast-steel rear bumper wear plate and recessed tow-pin cap.
-    new THREE.BoxGeometry(0.55, 0.105, 0.022).translate(0, 0.408, -1.258),
-    new THREE.CylinderGeometry(0.015, 0.015, 0.07, 10).translate(0, 0.445, -1.233),
+    ...(cast
+      ? // A rolled cast bumper in two halves either side of the tow-pin
+        // pocket, its back face on the measured rear (-1.264), and the
+        // pocket's back wall (`frmCounterweight`).
+        [
+          ...[-1, 1].map((side) =>
+            new RoundedBoxGeometry(0.24, 0.11, 0.07, 3, 0.03).translate(side * 0.17, 0.408, -1.229)
+          ),
+          new THREE.BoxGeometry(0.1, 0.11, 0.012).translate(0, 0.408, -1.206),
+        ]
+      : [
+          // Lower dark cast-steel rear bumper wear plate and recessed tow-pin cap.
+          new THREE.BoxGeometry(0.55, 0.105, 0.022).translate(0, 0.408, -1.258),
+          new THREE.CylinderGeometry(0.015, 0.015, 0.07, 10).translate(0, 0.445, -1.233),
+        ]),
+  ];
+  // Bright steel in the cast rear: the tow pin standing in its pocket with a
+  // head and a ring to pull it by, and the lifting eyes on the counterweight
+  // bosses (`FORKLIFT_COUNTERWEIGHT_TOP`).
+  const steelParts = [
+    new THREE.CylinderGeometry(0.015, 0.015, 0.15, 10).translate(0, 0.42, -1.236),
+    new THREE.CylinderGeometry(0.027, 0.027, 0.014, 12).translate(0, 0.5, -1.236),
+    new THREE.TorusGeometry(0.02, 0.005, 6, 12).translate(0, 0.53, -1.236),
+    ...FORKLIFT_COUNTERWEIGHT_TOP.eyes.map(([x, z]) =>
+      new THREE.TorusGeometry(0.032, 0.01, 8, 16).translate(
+        x,
+        FORKLIFT_COUNTERWEIGHT_TOP.top + 0.052,
+        z
+      )
+    ),
   ];
 
   // Tall crimson brake/tail lenses (lower two-thirds of each tail-lamp recess).
@@ -1125,7 +1163,9 @@ const AUTHORED_FORKLIFT_REAR = (() => {
   );
 
   return {
-    trimGeometry: merge(trimParts),
+    trimGeometry: merge(trimParts(false)),
+    trimCastGeometry: merge(trimParts(true)),
+    steelGeometry: merge(steelParts),
     redGeometry: merge(redParts),
     amberGeometry: merge(amberParts),
     trimMaterial: applyWorldSurface(
@@ -1157,6 +1197,41 @@ const AUTHORED_FORKLIFT_REAR = (() => {
     }),
   };
 })();
+
+/**
+ * Guard, mast and carriage structure built over forklift.glb
+ * (`forkliftGuardGeometry.ts`), shared by every authored forklift. The mast
+ * and carriage parts are hung from the glb's own mast and carrier nodes
+ * through a wrapper holding the inverse of the node's rest transform, so they
+ * are authored in model space and still tilt and lift with the node.
+ */
+visualTerm('frmCounterweight');
+const AUTHORED_FORKLIFT_STRUCTURE = {
+  guard: createForkliftGuardGeometry(),
+  guardCast: createForkliftGuardGeometry(true),
+  mast: createForkliftMastGeometry(),
+  carriage: createForkliftCarriageGeometry(),
+};
+/** The solid guard roof plate: replaced by the open slatted top. */
+const AUTHORED_GUARD_ROOF_NODE = 'forklift-roof-28';
+
+const hangInModelSpace = (
+  node: THREE.Object3D,
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  name: string,
+  castShadow = true
+) => {
+  const wrapper = new THREE.Group();
+  wrapper.name = name;
+  wrapper.matrixAutoUpdate = false;
+  wrapper.matrix.copy(node.matrixWorld).invert();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
+  wrapper.add(mesh);
+  node.add(wrapper);
+};
 
 const GLTFForklift: React.FC<ForkliftModelProps> = ({
   cargoPresenceRef,
@@ -1192,6 +1267,29 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
   const materials = useMemo(() => createAuthoredForkliftMaterials(grime), [grime]);
   useEffect(() => () => materials.all.forEach((material) => material.dispose()), [materials]);
 
+  // The counterweight as a casting (`frmCounterweight`): swap the guard's
+  // slab for the cast top, the flat bumper plate for the rolled bumper and
+  // its tow-pin pocket, and show the steel pin and lifting eyes.
+  const guardRef = useRef<THREE.Mesh>(null);
+  const rearTrimRef = useRef<THREE.Mesh>(null);
+  const rearSteelRef = useRef<THREE.Mesh>(null);
+  useLayoutEffect(
+    () =>
+      onVisualTerm('frmCounterweight', (value) => {
+        const cast = value > 0.5;
+        if (guardRef.current)
+          guardRef.current.geometry = cast
+            ? AUTHORED_FORKLIFT_STRUCTURE.guardCast
+            : AUTHORED_FORKLIFT_STRUCTURE.guard;
+        if (rearTrimRef.current)
+          rearTrimRef.current.geometry = cast
+            ? AUTHORED_FORKLIFT_REAR.trimCastGeometry
+            : AUTHORED_FORKLIFT_REAR.trimGeometry;
+        if (rearSteelRef.current) rearSteelRef.current.visible = cast;
+      }),
+    []
+  );
+
   // Clone the scene, remap its materials, and capture the animated nodes.
   const clonedScene = React.useMemo(() => {
     const clone = scene.clone();
@@ -1224,6 +1322,7 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
             ? materials.byName['structural-graphite']
             : materials.byName[sourceName];
         if (replacement) mesh.material = replacement;
+        if (child.name === AUTHORED_GUARD_ROOF_NODE) mesh.visible = false;
         if (TELESCOPING_RAM_NODES.has(child.name) && mesh.geometry) {
           mesh.geometry.computeBoundingBox();
           ramNodesRef.current.push({
@@ -1253,6 +1352,26 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
       Boolean
     );
     const mastNode = mastCandidates[0] ?? null;
+    const structural = materials.byName['structural-graphite'];
+    if (mastCandidates[0]) {
+      hangInModelSpace(
+        mastCandidates[0].object,
+        AUTHORED_FORKLIFT_STRUCTURE.mast,
+        structural,
+        'authored-forklift-mast-detail'
+      );
+    }
+    if (carrier) {
+      hangInModelSpace(
+        carrier,
+        AUTHORED_FORKLIFT_STRUCTURE.carriage,
+        structural,
+        'authored-forklift-carriage-detail',
+        // Chains and sheaves sit in the mast's own shadow; no shadow pass
+        // keeps the forklift within +6 calls (3 colour + 2 shadow - roof).
+        false
+      );
+    }
     mastRootRef.current = mastNode;
     const mastRoot = mastNode?.object;
     let maxLift = 0.95;
@@ -1392,12 +1511,28 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
           />
         </GeneratedBoundary>
       )}
+      <mesh
+        ref={guardRef}
+        name="authored-forklift-guard-detail"
+        geometry={AUTHORED_FORKLIFT_STRUCTURE.guard}
+        material={materials.byName['structural-graphite']}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
       <group name="authored-forklift-rear-detail" dispose={null}>
         <mesh
+          ref={rearTrimRef}
           geometry={AUTHORED_FORKLIFT_REAR.trimGeometry}
           material={AUTHORED_FORKLIFT_REAR.trimMaterial}
           castShadow
           receiveShadow
+        />
+        <mesh
+          ref={rearSteelRef}
+          geometry={AUTHORED_FORKLIFT_REAR.steelGeometry}
+          material={materials.byName['galvanized-steel']}
+          visible={false}
         />
         <mesh
           geometry={AUTHORED_FORKLIFT_REAR.redGeometry}

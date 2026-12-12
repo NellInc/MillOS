@@ -42,6 +42,7 @@ import {
   CANAL_FOOTBRIDGE_ACCESS,
   FARM_REALM_PATHS,
   FRONT_POND_APPROACH,
+  FRONT_POND_RING,
   nearCanalBridge,
   onRealmWalk,
   VILLAGE_REALM_PATHS,
@@ -490,6 +491,19 @@ const realmRoutes: Route[] = [
       [p.end[0], p.end[2]],
     ] as XZ[],
   })),
+  // The ring round the front pond, from the court link to the north spur.
+  {
+    name: 'front pond ring',
+    points: FRONT_POND_RING.flatMap((arc) =>
+      Array.from({ length: 33 }, (_, k): XZ => {
+        const t = arc.startAngle + ((arc.endAngle - arc.startAngle) * k) / 32;
+        return [
+          arc.position[0] + Math.cos(t) * arc.radius,
+          arc.position[2] + Math.sin(t) * arc.radiusZ,
+        ];
+      })
+    ),
+  },
 ];
 
 /** The mill pedestrian gate: the west canal walk, over the footbridge, then
@@ -821,8 +835,10 @@ const TOWN_HALL_RAMP_ROUTE: Route = {
  */
 const TOWN_HALL_STAIR_ROUTES: Route[] = [
   {
+    // Between the steps' handrails (x 0.92, 2.5), then along the landing to the
+    // right leaf, clear of the left rail's top post and the threshold ramp (D-143).
     name: 'town hall, square up the front steps to the door',
-    points: [hallWorld(1.5, 9.5), hallWorld(1.5, 5.5), hallWorld(0, 5.5)],
+    points: [hallWorld(1.6, 9.5), hallWorld(1.6, 5.35), hallWorld(1, 5.35)],
     endFloor: TOWN_HALL_RAMP.landingY,
     peakFloor: TOWN_HALL_RAMP.landingY,
   },
@@ -918,10 +934,11 @@ describe('capsule walk: town hall ramp', () => {
     expect(r.maxClimb).toBeLessThanOrEqual(SUBSTEP / 12 + 0.02 + 1e-6);
   });
   it('stops a walker stepping sideways off a flight or the apron at the handrail', () => {
-    // Mid flight 1, toward the privet, and off the apron toward the steps.
+    // Mid flight 1, toward the privet, and off the apron toward the steps
+    // (its edge guard stands at x 0.85 since D-143).
     for (const [from, to, floor] of [
       [hallWorld(-6.8, 1.6), hallWorld(-9.5, 1.6), 0.6],
-      [hallWorld(-1.55, 6.75), hallWorld(1, 6.75), TOWN_HALL_RAMP.landingY],
+      [hallWorld(-1.55, 6.75), hallWorld(2, 6.75), TOWN_HALL_RAMP.landingY],
     ] as const) {
       const r = walkRoute([from, to], 128, 0.2);
       expect(r.arrival).toBeGreaterThan(1);
@@ -1002,8 +1019,12 @@ describe('capsule walk: solids that stop a walker', () => {
     // Village walk 4 runs past the general store's frontage; turn into it.
     const storeWalk = VILLAGE_REALM_PATHS[4];
     stops([village(storeWalk.start), village([-20, 30])], 'village-general-store-walls');
-    // Across the square into the town hall's front door, up its stairs.
-    stops([village([0, 8]), village([0, 20])], 'village-town-hall-walls');
+    // Across the square into the town hall's front door, up its stairs (between
+    // their handrails, east of the apron's guard since D-143) and along the landing.
+    stops(
+      [village([-1.6, 8]), village([-1.6, 14.65]), village([-1, 14.65]), village([-1, 20])],
+      'village-town-hall-walls'
+    );
     for (const [name, [x, z], from] of [
       ['pub', [-25, -15], [-15, -15]],
       ['school', [22, 40], [12, 40]],

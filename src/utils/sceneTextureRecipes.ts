@@ -88,7 +88,11 @@ import {
   getFacilityFinish,
   getFacilityRug,
 } from '../components/facilities/facilityTextures';
-import { generateVesselShellMaps, storageTankShellLayout } from '../textures/vesselShell';
+import {
+  generateVesselShellMaps,
+  storageTankShellLayout,
+  storageTankShellSeed,
+} from '../textures/vesselShell';
 import {
   getAllotmentTextures,
   getFountainWaterTextures,
@@ -163,9 +167,21 @@ export const SCENE_TEXTURE_RECIPES = {
   facilityCarpet: () => getFacilityFinish('carpet'),
   facilityCeilingGrid: () => getFacilityFinish('ceilingGrid'),
   facilityPaint: () => getFacilityFinish('paint'),
-  // Horizontal utility tank-farm painted-steel shell maps (1024 x 768 RGBA, 2 sizes).
-  storageTankShell_3x10: () => generateVesselShellMaps(storageTankShellLayout(3, 10)),
-  storageTankShell_2_5x8: () => generateVesselShellMaps(storageTankShellLayout(2.5, 8)),
+  // Horizontal utility tank-farm painted-steel shell maps (1024 x 768 RGBA, 2 sizes, 3 tanks).
+  // One per tank: the head run-off is seeded by asset id; roughness and normal
+  // are shared by the two 3 x 10 tanks (same keys), only the colour map differs.
+  storageTankShell_3x10: () =>
+    generateVesselShellMaps(
+      storageTankShellLayout(3, 10, storageTankShellSeed('utility-fuel-oil-01'))
+    ),
+  storageTankShell_2_5x8: () =>
+    generateVesselShellMaps(
+      storageTankShellLayout(2.5, 8, storageTankShellSeed('utility-process-oil-02'))
+    ),
+  storageTankShell_3x10_diesel: () =>
+    generateVesselShellMaps(
+      storageTankShellLayout(3, 10, storageTankShellSeed('utility-diesel-03'))
+    ),
   // Canal lock gate oak/iron maps (512 x 256 RGBA) and village allotment crop atlas (256 x 256 RGBA).
   lockGateSurface: () => getLockGateTextures(),
   allotmentSurface: () => getAllotmentTextures(),

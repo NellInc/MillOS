@@ -719,8 +719,10 @@ const unchangedSourceHashes = {
   // Re-baselined 2026-11-03 (with Nell's consent) after syncing main to origin/main:
   // local work had edited these files. Reviewed in test-results/art-review/
   // river-custody-20261103 (river, receiving, water); the grounding checks above pass.
+  // 2026-12-09, reviewed (D-132): the hedge crown carries the foliage depth the
+  // leaf shading reads (dark at its foot and in its heart); placement unchanged.
   'src/components/exterior/HedgeFoliage.tsx':
-    '127e51627a4e407fd3ea8ca36f568d6aadfca254184b224458fc0c59788ba989',
+    '04c828b258f0209a84f270e5bd98aa0b1fa8e0d1bcbd1c28d7bd9f4b0b464f63',
   // Re-baselined 2026-11-06 under Nell's 'FIX EVERYTHING USE YOUR BEST JUDGMENT';
   // reviewed in test-results/art-review/groupB-after2 (forge): crown sprays sit
   // inside the leaf mass, the leader covers the bole's cap, the limbs taper.
@@ -731,8 +733,10 @@ const unchangedSourceHashes = {
   // (`clutterVisibleCount`) and keeps Halton order; hedge placement unchanged.
   // 2026-12-05, reviewed (cee862a0): foliage material envMapIntensity 0.55; hedge placement unchanged.
   // 2026-12-06, reviewed (Wave HU): canopyTint saturation/lightness tuning; hedge placement unchanged.
+  // 2026-12-09, reviewed (D-132): leaf-hued crown materials, depth shading, low
+  // proxy shadow casters and clutter tufts; hedge placement unchanged.
   'src/components/scenery/InstancedFoliage.tsx':
-    '96fb7793744fe2fee8d304145e79b297544b816cb77dcefbc20242a65c1eadf0',
+    'b8c1ac3559d3d7527b4511619211a1919b3f6fbf84e8642f985ce60ae9044e7f',
   // 2026-12-05, reviewed (cee862a0): wind driver material/uniform updates; placement unchanged.
   'src/components/scenery/WindDriver.tsx':
     'd39401cf1d8b928ce2a069a6e1f37e867aed6e90f83ff2b54981289100c7b968',
@@ -740,7 +744,11 @@ const unchangedSourceHashes = {
   // 2026-12-06, reviewed (Waves HL-HU): material-only surface finish tuning; heights/grounding unchanged.
   // 2026-12-06, reviewed (Wave IU): material-only wet-puddle direct specular sheen; heights/grounding unchanged.
   // 2026-12-06, reviewed (Pass 1 Look-Dev): foliage crown translucency and wet storm Mill-facade puddle reflection; heights/grounding unchanged.
-  'src/utils/worldSurface.ts': '5d23d6800fc1b6f284d5ff25b2288dbd4a68b1f7d8beb7f61abdaf97c834de11',
+  // 2026-12-09, reviewed (D-135): the arris as close-up detail, value-noise vehicle
+  // grime, facing clamps, the sheet-roof finish removed; heights/grounding unchanged.
+  // 2026-12-12, reviewed (D-142 round 4): tank paint classed apart from concrete, plate
+  // seams, per-plate tone and rain streaks on the tanks; heights/grounding unchanged.
+  'src/utils/worldSurface.ts': 'f4aa7e533c9694f42606f2fcf34ded0f9bbc7450c0e9ea8ba826a32939459025',
   // Current f8de1b6 delivery preserves its generated-surface and material owners.
   // This placement-only repair must keep those full-file inputs exact.
   'src/components/models/GeneratedGeometrySurface.tsx':
@@ -757,18 +765,26 @@ const unchangedSourceHashes = {
   // 2026-11-07, reviewed: two parkland trees moved off the railway road
   // (D-047) to (55.5, 100) and (86.5, 99.5); no geometry changed.
   // 2026-12-06, reviewed (Wave HU): TREE_FOLIAGE_MATERIALS tint tuning; geometry and placement unchanged.
+  // 2026-12-09, reviewed (D-132): valley groves and woodland seeding, trunk
+  // spacing and foliage variants; the riverbank hedge and its trees are untouched.
   'src/components/exterior/ExteriorVegetation.tsx':
-    'ae700c7bfd8993faad9bae8bc5ca40762ecf8506a516b8376128fc30513487e7',
+    '27cca75846e4f39443c1b95b35d722d517d06bbe2a959f7390f73967ceafeaf1',
   // 2026-11-07, reviewed: adds only the railway road's dirt band (D-047),
   // far from the riverbank; no existing region changed.
+  // 2026-12-09, reviewed (D-133): splat regions follow the one ground-character
+  // map; the generator samples no height.
   'src/components/terrain/splatMapGenerator.ts':
-    'f2d2299a992ee2b85b961d1cdaec227a2c196e6506dd11d571b155bb40f743b7',
+    '6eb3cb63d14f60ee84fc0798ec82c4ef10968650a3c8de127bfa91f83f34c29f',
+  // 2026-12-09, reviewed (D-133): one yard paving tint (YARD_CONCRETE_GAIN) and a
+  // road tarmac gain; colours only.
   'src/components/terrain/terrainTypes.ts':
-    '7725c817cd4b1fe4aae9cde34b62196d5b304a7cc36beb0803970614e5c078a4',
+    'e4d0106b657a4a0ecb65eaf9985c61e975353070b0625c390fab4905266dc6f1',
   // 2026-12-05, reviewed (cee862a0): terrain material tuning; heightfield/grounding unchanged.
   // 2026-12-06, reviewed (Wave HU): roughnessRemap tuning; heightfield and grounding unchanged.
+  // 2026-12-09, reviewed (D-133): binds the ground-character map and the yard's own
+  // tarmac map; heightfield and grounding unchanged.
   'src/components/terrain/TerrainGround.tsx':
-    '15fe64a652262940ea29634c3066c8af2b9c260e278ab0a9ed3fedfda4240188',
+    'edaac1b58ab849ec164388aa0e587e25592f384a81c1b9b6e50d779ef8a12224',
   // 2026-11-08, reviewed: the south road's west edge line now stops at the
   // shuttle turnaround apron (STATION_ROAD_TURNAROUND_GAP_START); nothing else changed.
   'src/constants/siteLayout.ts': 'd1fa67be90ffa789b1d56d5b954eefdbbc3585ba2e8631643e23868ecbf24092',
@@ -789,7 +805,9 @@ const unchangedSourceHashes = {
   // 2026-11-12, reviewed: the truck tick names the forklift holding a truck on
   // the bell (truckbay/truckForkliftHold.ts, two imports and one call); no
   // geometry, material or position changed.
-  'src/components/TruckBay.tsx': 'ace11e369df765a7f185ecf129c75648dfd03355842d5d78bb83b9784a3a1ff5',
+  // 2026-12-09, reviewed (D-139, D-135): the label gate reads YARD_LABEL_GATE, and
+  // KEEP CLEAR is lettered larger, as road paint is; nothing was moved.
+  'src/components/TruckBay.tsx': 'cbe5d9692bebf20389994e24afa560da62bd9fd2b7f03138dbd30313aa9bfd36',
   'public/models/world/hedge-unit.glb':
     '808a45bf2a900a731887ef2605cec8a8de691b6c15e8440a3f82d64b0d8cf81b',
   // 2026-11-28, reviewed (Round 7 polish): metallic PBR cast-iron ends/bolts
@@ -821,7 +839,11 @@ it('preserves shared foliage, atlas, terrain, bridge, navigation, receiving-road
   // 2026-11-28, reviewed: fitRiverCulvertBank supplies graded meadow/grass/soil
   // vertex colors matching ROAD_TUNNEL_EARTH_MATERIAL (vertexColors: true); all
   // ring, earth, water, shore, footbridge and navigation geometry stays identical.
+  // 2026-12-09, reviewed (D-134): the river's shore stones take the lake's pebble
+  // segment count and stone weathering (contact shade, a wet band, algae, moss) in
+  // their vertex colours; ring, earth, water, footbridge and navigation geometry
+  // stay identical.
   expect(createHash('sha256').update(retained).digest('hex')).toBe(
-    '4865a6e3cb752e84a23ef895a82aae94822b29faf32fbb72f1ef5b9eea2afe3c'
+    '9ed7250883719115802c30642699d38d8e2924cad0b249a780814c115b9fea76'
   );
 });

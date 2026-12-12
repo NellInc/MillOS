@@ -30,11 +30,12 @@
  *
  * FRAGMENT TAP BUDGET (per fragment, pure grass - most of any exterior frame)
  *   low     2  splat + grass albedo
- *   medium  4  splat + grass albedo + grass surface + macro (far only)
- *   high    5  ... + macro (near)
- *   ultra   5
- * Worst case, a fragment sitting on a four-way region transition, is 11 on
- * high/ultra and 10 on medium.
+ *   medium  5  splat + ground character + grass albedo + grass surface + macro (far only)
+ *   high    6  ... + macro (near)
+ *   ultra   6
+ * Worn ground (the character map's wear) adds the two dirt taps where it
+ * lies. Worst case, a fragment sitting on a four-way region transition, is 12
+ * on high/ultra and 11 on medium.
  *
  * Every gate in this shader is a REAL branch, not a multiply by zero: a
  * multiply still issues the sample and pays for it in full. `uHasSurfaceMaps`,
@@ -51,7 +52,12 @@ import {
   WET_GROUND_GLSL,
   WET_PUDDLE_REFLECTION_GLSL,
 } from '../../shaders/surfaceWetness';
-import { CONCRETE_SLAB_GLSL, SLAB_JOINT_PITCH, SLAB_JOINT_WIDTH } from '../../utils/concreteSlab';
+import {
+  CONCRETE_SLAB_GLSL,
+  HARDSTANDING_STRENGTH,
+  SLAB_JOINT_PITCH,
+  SLAB_JOINT_WIDTH,
+} from '../../utils/concreteSlab';
 import { WORLD_SURFACE_STRENGTH } from '../../utils/worldSurface';
 import { GRASS_GRIT_CELL, SURFACE_GRIT_GLSL } from '../../utils/surfaceGrit';
 import { useEffect, useMemo, useRef } from 'react';
@@ -66,6 +72,32 @@ import { POLYGON_OFFSET } from '../../constants/renderLayers';
 import { createWaterCausticUniforms, injectWaterCaustics } from '../../utils/waterCaustics';
 import { WATER_PROFILES } from '../../utils/waterAppearance';
 import { MILLOS_RIVER_CONFIG } from './splatMapGenerator';
+import { GRASS_BLADE_LEAN, GRASS_BLADE_LEAN_GLSL, GROUND_TINT, TER_BLADE } from './groundCharacter';
+import { visualTerm } from '../../runtime/visualTerms';
+
+/** The ground character map's colour and wear (lush / dry, mown, worn earth). */
+const TER_GROUND = visualTerm('terGround');
+/** The ground character map's undulation normal. */
+const TER_RELIEF = visualTerm('terRelief');
+/** Grazing sheen on dry grass, the physical stand-in for the old sun-warm gate. */
+const TER_SHEEN = visualTerm('terSheen');
+/**
+ * Lit sward toward olive (2026-12-11): the lawns rendered at b/r 0.52-0.54
+ * and g/r 1.34-1.36 in sun (water, village), past the handbook's olive
+ * (#4b5d35-#62753f, b/r 0.64-0.71). A share of the grass albedo moves to its
+ * own luminance, so mean brightness holds and only the acid goes.
+ */
+const TER_LAWN_TONE = visualTerm('terLawnTone');
+export const TER_LAWN_DESATURATE = 0.16;
+
+const glslVec3 = (v: readonly number[]) => `vec3(${v.map((c) => c.toFixed(4)).join(', ')})`;
+
+/**
+ * Mown stripes: 1.4 m passes (a ride-on deck), so 2 pi / 2.8 m of phase per
+ * metre across them. They run along world X, the village's and the offices'
+ * own grid.
+ */
+const TER_STRIPE_FREQUENCY = ((2 * Math.PI) / 2.8).toFixed(5);
 
 /**
  * The river has no bed mesh: its bed is this terrain, cut below the -2 m
@@ -145,6 +177,12 @@ interface TerrainMaterialProps {
    * band. This is the per-fragment cost knob for tiers below `high`.
    */
   macroNearAmount?: number;
+  /**
+   * The baked ground character map (`groundCharacter.ts`): undulation slope in
+   * RG, lush in B, mown / worn in A, over the splat map's own UV. Omit to keep
+   * the ground uniform (the `low` tier).
+   */
+  characterMap?: THREE.Texture;
   /** World bounds the splat map is painted over (SPLAT_BOUNDS, not the mesh). */
   bounds?: TerrainBounds;
 }
@@ -207,6 +245,16 @@ function createTerrainUniforms(props: TerrainMaterialProps) {
     uMacroNoise: { value: props.macroNoise ?? null },
     uMacroAmount: { value: props.macroNoise ? (props.macroAmount ?? 1.0) : 0.0 },
     uMacroNearAmount: { value: props.macroNoise ? (props.macroNearAmount ?? 1.0) : 0.0 },
+    uTerCharacter: { value: props.characterMap ?? null },
+    uTerHasCharacter: { value: props.characterMap ? 1.0 : 0.0 },
+    // Visual terms, BY REFERENCE (runtime/visualTerms.ts): 0 removes the term.
+    uTerGround: TER_GROUND,
+    uTerRelief: TER_RELIEF,
+    uTerSheen: TER_SHEEN,
+    uTerLawnTone: TER_LAWN_TONE,
+    uTerBlade: TER_BLADE,
+    // The worn-hardstanding term, declared in CONCRETE_SLAB_GLSL.
+    uMatHardstanding: HARDSTANDING_STRENGTH,
     uGrassScale: { value: props.grassScale ?? 10.0 },
     uAsphaltScale: { value: props.asphaltScale ?? 5.0 },
     uRoadScale: { value: props.roadScale ?? 8.0 },
@@ -309,17 +357,29 @@ const fragmentShaderPreamble = `
   uniform float uBlendSharpness;
   uniform vec2 uTerrainBoundsMin;
   uniform vec2 uTerrainBoundsMax;
+  uniform sampler2D uTerCharacter;
+  uniform float uTerHasCharacter;
+  uniform float uTerGround;
+  uniform float uTerRelief;
+  uniform float uTerSheen;
+  uniform float uTerLawnTone;
+  uniform float uTerBlade;
 
   varying vec3 vWorldPosition;
   varying vec3 vWorldNormal;
+
+  const vec3 TER_DRY = ${glslVec3(GROUND_TINT.dry)};
+  const vec3 TER_LUSH = ${glslVec3(GROUND_TINT.lush)};
+  const vec3 TER_LAWN = ${glslVec3(GROUND_TINT.lawn)};
 
   vec3 gTerrainAlbedo;
   float gTerrainRoughness;
   float gTerrainAO;
   float gTerrainPuddle;
   float gTerrainGrassWeight;
+  float gTerrainKept = 0.0;
   vec3 gTerrainNormalWorld;
-
+${GRASS_BLADE_LEAN_GLSL}
   // Flat surface: normal straight up in tangent space, mid roughness, mid
   // height. Used for channels whose weight is too small to be worth a tap.
   const vec4 TERRAIN_FLAT_SURFACE = vec4(0.5, 0.5, 0.85, 0.5);
@@ -339,11 +399,32 @@ const fragmentShaderPreamble = `
     vec4 slab = millosConcreteSlab(worldXZ, ${SLAB_JOINT_PITCH.toFixed(1)}, ${SLAB_JOINT_WIDTH.toFixed(3)});
     // Blade-clump break-up for the near grass (surfaceGrit.ts), zero at range.
     float grassGritTone = millosGrit(worldXZ, ${GRASS_GRIT_CELL.toFixed(3)});
+    // Mown stripes, faded out before a pass narrows to a pixel. Top level for
+    // the same fwidth reason as the slab.
+    vec2 terFootprint = fwidth(worldXZ);
+    float terStripePhase = worldXZ.y * ${TER_STRIPE_FREQUENCY};
+    float terStripe = clamp(sin(terStripePhase) * 3.0, -1.0, 1.0) *
+      (1.0 - smoothstep(0.35, 0.9, terFootprint.y * ${TER_STRIPE_FREQUENCY}));
     vec2 splatUV = (worldXZ - uTerrainBoundsMin) / (uTerrainBoundsMax - uTerrainBoundsMin);
     vec4 splat = texture2D(uSplatMap, splatUV);
 
     float totalWeight = splat.r + splat.g + splat.b + splat.a + 0.001;
     vec4 weights = splat / totalWeight;
+
+    // Ground character (groundCharacter.ts), one tap at the splat's own UV.
+    // Worn ground is the dirt channel's packed earth, moved over from the grass
+    // weight BEFORE the channel gates and the height blend: the earth's own
+    // albedo and relief arrive, and the blend frays the boundary against the
+    // grass tussocks, so a path shoulder is ragged at centimetre scale from a
+    // field baked at half a metre.
+    vec4 terChar = vec4(0.5);
+    if (uTerHasCharacter > 0.5) terChar = texture2D(uTerCharacter, splatUV);
+    float terLush = mix(0.5, terChar.b, uTerGround);
+    float terKept = clamp(terChar.a * 2.0 - 1.0, 0.0, 1.0) * uTerGround;
+    gTerrainKept = terKept;
+    float terWear = clamp(1.0 - terChar.a * 2.0, 0.0, 1.0) * uTerGround;
+    weights.a += weights.r * terWear;
+    weights.r *= 1.0 - terWear;
 
     vec2 grassUV = vec2(
       worldXZ.x * TERRAIN_GRASS_COS - worldXZ.y * TERRAIN_GRASS_SIN,
@@ -400,6 +481,15 @@ const fragmentShaderPreamble = `
       // different mip levels of one texture means two separate cache footprints.
       if (hasSurface) surfGrass = texture2D(uGrassSurface, grassUV);
     }
+    // Lush toward a deeper cooler green, parched toward straw, mown lawn a
+    // fresher even green with its passes. The same numbers as groundTint().
+    float terS = terLush * 2.0 - 1.0;
+    vec3 terTint = mix(vec3(1.0), terS >= 0.0 ? TER_LUSH : TER_DRY, abs(terS));
+    terTint *= mix(vec3(1.0), TER_LAWN, terKept);
+    terTint *= 1.0 + 0.07 * terStripe * smoothstep(0.6, 0.85, terKept);
+    albedoGrass *= terTint;
+    albedoGrass = mix(albedoGrass, vec3(dot(albedoGrass, vec3(0.2126, 0.7152, 0.0722))),
+      ${TER_LAWN_DESATURATE.toFixed(2)} * uTerLawnTone);
     if (weights.g > TERRAIN_WEIGHT_EPS) {
       if (uHasAsphaltTexture > 0.5) {
         albedoAsphalt = texture2D(uAsphaltTexture, asphaltUV).rgb * uAsphaltColor;
@@ -515,6 +605,8 @@ const fragmentShaderPreamble = `
       // in exchange for the variation. This keeps the variation and the mean.
       macroTint *= mix(1.06, 0.94, soil);
       macroTint += vec3(hue * 0.12, hue * 0.03, -hue * 0.09);
+      vec3 pavedMacro = vec3((0.85 + 0.3 * dry) * mix(1.04, 0.96, soil));
+      macroTint = mix(pavedMacro, macroTint, clamp(weights.r + weights.a, 0.0, 1.0));
 
       albedo *= mix(vec3(1.0), macroTint, uMacroAmount);
       // Grass tile break, mean-centred on 0.5 by the generator and standardised
@@ -530,6 +622,18 @@ const fragmentShaderPreamble = `
     float slabTone = slab.y * 0.08 + slab.w * 0.11;
     float slabDark = max(slab.x * 0.5, slab.z * 0.08);
     albedo *= 1.0 + (slabTone - slabDark) * weights.g * clamp(uSurfStrength, 0.0, 1.0);
+    // Worn hardstanding (concreteSlab.ts, term matHardstanding): oil,
+    // patch repairs, cracks, chipped arrises, moss in the joints, gullies. The
+    // footprint is taken at the top level, so the body runs only where the
+    // hardstanding channel lies and grass fragments never pay for it.
+    vec3 hardTint = vec3(1.0);
+    float hardRough = 0.0;
+    float hardHeight = 0.0;
+    float hardWeight = weights.g * clamp(uMatHardstanding, 0.0, 1.0);
+    if (hardWeight > TERRAIN_WEIGHT_EPS) {
+      millosHardstandingWearFw(worldXZ, ${SLAB_JOINT_PITCH.toFixed(1)}, terFootprint, hardTint, hardRough, hardHeight);
+      albedo *= mix(vec3(1.0), hardTint, hardWeight);
+    }
     float grassGrit = grassGritTone * 0.22 * weights.r * clamp(uSurfStrength, 0.0, 1.0);
     albedo *= 1.0 + grassGrit;
 
@@ -557,7 +661,7 @@ const fragmentShaderPreamble = `
       surfGrass.b, surfAsphalt.b, surfRoad.b, surfDirt.b
     ) * uRoughnessRemap;
     gTerrainRoughness = hasSurface
-      ? clamp(dot(channelRoughness, weights), 0.05, 1.0)
+      ? clamp(dot(channelRoughness, weights) + hardRough * hardWeight, 0.05, 1.0)
       : 0.8;
 
     vec3 worldNormal = normalize(vWorldNormal);
@@ -594,6 +698,14 @@ const fragmentShaderPreamble = `
       // Fade micro-relief out with distance. Beyond ~165 units a texel is far
       // smaller than a pixel and the perturbation only aliases into sparkle.
       tangentXY *= 1.0 - smoothstep(70.0, 165.0, viewDist);
+
+      // Ground undulation from the character map: hummocks of 4-26 m that a
+      // low sun rakes across. Metres-scale, so unlike the micro relief above it
+      // still resolves at range; it goes only where the map's own texels shrink
+      // below a pixel. On grass and worn earth, never on surfaced ground.
+      vec2 terSlope = (terChar.rg - 0.5) * 0.5;
+      tangentXY -= terSlope * (weights.r + weights.a) * uTerRelief *
+        (1.0 - smoothstep(260.0, 420.0, viewDist));
 
       float tangentZ = sqrt(max(1.0 - dot(tangentXY, tangentXY), 0.05));
 
@@ -648,6 +760,18 @@ const fragmentShaderRoughnessReplace = `
 // correct anchor for replacing the shading normal.
 const fragmentShaderNormalReplace = `
   normal = normalize((viewMatrix * vec4(gTerrainNormalWorld, 0.0)).xyz);
+  // Standing blades face a low sun (groundCharacter.ts, GRASS_BLADE_LEAN):
+  // grass only, by its cover, less where it is mown short. Earth, paths,
+  // hardstanding and rock keep their own normal.
+  #if NUM_DIR_LIGHTS > 0
+    float terLean = gTerrainGrassWeight * uTerBlade *
+      mix(${GRASS_BLADE_LEAN.meadow.toFixed(3)}, ${GRASS_BLADE_LEAN.lawn.toFixed(3)}, gTerrainKept);
+    if (terLean > 0.0005) {
+      vec3 terUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+      vec3 terGeometric = normalize((viewMatrix * vec4(normalize(vWorldNormal), 0.0)).xyz);
+      normal = terBladeLean(normal, terGeometric, terUp, directionalLights[0].direction, terLean);
+    }
+  #endif
 `;
 
 // <aomap_fragment> is the first point at which reflectedLight is in scope.
@@ -659,15 +783,14 @@ const fragmentShaderAOReplace = `
   if (dryGrass > 0.001) {
     reflectedLight.directSpecular *= mix(1.0, 0.18, dryGrass);
     reflectedLight.indirectSpecular *= mix(1.0, 0.30, dryGrass);
-    // Sunlit meadow blade scatter + grazing blade translucency: warms direct-sunlit
-    // dry grass toward luminous golden-olive while leaving shadows (directDiffuse == 0),
-    // night, and rain cool-emerald.
-    float grassSun = clamp(dot(reflectedLight.directDiffuse, vec3(0.299, 0.587, 0.114)) * 18.0, 0.0, 1.0);
-    float sunWarmth = clamp((reflectedLight.directDiffuse.r - reflectedLight.directDiffuse.b * 0.90) * 16.0, 0.0, 1.0);
-    float bladeSheen = pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 1.8);
-    float grassWarmGate = dryGrass * grassSun * (0.48 + 0.52 * sunWarmth);
-    reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.85, 1.52, 0.56), grassWarmGate);
-    reflectedLight.directDiffuse += vec3(0.095, 0.078, 0.022) * grassWarmGate * (0.28 + 0.72 * bladeSheen);
+    // Grazing sheen: seen low, a sward shows more of its blades' sunlit sides
+    // and their translucency, a little paler and warmer. This replaced a gate
+    // that multiplied every sunlit grass fragment by (1.85, 1.52, 0.56) and
+    // added a yellow on top, which is what turned an olive albedo into the
+    // #6fcf2f lime of every exterior frame. Only the sun's own diffuse scales,
+    // so shade, night and rain are untouched.
+    float bladeSheen = pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 2.0);
+    reflectedLight.directDiffuse *= 1.0 + vec3(0.16, 0.15, 0.06) * bladeSheen * dryGrass * uTerSheen;
   }
   if (gTerrainPuddle > 0.0) {
     #ifdef USE_FOG
@@ -837,6 +960,8 @@ export function TerrainMaterial(props: TerrainMaterialProps) {
     if (props.blendSharpness !== undefined) {
       uniforms.uBlendSharpness.value = props.blendSharpness;
     }
+    uniforms.uTerCharacter.value = props.characterMap ?? null;
+    uniforms.uTerHasCharacter.value = props.characterMap ? 1.0 : 0.0;
   }, [props]);
 
   // Create material with custom shader injection
@@ -867,7 +992,10 @@ export function TerrainMaterial(props: TerrainMaterialProps) {
     // INSTEAD of hashing the injected source, so it has to be bumped whenever
     // that source changes or a warm program cache could serve the old one.
     // v15: river-bed caustics after the light loop (utils/waterCaustics.ts).
-    mat.customProgramCacheKey = () => `terrain_v15_${hasDisplacementKey}`;
+    // v16: ground character map (groundCharacter.ts), mown stripes, the
+    // sun-warm gate replaced by a grazing sheen.
+    // v17: the included concrete wear code changed (concreteSlab.ts, 2026-12-11).
+    mat.customProgramCacheKey = () => `terrain_v17_${hasDisplacementKey}`;
 
     // Inject custom shader code
     mat.onBeforeCompile = (shader) => {

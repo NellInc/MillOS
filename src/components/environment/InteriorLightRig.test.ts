@@ -14,6 +14,7 @@ import {
   floorPoolPositions,
   zoneLightPositions,
   zoneWorkLightIntensity,
+  zoneWorkLightIntensity as zoneWorkLightIntensityFor,
 } from './InteriorLightRig';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { sampleAtmosphere, sampleCelestial } from '../../simulation/atmosphere';
@@ -60,6 +61,10 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 describe('zone lights', () => {
   it('adds bounded warm night power without changing noon or introducing a switch', () => {
+    // The pre-contract curve, which the `litIndoorSky` control returns to.
+    // With the indoor sky term on (D-124) indoorSky.test.ts pins the curve.
+    const zoneWorkLightIntensity = (daylight: number) =>
+      zoneWorkLightIntensityFor(daylight, 'medium', false, false);
     expect(zoneWorkLightIntensity(1)).toBe(ZONE_LIGHT_INTENSITY);
     expect(zoneWorkLightIntensity(0)).toBeCloseTo(ZONE_LIGHT_INTENSITY * 1.65, 10);
     expect(zoneWorkLightIntensity(NaN)).toBe(ZONE_LIGHT_INTENSITY);
@@ -187,7 +192,10 @@ describe('zone lights', () => {
       new THREE.Vector3(x, SITE_LAYOUT.datum.interiorFloor, z),
       UP
     );
-    const ambient = sampleCelestial(sampleAtmosphere(0, 12, 'clear')).ambientLightIntensity;
+    // The yardstick the pool was tuned against: the old 0.22 noon ambient.
+    // The energy contract (D-124) moved the daylight fill into the hemisphere (ambient is now a
+    // 0.02 floor), so the live ambient no longer measures a pool.
+    const ambient = 0.22;
 
     expect(irradiance).toBeGreaterThan(ambient * 3);
     expect(irradiance).toBeLessThan(ambient * 6);
@@ -252,7 +260,7 @@ describe('zone light count by quality tier', () => {
       expect([...new Set(reference.map((position) => position[2]))]).toEqual([-8, 30]);
       expect(zoneWorkLightIntensity(1, quality, true)).toBe(380);
       expect(zoneWorkLightIntensity(0, quality, true)).toBeCloseTo(627);
-      expect(zoneWorkLightIntensity(1, quality)).toBeCloseTo(ZONE_LIGHT_INTENSITY);
+      expect(zoneWorkLightIntensity(1, quality, false, false)).toBeCloseTo(ZONE_LIGHT_INTENSITY);
     }
   });
 
@@ -372,5 +380,19 @@ describe('createLightPoolTexture', () => {
     expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
     expect(texture.generateMipmaps).toBe(false);
     texture.dispose();
+  });
+});
+
+describe('the hall keeps its day lighting until sunset (litHallDusk)', () => {
+  it('holds the evening warmth off with the sun up and lets it through from the horizon down', async () => {
+    const { hallDuskHold } = await import('./InteriorLightRig');
+    const { sampleAtmosphere } = await import('../../simulation/atmosphere');
+    const at = (hour: number) => sampleAtmosphere(1, hour, 'clear').solarElevation;
+    expect(hallDuskHold(at(17.25), 1)).toBe(0);
+    expect(hallDuskHold(at(12), 1)).toBe(0);
+    expect(hallDuskHold(at(18), 1)).toBe(1);
+    expect(hallDuskHold(at(22), 1)).toBe(1);
+    // The control restores the old curve at every hour.
+    expect(hallDuskHold(at(17.25), 0)).toBe(1);
   });
 });

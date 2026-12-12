@@ -16,9 +16,35 @@ import {
   blendTileEdges,
 } from '../utils/textureGenerator';
 
+/**
+ * The base the truck yard's aggregate was tuned on: the map the yard and the
+ * terrain's hardstanding channel multiply up to concrete (`yardTarmacColor`).
+ * Passed explicitly, it reproduces that map byte for byte.
+ */
+export const TARMAC_YARD_BASE: [number, number, number] = [0.4, 0.41, 0.43];
+/** The options that reproduce the yard map: its base and its aggregate tones. */
+export const TARMAC_YARD_OPTIONS: TarmacOptions = {
+  baseColor: TARMAC_YARD_BASE,
+  aggregateTone: 0.42,
+  stoneTone: 0.38,
+};
+
+/**
+ * Linear gain that turns the yard map (TARMAC_YARD_BASE) into the handbook's
+ * sunlit concrete, #9a968d, on average. Unequal channels cancel the map's
+ * cool binder. The palest aggregate stays under 0.85 after it (tarmac.test.ts):
+ * a surface must not reflect more than it receives. Shared by the truck yard
+ * and the terrain's hardstanding channel so the two never seam.
+ */
+export const YARD_CONCRETE_GAIN: [number, number, number] = [2.41, 2.16, 1.72];
+
 export interface TarmacOptions {
   baseColor?: [number, number, number]; // Base asphalt color (R, G, B 0-1)
   aggregateAmount?: number; // Amount of visible aggregate (0-1)
+  /** sRGB floor of the fine chippings; they sit +0.02 to +0.11 over the binder. */
+  aggregateTone?: number;
+  /** sRGB floor of the sparse larger stones. */
+  stoneTone?: number;
   wearAmount?: number; // Wear/weathering amount (0-1)
   oilStains?: boolean; // Include oil stain patches
 }
@@ -32,18 +58,24 @@ export const generateTarmac = (
   options: TarmacOptions = {}
 ): THREE.DataTexture => {
   const {
-    // Authored in sRGB. 0.40 sRGB decodes to ~0.133 linear, keeping directly
-    // lit roads dark and weathered without crushing their aggregate detail.
-    // Covered logistics aprons apply their own restrained diffuse-sky floor;
-    // raising this shared map further would over-light every road on the site.
-    baseColor = [0.4, 0.41, 0.43],
+    // Authored in sRGB: worn asphalt binder. The map's MEAN is pinned to the
+    // handbook's worn tarmac, linear ~0.095 (#57595c), by tarmac.test.ts; the
+    // light aggregate lifts it a little above the binder, which is the point:
+    // the stones read at close range. The old 0.40 base (mean 0.134) displayed
+    // at 41% beside sunlit concrete's 52% under D-124. The yard keeps that
+    // map through TARMAC_YARD_BASE.
+    baseColor = [0.33, 0.34, 0.355],
     aggregateAmount = 0.4,
+    // Relative to the binder, as on the yard map (0.42 / 0.38 over 0.40), so
+    // the aggregate keeps the same restrained contrast on the darker road.
+    aggregateTone = 0.35,
+    stoneTone = 0.31,
     wearAmount = 0.3,
     oilStains = true,
   } = options;
 
-  // v7: restrained, rounded aggregate. Keep old HMR cache entries separate.
-  const cacheKey = `tarmac-v7-${size}-${baseColor.join(',')}-${aggregateAmount}-${wearAmount}-${oilStains}`;
+  // v8: aggregate tones relative to the binder. Keep old HMR cache entries separate.
+  const cacheKey = `tarmac-v8-${size}-${baseColor.join(',')}-${aggregateAmount}-${aggregateTone}-${stoneTone}-${wearAmount}-${oilStains}`;
 
   return getTexture(cacheKey, () => {
     const data = new Uint8Array(size * size * 4);
@@ -74,7 +106,7 @@ export const generateTarmac = (
         if (aggregateNoise > 1 - aggregateAmount * 0.7) {
           const distance = Math.hypot((aggregateX % 1) - 0.5, (aggregateY % 1) - 0.5);
           const coverage = 1 - THREE.MathUtils.smoothstep(distance, 0.18, 0.64);
-          const brightness = 0.42 + aggregateNoise * 0.09;
+          const brightness = aggregateTone + aggregateNoise * 0.09;
           const blend = coverage * 0.55;
           r = r * (1 - blend) + brightness * blend;
           g = g * (1 - blend) + brightness * blend;
@@ -87,7 +119,7 @@ export const generateTarmac = (
         const bigY = v * 30;
         const bigAggregate = hash(Math.floor(bigX), Math.floor(bigY));
         if (bigAggregate > 0.93) {
-          const stoneColor = 0.38 + hash(Math.floor(bigX) + 100, Math.floor(bigY)) * 0.1;
+          const stoneColor = stoneTone + hash(Math.floor(bigX) + 100, Math.floor(bigY)) * 0.1;
           const coverage =
             1 -
             THREE.MathUtils.smoothstep(Math.hypot((bigX % 1) - 0.5, (bigY % 1) - 0.5), 0.12, 0.55);

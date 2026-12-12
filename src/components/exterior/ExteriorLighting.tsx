@@ -7,6 +7,7 @@ import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { getRuntimeMode } from '../../runtime/runtimeMode';
 import { getStartupSnapshot, startupDrawsOffscreen } from '../../utils/startupReadiness';
 import { logger } from '../../utils/logger';
+import { onVisualTerm } from '../../runtime/visualTerms';
 
 /** Working if the west walk has regularly spaced pools and no posts in its paving. */
 export const WEST_FACTORY_PATH = {
@@ -115,15 +116,37 @@ export const getExteriorLampLevel = (gameTime: number): number => {
   return (hour - duskStart) / (duskEnd - duskStart);
 };
 
-const createLampPoolTexture = (): THREE.DataTexture => {
+/**
+ * THE POOL IS A LAMP'S FOOTPRINT, NOT A DISC (term `litLampPool`). The old
+ * falloff, (1 - d)^2.2, is a broad flat-topped disc: seen down a row at a low
+ * angle each read as a stamped ellipse and neighbours merged into one band. A
+ * lamp at height h lights the ground by cos^3 / distance^2, which falls as
+ * (1 + (r / h)^2)^-1.5: a bright spot under the head and a long faint skirt.
+ * With h at 0.32 of the pool radius the skirt is 0.03 at the rim; it is taken
+ * down to exactly 0 there. A fifth less light in all, held under the head.
+ * Self-contained: `GuardShackFixture.test.tsx` evaluates this declaration alone.
+ */
+export const lampPoolFootprint = (distance: number): number => {
+  const d = Math.min(1, Math.max(0, distance));
+  const fall = (r: number) => Math.pow(1 + (r / 0.32) ** 2, -1.5);
+  const rim = fall(1);
+  return Math.max(0, (fall(d) - rim) / (1 - rim));
+};
+
+const createLampPoolTexture = (footprint = true): THREE.DataTexture => {
   const size = 64;
   const data = new Uint8Array(size * size * 4);
+  const fall = (r: number) => Math.pow(1 + (r / 0.32) ** 2, -1.5);
+  const rim = fall(1);
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
       const dx = (x + 0.5) / size - 0.5;
       const dy = (y + 0.5) / size - 0.5;
       const distance = Math.sqrt(dx * dx + dy * dy) * 2;
-      const alpha = Math.pow(Math.max(0, 1 - distance), 2.2);
+      // The footprint is `lampPoolFootprint`, restated (see the note above).
+      const alpha = footprint
+        ? Math.max(0, (fall(Math.min(1, distance)) - rim) / (1 - rim))
+        : Math.pow(Math.max(0, 1 - distance), 2.2);
       const offset = (y * size + x) * 4;
       // Keep hue in the material, not in both the texture and material. The
       // previous double tint produced opaque mustard circles at full night.
@@ -154,7 +177,7 @@ export const EXTERIOR_LAMP_LENS_MATERIAL = new THREE.MeshStandardMaterial({
 
 const LAMP_POOL_MATERIAL = new THREE.MeshBasicMaterial({
   color: '#ffb44a',
-  map: createLampPoolTexture(),
+  map: createLampPoolTexture(true),
   transparent: true,
   opacity: 0,
   blending: THREE.AdditiveBlending,
@@ -164,7 +187,39 @@ const LAMP_POOL_MATERIAL = new THREE.MeshBasicMaterial({
   polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
   polygonOffsetUnits: POLYGON_OFFSET.exteriorOverlay.units,
 });
-const LAMP_POOL_GEOMETRY = new THREE.CircleGeometry(1, 28);
+/**
+ * POOLS SIT ON THE HIGHEST PAVING. A pool was drawn at 0.045 m, under the
+ * truck yard's tarmac slab (top 0.08): the yard's four 14 m masts lit no
+ * ground at 22:00 except where their 18 m pools ran off the slab's edge. It is
+ * an additive glow with no depth write, so 10 cm over open ground does not
+ * read.
+ *
+ * The mesh transform stays at 0.045 for every pool: two committed tests hold it
+ * (`westRiverLampPool.lifecycle.test.tsx` pins `[0, 0.045, 0]`, and
+ * `westRiverLampGrounding.test.tsx` holds a caller's own pool geometry to the
+ * canonical pool's transform). The lift to `LAMP_POOL_HEIGHT` is therefore in
+ * the shared disc's own vertices. A caller's geometry (the west river walk's,
+ * already shaped to its terrain) is drawn 0.045 over its ground, as at HEAD.
+ */
+export const LAMP_POOL_HEIGHT = 0.1;
+const LAMP_POOL_MESH_HEIGHT = 0.045;
+
+// Same map slot either way, so the switch costs no recompile. The shipped map
+// is the footprint; the disc is built only if the control asks for it.
+const LAMP_POOL_MAPS: THREE.Texture[] = [];
+onVisualTerm('litLampPool', (value) => {
+  const footprint = value > 0.5;
+  if (LAMP_POOL_MAPS.length === 0 && LAMP_POOL_MATERIAL.map)
+    LAMP_POOL_MAPS[1] = LAMP_POOL_MATERIAL.map;
+  LAMP_POOL_MAPS[footprint ? 1 : 0] ??= createLampPoolTexture(footprint);
+  LAMP_POOL_MATERIAL.map = LAMP_POOL_MAPS[footprint ? 1 : 0];
+});
+// Local +z is world up once the mesh is laid flat; its z scale is 1.
+const LAMP_POOL_GEOMETRY = new THREE.CircleGeometry(1, 28).translate(
+  0,
+  0,
+  LAMP_POOL_HEIGHT - LAMP_POOL_MESH_HEIGHT
+);
 
 interface RegisteredPointLight {
   readonly light: THREE.PointLight | THREE.SpotLight;
@@ -176,6 +231,18 @@ const pointLights = new Set<RegisteredPointLight>();
 
 /** Shared dimmer for building windows and lamp glass. No shader recompilation. */
 export const EXTERIOR_LAMP_LEVEL = { value: 0 };
+
+/**
+ * Re-apply the lights that share `gain` after it changes. The driver writes
+ * intensities only when the lamp level or the light count moves, so a gain set
+ * by a visual term on a held frame would otherwise never reach the light.
+ */
+export function applyLampGain(gain: { value: number }): void {
+  for (const entry of pointLights) {
+    if (entry.gain === gain)
+      entry.light.intensity = entry.baseIntensity * EXTERIOR_LAMP_LEVEL.value * gain.value;
+  }
+}
 
 /**
  * A lamp is a punctual light only while it could light anything. At zero
@@ -211,6 +278,243 @@ declare global {
     __MILLOS_LAMPS__?: LampInstrument;
   }
 }
+
+/**
+ * LAMP HEADS GLOW (term `litLampGlow`). Medium has no bloom, so a lit lens was
+ * a flat warm patch with nothing round it: the lamps did not read as light
+ * sources at 22:00. Every mesh drawn with `EXTERIOR_LAMP_LENS_MATERIAL` gets a
+ * soft camera-facing halo, `LAMP_GLOW.scale` times its own size, in ONE
+ * instanced draw that is hidden by day. The lenses are found by walking the
+ * scene a few times as the world streams in (a lens merged across several
+ * lamps, wider than `maxLens`, is left out); no per-frame work beyond the
+ * level, and depth-tested, so a wall in front hides it.
+ */
+export const LAMP_GLOW = {
+  scale: 2.4,
+  minRadius: 0.3,
+  // Round 4 (blind read, c6-night): at 1.4 m a halo whose lens stood just
+  // behind a trailer roof or a mullion rose over it as a glow with no lamp.
+  maxRadius: 0.9,
+  // 1.6, not 1.2: the truck yard's 14 m mast heads have 1.55 m lenses, and at
+  // 1.2 they got no halo, so from above the heads that light the yard read dark
+  // (fidelity judge, c8art-night shipping and overview).
+  maxLens: 1.6,
+  maxInstances: 512,
+  peak: 0.5,
+  /** Frames between checks that each halo's lens is still drawn. */
+  visibilityEvery: 10,
+} as const;
+/**
+ * A lens mesh with this `userData` flag gets no halo: a ground uplighter's
+ * glass faces the sky, so a viewer never looks into it, and its halo stood in
+ * the ground and the wall beside it and was cut flat by them (silo floods).
+ */
+export const NO_LAMP_GLOW = 'noLampGlow';
+const LAMP_GLOW_LEVEL = { value: 0 };
+const LAMP_GLOW_TERM = { value: 1 };
+onVisualTerm('litLampGlow', (value) => {
+  LAMP_GLOW_TERM.value = Math.min(1, Math.max(0, value));
+});
+/** Shared with fittings that place their own halos (the forecourt canopy). */
+export const LAMP_GLOW_MATERIAL = new THREE.ShaderMaterial({
+  name: 'exterior-lamp-glow',
+  uniforms: {
+    litGlowColour: { value: new THREE.Color('#ffc477') },
+    litGlowLevel: LAMP_GLOW_LEVEL,
+  },
+  vertexShader: /* glsl */ `
+varying vec2 vLitGlowUv;
+void main() {
+  vLitGlowUv = uv * 2.0 - 1.0;
+  vec4 centre = modelViewMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
+  float size = length( instanceMatrix[ 0 ].xyz );
+  gl_Position = projectionMatrix * ( centre + vec4( position.xy * size, 0.0, 0.0 ) );
+}`,
+  fragmentShader: /* glsl */ `
+uniform vec3 litGlowColour;
+uniform float litGlowLevel;
+varying vec2 vLitGlowUv;
+void main() {
+  float r2 = dot( vLitGlowUv, vLitGlowUv );
+  float glow = exp( -6.0 * r2 ) * ( 1.0 - smoothstep( 0.6, 1.0, r2 ) );
+  gl_FragColor = vec4( litGlowColour * ( glow * litGlowLevel ), 1.0 );
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+  transparent: true,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  fog: false,
+});
+export const LAMP_GLOW_QUAD = new THREE.PlaneGeometry(2, 2);
+const _glowBox = new THREE.Box3();
+const _glowCentre = new THREE.Vector3();
+const _glowSize = new THREE.Vector3();
+const _glowInstance = new THREE.Matrix4();
+const _glowWorld = new THREE.Matrix4();
+
+/** Where each halo came from, so it can follow its lens (hidden, unmounted, culled count). */
+export interface LampGlowSource {
+  object: THREE.Object3D;
+  /** Instance index for an instanced lens, else -1. */
+  index: number;
+  matrix: THREE.Matrix4;
+}
+
+/**
+ * Write one halo per lens into `target`; returns how many were written. With
+ * `sources`, also record each halo's lens for `followLampGlows`.
+ */
+export function collectLampGlows(
+  scene: THREE.Object3D,
+  target: THREE.InstancedMesh,
+  sources?: LampGlowSource[]
+): number {
+  let count = 0;
+  if (sources) sources.length = 0;
+  const place = (box: THREE.Box3, object: THREE.Object3D, index: number) => {
+    if (count >= LAMP_GLOW.maxInstances || box.isEmpty()) return;
+    box.getSize(_glowSize);
+    const lens = Math.max(_glowSize.x, _glowSize.y, _glowSize.z);
+    if (!(lens <= LAMP_GLOW.maxLens)) return;
+    const radius = THREE.MathUtils.clamp(
+      lens * LAMP_GLOW.scale,
+      LAMP_GLOW.minRadius,
+      LAMP_GLOW.maxRadius
+    );
+    box.getCenter(_glowCentre);
+    _glowInstance.makeScale(radius, radius, radius).setPosition(_glowCentre);
+    target.setMatrixAt(count, _glowInstance);
+    sources?.push({ object, index, matrix: _glowInstance.clone() });
+    count += 1;
+  };
+  scene.traverseVisible((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh || mesh.material !== EXTERIOR_LAMP_LENS_MATERIAL) return;
+    if (mesh.userData?.[NO_LAMP_GLOW]) return;
+    const geometry = mesh.geometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    if (!geometry.boundingBox) return;
+    if ((mesh as THREE.InstancedMesh).isInstancedMesh) {
+      const instanced = mesh as THREE.InstancedMesh;
+      for (let i = 0; i < instanced.count; i += 1) {
+        instanced.getMatrixAt(i, _glowInstance);
+        _glowWorld.multiplyMatrices(instanced.matrixWorld, _glowInstance);
+        place(_glowBox.copy(geometry.boundingBox).applyMatrix4(_glowWorld), mesh, i);
+      }
+    } else {
+      place(_glowBox.copy(geometry.boundingBox).applyMatrix4(mesh.matrixWorld), mesh, -1);
+    }
+  });
+  target.count = count;
+  target.instanceMatrix.needsUpdate = true;
+  target.computeBoundingSphere();
+  return count;
+}
+
+/** Whether a lens is still drawn: in `root`'s tree, every ancestor visible, its instance live. */
+export function lampLensDrawn(source: LampGlowSource, root: THREE.Object3D): boolean {
+  let node: THREE.Object3D | null = source.object;
+  while (node) {
+    if (!node.visible) return false;
+    if (node === root) break;
+    node = node.parent;
+  }
+  if (node !== root) return false;
+  const instanced = source.object as THREE.InstancedMesh;
+  return !(instanced.isInstancedMesh && source.index >= instanced.count);
+}
+
+const lampLensAttached = (source: LampGlowSource, root: THREE.Object3D): boolean => {
+  let node: THREE.Object3D | null = source.object;
+  while (node && node !== root) node = node.parent;
+  return node === root;
+};
+
+const _glowHidden = new THREE.Matrix4().makeScale(0, 0, 0);
+/**
+ * A halo exists only while its lens is drawn: a lens hidden by a detail level
+ * after the walk left its halo floating with no fitting under it (shipping,
+ * c6-night). Returns how many halos changed, or -1 when a lens has left the
+ * tree (unmounted, or moved into a static batch): the caller walks again, so
+ * an unmounted lamp loses its halo and a batched one is found where it now is.
+ */
+export function followLampGlows(
+  sources: readonly LampGlowSource[],
+  shown: boolean[],
+  root: THREE.Object3D,
+  target: THREE.InstancedMesh
+): number {
+  let changed = 0;
+  for (let i = 0; i < sources.length; i += 1) {
+    if (!lampLensAttached(sources[i], root)) return -1;
+    const drawn = lampLensDrawn(sources[i], root);
+    if (shown[i] === drawn) continue;
+    shown[i] = drawn;
+    target.setMatrixAt(i, drawn ? sources[i].matrix : _glowHidden);
+    changed += 1;
+  }
+  if (changed > 0) target.instanceMatrix.needsUpdate = true;
+  return changed;
+}
+
+const ExteriorLampGlow: React.FC = () => {
+  const scene = useThree((state) => state.scene);
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const sourcesRef = useRef<LampGlowSource[]>([]);
+  const shownRef = useRef<boolean[]>([]);
+  const frameRef = useRef(0);
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let last = -1;
+    let stable = 0;
+    if (meshRef.current) meshRef.current.count = 0;
+    // Re-walk while the world streams in; stop after three walks find the same set.
+    const walk = () => {
+      const mesh = meshRef.current;
+      if (cancelled || !mesh) return;
+      scene.updateMatrixWorld();
+      const found = collectLampGlows(scene, mesh, sourcesRef.current);
+      shownRef.current = sourcesRef.current.map(() => true);
+      stable = found === last ? stable + 1 : 0;
+      last = found;
+      if (stable < 3) timer = setTimeout(walk, 2000);
+    };
+    timer = setTimeout(walk, 1500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [scene]);
+  useFrame(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    LAMP_GLOW_LEVEL.value = EXTERIOR_LAMP_LEVEL.value * LAMP_GLOW.peak * LAMP_GLOW_TERM.value;
+    mesh.visible = LAMP_GLOW_LEVEL.value > 0.002 && mesh.count > 0;
+    // A frame-count throttle that only paces work; nothing drawn depends on it.
+    frameRef.current = (frameRef.current + 1) % LAMP_GLOW.visibilityEvery;
+    if (
+      mesh.visible &&
+      frameRef.current === 0 &&
+      followLampGlows(sourcesRef.current, shownRef.current, scene, mesh) < 0
+    ) {
+      scene.updateMatrixWorld();
+      collectLampGlows(scene, mesh, sourcesRef.current);
+      shownRef.current = sourcesRef.current.map(() => true);
+    }
+  });
+  return (
+    <instancedMesh
+      ref={meshRef}
+      name="exterior-lamp-glow"
+      args={[LAMP_GLOW_QUAD, LAMP_GLOW_MATERIAL, LAMP_GLOW.maxInstances]}
+      frustumCulled={false}
+      renderOrder={RENDER_ORDER.floorMarkings + 1}
+      visible={false}
+    />
+  );
+};
 
 /** One scalar driver for every exterior lens, pool, and real high-quality light. */
 export const ExteriorLampDriver: React.FC = () => {
@@ -332,7 +636,7 @@ export const ExteriorLampDriver: React.FC = () => {
     }
   });
 
-  return null;
+  return <ExteriorLampGlow />;
 };
 
 export const ExteriorLampPool: React.FC<{
@@ -344,7 +648,7 @@ export const ExteriorLampPool: React.FC<{
     geometry={geometry ?? LAMP_POOL_GEOMETRY}
     material={LAMP_POOL_MATERIAL}
     dispose={geometry ? null : undefined}
-    position={[0, 0.045, 0]}
+    position={[0, LAMP_POOL_MESH_HEIGHT, 0]}
     rotation={[-Math.PI / 2, 0, 0]}
     scale={[radius, radius, 1]}
     renderOrder={RENDER_ORDER.floorMarkings}
@@ -358,7 +662,9 @@ export const ExteriorPointLight: React.FC<{
   intensity: number;
   distance: number;
   color?: THREE.ColorRepresentation;
-}> = ({ name, gain, position, intensity, distance, color = '#fef3c7' }) => {
+  /** 2 is three's physical falloff; `UPLIGHT_DECAY` marks a ground uplighter (interiorLighting.ts). */
+  decay?: number;
+}> = ({ name, gain, position, intensity, distance, color = '#fef3c7', decay = 2 }) => {
   const lightRef = useRef<THREE.PointLight>(null);
 
   useLayoutEffect(() => {
@@ -379,6 +685,7 @@ export const ExteriorPointLight: React.FC<{
       position={position}
       intensity={0}
       distance={distance}
+      decay={decay}
       color={color}
     />
   );
@@ -394,9 +701,36 @@ export const ExteriorDownlight: React.FC<{
   color: THREE.ColorRepresentation;
   angle?: number;
   penumbra?: number;
-}> = ({ name, gain, position, intensity, distance, color, angle = 1.24, penumbra = 0.7 }) => {
+  /** Where the beam points, from the fitting (default straight down)... */
+  aim?: readonly [number, number, number];
+  /** ...blended from straight down by this visual term, when given. */
+  aimTerm?: string;
+}> = ({
+  name,
+  gain,
+  position,
+  intensity,
+  distance,
+  color,
+  angle = 1.24,
+  penumbra = 0.7,
+  aim,
+  aimTerm,
+}) => {
   const lightRef = useRef<THREE.SpotLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
+  useLayoutEffect(() => {
+    const point = (share: number) => {
+      const s = Math.min(1, Math.max(0, share));
+      const [x, y, z] = aim ?? [0, -1, 0];
+      target.position.set(x * s, -1 + (y + 1) * s, z * s);
+    };
+    if (!aimTerm) {
+      point(1);
+      return undefined;
+    }
+    return onVisualTerm(aimTerm, point);
+  }, [aim, aimTerm, target]);
   useLayoutEffect(() => {
     const light = lightRef.current;
     if (!light) return;
@@ -409,7 +743,8 @@ export const ExteriorDownlight: React.FC<{
   }, [intensity, gain]);
   return (
     <group position={position}>
-      <primitive object={target} position={[0, -1, 0]} />
+      {/* Placed by the aim effect above (straight down unless aimed). */}
+      <primitive object={target} />
       <spotLight
         ref={lightRef}
         name={name}

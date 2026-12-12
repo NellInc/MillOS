@@ -4,6 +4,7 @@ import React, { useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { applyWorldSurface } from '../utils/worldSurface';
+import { onVisualTerm, visualTerm } from '../runtime/visualTerms';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MachineData, MachineType } from '../types';
 import { SITE_LAYOUT, PROCESS_GALLERY_POST_X } from '../constants/siteLayout';
@@ -97,6 +98,71 @@ function createPipeFlangeGeometry(): THREE.LatheGeometry {
 }
 
 const PIPE_FLANGE_GEOMETRY = createPipeFlangeGeometry();
+
+/**
+ * Bolted inspection port on a straight run (visual term `mchSpoutPorts`): a
+ * saddle plate on the pipe's side with its rim and two wing nuts, in the flange
+ * frame (local Y along the pipe, local X across it). Real spouting carries one
+ * every few metres so a choke can be cleared; without them a run reads as a
+ * bent rod. Seated at the widest route radius (a shared run steps out 4 mm
+ * per sleeve) so no port sinks into a sleeve.
+ */
+export const SPOUT_PORT = { seat: SPOUT_PIPE_RADIUS + 0.012, length: 0.26, width: 0.17 } as const;
+
+function createSpoutPortGeometry(): THREE.BufferGeometry {
+  const { seat, length, width } = SPOUT_PORT;
+  const parts = [
+    new THREE.BoxGeometry(0.018, length + 0.04, width + 0.03).translate(seat - 0.006, 0, 0),
+    new THREE.BoxGeometry(0.02, length, width).translate(seat + 0.008, 0, 0),
+    ...[-1, 1].map((side) =>
+      new THREE.CylinderGeometry(0.018, 0.018, 0.035, 6)
+        .rotateZ(Math.PI / 2)
+        .translate(seat + 0.03, side * (length / 2 - 0.035), 0)
+    ),
+    ...[-1, 1].map((side) =>
+      new THREE.BoxGeometry(0.012, 0.012, 0.07).translate(
+        seat + 0.05,
+        side * (length / 2 - 0.035),
+        0
+      )
+    ),
+  ].map((part) => part.toNonIndexed());
+  const geometry = mergeGeometries(parts, false);
+  parts.forEach((part) => part.dispose());
+  if (!geometry) throw new Error('Cannot assemble the spout inspection port');
+  geometry.name = 'spout-inspection-port';
+  return geometry;
+}
+
+const SPOUT_PORT_GEOMETRY = createSpoutPortGeometry();
+
+function SpoutInspectionPorts({ matrices }: { readonly matrices: readonly THREE.Matrix4[] }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [matrices]);
+  useEffect(
+    () =>
+      onVisualTerm('mchSpoutPorts', (value) => {
+        if (ref.current) ref.current.visible = value > 0;
+      }),
+    [matrices.length]
+  );
+  if (matrices.length === 0) return null;
+  return (
+    <instancedMesh
+      key={matrices.length}
+      name="spout-inspection-ports"
+      ref={ref}
+      args={[SPOUT_PORT_GEOMETRY, PIPE_FLANGE_MATERIAL, matrices.length]}
+      receiveShadow
+    />
+  );
+}
 
 /**
  * The flange beyond `PIPE_FLANGE_LOD.distance`: hub roots, hub ends and the
@@ -194,6 +260,123 @@ function createPipeCrossBeamGeometry(): THREE.LatheGeometry {
 }
 
 const PIPE_CROSS_BEAM_GEOMETRY = createPipeCrossBeamGeometry();
+
+/**
+ * What indoor process metal mirrors (visual term `mchSpoutReflect`). Under the
+ * roof three still reflects the OUTDOOR environment, dimmed: a tube's underside
+ * looks down into its lower band, the grass albedo, and carried an olive band in
+ * `packing` at noon; at night its upper band is the blue night sky, cyan patches
+ * along every run. The hall is neutral steel, concrete and light fittings, so
+ * the reflection keeps its luminance and drops its hue, and below the horizon
+ * (`floorBelow` in world reflection y) it is the floor: `floorShade` darker.
+ */
+export const SPOUT_REFLECT = {
+  floorBelow: [0.05, -0.35] as const,
+  floorShade: 0.75,
+  cacheKey: 'mchSpoutReflect_v1',
+} as const;
+
+const SPOUT_REFLECT_STRENGTH = visualTerm('mchSpoutReflect');
+
+export const SPOUT_REFLECT_GLSL = /* glsl */ `
+#if defined( STANDARD ) && defined( RE_IndirectSpecular )
+{
+  float mchSpoutLuma = dot( reflectedLight.indirectSpecular, vec3( 0.2126, 0.7152, 0.0722 ) );
+  vec3 mchSpoutRay = inverseTransformDirection( reflect( - geometryViewDir, geometryNormal ), viewMatrix );
+  float mchSpoutFloor = smoothstep( ${SPOUT_REFLECT.floorBelow[0].toFixed(3)}, ${SPOUT_REFLECT.floorBelow[1].toFixed(3)}, mchSpoutRay.y );
+  vec3 mchSpoutHall = vec3( mchSpoutLuma * mix( 1.0, ${SPOUT_REFLECT.floorShade.toFixed(3)}, mchSpoutFloor ) );
+  reflectedLight.indirectSpecular = mix( reflectedLight.indirectSpecular, mchSpoutHall, uMchSpoutReflect );
+}
+#endif
+`;
+
+/**
+ * Spout tube texture coordinates by length (visual term `mchSpoutUv`).
+ * `TubeGeometry` sets u to the station index over the station count, and the
+ * sweep puts many stations in an elbow and two on a straight: a 10 m straight
+ * took as little u as a 0.3 m bend, so the roughness/AO map and the rolled-sheet
+ * normal were stretched metres long on some spools and packed on others. Each
+ * spool shaded as its own band, pale or dark ("pale bands at each segment",
+ * `milling` at night and noon). Now u runs `metresPerU` metres a unit along the
+ * centreline, so the grain is one size on every spool (the 6 x 1 detail normal
+ * is then 0.67 m along by the 0.53 m girth).
+ */
+export const SPOUT_UV = { metresPerU: 4 } as const;
+
+let spoutUvStrength = 1;
+const LIVE_SPOUT_GEOMETRIES = new Set<THREE.BufferGeometry>();
+
+/** Store the station and arc-length u of one tube, and leave the arc-length set bound. */
+export function spoutTubeArcLengthUvs(tube: THREE.TubeGeometry): THREE.TubeGeometry {
+  const { tubularSegments, radialSegments } = tube.parameters;
+  const position = tube.getAttribute('position');
+  const uv = tube.getAttribute('uv') as THREE.BufferAttribute;
+  const ring = radialSegments + 1;
+  const centre = (i: number, target: THREE.Vector3) => {
+    target.set(0, 0, 0);
+    for (let j = 0; j < radialSegments; j++) {
+      target.x += position.getX(i * ring + j);
+      target.y += position.getY(i * ring + j);
+      target.z += position.getZ(i * ring + j);
+    }
+    return target.divideScalar(radialSegments);
+  };
+  const previous = new THREE.Vector3();
+  const current = new THREE.Vector3();
+  const station = new Float32Array(uv.array as ArrayLike<number>);
+  const arc = new Float32Array(station);
+  let metres = 0;
+  for (let i = 0; i <= tubularSegments; i++) {
+    centre(i, current);
+    if (i > 0) metres += current.distanceTo(previous);
+    previous.copy(current);
+    const u = metres / SPOUT_UV.metresPerU;
+    for (let j = 0; j <= radialSegments; j++) arc[(i * ring + j) * 2] = u;
+  }
+  tube.userData.mchUvStation = station;
+  tube.userData.mchUvArc = arc;
+  applySpoutUv(tube, 1);
+  return tube;
+}
+
+function applySpoutUv(geometry: THREE.BufferGeometry, strength: number) {
+  const uv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
+  const source = (strength > 0 ? geometry.userData.mchUvArc : geometry.userData.mchUvStation) as
+    | Float32Array
+    | undefined;
+  if (!uv || !source || source.length !== uv.array.length) return;
+  (uv.array as Float32Array).set(source);
+  uv.needsUpdate = true;
+}
+
+onVisualTerm('mchSpoutUv', (strength) => {
+  spoutUvStrength = strength;
+  for (const geometry of LIVE_SPOUT_GEOMETRIES) applySpoutUv(geometry, strength);
+});
+
+/**
+ * Add `SPOUT_REFLECT_GLSL` on top of the material's world-surface injection:
+ * that callback runs first and its edits stay; the program key names both.
+ */
+export function withSpoutReflection<T extends THREE.Material>(material: T): T {
+  const host = Object.hasOwn(material, 'onBeforeCompile') ? material.onBeforeCompile : null;
+  const hostKey = Object.hasOwn(material, 'customProgramCacheKey')
+    ? material.customProgramCacheKey.bind(material)
+    : null;
+  material.onBeforeCompile = (shader, renderer) => {
+    host?.call(material, shader, renderer);
+    shader.uniforms.uMchSpoutReflect = SPOUT_REFLECT_STRENGTH;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uMchSpoutReflect;')
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>\n${SPOUT_REFLECT_GLSL}`
+      );
+  };
+  material.customProgramCacheKey = () => `${hostKey ? hostKey() : ''}_${SPOUT_REFLECT.cacheKey}`;
+  material.needsUpdate = true;
+  return material;
+}
 /**
  * Machined joint faces read brighter and tighter than the tube body - that
  * contrast is what makes a spouting run legible from across the mill.
@@ -211,15 +394,18 @@ const PIPE_CROSS_BEAM_GEOMETRY = createPipeCrossBeamGeometry();
  * gives a joint a silhouette at mill distance, while the 0.4 m meso period
  * varies flange-to-flange rather than within one.
  */
-const PIPE_FLANGE_MATERIAL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({
-    color: '#b8c6ca',
-    metalness: 0.85,
-    roughness: 0.16,
-    envMapIntensity: 1.92,
-  }),
-  'metal',
-  { indoorBounce: 0.85 }
+const PIPE_FLANGE_MATERIAL = withSpoutReflection(
+  applyWorldSurface(
+    // Finish set by `SPOUT_FINISH.flange` (term `mchSpoutFinish`, below).
+    new THREE.MeshStandardMaterial({
+      color: '#a3a8a9',
+      metalness: 1,
+      roughness: 0.34,
+      envMapIntensity: 1.92,
+    }),
+    'metal',
+    { indoorBounce: 0.85 }
+  )
 );
 
 const SPOUT_SUPPORT_SLATE_MATERIAL = applyWorldSurface(
@@ -308,6 +494,11 @@ export function spoutRouteRadii(
  * food-grade paint. The global pipe library is untouched.
  */
 let routeMaterialCache: Record<PipeRouteFamily, THREE.MeshStandardMaterial> | null = null;
+// The `mchSpoutFinish` and `mchSpoutDust` strengths as last set. The route
+// materials are built on first use (a 256 px normal map and three clones), never
+// at import: a tier that does not mount the spouting network must not pay for them.
+let spoutFinishStrength = 1;
+let spoutDustStrength = 1;
 
 export const getSpoutRouteMaterials = (): Record<PipeRouteFamily, THREE.MeshStandardMaterial> => {
   if (routeMaterialCache) return routeMaterialCache;
@@ -343,18 +534,124 @@ export const getSpoutRouteMaterials = (): Record<PipeRouteFamily, THREE.MeshStan
     // Keep indoor galvanized and brushed-stainless ductwork catching overhead
     // strips and golden-hour skylight glints without sky-mirroring.
     material.envMapIntensity = family === 'pneumatic' ? 1.56 : family === 'finished' ? 1.96 : 1.82;
-    return applyWorldSurface(material, family === 'pneumatic' ? 'painted' : 'metal', {
-      indoorBounce: 0.85,
-    });
+    return withSpoutReflection(
+      applyWorldSurface(material, family === 'pneumatic' ? 'painted' : 'metal', {
+        indoorBounce: 0.85,
+      })
+    );
   };
 
+  const finish = SPOUT_FINISH;
   routeMaterialCache = {
-    intake: derive(PIPE_MATERIALS.lightPipe, 0.42, '#b4c0c2', 'intake'),
+    intake: derive(
+      PIPE_MATERIALS.lightPipe,
+      finish.intake.roughness,
+      finish.intake.color,
+      'intake'
+    ),
     pneumatic: derive(PIPE_MATERIALS.whitePipe, 0.38, '#aeb8bc', 'pneumatic'),
-    finished: derive(PIPE_MATERIALS.lightPipe, 0.32, '#d0d8da', 'finished'),
+    finished: derive(
+      PIPE_MATERIALS.lightPipe,
+      finish.finished.roughness,
+      finish.finished.color,
+      'finished'
+    ),
   };
+  applySpoutTerms(routeMaterialCache);
   return routeMaterialCache;
 };
+
+/**
+ * Spout and flange metal (visual term `mchSpoutFinish`). Before: cyan-biased
+ * light conductors (#b4c0c2 at 0.42, #d0d8da at 0.32, flanges #b8c6ca at 0.16
+ * with metalness 0.85) that mirrored the roof lights and read as white plastic
+ * pipe in every interior frame. After: weathered galvanised sheet and brushed
+ * stainless at neutral conductor F0, rough enough to carry form, and the
+ * flanges a full conductor (the half-metal band is not a real surface).
+ */
+export const SPOUT_FINISH = {
+  intake: { color: '#a9adad', roughness: 0.5, before: { color: '#b4c0c2', roughness: 0.42 } },
+  finished: { color: '#b9bcbc', roughness: 0.36, before: { color: '#d0d8da', roughness: 0.32 } },
+  flange: {
+    color: '#a3a8a9',
+    roughness: 0.34,
+    metalness: 1,
+    before: { color: '#b8c6ca', roughness: 0.16, metalness: 0.85 },
+  },
+} as const;
+
+const _finishFrom = new THREE.Color();
+const _finishTo = new THREE.Color();
+
+/**
+ * Settled mill dust on the spouts' upper surfaces (visual term `mchSpoutDust`),
+ * through the world-surface ledge term (`uSurfMask.y`, `uSurfDust`). Before:
+ * the `metal` profile's 0.12 of pale dust, invisible on pale steel. After: a
+ * heavier, greyer, matt film, so each run reads as a lit tube with a duller,
+ * darker crown instead of one even pale cylinder.
+ */
+export const SPOUT_DUST = {
+  strength: 0.42,
+  color: '#8e897d',
+  before: { strength: 0.12, color: '#b3aa96' },
+} as const;
+
+type SurfaceUniforms = {
+  uSurfMask?: { value: THREE.Vector4 };
+  uSurfDust?: { value: THREE.Color };
+};
+
+function applySpoutDust(material: THREE.Material, strength: number) {
+  const uniforms = material.userData.millosWorldSurface as SurfaceUniforms | undefined;
+  if (!uniforms?.uSurfMask || !uniforms.uSurfDust) return;
+  const t = THREE.MathUtils.clamp(strength, 0, 1);
+  uniforms.uSurfMask.value.y = THREE.MathUtils.lerp(
+    SPOUT_DUST.before.strength,
+    SPOUT_DUST.strength,
+    t
+  );
+  uniforms.uSurfDust.value
+    .copy(_finishFrom.set(SPOUT_DUST.before.color))
+    .lerp(_finishTo.set(SPOUT_DUST.color), t);
+}
+
+/** Blend one material between its before and after finish (`mchSpoutFinish`). */
+function applySpoutFinish(
+  material: THREE.MeshStandardMaterial,
+  after: { color: string; roughness: number; metalness?: number },
+  before: { color: string; roughness: number; metalness?: number },
+  strength: number,
+  roughnessScale = 1
+) {
+  const t = THREE.MathUtils.clamp(strength, 0, 1);
+  material.color.copy(_finishFrom.set(before.color)).lerp(_finishTo.set(after.color), t);
+  material.roughness = THREE.MathUtils.lerp(before.roughness, after.roughness, t) / roughnessScale;
+  if (after.metalness !== undefined && before.metalness !== undefined) {
+    material.metalness = THREE.MathUtils.lerp(before.metalness, after.metalness, t);
+  }
+}
+
+/** Both terms, as they stand, onto the route materials (on build and on every change). */
+function applySpoutTerms(routes: Record<PipeRouteFamily, THREE.MeshStandardMaterial>) {
+  const f = SPOUT_FINISH;
+  const finish = spoutFinishStrength;
+  applySpoutFinish(routes.intake, f.intake, f.intake.before, finish, ORM_MEAN_ROUGHNESS);
+  applySpoutFinish(routes.finished, f.finished, f.finished.before, finish, ORM_MEAN_ROUGHNESS);
+  applySpoutDust(routes.intake, spoutDustStrength);
+  applySpoutDust(routes.finished, spoutDustStrength);
+}
+
+onVisualTerm('mchSpoutFinish', (strength) => {
+  spoutFinishStrength = strength;
+  const f = SPOUT_FINISH;
+  applySpoutFinish(PIPE_FLANGE_MATERIAL, f.flange, f.flange.before, strength);
+  if (routeMaterialCache) applySpoutTerms(routeMaterialCache);
+});
+
+onVisualTerm('mchSpoutDust', (strength) => {
+  spoutDustStrength = strength;
+  if (routeMaterialCache) applySpoutTerms(routeMaterialCache);
+});
 
 function InstancedPipeFlanges({ matrices }: { readonly matrices: readonly THREE.Matrix4[] }) {
   const ref = useRef<THREE.InstancedMesh>(null);
@@ -507,6 +804,7 @@ export const SpoutingSystem = React.memo<{
       finished: [],
     };
     const flangeMatrices: THREE.Matrix4[] = [];
+    const portMatrices: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
     const tangentTarget = new THREE.Vector3();
 
@@ -515,7 +813,9 @@ export const SpoutingSystem = React.memo<{
     const spoutRoutes = buildSpoutRoutes(machines);
     const radii = spoutRouteRadii(spoutRoutes);
     spoutRoutes.forEach(({ family, curve, length }, index) => {
-      routeGeometries[family].push(createSpoutTubeGeometry(curve, radialSegments, radii[index]));
+      routeGeometries[family].push(
+        spoutTubeArcLengthUvs(createSpoutTubeGeometry(curve, radialSegments, radii[index]))
+      );
 
       // Real spouting is bolted up roughly every 3-4 m. Flanges are instanced
       // into one draw call, so density here is nearly free and it is what makes
@@ -534,12 +834,42 @@ export const SpoutingSystem = React.memo<{
         dummy.updateMatrix();
         flangeMatrices.push(dummy.matrix.clone());
       }
+
+      // An inspection port midway along every other spool, straight runs only:
+      // a plate on a bend would stand off its curving wall.
+      const reach = Math.min(0.5, 0.3 * (length / flangeCount)) / length;
+      for (let f = 0; f < flangeCount; f += 2) {
+        const t = (f + 0.5) / flangeCount;
+        const tan = curve.getTangentAt(t);
+        const before = curve.getTangentAt(Math.max(0, t - reach));
+        const after = curve.getTangentAt(Math.min(1, t + reach));
+        if (tan.dot(before) < 0.9995 || tan.dot(after) < 0.9995) continue;
+        const pt = curve.getPointAt(t);
+        dummy.position.copy(pt);
+        tangentTarget.copy(pt).add(tan);
+        dummy.lookAt(tangentTarget);
+        dummy.rotateX(Math.PI / 2);
+        dummy.updateMatrix();
+        portMatrices.push(dummy.matrix.clone());
+      }
     });
 
     const routes = (Object.entries(routeGeometries) as [PipeRouteFamily, THREE.BufferGeometry[]][])
       .map(([family, geometries]): PipeRouteMesh | null => {
         if (geometries.length === 0) return null;
         const geometry = mergeGeometries(geometries, false);
+        if (geometry) {
+          // Both mappings, in merge order, for the same-page `mchSpoutUv` switch.
+          const concat = (key: string) => {
+            const parts = geometries.map((g) => g.userData[key] as Float32Array);
+            const out = new Float32Array(parts.reduce((n, part) => n + part.length, 0));
+            parts.reduce((offset, part) => (out.set(part, offset), offset + part.length), 0);
+            return out;
+          };
+          geometry.userData.mchUvStation = concat('mchUvStation');
+          geometry.userData.mchUvArc = concat('mchUvArc');
+          applySpoutUv(geometry, spoutUvStrength);
+        }
         geometries.forEach((sourceGeometry) => sourceGeometry.dispose());
         return geometry ? { family, geometry } : null;
       })
@@ -547,15 +877,19 @@ export const SpoutingSystem = React.memo<{
 
     const hangers = buildSpoutHangers(spoutRoutes, radii);
 
-    return { routes, flangeMatrices, hangers };
+    return { routes, flangeMatrices, portMatrices, hangers };
     // Stable layout key + tier, not the machines array (status ticks constantly).
   }, [machineKey, radialSegments]);
 
   // Dispose route geometries on unmount or when dependencies change. Module-level
   // materials and instanced detail geometry remain shared for the application lifetime.
   useEffect(() => {
+    pipeData.routes.forEach(({ geometry }) => LIVE_SPOUT_GEOMETRIES.add(geometry));
     return () => {
-      pipeData.routes.forEach(({ geometry }) => geometry.dispose());
+      pipeData.routes.forEach(({ geometry }) => {
+        LIVE_SPOUT_GEOMETRIES.delete(geometry);
+        geometry.dispose();
+      });
     };
   }, [pipeData]);
 
@@ -576,6 +910,7 @@ export const SpoutingSystem = React.memo<{
         />
       ))}
       <InstancedPipeFlanges matrices={pipeData.flangeMatrices} />
+      <SpoutInspectionPorts matrices={pipeData.portMatrices} />
       <PipeSupports />
       <SpoutHangers hangers={pipeData.hangers} />
     </group>
@@ -700,6 +1035,14 @@ const HANGER_BEAM_RADIUS = 0.07;
  */
 const HANGER_ROD_RADIUS = 0.04;
 
+/**
+ * The strap that ties a run to its trapeze (visual term `mchSpoutClamps`). Over
+ * a run along z the packing camera sees the bar end-on: two drops lined up and
+ * a stub under the pipe, "knobs in mid-air" (hall's read of `packing`). A dark
+ * band round the pipe at the station joins rod, bar and pipe into one hanger.
+ */
+export const HANGER_CLAMP = { width: 0.07, proud: 0.012 } as const;
+
 interface HangerLane {
   readonly route: number;
   readonly lateral: number;
@@ -725,9 +1068,10 @@ interface HangerLane {
 export function buildSpoutHangers(
   routes: readonly SpoutRoute[],
   radii: readonly number[]
-): { beams: HangerSegment[]; rods: HangerSegment[] } {
+): { beams: HangerSegment[]; rods: HangerSegment[]; clamps: HangerSegment[] } {
   const beams: HangerSegment[] = [];
   const rods: HangerSegment[] = [];
+  const clamps: HangerSegment[] = [];
   const groups = new Map<string, HangerLane[]>();
   routes.forEach((route, index) => {
     // Finished-product runs only. The intake bundle east of the gallery was
@@ -901,10 +1245,19 @@ export function buildSpoutHangers(
             end: end.toArray() as [number, number, number],
             radius: HANGER_ROD_RADIUS,
           });
+        // A strap round each run it carries (`HANGER_CLAMP`).
+        for (const lane of lanes) {
+          const centre = at(lane.lateral);
+          const half = HANGER_CLAMP.width / 2;
+          const ends = [along - half, along + half].map((a) =>
+            alongX ? [a, y, centre[1]] : [centre[0], y, a]
+          ) as [number, number, number][];
+          clamps.push({ start: ends[0], end: ends[1], radius: lane.radius + HANGER_CLAMP.proud });
+        }
       }
     }
   }
-  return { beams, rods };
+  return { beams, rods, clamps };
 }
 
 /** Write one instance matrix per segment: unit y along the member, `radius` across it. */
@@ -932,15 +1285,30 @@ function setSegmentMatrices(mesh: THREE.InstancedMesh | null, segments: readonly
  * Neither casts: a 60 mm rod 15 m long is under a shadow texel wide and would
  * only crawl across the slab.
  */
+const HANGER_CLAMP_GEOMETRY = new THREE.CylinderGeometry(1, 1, 1, 16, 1, true);
+
 const SpoutHangers: React.FC<{
-  readonly hangers: { readonly beams: HangerSegment[]; readonly rods: HangerSegment[] };
+  readonly hangers: {
+    readonly beams: HangerSegment[];
+    readonly rods: HangerSegment[];
+    readonly clamps: HangerSegment[];
+  };
 }> = React.memo(({ hangers }) => {
   const beamRef = useRef<THREE.InstancedMesh>(null);
   const rodRef = useRef<THREE.InstancedMesh>(null);
+  const clampRef = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     setSegmentMatrices(beamRef.current, hangers.beams);
     setSegmentMatrices(rodRef.current, hangers.rods);
+    setSegmentMatrices(clampRef.current, hangers.clamps);
   }, [hangers]);
+  useEffect(
+    () =>
+      onVisualTerm('mchSpoutClamps', (value) => {
+        if (clampRef.current) clampRef.current.visible = value > 0;
+      }),
+    [hangers]
+  );
   if (hangers.beams.length === 0) return null;
   return (
     <group name="process-spouting-hangers">
@@ -972,6 +1340,15 @@ const SpoutHangers: React.FC<{
           />
         </GeneratedBoundary>
       </instancedMesh>
+      {hangers.clamps.length > 0 && (
+        <instancedMesh
+          key={`clamps-${hangers.clamps.length}`}
+          name="process-spouting-hanger-straps"
+          ref={clampRef}
+          args={[HANGER_CLAMP_GEOMETRY, SPOUT_SUPPORT_SLATE_MATERIAL, hangers.clamps.length]}
+          receiveShadow
+        />
+      )}
     </group>
   );
 });

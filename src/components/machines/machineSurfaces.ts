@@ -77,6 +77,8 @@ import {
   generateProceduralNormal,
 } from '../../textures';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
+import { LOW_SUN_KEY_GAIN_APPLIED } from '../environment/keyLight';
 import { POLYGON_OFFSET } from '../../constants/renderLayers';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { generateGalvanizedORM, generateGalvanizedNormal } from '../../textures/brushedMetal';
@@ -231,7 +233,7 @@ const PLATE_ORM = band(HOUSING_ORM, 4, 2);
  * the program key alongside this string (`WebGLPrograms.getProgramCacheKey`),
  * so permutations still split properly.
  */
-export const MACHINE_WEAR_CACHE_KEY = 'machineWear_v7';
+export const MACHINE_WEAR_CACHE_KEY = 'machineWear_v12';
 
 /** Share of the silo drum's 180 streak columns that carry run-off, per ring. */
 export const SILO_STREAK_LIVE_FRACTION = 0.16;
@@ -621,6 +623,197 @@ export function siloFloodHeadIrradiance(
   );
 }
 
+/**
+ * The bin wall's bolted sheets, in world metres (`MCH_SILO_SHEETS`, visual
+ * term `mchSiloSheets`). Courses 1.22 m tall, sixteen bays around, their
+ * vertical seams under the stiffeners (`SILO_STIFFENER` in plantAnatomyGeometry.ts:
+ * seams at (k + 0.5)/16 of a turn from +Z). The upper sheet laps outside the
+ * lower, so each course edge throws a thin lip shadow (`lapWidth`, `lapDark`).
+ * Each sheet is its own zinc batch: its tone (the conductor's F0) and
+ * roughness are offset by a hash of (bin, course, bay), +-`tone` and
+ * +-`roughness`, and each bin as a whole by +-`binTone`, so the battery is
+ * five weathered individuals, not one drum stamped five times.
+ */
+export const SILO_SHEETS = {
+  course: 1.22,
+  bays: 16,
+  lapWidth: 0.035,
+  // 0.38 read as a tile grid through the milling hall's glazing at noon.
+  lapDark: 0.3,
+  // Sheet to sheet 0.07 / 0.08 read as a checker from `yard` and `farm`.
+  tone: 0.02,
+  roughness: 0.035,
+  courseTone: 0.03,
+  binTone: 0.05,
+} as const;
+
+/**
+ * Weathering of the bin wall by height and aspect, in WORLD metres (visual term
+ * `mchSiloWeather`, same `MCH_SILO_SHEETS` block). The drum runs from the pad
+ * (0.16 m) to the shell top (30 m; the drum is installed at x2 in y). High zinc keeps its spangle: brighter, a touch cooler, smoother.
+ * Low zinc is dulled by splash and handling, and the foot carries a darker
+ * splash band. Rust-brown weeps run from the eave down and from the base ring
+ * down to the pad, in hashed columns. The west (weather) face is duller.
+ */
+export const SILO_WEATHER = {
+  lowY: 3,
+  highY: 26,
+  low: [0.9, 0.9, 0.885],
+  high: [1.03, 1.04, 1.06],
+  roughLow: 0.1,
+  roughHigh: -0.05,
+  splashTop: 1.4,
+  splash: [0.62, 0.58, 0.52],
+  // Shell top: SILO_SHELL_SPAN 8.75 + 12.5 / 2 = 15.0 in the frame, x2 installed.
+  eaveY: 30,
+  baseRingY: 1.6,
+  weepColumns: 72,
+  weepLive: 0.32,
+  rust: [0.58, 0.4, 0.27],
+  weepStrength: 0.5,
+  weatherFace: 0.05,
+} as const;
+
+/**
+ * Sub-pixel stiffener filter (`MCH_SEAM_FILTER`, visual term `mchSeamFilter`).
+ * The wall stiffeners (`SILO_STIFFENER`) stand 5.6 cm proud of the corrugation
+ * crest, and their flanks dip into it with every 0.625 m wave. Past ~2 px a
+ * flank is either covered or not, and a lit flank was a column of bright dashes
+ * (`yard` at golden hour). The flank's drawn width in pixels is its proud depth
+ * over the per-pixel change of radius from the bin axis (fwidth). From `fullPx`
+ * down to `gonePx` the flank's normal hands over to the bin's radial normal, so
+ * a sub-pixel flank shades exactly as the drum, coverage no longer matters and
+ * the stiffener settles to a faint line or nothing; a flank wider than `fullPx`
+ * keeps its relief. A first version faded on the world footprint of a pixel and
+ * took the stiffeners off the close `silos` camera too; so did a band of 3 px
+ * down to 1.2 px (5.6% of that frame at noon), since from 40 m a flank is at
+ * most about 1.9 px wide. The band now starts under that. Wall only (below the
+ * shell top): the roof ribs keep their own normals.
+ */
+export const SILO_SEAM_FILTER = {
+  proudMetres: 0.056,
+  gonePx: 0.7,
+  fullPx: 1.6,
+  wallTop: 29.9,
+} as const;
+
+/**
+ * Highlight shoulder on the galvanised parts at a low sun (visual term
+ * `mchSpecShoulder`). At 17.25 the key rakes the drums and their specular lobe
+ * stood far above display white: in `overview` 1.2% of the frame clipped in
+ * red, one flat band per drum (HEAD: 0.4%). Above `knee` the specular, direct
+ * and reflected together, is compressed as knee + soft * ln(1 + over / soft):
+ * slope 1 at the knee, then logarithmic, so the band keeps a gradient where it
+ * had a plateau. `hue` of the compression holds the hue and the rest works per
+ * channel, between an orange stripe and a bleached one. It comes in with the
+ * key's low-sun gain (full once the gain passes 1 + `fullGain`), so noon and
+ * night never reach it.
+ *
+ * The drum only. Over every galvanised face the knee of 0.5 brought the clip
+ * to 0.24% of that frame but took the sun glints off the cone roofs in `farm`
+ * (red 237-246 down to 191-208, "dull grey cones" in a blind read), and a knee
+ * of 0.75, set to start above those glints, left the drums clipped (1.14%
+ * against 1.30% with the term off). Those glints stand on the roof ribs'
+ * flanks along the cone's silhouette, faces as upright as the drum's, so a
+ * test of the facing spared nothing. The weight goes by height instead: 1 on
+ * the drum, falling to 0 over the last `roofFade` metres under the wall top
+ * (`SILO_SEAM_FILTER.wallTop`), where the roof begins.
+ */
+export const SILO_SPEC_SHOULDER = {
+  knee: 0.5,
+  soft: 0.1,
+  hue: 0.5,
+  fullGain: 0.3,
+  roofFade: 0.3,
+} as const;
+
+/**
+ * Bolted zinc, not quilted panels (visual term `mchSiloZinc`; 0 is the first
+ * pass's sheet). The second-pass read of `yard` and `silos` at noon and 17.25
+ * found the bins a grid of dark tiles: shell luma 99 where the original drew
+ * 108, a light line at every course (the lap's roughness bump catches the sky
+ * from above), sheet-to-sheet tone steps, orange weeps under the eave, and the
+ * fine ribs as stacked louvres. Each `before` / `after` pair is what the term
+ * blends between on one page.
+ *
+ *   colour        the drum's zinc F0, lighter; the trim stock stays, so the
+ *                 stiffeners and rings sit a shade under the sheet, not over it
+ *   normalScale   the fine ribs' slope: 2.05 tilted each flank 16 degrees, so
+ *                 every rib flipped its reflection between sky and pad
+ *   tone          scale on the sheet, course and bin tone offsets
+ *   lap           scale on the lap's shadow line; `lapFadePx` (lap widths a
+ *                 pixel) takes it out once a pixel spans the lap, and with it
+ *                 the lap's roughness bump
+ *   weep          scale on the eave and base-ring weeps, toward `rust`, a
+ *                 grey-brown zinc run-off rather than an orange rust
+ *   stain, drips  the drum's broad run-off and ring drips (`SILO_STAIN`)
+ *   stiffenerRoughness  the hat sections: smooth and unribbed they mirrored
+ *                 the sky as bright rules
+ *   trimColour    stiffeners and rings, lifted with the sheet: left at the old
+ *                 zinc they drew a dark grid over the lighter drum at 17.25
+ *                 (p2-gold `yard`), and darker still at 0.95 roughness
+ */
+export const SILO_ZINC = {
+  colour: { before: '#969b9f', after: '#a6aaad' },
+  normalScale: { before: 2.05, after: 1.35 },
+  tone: { before: 1, after: 0.45 },
+  lap: { before: 1, after: 0.7 },
+  lapFadePx: [0.5, 1.5] as const,
+  weep: { before: 1, after: 0.35 },
+  rust: { before: [0.58, 0.4, 0.27], after: [0.78, 0.72, 0.64] },
+  stain: { before: SILO_STAIN.strength, after: 0.09 },
+  drips: { before: 0.98, after: 0.55 },
+  stiffenerRoughness: { before: 0.42, after: 0.6 },
+  trimColour: { before: '#9b9fa2', after: '#a4a8ab' },
+} as const;
+
+/**
+ * Specular anti-aliasing on every worn machine material (visual term
+ * `mchSpecAA`). three widens the lobe by the GEOMETRIC normal's change over a
+ * pixel only; the normal maps' bumps (the mill enamel's 24-cell grain at 0.82,
+ * roughness about 0.24) are far below a pixel from the hall cameras, and each
+ * one that turned the key or a fitting into the eye lit a single white pixel:
+ * the specks on the roller-mill casings. Tokuyoshi and Kaplanyan's filter:
+ * alpha^2 += min(variance x (|dN/dx|^2 + |dN/dy|^2), cap), on the shading
+ * normal after every map and term.
+ */
+export const MCH_SPEC_AA = { variance: 0.5, cap: 0.18 } as const;
+
+/**
+ * What the ladder and cage hand over to as their bars fall below a pixel
+ * (visual term `mchCageDrum`; 0 is the first pass's matt grey). A matt grey bar
+ * on a zinc drum still read as a beaded line at 17.25 from `yard` (D-129): the
+ * 2 cm hoops break into one dot each, whatever their colour, unless the dot is
+ * the drum's own tone. So the faded bar takes the drum's zinc (`SILO_ZINC`),
+ * its radial normal and about its gloss and metal share.
+ */
+export const SILO_CAGE_FADE = {
+  metalness: 0.8,
+  roughness: 0.45,
+} as const;
+
+/**
+ * What the drum mirrors below the horizon (visual term `mchSiloGroundLit`).
+ * The environment's lower band is the grass albedo, so the first passes pulled
+ * it to its own luminance (`SILO_GROUND_HORIZON`): the shaded flank seen from
+ * above was a flat grey with no bounce. The drum stands on a concrete pad lit
+ * by the key and the sky, so it now mirrors that pad: `albedo` x (key x its
+ * height x `sunShare` + sky fill + ambient) / pi, through the same
+ * environment BRDF, taken for its hue at the brighter of its own level and the
+ * band's (the pure estimate drew the noon `yard` flank 23% darker than the
+ * band did). `sunShare` stands for the part of the reflected pad that lies in
+ * the battery's own shadow. Warm at a low amber key, near neutral at noon.
+ */
+export const SILO_GROUND_LIT = {
+  albedo: '#9a968d',
+  sunShare: 0.6,
+  // The pad's full hue under the amber key read the shaded drums pink (p2-gold),
+  // and 0.45 still mauve under the x2.4 dusk key (r1-gold).
+  hue: 0.3,
+} as const;
+
+const mchVec3 = (v: readonly number[]) => `vec3( ${v.map((c) => c.toFixed(3)).join(', ')} )`;
+
 const WEAR_VERTEX_PARS = /* glsl */ `
 varying vec3 vMachineWorldPos;
 varying vec3 vMachineWorldNormal;
@@ -668,10 +861,26 @@ uniform vec3 uMachineDust;
 uniform vec3 uMachineBare;
 uniform vec4 uMachineWear;
 uniform float uMachineDeck;
+uniform float uMchSpecAA;
 varying vec3 vMachineWorldPos;
 varying vec3 vMachineWorldNormal;
+#if defined( MCH_SEAM_FILTER ) || defined( MCH_SUBPIXEL_FADE )
+uniform float uMchSeamFilter;
+#endif
+#if defined( MACHINE_GALVANISED ) || defined( MCH_SUBPIXEL_FADE )
+uniform float uKeyLowSunGain;
+#endif
+#ifdef MCH_SUBPIXEL_FADE
+uniform vec2 uMchFadeWidth;
+uniform vec2 uMchFadeWidthLow;
+uniform vec3 uMchFadeColour;
+uniform float uMchCageDrum;
+uniform vec3 uMchDrumZinc;
+#endif
 #ifdef MACHINE_GALVANISED
 uniform vec4 uMachineGalv;
+uniform float uMchAureoleKey;
+uniform float uMchSpecShoulder;
 uniform vec4 uMachineRings;
 uniform float uMachineGalvGround;
 uniform vec2 uMachineCorrugation;
@@ -683,6 +892,14 @@ uniform vec4 uMachineBattery;
 uniform vec2 uMachineGroundHorizon;
 varying vec3 vMachineObject;
 varying vec2 vMachineAxis;
+uniform float uMchGroundLit;
+uniform vec3 uMchGroundAlbedo;
+#ifdef MCH_SILO_SHEETS
+uniform float uMchSheets;
+uniform float uMchWeather;
+uniform vec4 uMchZinc;
+uniform vec3 uMchRust;
+#endif
 // SILO_FLOOD_PROFILE: irradiance up the wall line facing a flood, h above its head.
 float machineFloodFacing( float h ) {
   return ${SILO_FLOOD_PROFILE.peak.toFixed(3)} *
@@ -781,6 +998,15 @@ float machineGalvStain( float datum, float ring, float column, float across, flo
  */
 const GALVANISED_FRAGMENT_BODY = /* glsl */ `
 #ifdef MACHINE_GALVANISED
+#ifdef MCH_SEAM_FILTER
+{
+  vec3 mchRadial = normalize( ( viewMatrix * vec4( vMachineWorldPos.x - vMachineAxis.x, 0.0, vMachineWorldPos.z - vMachineAxis.y, 0.0 ) ).xyz );
+  float mchFlankPx = ${SILO_SEAM_FILTER.proudMetres.toFixed(3)} / max( fwidth( length( vMachineWorldPos.xz - vMachineAxis ) ), 1e-5 );
+  float mchFade = ( 1.0 - smoothstep( ${SILO_SEAM_FILTER.gonePx.toFixed(2)}, ${SILO_SEAM_FILTER.fullPx.toFixed(2)}, mchFlankPx ) ) *
+    ( 1.0 - step( ${SILO_SEAM_FILTER.wallTop.toFixed(2)}, vMachineWorldPos.y ) ) * uMchSeamFilter;
+  normal = normalize( mix( normal, mchRadial, mchFade ) );
+}
+#endif
 // Corrugated drum (uMachineCorrugation.y = 1, the skin only): the wall normal
 // comes from the bin axis, not the lathe's wave (SILO_SHELL_PROFILE), and what
 // the maps added on top (the fine corrugation) is kept, faded to its mean as
@@ -847,6 +1073,65 @@ roughnessFactor = mix( roughnessFactor * uMachineGalv.y, 0.82, galvPatina );
 diffuseColor.rgb *= 1.0 - 0.07 * galvPatina - 0.22 * galvDrip - galvStain;
 diffuseColor.rgb *= 1.0 + uMachineRib.x * galvRibBand;
 roughnessFactor = clamp( roughnessFactor + 0.18 * galvDrip + 0.6 * galvStain - uMachineRib.y * galvRibBand, 0.04, 1.0 );
+#ifdef MCH_SILO_SHEETS
+{
+  vec2 mchOut = vMachineWorldPos.xz - vMachineAxis;
+  float mchTurn = atan( mchOut.x, mchOut.y ) / 6.28318530718;
+  float mchBay = floor( mod( mchTurn * ${SILO_SHEETS.bays.toFixed(1)} - 0.5, ${SILO_SHEETS.bays.toFixed(1)} ) );
+  float mchCourseCoord = vMachineWorldPos.y / ${SILO_SHEETS.course.toFixed(3)};
+  float mchCourse = floor( mchCourseCoord );
+  float mchSheetTone = machineGalvHash( vec3( mchBay + 0.37, mchCourse * 1.73 + 0.5, galvSiloSeed * 0.61 + 5.0 ) ) - 0.5;
+  float mchCourseTone = machineGalvHash( vec3( mchCourse * 0.83 + 0.5, galvSiloSeed * 1.37 + 2.0, 29.0 ) ) - 0.5;
+  float mchSheetRough = machineGalvHash( vec3( mchCourse + 0.11, mchBay * 2.31 + 0.5, galvSiloSeed * 0.29 + 13.0 ) ) - 0.5;
+  float mchBinTone = machineGalvHash( vec3( galvSiloSeed + 0.5, 41.0, 7.0 ) ) - 0.5;
+  float mchBelow = ( 1.0 - fract( mchCourseCoord ) ) * ${SILO_SHEETS.course.toFixed(3)};
+  float mchPx = max( fwidth( vMachineWorldPos.y ), 1e-5 );
+  float mchLap = ( 1.0 - smoothstep( 0.0, ${SILO_SHEETS.lapWidth.toFixed(3)} + mchPx, mchBelow ) ) *
+    min( 1.0, ${SILO_SHEETS.lapWidth.toFixed(3)} / mchPx );
+  // SILO_ZINC: the lap is a shadow line only where it is drawn wider than
+  // lapFade pixels; area-averaged below that it ruled a grid at every course.
+  mchLap *= mix( 1.0, 1.0 - smoothstep( ${SILO_ZINC.lapFadePx[0].toFixed(2)}, ${SILO_ZINC.lapFadePx[1].toFixed(2)}, mchPx / ${SILO_SHEETS.lapWidth.toFixed(3)} ), uMchZinc.w );
+  float mchWall = ( 1.0 - step( 0.7, abs( vMachineWorldNormal.y ) ) ) * uMchSheets;
+  diffuseColor.rgb *= 1.0 + mchWall * ( uMchZinc.x * (
+    ${(SILO_SHEETS.tone * 2).toFixed(3)} * mchSheetTone +
+    ${(SILO_SHEETS.courseTone * 2).toFixed(3)} * mchCourseTone +
+    ${(SILO_SHEETS.binTone * 2).toFixed(3)} * mchBinTone ) -
+    ${SILO_SHEETS.lapDark.toFixed(3)} * uMchZinc.y * mchLap );
+  roughnessFactor = clamp( roughnessFactor + mchWall * (
+    ${(SILO_SHEETS.roughness * 2).toFixed(3)} * uMchZinc.x * mchSheetRough +
+    0.12 * ( 1.0 - uMchZinc.w ) * mchLap ), 0.04, 1.0 );
+
+  float mchWeather = ( 1.0 - step( 0.7, abs( vMachineWorldNormal.y ) ) ) * uMchWeather;
+  float mchY = vMachineWorldPos.y;
+  float mchHigh = smoothstep( ${SILO_WEATHER.lowY.toFixed(2)}, ${SILO_WEATHER.highY.toFixed(2)}, mchY );
+  vec3 mchTint = mix( ${mchVec3(SILO_WEATHER.low)}, ${mchVec3(SILO_WEATHER.high)}, mchHigh );
+  float mchRough = mix( ${SILO_WEATHER.roughLow.toFixed(3)}, ${SILO_WEATHER.roughHigh.toFixed(3)}, mchHigh );
+  float mchSplash = 1.0 - smoothstep( 0.2, ${SILO_WEATHER.splashTop.toFixed(2)}, mchY );
+  mchTint *= mix( vec3( 1.0 ), ${mchVec3(SILO_WEATHER.splash)}, mchSplash );
+  mchRough += 0.22 * mchSplash;
+  float mchFace = max( 0.0, - normalize( mchOut + vec2( 1e-5 ) ).x );
+  mchTint *= 1.0 - ${SILO_WEATHER.weatherFace.toFixed(3)} * mchFace;
+  mchRough += 0.06 * mchFace;
+  float mchCols = ( mchTurn + 0.5 ) * ${SILO_WEATHER.weepColumns.toFixed(1)};
+  float mchCol = floor( mchCols );
+  float mchAcross = fract( mchCols );
+  float mchSeedA = machineGalvHash( vec3( mchCol + 0.5, galvSiloSeed * 0.73 + 3.0, 61.0 ) );
+  float mchSeedB = machineGalvHash( vec3( mchCol + 0.5, galvSiloSeed * 0.41 + 9.0, 67.0 ) );
+  float mchProfile = 1.0 - smoothstep( 0.08, 0.32, abs( mchAcross - 0.3 - 0.4 * fract( mchSeedA * 7.1 ) ) );
+  float mchEaveBelow = ${SILO_WEATHER.eaveY.toFixed(2)} - mchY;
+  float mchEaveWeep = step( ${(1 - SILO_WEATHER.weepLive).toFixed(3)}, mchSeedA ) *
+    smoothstep( -0.05, 0.15, mchEaveBelow ) * exp( - max( mchEaveBelow, 0.0 ) / ( 0.6 + 3.0 * fract( mchSeedA * 13.3 ) ) );
+  float mchBaseBelow = ${SILO_WEATHER.baseRingY.toFixed(2)} - mchY;
+  float mchBaseWeep = step( ${(1 - SILO_WEATHER.weepLive).toFixed(3)}, mchSeedB ) *
+    smoothstep( -0.05, 0.1, mchBaseBelow ) * ( 0.5 + 0.5 * fract( mchSeedB * 5.3 ) );
+  float mchWeep = max( mchEaveWeep, mchBaseWeep ) * mchProfile *
+    ( 1.0 - smoothstep( 0.35, 0.7, fwidth( mchCols ) ) );
+  mchTint = mix( mchTint, mchTint * uMchRust, ${SILO_WEATHER.weepStrength.toFixed(3)} * uMchZinc.z * mchWeep );
+  mchRough += 0.25 * uMchZinc.z * mchWeep;
+  diffuseColor.rgb *= mix( vec3( 1.0 ), mchTint, mchWeather );
+  roughnessFactor = clamp( roughnessFactor + mchWeather * mchRough, 0.04, 1.0 );
+}
+#endif
 #endif
 `;
 
@@ -870,7 +1155,10 @@ const GALVANISED_LIGHT_BODY = /* glsl */ `
     galvAureole += directionalLights[ i ].color * pow( max( dot( galvReflect, directionalLights[ i ].direction ), 0.0 ), 6.0 );
   }
   #pragma unroll_loop_end
-  reflectedLight.indirectSpecular += galvAureole * uMachineGalv.z * material.specularColorBlended;
+  // The key's low-sun gain is a gain on the sun, and this is the sky round it:
+  // divided back out, so the glow keeps its level when the key is raised.
+  reflectedLight.indirectSpecular += galvAureole *
+    ( uMachineGalv.z / mix( 1.0, uKeyLowSunGain, uMchAureoleKey ) ) * material.specularColorBlended;
 }
 #endif
 #ifdef MACHINE_GALVANISED
@@ -882,7 +1170,35 @@ const GALVANISED_LIGHT_BODY = /* glsl */ `
   vec3 galvReflectWorld = inverseTransformDirection( reflect( - geometryViewDir, normal ), viewMatrix );
   float galvGround = smoothstep( uMachineGroundHorizon.x, uMachineGroundHorizon.y, galvReflectWorld.y ) * uMachineGalvGround;
   float galvSpecLuma = dot( reflectedLight.indirectSpecular, vec3( 0.2126, 0.7152, 0.0722 ) );
-  reflectedLight.indirectSpecular = mix( reflectedLight.indirectSpecular, vec3( galvSpecLuma ), galvGround );
+  vec3 galvGroundSpec = vec3( galvSpecLuma );
+  // SILO_GROUND_LIT: the sunlit pad instead of the grass band's grey.
+  if ( uMchGroundLit > 0.0 && galvGround > 0.0 ) {
+    vec3 mchUp = normalize( viewMatrix[ 1 ].xyz );
+    vec3 mchPadIrradiance = ambientLightColor;
+  #if NUM_DIR_LIGHTS > 0
+    #pragma unroll_loop_start
+    for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
+      mchPadIrradiance += directionalLights[ i ].color * max( dot( directionalLights[ i ].direction, mchUp ), 0.0 ) * ${SILO_GROUND_LIT.sunShare.toFixed(3)};
+    }
+    #pragma unroll_loop_end
+  #endif
+  #if NUM_HEMI_LIGHTS > 0
+    #pragma unroll_loop_start
+    for ( int i = 0; i < NUM_HEMI_LIGHTS; i ++ ) {
+      mchPadIrradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], mchUp );
+    }
+    #pragma unroll_loop_end
+  #endif
+    vec3 mchPadSpec = uMchGroundAlbedo * mchPadIrradiance * RECIPROCAL_PI *
+      EnvironmentBRDF( geometryNormal, geometryViewDir, material.specularColorBlended, material.specularF90, material.roughness );
+    // The pad's hue, at the brighter of the two levels: the environment band
+    // was tuned with the exposure, the pad estimate carries the key's colour.
+    float mchPadLuma = dot( mchPadSpec, vec3( 0.2126, 0.7152, 0.0722 ) );
+    vec3 mchPadHue = mchPadSpec / max( mchPadLuma, 1e-5 );
+    vec3 mchPadTarget = mix( vec3( 1.0 ), mchPadHue, ${SILO_GROUND_LIT.hue.toFixed(3)} ) * max( galvSpecLuma, mchPadLuma );
+    galvGroundSpec = mix( galvGroundSpec, mchPadTarget, uMchGroundLit );
+  }
+  reflectedLight.indirectSpecular = mix( reflectedLight.indirectSpecular, galvGroundSpec, galvGround );
   float galvDiffLuma = dot( reflectedLight.indirectDiffuse, vec3( 0.2126, 0.7152, 0.0722 ) );
   reflectedLight.indirectDiffuse = mix(
     reflectedLight.indirectDiffuse,
@@ -927,6 +1243,28 @@ if ( uMachineFlood.x > 0.0 && galvFloodLedge > 0.0 ) {
     RE_Direct( galvFlood, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   }
 }
+// SILO_SPEC_SHOULDER: at a low sun the raking key put the specular lobe far
+// above display white, one flat clipped band per drum. What stands above the
+// knee is compressed logarithmically (slope 1 at the knee), part hue-true and
+// part per channel. It comes in with the key's low-sun gain: noon and night
+// never reach it. The drum only: above the wall top the roof and its ribs
+// keep their glints.
+{
+  float galvWall = 1.0 - smoothstep( ${(SILO_SEAM_FILTER.wallTop - SILO_SPEC_SHOULDER.roofFade).toFixed(2)}, ${SILO_SEAM_FILTER.wallTop.toFixed(2)}, vMachineWorldPos.y );
+  float galvLow = clamp( ( uKeyLowSunGain - 1.0 ) / ${SILO_SPEC_SHOULDER.fullGain.toFixed(3)}, 0.0, 1.0 ) * uMchSpecShoulder * galvWall;
+  vec3 galvSpec = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+  float galvPeak = max( galvSpec.r, max( galvSpec.g, galvSpec.b ) );
+  if ( galvLow > 0.0 && galvPeak > ${SILO_SPEC_SHOULDER.knee.toFixed(3)} ) {
+    vec3 galvPerChannel = min( galvSpec, vec3( ${SILO_SPEC_SHOULDER.knee.toFixed(3)} ) ) +
+      ${SILO_SPEC_SHOULDER.soft.toFixed(3)} * log( 1.0 + max( galvSpec - ${SILO_SPEC_SHOULDER.knee.toFixed(3)}, 0.0 ) / ${SILO_SPEC_SHOULDER.soft.toFixed(3)} );
+    float galvPeakSoft = ${SILO_SPEC_SHOULDER.knee.toFixed(3)} +
+      ${SILO_SPEC_SHOULDER.soft.toFixed(3)} * log( 1.0 + ( galvPeak - ${SILO_SPEC_SHOULDER.knee.toFixed(3)} ) / ${SILO_SPEC_SHOULDER.soft.toFixed(3)} );
+    vec3 galvSoft = mix( galvPerChannel, galvSpec * ( galvPeakSoft / galvPeak ), ${SILO_SPEC_SHOULDER.hue.toFixed(3)} );
+    vec3 galvScale = mix( vec3( 1.0 ), galvSoft / max( galvSpec, vec3( 1e-4 ) ), galvLow );
+    reflectedLight.directSpecular *= galvScale;
+    reflectedLight.indirectSpecular *= galvScale;
+  }
+}
 #endif
 `;
 
@@ -953,7 +1291,7 @@ const WEAR_FRAGMENT_BODY = /* glsl */ `
 float machineGround = 1.0 - smoothstep( 0.0, uMachineWear.w, vMachineWorldPos.y - uMachineDeck );
 float machineUp = clamp( vMachineWorldNormal.y, 0.0, 1.0 );
 machineUp *= machineUp;
-float machineFacing = abs( dot( normalize( vViewPosition ), normal ) );
+float machineFacing = min( abs( dot( normalize( vViewPosition ), normal ) ), 1.0 );
 float machineEdge = pow( 1.0 - machineFacing, 4.0 );
 float machineGrimeMask = machineGround * uMachineWear.x;
 float machineDustMask = machineUp * uMachineWear.y;
@@ -964,6 +1302,43 @@ diffuseColor.rgb = mix( diffuseColor.rgb, uMachineBare, machineWearMask );
 roughnessFactor = mix( roughnessFactor, 0.95, clamp( machineGrimeMask + machineDustMask, 0.0, 1.0 ) );
 roughnessFactor = clamp( mix( roughnessFactor, 0.3, machineWearMask ), 0.04, 1.0 );
 metalnessFactor = clamp( mix( metalnessFactor, 1.0, machineWearMask * 0.6 ), 0.0, 1.0 );
+// MCH_SPEC_AA: the shading normal's own spread over the pixel widens the lobe.
+// Not on the galvanised battery: its ribs fade by their own footprint, and a
+// wider lobe there widened the band that clips at 17.25 (D-138).
+#ifndef MACHINE_GALVANISED
+{
+  vec3 mchDnx = dFdx( normal );
+  vec3 mchDny = dFdy( normal );
+  float mchKernel = min( ${MCH_SPEC_AA.variance.toFixed(3)} * ( dot( mchDnx, mchDnx ) + dot( mchDny, mchDny ) ), ${MCH_SPEC_AA.cap.toFixed(3)} );
+  float mchAlpha2 = roughnessFactor * roughnessFactor * roughnessFactor * roughnessFactor;
+  roughnessFactor = mix( roughnessFactor, sqrt( sqrt( clamp( mchAlpha2 + mchKernel, 0.0, 1.0 ) ) ), uMchSpecAA );
+}
+#endif
+#ifdef MCH_SUBPIXEL_FADE
+{
+  vec3 mchFootS = fwidth( vMachineWorldPos );
+  float mchPxS = max( max( mchFootS.x, mchFootS.y ), mchFootS.z );
+  // A raking sun makes each sub-pixel bar sparkle, so the band comes in nearer
+  // with the key's low-sun gain (uMchFadeWidthLow).
+  vec2 mchBandS = mix( uMchFadeWidth, uMchFadeWidthLow,
+    clamp( ( uKeyLowSunGain - 1.0 ) / ${SILO_SPEC_SHOULDER.fullGain.toFixed(3)}, 0.0, 1.0 ) );
+  float mchFadeS = smoothstep( mchBandS.x, mchBandS.y, mchPxS ) * uMchSeamFilter;
+#ifdef MACHINE_GALVANISED
+  // SILO_CAGE_FADE: a sub-pixel bar takes the drum's own zinc, normal and
+  // gloss, so where its coverage breaks up it breaks up into the drum.
+  float mchDrumS = mchFadeS * uMchCageDrum;
+  vec3 mchRadialS = normalize( ( viewMatrix * vec4( vMachineWorldPos.x - vMachineAxis.x, 0.0, vMachineWorldPos.z - vMachineAxis.y, 0.0 ) ).xyz );
+  normal = normalize( mix( normal, mchRadialS, mchDrumS ) );
+  diffuseColor.rgb = mix( diffuseColor.rgb, mix( uMchFadeColour, uMchDrumZinc, uMchCageDrum ), mchFadeS );
+  roughnessFactor = mix( roughnessFactor, mix( 0.9, ${SILO_CAGE_FADE.roughness.toFixed(3)}, uMchCageDrum ), mchFadeS );
+  metalnessFactor = mix( metalnessFactor, ${SILO_CAGE_FADE.metalness.toFixed(3)} * uMchCageDrum, mchFadeS );
+#else
+  diffuseColor.rgb = mix( diffuseColor.rgb, uMchFadeColour, mchFadeS );
+  roughnessFactor = mix( roughnessFactor, 0.9, mchFadeS );
+  metalnessFactor = mix( metalnessFactor, 0.0, mchFadeS );
+#endif
+}
+#endif
 `;
 
 /** Wet-dirt splash colour at the base of a machine. */
@@ -989,6 +1364,20 @@ export interface MachineWearOptions {
    * minor contribution to small parts (inlet, service panel, accent strips).
    */
   readonly deck?: number;
+  /**
+   * Thin parts (bars a few cm across): as a pixel's world footprint grows from
+   * `fromMetres` to `toMetres`, hand the finish over to `colour`, matt and
+   * dielectric, so a bar seen sub-pixel stops flashing on and off
+   * (`MCH_SUBPIXEL_FADE`, visual term `mchSeamFilter`). Under a low sun, when
+   * every bar catches the key, the `lowSun` band applies instead.
+   */
+  readonly subPixelFade?: {
+    readonly fromMetres: number;
+    readonly toMetres: number;
+    readonly lowSunFromMetres: number;
+    readonly lowSunToMetres: number;
+    readonly colour: string;
+  };
   /** The galvanised drum terms (`GALVANISED_FRAGMENT_BODY`); the silo skin only. */
   readonly galvanised?: {
     /** 0-1. Share of the mottled patina that turns dielectric. */
@@ -1005,6 +1394,10 @@ export interface MachineWearOptions {
     readonly stains?: number;
     /** 0-1. Indirect occlusion on faces toward a neighbouring bin (`SILO_VALLEY`). */
     readonly valley?: number;
+    /** The bolted wall only (drum and skirt): sheet courses and laps (`MCH_SILO_SHEETS`). */
+    readonly sheets?: boolean;
+    /** Wall stiffeners: sub-pixel flanks shade as the drum (`MCH_SEAM_FILTER`). */
+    readonly seamFilter?: boolean;
   };
 }
 
@@ -1024,6 +1417,52 @@ export const SILO_DRIP_DATUMS_UNIT: readonly [number, number, number, number] = 
 
 /** Elevated plansifter deck, MillScene zone 3. */
 export const SIFTER_DECK_Y = 9;
+
+/**
+ * The aureole is a fraction of the key light's colour, tuned when the noon key
+ * was 3.1. The energy contract (D-124) raised the key to 5.1 (`SUN_KEY_NOON`), which made
+ * the same sky glow 1.65x stronger: at 17.25 a fifth of each drum's width clipped
+ * in red. The glow belongs to the sky around the sun, not to the sun, so it keeps
+ * the level it was tuned at. Term `mchAureoleKey`: 0 gives the unscaled fraction
+ * back. `galvanisedSilo.test.ts` ties the 5.1 here to `SUN_KEY_NOON`.
+ *
+ * For the same reason the glow does not follow the key's low-sun gain
+ * (`lowSunKeyGain` in `keyLight.ts`): the shader divides it back out through
+ * `LOW_SUN_KEY_GAIN_APPLIED`, under the same term.
+ */
+export const SILO_AUREOLE_KEY_RATIO = 3.1 / 5.1;
+
+/**
+ * `SILO_ZINC`'s shader factors, shared by every sheeted material: x tone, y lap,
+ * z weep, w the lap's footprint fade (1 on). Written by the `mchSiloZinc` term.
+ */
+const SILO_ZINC_FACTORS = { value: new THREE.Vector4(1, 1, 1, 0) };
+const SILO_ZINC_RUST = { value: new THREE.Vector3(...SILO_ZINC.rust.before) };
+const SILO_GROUND_ALBEDO = { value: new THREE.Color(SILO_GROUND_LIT.albedo) };
+/** The drum's zinc as the `mchSiloZinc` term leaves it, for the faded cage. */
+const SILO_DRUM_ZINC = { value: new THREE.Color(SILO_ZINC.colour.after) };
+
+/** The `SILO_ZINC` shader factors at term strength `t` (0 the first pass, 1 authored). */
+export function siloZincFactors(t: number): {
+  tone: number;
+  lap: number;
+  weep: number;
+  lapFade: number;
+  rust: [number, number, number];
+} {
+  const s = THREE.MathUtils.clamp(t, 0, 1);
+  const lerp = (pair: { before: number; after: number }) =>
+    THREE.MathUtils.lerp(pair.before, pair.after, s);
+  return {
+    tone: lerp(SILO_ZINC.tone),
+    lap: lerp(SILO_ZINC.lap),
+    weep: lerp(SILO_ZINC.weep),
+    lapFade: s,
+    rust: SILO_ZINC.rust.before.map((before, i) =>
+      THREE.MathUtils.lerp(before, SILO_ZINC.rust.after[i], s)
+    ) as [number, number, number],
+  };
+}
 
 /**
  * Attach the shared grime/dust/edge-wear injection to a machine material.
@@ -1055,7 +1494,23 @@ function withWear<T extends THREE.MeshStandardMaterial>(
       value: new THREE.Vector4(resolved.grime, resolved.dust, resolved.edge, resolved.grimeHeight),
     },
     uMachineDeck: { value: resolved.deck },
+    uMchSpecAA: visualTerm('mchSpecAA'),
   };
+  const fade = options.subPixelFade;
+  if (fade) {
+    Object.assign(uniforms, {
+      uMchSeamFilter: visualTerm('mchSeamFilter'),
+      uMchFadeWidth: { value: new THREE.Vector2(fade.fromMetres, fade.toMetres) },
+      uMchFadeWidthLow: {
+        value: new THREE.Vector2(fade.lowSunFromMetres, fade.lowSunToMetres),
+      },
+      uMchFadeColour: { value: new THREE.Color(fade.colour) },
+      uKeyLowSunGain: LOW_SUN_KEY_GAIN_APPLIED,
+      uMchCageDrum: visualTerm('mchCageDrum'),
+      uMchDrumZinc: SILO_DRUM_ZINC,
+    });
+    material.defines = { ...material.defines, MCH_SUBPIXEL_FADE: '' };
+  }
   const galvanised = options.galvanised;
   if (galvanised) {
     // Mirrored on userData so a probe can switch the terms off on one page load.
@@ -1067,6 +1522,10 @@ function withWear<T extends THREE.MeshStandardMaterial>(
         galvanised.drips
       ),
     };
+    // The aureole holds its tuned level under the brighter key (SILO_AUREOLE_KEY_RATIO).
+    onVisualTerm('mchAureoleKey', (strength) => {
+      galv.value.z = galvanised.aureole * THREE.MathUtils.lerp(1, SILO_AUREOLE_KEY_RATIO, strength);
+    });
     // 1 = the grass outside is neutralised in what the drum reflects (paired control).
     const galvGround = { value: 1 };
     // Film coverage at the field's mean, and its swing (SILO_PATINA_FILM).
@@ -1094,6 +1553,11 @@ function withWear<T extends THREE.MeshStandardMaterial>(
       uMachineBattery: battery,
       uMachineGroundHorizon: groundHorizon,
       uMachineGalv: galv,
+      // The sky glow holds its level under the key's low-sun gain too (shared objects).
+      uMchAureoleKey: visualTerm('mchAureoleKey'),
+      uKeyLowSunGain: LOW_SUN_KEY_GAIN_APPLIED,
+      // The low-sun highlight shoulder (SILO_SPEC_SHOULDER).
+      uMchSpecShoulder: visualTerm('mchSpecShoulder'),
       uMachineRings: { value: new THREE.Vector4(...SILO_DRIP_DATUMS_UNIT) },
       uMachineGalvGround: galvGround,
       uMachineCorrugation: corrugation,
@@ -1102,7 +1566,22 @@ function withWear<T extends THREE.MeshStandardMaterial>(
       uMachineFlood: SILO_FLOOD_LIGHT,
       uMachineFloodColor: SILO_FLOOD_COLOR,
     });
-    material.defines = { ...material.defines, MACHINE_GALVANISED: '' };
+    // Shared by reference: `setVisualTerm('mchSiloSheets', 0)` removes the sheets.
+    Object.assign(uniforms, {
+      uMchSheets: visualTerm('mchSiloSheets'),
+      uMchWeather: visualTerm('mchSiloWeather'),
+      uMchSeamFilter: visualTerm('mchSeamFilter'),
+      uMchZinc: SILO_ZINC_FACTORS,
+      uMchRust: SILO_ZINC_RUST,
+      uMchGroundLit: visualTerm('mchSiloGroundLit'),
+      uMchGroundAlbedo: SILO_GROUND_ALBEDO,
+    });
+    material.defines = {
+      ...material.defines,
+      MACHINE_GALVANISED: '',
+      ...(galvanised.sheets ? { MCH_SILO_SHEETS: '' } : {}),
+      ...(galvanised.seamFilter ? { MCH_SEAM_FILTER: '' } : {}),
+    };
     material.userData.machineGalvanised = galv;
     material.userData.machineGalvanisedGround = galvGround;
     material.userData.machineCorrugation = corrugation;
@@ -1238,7 +1717,7 @@ export const MACHINE_MATERIALS = {
       dust: 0.05,
       edge: 0.1,
       grimeHeight: 3.2,
-      galvanised: SILO_SKIN_GALVANISED,
+      galvanised: { ...SILO_SKIN_GALVANISED, sheets: true },
     }
   ),
 
@@ -1272,7 +1751,13 @@ export const MACHINE_MATERIALS = {
       dust: 0.05,
       edge: 0.1,
       grimeHeight: 0.75,
-      galvanised: { ...SILO_SKIN_GALVANISED, drips: 0, corrugated: false, stains: 0 },
+      galvanised: {
+        ...SILO_SKIN_GALVANISED,
+        drips: 0,
+        corrugated: false,
+        stains: 0,
+        sheets: true,
+      },
     }
   ),
 
@@ -1332,6 +1817,38 @@ export const MACHINE_MATERIALS = {
     }
   ),
 
+  /**
+   * The wall stiffeners and roof ribs (`PlantAnatomy`): the ring stock, plus the
+   * sub-pixel filter (`SILO_SEAM_FILTER`) that the 10 cm rings do not need.
+   */
+  siloStiffener: withWear(
+    new THREE.MeshStandardMaterial({
+      name: 'machine-silo-stiffener',
+      color: '#9b9fa2',
+      roughnessMap: SILO_TRIM_ORM,
+      aoMap: SILO_TRIM_ORM,
+      aoMapIntensity: 0.8,
+      normalMap: SILO_TRIM_NORMAL,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 1,
+      metalness: 1,
+      envMapIntensity: 1.58,
+    }),
+    {
+      grime: 0.05,
+      dust: 0.24,
+      edge: 0.16,
+      grimeHeight: 2.2,
+      galvanised: {
+        ...SILO_SKIN_GALVANISED,
+        drips: 0,
+        corrugated: false,
+        stains: 0,
+        seamFilter: true,
+      },
+    }
+  ),
+
   /** Painted structural legs. Final 0.35-0.85. */
   siloLeg: withWear(
     new THREE.MeshStandardMaterial({
@@ -1366,11 +1883,89 @@ export const MACHINE_MATERIALS = {
     { indoorBounce: 0.85 }
   ),
 
+  /**
+   * The silo ring footings (`plantAnatomyGeometry.ts`): a separate concrete pour, its
+   * vertex colour darkening it toward the drum where run-off lands. Natural
+   * concrete albedo, world-space slab finish, no maps.
+   */
+  siloPlinth: applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      name: 'machine-silo-ring-footing',
+      color: '#9a968d',
+      vertexColors: true,
+      roughness: 0.88,
+      metalness: 0,
+    }),
+    'slab'
+  ),
+
+  /**
+   * Safety-yellow ladder cages and roof handrails on the silo battery
+   * (`plantAnatomyGeometry.ts`). In galvanised stock they vanished into the
+   * drum; painted, the hoops and rail read against it by colour and by the
+   * highlight each round bar catches. Same yellow as the battery's ground-level
+   * cage and the mills' safety fittings.
+   */
+  siloCage: withWear(
+    new THREE.MeshStandardMaterial({
+      name: 'machine-silo-cage-yellow',
+      // The paint is the vertex colour (`SILO_ACCESS_PAINT`): yellow cage and
+      // rail, zinc ladders. A white base so the vertex colour IS the albedo.
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.46,
+      metalness: 0,
+    }),
+    {
+      grime: 0.12,
+      dust: 0.08,
+      edge: 0.18,
+      grimeHeight: 2.5,
+      // For the bin axis and the pad-lit reflection only: no patina, no glow,
+      // no run-off, so the paint is untouched until its bars go sub-pixel.
+      galvanised: { patina: 0, spangleRoughness: 1, aureole: 0, drips: 0 },
+      // 2 cm bars. Faded over 0.010-0.022 m a pixel at every hour, the cage was
+      // grey from 20 m out, the close `silos` camera at noon included. By day
+      // it now keeps its yellow to 0.09 m a pixel and is the drum's grey by
+      // 0.16 (an oblique bar reads about twice its face-on footprint); the
+      // near band is kept for a low sun, where each hoop caught the key and
+      // the cage was a beaded orange line across the shaded drums.
+      subPixelFade: {
+        fromMetres: 0.09,
+        toMetres: 0.16,
+        lowSunFromMetres: 0.01,
+        lowSunToMetres: 0.022,
+        colour: '#8a8d8e',
+      },
+    }
+  ),
+
   /** Petrol enamel housing. Final roughness 0.21-0.28 retains crisp highlights. */
   mill: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-mill-body',
       color: '#2d6872',
+      roughnessMap: MILL_SKIN_ORM,
+      normalMap: MILL_SKIN_NORMAL,
+      normalScale: new THREE.Vector2(0.82, 0.82),
+      roughness: 0.42,
+      metalness: 0,
+      envMapIntensity: 1.38,
+    }),
+    { grime: 0.2, dust: 0.085, edge: 0.07, grimeHeight: 1.5 }
+  ),
+
+  /**
+   * The mill guard in two tones: the same enamel as `mill`, its colour carried
+   * by the guard's vertex colours (`MILL_GUARD_LIVERY`: teal casting, light
+   * service door, dark steel under the motor). White base so the vertex colour
+   * IS the albedo; `mill` itself stays for the body and feeder.
+   */
+  millGuard: withWear(
+    new THREE.MeshStandardMaterial({
+      name: 'machine-mill-guard-two-tone',
+      color: '#ffffff',
+      vertexColors: true,
       roughnessMap: MILL_SKIN_ORM,
       normalMap: MILL_SKIN_NORMAL,
       normalScale: new THREE.Vector2(0.82, 0.82),
@@ -1459,11 +2054,11 @@ export const MACHINE_MATERIALS = {
     { grime: 0, dust: 0.08, edge: 0.06, grimeHeight: 1 }
   ),
 
-  /** Warm champagne enamel distinguishes the elevated sifting stage. Final 0.22-0.30. */
+  /** Light grey enamel casing (`SIFTER_LIVERY`). Final 0.22-0.30. */
   sifter: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-sifter-body',
-      color: '#d2ba80',
+      color: '#c4c3bb', // SIFTER_LIVERY.after.casing
       roughnessMap: SIFTER_SKIN_ORM,
       normalMap: SIFTER_SKIN_NORMAL,
       normalScale: new THREE.Vector2(0.82, 0.82),
@@ -1478,7 +2073,7 @@ export const MACHINE_MATERIALS = {
   sifterTray: withWear(
     new THREE.MeshStandardMaterial({
       name: 'machine-sifter-tray',
-      color: '#c3b182',
+      color: '#b48f5a', // SIFTER_LIVERY.after.frames
       roughnessMap: SIFTER_TRAY_ORM,
       aoMap: SIFTER_TRAY_ORM,
       aoMapIntensity: 0.8,
@@ -1670,6 +2265,69 @@ export const MACHINE_MATERIALS = {
    */
   beacon: new THREE.MeshBasicMaterial({ name: 'machine-beacon' }),
 } as const;
+
+/** The skirt follows the drum's zinc (`SILO_ZINC.colour`), so their seam stays unseen. */
+export const SILO_SKIRT_ZINC = { before: '#9b9fa2', after: '#abafb2' } as const;
+
+const _zincBefore = new THREE.Color();
+const _zincAfter = new THREE.Color();
+
+// Authored off: with it the silos read clean, the weathering streaks went, and
+// `silos` and `yard` lost their blind read at noon and at 17.25 (D-142).
+visualTerm('mchSiloZinc').value = 0;
+
+onVisualTerm('mchSiloZinc', (strength) => {
+  const t = THREE.MathUtils.clamp(strength, 0, 1);
+  const lerp = (pair: { before: number; after: number }) =>
+    THREE.MathUtils.lerp(pair.before, pair.after, t);
+  const factors = siloZincFactors(t);
+  SILO_ZINC_FACTORS.value.set(factors.tone, factors.lap, factors.weep, factors.lapFade);
+  SILO_ZINC_RUST.value.set(...factors.rust);
+  const { silo, siloSkirt, siloStiffener } = MACHINE_MATERIALS;
+  silo.color
+    .copy(_zincBefore.set(SILO_ZINC.colour.before))
+    .lerp(_zincAfter.set(SILO_ZINC.colour.after), t);
+  SILO_DRUM_ZINC.value.copy(silo.color);
+  siloSkirt.color
+    .copy(_zincBefore.set(SILO_SKIRT_ZINC.before))
+    .lerp(_zincAfter.set(SILO_SKIRT_ZINC.after), t);
+  silo.normalScale.setScalar(lerp(SILO_ZINC.normalScale));
+  (silo.userData.machineRib as { value: THREE.Vector4 }).value.z = lerp(SILO_ZINC.stain);
+  (silo.userData.machineGalvanised as { value: THREE.Vector4 }).value.w = lerp(SILO_ZINC.drips);
+  (siloStiffener.userData.machineGalvanised as { value: THREE.Vector4 }).value.y = lerp(
+    SILO_ZINC.stiffenerRoughness
+  );
+  for (const trim of [siloStiffener, MACHINE_MATERIALS.siloRing]) {
+    trim.color
+      .copy(_zincBefore.set(SILO_ZINC.trimColour.before))
+      .lerp(_zincAfter.set(SILO_ZINC.trimColour.after), t);
+  }
+});
+
+/**
+ * Plansifter livery (visual term `mchSifterLivery`). Before: casing #d2ba80
+ * and sieve frames #c3b182, two near-identical golds that drew the stack as
+ * one crate under the hue-keeping tone curve. After: a light grey enamel
+ * casing and honey-timber sieve frames and lid, so the seven frame courses
+ * read as a stack clamped inside a cabinet.
+ */
+export const SIFTER_LIVERY = {
+  before: { casing: '#d2ba80', frames: '#c3b182' },
+  after: { casing: '#c4c3bb', frames: '#b48f5a' },
+} as const;
+
+const _liveryBefore = new THREE.Color();
+const _liveryAfter = new THREE.Color();
+onVisualTerm('mchSifterLivery', (strength) => {
+  const t = THREE.MathUtils.clamp(strength, 0, 1);
+  const { before, after } = SIFTER_LIVERY;
+  MACHINE_MATERIALS.sifter.color
+    .copy(_liveryBefore.set(before.casing))
+    .lerp(_liveryAfter.set(after.casing), t);
+  MACHINE_MATERIALS.sifterTray.color
+    .copy(_liveryBefore.set(before.frames))
+    .lerp(_liveryAfter.set(after.frames), t);
+});
 
 /**
  * Emissive above 1.0 linear only behaves inside the composer. On the 'low' tier

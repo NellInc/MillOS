@@ -237,11 +237,33 @@ export function createCelestialState(): CelestialState {
     // Seeded at the clear-noon values `sampleCelestial` produces, so the very
     // first frame is already on the shipping key/fill ratio instead of easing
     // in from a flat one.
-    sunLightIntensity: 3.1,
+    sunLightIntensity: SUN_KEY_NOON,
     moonLightIntensity: 0,
-    ambientLightIntensity: 0.22,
+    ambientLightIntensity: AMBIENT_DAY,
   };
 }
+
+/**
+ * THE ENERGY CONTRACT (D-124, 2026-12-09): the clear-noon key.
+ *
+ * Measured on the untouched tree (yard, noon, medium): sunlit concrete 44%
+ * display, its shadow 15%, scene-linear sun/shade 3.4 with the shade lit by
+ * three stacked fills (ambient, hemisphere, diffuse IBL). The contract wants
+ * about 4.5:1 with sunlit concrete (albedo ~0.33) near 64% and nothing white
+ * clipping. Holding exposure at `TONE_EXPOSURE` (the sky dome and every lamp
+ * are authored against it), that is a horizontal sun term of about 0.93 of
+ * albedo after exposure: 0.93 * PI / (1.02 * 0.62 N.L * 0.896 key luminance)
+ * = 5.1. The fill is the hemisphere alone now (`SceneEnvironmentIBL`).
+ */
+export const SUN_KEY_NOON = 5.1;
+/** The old curve, `0.15 + 2.95 * daylight`, rescaled so noon is `SUN_KEY_NOON`. */
+const SUN_KEY_SCALE = SUN_KEY_NOON / 3.1;
+/**
+ * Omnidirectional fill left by day. The sky fill is the hemisphere's job: an
+ * ambient term lights a down-facing soffit as brightly as an up-facing slab,
+ * and with the key raised it is only a floor. Night keeps its 0.1 exactly.
+ */
+export const AMBIENT_DAY = 0.02;
 
 /** Site latitude: southern England and Benelux (London 51.5, Brussels 50.8). */
 export const SITE_LATITUDE_DEG = 51.5;
@@ -323,9 +345,15 @@ export function sampleCelestial(
   // sun, it does not just dim it: rain keeps about a quarter of its key and
   // returns the rest as sky fill (`overcastKeyScatter`), so its shadows are
   // faint and soft and the skylights cast no hard patches. The fill takes
-  // 0.9 of the scattered daylight (0.5 dimmed a rain slab by a third).
+  // all of the scattered daylight (0.5 dimmed a rain slab by a third; 0.9 until D-124).
+  //
+  // D-124: the key is scaled to `SUN_KEY_NOON` with its shape kept, and the
+  // daylight ambient falls to `AMBIENT_DAY`; the scattered share it returns
+  // under cloud is scaled with the key it came from, and returned whole: the
+  // day ambient no longer carries a 0.2 base for a rain deck to stand on.
   const scattered = overcastKeyScatter(atmosphere.cloudCoverage);
-  target.sunLightIntensity = sunVisibility * (0.15 + visualDaylight * 2.95) * (1 - scattered);
+  target.sunLightIntensity =
+    sunVisibility * SUN_KEY_SCALE * (0.15 + visualDaylight * 2.95) * (1 - scattered);
   // A low moon shines through several air masses and through the hall's side
   // glazing at a raking angle; at 19:00 (15 degrees up) it threw full-strength
   // window shafts across the packing floor. Extinction ramps it in with height.
@@ -339,8 +367,8 @@ export function sampleCelestial(
     smoothstep(0.08, 0.5, moonElevation);
   target.ambientLightIntensity =
     0.1 +
-    visualDaylight * 0.12 +
-    scattered * visualDaylight * 0.9 +
+    visualDaylight * (AMBIENT_DAY - 0.1) +
+    scattered * visualDaylight * SUN_KEY_SCALE +
     moonVisibility * (1 - atmosphere.daylight) * 0.06;
   return target;
 }

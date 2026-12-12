@@ -18,6 +18,13 @@ export interface UtilityAssetDefinition {
   length?: number;
   radius: number;
   height?: number;
+  /**
+   * Shell paint, sRGB. White paint stays at or under #d6d6d1 (the energy
+   * contract's white): at #dce4e5-#f1f3ef the tanks clipped (12.8% of the tank
+   * patch in `silos` at 250 or above, against 1.6% in the original) and a
+   * clipped 2:1 head end-on is one flat disc, its curvature gone with its
+   * gradient. Lowered with that tank-farm read.
+   */
   color: string;
   accentColor: string;
 }
@@ -41,7 +48,7 @@ export const UTILITY_ASSET_DEFINITIONS: readonly UtilityAssetDefinition[] = [
     relativePosition: [0, 0.16, -15],
     length: 10,
     radius: 3,
-    color: '#dce4e5',
+    color: '#cdd3d3',
     accentColor: '#2f6f8f',
   },
   {
@@ -57,7 +64,7 @@ export const UTILITY_ASSET_DEFINITIONS: readonly UtilityAssetDefinition[] = [
     relativePosition: [0, 0.16, 0],
     length: 8,
     radius: 2.5,
-    color: '#eef1ed',
+    color: '#d6d6d1',
     accentColor: '#4f765b',
   },
   {
@@ -73,7 +80,7 @@ export const UTILITY_ASSET_DEFINITIONS: readonly UtilityAssetDefinition[] = [
     relativePosition: [0, 0.16, 15],
     length: 10,
     radius: 3,
-    color: '#dce4e5',
+    color: '#cdd3d3',
     accentColor: '#9a6b2f',
   },
   {
@@ -89,7 +96,7 @@ export const UTILITY_ASSET_DEFINITIONS: readonly UtilityAssetDefinition[] = [
     relativePosition: [-2.5, 0.14, 0],
     height: 5,
     radius: 1.5,
-    color: '#f1f3ef',
+    color: '#d6d6d1',
     accentColor: '#b83a32',
   },
   {
@@ -105,7 +112,7 @@ export const UTILITY_ASSET_DEFINITIONS: readonly UtilityAssetDefinition[] = [
     relativePosition: [2.5, 0.14, 0],
     height: 4,
     radius: 1.2,
-    color: '#f1f3ef',
+    color: '#d6d6d1',
     accentColor: '#b83a32',
   },
 ];

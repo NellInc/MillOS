@@ -68,7 +68,8 @@ describe('tiled grass albedo', () => {
       variance += (Number(data[i]) / 255 - mean) ** 2 / (size * size);
     }
     expect(Math.sqrt(variance)).toBeGreaterThan(0.012);
-    expect(mean).toBeGreaterThan(0.44);
-    expect(mean).toBeLessThan(0.47);
+    // Handbook olive (2026-12-09): #4b5d35..#62753f puts the green mean near 0.417.
+    expect(mean).toBeGreaterThan(0.39);
+    expect(mean).toBeLessThan(0.44);
   });
 });

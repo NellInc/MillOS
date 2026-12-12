@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CANAL_OUTLET_STONES } from '../FactoryExterior';
+import { readFileSync } from 'node:fs';
+import { CANAL_OUTLET_STONES, CANAL_WATER_Y } from '../FactoryExterior';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { EXTERIOR_LAYERS } from '../../constants/renderLayers';
 import {
   CANAL_OUTLET,
+  CANAL_WALL_STAIN,
   canalClosedEndSpec,
   canalEastBankSections,
+  canalFootingRects,
   canalHeads,
+  createCanalFootingGeometry,
   createCanalOutletSurface,
+  createCanalWallStainGeometry,
 } from './canalOutletGeometry';
 
 // 2026-11-07, Nell: "Canal end near river, end is fucked", "Z-fighting here
@@ -121,5 +127,98 @@ describe('main canal ring of walls and water', () => {
       ).toBeLessThan(MM);
     }
     for (const c of copings) expect(c.min.y).toBeCloseTo(CANAL_OUTLET.wallTop, 6);
+  });
+});
+
+/** Each triangle's face normal, from its winding. */
+const faceNormals = (geometry: THREE.BufferGeometry) => {
+  const index = geometry.getIndex()!;
+  const p = geometry.getAttribute('position');
+  const normals: THREE.Vector3[] = [];
+  for (let t = 0; t < index.count; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) =>
+      new THREE.Vector3().fromBufferAttribute(p, index.getX(t + k))
+    );
+    normals.push(new THREE.Vector3().crossVectors(b.sub(a), c.sub(a)).normalize());
+  }
+  return normals;
+};
+
+// 2026-12-12, Nell's screenshot of the canal's south-east corner: the bank read
+// as a box set on the lawn, the towpath was missing (it wrote no depth, and the
+// terrain draws last), and the water looked brim-full. The water stood 0.9 m
+// under the wall top all along; these pin that, the head stain and the footing
+// that now meets the lawn.
+describe('main canal freeboard, stain and footing', () => {
+  it('holds the water 0.9 m under the wall top, its wet band well below it', () => {
+    expect(CANAL_WATER_Y).toBe(CANAL_OUTLET.upperLevel);
+    const freeboard = CANAL_OUTLET.wallTop - CANAL_WATER_Y;
+    expect(freeboard).toBeCloseTo(0.9, 6);
+    // Above the lawn datum: the canal reads full, not a dry ditch.
+    expect(CANAL_WATER_Y).toBeGreaterThan(EXTERIOR_LAYERS.ground);
+    // The waterline stain's highest top leaves dry stone under the top.
+    expect(CANAL_WALL_STAIN.height[1]).toBeLessThan(freeboard - 0.3);
+  });
+
+  it('stains the heads across the water, facing the water', () => {
+    const tint = new THREE.Color('#34372a');
+    const stain = createCanalWallStainGeometry(
+      [
+        [heads.south, -5.5, 5.5, -1, 'z'],
+        [heads.north, -5.5, 5.5, 1, 'z'],
+      ],
+      CANAL_WATER_Y,
+      tint
+    );
+    const normals = faceNormals(stain);
+    const half = normals.length / 2;
+    normals.forEach((n, i) => expect(n.z).toBeCloseTo(i < half ? -1 : 1, 6));
+    stain.computeBoundingBox();
+    // Float32 positions: 0.1 mm against a 4 mm standoff.
+    expect(stain.boundingBox!.min.z).toBeCloseTo(heads.north + CANAL_WALL_STAIN.standoff, 4);
+    expect(stain.boundingBox!.max.z).toBeCloseTo(heads.south - CANAL_WALL_STAIN.standoff, 4);
+    stain.dispose();
+  });
+
+  it('lays the footing against every outer face, facing up, writing depth', () => {
+    const eastStart = canalEastBankSections(canal.length, cz)[0][0];
+    const [towpath, strip, headStrip] = canalFootingRects(canal.width, canal.length, eastStart);
+    // Each meets a wall's outer face.
+    const face = canal.width / 2 + 0.5;
+    expect(towpath[1]).toBeCloseTo(-face, 9);
+    expect(strip[0]).toBeCloseTo(face, 9);
+    expect(strip[2]).toBe(eastStart);
+    expect(headStrip[2]).toBeCloseTo(canal.length / 2, 9);
+    // The head strip wraps both, from the towpath's outer edge to the strip's,
+    // and the three meet edge to edge (one mesh: an overlap would fight).
+    expect([headStrip[0], headStrip[1]]).toEqual([towpath[0], strip[1]]);
+    expect(strip[3]).toBe(headStrip[2]);
+    expect(towpath[3]).toBe(headStrip[2]);
+    const footing = createCanalFootingGeometry(canal.width, canal.length, eastStart);
+    for (const n of faceNormals(footing)) expect(n.y).toBeCloseTo(1, 9);
+    footing.dispose();
+    // Draped: every vertex on the ground it is given, none more than a metre
+    // from the next (held flat it hung 0.3 m over the dip at the north head).
+    const ground = (x: number, z: number) => 0.2 * Math.sin(x * 0.7) + 0.003 * z;
+    const draped = createCanalFootingGeometry(canal.width, canal.length, eastStart, ground);
+    const p = draped.getAttribute('position');
+    for (let i = 0; i < p.count; i++)
+      expect(p.getY(i)).toBeCloseTo(ground(p.getX(i), p.getZ(i)), 5);
+    const index = draped.index!;
+    for (let t = 0; t < index.count; t += 3)
+      for (let k = 0; k < 3; k++) {
+        const [a, b] = [index.getX(t + k), index.getX(t + ((k + 1) % 3))];
+        expect(Math.hypot(p.getX(a) - p.getX(b), p.getZ(a) - p.getZ(b))).toBeLessThanOrEqual(1.5);
+      }
+    for (const n of faceNormals(draped)) expect(n.y).toBeGreaterThan(0);
+    draped.dispose();
+    // Terrain draws last (TERRAIN_OPAQUE_RENDER_ORDER): opaque ground that
+    // writes no depth is painted over, as the towpath was.
+    const source = readFileSync('src/components/FactoryExterior.tsx', 'utf8');
+    const start = source.indexOf('name="canal-footing"');
+    const mesh = source.slice(start, source.indexOf('</mesh>', start));
+    expect(mesh).toContain('depthWrite');
+    expect(mesh).not.toContain('depthWrite={false}');
+    expect(mesh).toContain('POLYGON_OFFSET.exteriorTop');
   });
 });

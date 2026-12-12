@@ -75,6 +75,15 @@ import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { MachineInspectionInterior, type MachineInspectionPose } from './MachineInspectionInterior';
 import { machineInspectionKind } from './machineInspectionGeometry';
 import { BREAK_ROLL_DIFFERENTIAL } from '../../stores/millingSources';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
+// The extension is spelled out on purpose. A leftover `plantAnatomy.ts` (its
+// contents moved to plantAnatomyGeometry.ts) stands beside the component until
+// it is deleted, and on a case-insensitive disk './PlantAnatomy' resolves to it.
+import { PlantAnatomy } from './PlantAnatomy.tsx';
+import { createSifterClampGeometry } from './plantAnatomyGeometry';
+
+/** Stack clamps on the plansifter lids; they ride the gyration (`plantAnatomyGeometry`). */
+const SIFTER_CLAMP_GEOMETRY = createSifterClampGeometry();
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 /**
@@ -137,6 +146,8 @@ function createSiloShellGeometry(): THREE.LatheGeometry {
 
 const SILO_SHELL = createSiloShellGeometry();
 export const SILO_HARDWARE = createSiloHardwareGeometry(SILO_SHELL);
+/** `SILO_HARDWARE` without its sheet-joint fasteners (term `mchSiloSpecks`). */
+export const SILO_ANCHOR_SHOES = createSiloHardwareGeometry(SILO_SHELL, false);
 
 /**
  * Picking proxy for the corrugated shell.
@@ -1008,6 +1019,7 @@ function CompactMachineSet({
   const siloRingRef = useRef<THREE.InstancedMesh>(null);
   const siloLadderRailRef = useRef<THREE.InstancedMesh>(null);
   const siloLadderRungRef = useRef<THREE.InstancedMesh>(null);
+  const siloLadderLegacyRef = useRef<THREE.Group>(null);
   const siloHatchRef = useRef<THREE.InstancedMesh>(null);
   const siloHardwareRef = useRef<THREE.InstancedMesh>(null);
   const siloBaseAnchorRef = useRef<THREE.InstancedMesh>(null);
@@ -1039,6 +1051,7 @@ function CompactMachineSet({
   const sifterServicePanelRef = useRef<THREE.InstancedMesh>(null);
   const sifterAccentRef = useRef<THREE.InstancedMesh>(null);
   const sifterHardwareRef = useRef<THREE.InstancedMesh>(null);
+  const sifterClampRef = useRef<THREE.InstancedMesh>(null);
   const sifterConceptTrimRef = useRef<THREE.InstancedMesh>(null);
   const packerBodyRef = useRef<THREE.InstancedMesh>(null);
   const packerHopperRef = useRef<THREE.InstancedMesh>(null);
@@ -1109,6 +1122,49 @@ function CompactMachineSet({
     setMachineScreenGlow(composerActive);
   }, [composerActive]);
 
+  // mchMillTwoTone: the guard's light service door and steel underframe
+  // (MILL_GUARD_LIVERY) against the old one-teal guard, on one page load.
+  useEffect(
+    () =>
+      onVisualTerm('mchMillTwoTone', (value) => {
+        const guard = millGuardRef.current;
+        if (guard) guard.material = value > 0 ? MATERIALS.millGuard : MATERIALS.mill;
+      }),
+    [enableMachineGuard]
+  );
+  useEffect(
+    () =>
+      onVisualTerm('mchPackerHopper', (value) => {
+        const hopper = packerHopperRef.current;
+        if (hopper) hopper.material = value > 0 ? MATERIALS.hardware : MATERIALS.packerTrim;
+      }),
+    []
+  );
+  useEffect(
+    () =>
+      onVisualTerm('mchSifterClamps', (value) => {
+        if (sifterClampRef.current) sifterClampRef.current.visible = value > 0;
+      }),
+    [enableMachineFinish]
+  );
+  // mchSiloLadder: the wall ladder moves to `PlantAnatomy`; these draw it while off.
+  useEffect(
+    () =>
+      onVisualTerm('mchSiloLadder', (value) => {
+        if (siloLadderLegacyRef.current) siloLadderLegacyRef.current.visible = !(value > 0);
+      }),
+    []
+  );
+  // mchSiloSpecks: the anchor shoes without the mid-bay fastener pairs.
+  useEffect(
+    () =>
+      onVisualTerm('mchSiloSpecks', (value) => {
+        const mesh = siloHardwareRef.current;
+        if (mesh) mesh.geometry = value > 0 ? SILO_ANCHOR_SHOES : SILO_HARDWARE;
+      }),
+    [enableMachineFinish]
+  );
+
   const decals = useMemo(() => planMachineDecals(subsets), [subsets]);
 
   useLayoutEffect(() => {
@@ -1158,6 +1214,7 @@ function CompactMachineSet({
         sifterScreenRef,
         sifterAccentRef,
         sifterHardwareRef,
+        sifterClampRef,
         sifterConceptTrimRef,
       ].forEach((ref) => hide(ref, [fi]));
       hide(
@@ -1540,6 +1597,15 @@ function CompactMachineSet({
         frame
       );
       setInstanceMatrix(
+        sifterClampRef.current,
+        index,
+        object,
+        [x, y, z],
+        [1, 1, 1],
+        undefined,
+        frame
+      );
+      setInstanceMatrix(
         sifterConceptTrimRef.current,
         index,
         object,
@@ -1857,6 +1923,7 @@ function CompactMachineSet({
       sifterServicePanelRef,
       sifterAccentRef,
       sifterHardwareRef,
+      sifterClampRef,
       sifterConceptTrimRef,
       packerBodyRef,
       packerHopperRef,
@@ -1937,6 +2004,7 @@ function CompactMachineSet({
       millRollerRef,
       sifterBodyRef,
       sifterHardwareRef,
+      sifterClampRef,
       sifterAccentRef,
       sifterServicePanelRef,
       sifterScreenRef,
@@ -2204,6 +2272,15 @@ function CompactMachineSet({
           _animFrame
         );
         setInstanceMatrix(
+          sifterClampRef.current,
+          index,
+          object,
+          _animPos,
+          UNIT_SCALE,
+          undefined,
+          _animFrame
+        );
+        setInstanceMatrix(
           sifterAccentRef.current,
           index,
           object,
@@ -2419,16 +2496,20 @@ function CompactMachineSet({
         args={[SILO_RING, MATERIALS.siloRing, subsets.silos.length * 3]}
         receiveShadow
       />
-      <instancedMesh
-        ref={siloLadderRailRef}
-        args={[UNIT_BOX, MATERIALS.hardware, subsets.silos.length * 2]}
-        receiveShadow
-      />
-      <instancedMesh
-        ref={siloLadderRungRef}
-        args={[UNIT_BOX, MATERIALS.hardware, subsets.silos.length * SILO_ACCESS_LAYOUT.rungCount]}
-        receiveShadow
-      />
+      {/* The wall ladder as it was; `PlantAnatomy` draws it in the bin's frame
+          while `mchSiloLadder` is on (`createSiloLadderGeometry`). */}
+      <group ref={siloLadderLegacyRef} visible={!(visualTerm('mchSiloLadder').value > 0)}>
+        <instancedMesh
+          ref={siloLadderRailRef}
+          args={[UNIT_BOX, MATERIALS.hardware, subsets.silos.length * 2]}
+          receiveShadow
+        />
+        <instancedMesh
+          ref={siloLadderRungRef}
+          args={[UNIT_BOX, MATERIALS.hardware, subsets.silos.length * SILO_ACCESS_LAYOUT.rungCount]}
+          receiveShadow
+        />
+      </group>
       <instancedMesh
         ref={siloHatchRef}
         args={[THIN_PLATE, MATERIALS.maintenancePlate, subsets.silos.length]}
@@ -2440,7 +2521,7 @@ function CompactMachineSet({
           <instancedMesh
             name="silo-sheet-joints-and-anchors"
             ref={siloHardwareRef}
-            args={[SILO_HARDWARE, MATERIALS.hardware, subsets.silos.length]}
+            args={[SILO_ANCHOR_SHOES, MATERIALS.hardware, subsets.silos.length]}
             receiveShadow
           />
           <instancedMesh
@@ -2449,6 +2530,7 @@ function CompactMachineSet({
             args={[SILO_BASE_ANCHORS, MATERIALS.hardware, subsets.silos.length]}
             receiveShadow
           />
+          <PlantAnatomy silos={subsets.silos} mills={subsets.mills} inspectionId={inspectionId} />
         </>
       )}
 
@@ -2472,7 +2554,7 @@ function CompactMachineSet({
         <instancedMesh
           name="mill-cast-guards"
           ref={millGuardRef}
-          args={[MACHINE_FINISH_GEOMETRY.millGuard, MATERIALS.mill, subsets.mills.length]}
+          args={[MACHINE_FINISH_GEOMETRY.millGuard, MATERIALS.millGuard, subsets.mills.length]}
           castShadow
           receiveShadow
         />
@@ -2567,6 +2649,12 @@ function CompactMachineSet({
             name="plansifter-frame-clamps"
             ref={sifterHardwareRef}
             args={[MACHINE_FINISH_GEOMETRY.sifterHardware, MATERIALS.motor, subsets.sifters.length]}
+            receiveShadow
+          />
+          <instancedMesh
+            name="plansifter-stack-clamps"
+            ref={sifterClampRef}
+            args={[SIFTER_CLAMP_GEOMETRY, MATERIALS.packerGuardPost, subsets.sifters.length]}
             receiveShadow
           />
           <instancedMesh
@@ -2688,9 +2776,14 @@ function CompactMachineSet({
           />
         </>
       )}
+      {/*
+        The weigh hopper is stainless (`hardware`), as food-contact hoppers are;
+        in the cabinet's dark trim it read as three black cones. Term
+        `mchPackerHopper` swaps the old trim back on one page load.
+      */}
       <instancedMesh
         ref={packerHopperRef}
-        args={[HOPPER, MATERIALS.packerTrim, subsets.packers.length]}
+        args={[HOPPER, MATERIALS.hardware, subsets.packers.length]}
         castShadow
         receiveShadow
       />

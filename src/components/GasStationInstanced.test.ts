@@ -12,6 +12,9 @@ import {
 import {
   STATION_DETAIL_LAYOUT,
   STATION_CANOPY_LIGHTS,
+  STATION_CANOPY_GLOW,
+  STATION_CANOPY_LIGHT,
+  writeCanopyGlowShares,
   STATION_DOOR_GLASS,
   STATION_DOOR_LIGHT,
   STATION_DETAIL_GEOMETRY,
@@ -20,7 +23,41 @@ import {
   type StationDetailBox,
   createFuelPumpBodyGeometry,
   createPumpIslandGeometry,
+  STATION_SIGN_SPILL,
 } from './GasStationInstanced';
+import { GAS_STATION_SITE } from '../constants/siteLayout';
+
+it('spills the sign face over the layby car, softly, with a stable light count (litSignSpill)', () => {
+  const S = STATION_SIGN_SPILL;
+  const sign = new THREE.Vector3(...GAS_STATION_SITE.signPosition).add(
+    new THREE.Vector3(...GAS_STATION_SITE.position)
+  );
+  const source = sign.clone().add(new THREE.Vector3(...S.position));
+  const axis = new THREE.Vector3(...S.aim).normalize();
+  // The layby's blue hatchback (FactoryExterior, [-75, 0, 125]) and the layby's ends.
+  for (const point of [
+    [-75, 0.7, 125],
+    [-70, 0.7, 125],
+    [-65, 0.7, 126],
+  ]) {
+    const ray = new THREE.Vector3(...point).sub(source);
+    expect(ray.angleTo(axis)).toBeLessThan(S.angle);
+    expect(ray.length()).toBeLessThan(S.distance);
+  }
+  // In front of the camera-side face (-z), from the face's own height.
+  expect(S.position[2]).toBeLessThan(-0.18);
+  expect(S.position[1]).toBeCloseTo(7.2, 5);
+  expect(S.aim[2]).toBeLessThan(0);
+  expect(S.penumbra).toBe(1);
+  // Dimmer than one canopy bank at the ground it lights: the canopy stays the brightest.
+  const canopy = STATION_CANOPY_LIGHTS[0];
+  const canopyDrop = canopy.position[1];
+  const spillDrop = new THREE.Vector3(-75, 0.7, 125).distanceTo(source);
+  expect(S.intensity / spillDrop ** 2).toBeLessThan((canopy.intensity / canopyDrop ** 2) * 0.5);
+  const file = readFileSync(resolve('src/components/GasStationInstanced.tsx'), 'utf8');
+  expect(file.match(/name="station-sign-spill"/g)).toHaveLength(1);
+  expect(file).toContain("onVisualTerm('litSignSpill'");
+});
 
 describe('Dead Dino authored signage', () => {
   it('seats shared outward-facing print on both cabinet faces', () => {
@@ -826,6 +863,42 @@ describe('bounded forecourt lighting', () => {
       expect(light.intensity).toBeLessThanOrEqual(80);
       expect(light.distance).toBeLessThanOrEqual(11.5);
     }
+  });
+});
+
+describe('the canopy lights its own ground (litCanopyLight)', () => {
+  it('aims each bank down at the pump on its side, under the canopy', () => {
+    for (const light of STATION_CANOPY_LIGHTS) {
+      const [x, y, z] = light.position;
+      const [ax, ay, az] = light.aim;
+      // The beam axis meets the ground inside the island's half of the canopy.
+      const t = y / -ay;
+      expect(Math.abs(x + ax * t)).toBeLessThan(5);
+      expect(Math.abs(z + az * t)).toBeLessThan(2);
+      expect(Math.sign(x + ax)).toBe(Math.sign(x));
+    }
+  });
+
+  it('pools the apron under the six fittings at its own term, the fascia unchanged', () => {
+    const geometry = new THREE.BufferGeometry();
+    const count = 16 * 4;
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    expect(writeCanopyGlowShares(geometry, 1, 0)).toBe(true);
+    const colour = geometry.getAttribute('color');
+    expect(colour.getX(0)).toBe(1);
+    expect(colour.getX(count - 1)).toBe(0);
+    writeCanopyGlowShares(geometry, 0.5, 1);
+    expect(colour.getX(0)).toBe(0.5);
+    expect(colour.getX(count - 1)).toBeCloseTo(
+      STATION_CANOPY_LIGHT.wash.peak / STATION_CANOPY_GLOW.strength,
+      10
+    );
+    expect(writeCanopyGlowShares(geometry, 0, 0)).toBe(false);
+    // Each pool stays inside the fascia's footprint.
+    const W = STATION_CANOPY_LIGHT.wash;
+    const F = STATION_CANOPY_GLOW.fascia;
+    for (const x of [-5, 0, 5]) expect(Math.abs(x) + W.width / 2).toBeLessThanOrEqual(F.halfX);
+    expect(2.8 + W.depth / 2).toBeLessThanOrEqual(F.halfZ);
   });
 });
 

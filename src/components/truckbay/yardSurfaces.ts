@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { POLYGON_OFFSET } from '../../constants/renderLayers';
 import { PROCEDURAL_TEXTURES } from '../../utils/sharedMaterials';
 import { generateTarmacNormal } from '../../textures/tarmacNormal';
-import { markSurfaceSubstrate, PINNED_PROFILE_KEY } from '../../utils/worldSurface';
 import { YARD_PAVING_TINT } from '../terrain/terrainTypes';
+import { markSurfaceSubstrate, PINNED_PROFILE_KEY } from '../../utils/worldSurface';
 
 /**
  * THE TRUCK-YARD GROUND STACK. Yard, dock apron and approach road all sit on
@@ -73,9 +73,12 @@ const cloneYardTexture = (
 // The shared sources stay `paving`, because they also tile the roads.
 const YARD_TARMAC_NORMAL_BASE = generateTarmacNormal(512);
 const YARD_TARMAC_MAP = markSurfaceSubstrate(
-  cloneYardTexture(PROCEDURAL_TEXTURES.tarmacColor, 18, 18),
+  cloneYardTexture(PROCEDURAL_TEXTURES.yardTarmacColor, 18, 18),
   'slab'
 );
+// The yard's concrete: the kept aggregate map lifted to #9a968d by
+// `YARD_PAVING_TINT` (= `YARD_CONCRETE_GAIN`). The terrain's hardstanding
+// channel uses the same map and the same colour object, so the two never seam.
 const YARD_TARMAC_ROUGHNESS = cloneYardTexture(PROCEDURAL_TEXTURES.tarmacRoughness, 18, 18);
 const YARD_TARMAC_NORMAL = cloneYardTexture(YARD_TARMAC_NORMAL_BASE, 18, 18);
 const YARD_TARMAC_NORMAL_SCALE = new THREE.Vector2(0.32, 0.32);
@@ -114,6 +117,8 @@ export const ROAD_TARMAC_SURFACE = {
 } as const;
 export const APRON_CONCRETE_SURFACE = {
   userData: { [PINNED_PROFILE_KEY]: 'exteriorSlab' },
+  // Held at white: the apron is the tone reference for the terrain's
+  // concrete zone (blue/red 0.81, green/red 0.944).
   color: '#ffffff',
   map: APRON_CONCRETE_MAP,
   roughnessMap: APRON_CONCRETE_ROUGHNESS,

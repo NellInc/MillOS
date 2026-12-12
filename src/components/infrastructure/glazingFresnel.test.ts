@@ -171,6 +171,90 @@ describe('hall glazing Fresnel', () => {
       null as unknown as THREE.WebGLRenderer
     );
     expect(shader.fragmentShader).toContain('uniform float uGlazeV4;');
-    expect(infrastructure.GLAZING_FRESNEL_CACHE_KEY).toBe('millos-glazing-fresnel-v4');
+    // v6 (2026-12-11, `halGlassClear`) changed the GLSL, so the key moved on.
+    expect(infrastructure.GLAZING_FRESNEL_CACHE_KEY).toBe('millos-glazing-fresnel-v6b');
+  });
+
+  /**
+   * v6: v5 hid half of the lit hall face-on from outside (the milky dock
+   * glazing). v6 is near float glass square-on and still a mirror at grazing.
+   */
+  it('v6: clear face-on from outside, reflective at grazing, exactly v5 at 0', () => {
+    const v6 = infrastructure.glazingCoverageV6;
+    const v5 = infrastructure.glazingCoverageV5;
+    expect(v5(opacity(), 1, 1, true)).toBeGreaterThan(0.45);
+    expect(v6(opacity(), 1)).toBeLessThan(0.2);
+    // The dock camera meets the panes at ~32 degrees: still mostly see-through.
+    expect(v6(opacity(), Math.cos((32 * Math.PI) / 180))).toBeLessThan(0.2);
+    // The overview's side wall at ~81 degrees is a third mirror or more.
+    expect(v6(opacity(), 0.155)).toBeGreaterThan(0.4);
+    expect(v6(opacity(), 0.155)).toBeGreaterThan(v6(opacity(), 1) + 0.25);
+
+    const material = glass();
+    const shader = {
+      uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.physical.uniforms),
+      vertexShader: THREE.ShaderLib.physical.vertexShader,
+      fragmentShader: THREE.ShaderLib.physical.fragmentShader,
+    };
+    material.onBeforeCompile(
+      shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      null as unknown as THREE.WebGLRenderer
+    );
+    expect(shader.uniforms.uHalGlassClear).toBe(infrastructure.GLAZING_V6);
+    expect(shader.fragmentShader).toContain('uniform float uHalGlassClear;');
+    // Every v6 value enters through a mix on the term, so 0 restores v5.
+    expect(shader.fragmentShader).toContain('float halClear = clamp( uHalGlassClear, 0.0, 1.0 );');
+    const { outerF0, outerF0Above } = infrastructure.GLAZING_V6_DESIGN;
+    expect(shader.fragmentShader).toContain(
+      `mix( ${infrastructure.GLAZING_V5_DESIGN.outerF0.toFixed(4)}, mix( ${outerF0.toFixed(4)}, ${outerF0Above.toFixed(4)},`
+    );
+    // Only from above does the coat rise to about v5's (the overview needs it to
+    // read as glass); the dock camera's level and upward rays keep the clear pane.
+    expect(outerF0Above).toBeLessThanOrEqual(0.3);
+    expect(outerF0).toBeLessThan(outerF0Above);
+  });
+
+  /**
+   * rt6-after: "glass has no reflection, dirt or specular break-up anywhere".
+   * v5 tints the glass (what is behind reads as behind glass from outside),
+   * keeps it a window face-on from inside, and is v4 exactly at `halGlazing` 0.
+   */
+  it('v5: tinted coated glass outside, still a window inside, exactly v4 at 0', () => {
+    const v5 = infrastructure.glazingCoverageV5;
+    // Face-on outside the pane hides a good third of the lit hall, no more than 60%
+    // (the machines must stay readable through it).
+    expect(v5(opacity(), 1, 1, true)).toBeGreaterThan(0.35);
+    expect(v5(opacity(), 1, 1, true)).toBeLessThan(0.6);
+    expect(v5(opacity(), 1, 1, true)).toBeGreaterThan(coverage(opacity(), 1, 1, true) + 0.08);
+    // The overview sees the long side walls at ~81 degrees (cos 0.155): mostly mirror there.
+    expect(v5(opacity(), 0.155, 1, true)).toBeGreaterThan(0.7);
+    // Inside, face-on, it is still mostly clear.
+    expect(v5(opacity(), 1, 1, false)).toBeLessThan(0.25);
+    // Light to light the coat varies.
+    expect(v5(opacity(), 1, 1, true, 0.999) - v5(opacity(), 1, 1, true, 0)).toBeGreaterThan(0.02);
+    // The old paired control still gives the plain film.
+    expect(v5(opacity(), 0.5, 0, true)).toBeCloseTo(opacity(), 9);
+
+    const material = glass();
+    const shader = {
+      uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.physical.uniforms),
+      vertexShader: THREE.ShaderLib.physical.vertexShader,
+      fragmentShader: THREE.ShaderLib.physical.fragmentShader,
+    };
+    material.onBeforeCompile(
+      shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      null as unknown as THREE.WebGLRenderer
+    );
+    const fragment = shader.fragmentShader;
+    expect(shader.uniforms.uHalGlazing).toBe(infrastructure.GLAZING_V5);
+    // Per light in the fragment, from the pane's own metres.
+    expect(shader.vertexShader).toContain('vHalPane = vec4(');
+    expect(fragment).toContain('halHash( halKey )');
+    // v4 is skipped when v5 is fully on, and v5 mixes over v4 by the term.
+    expect(fragment).toContain('if ( uHalGlazing < 0.999 )');
+    expect(fragment).toContain('gl_FragColor = mix( halV4, vec4( halCol3, halCovB ), halS );');
+    expect(fragment.indexOf('vec4 halLit = gl_FragColor;')).toBeGreaterThan(
+      fragment.indexOf('#include <opaque_fragment>')
+    );
   });
 });

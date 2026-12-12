@@ -95,7 +95,10 @@ export const generateBrick = (
           // Per-brick random color variation
           const brickCol = Math.floor(adjustedX / opts.brickWidth);
           const brickId = hash(brickCol, brickRow);
-          const colorVar = (brickId - 0.5) * 0.24; // ±12% color variation
+          // ±17%. At ±12% the faces converged on one value a mip or two down
+          // and a wall at 30 m read as flat terracotta: brick-to-brick
+          // variation is the detail that survives distance, not the grit.
+          const colorVar = (brickId - 0.5) * 0.34;
 
           // Surface texture noise - 5 octaves plus a pore octave so the face
           // still has grit at close range instead of a smooth wash.
@@ -105,11 +108,14 @@ export const generateBrick = (
           const pores = fbmNoiseSigned(nx * 160, ny * 160, 2) * 0.05;
 
           // Some bricks are darker (weathered)
-          const weathered = hash(brickCol * 7, brickRow * 13) > 0.7 ? -0.1 : 0;
+          const weathered = hash(brickCol * 7, brickRow * 13) > 0.7 ? -0.12 : 0;
+          // The odd over-fired brick from the clamp's hot side: darker and
+          // bluer, the purple-brown that gives a red wall its depth.
+          const overFired = hash(brickCol * 3 + 5, brickRow * 11 + 2) > 0.88 ? 1 : 0;
 
-          r = baseColor.r + colorVar + surfaceNoise + pores + weathered;
-          g = baseColor.g + colorVar * 0.8 + surfaceNoise + pores + weathered;
-          b = baseColor.b + colorVar * 0.5 + surfaceNoise + pores + weathered;
+          r = baseColor.r + colorVar + surfaceNoise + pores + weathered - overFired * 0.16;
+          g = baseColor.g + colorVar * 0.8 + surfaceNoise + pores + weathered - overFired * 0.07;
+          b = baseColor.b + colorVar * 0.5 + surfaceNoise + pores + weathered - overFired * 0.02;
         }
 
         // Macro-scale soot/damp drift so a long wall does not show the tile

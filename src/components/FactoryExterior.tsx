@@ -5,6 +5,14 @@ import {
   type WestRiverLampGrounding,
 } from './exterior/westRiverLampGrounding';
 import { NissenHutFallback } from './exterior/NissenHutFallback';
+import {
+  addWhiteGoose,
+  CANAL_GEESE,
+  GOOSE_HIT_BOX,
+  LAKE_GEESE,
+  WEST_POND_GEESE,
+  type GoosePlacement,
+} from './exterior/gooseGeometry';
 import { WasteBinFallback } from './exterior/WasteBinFallback';
 import {
   WATER_ABSORPTION,
@@ -44,9 +52,33 @@ import {
   WATER_PRECIPITATION,
   WATER_VISUAL_TIME,
   WATER_WIND,
+  WATER_BODY,
+  WATER_OPTICS,
+  WATER_GLINT,
+  WATER_OPTICS_STRENGTH,
+  WATER_GLINT_STRENGTH,
+  WATER_RIFFLE_STRENGTH,
+  WATER_GLINT_DIRECTION,
+  WATER_GLINT_COLOUR,
+  WATER_SKY_MIRROR,
+  WATER_BANK_ECHO,
+  WATER_LANES,
+  WATER_SKY_MIRROR_STRENGTH,
+  WATER_BANK_ECHO_STRENGTH,
+  WATER_LANES_STRENGTH,
+  WATER_LOW_SUN_STRENGTH,
+  WATER_LAMP_STREAK,
+  WATER_LAMP_STREAK_STRENGTH,
+  WATER_SHELF,
+  WATER_SHELF_STRENGTH,
+  WATER_NIGHT_MIRROR_STRENGTH,
+  WATER_CLOUD_TRUE_STRENGTH,
+  applyShoreWetness,
   type WaterKind,
 } from '../utils/waterAppearance';
 import { RAIN_FAR, RAIN_RING_STRENGTH, RAIN_RINGS_GLSL } from '../shaders/rainRings';
+import { onVisualTerm, visualTerm } from '../runtime/visualTerms';
+import { weatherGeometry, wornBox, type WornPaint } from './props/wornPaint';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { useReducedMotion } from '../hooks/useReducedMotion';
@@ -123,8 +155,10 @@ import {
   UtilityPressureGauge,
   createVesselSaddleGeometry,
   storageTankAxisHeight,
+  VESSEL_SADDLE,
 } from './exterior/utilityVesselDetails';
 import { TankFarmManifold, YardIntake } from './exterior/ServiceYardDressing';
+import { SiloApronWear } from './exterior/SiloApronWear';
 import type { ManifoldTank } from './exterior/serviceYardDressingLayout';
 import {
   VESSEL_BEAD,
@@ -132,6 +166,7 @@ import {
   VESSEL_HEAD_DEPTH,
   generateVesselShellMaps,
   storageTankShellLayout,
+  storageTankShellSeed,
   vesselProfile,
   vesselSeamOffset,
   vesselShellUvs,
@@ -181,6 +216,7 @@ import {
   CAFE_COURT_LANTERN,
   FARMHOUSE_NORTH_WALK,
   FRONT_POND_APPROACH,
+  FRONT_POND_RING,
   LAKE_APPROACH_PATH,
 } from '../constants/publicRealmLayout';
 import { generateMachineORM } from '../textures';
@@ -269,7 +305,9 @@ import {
   canalClosedEndSpec,
   canalHeads,
   createCanalClosedEndGeometry,
+  createCanalFootingGeometry,
   createCanalWallGeometry,
+  createCanalWallStainGeometry,
   createCanalOutletSurface,
   createCanalWeirCurtain,
   createOutletStoneGeometry,
@@ -324,8 +362,9 @@ export const EAST_POND_APPROACH: [number, number, number] = [
 const TANK_SUPPORT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#64707a',
-    roughness: 0.68,
-    metalness: 0.08,
+    // Saddles in a matt primer grey, a dielectric (it was 0.08 metal).
+    roughness: 0.8,
+    metalness: 0,
   }),
   'painted'
 );
@@ -4572,14 +4611,7 @@ const FenceSection: React.FC<{
   );
 });
 
-// Water colors
-const WATER_COLORS = {
-  deep: '#0c2932', // Deep emerald-teal water
-  shallow: '#1d4a52', // Mineral-rich shallows
-  surface: '#4b747d', // Muted sky reflection
-  edge: '#1d3c42', // Wet bank transition
-  pond: '#2b6871', // Decorative pond water
-};
+// Water body colours live in WATER_BODY (utils/waterAppearance.ts).
 
 // The former `WATER_DEPTH_MATERIALS` pair is gone. Every consumer painted a
 // full-footprint MeshStandardMaterial plane a few centimetres BENEATH an
@@ -4639,6 +4671,14 @@ const _waterTintScratch = new THREE.Color();
 // useFrame scratch - never allocate per frame.
 const WATER_SUN_GOLDEN = new THREE.Color('#ffbe6b');
 const WATER_STORM_DECK = new THREE.Color('#3d4650');
+const WATER_MOON_TINT = new THREE.Color(WATER_GLINT.moonTint);
+/** The canal's water height in its own group (StillCanalWater, wall stain). */
+export const CANAL_WATER_Y = 0.15;
+/** An sRGB hex as a linear GLSL vec3 body, e.g. `0.0123, 0.0456, 0.0789`. */
+const glslLinearColour = (hex: string) => {
+  const c = new THREE.Color(hex);
+  return `${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)}`;
+};
 const _waterZenith = new THREE.Color();
 const _waterHorizon = new THREE.Color();
 const _waterSun = new THREE.Color();
@@ -4736,6 +4776,16 @@ export const WaterAnimationManager: React.FC = () => {
       .copy(WATER_SUN_TINT)
       .lerp(WATER_SUN_GOLDEN, goldenWarmth * 0.65)
       .multiplyScalar(celestial.sunOpacity * (1 - overcastDeck) * (0.35 + daylight * 0.65));
+    // The glitter path mirrors the sun while it is up and the moon after dark;
+    // the two are both faint where they cross, so the hand-over does not pop.
+    const moonGlint = celestial.moonOpacity * (1 - overcastDeck) * WATER_GLINT.moon;
+    if (celestial.sunOpacity * (1 - overcastDeck) * daylight >= moonGlint) {
+      WATER_GLINT_DIRECTION.value.fromArray(celestial.sunDirection);
+      WATER_GLINT_COLOUR.value.copy(_waterSun).multiplyScalar(daylight);
+    } else {
+      WATER_GLINT_DIRECTION.value.fromArray(celestial.moonDirection);
+      WATER_GLINT_COLOUR.value.copy(WATER_MOON_TINT).multiplyScalar(moonGlint);
+    }
 
     WATER_WIND.value = atmosphere.wind;
     WATER_PRECIPITATION.value = atmosphere.precipitation;
@@ -4813,6 +4863,12 @@ interface UnifiedWaterSurfaceMaterialProps {
    * and up (WATER_BANK_PROFILE); without them there is no bank term.
    */
   bankRadii?: readonly [number, number];
+  /** Take deep, shallow, reflection and turbidity from WATER_BODY[kind] unless given. */
+  body?: boolean;
+  /** Optical metres per physical metre of a real bed's water (WATER_BODY). */
+  turbidity?: number;
+  /** Sheltered still water that mirrors its sky more than open water (WATER_OPTICS). */
+  mirror?: boolean;
 }
 
 export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialProps> = ({
@@ -4820,9 +4876,10 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
   bedDepth = 0,
   outletApron = false,
   canalMouth = false,
-  deep = '#153747',
-  shallow = '#3f7f8c',
-  reflection = '#b9dce3',
+  body = false,
+  deep = body ? WATER_BODY[kind].deep : '#153747',
+  shallow = body ? WATER_BODY[kind].shallow : '#3f7f8c',
+  reflection = body ? WATER_BODY[kind].reflection : '#b9dce3',
   flowSpeed,
   flowDirection = DEFAULT_WATER_FLOW,
   opacity = 0.88,
@@ -4831,6 +4888,8 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
   falling = false,
   weirImpact = false,
   bankRadii,
+  turbidity = body ? WATER_BODY[kind].turbidity : 1,
+  mirror = false,
 }) => {
   const profile = WATER_PROFILES[kind];
   const actualBedDepth = Number.isFinite(bedDepth) ? Math.max(0, bedDepth) : 0;
@@ -4917,6 +4976,22 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
         },
         uBankDetail: WATER_BANK_DETAIL,
         uBankRadii: { value: new THREE.Vector2(bankX, bankZ) },
+        uWatOptics: WATER_OPTICS_STRENGTH,
+        uWatTurbidity: { value: Number.isFinite(turbidity) ? Math.max(0, turbidity) : 1 },
+        uWatMirror: { value: mirror ? 1 : 0 },
+        uWatBodyDepth: { value: WATER_BODY[kind].bodyDepth },
+        uWatGlint: WATER_GLINT_STRENGTH,
+        uWatGlintDirection: WATER_GLINT_DIRECTION,
+        uWatGlintColour: WATER_GLINT_COLOUR,
+        uWatRiffle: WATER_RIFFLE_STRENGTH,
+        uWatSkyMirror: WATER_SKY_MIRROR_STRENGTH,
+        uWatBankEcho: WATER_BANK_ECHO_STRENGTH,
+        uWatLanes: WATER_LANES_STRENGTH,
+        uWatLowSun: WATER_LOW_SUN_STRENGTH,
+        uWatLampStreak: WATER_LAMP_STREAK_STRENGTH,
+        uWatShelf: WATER_SHELF_STRENGTH,
+        uWatNightMirror: WATER_NIGHT_MIRROR_STRENGTH,
+        uWatCloudTrue: WATER_CLOUD_TRUE_STRENGTH,
         uFlowSpeed: { value: speed },
         uWaveHeight: { value: profile.waveHeight },
         uRippleStrength: { value: profile.rippleStrength },
@@ -5048,6 +5123,22 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
         uniform vec2 uFlowDirection;
         uniform float uDrift;
         uniform float uWind;
+        uniform float uWatOptics;
+        uniform float uWatTurbidity;
+        uniform float uWatBodyDepth;
+        uniform float uWatMirror;
+        uniform float uWatGlint;
+        uniform vec3 uWatGlintDirection;
+        uniform vec3 uWatGlintColour;
+        uniform float uWatRiffle;
+        uniform float uWatSkyMirror;
+        uniform float uWatBankEcho;
+        uniform float uWatLanes;
+        uniform float uWatLowSun;
+        uniform float uWatLampStreak;
+        uniform float uWatShelf;
+        uniform float uWatNightMirror;
+        uniform float uWatCloudTrue;
         varying vec2 vUv;
         varying float vWave;
         varying vec3 vWorldPosition;
@@ -5074,6 +5165,32 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           float bodyLuma = dot(c, vec3(0.2126, 0.7152, 0.0722));
           return mix(c, pondTint * (bodyLuma / dot(pondTint, vec3(0.2126, 0.7152, 0.0722))),
             uNaturalBody);
+        }
+        // Physical bed depth under this fragment, metres: the transmission
+        // block's own estimate, needed earlier for the body colour.
+        float watBedDepth() {
+          float bed = uBedDepth;
+          if (uRadial > 0.5) {
+            float basinRadius = clamp(length(vUv - .5) * 2.0, 0.0, 1.0);
+            float innerRadius = min(1.0, basinRadius / .94);
+            bed = mix(.12, uBedDepth, 1.0 - smoothstep(.42, 1.0, innerRadius));
+            if (basinRadius > .94) bed = .12 * (1.0 - basinRadius) / .06;
+          }
+          #ifdef MILLOS_WEIR_IMPACT
+          bed *= clamp(vUv.x * 2.0, 0.0, 1.0);
+          #endif
+          return bed;
+        }
+        // watLampStreak: r is the rippled reflected ray, f the flat one (both unit).
+        float watLampStreak(vec3 lamp, vec3 r, vec3 f) {
+          vec3 l = lamp - vWorldPosition;
+          float lInv = inversesqrt(max(dot(l, l), 1e-4));
+          float lH = max(length(l.xz), 1e-3);
+          vec2 h = f.xz + (r.xz - f.xz) * ${WATER_LAMP_STREAK.ripple.toFixed(2)};
+          float side = (h.x * l.z - h.y * l.x) / (max(length(h), 1e-3) * lH);
+          float rise = (r.y - l.y * lInv) * ${(1 / WATER_LAMP_STREAK.rise).toFixed(3)};
+          return step(0.0, dot(f.xz, l.xz)) * exp(-rise * rise
+            - side * side * ${(1 / (WATER_LAMP_STREAK.side * WATER_LAMP_STREAK.side)).toFixed(1)});
         }
         void main() {
           // Shade the water body once, before adding incident sky radiance.
@@ -5271,6 +5388,14 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           }
           #endif
           float depth = clamp(smoothstep(0.0, 0.34, edge) + ripples * 0.012 * uRippleStrength, 0.0, 1.0);
+          // Over a real bed the body runs from shallow to deep by the bed's
+          // depth (WATER_BODY.bodyDepth), not by the distance to the bank:
+          // clear over the shelf, then deep.
+          if (uTransmission > 0.0 && uRippleDetail > 0.0 && uWatOptics > 0.0) {
+            float watBody = 1.0 - exp(-watBedDepth() / max(uWatBodyDepth, 0.01));
+            depth = mix(depth, clamp(watBody + ripples * 0.012 * uRippleStrength, 0.0, 1.0),
+              min(uWatOptics, 1.0));
+          }
           // Still water's deep end lifts toward the shallows on Medium
           // (WATER_NATURAL_PROFILE.deepLift): the fully deep core read as a
           // dark smudge at noon. Low and the river keep the authored deep.
@@ -5282,6 +5407,21 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           // Natural body on still water, Medium and up (millosNaturalWater).
           if (uRippleDetail > 0.0 && uNaturalBody > 0.0) {
             colour = millosNaturalWater(colour);
+          }
+          // watShelf (WATER_SHELF): a lake or pond keeps its depth colour, a
+          // deep blue-green core and a pale shallow shelf at the bank instead of one
+          // grey body; over a real bed the bed itself is the shelf.
+          float watShelfW = uRadial > 0.5 && uRippleDetail > 0.0 ? min(max(uWatShelf, 0.0), 1.0) : 0.0;
+          // The deep core and the steeper mirror are for a high sun: at a low
+          // sun the low-sun mirror (watLowSun, D-134) keeps the water (g1: charcoal).
+          float watDeepW = watShelfW * smoothstep(${WATER_SKY_MIRROR.lowSun[0].toFixed(2)}, ${WATER_SKY_MIRROR.lowSun[1].toFixed(2)}, uSunDirection.y);
+          if (watShelfW > 0.0) {
+            float watShelfBand = 1.0 - smoothstep(0.0, ${WATER_SHELF.band.toFixed(2)}, edge);
+            float watCore = smoothstep(${WATER_SHELF.core[0].toFixed(2)}, ${WATER_SHELF.core[1].toFixed(2)}, edge);
+            vec3 watDeepCol = vec3(${glslLinearColour(WATER_SHELF.deep)}) * bodyLight * uBodyTint;
+            vec3 watShelfCol = vec3(${glslLinearColour(WATER_SHELF.shelf)}) * bodyLight * uBodyTint;
+            colour = mix(colour, watDeepCol, watCore * ${WATER_SHELF.deepWeight.toFixed(2)} * watDeepW);
+            colour = mix(colour, watShelfCol, watShelfBand * ${WATER_SHELF.shelfWeight.toFixed(2)} * (1.0 - uTransmission) * watShelfW);
           }
 
           // Micro-relief from the analytic derivatives of the same three wave
@@ -5308,20 +5448,28 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           // Long-wave bends and a calm/rough envelope keep the two trains from
           // printing as parallel stripes (the first pass read as corrugation).
           if (uRippleDetail > 0.0) {
-            float macroBend = sin(dot(rippleCoord, uRippleA) * 0.37) * 1.8;
-            float macroA = dot(rippleCoord, axisB) * 2.1 + uTime * uFlowSpeed * 0.9 + macroBend;
-            float macroB = dot(rippleCoord, axisC) * 3.3 - uTime * uFlowSpeed * 0.7
-              + sin(macroA) * 0.6 + cos(dot(rippleCoord, uRippleA) * 0.53) * 1.4;
-            float macroC = dot(rippleCoord, normalize(axisB - axisC)) * 5.2 + uTime * uFlowSpeed * 1.25
+            // Lattice breaker (WATER_LANES.warp): warped coordinate, earlier fade.
+            float watLattice = min(max(uWatLanes, 0.0), 1.0);
+            vec2 macroCoord = rippleCoord + (vec2(
+              millosWaterNoise(rippleCoord * ${WATER_LANES.warpScale.toFixed(3)} + vec2(1.7, 4.2)),
+              millosWaterNoise(rippleCoord * ${(WATER_LANES.warpScale * 1.31).toFixed(4)} + vec2(6.3, 2.9))) - 0.5)
+              * ${WATER_LANES.warp.toFixed(2)} * watLattice;
+            vec2 watFilterSpan = mix(vec2(0.70, 2.40),
+              vec2(${WATER_LANES.filter[0].toFixed(2)}, ${WATER_LANES.filter[1].toFixed(2)}), watLattice);
+            float macroBend = sin(dot(macroCoord, uRippleA) * 0.37) * 1.8;
+            float macroA = dot(macroCoord, axisB) * 2.1 + uTime * uFlowSpeed * 0.9 + macroBend;
+            float macroB = dot(macroCoord, axisC) * 3.3 - uTime * uFlowSpeed * 0.7
+              + sin(macroA) * 0.6 + cos(dot(macroCoord, uRippleA) * 0.53) * 1.4;
+            float macroC = dot(macroCoord, normalize(axisB - axisC)) * 5.2 + uTime * uFlowSpeed * 1.25
               + cos(macroB) * 0.45;
-            float swellA = dot(rippleCoord, vec2(0.88, 0.47)) * 0.58 + uTime * uFlowSpeed * 0.42;
-            float swellB = dot(rippleCoord, vec2(-0.41, 0.91)) * 0.92 - uTime * uFlowSpeed * 0.34
+            float swellA = dot(macroCoord, vec2(0.88, 0.47)) * 0.58 + uTime * uFlowSpeed * 0.42;
+            float swellB = dot(macroCoord, vec2(-0.41, 0.91)) * 0.92 - uTime * uFlowSpeed * 0.34
               + sin(swellA) * 0.5;
-            float macroGust = 0.5 + 0.5 * sin(dot(rippleCoord, vec2(0.31, -0.95)) * 0.41
-              + sin(dot(rippleCoord, axisB) * 0.23) * 2.0);
-            vec3 macroFilter = 1.0 - smoothstep(vec3(0.70), vec3(2.40),
+            float macroGust = 0.5 + 0.5 * sin(dot(macroCoord, vec2(0.31, -0.95)) * 0.41
+              + sin(dot(macroCoord, axisB) * 0.23) * 2.0);
+            vec3 macroFilter = 1.0 - smoothstep(vec3(watFilterSpan.x), vec3(watFilterSpan.y),
               vec3(fwidth(macroA), fwidth(macroB), fwidth(macroC)));
-            vec2 swellFilter = 1.0 - smoothstep(vec2(0.70), vec2(2.40),
+            vec2 swellFilter = 1.0 - smoothstep(vec2(watFilterSpan.x), vec2(watFilterSpan.y),
               vec2(fwidth(swellA), fwidth(swellB)));
             vec2 macroSlope = cos(macroA) * 2.1 * axisB * 0.018 * macroFilter.x
               + cos(macroB) * 3.3 * axisC * 0.0125 * macroFilter.y
@@ -5332,6 +5480,13 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
               * uRippleDetail;
           }
           #ifdef MILLOS_WEIR_IMPACT
+          // The river riffles over its shallows and runs slow and dark over its
+          // channel (WATER_OPTICS.riffle, pool); vUv.x * 2 is its depth fraction.
+          if (uRippleDetail > 0.0 && uWatRiffle > 0.0) {
+            slope *= mix(1.0, mix(${WATER_OPTICS.riffle.toFixed(2)}, ${WATER_OPTICS.pool.toFixed(2)},
+              smoothstep(${WATER_OPTICS.riffleDepth[0].toFixed(2)}, ${WATER_OPTICS.riffleDepth[1].toFixed(2)},
+                clamp(vUv.x * 2.0, 0.0, 1.0))), min(uWatRiffle, 1.0));
+          }
           float weirFoam = 0.0;
           // Derivatives are outside the spatial branch; even boundary quads
           // have a valid footprint. Bounds on the bent phase gradients filter
@@ -5391,6 +5546,19 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             }
           }
           #endif
+          // Wind lanes and calm patches (WATER_LANES): a field a few metres
+          // across, stretched along the breeze, scales the ripple between glassy
+          // and rough, so the surface is not one uniform texture between ripples.
+          if (uRippleDetail > 0.0 && uWatLanes > 0.0) {
+            vec2 watHeading = vec2(${WATER_LANES.heading.map((v) => v.toFixed(3)).join(', ')});
+            vec2 watLaneCoord = vec2(dot(waterCoord, watHeading), dot(waterCoord, vec2(-watHeading.y, watHeading.x)))
+              * vec2(${WATER_LANES.along.toFixed(3)}, ${WATER_LANES.across.toFixed(3)})
+              + vec2(uTime * ${WATER_LANES.drift.toFixed(3)}, 0.0);
+            float watLane = millosWaterNoise(watLaneCoord) * 0.68
+              + millosWaterNoise(watLaneCoord * 2.37 + vec2(7.1, 3.3)) * 0.32;
+            slope *= mix(1.0, mix(${WATER_LANES.calm.toFixed(2)}, ${WATER_LANES.rough.toFixed(2)},
+              smoothstep(0.32, 0.68, watLane)), min(uWatLanes, 1.0));
+          }
           vec3 normal = normalize(vWorldNormal + vec3(slope.x + rainSlope.x, 0.0, slope.y + rainSlope.y));
 
           vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
@@ -5407,6 +5575,18 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           // Linear in elevation: the square root reached 60% zenith blue by a
           // 20 degree bounce, so the reflection took the body's own hue.
           vec3 skyColour = mix(uSkyHorizon, uSkyZenith, clamp(reflected.y, 0.0, 1.0));
+          // watLowSun: at a low sun the mirror takes the dome's own shape
+          // (OptimizedSkySystem: upperBlend and zenithDeep) from the same two colours.
+          float watDomeShape = min(max(uWatLowSun, 0.0), 1.0) * step(0.5, uRippleDetail)
+            * (1.0 - smoothstep(${WATER_SKY_MIRROR.lowSun[0].toFixed(2)}, ${WATER_SKY_MIRROR.lowSun[1].toFixed(2)}, uSunDirection.y))
+            * smoothstep(-0.02, 0.06, uSunDirection.y);
+          if (watDomeShape > 0.0) {
+            vec3 watDomeSky = mix(uSkyHorizon, uSkyZenith,
+              smoothstep(-0.02, 0.46, reflected.y) * ${WATER_SKY_MIRROR.zenithShare.toFixed(2)});
+            watDomeSky = mix(watDomeSky, uSkyZenith * vec3(0.72, 0.83, 1.0),
+              smoothstep(0.1, 0.85, reflected.y) * uDaylight * 0.8 * ${WATER_SKY_MIRROR.deepShare.toFixed(2)});
+            skyColour = mix(skyColour, watDomeSky, watDomeShape);
+          }
           // The same localized afterglow as the actual sky, reflected only
           // toward the setting sun. No offscreen camera or render target.
           // Working if the opposite bank stays cool and noon/night are unchanged.
@@ -5418,6 +5598,24 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             skyColour = mix(skyColour, uAfterglowColour * 0.45 + vec3(0.0, 0.03, 0.06), glow * 0.55);
             skyColour += uAfterglowColour * glow * 0.92;
           }
+          // Low sun (WATER_SKY_MIRROR.lowSun): dim away from the sun, the key's hue toward it.
+          float watLowSun = (1.0 - smoothstep(${WATER_SKY_MIRROR.lowSun[0].toFixed(2)},
+            ${WATER_SKY_MIRROR.lowSun[1].toFixed(2)}, uSunDirection.y)) * smoothstep(-0.02, 0.06, uSunDirection.y)
+            * min(max(uWatSkyMirror, 0.0), 1.0) * step(0.5, uRippleDetail);
+          // watLowSun term: no scale of the water's own; a narrow warm fan (WATER_SKY_MIRROR.warmFan).
+          float watDome = min(max(uWatLowSun, 0.0), 1.0);
+          if (watLowSun > 0.0) {
+            float watSunward = dot(normalize(reflected.xz + vec2(0.0001)),
+              normalize(uSunDirection.xz + vec2(0.0001))) * 0.5 + 0.5;
+            float watNearHorizon = 1.0 - smoothstep(0.0, 0.5, reflected.y);
+            float watSkyLum = dot(skyColour, vec3(0.2126, 0.7152, 0.0722));
+            vec3 watKeyHue = uSunColour / max(dot(uSunColour, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+            float watFan = mix(watSunward * watSunward,
+              max(pow(watSunward, ${WATER_SKY_MIRROR.warmFan.toFixed(1)}), ${WATER_SKY_MIRROR.warmFloor.toFixed(2)} * (1.0 - uRadial)), watDome);
+            skyColour = mix(skyColour, watSkyLum * watKeyHue,
+              ${WATER_SKY_MIRROR.warm.toFixed(2)} * watFan * watNearHorizon * watLowSun);
+            skyColour *= mix(1.0, mix(${WATER_SKY_MIRROR.antiSolar.toFixed(2)}, 1.0, watSunward), watLowSun * (1.0 - watDome));
+          }
           // Broad broken cloud reflections give quiet water depth without a
           // reflection camera. Metre-space phase follows the same slow breeze;
           // avoid bright painted stripes and fade at the horizon/shore.
@@ -5426,8 +5624,12 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             * sin(reflected.z * 13.0 - reflected.x * 3.0 - uTime * 0.003);
           float cloudReflection = smoothstep(0.22, 0.75, cloudBand)
             * smoothstep(0.04, 0.24, reflected.y) * (1.0 - smoothstep(0.58, 0.95, reflected.y));
+          // watCloudTrue: mirrored cloud only as far as the sky holds cloud (WATER_SKY_DETAIL_PROFILE.cover).
+          float watCloudShare = mix(1.0, mix(${WATER_SKY_DETAIL_PROFILE.clearShare.toFixed(2)}, 1.0,
+            smoothstep(${WATER_SKY_DETAIL_PROFILE.cover[0].toFixed(2)}, ${WATER_SKY_DETAIL_PROFILE.cover[1].toFixed(2)}, uCloudCover)),
+            min(max(uWatCloudTrue, 0.0), 1.0));
           skyColour = mix(skyColour, uSkyHorizon * 0.85 + uSkyZenith * 0.15,
-            cloudReflection * 0.2 * (0.3 + 0.7 * uDaylight));
+            cloudReflection * 0.2 * (0.3 + 0.7 * uDaylight) * watCloudShare);
           // Far-bank reflection (WATER_BANK_PROFILE). Walk the reflected ray's
           // heading to the shore (an ellipse, or straight walls across U on a
           // crossOnly canal); if it has risen less than the bank by then, it
@@ -5436,6 +5638,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           // (final5-med-06, 18:30, 22:00 water). The bank wanders along the
           // shore, a finer reed term breaks its line, and the ramp is wide.
           float bankHit = 0.0;
+          float watBankRise = 1e4;
           if (uRippleDetail > 0.0 && uBankDetail > 0.0 && uBankRadii.x > 0.0) {
             float runLength = max(length(reflected.xz), 0.0001);
             vec2 heading = reflected.xz / runLength;
@@ -5461,6 +5664,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
                 + (millosWaterNoise(shorePoint * ${WATER_BANK_PROFILE.reedScale.toFixed(1)} + vec2(5.9, 1.3)) - 0.5)
                 * ${(WATER_BANK_PROFILE.reedVariation * 2).toFixed(2)}) * bankWander);
             float rise = reflected.y / runLength * toShore;
+            watBankRise = rise / max(bankHeight, 1e-3);
             bankHit = (1.0 - smoothstep(bankHeight * ${WATER_BANK_PROFILE.ramp[0].toFixed(2)},
               bankHeight * ${WATER_BANK_PROFILE.ramp[1].toFixed(2)}, rise)) * uBankDetail;
           }
@@ -5491,7 +5695,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             // read as a dark smudge and the far shore as a white glare band.
             skyColour = mix(skyColour, uCloudTone, mirrored
               * mix(${WATER_SKY_DETAIL_PROFILE.cloudWeight.toFixed(2)}, ${WATER_SKY_DETAIL_PROFILE.radialCloudWeight.toFixed(2)}, uRadial)
-              * (1.0 - bankHit) * uSkyDetail);
+              * (1.0 - bankHit) * uSkyDetail * watCloudShare);
             vec2 gustCoord = waterCoord * ${WATER_SKY_DETAIL_PROFILE.pawScale.toFixed(3)}
               + uFlowDirection * uTime * 0.012;
             float gust = millosWaterNoise(gustCoord) * 0.65
@@ -5507,20 +5711,83 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
                 ? mix(0.46, 1.0, smoothstep(0.0, 0.38, edge))
                 : mix(0.36, 0.84, smoothstep(0.0, 0.45, edge)))
             : 1.0;
+          // watShelf: the darkened shore ring of the mirror read as a hard dark lip.
+          shoreReflectDark = mix(shoreReflectDark, 1.0, watShelfW * ${WATER_SHELF.lipLift.toFixed(2)});
           vec3 grazingSky = skyColour * mix(0.70, 0.95, clamp(reflected.y * 1.45, 0.0, 1.0));
           vec3 reflectionColour = mix(uReflection * mix(0.08, 0.85, uDaylight), grazingSky, 0.72) * shoreReflectDark;
           float reflectance = clamp(0.02 + fresnel * 0.98 + pawSky, 0.02, 0.95)
             * (1.0 - ${RAIN_FAR.reflectanceLoss.toFixed(2)} * rainFar);
+          // The sky mirror by angle (WATER_SKY_MIRROR): the sky's own gradient
+          // at water's Fresnel weight. Far grazing water goes near the horizon
+          // sky; near water, seen steeply, shows its body and bed.
+          if (uRippleDetail > 0.0 && uWatSkyMirror > 0.0 && uWatMirror < 0.5) {
+            float watSkyWeight = min(uWatSkyMirror, 1.0);
+            float watSchlick = ${WATER_SKY_MIRROR.f0.toFixed(3)} + ${(1 - WATER_SKY_MIRROR.f0).toFixed(3)}
+              * pow(1.0 - max(dot(normal, viewDirection), 0.0)
+                * mix(${WATER_SKY_MIRROR.nearCos.toFixed(2)}, mix(${WATER_SKY_MIRROR.rippleCos.toFixed(2)}, ${WATER_SHELF.rippleCos.toFixed(2)}, watDeepW),
+                  smoothstep(${WATER_SKY_MIRROR.blend[0].toFixed(1)}, ${WATER_SKY_MIRROR.blend[1].toFixed(1)},
+                    distance(cameraPosition, vWorldPosition))),
+                mix(${WATER_SKY_MIRROR.fresnelExponent.toFixed(2)}, ${WATER_SHELF.fresnelExponent.toFixed(2)}, watDeepW));
+            reflectance = mix(reflectance, clamp(watSchlick + pawSky, 0.02, 0.95)
+              * (1.0 - ${RAIN_FAR.reflectanceLoss.toFixed(2)} * rainFar), watSkyWeight);
+            reflectionColour = mix(reflectionColour, skyColour * shoreReflectDark, watSkyWeight);
+          }
+          // The far bank's echo (WATER_BANK_ECHO): a soft inverted band of the
+          // lit bank where the reflected ray stays below it, bent by the ripple.
+          if (uRippleDetail > 0.0 && uWatBankEcho > 0.0 && uBankDetail > 0.0) {
+            float watEchoWeight = min(uWatBankEcho, 1.0);
+            float watEcho = (1.0 - smoothstep(${WATER_BANK_ECHO.band[0].toFixed(2)}, ${WATER_BANK_ECHO.band[1].toFixed(2)},
+              watBankRise / ${WATER_BANK_ECHO.heightScale.toFixed(2)})) * uBankDetail * watEchoWeight;
+            vec3 watEchoColour = vec3(${glslLinearColour(WATER_BANK_ECHO.tint)})
+              * (${WATER_BANK_ECHO.fill.toFixed(2)} * illumination + ${WATER_BANK_ECHO.key.toFixed(2)} * uSunColour);
+            reflectionColour = mix(reflectionColour, watEchoColour, watEcho);
+            bankShade = mix(bankShade, 1.0, watEchoWeight);
+            // Land behind a lake or pond at a low sun (WATER_BANK_ECHO.landRise).
+            if (uRadial > 0.5 && watLowSun > 0.0) {
+              float watLandTop = ${WATER_BANK_ECHO.landRise.toFixed(3)} * (1.0 + (millosWaterNoise(
+                normalize(reflected.xz + vec2(0.0001)) * 3.0 + vec2(2.1, 5.7)) - 0.5) * ${WATER_BANK_ECHO.landVariation.toFixed(2)}
+                * mix(1.0, ${WATER_SKY_MIRROR.landCalm.toFixed(2)}, watDome))
+                * mix(1.0, ${WATER_SKY_MIRROR.landReach.toFixed(2)}, watDome);
+              float watLand = (1.0 - smoothstep(watLandTop * mix(0.6, ${WATER_SKY_MIRROR.landRamp.toFixed(2)}, watDome), watLandTop, reflected.y))
+                * watLowSun * watEchoWeight * ${WATER_BANK_ECHO.landWeight.toFixed(2)}
+                * mix(1.0, ${WATER_SKY_MIRROR.landShare.toFixed(2)}, watDome);
+              reflectionColour = mix(reflectionColour, watEchoColour, watLand);
+            }
+          }
+          // A sheltered still body mirrors its sky (WATER_OPTICS.mirrorExponent):
+          // the canal read as a flat dark-blue strip down its whole length.
+          if (uWatMirror > 0.0 && uRippleDetail > 0.0 && uWatOptics > 0.0) {
+            float watMirrorWeight = uWatMirror * min(uWatOptics, 1.0);
+            float watMirror = 0.02 + 0.93 * pow(1.0 - max(dot(normal, viewDirection), 0.0),
+              ${WATER_OPTICS.mirrorExponent.toFixed(1)});
+            reflectance = mix(reflectance, max(reflectance, watMirror), watMirrorWeight);
+            reflectionColour = mix(reflectionColour,
+              mix(reflectionColour, grazingSky * shoreReflectDark, ${WATER_OPTICS.mirrorSky.toFixed(2)}),
+              watMirrorWeight);
+          }
           // Night sheen on still water (WATER_NIGHT_PROFILE): steep views
           // reflected a near-black zenith over a 14% body, and the lake centre
           // went near-black at 22:00 (final5-med-22). After dark the
           // reflection leans toward the horizon glow and keeps a floor.
           vec3 canalLanternGlow = vec3(0.0);
+          // watNightMirror on the rivers too: their grazing mirror of the night
+          // horizon was the pale sheet over the dark land (yard 14/24/37).
+          if (uRippleDetail > 0.0 && uNaturalBody <= 0.0) {
+            reflectionColour *= mix(1.0, ${WATER_NIGHT_PROFILE.mirror.dim.toFixed(2)}, min(max(uWatNightMirror, 0.0), 1.0)
+              * (1.0 - smoothstep(${WATER_NIGHT_PROFILE.daylight[0].toFixed(2)}, ${WATER_NIGHT_PROFILE.daylight[1].toFixed(2)}, uDaylight)));
+          }
           if (uRippleDetail > 0.0 && uNaturalBody > 0.0) {
-            float nightSheen = ${WATER_NIGHT_PROFILE.floor.toFixed(2)} * (1.0 - smoothstep(
-              ${WATER_NIGHT_PROFILE.daylight[0].toFixed(2)}, ${WATER_NIGHT_PROFILE.daylight[1].toFixed(2)}, uDaylight));
+            float watNight = 1.0 - smoothstep(
+              ${WATER_NIGHT_PROFILE.daylight[0].toFixed(2)}, ${WATER_NIGHT_PROFILE.daylight[1].toFixed(2)}, uDaylight);
+            // watNightMirror: after dark a lower floor, less horizon glow and a
+            // dimmer mirror (WATER_NIGHT_PROFILE.mirror), so lamps, not a milky sheet, carry the water.
+            float watNightW = min(max(uWatNightMirror, 0.0), 1.0) * watNight;
+            float nightSheen = mix(${WATER_NIGHT_PROFILE.floor.toFixed(2)}, ${WATER_NIGHT_PROFILE.mirror.floor.toFixed(2)},
+              min(max(uWatNightMirror, 0.0), 1.0)) * watNight;
             reflectionColour = mix(reflectionColour, uSkyHorizon,
-              nightSheen / ${WATER_NIGHT_PROFILE.floor.toFixed(2)} * ${WATER_NIGHT_PROFILE.horizon.toFixed(2)});
+              watNight * mix(${WATER_NIGHT_PROFILE.horizon.toFixed(2)}, ${WATER_NIGHT_PROFILE.mirror.horizon.toFixed(2)},
+                min(max(uWatNightMirror, 0.0), 1.0)));
+            reflectionColour *= mix(1.0, ${WATER_NIGHT_PROFILE.mirror.dim.toFixed(2)}, watNightW);
             reflectance = max(reflectance, nightSheen);
             // Dawn/dusk grazing-weighted mirror lift: deep shadowed lock chambers
             // stay glossy dark obsidian when viewed steeply downward, while grazing
@@ -5534,13 +5801,36 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             if (uCrossOnly > 0.5) {
               float canalLift = clamp(twilightMirror * 2.8, 0.0, 1.0) * grazingGate;
               bankShade = mix(bankShade, max(bankShade, 0.58), canalLift);
-              float lampOn = 1.0 - smoothstep(0.12, 0.45, uDaylight);
-              if (lampOn > 0.001) {
-                float wallProx = exp(-abs(vWorldPosition.x + 141.2) * 0.34);
-                float lampSpacing = 0.5 + 0.5 * cos((vWorldPosition.z - 2.0) * 0.4488 + slope.x * 16.0);
-                float ribbon = pow(lampSpacing, 6.0) * wallProx * (0.62 + 0.38 * sin(vWorldPosition.z * 3.8 + uTime * 2.1 + slope.y * 20.0));
-                canalLanternGlow = vec3(1.18, 0.74, 0.32) * ribbon * lampOn * 0.68;
-              }
+            }
+            // Lamp reflections (under watGlint): each lamp lens on the canal
+            // towpaths and round the lake is a point the rippled mirror catches,
+            // so it streaks toward the viewer. Replaces a 14 m ribbon across the
+            // whole canal that lit pale bands no lamp stood over.
+            float lampOn = (1.0 - smoothstep(0.12, 0.45, uDaylight)) * min(max(uWatGlint, 0.0), 1.0);
+            if (lampOn > 0.001 && uWatLampStreak > 0.5) {
+              vec3 watFlat = reflect(-viewDirection, normalize(vWorldNormal));
+              float watLamps = 0.0${WATER_GLINT.lamps
+                .map(
+                  ([x, y, z]) => `
+                + watLampStreak(vec3(${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}), reflected, watFlat)
+                  * (1.0 - smoothstep(${WATER_GLINT.lampReach[0].toFixed(1)}, ${WATER_GLINT.lampReach[1].toFixed(1)},
+                    distance(vec2(${x.toFixed(1)}, ${z.toFixed(1)}), vWorldPosition.xz)))`
+                )
+                .join('')};
+              canalLanternGlow = vec3(1.18, 0.74, 0.32) * watLamps * lampOn
+                * ${WATER_LAMP_STREAK.gain.toFixed(2)} * (0.25 + 0.75 * reflectance);
+            } else if (lampOn > 0.001) {
+              float watLamps = 0.0${WATER_GLINT.lamps
+                .map(
+                  ([x, y, z]) => `
+                + exp((dot(reflected, normalize(vec3(${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}) - vWorldPosition)) - 1.0)
+                  * ${WATER_GLINT.lampSharpness.toFixed(1)})
+                  * (1.0 - smoothstep(${WATER_GLINT.lampReach[0].toFixed(1)}, ${WATER_GLINT.lampReach[1].toFixed(1)},
+                    distance(vec2(${x.toFixed(1)}, ${z.toFixed(1)}), vWorldPosition.xz)))`
+                )
+                .join('')};
+              canalLanternGlow = vec3(1.18, 0.74, 0.32) * watLamps * lampOn
+                * ${WATER_GLINT.lampGain.toFixed(2)} * (0.25 + 0.75 * reflectance);
             }
           }
           #ifdef MILLOS_WEIR_IMPACT
@@ -5562,6 +5852,16 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           opticalFoam = weirFoam;
           #endif
           opticalReflectance = reflectance;
+          // Low sun: the body and its sky take the key's fall, as the lawn does.
+          // watLowSun on: the body keeps WATER_SKY_MIRROR.body; the mirror share follows the view angle.
+          colour *= mix(1.0, mix(${WATER_SKY_MIRROR.lowBody.toFixed(2)}, ${WATER_SKY_MIRROR.body.toFixed(2)}, watDome), watLowSun);
+          colour = mix(colour, dot(colour, vec3(0.2126, 0.7152, 0.0722))
+            * vec3(${WATER_SKY_MIRROR.coolTint.map((c) => c.toFixed(2)).join(', ')}),
+            ${WATER_SKY_MIRROR.bodyCool.toFixed(2)} * watLowSun * watDome);
+          reflectionColour *= mix(1.0, ${WATER_SKY_MIRROR.lowReflection.toFixed(2)}, watLowSun * (1.0 - watDome));
+          reflectance *= mix(1.0, mix(mix(${WATER_SKY_MIRROR.channelFloor.toFixed(2)}, ${WATER_SKY_MIRROR.mirrorFloor.toFixed(2)}, uRadial), 1.0,
+            1.0 - smoothstep(${WATER_SKY_MIRROR.grazing[0].toFixed(2)}, ${WATER_SKY_MIRROR.grazing[1].toFixed(2)},
+              abs(dot(normalize(vWorldNormal), viewDirection)))), watLowSun * watDome);
           colour = mix(colour, reflectionColour * bankShade, reflectance);
           colour += canalLanternGlow;
 
@@ -5578,6 +5878,26 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           float lowSunBoost = 1.0 + (1.0 - smoothstep(0.08, 0.42, uSunDirection.y)) * 1.78;
           float glitter = (pow(sunAlignment, sunPower) * 1.55 + pow(sunAlignment, 22.0) * 0.098) * lowSunBoost;
           colour += uSunColour * glitter * uDaylight;
+          // The glitter path (WATER_GLINT): facets inside the sun's (the
+          // moon's) path lobe twinkle as points; where a pixel covers a sparkle
+          // cell they relax to their mean, a soft sheen. The derivative is
+          // taken before the branch.
+          float watFootprint = max(fwidth(waterCoord.x), fwidth(waterCoord.y));
+          if (uRippleDetail > 0.0 && uWatGlint > 0.0) {
+            float watPath = pow(max(dot(reflected, uWatGlintDirection), 0.0),
+              mix(${WATER_GLINT.pathExponent[0].toFixed(1)}, ${WATER_GLINT.pathExponent[1].toFixed(1)},
+                clamp(uWind, 0.0, 1.0)));
+            if (watPath > 0.002) {
+              vec2 watCell = waterCoord * ${WATER_GLINT.sparkleScale.toFixed(2)};
+              float watTwinkle = millosWaterNoise(watCell + vec2(uTime * 0.9, -uTime * 0.55))
+                * millosWaterNoise(watCell * 1.37 + vec2(5.3 - uTime * 0.7, uTime * 0.8));
+              float watSparkle = mix(${WATER_GLINT.meanSparkle.toFixed(3)},
+                smoothstep(${WATER_GLINT.sparkle[0].toFixed(2)}, ${WATER_GLINT.sparkle[1].toFixed(2)}, watTwinkle),
+                1.0 - smoothstep(0.25, 0.8, watFootprint * ${WATER_GLINT.sparkleScale.toFixed(2)}));
+              colour += uWatGlintColour * watPath * watSparkle * ${WATER_GLINT.gain.toFixed(2)}
+                * lowSunBoost * min(uWatGlint, 1.0);
+            }
+          }
 
           float crestSignal = rippleA * 0.7 + rippleB * 0.22 + rippleC * 0.08;
           float crest = smoothstep(0.78, 1.0, crestSignal);
@@ -5611,6 +5931,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           if (uRippleDetail > 0.0 && uNaturalBody > 0.0) {
             margin = millosNaturalWater(margin);
           }
+          margin = mix(margin, colour, watShelfW * ${WATER_SHELF.lipLift.toFixed(2)});
           colour = mix(margin, colour, shore);
 
           #endif
@@ -5635,9 +5956,16 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
               #ifdef MILLOS_WEIR_IMPACT
                 actualDepth *= clamp(vUv.x*2.0,0.0,1.0);
               #endif
+              // Inland water is turbid (WATER_BODY.turbidity optical metres per metre).
+              actualDepth *= mix(1.0, uWatTurbidity, min(uWatOptics, 1.0));
               vec3 throughWater = exp(-uAbsorption * actualDepth / max(.2,opticalFacing));
               float transmitted = min(.68,dot(throughWater,vec3(.2126,.7152,.0722))*.72)
                 * (1.0-opticalFoam) * (1.0-opticalReflectance);
+              // The last few decimetres clear, so the waterline dissolves into
+              // the wet bank instead of ending on the mesh's cut polygon.
+              transmitted = mix(transmitted,
+                ${WATER_OPTICS.edgeClear.toFixed(2)} * (1.0-opticalFoam) * (1.0-opticalReflectance),
+                (1.0 - smoothstep(0.0, ${WATER_OPTICS.edgeBand.toFixed(3)}, edge)) * min(uWatOptics, 1.0));
               #ifdef MILLOS_OUTLET_APRON
                 // The main canal is opaque. Where the bywash meets it the apron
                 // fades in over 3 m, rather than ending on the water's seam as a
@@ -5670,7 +5998,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
     // MANUALLY VERSIONED, never derived from time or randomness - see the
     // documented `Date.now()` cache-key bug. Bump this whenever the shader
     // source above changes or a stale cached program will be reused.
-    value.customProgramCacheKey = () => 'millos-unified-water-v36';
+    value.customProgramCacheKey = () => 'millos-unified-water-v44';
     value.userData.actualWaterBed = actualBed;
     if (weirImpact)
       value.onBeforeRender = (renderer, scene, camera) =>
@@ -5696,6 +6024,8 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
     radial,
     reflection,
     shallow,
+    turbidity,
+    mirror,
   ]);
 
   useEffect(() => {
@@ -5723,7 +6053,7 @@ const StillCanalWater: React.FC<{
   // but the canal's own stack: the towpath sits at `EXTERIOR_LAYERS.ground`
   // beside the walls, and this surface has to read as water held between banks
   // rather than a film lying on them.
-  const waterY = 0.15;
+  const waterY = CANAL_WATER_Y;
 
   return (
     <group>
@@ -5738,9 +6068,8 @@ const StillCanalWater: React.FC<{
       >
         <planeGeometry args={[safeWidth, safeLength]} />
         <UnifiedWaterSurfaceMaterial
-          deep={WATER_COLORS.deep}
-          shallow={WATER_COLORS.shallow}
-          reflection="#6f99a3"
+          body
+          mirror
           kind="canal"
           opacity={0.9}
           crossOnly
@@ -5784,8 +6113,25 @@ const CANAL_HELPER_MATERIALS = {
   ),
 };
 
+// The waterline stain on the canal walls (CANAL_WALL_STAIN): a lit,
+// transparent decal; `watCanalStain` scales its opacity.
+const CANAL_STAIN_MATERIAL = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  transparent: true,
+  depthWrite: false,
+  roughness: 0.5,
+  metalness: 0,
+  polygonOffset: true,
+  polygonOffsetFactor: POLYGON_OFFSET.moderate.factor,
+  polygonOffsetUnits: POLYGON_OFFSET.moderate.units,
+});
+const CANAL_STAIN_TINT = new THREE.Color('#34372a');
+onVisualTerm('watCanalStain', (strength) => {
+  CANAL_STAIN_MATERIAL.opacity = Math.min(1, Math.max(0, strength));
+  CANAL_STAIN_MATERIAL.visible = strength > 0;
+});
+
 const CANAL_HELPER_GEOS = {
-  plane: new THREE.PlaneGeometry(1, 1),
   cylinder: new THREE.CylinderGeometry(0.15, 0.15, 1.5, 8),
 };
 
@@ -5802,9 +6148,29 @@ const Canal: React.FC<{
   // Both heads are closed; the water and the west bank run between their inner
   // faces, and the east bank from the outlet's south wall to the closed head.
   const centerZ = position[2];
-  const { heads, eastSections, closedEndGeometry, westGeometry, eastGeometries } = useMemo(() => {
+  const [originX, originY] = [position[0], position[1]];
+  const segments = getTerrainGridSegments(useGraphicsStore((s) => s.graphics.quality));
+  const {
+    heads,
+    eastSections,
+    closedEndGeometry,
+    westGeometry,
+    eastGeometries,
+    stainGeometry,
+    footingGeometry,
+  } = useMemo(() => {
     const heads = canalHeads(safeLength, centerZ);
+    const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+    // The rendered terrain under a canal-local point, in the group's frame.
+    const ground = (x: number, z: number) =>
+      sampleTerrainGroundHeight(
+        originX + cos * x + sin * z,
+        centerZ - sin * x + cos * z,
+        segments
+      ) - originY;
     const eastSections = canalEastBankSections(safeLength, centerZ);
+    // Inner wall faces, half a metre in from each 1 m wall's centre line.
+    const inner = safeWidth / 2 - 0.5;
     return {
       heads,
       eastSections,
@@ -5813,15 +6179,34 @@ const Canal: React.FC<{
       eastGeometries: eastSections.map(([start, end]) =>
         createCanalWallGeometry([1, 1.5, end - start])
       ),
+      stainGeometry: createCanalWallStainGeometry(
+        [
+          [-inner, heads.north, heads.south, 1],
+          ...eastSections.map(([start, end]) => [inner, start, end, -1] as const),
+          // Both heads' inner faces, across the water.
+          [heads.south, -inner, inner, -1, 'z'],
+          [heads.north, -inner, inner, 1, 'z'],
+        ],
+        CANAL_WATER_Y,
+        CANAL_STAIN_TINT
+      ),
+      footingGeometry: createCanalFootingGeometry(
+        safeWidth,
+        safeLength,
+        eastSections[0][0],
+        ground
+      ),
     };
-  }, [safeWidth, safeLength, centerZ]);
+  }, [safeWidth, safeLength, centerZ, originX, originY, rotation, segments]);
   useEffect(
     () => () => {
       closedEndGeometry.dispose();
       westGeometry.dispose();
       eastGeometries.forEach((geometry) => geometry.dispose());
+      stainGeometry.dispose();
+      footingGeometry.dispose();
     },
-    [closedEndGeometry, westGeometry, eastGeometries]
+    [closedEndGeometry, westGeometry, eastGeometries, stainGeometry, footingGeometry]
   );
 
   return (
@@ -5844,6 +6229,12 @@ const Canal: React.FC<{
         material={CANAL_HELPER_MATERIALS.wall}
         dispose={null}
       />
+      <mesh
+        name="canal-wall-waterline-stain"
+        geometry={stainGeometry}
+        material={CANAL_STAIN_MATERIAL}
+        receiveShadow
+      />
       {/* Open the east bank into the overflow instead of drawing a wall
           through the connection. */}
       {eastSections.map(([start, end], index) => (
@@ -5857,17 +6248,19 @@ const Canal: React.FC<{
           dispose={null}
         />
       ))}
-      {/* Towpath along the left bank. Sits on the site's ground datum with the
-          `exteriorTop` offset holding it above the terrain, per CLAUDE.md's
-          exterior stack - it used to be lifted to 0.08 to clear
-          `TerrainGround`'s old 0.05 default, which now floats it 10 cm. */}
+      {/* Towpath along the left bank, and the gravel mowing strip along the
+          east bank's and the head's feet (canalFootingRects), one mesh draped
+          on the rendered terrain of this quality's grid, as the footpaths are.
+          Sits on the site's ground datum with the `exteriorTop` offset holding
+          it above the terrain, per CLAUDE.md's exterior stack. It writes depth: drawn
+          before the terrain (TERRAIN_OPAQUE_RENDER_ORDER) without it, the
+          terrain painted over the whole towpath, as it once did the pond kerb. */}
       <mesh
-        position={[-safeWidth / 2 - 2, EXTERIOR_LAYERS.ground, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
+        name="canal-footing"
+        position={[0, EXTERIOR_LAYERS.ground, 0]}
+        geometry={footingGeometry}
         receiveShadow
-        scale={[3, safeLength, 1]}
       >
-        <primitive object={CANAL_HELPER_GEOS.plane} attach="geometry" dispose={null} />
         <meshStandardMaterial
           color="#e4dfd2"
           map={TOWPATH_MAP}
@@ -5876,7 +6269,7 @@ const Canal: React.FC<{
           roughnessMap={TOWPATH_ROUGHNESS}
           roughness={0.94}
           metalness={0}
-          depthWrite={false}
+          depthWrite
           polygonOffset
           polygonOffsetFactor={POLYGON_OFFSET.exteriorTop.factor}
           polygonOffsetUnits={POLYGON_OFFSET.exteriorTop.units}
@@ -6068,9 +6461,8 @@ function CanalRiverOutlet() {
         renderOrder={RENDER_ORDER.waterSurface}
       >
         <UnifiedWaterSurfaceMaterial
-          deep={WATER_COLORS.deep}
-          shallow={WATER_COLORS.shallow}
-          reflection="#6f99a3"
+          body
+          mirror
           kind="canal"
           opacity={0.9}
           bedDepth={upperLevel - CANAL_OUTLET.apronLevel}
@@ -7164,7 +7556,38 @@ const LAKE_BED_MATERIAL = applyWaterCaustics(
     roughness: 0.88,
   }),
   { waterLevel: LAKE_BASIN.waterLevel, speed: WATER_PROFILES.lake.speed },
-  'millos-lake-bed-caustics-v1'
+  'millos-lake-bed-caustics-v2'
+);
+// The lake bank and the river's sediment margin carry the wet band above
+// their waterline (WATER_SHORE_WET). The lake measures it across the bank.
+const LAKE_BANK_MATERIAL = applyShoreWetness(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    map: SHORE_MINERAL_SURFACE_MAP,
+    normalMap: GRAVEL_PATH_NORMAL,
+    normalScale: SHORE_NORMAL_SCALE,
+    roughnessMap: PROCEDURAL_TEXTURES.concreteRoughness,
+    roughness: 0.96,
+    metalness: 0,
+  }),
+  { attribute: true }
+);
+const RIVER_SHORE_MATERIAL = applyShoreWetness(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    map: SHORE_MINERAL_SURFACE_MAP,
+    normalMap: GRAVEL_PATH_NORMAL,
+    normalScale: SHORE_NORMAL_SCALE,
+    roughnessMap: PROCEDURAL_TEXTURES.concreteRoughness,
+    roughness: 0.94,
+    metalness: 0,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: POLYGON_OFFSET.subtle.factor,
+    polygonOffsetUnits: POLYGON_OFFSET.subtle.units,
+  }),
+  { level: MILLOS_RIVER_CONFIG.waterLevel }
 );
 
 // Natural Lake component - irregular shape with shoreline
@@ -7232,17 +7655,13 @@ const Lake: React.FC<{
     <group name="organic-lake" position={[position[0], position[1], position[2]]}>
       {/* Grass around lake - REMOVED: now handled by TerrainGround system */}
       {/* One organic bank mesh replaces the exposed concentric shoreline disc. */}
-      <mesh position={[0, 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh
+        position={[0, 0.08, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow
+        material={LAKE_BANK_MATERIAL}
+      >
         <primitive object={bankGeometry} attach="geometry" />
-        <meshStandardMaterial
-          vertexColors
-          map={SHORE_MINERAL_SURFACE_MAP}
-          normalMap={GRAVEL_PATH_NORMAL}
-          normalScale={SHORE_NORMAL_SCALE}
-          roughnessMap={PROCEDURAL_TEXTURES.concreteRoughness}
-          roughness={0.96}
-          metalness={0}
-        />
       </mesh>
       {/* Real excavated basin, at least12cm below the surface, safely beyond
           the lake's5.8mm maximum wave trough. Terrain is cut to its rim. */}
@@ -7263,9 +7682,7 @@ const Lake: React.FC<{
       >
         <primitive object={waterGeometry} attach="geometry" />
         <UnifiedWaterSurfaceMaterial
-          deep="#143b48"
-          shallow="#4a8790"
-          reflection="#c4e0e4"
+          body
           kind="lake"
           bedDepth={LAKE_BASIN.depth}
           opacity={0.85}
@@ -9865,22 +10282,14 @@ const River: React.FC = React.memo(() => {
       {/* Exact ground faces, a feathered sediment margin and sparse rooted
           plants. No raised ribbon, water outline change or road collider. */}
       <group position={[-riverX, 0, -riverZ]}>
-        <mesh name="terrain-fitted-river-shore" geometry={bankAssembly.shore} receiveShadow>
-          <meshStandardMaterial
-            vertexColors
-            map={SHORE_MINERAL_SURFACE_MAP}
-            normalMap={typeof GRAVEL_PATH_NORMAL !== 'undefined' ? GRAVEL_PATH_NORMAL : undefined}
-            normalScale={typeof SHORE_NORMAL_SCALE !== 'undefined' ? SHORE_NORMAL_SCALE : undefined}
-            roughnessMap={PROCEDURAL_TEXTURES.concreteRoughness}
-            roughness={0.94}
-            metalness={0}
-            transparent
-            depthWrite={false}
-            polygonOffset
-            polygonOffsetFactor={POLYGON_OFFSET.subtle.factor}
-            polygonOffsetUnits={POLYGON_OFFSET.subtle.units}
-          />
-        </mesh>
+        <mesh
+          name="terrain-fitted-river-shore"
+          geometry={bankAssembly.shore}
+          // Guarded: the grounding fixtures evaluate River's source alone,
+          // without the module's materials.
+          material={typeof RIVER_SHORE_MATERIAL !== 'undefined' ? RIVER_SHORE_MATERIAL : undefined}
+          receiveShadow
+        />
         <mesh
           name="river-shore-reeds"
           geometry={bankAssembly.details.vegetation}
@@ -9910,9 +10319,7 @@ const River: React.FC = React.memo(() => {
       >
         <primitive object={bankAssembly.surface} attach="geometry" />
         <UnifiedWaterSurfaceMaterial
-          deep="#0b2430"
-          shallow="#1d4d5c"
-          reflection="#5f8696"
+          body
           kind="river"
           flowDirection={[1, 0.16]}
           opacity={0.9}
@@ -10449,9 +10856,7 @@ const Pond: React.FC<{
             interior swell and fragment ripples animate inside the disc. */}
         <circleGeometry args={[radius - 0.5, 48]} />
         <UnifiedWaterSurfaceMaterial
-          deep="#102b38"
-          shallow="#2f6672"
-          reflection="#d4ecfa"
+          body
           kind="pond"
           opacity={0.92}
           radial
@@ -15813,6 +16218,37 @@ const ApproachEdgeLine: React.FC<{ segment: EdgeLineSegment }> = ({ segment }) =
   );
 };
 
+/**
+ * The straight pieces `CurvedPath` draws, centre-relative: each is a rectangle
+ * on the chord between two samples of the arc, `length` along the chord plus a
+ * 0.125 m overlap at each end, `angle` its heading (atan2 dz, dx). Exported so
+ * layout tests measure the footprint that is drawn, not the ideal curve.
+ */
+export function curvedPathSegments(
+  radius: number,
+  radiusZ: number,
+  startAngle: number,
+  endAngle: number
+): { midX: number; midZ: number; length: number; angle: number }[] {
+  const segments = Math.max(8, Math.ceil(Math.abs(endAngle - startAngle) / (Math.PI / 16)));
+  const angleStep = (endAngle - startAngle) / segments;
+  return Array.from({ length: segments }, (_, i) => {
+    const angle1 = startAngle + i * angleStep;
+    const angle2 = startAngle + (i + 1) * angleStep;
+    const x1 = Math.cos(angle1) * radius;
+    const z1 = Math.sin(angle1) * radiusZ;
+    const x2 = Math.cos(angle2) * radius;
+    const z2 = Math.sin(angle2) * radiusZ;
+    const rawSegLength = Math.hypot(x2 - x1, z2 - z1);
+    return {
+      midX: (x1 + x2) / 2,
+      midZ: (z1 + z2) / 2,
+      length: Number.isFinite(rawSegLength) && rawSegLength > 0 ? rawSegLength : 0.1,
+      angle: Math.atan2(z2 - z1, x2 - x1),
+    };
+  });
+}
+
 // Curved path section for connecting paths
 export const CurvedPath: React.FC<{
   position: [number, number, number];
@@ -15838,9 +16274,6 @@ export const CurvedPath: React.FC<{
   type = 'gravel',
   bias = 'moderate',
 }) => {
-  const segments = Math.max(8, Math.ceil(Math.abs(endAngle - startAngle) / (Math.PI / 16)));
-  const angleStep = (endAngle - startAngle) / segments;
-
   // CRITICAL: Guard against NaN/zero dimensions to prevent PlaneGeometry errors
   const safeWidth = Number.isFinite(width) && width > 0 ? width : 2;
   const safeRadius = Number.isFinite(radius) && radius > 0 ? radius : 1;
@@ -15889,20 +16322,8 @@ export const CurvedPath: React.FC<{
 
   return (
     <group position={[position[0], pathY, position[2]]}>
-      {Array.from({ length: segments }).map((_, i) => {
-        const angle1 = startAngle + i * angleStep;
-        const angle2 = startAngle + (i + 1) * angleStep;
-        const x1 = Math.cos(angle1) * safeRadius;
-        const z1 = Math.sin(angle1) * safeRadiusZ;
-        const x2 = Math.cos(angle2) * safeRadius;
-        const z2 = Math.sin(angle2) * safeRadiusZ;
-        const midX = (x1 + x2) / 2;
-        const midZ = (z1 + z2) / 2;
-        const rawSegLength = Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(z2 - z1, 2));
-        const safeSegLength =
-          Number.isFinite(rawSegLength) && rawSegLength > 0 ? rawSegLength : 0.1;
-        const segAngle = Math.atan2(z2 - z1, x2 - x1);
-
+      {curvedPathSegments(safeRadius, safeRadiusZ, startAngle, endAngle).map((segment, i) => {
+        const { midX, midZ, length: safeSegLength, angle: segAngle } = segment;
         return (
           <group key={i} position={[midX, 0, midZ]} rotation={[0, -segAngle, 0]}>
             <mesh name="footpath-curve-surface" rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -18260,7 +18681,7 @@ export function vesselSeamMaterial(color: string): THREE.MeshStandardMaterial {
         new THREE.MeshStandardMaterial({
           color: new THREE.Color(color).multiplyScalar(VESSEL_SEAM_SHADE),
           roughness: 0.62,
-          metalness: 0.05,
+          metalness: 0,
           envMapIntensity: 0.72,
         }),
         'vessel'
@@ -18328,7 +18749,7 @@ export function vesselShellMaterial(color: string): THREE.MeshStandardMaterial {
         new THREE.MeshStandardMaterial({
           color,
           roughness: 0.4,
-          metalness: 0.03,
+          metalness: 0,
           envMapIntensity: 0.72,
         }),
         'vessel'
@@ -18345,25 +18766,31 @@ export function vesselShellMaterial(color: string): THREE.MeshStandardMaterial {
  * out on the lathe in metres (`textures/vesselShell.ts`): plate-course and
  * longitudinal welds, run-off under the crown fittings, roughness that varies
  * along and round the barrel, and grime toward each head's knuckle. One
- * material per colour and size, because the maps are per size.
+ * material per colour, size and tank: the head run-off is per tank (`seed`,
+ * `storageTankShellSeed`), so no two heads carry the same stain.
  */
 const STORAGE_SHELL_MATERIALS = new Map<string, THREE.MeshStandardMaterial>();
 export function storageTankShellMaterial(
   color: string,
   radius: number,
-  length: number
+  length: number,
+  seed = 0
 ): THREE.MeshStandardMaterial {
-  const key = `${color}:${radius}x${length}`;
+  const key = `${color}:${radius}x${length}:${seed}`;
   let material = STORAGE_SHELL_MATERIALS.get(key);
   if (!material) {
-    const maps = generateVesselShellMaps(storageTankShellLayout(radius, length));
+    const maps = generateVesselShellMaps(storageTankShellLayout(radius, length, seed));
     material = applyWorldSurface(
       pinSurfaceProfile(
         new THREE.MeshStandardMaterial({
           color,
           ...maps,
+          // The head shading rides `storageVesselGeometry`'s colours.
+          vertexColors: visualTerm('frmTankDetail').value > 0.5,
           roughness: 0.72,
-          metalness: 0.08,
+          // Paint is a dielectric (F0 0.04): 0.08 was the half-metal band
+          // that gave every prop in the yard the same satin (2026-12-11).
+          metalness: 0,
           envMapIntensity: 1.48,
         }),
         'vessel'
@@ -18401,6 +18828,185 @@ function vesselWarningBandGeometry(radius: number): THREE.LatheGeometry {
   return geometry;
 }
 
+/**
+ * TANK HEADS AND FITTINGS THAT READ END-ON (2026-12-11, term `frmTankDetail`,
+ * plant's request). The lathe has true 2:1 heads, but from the tank-farm
+ * camera a head seen end-on is a flat white disc: nothing on it shows its
+ * curvature. On the storage tanks' shells, in vertex colour (the shell maps
+ * are `matter`'s): a knuckle shade ring, 0.85 x albedo over the outer part of
+ * each head where the dome turns into the barrel, and a brown-grey drip
+ * streak below each end manway, 0.8 x albedo, 0.9 m long. In one hardware
+ * draw per tank: a drain nozzle with flange and valve under one end of the
+ * barrel, a gooseneck vent with flange on the crown at the other, and four
+ * anchor bolts on each saddle base plate. The saddles already carry their
+ * wear plates (`VESSEL_SADDLE.wearPlate`). Head roughness is not split from
+ * the barrel's: that would need the shell's roughness map, which is matter's.
+ */
+/**
+ * Knuckle 0.74 from 0.45 R out, not the asked-for 0.85 from 0.62 R: at 0.85
+ * the tank-farm head moved a mean of 4.5 levels and still read as a disc
+ * (n2, 2026-12-11).
+ */
+export const TANK_HEAD_SHADE = {
+  knuckle: 0.74,
+  knuckleFrom: 0.45,
+  drip: 0.8,
+  dripLength: 0.9,
+} as const;
+const TANK_DETAIL_TERM = 'frmTankDetail';
+/** The direction straight down the head from the lathe's axis: phi 3/2 pi. */
+const TANK_DRIP_PHI = 1.5 * Math.PI;
+const STORAGE_VESSEL_CACHE = new Map<string, THREE.BufferGeometry>();
+export function storageVesselGeometry(radius: number, length: number): THREE.BufferGeometry {
+  const key = `${radius}x${length}`;
+  let geometry = STORAGE_VESSEL_CACHE.get(key);
+  if (!geometry) {
+    geometry = vesselGeometry(radius, length).clone();
+    const p = geometry.getAttribute('position');
+    const seam = vesselSeamOffset(radius, length);
+    const colours = new Float32Array(p.count * 3);
+    const drip = new THREE.Color(0.8, 0.76, 0.7);
+    const stain = new THREE.Color();
+    const c = new THREE.Color();
+    const smooth = (a: number, b: number, x: number) => {
+      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const y = p.getY(i);
+      const z = p.getZ(i);
+      c.setRGB(1, 1, 1);
+      if (Math.abs(y) > seam) {
+        const r = Math.hypot(x, z);
+        c.multiplyScalar(
+          1 - (1 - TANK_HEAD_SHADE.knuckle) * smooth(TANK_HEAD_SHADE.knuckleFrom, 1, r / radius)
+        );
+        // The lathe's phi: x = r sin(phi), z = r cos(phi); the mesh's quarter
+        // turn about z makes world up the lathe's +x, so straight down is
+        // phi 3/2 pi, under the manway at the pole.
+        const phi = Math.atan2(x, z);
+        const across = Math.cos(phi - TANK_DRIP_PHI);
+        const angular = smooth(0.95, 1, across);
+        const along =
+          smooth(0.42, 0.52, r) * (1 - smooth(0.6, 0.45 + TANK_HEAD_SHADE.dripLength, r));
+        c.multiply(stain.setRGB(1, 1, 1).lerp(drip, angular * along));
+      }
+      c.toArray(colours, i * 3);
+    }
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+    STORAGE_VESSEL_CACHE.set(key, geometry);
+  }
+  return geometry;
+}
+onVisualTerm(TANK_DETAIL_TERM, (value) => {
+  for (const material of STORAGE_SHELL_MATERIALS.values()) {
+    material.vertexColors = value > 0.5;
+    material.needsUpdate = true;
+  }
+});
+
+/** Drain nozzle, crown vent and saddle anchor bolts, tank-local metres. */
+const TANK_FITTINGS_CACHE = new Map<string, THREE.BufferGeometry>();
+function storageTankFittingsGeometry(radius: number, length: number): THREE.BufferGeometry {
+  const key = `${radius}x${length}`;
+  let geometry = TANK_FITTINGS_CACHE.get(key);
+  if (!geometry) {
+    const g = new PlotGeometry();
+    const steel = '#59666e';
+    const flangeTone = '#2f3a40';
+    const brass = '#aa8e50';
+    const centreY = storageTankAxisHeight(radius);
+    const bottom = centreY - radius;
+    const top = centreY + radius;
+    // Drain: a stub down from the barrel's bottom near the +x head, a flange,
+    // a short spool and a brass ball valve with its lever.
+    const dx = length / 2 - 0.55;
+    g.add(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.42, 12).translate(dx, bottom - 0.17, 0),
+      steel
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.11, 0.11, 0.035, 14).translate(dx, bottom - 0.2, 0),
+      flangeTone
+    );
+    g.add(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 12).translate(dx, bottom - 0.36, 0), brass);
+    g.box([0.2, 0.018, 0.03], [dx + 0.09, bottom - 0.34, 0], flangeTone);
+    // Vent: a stub up from the crown near the -x head, a flange and a
+    // gooseneck turned down against rain.
+    const vx = -length / 2 + 0.7;
+    g.add(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 12).translate(vx, top + 0.13, 0), steel);
+    g.add(
+      new THREE.CylinderGeometry(0.12, 0.12, 0.035, 14).translate(vx, top + 0.18, 0),
+      flangeTone
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.06, 0.06, 0.3, 12)
+        .rotateX(Math.PI / 2)
+        .translate(vx, top + 0.33, 0.12),
+      steel
+    );
+    g.add(new THREE.CylinderGeometry(0.06, 0.06, 0.2, 12).translate(vx, top + 0.26, 0.24), steel);
+    // Anchor bolts: a nut and washer at each corner of each saddle's base plate.
+    const s = VESSEL_SADDLE;
+    const foot = s.footHalfWidth * radius;
+    for (const sx of [-length / 3, length / 3])
+      for (const bx of [-0.17, 0.17])
+        for (const bz of [-1, 1]) {
+          const z = bz * (foot + s.base.overhang / 2);
+          g.add(
+            new THREE.CylinderGeometry(0.045, 0.045, 0.008, 12).translate(
+              sx + bx,
+              s.base.thickness + 0.004,
+              z
+            ),
+            flangeTone
+          );
+          g.add(
+            new THREE.CylinderGeometry(0.026, 0.026, 0.03, 6).translate(
+              sx + bx,
+              s.base.thickness + 0.02,
+              z
+            ),
+            steel
+          );
+          g.add(
+            new THREE.CylinderGeometry(0.012, 0.012, 0.03, 6).translate(
+              sx + bx,
+              s.base.thickness + 0.045,
+              z
+            ),
+            steel
+          );
+        }
+    geometry = g.finish();
+    geometry.name = 'storage-tank-fittings';
+    TANK_FITTINGS_CACHE.set(key, geometry);
+  }
+  return geometry;
+}
+const StorageTankFittings: React.FC<{ radius: number; length: number }> = ({ radius, length }) => {
+  const ref = useRef<THREE.Mesh>(null);
+  useEffect(
+    () =>
+      onVisualTerm(TANK_DETAIL_TERM, (value) => {
+        if (ref.current) ref.current.visible = value > 0.5;
+      }),
+    []
+  );
+  return (
+    <mesh
+      ref={ref}
+      name="storage-tank-fittings"
+      geometry={storageTankFittingsGeometry(radius, length)}
+      material={TANK_END_MANWAY_MATERIAL}
+      castShadow
+      receiveShadow
+      userData={{ noStaticBatch: true }}
+    />
+  );
+};
+
 // Industrial storage tank - horizontal cylindrical tank with legs
 export const StorageTank: React.FC<{
   assetId?: string;
@@ -18417,7 +19023,8 @@ export const StorageTank: React.FC<{
   length = 8,
   radius = 2.5,
   rotation = 0,
-  color = '#e5e7eb',
+  // At the white ceiling (#d6d6d1); #e5e7eb clipped in full sun.
+  color = '#d6d6d1',
   accentColor = '#2f6f8f',
   label = 'UTILITY',
 }) => {
@@ -18435,13 +19042,21 @@ export const StorageTank: React.FC<{
           generated shells, whose seam sat on the barrel and whose ends read
           as a pill. */}
       <mesh
-        geometry={vesselGeometry(radius, length)}
-        material={storageTankShellMaterial(color, radius, length)}
+        geometry={storageVesselGeometry(radius, length)}
+        material={storageTankShellMaterial(
+          color,
+          radius,
+          length,
+          assetId ? storageTankShellSeed(assetId) : 0
+        )}
         position={[0, centreY, 0]}
         rotation={[0, 0, Math.PI / 2]}
         castShadow
         receiveShadow
+        // Unbatched, so `frmTankDetail` can switch the head shading off.
+        userData={{ noStaticBatch: true }}
       />
+      <StorageTankFittings radius={radius} length={length} />
       <group position={[0, centreY, 0]} rotation={[0, 0, Math.PI / 2]}>
         <VesselSeams radius={radius} length={length} color={color} />
       </group>
@@ -18557,10 +19172,12 @@ function createTankEndManwayGeometry(): THREE.BufferGeometry {
 }
 
 const TANK_END_MANWAY_GEOMETRY = createTankEndManwayGeometry();
+// Painted fittings with brass and glass in vertex colour: a dielectric, and
+// glossier than the shell's two-pack so the fittings separate from it.
 const TANK_END_MANWAY_MATERIAL = new THREE.MeshStandardMaterial({
   vertexColors: true,
-  roughness: 0.48,
-  metalness: 0.08,
+  roughness: 0.34,
+  metalness: 0,
 });
 
 const UtilityTankEndManways: React.FC<{ radius: number; length: number }> = ({
@@ -24237,7 +24854,7 @@ function createCanalLocksideCraftGeometry(): {
 
   // 6. Dressed Cotswold-Limestone Lockside Viewing Terrace Pad, Coiled Mooring Ropes,
   // Lock-Keeper's Tool & Windlass Chest, Raised Wildflower Planter Troughs, East-Bank
-  // Victorian Dusk Lantern Post & Sculpted Canal Mute Swans.
+  // Victorian Dusk Lantern Post & White Canal Geese.
   const flagstone = '#a39c8d';
   const flagDark = '#878173';
   const hemp = '#b89f6d';
@@ -24247,8 +24864,6 @@ function createCanalLocksideCraftGeometry(): {
   const leafHi = '#528546';
   const geranium = '#c63b36';
   const marigold = '#e3a628';
-  const swanWhite = '#dfd8ca';
-  const beakOrange = '#d97626';
   const canalWaterY = 0.12;
 
   // 6a. Dressed Cotswold-limestone viewing apron grounding bench, bin, lifebuoy & lock noticeboard
@@ -24408,45 +25023,9 @@ function createCanalLocksideCraftGeometry(): {
     ironDark
   );
 
-  // 6f. Pair of sculpted white mute swans gliding on calm canal water downstream of lock gate
-  const addCanalSwan = (sx: number, sz: number, yawS: number) => {
-    const addS = (geom: THREE.BufferGeometry, col: string) => {
-      geom.rotateY(yawS);
-      geom.translate(sx, canalWaterY, sz);
-      g.add(geom, col);
-    };
-    addS(
-      new THREE.SphereGeometry(0.32, 10, 8).scale(0.86, 0.62, 1.48).translate(0, 0.14, 0),
-      swanWhite
-    );
-    for (const wx of [-0.12, 0.12] as const) {
-      addS(
-        new THREE.SphereGeometry(0.24, 8, 6)
-          .scale(0.65, 0.72, 1.32)
-          .rotateX(0.22)
-          .translate(wx, 0.24, -0.06),
-        swanWhite
-      );
-    }
-    addS(
-      new THREE.CylinderGeometry(0.052, 0.072, 0.34, 8).rotateX(-0.22).translate(0, 0.34, 0.36),
-      swanWhite
-    );
-    addS(
-      new THREE.CylinderGeometry(0.046, 0.052, 0.26, 8).rotateX(0.24).translate(0, 0.56, 0.39),
-      swanWhite
-    );
-    addS(
-      new THREE.SphereGeometry(0.078, 8, 6).scale(0.9, 0.85, 1.15).translate(0, 0.68, 0.45),
-      swanWhite
-    );
-    addS(
-      new THREE.ConeGeometry(0.04, 0.13, 6).rotateX(Math.PI / 2).translate(0, 0.66, 0.56),
-      beakOrange
-    );
-  };
-  addCanalSwan(-143.2, 57.5, 0.85);
-  addCanalSwan(-145.6, 59.1, 0.45);
+  // 6f. Pair of white domestic geese on calm canal water downstream of the lock gate
+  // (gooseGeometry.ts; clicked, they honk through <GooseHonkTargets>)
+  for (const goose of CANAL_GEESE) addWhiteGoose(goose, (geom, col) => g.add(geom, col));
 
   // 7. Wave CH Upper Lock-Gate East Promenade & Waterside Heritage Craft (`z in [37.0, 59.5]`,
   // strictly clear of SHA-pinned lock-gate structure, west bank, and existing lockside fixtures):
@@ -24922,6 +25501,80 @@ function createCanalLocksideCraftGeometry(): {
   return { body, lens: lensGeometry };
 }
 
+const GOOSE_HIT_GEOMETRY = new THREE.BoxGeometry(1, 1, 1);
+const GOOSE_HIT_MATERIAL = new THREE.MeshBasicMaterial();
+
+/**
+ * Click targets for geese baked into a merged craft mesh (gooseGeometry.ts).
+ * Each is an invisible box over one bird: `visible={false}` draws nothing, and
+ * neither three's raycaster nor R3F's events filter on visibility. Handlers sit
+ * here, never on the merged mesh, which would drop it out of the static batch.
+ * Clicked, a goose honks and a heart rises, as the duck and the frog do; the
+ * bird itself is baked, so it has no rig to answer with.
+ * Working if: a click on either goose honks once, and the craft stays one draw.
+ */
+const GooseHonkTargets = React.memo<{ geese: readonly GoosePlacement[]; name: string }>(
+  ({ geese, name }) => {
+    const hoveredRef = useRef(false);
+    const heartCounter = useRef(0);
+    const [hearts, setHearts] = useState<{ id: number; pos: [number, number, number] }[]>([]);
+
+    // Only reset the cursor if a goose set it.
+    useEffect(
+      () => () => {
+        if (hoveredRef.current) document.body.style.cursor = 'auto';
+      },
+      []
+    );
+
+    const honk = (e: ThreeEvent<MouseEvent>, goose: GoosePlacement) => {
+      e.stopPropagation();
+      playCritterSound('goose');
+      const id = ++heartCounter.current;
+      setHearts((prev) => [...prev, { id, pos: [goose.x, goose.y + 1, goose.z] }]);
+    };
+    const removeHeart = (id: number) => setHearts((prev) => prev.filter((h) => h.id !== id));
+
+    return (
+      <group
+        name={name}
+        userData={{ noStaticBatch: true }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          hoveredRef.current = true;
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          hoveredRef.current = false;
+          document.body.style.cursor = 'auto';
+        }}
+      >
+        {geese.map((goose) => (
+          <group
+            key={`${goose.x},${goose.z}`}
+            position={[goose.x, goose.y, goose.z]}
+            rotation={[0, goose.yaw, 0]}
+          >
+            <mesh
+              visible={false}
+              position={GOOSE_HIT_BOX.centre}
+              scale={GOOSE_HIT_BOX.size}
+              geometry={GOOSE_HIT_GEOMETRY}
+              material={GOOSE_HIT_MATERIAL}
+              onClick={(e) => honk(e, goose)}
+              dispose={null}
+            />
+          </group>
+        ))}
+        {hearts.map((h) => (
+          <HeartParticle key={h.id} position={h.pos} onComplete={() => removeHeart(h.id)} />
+        ))}
+      </group>
+    );
+  }
+);
+GooseHonkTargets.displayName = 'GooseHonkTargets';
+
 const CANAL_LOCKSIDE_CRAFT = createCanalLocksideCraftGeometry();
 const CANAL_LOCKSIDE_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -24948,6 +25601,7 @@ const CanalLocksideCraft: React.FC = React.memo(() => (
       userData={{ noStaticBatch: true }}
       dispose={null}
     />
+    <GooseHonkTargets geese={CANAL_GEESE} name="canal-goose-honk-targets" />
     <Text
       position={[-137.34, 1.48, 56.8]}
       rotation={[0, Math.PI / 2, 0]}
@@ -25203,10 +25857,16 @@ function createParklandLakePierCraftGeometry(): {
   );
 
   // 3. Moored clinker-built painted wooden rowboat floating gently beside the pier (+X side).
-  const boatX = 1.92;
+  // Scaled to a believable dinghy, about 4.1 x 1.3 m (2026-12-11): as
+  // authored it was 3.3 x 1.2 overall with a 2.55 m hull beside life-size
+  // swans, a toy. Scaled about its stern (local z -1.31), so the stern keeps
+  // its water; laid square and 0.5 m further out, so the longer bow clears the
+  // T-head (half width 1.775 from z 5.8).
+  const boatX = 2.45;
   const boatZ = 4.95;
-  const boatYaw = -0.18;
+  const boatYaw = 0.02;
   const addBoatPart = (geom: THREE.BufferGeometry, colour: string) => {
+    geom.translate(0, 0, 1.31).scale(1.08, 1, 1.25).translate(0, 0, -1.31);
     geom.rotateY(boatYaw);
     geom.translate(boatX, waterY + 0.02, boatZ);
     addPierPart(geom, colour);
@@ -25445,7 +26105,6 @@ function createParklandLakePierCraftGeometry(): {
   const irisGold = '#e0b324';
   const lilyGreen = '#2d6338';
   const lilyPink = '#d98899';
-  const swanWhite = '#dfd8ca';
   const beakOrange = '#d97626';
   const mallardGreen = '#1f5a3e';
   const mallardBrown = '#6c523b';
@@ -25582,10 +26241,14 @@ function createParklandLakePierCraftGeometry(): {
     '#2f683f'
   );
 
-  // 8b. Second moored painted wooden skiff (cream & slate-blue trim) clear of SE angler's deck
+  // 8b. Second moored painted wooden skiff (cream & slate-blue trim) clear of SE angler's deck.
+  // Afloat off the deck's head (stern at local z ~3.1, bow ~5.5, inside the
+  // bed's rim) and drawing 6 cm: at z 3.22 it lay half on the shelf by the bank
+  // and read as beached (judge #8). The bed is dark silt at this reach
+  // (lakeMarginAt); GroundCover's LAKE_MOORINGS keeps reeds off it.
   const addSkiffPart = (geom: THREE.BufferGeometry, colour: string) => {
     geom.rotateY(0.28);
-    geom.translate(-2.48, waterY + 0.02, 3.22);
+    geom.translate(-2.4, waterY - 0.06, 4.3);
     addSePart(geom, colour);
   };
   // Hemp mooring painter rope linking the SE deck corner piling bollard to the skiff gunwale
@@ -25695,79 +26358,9 @@ function createParklandLakePierCraftGeometry(): {
     g.add(new THREE.SphereGeometry(0.05, 8, 6).translate(lpX, 3.44, lpZ), ironDark);
   }
 
-  // 8e2. Two Cotswold-Limestone Lakeside Botanical Flower Border Beds (organic faceted perennials,
-  // upright violet lavender spikes, ivy & blooms — clear of gravel loop, benches & stepping stones)
-  const addLakesideBorderBed = (
-    bx: number,
-    bz: number,
-    yawB: number,
-    len: number,
-    dep: number,
-    seed: number
-  ) => {
-    const cosB = Math.cos(yawB);
-    const sinB = Math.sin(yawB);
-    const toW = (lx: number, ly: number, lz: number): [number, number, number] => [
-      bx + lx * cosB + lz * sinB,
-      ly,
-      bz - lx * sinB + lz * cosB,
-    ];
-    // Stepped dressed Cotswold-limestone kerb blocks & dark loam mound
-    g.box([len + 0.18, 0.22, dep + 0.18], [bx, 0.11, bz], flagDark, yawB);
-    g.box([len + 0.24, 0.07, dep + 0.24], [bx, 0.24, bz], flagStone, yawB);
-    g.box([len - 0.1, 0.06, dep - 0.1], [bx, 0.255, bz], '#3d2f22', yawB);
-    const shrubCols = ['#2f5a33', '#3e6e3c', '#537b4b', '#385e3e'] as const;
-    const bloomCols = ['#c84336', '#e0a928', '#d97fa0', '#ebe3cf'] as const;
-    const nCols = Math.max(6, Math.round(len * 2.4));
-    for (let k = 0; k < nCols; k += 1) {
-      const t = nCols === 1 ? 0 : k / (nCols - 1) - 0.5;
-      const lx = t * (len - 0.44);
-      for (const row of [-1, 1] as const) {
-        const lz = row * (dep * 0.21) + ((k + seed) % 2 === 0 ? 0.04 : -0.04);
-        const r = 0.23 + ((k + seed + (row > 0 ? 1 : 0)) % 3) * 0.045;
-        const [wx2, wy2, wz2] = toW(lx, 0.39 + ((k + (row > 0 ? 1 : 0)) % 2) * 0.06, lz);
-        g.add(
-          new THREE.DodecahedronGeometry(r, 0)
-            .scale(1.24, 0.78, 1.14)
-            .rotateY(k * 0.9 + seed + row)
-            .translate(wx2, wy2, wz2),
-          shrubCols[(k + seed + (row > 0 ? 2 : 0)) % shrubCols.length]
-        );
-      }
-      const lzCenter = ((k + seed) % 2 === 0 ? -1 : 1) * (dep * 0.1);
-      // Upright violet lavender flower spikes
-      if (k % 2 === 0) {
-        for (const [ox, oz] of [
-          [-0.09, 0.07],
-          [0.09, -0.06],
-          [0.0, 0.12],
-        ] as const) {
-          const [sx2, sy2, sz2] = toW(lx + ox, 0.62, lzCenter + oz);
-          g.add(
-            new THREE.ConeGeometry(0.038, 0.28, 5).rotateZ(ox * 1.4).translate(sx2, sy2, sz2),
-            '#7d62a8'
-          );
-        }
-      } else {
-        // Faceted blossom cluster
-        for (const [ox, oy, oz] of [
-          [-0.1, 0.58, 0.06],
-          [0.09, 0.61, -0.05],
-          [0.0, 0.64, 0.07],
-        ] as const) {
-          const [fx2, fy2, fz2] = toW(lx + ox, oy, lzCenter + oz);
-          g.add(
-            new THREE.DodecahedronGeometry(0.062, 0).translate(fx2, fy2, fz2),
-            bloomCols[(k + seed) % bloomCols.length]
-          );
-        }
-      }
-    }
-  };
-  // Bed #1: inner shore right of SE pier, oriented tangentially parallel to shoreline & gravel loop
-  addLakesideBorderBed(136.8, 130.7, 0.78, 2.85, 1.08, 1);
-  // Bed #2: outer foreground lawn facing SE pier stepping flagstones, parallel to gravel loop
-  addLakesideBorderBed(136.6, 138.6, 0.76, 3.2, 1.14, 3);
+  // 8e2. The two lakeside border beds ([136.8, 130.7] and [136.6, 138.6]) are
+  // gone: their faceted dodecahedron shrubs beside the modelled reeds broke the
+  // scene's leaf style (judge, `water` noon), and the lawn reads better open.
 
   // 8e3. South-East Lawn Weathered Oak Lakeside Picnic Table with gingham runner, wicker hamper & flask
   // Seated cleanly on the sunny outer SE lawn ([141.6, 0, 137.4], > 3.5 m clear of gravel loop)
@@ -25875,55 +26468,9 @@ function createParklandLakePierCraftGeometry(): {
     }
   }
 
-  // 8g. Pair of graceful mute swans & three mallard ducks gliding on the foreground lake water
-  const addSwan = (sx: number, sz: number, yawS: number) => {
-    const addS = (geom: THREE.BufferGeometry, col: string) => {
-      geom.rotateY(yawS);
-      geom.translate(sx, waterY, sz);
-      g.add(geom, col);
-    };
-    // Sculpted ovoid body & folded raised wing plumes
-    addS(
-      new THREE.SphereGeometry(0.32, 10, 8).scale(0.86, 0.62, 1.48).translate(0, 0.14, 0),
-      swanWhite
-    );
-    addS(
-      new THREE.SphereGeometry(0.24, 8, 6)
-        .scale(0.65, 0.72, 1.32)
-        .rotateX(0.22)
-        .translate(-0.12, 0.24, -0.06),
-      swanWhite
-    );
-    addS(
-      new THREE.SphereGeometry(0.24, 8, 6)
-        .scale(0.65, 0.72, 1.32)
-        .rotateX(0.22)
-        .translate(0.12, 0.24, -0.06),
-      swanWhite
-    );
-    // Pointed tail feather tuft
-    addS(new THREE.ConeGeometry(0.16, 0.32, 6).rotateX(-1.1).translate(0, 0.2, -0.46), swanWhite);
-    // Graceful arched S-neck, head & orange-and-black bill
-    addS(
-      new THREE.CylinderGeometry(0.052, 0.072, 0.34, 8).rotateX(-0.22).translate(0, 0.34, 0.36),
-      swanWhite
-    );
-    addS(
-      new THREE.CylinderGeometry(0.046, 0.052, 0.26, 8).rotateX(0.24).translate(0, 0.56, 0.39),
-      swanWhite
-    );
-    addS(
-      new THREE.SphereGeometry(0.078, 8, 6).scale(0.9, 0.85, 1.15).translate(0, 0.68, 0.45),
-      swanWhite
-    );
-    addS(
-      new THREE.ConeGeometry(0.04, 0.13, 6).rotateX(Math.PI / 2).translate(0, 0.66, 0.56),
-      beakOrange
-    );
-    addS(new THREE.SphereGeometry(0.032, 6, 5).translate(0, 0.69, 0.51), ironDark);
-  };
-  addSwan(127.6, 125.4, -0.85);
-  addSwan(129.3, 124.0, -1.25);
+  // 8g. Pair of white domestic geese & three mallard ducks on the foreground lake water
+  // (gooseGeometry.ts; clicked, the geese honk through <GooseHonkTargets>)
+  for (const goose of LAKE_GEESE) addWhiteGoose(goose, (geom, col) => g.add(geom, col));
 
   const addDuck = (dx: number, dz: number, yawD: number, drake: boolean) => {
     const addD = (geom: THREE.BufferGeometry, col: string) => {
@@ -26460,6 +27007,7 @@ const ParklandLakePierCraft: React.FC = React.memo(() => (
       userData={{ noStaticBatch: true }}
       dispose={null}
     />
+    <GooseHonkTargets geese={LAKE_GEESE} name="lake-goose-honk-targets" />
     <group position={[108.9, 0.42, 113.8]}>
       <ExteriorLampPool radius={2.4} />
     </group>
@@ -31562,6 +32110,8 @@ const NORTH_CANAL_JUNCTION_SIGN_MATERIAL = new THREE.MeshStandardMaterial({
 function createTankFarmNorthPerimeterCraftGeometry(): {
   body: THREE.BufferGeometry;
   lens: THREE.BufferGeometry;
+  stationPlain: THREE.BufferGeometry;
+  stationWorn: THREE.BufferGeometry;
   signTopY: number;
   signYaw: number;
   signPoolPos: readonly [number, number, number];
@@ -31665,18 +32215,26 @@ function createTankFarmNorthPerimeterCraftGeometry(): {
   // Crimson foam-hydrant cabinet on west half of plinth (`x = fmX - 0.55`)
   const cabX = fmX - 0.55;
   const cabZ = fmZ - 0.06;
-  g.box([1.22, 1.36, 0.64], [cabX, padY + 0.68, cabZ], fireRed);
+  // The cabinet, the drum and the bollard posts in two versions, swapped by
+  // `frmPropWear` (`TankFarmNorthPerimeterCraft`): `station` as it was, and
+  // `wornStation` with form and worn paint (`createWornFoamStation`).
+  const station = new PlotGeometry();
+  station.box([1.22, 1.36, 0.64], [cabX, padY + 0.68, cabZ], fireRed);
   // Sloped weather hood & staggered recessed front doors (`>= 6 mm` relief on both -Z and +Z faces)
-  g.add(
+  station.add(
     new THREE.BoxGeometry(1.32, 0.07, 0.78).rotateX(0.14).translate(cabX, padY + 1.4, cabZ),
     fireRedDark
   );
   for (const faceDir of [-1, 1] as const) {
     for (const dx of [-0.28, 0.28] as const) {
-      g.box([0.5, 1.14, 0.024], [cabX + dx, padY + 0.68, cabZ + faceDir * 0.328], fireRedDark);
-      g.box([0.42, 0.32, 0.016], [cabX + dx, padY + 0.96, cabZ + faceDir * 0.344], cream);
+      station.box(
+        [0.5, 1.14, 0.024],
+        [cabX + dx, padY + 0.68, cabZ + faceDir * 0.328],
+        fireRedDark
+      );
+      station.box([0.42, 0.32, 0.016], [cabX + dx, padY + 0.96, cabZ + faceDir * 0.344], cream);
     }
-    g.box([0.16, 0.04, 0.032], [cabX, padY + 0.68, cabZ + faceDir * 0.348], brass);
+    station.box([0.16, 0.04, 0.032], [cabX, padY + 0.68, cabZ + faceDir * 0.348], brass);
   }
   // Twin vertical brass foam-hydrant riser pipes & landing valves beside cabinet (`cabX + 0.84`)
   const hydX = cabX + 0.84;
@@ -31752,7 +32310,7 @@ function createTankFarmNorthPerimeterCraftGeometry(): {
   }
   g.box([0.74, 0.045, 0.045], [trX, padY + 1.1, trZ - 0.32], safetyYellow);
   // 200 L safety-yellow chemical overpack spill drum strapped to trolley
-  g.add(
+  station.add(
     new THREE.CylinderGeometry(0.285, 0.275, 0.86, 16).translate(trX, padY + 0.62, trZ + 0.02),
     safetyYellow
   );
@@ -31770,15 +32328,17 @@ function createTankFarmNorthPerimeterCraftGeometry(): {
   );
 
   // Twin yellow-and-charcoal crash bollards flanking the fire-monitor & spill station
+  const bollardBases: [number, number, number][] = [];
   for (const bx of [fmX - 1.92, fmX + 1.92] as const) {
     const bz = fmZ + 0.56;
     const bSpan = sampleCraftGroundSpan(bx, bz, 0.18, 0.18);
     const by = bSpan.maxY;
     g.box([0.28, 0.045, 0.28], [bx, by + 0.0225, bz], darkSlate);
-    g.add(
+    station.add(
       new THREE.CylinderGeometry(0.082, 0.088, 0.94, 12).translate(bx, by + 0.51, bz),
       safetyYellow
     );
+    bollardBases.push([bx, by, bz]);
     g.add(
       new THREE.CylinderGeometry(0.088, 0.088, 0.12, 12).translate(bx, by + 0.74, bz),
       darkSlate
@@ -31792,6 +32352,15 @@ function createTankFarmNorthPerimeterCraftGeometry(): {
       darkSlate
     );
   }
+  const wornStation = createWornFoamStation(cabX, cabZ, padY, [trX, padY + 0.62, trZ + 0.02], {
+    bollards: bollardBases,
+    red: fireRed,
+    redDark: fireRedDark,
+    yellow: safetyYellow,
+    glass: cream,
+    steel: darkSlate,
+    brass,
+  });
 
   // 3. Galvanized Sampling & Pressure Telemetry Valve Stanchion (`[65.4, y, -83.9]`)
   // with dual brass dial gauges & lock-out/tag-out padlock shadow board
@@ -31965,13 +32534,190 @@ function createTankFarmNorthPerimeterCraftGeometry(): {
   body.name = 'tank-farm-north-perimeter-craft';
   const lensGeometry = lens.finish();
   lensGeometry.name = 'tank-farm-north-perimeter-lens';
-  return { body, lens: lensGeometry, signTopY, signYaw, signPoolPos, floodPoolYs };
+  const stationPlain = station.finish();
+  stationPlain.name = 'tank-farm-foam-station';
+  const stationWorn = wornStation.finish();
+  stationWorn.name = 'tank-farm-foam-station-worn';
+  return {
+    body,
+    lens: lensGeometry,
+    stationPlain,
+    stationWorn,
+    signTopY,
+    signYaw,
+    signPoolPos,
+    floodPoolYs,
+  };
+}
+
+/**
+ * The foam-hydrant cabinet, the spill drum and the two crash-bollard posts with
+ * form and worn paint (round 3, #5, `frmPropWear`): the judge read them in
+ * `tank-farm` as plain unworn boxes in one flat paint. The cabinet stands on a
+ * steel skid; its body is chamfered, its doors are proud panels with three
+ * hinges each, a lever handle and a louvred vent, its glazing is gasketed and
+ * its hood overhangs on a drip edge. Every edge is chipped toward primer and
+ * the foot carries road dirt (`wornPaint.ts`); the world surface's painted
+ * grime is concentrated on the bottom 0.6 m (`TANK_FARM_STATION_MATERIAL`).
+ * Local copy of the original's colours, passed in.
+ */
+function createWornFoamStation(
+  cabX: number,
+  cabZ: number,
+  padY: number,
+  drum: readonly [number, number, number],
+  c: {
+    bollards: readonly (readonly [number, number, number])[];
+    red: string;
+    redDark: string;
+    yellow: string;
+    glass: string;
+    steel: string;
+    brass: string;
+  }
+): PlotGeometry {
+  const s = new PlotGeometry();
+  const red: WornPaint = {
+    colour: c.red,
+    wear: '#8a8d8b',
+    chips: 0.4,
+    grime: 0.5,
+    grimeHeight: 0.35,
+    chamfer: 0.02,
+    seed: 41,
+  };
+  // Skid, body and overhanging hood with a drip edge.
+  s.parts.push(
+    wornBox([1.26, 0.06, 0.68], { ...red, colour: c.steel, chips: 0.2 }).translate(
+      cabX,
+      padY + 0.03,
+      cabZ
+    ),
+    wornBox([1.22, 1.3, 0.64], red, 0.06).translate(cabX, padY + 0.71, cabZ),
+    wornBox([1.34, 0.06, 0.8], { ...red, colour: c.redDark, grime: 0, seed: 42 }, 1.36)
+      .rotateX(-0.1)
+      .translate(cabX, padY + 1.4, cabZ),
+    wornBox([1.3, 0.05, 0.03], { ...red, colour: c.redDark, grime: 0, seed: 43 }, 1.34).translate(
+      cabX,
+      padY + 1.355,
+      cabZ - 0.4
+    )
+  );
+  for (const faceDir of [-1, 1] as const) {
+    const face = cabZ + faceDir * 0.32;
+    for (const dx of [-0.29, 0.29] as const) {
+      const x = cabX + dx;
+      const hingeX = cabX + dx * 1.88;
+      // Door leaf, 8 mm proud of the body, its own edges worn.
+      s.parts.push(
+        wornBox(
+          [0.54, 1.16, 0.016],
+          { ...red, colour: c.redDark, chamfer: 0.006, seed: 44 + dx * 10 + faceDir },
+          0.13
+        ).translate(x, padY + 0.71, face + faceDir * 0.008)
+      );
+      // Gasket and glazing.
+      s.box([0.44, 0.34, 0.012], [x, padY + 0.98, face + faceDir * 0.019], c.steel);
+      s.box([0.4, 0.3, 0.012], [x, padY + 0.98, face + faceDir * 0.022], c.glass);
+      // Louvred vent low on the door.
+      for (let k = 0; k < 4; k++)
+        s.box([0.3, 0.014, 0.012], [x, padY + 0.3 + k * 0.034, face + faceDir * 0.02], '#5a1513');
+      // Three hinges on the outer edge.
+      for (const y of [0.24, 0.71, 1.18])
+        s.add(
+          new THREE.CylinderGeometry(0.012, 0.012, 0.08, 8).translate(
+            hingeX,
+            padY + y,
+            face + faceDir * 0.018
+          ),
+          c.steel
+        );
+      // Lever handle at the meeting stile.
+      s.box([0.025, 0.16, 0.03], [cabX + dx * 0.25, padY + 0.68, face + faceDir * 0.03], c.brass);
+    }
+  }
+  // The spill drum: chipped and dirtied, with two swaged rolling hoops.
+  s.parts.push(
+    weatherGeometry(
+      new THREE.CylinderGeometry(0.285, 0.275, 0.86, 16, 8).translate(...drum),
+      { colour: c.yellow, wear: '#5d5a54', chips: 0.14, grime: 0.45, grimeHeight: 0.35, seed: 45 },
+      padY
+    )
+  );
+  for (const dy of [-0.2, 0.2])
+    s.add(
+      new THREE.TorusGeometry(0.284, 0.012, 6, 20)
+        .rotateX(Math.PI / 2)
+        .translate(drum[0], drum[1] + dy, drum[2]),
+      '#b7900f'
+    );
+  // The crash-bollard posts, scuffed at bumper height.
+  c.bollards.forEach(([bx, by, bz], i) =>
+    s.parts.push(
+      weatherGeometry(
+        new THREE.CylinderGeometry(0.082, 0.088, 0.94, 12, 8).translate(bx, by + 0.51, bz),
+        {
+          colour: c.yellow,
+          wear: '#4f4b45',
+          chips: 0.16,
+          grime: 0.5,
+          grimeHeight: 0.32,
+          seed: 46 + i,
+        },
+        by
+      )
+    )
+  );
+  return s;
 }
 
 const TANK_FARM_NORTH_PERIMETER_CRAFT = createTankFarmNorthPerimeterCraftGeometry();
+/** The worn foam station's painted steel: satin, its grime on the bottom 0.6 m. */
+const TANK_FARM_STATION_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0 }),
+  'painted',
+  { grimeHeight: 0.6, weatherWet: true }
+);
+visualTerm('frmPropWear');
 
 const TANK_FARM_NORTH_GEOS = {
   plane: new THREE.PlaneGeometry(1.94, 0.96, 1, 1),
+};
+
+/** The foam station as it was, or worn (`frmPropWear`); never batched, so the swap holds. */
+const TankFarmFoamStation: React.FC = () => {
+  const plain = useRef<THREE.Mesh>(null);
+  const worn = useRef<THREE.Mesh>(null);
+  useLayoutEffect(
+    () =>
+      onVisualTerm('frmPropWear', (value) => {
+        if (plain.current) plain.current.visible = value <= 0.5;
+        if (worn.current) worn.current.visible = value > 0.5;
+      }),
+    []
+  );
+  return (
+    <>
+      <mesh
+        ref={plain}
+        geometry={TANK_FARM_NORTH_PERIMETER_CRAFT.stationPlain}
+        material={WAVE_DH_CRAFT_MATERIAL}
+        userData={{ noStaticBatch: true }}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
+      <mesh
+        ref={worn}
+        geometry={TANK_FARM_NORTH_PERIMETER_CRAFT.stationWorn}
+        material={TANK_FARM_STATION_MATERIAL}
+        userData={{ noStaticBatch: true }}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
+    </>
+  );
 };
 
 const TankFarmNorthPerimeterCraft: React.FC = React.memo(() => (
@@ -31983,6 +32729,7 @@ const TankFarmNorthPerimeterCraft: React.FC = React.memo(() => (
       receiveShadow
       dispose={null}
     />
+    <TankFarmFoamStation />
     <mesh
       geometry={TANK_FARM_NORTH_PERIMETER_CRAFT.lens}
       material={EXTERIOR_LAMP_LENS_MATERIAL}
@@ -42932,30 +43679,9 @@ function createWestPondParklandCraftGeometry(): {
     g.box([w, 0.042, d], [Math.cos(fa) * fr, 0.021, Math.sin(fa) * fr], stone, -fa);
   }
 
-  // 11. Pair of sculpted mute swans gliding calmly in the open north-west basin
-  const swanWhite = '#f2efe8';
-  const swanBeak = '#d97a26';
-  for (const [sa, sr, syaw] of [
-    [-2.05, 5.2, 0.65],
-    [-1.62, 5.65, 1.25],
-  ] as const) {
-    const sx = Math.cos(sa) * sr;
-    const sz = Math.sin(sa) * sr;
-    const cS = Math.cos(syaw);
-    const sS = Math.sin(syaw);
-    const sPt = (lx: number, ly: number, lz: number): [number, number, number] => [
-      sx + lx * cS + lz * sS,
-      ly,
-      sz - lx * sS + lz * cS,
-    ];
-    g.add(
-      new THREE.SphereGeometry(0.24, 9, 7).scale(0.8, 0.64, 1.48).translate(...sPt(0, 0.25, 0)),
-      swanWhite
-    );
-    g.beam(sPt(0, 0.34, 0.26), sPt(0, 0.68, 0.36), 0.056, swanWhite);
-    g.add(new THREE.SphereGeometry(0.082, 7, 6).translate(...sPt(0, 0.72, 0.42)), swanWhite);
-    g.box([0.048, 0.032, 0.11], sPt(0, 0.7, 0.51), swanBeak, syaw);
-  }
+  // 11. Pair of white domestic geese in the open north-west basin
+  // (gooseGeometry.ts; clicked, they honk through <GooseHonkTargets>)
+  for (const goose of WEST_POND_GEESE) addWhiteGoose(goose, (geom, col) => g.add(geom, col));
 
   // 12. Wave CR West Pond Parkland Upgrades:
   // - Two floating pink/cream lotus water-lily pad clusters in the west basin
@@ -43394,6 +44120,7 @@ const WestPondParklandCraft: React.FC = React.memo(() => {
         userData={{ noStaticBatch: true }}
         dispose={null}
       />
+      <GooseHonkTargets geese={WEST_POND_GEESE} name="west-pond-goose-honk-targets" />
       {([-2.96, -1.36, 1.98, 0.12, 1.0] as const).map((la) => (
         <group key={la} position={[Math.cos(la) * 11.55, 0.04, Math.sin(la) * 11.55]}>
           <ExteriorLampPool radius={3.5} />
@@ -45152,7 +45879,8 @@ export const PropaneTank: React.FC<{
   position,
   height = 4,
   radius = 1.2,
-  color = '#f1f3ef',
+  // At the white ceiling (#d6d6d1); #f1f3ef clipped in full sun.
+  color = '#d6d6d1',
   accentColor = '#b83a32',
 }) => (
   <group position={position} name={assetId} userData={{ assetId, equipmentType: 'lpg-vessel' }}>
@@ -53270,6 +53998,7 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
       {/* The grain intake grate and slot drains on the apron east of the silo
           pad (serviceYardDressingLayout.ts). */}
       <YardIntake />
+      <SiloApronWear />
       <SiloEastApronCraft />
 
       {/* ========== PATHS & WALKWAYS ========== */}
@@ -53302,14 +54031,12 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
       {FRONT_POND_APPROACH.map((leg) => (
         <GravelPath key={leg.start[0]} {...leg} type="gravel" />
       ))}
-      <CurvedPath
-        position={[-125, 0, 105]}
-        radius={14}
-        startAngle={0}
-        endAngle={Math.PI * 1.5}
-        width={1.8}
-        type="gravel"
-      />
+      {/* The ring round it, from the court link to the north spur: a circle to
+          the south, flattened past the canal's east wall (FRONT_POND_RING).
+          26 segments; the one arc it was had 24. */}
+      {FRONT_POND_RING.map((arc) => (
+        <CurvedPath key={arc.startAngle} {...arc} type="gravel" />
+      ))}
 
       {/* Factory perimeter path - west side */}
       <GravelPath {...WEST_FACTORY_PATH} type="paved" />

@@ -11,7 +11,11 @@ import {
   SHADOW_CASTER_CEILING,
   SHADOW_CASTER_REACH_MAX,
   VERTICAL_SUN_THRESHOLD,
+  WIRE_CASTER_MATERIALS,
+  alignedHalfExtent,
+  edgeForElevation,
   exteriorHalfExtent,
+  frustumSlabBounds,
   factoryOccluderDepth,
   exteriorLeadDistance,
   isInsideFactoryFootprint,
@@ -24,6 +28,7 @@ import {
 } from './SunShadowRig';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { SHADOW_CONFIG } from '../../constants/renderLayers';
+import { WIRE_MATERIALS } from '../infrastructure/OptimizedFactoryInfrastructure';
 
 /**
  * Fit the factory volume the way the rig does, so the assertions below measure
@@ -53,6 +58,126 @@ describe('projectedHalfExtent', () => {
       diagonal * 10 + diagonal * 20,
       10
     );
+  });
+});
+
+describe('alignedHalfExtent', () => {
+  it('is the world-aligned support function at azimuth (1, 0)', () => {
+    expect(alignedHalfExtent(0.6, 0.0, 0.8, 1, 0, 70, 25, 70)).toBeCloseTo(
+      projectedHalfExtent(0.6, 0.0, 0.8, 70, 25, 70),
+      10
+    );
+  });
+
+  it('meets one side on the light x axis at every azimuth, never the diagonal', () => {
+    // The exterior box squared to the sun: the light's horizontal axis is the
+    // box's own third axis, so a diagonal sun no longer costs 1.41 times the side.
+    for (const azimuth of [0, 0.4, Math.PI / 4, 1.2, 2.5, 4]) {
+      for (const elevation of [0.12, 0.62, 0.95]) {
+        const radial = Math.sqrt(1 - elevation * elevation);
+        const sun = new THREE.Vector3(
+          radial * Math.cos(azimuth),
+          elevation,
+          radial * Math.sin(azimuth)
+        ).normalize();
+        const basis = new THREE.Matrix4().lookAt(
+          sun,
+          new THREE.Vector3(),
+          new THREE.Vector3(0, 1, 0)
+        ).elements;
+        const planar = Math.hypot(sun.x, sun.z);
+        const ax = sun.x / planar;
+        const az = sun.z / planar;
+        const x = alignedHalfExtent(basis[0], basis[1], basis[2], ax, az, 70, 25, 70);
+        const y = alignedHalfExtent(basis[4], basis[5], basis[6], ax, az, 70, 25, 70);
+        expect(x).toBeCloseTo(70, 6);
+        expect(x).toBeLessThanOrEqual(
+          projectedHalfExtent(basis[0], basis[1], basis[2], 70, 25, 70) + 1e-9
+        );
+        expect(y).toBeLessThanOrEqual(
+          projectedHalfExtent(basis[4], basis[5], basis[6], 70, 25, 70) + 1e-9
+        );
+        // Light y meets one side times sin(elevation) plus the height band.
+        expect(y).toBeCloseTo(elevation * 70 + Math.sqrt(1 - elevation * elevation) * 25, 6);
+      }
+    }
+  });
+});
+
+describe('edgeForElevation', () => {
+  it('narrows the penumbra under a high sun and leaves a low one stretched texels alone', () => {
+    // 38.5 degrees at noon, 7 degrees at 17.25.
+    expect(edgeForElevation(Math.sin((38.5 * Math.PI) / 180))).toBe(1);
+    expect(edgeForElevation(Math.sin((7 * Math.PI) / 180))).toBe(0);
+    expect(edgeForElevation(0.3)).toBeGreaterThan(0);
+    expect(edgeForElevation(0.3)).toBeLessThan(1);
+    expect(edgeForElevation(Number.NaN)).toBe(0);
+  });
+});
+
+describe('frustumSlabBounds', () => {
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  it('bounds what a level camera sees inside the slab', () => {
+    const out = [0, 0, 0, 0];
+    const seen = frustumSlabBounds(
+      v(0, 10, 0),
+      v(1, 0, 0),
+      v(0, 0, 1),
+      v(0, 1, 0),
+      0.5,
+      0.25,
+      1,
+      100,
+      -5,
+      45,
+      v(1, 0, 0),
+      v(0, 0, 1),
+      out
+    );
+    expect(seen).toBe(true);
+    expect(out[0]).toBeCloseTo(1, 6);
+    expect(out[1]).toBeCloseTo(100, 6);
+    expect(out[2]).toBeCloseTo(-50, 6);
+    expect(out[3]).toBeCloseTo(50, 6);
+  });
+
+  it('stops where the view leaves the slab, and reports an empty view', () => {
+    const out = [0, 0, 0, 0];
+    // Looking straight down from 30 m at a slab 0 to 2 m: the footprint, not the far plane.
+    frustumSlabBounds(
+      v(0, 30, 0),
+      v(0, -1, 0),
+      v(1, 0, 0),
+      v(0, 0, 1),
+      0.5,
+      0.5,
+      1,
+      200,
+      0,
+      2,
+      v(1, 0, 0),
+      v(0, 0, 1),
+      out
+    );
+    expect(out[1]).toBeCloseTo(15, 6);
+    expect(out[0]).toBeCloseTo(-15, 6);
+    expect(
+      frustumSlabBounds(
+        v(0, 30, 0),
+        v(1, 0, 0),
+        v(0, 0, 1),
+        v(0, 1, 0),
+        0.1,
+        0.1,
+        1,
+        50,
+        -5,
+        2,
+        v(1, 0, 0),
+        v(0, 0, 1),
+        out
+      )
+    ).toBe(false);
   });
 });
 
@@ -541,5 +666,15 @@ describe('up-sun caster depth at a low sun', () => {
       }
     }
     expect(rangeCompensatedBias(90, 0)).toBe(SHADOW_CONFIG.bias);
+  });
+});
+
+describe('wire casters (shdWireCast)', () => {
+  it('names the glazing bar material as it is drawn, so the bars cast', () => {
+    expect(WIRE_MATERIALS.mullion.transparent).toBe(true);
+    expect(WIRE_CASTER_MATERIALS.has(WIRE_MATERIALS.mullion.name)).toBe(true);
+    // Rods and roof bracing are left as halThinWire drew them (not casting).
+    expect(WIRE_CASTER_MATERIALS.has(WIRE_MATERIALS.hanger.name)).toBe(false);
+    expect(WIRE_CASTER_MATERIALS.has(WIRE_MATERIALS.brace.name)).toBe(false);
   });
 });

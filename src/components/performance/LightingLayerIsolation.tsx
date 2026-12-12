@@ -3,6 +3,7 @@ import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { HEMISPHERE_LIGHT_NAME } from '../environment/SceneEnvironmentIBL';
+import { onVisualTerm } from '../../runtime/visualTerms';
 
 /**
  * A/B instrument: remove one lighting layer from the finished frame.
@@ -77,6 +78,14 @@ interface Layers {
   sunLight: boolean;
   skyFill: boolean;
   fog: boolean;
+  /** Ambient and hemisphere only (the `litSkyFill` control); reflections stay. */
+  skyDiffuse?: boolean;
+  /**
+   * The key's intensity only (the `litKey` control). The shadow stays on:
+   * `castShadow` is part of every lit program's key, so switching it would
+   * recompile the scene on the first flip.
+   */
+  keyIntensity?: boolean;
 }
 
 /** Live light found by name, re-resolved once it has left the graph. */
@@ -124,24 +133,26 @@ export function installLightingLayerIsolation(scene: THREE.Scene, layers: Layers
     report.fogRemoved = false;
     touchedSun = touchedAmbient = touchedHemisphere = false;
 
-    if (layers.sunShadows || layers.sunLight) {
+    if (layers.sunShadows || layers.sunLight || layers.keyIntensity) {
       sun = resolve(scene, sun, SUN_LIGHT_NAME);
       if (sun) {
         touchedSun = true;
         savedSunIntensity = sun.intensity;
         savedSunCastShadow = sun.castShadow;
-        if (layers.sunLight) {
+        if (layers.sunLight || layers.keyIntensity) {
           sun.intensity = 0;
           report.sunIntensityRemoved = savedSunIntensity;
         }
-        // Without its light the shadow pass has nothing to darken, and
-        // leaving it running would bill the "no sun" arm for a shadow map.
-        sun.castShadow = false;
-        report.sunShadowRemoved = savedSunCastShadow;
+        if (layers.sunShadows || layers.sunLight) {
+          // Without its light the shadow pass has nothing to darken, and
+          // leaving it running would bill the "no sun" arm for a shadow map.
+          sun.castShadow = false;
+          report.sunShadowRemoved = savedSunCastShadow;
+        }
       }
     }
 
-    if (layers.skyFill) {
+    if (layers.skyFill || layers.skyDiffuse) {
       ambient = resolve(scene, ambient, AMBIENT_LIGHT_NAME);
       hemisphere = resolve(scene, hemisphere, HEMISPHERE_LIGHT_NAME);
       fill.ambient = fill.hemisphere = 0;
@@ -157,9 +168,12 @@ export function installLightingLayerIsolation(scene: THREE.Scene, layers: Layers
         fill.hemisphere = savedHemisphere;
         hemisphere.intensity = 0;
       }
-      savedEnvironment = scene.environmentIntensity;
-      fill.environment = savedEnvironment;
-      scene.environmentIntensity = 0;
+      fill.environment = 0;
+      if (layers.skyFill) {
+        savedEnvironment = scene.environmentIntensity;
+        fill.environment = savedEnvironment;
+        scene.environmentIntensity = 0;
+      }
       report.skyFillRemoved = fill;
     }
 
@@ -200,9 +214,39 @@ export function LightingLayerIsolation() {
 
   useEffect(() => {
     // Nothing is installed in normal play: the hooks exist only while a layer
-    // is removed.
-    if (!sunShadows && !sunLight && !skyFill && !fog) return;
-    return installLightingLayerIsolation(scene, { sunShadows, sunLight, skyFill, fog });
+    // is removed. The energy-contract controls (`litKey`, `litSkyFill`) remove
+    // the key or the diffuse sky fill the same way; they are applied
+    // synchronously in the term listener, so the next held frame shows them.
+    let uninstall: (() => void) | null = null;
+    let keyOff = false;
+    let fillOff = false;
+    const apply = () => {
+      uninstall?.();
+      uninstall = null;
+      if (!sunShadows && !sunLight && !keyOff && !skyFill && !fog && !fillOff) return;
+      uninstall = installLightingLayerIsolation(scene, {
+        sunShadows,
+        sunLight,
+        skyFill,
+        fog,
+        skyDiffuse: fillOff,
+        keyIntensity: keyOff,
+      });
+    };
+    const stopKey = onVisualTerm('litKey', (value) => {
+      keyOff = value <= 0;
+      apply();
+    });
+    const stopFill = onVisualTerm('litSkyFill', (value) => {
+      fillOff = value <= 0;
+      apply();
+    });
+    apply();
+    return () => {
+      stopKey();
+      stopFill();
+      uninstall?.();
+    };
   }, [scene, sunShadows, sunLight, skyFill, fog]);
 
   return null;

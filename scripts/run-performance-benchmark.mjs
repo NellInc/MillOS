@@ -4,7 +4,11 @@ import { mkdir, access, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { chromium } from '@playwright/test';
-import { withChromeLeakGuard } from './lib/chrome-launch-args.mjs';
+import {
+  platformGpuArgs,
+  platformGpuBackend,
+  withChromeLeakGuard,
+} from './lib/chrome-launch-args.mjs';
 import { acquireCaptureLock } from './lib/capture-lock.mjs';
 import { classifyDiagnostics } from './lib/diagnostics.mjs';
 import {
@@ -74,11 +78,13 @@ const valueArguments = new Set([
   'duration',
   'warmup',
   'settle-timeout',
+  'screenshot-timeout',
   'time',
   'weather',
   'scada',
   'pa',
   'disable-systems',
+  'terms-off',
   'network-profile',
   'max-cover-clear-ms',
   'output',
@@ -91,6 +97,7 @@ const flagArguments = new Set([
   'gpu-timing',
   'headed',
   'report-only',
+  'slow-host',
   'help',
   'h',
 ]);
@@ -121,6 +128,8 @@ Options:
   --scenes=<list>           Comma-separated fixed scene names
   --duration=<seconds>      Sample duration per scene, from 2 to 300; default 10
   --warmup=<seconds>        Warmup duration per scene, from 0 to 60; default 5
+  --settle-timeout=<s>      Scene-graph settle wait, from 5 to 600; default 30
+  --screenshot-timeout=<s>  Wait for each screenshot, from 5 to 900; default 30
   --time=<hour>             Simulation hour, from 0 to 24; default 12
   --weather=<name>          clear, cloudy, rain, or storm; default clear
   --scada=<on|off>          SCADA visibility for the run; default on
@@ -131,6 +140,8 @@ Options:
                             image. Frame samples are then indicative, not a budget gate.
   --compare-scada           Capture paired SCADA-off and SCADA-on samples
   --disable-systems=<list>  Comma-separated isolation aliases: ${Object.keys(PERF_SYSTEMS).join(', ')}
+  --terms-off=<list>        Comma-separated visual terms (src/runtime/visualTerms.ts) set to
+                            strength 0 before the sample; an unregistered name fails the run
   --network-profile=<name>  native or fast-3g; default native
   --startup-only            Measure navigation to loading cover removal,
                             without the subsequent steady-state sample
@@ -141,6 +152,10 @@ Options:
   --output=<directory>      Evidence directory
   --headed                  Show the browser window
   --report-only             Write evidence without failing the process on a missed budget
+  --slow-host               Art captures only (--art --report-only): on a host too slow to
+                            hold the readiness frame window, open the loaded world through
+                            the app's own "Open loaded scene" door and record the start as
+                            degraded
   --help                    Show this help without launching a browser`);
   process.exit(0);
 }
@@ -160,6 +175,11 @@ const options = {
   // unchanged; the flag exists so a capture under load can wait rather than
   // report a topology that is still being built.
   settleTimeoutSeconds: finiteNumber(readArgument('settle-timeout', '30'), 30, 5, 600),
+  // A screenshot waits for the compositor to present a frame. On a machine deep
+  // in swap one frame can take longer than 30 s, which failed whole captures
+  // (2026-12-08, load average 360). The default is unchanged; the flag lets a
+  // capture under load wait for its frame instead of losing the run.
+  screenshotTimeoutMs: finiteNumber(readArgument('screenshot-timeout', '30'), 30, 5, 900) * 1000,
   scenes: readArgument('scenes', DEFAULT_SCENES.join(','))
     .split(',')
     .map((value) => value.trim())
@@ -180,8 +200,13 @@ const options = {
   browserChannel: readArgument('channel', 'chrome'),
   browserExecutable: readArgument('executable-path', ''),
   reportOnly: hasFlag('report-only'),
+  slowHost: hasFlag('slow-host'),
   networkProfile: readArgument('network-profile', 'native'),
   disabledSystems: readArgument('disable-systems', '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean),
+  termsOff: readArgument('terms-off', '')
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean),
@@ -199,6 +224,13 @@ if (!PA_MODES.has(options.paMode)) {
 }
 if (options.startupOnly && (options.compareScada || options.motionEnabled)) {
   throw new Error('--startup-only cannot be combined with --compare-scada or --motion.');
+}
+// A degraded start never certifies smooth readiness (D-030 keeps normal startup
+// mandatory for benchmarks), so it is refused wherever a frame sample could be
+// read as a budget result. Working if a budget or startup run with --slow-host
+// stops here, before a browser is launched.
+if (options.slowHost && !(options.artMode && options.reportOnly && !options.startupOnly)) {
+  throw new Error('--slow-host is for art captures only: pass it with --art and --report-only.');
 }
 const unknownSystems = options.disabledSystems.filter((system) => !(system in PERF_SYSTEMS));
 if (unknownSystems.length > 0) {
@@ -399,7 +431,9 @@ function coverClearedWithinBudget(startup) {
 
 function evaluateBudgets(snapshot, startup, diagnostics) {
   const longestTask = Math.max(0, ...snapshot.longTasks.map((task) => task.duration));
-  const enforceWorldIntegrity = options.disabledSystems.length === 0;
+  // A term can be an instance count, so a run with terms off draws a different world.
+  const enforceWorldIntegrity =
+    options.disabledSystems.length === 0 && options.termsOff.length === 0;
   const effectiveDpr = evaluateEffectiveDpr(snapshot);
   const checkpoints = snapshot.checkpoints ?? [];
   const checkpointIds = new Set(checkpoints.map((checkpoint) => checkpoint.id));
@@ -495,6 +529,36 @@ async function captureStartup(page) {
       runtime: window.__MILLOS_RUNTIME__?.snapshot(),
     };
   });
+}
+
+// A rented box whose CPU cannot hold 41 of 45 frames inside 34 ms never reaches
+// strict readiness, although every asset and task is done (2026-12-08: a 2.0 GHz
+// Xeon with a Tesla T4 held 88% of frames on time against the 91% needed). The
+// app already has a door for that device: "Open loaded scene", which re-checks
+// the complete world before it opens and marks the start as degraded. This
+// presses that button, and nothing else, until the cover clears. Strict
+// readiness wins if it arrives first.
+// Working if a slow host's frames come from a world the app itself declared
+// complete, and the result says the start was degraded.
+async function openSlowHostWorld(page, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  const opener = page.getByRole('button', { name: 'Open loaded scene (slow)' });
+  while (Date.now() < deadline) {
+    const state = await page.evaluate(() => ({
+      ready: document.documentElement.dataset.millosStartupReady === 'true',
+      degraded: document.documentElement.dataset.millosStartupDegraded === 'true',
+      cover: document.querySelector('[data-millos-loading-cover]') !== null,
+    }));
+    if (state.ready) return false;
+    if (state.degraded && !state.cover) return true;
+    if (await opener.isVisible().catch(() => false)) {
+      // A hitch can fail the app's re-check; the next pass presses again.
+      await opener.click({ timeout: 5000 }).catch(() => {});
+    }
+    await page.waitForTimeout(500);
+  }
+  // Neither door opened: the reveal stage reports the page state.
+  return false;
 }
 
 async function waitForRuntimeStage(page, label, predicate, timeoutMs, diagnostics) {
@@ -914,20 +978,39 @@ async function runScene(context, baseUrl, scene, scadaEnabled = options.scadaEna
   );
   // The runtime's first loop tick can occur before any draw. Require both strict
   // readiness and the committed removal of the dialog, independent of language.
-  await waitForRuntimeStage(
-    page,
-    'Complete, animation-ready first reveal',
-    () =>
-      document.documentElement.dataset.millosStartupReady === 'true' &&
-      document.querySelector('[data-millos-loading-cover]') === null &&
-      performance.getEntriesByName('millos:loading-cover-cleared', 'mark').length > 0,
-    // The first reveal includes the same static batching as the later settle
-    // check. Honour a longer existing --settle-timeout here as well. Working
-    // if a busy capture can wait for all batches while the default observation
-    // window and every frame/startup acceptance budget remain unchanged.
-    Math.max(120000, options.settleTimeoutSeconds * 1000),
-    { consoleErrors, pageErrors, failedRequests }
-  );
+  const startupDegraded = options.slowHost
+    ? await openSlowHostWorld(page, Math.max(120000, options.settleTimeoutSeconds * 1000))
+    : false;
+  if (startupDegraded) {
+    // --slow-host only. The wait was spent in openSlowHostWorld; this confirms
+    // the door it opened stayed open, and reports the page state if not.
+    await waitForRuntimeStage(
+      page,
+      'Degraded slow-host first reveal',
+      () =>
+        (document.documentElement.dataset.millosStartupReady === 'true' ||
+          document.documentElement.dataset.millosStartupDegraded === 'true') &&
+        document.querySelector('[data-millos-loading-cover]') === null &&
+        performance.getEntriesByName('millos:loading-cover-cleared', 'mark').length > 0,
+      30000,
+      { consoleErrors, pageErrors, failedRequests }
+    );
+  } else {
+    await waitForRuntimeStage(
+      page,
+      'Complete, animation-ready first reveal',
+      () =>
+        document.documentElement.dataset.millosStartupReady === 'true' &&
+        document.querySelector('[data-millos-loading-cover]') === null &&
+        performance.getEntriesByName('millos:loading-cover-cleared', 'mark').length > 0,
+      // The first reveal includes the same static batching as the later settle
+      // check. Honour a longer existing --settle-timeout here as well. Working
+      // if a busy capture can wait for all batches while the default observation
+      // window and every frame/startup acceptance budget remain unchanged.
+      Math.max(120000, options.settleTimeoutSeconds * 1000),
+      { consoleErrors, pageErrors, failedRequests }
+    );
+  }
   const startup = await captureStartup(page);
   if (options.startupOnly) {
     const snapshot = startup.runtime;
@@ -935,7 +1018,7 @@ async function runScene(context, baseUrl, scene, scadaEnabled = options.scadaEna
     const screenshotPath = path.join(options.output, `${scene}-startup.png`);
     let screenshotError = null;
     await page
-      .screenshot({ path: screenshotPath, fullPage: false, timeout: 30000 })
+      .screenshot({ path: screenshotPath, fullPage: false, timeout: options.screenshotTimeoutMs })
       .catch((error) => {
         screenshotError = error instanceof Error ? error.message : String(error);
       });
@@ -991,6 +1074,19 @@ async function runScene(context, baseUrl, scene, scadaEnabled = options.scadaEna
     // interval before the ordinary warmup window begins.
     await page.waitForTimeout(2000);
   }
+  if (options.termsOff.length > 0) {
+    // One page load, one variable: the same build with one visual term at
+    // strength 0. A name nothing registered must fail the run, because a typo
+    // would otherwise read as a term that costs nothing.
+    const unregistered = await page.evaluate(
+      (names) => names.filter((name) => !window.__MILLOS_RUNTIME__?.setVisualTerm(name, 0)),
+      options.termsOff
+    );
+    if (unregistered.length > 0) {
+      throw new Error(`Unregistered visual terms: ${unregistered.join(', ')}.`);
+    }
+    await page.waitForTimeout(2000);
+  }
 
   await page.waitForTimeout(options.warmupSeconds * 1000);
   // First-useful-frame latency and steady-state frame pacing are separate
@@ -1010,7 +1106,7 @@ async function runScene(context, baseUrl, scene, scadaEnabled = options.scadaEna
     await page.screenshot({
       path: path.join(options.output, `${scene}-motion-start.png`),
       fullPage: false,
-      timeout: 30000,
+      timeout: options.screenshotTimeoutMs,
     });
   }
   // Opt in only after startup; reset below drops all earlier query results.
@@ -1081,7 +1177,7 @@ async function runScene(context, baseUrl, scene, scadaEnabled = options.scadaEna
   );
   let screenshotError = null;
   await page
-    .screenshot({ path: screenshotPath, fullPage: false, timeout: 30000 })
+    .screenshot({ path: screenshotPath, fullPage: false, timeout: options.screenshotTimeoutMs })
     .catch((error) => {
       screenshotError = error instanceof Error ? error.message : String(error);
     });
@@ -1113,6 +1209,7 @@ async function runScene(context, baseUrl, scene, scadaEnabled = options.scadaEna
     screenshotPath,
     runtimeSettle,
     startup,
+    startupDegraded,
     motionStart,
     motionSamples,
     motionSummary,
@@ -1152,9 +1249,7 @@ async function main() {
       // Browser.getBrowserCommandLine refuses, so the sandbox admission below
       // could never read the arguments it checks.
       '--enable-automation',
-      ...(process.platform === 'darwin' && !options.headed
-        ? ['--use-gl=angle', '--use-angle=metal']
-        : []),
+      ...platformGpuArgs({ headed: options.headed }),
     ]),
     ...(options.browserExecutable
       ? { executablePath: options.browserExecutable }
@@ -1170,7 +1265,16 @@ async function main() {
     gpu = (await browserSession.send('SystemInfo.getInfo')).gpu;
     browserArguments = (await browserSession.send('Browser.getBrowserCommandLine')).arguments;
     await browserSession.detach();
-    const admission = { browserVersion, browserArguments, gpu, requestedChromiumSandbox: true };
+    const admission = {
+      browserVersion,
+      browserArguments,
+      gpu,
+      requestedChromiumSandbox: true,
+      // Which host and ANGLE backend drew these frames. A run on a rented Linux
+      // GPU is evidence about that host only, and readers need to see it here.
+      platform: process.platform,
+      gpuBackend: platformGpuBackend({ headed: options.headed }),
+    };
     await writeFile(
       path.join(options.output, 'gpu-admission.json'),
       `${JSON.stringify(admission, null, 2)}\n`

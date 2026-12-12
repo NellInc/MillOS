@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { EffectPass, ToneMappingMode } from 'postprocessing';
-import { DisplayToneMappingEffect, LIFTED_NEUTRAL } from './DisplayToneMapping';
-import { DISPLAY_TOE, DISPLAY_TOE_STRENGTH, darkPixelLift } from '../../constants/colorGrade';
+import { DisplayToneMappingEffect, HUE_TRUE_TOE, LIFTED_NEUTRAL } from './DisplayToneMapping';
+import {
+  DISPLAY_SHOULDER,
+  DISPLAY_SHOULDER_SCALE,
+  DISPLAY_SHOULDER_STRENGTH,
+  DISPLAY_TOE,
+  DISPLAY_TOE_STRENGTH,
+  darkPixelLift,
+} from '../../constants/colorGrade';
 import {
   LIFTED_NEUTRAL_GLSL,
   displayToeToneMappingInstalled,
@@ -19,7 +26,8 @@ describe('display toe tone curve', () => {
     expect(chunk.split(LIFTED_NEUTRAL_GLSL).length).toBe(2);
     expect(chunk).not.toContain('vec3 CustomToneMapping( vec3 color ) { return color; }');
     expect(chunk).toContain(
-      'vec3 CustomToneMapping( vec3 color ) { return LiftedNeutralToneMapping( color, 1.0 ); }'
+      // The shoulder argument (litShoulder) is 1 on low: it has no composer to switch it.
+      'vec3 CustomToneMapping( vec3 color ) { return LiftedNeutralToneMapping( color, 1.0, 1.0, 1.0 ); }'
     );
     // Everything up to the Custom slot, Neutral included, is the stock text.
     const head = stock.slice(0, stock.indexOf('vec3 CustomToneMapping('));
@@ -31,8 +39,24 @@ describe('display toe tone curve', () => {
       `float u = clamp( 1.0 - peak / ${DISPLAY_TOE.liftCeiling}, 0.0, 1.0 );`
     );
     expect(LIFTED_NEUTRAL_GLSL).toContain(
-      `return NeutralToneMapping( color ) + exposed * ( ${DISPLAY_TOE.liftAmount} * u * u * clamp( strength, 0.0, 1.0 ) );`
+      `vec3 lift = exposed * ( ${DISPLAY_TOE.liftAmount} * u * u * clamp( strength, 0.0, 1.0 ) );`
     );
+    // Hue-true toe (D-124): stock Neutral at 0, mixed toward the max-keyed scale.
+    expect(LIFTED_NEUTRAL_GLSL).toContain('if ( hueTrue <= 0.0 ) return stock + lift;');
+    expect(LIFTED_NEUTRAL_GLSL).toContain(
+      'return mix( stock, litHueTrueNeutral( exposed, shoulder ), clamp( hueTrue, 0.0, 1.0 ) ) + lift;'
+    );
+    // The long shoulder (litShoulder) bakes the mirror's start and scale.
+    expect(LIFTED_NEUTRAL_GLSL).toContain(
+      `float litStart = shoulder > 0.0 ? ${DISPLAY_SHOULDER.start} : StartCompression;`
+    );
+    expect(LIFTED_NEUTRAL_GLSL).toContain(
+      `log( 1.0 + max( peak - ${DISPLAY_SHOULDER.start}, 0.0 ) / ${DISPLAY_SHOULDER_SCALE} )`
+    );
+    expect(LIFTED_NEUTRAL_GLSL).toContain(
+      `float toe = k * k / ( k + ${DISPLAY_TOE.hueTrueOffset} );`
+    );
+    expect(LIFTED_NEUTRAL_GLSL).toContain('color *= toe / max( k, 1e-5 );');
     expect(LIFTED_NEUTRAL_GLSL).toContain(
       'vec3 exposed = max( color * toneMappingExposure, vec3( 0.0 ) );'
     );
@@ -86,11 +110,17 @@ describe('display toe tone curve', () => {
       String(value).startsWith('LiftedNeutralToneMapping(')
     );
     expect(define).toBeDefined();
-    const uniform = String(define?.[1]).match(/texel,(\w+)\)/)?.[1];
-    expect(uniform).toBeDefined();
-    expect(material.uniforms[uniform as string]).toBe(DISPLAY_TOE_STRENGTH);
-    // postprocessing prefixes the name but never declares it: the effect must.
+    // Three names since the long shoulder (litShoulder) joined the toe and hue terms.
+    const names = String(define?.[1]).match(/texel,(\w+),(\w+),(\w+)\)/);
+    expect(names).not.toBeNull();
+    const [, uniform, hueTrue, shoulder] = names as RegExpMatchArray;
+    expect(material.uniforms[uniform]).toBe(DISPLAY_TOE_STRENGTH);
+    expect(material.uniforms[hueTrue]).toBe(HUE_TRUE_TOE);
+    expect(material.uniforms[shoulder]).toBe(DISPLAY_SHOULDER_STRENGTH);
+    // postprocessing prefixes the names but never declares them: the effect must.
     expect(material.fragmentShader).toContain(`uniform float ${uniform};`);
+    expect(material.fragmentShader).toContain(`uniform float ${hueTrue};`);
+    expect(material.fragmentShader).toContain(`uniform float ${shoulder};`);
     pass.dispose();
   });
 });

@@ -493,8 +493,14 @@ export const DOCK_FACADE_POSTS = {
   z: DOCK_FACADE_BOARD.z,
 } as const;
 
+/**
+ * The sub-line is 0.54 m, not 0.42 (2026-12-11): at 0.42 its strokes were
+ * under two pixels from the shipping camera and soft in every frame, and at
+ * night the dark green could not be read at all (its colour is `TruckBay`'s).
+ * The line still clears the board's rim and the title by 0.1 m or more.
+ */
 export const DOCK_FACADE_LINES = {
   title: { y: DOCK_FACADE_BOARD.bottom + 1.39, fontSize: 0.95 },
-  subtitle: { y: DOCK_FACADE_BOARD.bottom + 0.49, fontSize: 0.42 },
+  subtitle: { y: DOCK_FACADE_BOARD.bottom + 0.5, fontSize: 0.54 },
   z: DOCK_FACADE_BOARD.z + DOCK_FACADE_BOARD.depth / 2 + 0.012,
 } as const;

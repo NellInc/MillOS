@@ -13,7 +13,8 @@ import { getRiverbankHedgePosition } from './riverbankHedgeGrounding';
 import { HedgeFoliage, HEDGE_CROWN_GEOMETRY, hedgeCrownTransforms } from './HedgeFoliage';
 import { BROADLEAF_MATERIAL, BROADLEAF_DEPTH } from '../scenery/InstancedFoliage';
 import { WIND_UNIFORMS } from '../scenery/WindDriver';
-import { WORLD_SURFACE_STRENGTH } from '../../utils/worldSurface';
+import { WORLD_SURFACE_CACHE_KEY, WORLD_SURFACE_STRENGTH } from '../../utils/worldSurface';
+import { FOLIAGE_SHADING_VERSION } from '../scenery/foliageShading';
 
 // Loader transport is controlled; the source GeneratedBoundary, BoxSurface,
 // strict envelope/UV restoration, cloned normal layer and React/R3F lifecycle
@@ -538,7 +539,10 @@ it('preserves composed world-rest foliage, wind-synced depth, shared uniforms, a
   );
   expect(depth.vertexShader).toContain('modelMatrix * millosWindLocal');
   expect(BROADLEAF_MATERIAL.customProgramCacheKey()).toBe(
-    'millos_foliage_broadleaf_v1_millos_world_surface_v14'
+    // The composition is what is pinned: the foliage key, then the foliage shading
+    // version, then the world surface program's key. Built from the exported
+    // constants so each owner's version bump moves it without an edit here.
+    `millos_foliage_broadleaf_v1_${FOLIAGE_SHADING_VERSION}_${WORLD_SURFACE_CACHE_KEY}`
   );
   expect(BROADLEAF_DEPTH.customProgramCacheKey()).toBe('millos_foliage_broadleaf_v1_depth');
   expect(BROADLEAF_MATERIAL.map).toBe(BROADLEAF_DEPTH.map);
