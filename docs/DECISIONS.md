@@ -3177,6 +3177,14 @@ running beside it:
   151 over 250 ms, which sum to 80.4 s. First to last lamps-on shader: 186 s. The worst frame
   there with no prewarm running is 0.37 s.
 - After, a benchmark page: one frame of 92.1 s, as before.
+- V pressed over the forecourt while the slices run, and again after they end, on one played
+  page: the first-person prompt after 3.2 s and 2.7 s; 2.5 s of W walks 4.9 m and 6.9 m; 118
+  frames in 14.4 s and 169 in 12.6 s, 11 and 6 of them over 250 ms. The worst frame both times
+  is the one that enters first person, 2.6 s and 2.5 s. Twelve lamps-on shaders compiled during
+  the first. First person was left cleanly both times.
+- At Low a benchmark page compiles 232 shaders, 197 with the lamps on, in one frame of 79.2 s,
+  and none when its 36 lamps come on (a frame of 0.35 s); Low has no shadow pass. The played
+  page asked for Low came up with medium's counts, so the slices are not measured at Low.
 - The lamps coming on afterwards compile no shader. In a benchmark page that moment is two
   frames of 0.68 and 0.73 s before the change and one of 0.63 s after. With the slices, it was
   measured on the build before the benchmark page went back to one task: no shader, frames of
@@ -3201,11 +3209,14 @@ the scene graph to settle and then samples frames. The one task was always over 
 sample; slices fall inside it. Measured on the box on one build, the `moon` scene: 18.0 FPS with
 a 1% low of 1.0 where the scene holds 60.1 and 49.4. So a benchmark page keeps the one task, and
 the script and everything that reads its samples are as they were: on the final build the
-unchanged script reads 60.1 FPS and 47.9 there, its motion checks passing. Not adopted: having
-the script's settle wait for the slices to end. It gave the 60.1 FPS, but on the box it began
-the sample 153 s later, at another point in the trucks' round, and one motion check changed its
-verdict with it. Captures compare pixels and no frame is drawn inside a slice; CI's macOS job
-measures up to the world's presentation, before the prewarm starts.
+unchanged script reads 60.1 FPS and 47.9 there, its motion checks passing. The build before the
+change was not run through the script. The script's verdict line reads FAIL on the box in every
+arm: on the final build the p95 frame is 17.9 ms against a budget of 16.7, and which other
+checks failed was not read. Not adopted: having the script's settle wait for the slices to end.
+It gave the 60.1 FPS, but on the box it began the sample 153 s later, at another point in the
+trucks' round, and one motion check changed its verdict with it. Captures compare pixels and no
+frame is drawn inside a slice; CI's macOS job measures up to the world's presentation, before
+the prewarm starts.
 
 Not measured: a fast GPU, the Mac included. That is where slicing could be worse than the one
 hitch it replaces: a second or so of nothing becomes some tens of frames that each carry a
@@ -3215,7 +3226,8 @@ case and its effect on it is unmeasured. D-030's figures for the lamps-on frame 
 
 Working if, in a played page, the worst frame while the prewarm runs is one slice and never the
 whole compile, and no shader compiles when the lamps come on after it (`lampPrewarm.test.ts`,
-10 tests, and `window.__MILLOS_LAMPS__.status()` in a benchmark page).
+10 tests). In a browser the lamp instrument, `window.__MILLOS_LAMPS__`, exists on a benchmark
+page only, which runs the one task: a played page's slices are read from its frames.
 Source: Nell's "Pressing V to go fpv seemed to create a softlock please check." (2026-12-12); the
 lead's probes of the same day.
 
@@ -3241,6 +3253,7 @@ No assertion changed. Each is one line to undo. Working if a red CI run names a 
 
 The third run passed whole. Its macOS job presented the world in 138.5 s of its 240 s limit,
 against 94 s on the tree before this pass (D-144): one run each, on runners that differ by 1.6
-times. That limit is a budget, not a guard against a hang, and was left alone; the longer
-startup is D-144's open item "Startup compiles more".
-Source: CI runs 49026378942, 49030823309 and 49033419969 on the pull request.
+times. The fourth, on D-145's commit, passed whole too, at 164.6 s. That limit is a budget, not
+a guard against a hang, and was left alone; the longer startup is D-144's open item "Startup
+compiles more", and a runner 1.6 times slower than the fourth's would pass the limit.
+Source: CI runs 49026378942, 49030823309, 49033419969 and 49044098552 on the pull request.
