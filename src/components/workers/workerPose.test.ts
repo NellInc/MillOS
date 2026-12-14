@@ -3179,8 +3179,20 @@ it.each(['feminine', 'masculine'] as const)(
       }
       face.dispose();
       expect(brow.geometry).toBe(prepared);
-      expectSameArray(prepared.attributes.skinIndex.array, source.attributes.skinIndex.array);
-      expectSameArray(prepared.attributes.skinWeight.array, source.attributes.skinWeight.array);
+      for (const name of ['skinIndex', 'skinWeight']) {
+        // GLB interleaves skinning with positions and normals. Compare every
+        // component of the skin channel, independent of stride and offset.
+        const a = prepared.getAttribute(name);
+        const b = source.getAttribute(name);
+        expect(a.count).toBe(b.count);
+        expect(a.itemSize).toBe(b.itemSize);
+        expect(a.normalized).toBe(b.normalized);
+        expect(a.array.constructor).toBe(b.array.constructor);
+        for (let i = 0; i < b.count; i++)
+          for (let j = 0; j < b.itemSize; j++)
+            if (!Object.is(a.getComponent(i, j), b.getComponent(i, j)))
+              expect(a.getComponent(i, j), name + '/' + i + '/' + j).toBe(b.getComponent(i, j));
+      }
       prepared.dispose();
     }
   }

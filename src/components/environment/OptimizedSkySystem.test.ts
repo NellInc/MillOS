@@ -593,7 +593,10 @@ describe('solid fixed foothills', () => {
       expect(material.depthWrite).toBe(true);
       expect(material.fragmentShader).toContain('gl_FragColor = vec4(lit, 1.0)');
       expect(material.fragmentShader).not.toContain('groundBlend');
-      expect(material.fragmentShader).not.toContain('sampler');
+      expect(material.fragmentShader.match(/sampler\w*\s+\w+/g)).toEqual([
+        'sampler2DArray uRidgeAtlas',
+      ]);
+      expect(material.fragmentShader).toContain('uniform highp sampler2DArray uRidgeAtlas;');
       expect(material.customProgramCacheKey()).toBe('millos-ridge-aerial-geology-v38');
       material.dispose();
     }
@@ -791,7 +794,9 @@ it('isolates the alpine finish to each far material, preserving shared snow/deta
 });
 
 it('breaks long skyline chords on the high range without subdividing the valley or the foothills', () => {
-  const far = MOUNTAIN_RIDGE_GEOMETRIES[0];
+  // Only the paired control splits exposed chords. The drawn range is a full grid.
+  expect(MOUNTAIN_RIDGE_GEOMETRIES[0].getAttribute('position').count).toBe((736 + 1) * (40 + 1));
+  const far = LEGACY_FAR_RIDGE_GEOMETRY;
   const p = far.getAttribute('position');
   const n = far.getAttribute('normal');
   const base = (MOUNTAIN_RIDGE_SEGMENTS + 1) * MOUNTAIN_RIDGE_ROWS;
