@@ -1,10 +1,20 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { registerReplayParticipant } from '../simulation/workplaceReplayRuntime';
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
+import { route42, routeAvailable } from '../stores/route42Ride';
+import { meadowPad, millPad } from '../simulation/route42';
+import { useWheelchairMode } from '../stores/wheelchairMode';
+import { WHEELCHAIR } from '../constants/accessibilityLayout';
+import {
+  isWorkplaceReplayActive,
+  registerReplayParticipant,
+} from '../simulation/workplaceReplayRuntime';
 import { useFrame } from '@react-three/fiber';
 import { Billboard } from '@react-three/drei';
 import * as THREE from 'three';
 import { WorkerModel, type WorkerMotionState } from './models/WorkerModel';
 import { getWorkerAppearance } from './workers/workerTypes';
+import { workerContacts } from './workers/workerContacts';
+import { tyreShade } from './scenery/vehicleFootprint';
+import { getTerrainGridSegments } from './terrain/terrainTypes';
 import {
   createHeldRootRecord,
   placeHeldPose,
@@ -19,19 +29,23 @@ import { useProductionStore } from '../stores/productionStore';
 import { useOperationsCampaignStore } from '../stores/operationsCampaignStore';
 import { useBreakdownStore } from '../stores/breakdownStore';
 import { getRecalledStock, useMaterialFlowStore } from '../stores/materialFlowStore';
-import { useGraphicsStore } from '../stores/graphicsStore';
+import { useGraphicsStore, isPostProcessingActive } from '../stores/graphicsStore';
 import { useWorkplaceStore } from '../stores/workplaceStore';
 import { SceneText } from './shared/SceneText';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import {
   COMMUNITY_ROSTER,
   createCommunityGreeting,
+  passingNeighbour,
+  walkingAside,
   communityPassengerAttention,
   sampleCommunityGreeting,
   createCommunityPose,
   sampleCommunityPerson,
+  STANDARD_HOURS_PER_REAL_SECOND,
   sampleCommunityCyclist,
   sampleCommunityBus,
+  placeShuttleRider,
   sampleCommunityDelivery,
   advanceCommunityBusClock,
   advanceCommunityPeopleClock,
@@ -48,8 +62,8 @@ import {
   COMMUNITY_BAKERY_SERVING_TASK,
   type CommunityOperationsSnapshot,
 } from '../simulation/communityLife';
-import { EXTERIOR_LAYERS, POLYGON_OFFSET } from '../constants/renderLayers';
-import { BUS_TURNAROUND } from '../constants/publicRealmLayout';
+import { EXTERIOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../constants/renderLayers';
+import { BUS_TURNAROUND, shuttleFootY } from '../constants/publicRealmLayout';
 import { PROCEDURAL_TEXTURES } from '../utils/sharedMaterials';
 import { VALLEY_ROAD_TONE } from './exterior/railwayRoadGeometry';
 import { useT } from '../i18n';
@@ -83,6 +97,7 @@ import {
   AlertPager,
   MobilityAidProp,
   advanceMobility,
+  placeChairOnTownHallRamp,
   createMobilityState,
 } from './accessibility/MobilityAids';
 import { hasAgreedAdjustment } from '../simulation/agreedAdjustments';
@@ -260,6 +275,55 @@ function resolveShownHour(
   return reducedMotion ? communityStillHour(person, hour) : hour;
 }
 
+// Mounted after the workers: CommunityLife positions the roots at -1, then
+// the animation mixers pose the boots before this priority-zero callback.
+function WorkerContacts({
+  roots,
+  residents,
+}: {
+  roots: RefObject<Array<THREE.Group | null>>;
+  residents: readonly { motion: WorkerMotionState }[];
+}) {
+  const draw = useRef<THREE.Mesh>(null);
+  const eye = useMemo(() => new THREE.Vector3(), []);
+  const batch = useMemo(() => workerContacts(residents.length), [residents.length]);
+  useEffect(() => () => batch.geometry.dispose(), [batch]);
+  useFrame(({ camera }) => {
+    if (!draw.current) return;
+    const { graphics: g } = useGraphicsStore.getState();
+    if (
+      g.perfDebug.disableCommunityLife ||
+      g.perfDebug.disableDepthPolish ||
+      g.perfDebug.disableAmbientOcclusion
+    ) {
+      draw.current.visible = false;
+      return;
+    }
+    const strength = isPostProcessingActive(g) && g.enableAmbientOcclusion ? 0.63 : 1;
+    draw.current.visible =
+      batch.update(
+        roots.current,
+        residents,
+        camera.parent ? camera.getWorldPosition(eye) : camera.position,
+        getTerrainGridSegments(g.quality),
+        strength
+      ) > 0;
+  });
+  return (
+    <mesh
+      ref={draw}
+      name="worker-footfalls"
+      geometry={batch.geometry}
+      material={tyreShade}
+      frustumCulled={false}
+      raycast={noContactHit}
+      renderOrder={RENDER_ORDER.floorDeposits}
+      dispose={null}
+    />
+  );
+}
+const noContactHit = () => {};
+
 export function CommunityLife() {
   const reducedMotion = useReducedMotion();
   const enabled = useGraphicsStore((s) => !s.graphics.perfDebug.disableCommunityLife);
@@ -361,6 +425,32 @@ export function CommunityLife() {
     });
   }, [initialHour, operations]);
   const bus = useRef(sampleCommunityBus(initialHour)).current;
+  const chairRoot = useRef<THREE.Group>(null);
+  const chair = useWheelchairMode((s) => s.enabled);
+  const playerAid = useMemo(() => createMobilityState('wheelchair')!, []);
+  const saloon = useRef<THREE.Group>(null);
+  const passengers = useMemo(
+    () =>
+      [-1, 1].map((side) => ({
+        side,
+        appearance: getWorkerAppearance(
+          'Passenger',
+          side > 0 ? '#a75637' : '#41767a',
+          side > 0 ? 'meadow-post' : 'meadow-traveller'
+        ),
+        motion: {
+          activity: 'break' as const,
+          groundSpeed: 0,
+          seated: true,
+          enabled: false,
+          phase: side > 0 ? 1.42 : 5.93,
+          animationInterval: 1 / 30,
+          passenger: { side, bend: 0, brake: 0, door: 0 },
+        },
+      })),
+    []
+  );
+  const rideHistory = useRef({ yaw: 0, x: 0, z: 0, speed: 0, visible: false });
   const bicycle = useRef(sampleCommunityCyclist(initialHour)).current;
   const delivery = sampleCommunityDelivery(initialHour);
   const cart = useRef({
@@ -381,11 +471,12 @@ export function CommunityLife() {
             motion,
             response,
           })),
-          bus,
+          bus: route42.active ? sampleCommunityBus(clocks.current.bus) : bus,
           bicycle,
           cart,
         }),
         restore: (saved) => {
+          route42.reset();
           // Saves from before a clock existed lack it; a missing clock would turn
           // NaN on the next frame and make every later save fail. Working if an
           // older record restores with each absent clock on the saved world hour.
@@ -408,6 +499,9 @@ export function CommunityLife() {
             resident.motion.seat = undefined;
             Object.assign(resident.pose, actor.pose);
             resident.motion.attentionYaw = actor.motion.attentionYaw ?? 0;
+            resident.motion.encounterId = actor.motion.encounterId ?? null;
+            resident.motion.encounterPitch = actor.motion.encounterPitch ?? 0;
+            resident.motion.walkingAside = actor.motion.walkingAside;
             resident.motion.briefing = actor.motion.briefing ?? false;
             Object.assign(resident.motion, actor.motion);
             Object.assign(resident.response, actor.response);
@@ -455,7 +549,13 @@ export function CommunityLife() {
   );
 
   // No mounted bus holds no truck (southRoadTraffic).
-  useEffect(() => () => publishBusRoadUse('none'), []);
+  useEffect(() => {
+    routeAvailable(enabled);
+    return () => {
+      routeAvailable(false);
+      publishBusRoadUse('none');
+    };
+  }, [enabled]);
   // Nobody stays held past this component (poseHold.ts).
   useEffect(() => () => residents.forEach((actor) => releaseHeldPose(actor.motion)), [residents]);
   // Without this, three's `force` from the scene would still multiply every
@@ -528,7 +628,8 @@ export function CommunityLife() {
       : undefined;
     const trafficBlocked = truckHoldsBusDeparture(truckPhase);
     const approachBlocked = truckHoldsBusApproach(truckPhase);
-    if (!held)
+    if (reframe || isWorkplaceReplayActive()) route42.reset();
+    if (!held && !route42.active)
       clocks.current.bus = advanceCommunityBusClock(
         clocks.current.bus,
         reframe ? 0 : moving ? presentedElapsed : 0,
@@ -539,7 +640,55 @@ export function CommunityLife() {
       clocks.current.bus = advanceCommunityBusClock(worldHour, 0, trafficBlocked, approachBlocked);
     clocks.current.world = worldHour;
     Object.assign(bus, sampleCommunityBus(clocks.current.bus));
+    route42.step(
+      bus,
+      moving && !reframe ? presentedElapsed / STANDARD_HOURS_PER_REAL_SECOND : 0,
+      trafficBlocked || approachBlocked
+    );
+    if (route42.active) Object.assign(bus, route42.bus);
     publishBusRoadUse(bus.road);
+    if (chairRoot.current) {
+      const root = chairRoot.current;
+      root.visible = route42.riding;
+      if (root.visible) {
+        route42.rider(root.position, 0);
+        root.rotation.y = route42.heading;
+        playerAid.wheelAngle = route42.wheelMetres / WHEELCHAIR.wheelRadius;
+        playerAid.wheelTurn = (route42.wheelTurn * WHEELCHAIR.wheelX) / WHEELCHAIR.wheelRadius;
+      }
+    }
+    // Through passengers sit behind the accessible bay, never in the driver's
+    // position. Sample lateral load on the same clock as the swept body.
+    if (saloon.current) {
+      const cabin = saloon.current,
+        last = rideHistory.current;
+      const dt = presentedElapsed / STANDARD_HOURS_PER_REAL_SECOND;
+      const active = bus.visible && !reframe && last.visible && dt > 0;
+      const speed = active ? Math.hypot(bus.x - last.x, bus.z - last.z) / dt : last.speed;
+      const yaw = bus.rotation - last.yaw;
+      const bend = active ? THREE.MathUtils.clamp((Math.sin(yaw) * speed) / (dt * 4), -1, 1) : 0;
+      const brake = active ? THREE.MathUtils.clamp((last.speed - speed) / dt, -1, 1) : 0;
+      cabin.visible = bus.visible;
+      cabin.position.set(bus.x, 0, bus.z);
+      cabin.rotation.y = bus.rotation;
+      const close = camera.position.distanceToSquared(cabin.position) < 45 * 45;
+      for (const { motion, side } of passengers) {
+        const cue = motion.passenger;
+        motion.enabled = bus.visible && moving && !reducedMotion && close && dt > 0;
+        if (!last.visible || !bus.visible || reframe || reducedMotion) {
+          cue.bend = cue.brake = cue.door = 0;
+        } else if (motion.enabled) {
+          cue.bend = THREE.MathUtils.damp(cue.bend, bend, 4, dt);
+          cue.brake = THREE.MathUtils.damp(cue.brake, brake, 3, dt);
+          cue.door = THREE.MathUtils.damp(cue.door, bus.doorProgress, side > 0 ? 3 : 1.6, dt);
+        }
+      }
+      last.visible = bus.visible;
+      last.speed = active ? speed : dt > 0 ? 0 : last.speed;
+      last.yaw = bus.rotation;
+      last.x = bus.x;
+      last.z = bus.z;
+    }
     // Under reduced motion people cut from stop to stop (communityStillHour);
     // the shuttle is a vehicle and keeps driving, like the plant's trucks.
     Object.assign(
@@ -594,11 +743,19 @@ export function CommunityLife() {
         actor.person,
         resolveShownHour(
           actor.person,
-          actor.person.district === 'bus' ? clocks.current.bus : actor.hour,
+          actor.person.district === 'bus' || actor.person.shuttle
+            ? clocks.current.bus
+            : actor.person.district === 'commute'
+              ? clocks.current.people
+              : actor.hour,
           reducedMotion
         ),
         actor.pose
       );
+      const aboard =
+        !route42.active &&
+        placeShuttleRider(actor.person, clocks.current.bus, bus, actor.pose, reducedMotion);
+      const onGround = !aboard || bus.doorsOpen;
       placeCommunityAgreement(agreement, actor.pose);
       const inCab =
         actor.crewSite && crewLive
@@ -612,6 +769,7 @@ export function CommunityLife() {
           : false;
       const { pose, motion } = actor;
       root.position.set(...pose.position);
+      if (aboard || actor.person.shuttle) root.position.y = shuttleFootY(...pose.position, aboard);
       // The authored cab seats its operator a little smaller (forkliftCrew.ts).
       if (actor.crewSite)
         root.scale.setScalar(
@@ -621,6 +779,7 @@ export function CommunityLife() {
       // the body breaks the hand/foot contacts during turns.
       // Working if rider and bicycle transforms agree on every moving frame.
       const coupled =
+        aboard ||
         actor.person.role === 'Cyclist' ||
         (actor.person.id === 'village-courier' && !!drop.cartGrip) ||
         (!!crewLive && crewLive.state?.phase !== 'off');
@@ -629,6 +788,8 @@ export function CommunityLife() {
         cut: reframe || reducedMotion,
         coupled,
       });
+      if (actor.person.district === 'village' && actor.person.mobility === 'wheelchair')
+        placeChairOnTownHallRamp(root);
       root.visible = pose.visible;
       motion.activity = emergency && !pose.seated ? 'idle' : pose.activity;
       motion.seated = pose.seated;
@@ -650,7 +811,7 @@ export function CommunityLife() {
       if (actor.aid)
         advanceMobility(actor.aid, motion, pose.position[0], pose.position[2], {
           delta,
-          moving: moving && !jump && !reducedMotion,
+          moving: onGround && moving && !jump && !reducedMotion,
           working: pose.activity === 'working',
           seated: pose.seated && actor.person.mobility !== 'wheelchair',
           cut: reframe || jump || reducedMotion,
@@ -665,7 +826,7 @@ export function CommunityLife() {
       const crewStill =
         !!crewLive && crewLive.state?.phase !== 'off' && pose.activity !== 'walking';
       motion.groundSpeed =
-        moving && !jump && !reducedMotion && delta > 0 && !inCab && !crewStill
+        onGround && moving && !jump && !reducedMotion && delta > 0 && !inCab && !crewStill
           ? Math.min(
               4 * gaitScale,
               Math.hypot(pose.position[0] - oldX, pose.position[2] - oldZ) / delta
@@ -703,6 +864,7 @@ export function CommunityLife() {
         // In their own wheelchair a person is not sitting on a seat: they are
         // moving through the plant, and forklifts give way to them.
         seated: pose.seated && actor.person.mobility !== 'wheelchair',
+        aboard,
         mobility: actor.person.mobility ?? null,
         greeting: false,
         groundSpeed: motion.groundSpeed,
@@ -732,12 +894,47 @@ export function CommunityLife() {
         motion.activity === 'walking' &&
         motion.enabled &&
         !jump &&
-        !motion.seated &&
+        (!motion.seated || motion.mobility === 'wheelchair') &&
         !motion.seat &&
-        !motion.cycling &&
+        (!motion.cycling || motion.mobility === 'wheelchair') &&
         !motion.cartGrip
           ? THREE.MathUtils.clamp(Math.atan2(Math.sin(routeTurn), Math.cos(routeTurn)), -0.6, 0.6)
           : communityPassengerAttention(actor.person, actor.pose, bus);
+      // The nearest passing colleague can receive a nod, not a work gesture.
+      // The priority order keeps the turn, bus, tools and real greetings legible.
+      const neighbour =
+        motion.enabled &&
+        !jump &&
+        !emergency &&
+        !greeting.targetId &&
+        !motion.briefing &&
+        !motion.cartGrip &&
+        !motion.drive &&
+        !motion.seat &&
+        motion.activity === actor.pose.activity &&
+        Math.abs(motion.attentionYaw) < 0.15 &&
+        motion.animationInterval !== 1 / 15
+          ? passingNeighbour(actor.person, actor.pose, residents, motion.encounterId)
+          : undefined;
+      motion.encounterId = neighbour?.person.id ?? null;
+      motion.walkingAside = neighbour
+        ? walkingAside(actor.person, actor.pose, neighbour)
+        : undefined;
+      motion.encounterPitch = 0;
+      if (neighbour) {
+        const dx = neighbour.pose.position[0] - actor.pose.position[0],
+          dz = neighbour.pose.position[2] - actor.pose.position[2];
+        const yaw = Math.atan2(dx, dz) - root.rotation.y;
+        motion.attentionYaw = THREE.MathUtils.clamp(
+          Math.atan2(Math.sin(yaw), Math.cos(yaw)),
+          -0.58,
+          0.58
+        );
+        motion.encounterPitch = Math.atan2(
+          (motion.seated ? 1.22 : 1.63) - (neighbour.pose.seated ? 1.22 : 1.63),
+          Math.hypot(dx, dz)
+        );
+      }
       root.userData.attentionYaw = actor.motion.attentionYaw;
       actor.motion.greeting =
         !emergency &&
@@ -781,7 +978,11 @@ export function CommunityLife() {
             visible={pose.visible}
             userData={userData}
           >
-            <WorkerModel appearance={appearance} motion={motion} />
+            <WorkerModel
+              appearance={appearance}
+              motion={motion}
+              ridesShuttle={person.district === 'bus' || person.shuttle === true}
+            />
             {aid && <MobilityAidProp state={aid} />}
             {pager && <AlertPager />}
             <group
@@ -796,8 +997,53 @@ export function CommunityLife() {
         ))}
       </group>
       <group name="world-community-details" visible={enabled} userData={{ noStaticBatch: true }}>
+        <WorkerContacts roots={roots} residents={residents} />
         <CommunityDetails bakeryStocked={bakeryStocked} />
         <CommunityBus pose={bus} />
+        {chair && (
+          <group name="route-42-passenger-chair" ref={chairRoot} visible={false}>
+            <MobilityAidProp state={playerAid} />
+          </group>
+        )}
+        <group name="route-42-saloon" ref={saloon} visible={false}>
+          {passengers.map(({ side, appearance, motion }) => (
+            <group key={side} position={[side * 0.65, 0.58, side > 0 ? 0 : -1.3]}>
+              <WorkerModel appearance={appearance} motion={motion} ridesShuttle />
+            </group>
+          ))}
+        </group>
+        {[millPad, meadowPad].map((pad) => (
+          <group
+            key={pad.x}
+            position={[
+              pad === millPad ? 28.37 : 11.31,
+              EXTERIOR_LAYERS.groundOverlay,
+              pad === millPad ? 136.62 : pad.z,
+            ]}
+            rotation={[0, pad === millPad ? Math.PI : 0, 0]}
+          >
+            <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+              <planeGeometry args={[0.9, 1.05]} />
+              <meshStandardMaterial
+                color="#165597"
+                polygonOffset
+                polygonOffsetFactor={POLYGON_OFFSET.exteriorOverlay.factor}
+                polygonOffsetUnits={POLYGON_OFFSET.exteriorOverlay.units}
+              />
+            </mesh>
+            <SceneText
+              surface="painted-ground"
+              position={[0, 0.003, 0]}
+              rotation={[-Math.PI / 2, 0, -Math.PI / 2]}
+              fontSize={0.56}
+              color="#fff3cf"
+              anchorX="center"
+              anchorY="middle"
+            >
+              42
+            </SceneText>
+          </group>
+        ))}
         <CommunityBicycle pose={bicycle} />
         <DeliveryHandcart pose={cart} />
         {/* Turnaround blends at the same datum as the existing approach road,

@@ -748,7 +748,9 @@ const unchangedSourceHashes = {
   // grime, facing clamps, the sheet-roof finish removed; heights/grounding unchanged.
   // 2026-12-12, reviewed (D-142 round 4): tank paint classed apart from concrete, plate
   // seams, per-plate tone and rain streaks on the tanks; heights/grounding unchanged.
-  'src/utils/worldSurface.ts': 'f4aa7e533c9694f42606f2fcf34ded0f9bbc7450c0e9ea8ba826a32939459025',
+  // 2026-12-14: reviewed v25 fibre, tilled ground and cloud shading. All four
+  // terrain grids retain their clipped support and clearance, with no displacement change.
+  'src/utils/worldSurface.ts': '3fccb77bb6674cc76831246f3fd20bffdfe44304bd38e109a7ea99f3d494aabc',
   // Current f8de1b6 delivery preserves its generated-surface and material owners.
   // This placement-only repair must keep those full-file inputs exact.
   'src/components/models/GeneratedGeometrySurface.tsx':

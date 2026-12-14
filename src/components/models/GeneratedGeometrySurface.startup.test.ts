@@ -12,10 +12,11 @@
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { NodeIO } from '@gltf-transform/core';
-import { EXTMeshoptCompression } from '@gltf-transform/extensions';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { restoreGeometryOrigin } from './GeneratedGeometrySurface';
 import { MACHINE_PART_GEOMETRY } from '../machines/CompactMachines';
@@ -194,7 +195,13 @@ const outcome = (run: () => { geometry: THREE.BufferGeometry }): Outcome => {
 };
 
 await MeshoptDecoder.ready;
-const io = new NodeIO().registerExtensions([EXTMeshoptCompression]).registerDependencies({
+// The delivered plantings require WebP and some also use Draco. Decode the
+// same files as the scene before checking their authored and restored UVs.
+const requireFromTest = createRequire(import.meta.url);
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
+  'draco3d.decoder': await requireFromTest('draco3dgltf').createDecoderModule({
+    wasmBinary: readFileSync(requireFromTest.resolve('draco3dgltf/draco_decoder_gltf.wasm')),
+  }),
   'meshopt.decoder': MeshoptDecoder,
 });
 const fileOf = (id: keyof typeof GENERATED_ASSET_PATHS) =>

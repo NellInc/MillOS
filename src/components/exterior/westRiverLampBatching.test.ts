@@ -152,10 +152,10 @@ function actualExteriorPoolPlacements(): Placement[] {
 /** Source potential draws when the shared night driver makes its material visible.
  * This uses the real batching implementation, without a renderer or GPU claim.
  */
-function batchedPoolFixture(quality: string, after: boolean) {
+function batchedPoolFixture(quality: string, after: boolean, placements: readonly Placement[]) {
   const root = new THREE.Group();
   const grounding = after ? createWestRiverLampGrounding(getTerrainGridSegments(quality)) : null;
-  for (const placement of actualExteriorPoolPlacements()) {
+  for (const placement of placements) {
     const element = (
       ExteriorLampPool as (props: {
         radius: number;
@@ -211,12 +211,15 @@ function batchedPoolFixture(quality: string, after: boolean) {
   };
 }
 
+// One immutable source snapshot for all eight real batching passes.
+const placements = actualExteriorPoolPlacements();
+
 describe.each(['low', 'medium', 'high', 'ultra'])(
   'west lamp real static batching at %s',
   (quality) => {
     it('records the explicit +1 potential pool submission and +6 triangles, with one shared material/map', () => {
-      const before = batchedPoolFixture(quality, false);
-      const after = batchedPoolFixture(quality, true);
+      const before = batchedPoolFixture(quality, false, placements);
+      const after = batchedPoolFixture(quality, true, placements);
       try {
         expect(before.submissions).toHaveLength(1);
         expect(after.submissions).toHaveLength(2);

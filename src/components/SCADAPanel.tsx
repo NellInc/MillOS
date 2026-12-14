@@ -179,7 +179,7 @@ const FAULT_LABEL_KEYS = {
   drift: { name: 'faultDrift', description: 'faultDriftDescription' },
   stuck: { name: 'faultStuck', description: 'faultStuckDescription' },
   noise: { name: 'faultNoise', description: 'faultNoiseDescription' },
-  communication: { name: 'faultCommunication', description: 'faultCommunicationDescription' },
+  communication: { name: 'faultCommunication' },
 } as const;
 
 const defaultControlIdentity = (): string =>
@@ -2952,9 +2952,11 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       <div className={`text-sm font-medium text-white ${capitalizeIn(locale)}`}>
                         {t(FAULT_LABEL_KEYS[faultType].name)}
                       </div>
-                      <div className="text-xs text-slate-400">
-                        {t(FAULT_LABEL_KEYS[faultType].description)}
-                      </div>
+                      {faultType !== 'communication' && (
+                        <div className="text-xs text-slate-400">
+                          {t(FAULT_LABEL_KEYS[faultType].description)}
+                        </div>
+                      )}
                     </button>
                   ))}
                 </div>

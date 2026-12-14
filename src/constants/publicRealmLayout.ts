@@ -1,4 +1,4 @@
-import { SITE_LAYOUT, SOUTH_ROAD_LANES, type LandmarkAnchor } from './siteLayout';
+import { GAS_STATION_SITE, SITE_LAYOUT, SOUTH_ROAD_LANES, type LandmarkAnchor } from './siteLayout';
 import { RAILWAY_ROAD } from './railwayRoadLayout';
 /** Shared construction palette, used by gardens and district connections.
  * Working if adjoining grounds share stone/brick/iron colours without recolouring landmarks.
@@ -43,7 +43,29 @@ export const BUS_TURNAROUND = {
  * at x 23, which only worked while the trucks drove the centre line.
  * `placementFootprints.test.ts` holds the 1 m.
  */
+export const BUS_PORTAL = {
+  x: -1.1,
+  z: 2.4,
+  floor: 0.58,
+  bayTravel: 0.82,
+  liftWidth: 2.08,
+} as const;
 export const BUS_STOP = { x: 25.7, z: 140 } as const;
+// Stroke zero is the actuator's lower stop. The saloon floor is world
+// height .58, but the asphalt is 20 mm below datum. Put the lowered
+// tread 2 mm proud of the street so neither surface fights for depth.
+export const LIFT_SILL = SITE_LAYOUT.datum.terrain + 0.002;
+export function liftSurfaceY(stroke: number) {
+  return stroke + LIFT_SILL * (1 - stroke / BUS_PORTAL.floor);
+}
+// Scheduled legs use the actuator coordinate too. Blend the last stretch
+// into the walking pose before the raised Mill Gate plinth.
+export function shuttleFootY(x: number, y: number, z: number, aboard: boolean) {
+  if (aboard) return liftSurfaceY(y);
+  const d = Math.hypot(x - BUS_STOP.x + BUS_PORTAL.x, z - BUS_STOP.z + BUS_PORTAL.z);
+  const u = Math.min(1, d / 0.85);
+  return y + LIFT_SILL * (1 - u * u * (3 - 2 * u));
+}
 export function busShelterWalkingHeight(x: number, z: number): number | null {
   const site = BUS_SHELTER_SITE,
     p = site.platform,
@@ -100,8 +122,42 @@ export const BUS_SHELTER_SOLIDS = [
   shelterBox('luminaire', [0, 2.8205, 0.12], [1.3, 0.103, 0.14]),
 ];
 
-const shelterCos = Math.cos(BUS_SHELTER_SITE.rotation),
-  shelterSin = Math.sin(BUS_SHELTER_SITE.rotation);
+// The backs of the waiting room and bench face the meadow. The whole
+// front and the southern half stay open for turning on the level paving.
+export const MEADOW_SHELTER = { x: 7.32, z: 179.5, halfLength: 2.52, wing: 1.49 } as const;
+function meadowBox(id: string, x: number, X: number, z: number, Z: number, y: number, Y: number) {
+  return {
+    id: 'meadow-stop-' + id,
+    minX: MEADOW_SHELTER.x + x,
+    maxX: MEADOW_SHELTER.x + X,
+    minZ: MEADOW_SHELTER.z + z,
+    maxZ: MEADOW_SHELTER.z + Z,
+    minY: SITE_LAYOUT.datum.terrain + y,
+    maxY: SITE_LAYOUT.datum.terrain + Y,
+  };
+}
+const { halfLength: stopHalf, wing } = MEADOW_SHELTER;
+export const MEADOW_SOLIDS = [
+  meadowBox('back', -0.09, 0.09, -stopHalf, stopHalf, 0, 2.54),
+  meadowBox('seat', 0.09, 0.68, -2.24, -0.12, 0, 0.97),
+  ...[-stopHalf, stopHalf].map((z) =>
+    meadowBox('wing-' + z, -0.09, wing + 0.09, z - 0.09, z + 0.09, 0, 2.58)
+  ),
+  // The inspection camera and jumps meet the underside, not a full-height box.
+  meadowBox('roof', -0.372, 3.072, -2.755, 2.755, 2.33, 3.152),
+  meadowBox('roundel', 3.042, 3.148, -0.354, 0.354, 2.096, 2.804),
+];
+export const MILL_GATE_SOLIDS = BUS_SHELTER_SOLIDS.map(busShelterWorldBounds);
+function shelterAt(x: number, z: number, r: number) {
+  if (
+    Math.abs(x - BUS_SHELTER_SITE.position[0]) <= 3 + r &&
+    Math.abs(z - BUS_SHELTER_SITE.position[2]) <= 3 + r
+  )
+    return MILL_GATE_SOLIDS;
+  if (Math.abs(x - MEADOW_SHELTER.x) <= 3.2 + r && Math.abs(z - MEADOW_SHELTER.z) <= 2.8 + r)
+    return MEADOW_SOLIDS;
+}
+
 export function busShelterBlocks(
   x: number,
   z: number,
@@ -109,25 +165,16 @@ export function busShelterBlocks(
   radius = 0.4,
   bodyHeight = 1.8
 ): boolean {
-  // Reject the whole district before transforming/testing its ten local boxes.
-  if (
-    Math.abs(x - BUS_SHELTER_SITE.position[0]) > 3 + radius ||
-    Math.abs(z - BUS_SHELTER_SITE.position[2]) > 3 + radius
-  )
-    return false;
-  const dx = x - BUS_SHELTER_SITE.position[0],
-    dz = z - BUS_SHELTER_SITE.position[2];
-  const lx = dx * shelterCos - dz * shelterSin,
-    lz = dx * shelterSin + dz * shelterCos,
-    y = feet - BUS_SHELTER_SITE.position[1];
-  for (const b of BUS_SHELTER_SOLIDS)
+  const solids = shelterAt(x, z, radius);
+  if (!solids) return false;
+  for (const b of solids)
     if (
-      y < b.maxY &&
-      y + bodyHeight > b.minY &&
-      lx + radius > b.minX &&
-      lx - radius < b.maxX &&
-      lz + radius > b.minZ &&
-      lz - radius < b.maxZ
+      feet < b.maxY &&
+      feet + bodyHeight > b.minY &&
+      x + radius > b.minX &&
+      x - radius < b.maxX &&
+      z + radius > b.minZ &&
+      z - radius < b.maxZ
     )
       return true;
   return false;
@@ -143,28 +190,20 @@ export function clampShelterVerticalMovement(
   radius = 0.4,
   bodyHeight = 1.8
 ): number {
-  if (
-    Math.abs(x - BUS_SHELTER_SITE.position[0]) > 3 + radius ||
-    Math.abs(z - BUS_SHELTER_SITE.position[2]) > 3 + radius
-  )
-    return toFeet;
-  const dx = x - BUS_SHELTER_SITE.position[0],
-    dz = z - BUS_SHELTER_SITE.position[2];
-  const lx = dx * shelterCos - dz * shelterSin,
-    lz = dx * shelterSin + dz * shelterCos,
-    base = BUS_SHELTER_SITE.position[1];
+  const solids = shelterAt(x, z, radius);
+  if (!solids) return toFeet;
   let result = toFeet;
-  for (const b of BUS_SHELTER_SOLIDS) {
+  for (const b of solids) {
     if (
-      lx + radius <= b.minX ||
-      lx - radius >= b.maxX ||
-      lz + radius <= b.minZ ||
-      lz - radius >= b.maxZ
+      x + radius <= b.minX ||
+      x - radius >= b.maxX ||
+      z + radius <= b.minZ ||
+      z - radius >= b.maxZ
     )
       continue;
-    if (fromFeet + bodyHeight <= base + b.minY && result + bodyHeight > base + b.minY)
-      result = base + b.minY - bodyHeight;
-    if (fromFeet >= base + b.maxY && result < base + b.maxY) result = base + b.maxY;
+    if (fromFeet + bodyHeight <= b.minY && result + bodyHeight > b.minY)
+      result = b.minY - bodyHeight;
+    if (fromFeet >= b.maxY && result < b.maxY) result = b.maxY;
   }
   return result;
 }
@@ -210,7 +249,7 @@ export const VILLAGE_REALM_PATHS: readonly RealmPath[] = [
   { start: [0, -12], end: [0, -32], width: 3.4 },
   { start: [15, -16], end: [15, 10], width: 2 },
   { start: [15, 12], end: [36.8, 12], width: 3 },
-  { start: [13, -59], end: [36.8, -59], width: 2.4 },
+  { start: [13, -59], end: [34.85, -59], width: 2.4 },
   { start: [-16, 30], end: [-16, 37], width: 2 },
 ];
 export const VILLAGE_REALM_PATCHES: readonly RealmPatch[] = [
@@ -222,11 +261,42 @@ export const VILLAGE_REALM_PATCHES: readonly RealmPatch[] = [
   { x: -16, z: 30, halfX: 1.3, halfZ: 3.5 },
 ];
 
+// Level link from the shop walk to the coach. Stop the paving exactly at
+// either side of the station road. The zebra occupies a centre-guide gap.
+const access = GAS_STATION_SITE.access;
+export const MEADOW_CROSSING = { x: -2, width: 2.4 } as const;
+const { x: crossing, width: walk } = MEADOW_CROSSING;
+export const MEADOW_APRON = { start: [9.52, 173], end: [9.52, 183.4], width: 4.96 } as const;
+export const MEADOW_WALK: readonly RealmPath[] = [
+  { start: [-25, 121], end: [crossing + walk / 2, 121], width: walk },
+  {
+    start: [crossing, 121 + walk / 2],
+    end: [crossing, access.centreZ - access.halfWidth],
+    width: walk,
+  },
+  {
+    start: [crossing, access.centreZ + access.halfWidth],
+    end: [crossing, 175 - walk / 2],
+    width: walk,
+  },
+  {
+    start: [crossing - walk / 2, 175],
+    end: [MEADOW_APRON.start[0] - MEADOW_APRON.width / 2, 175],
+    width: walk,
+  },
+  MEADOW_APRON,
+];
+
 // World-space. These connect existing entrances/paths, leaving the station
 // road and delivery sweeps clear. Surface heights are sampled on the live grid.
 export const WORLD_REALM_PATHS: readonly RealmPath[] = [
   // Café court meets the existing pond approach at x=-108, z=98.2.
   { start: [-108, 98.2], end: [-108, 101], width: 1.8 },
+  // Return paths alongside the banks, including level turning space at the toes.
+  { start: [-155.3, -89], end: [-155.3, -62], width: 1.8 },
+  { start: [-155.3, -88], end: [-152, -88], width: 2 },
+  { start: [-138, -88], end: [-134.5, -88], width: 2 },
+  { start: [-134.5, -89], end: [-134.5, -50], width: 1.8 },
   { start: [-155.3, -62], end: [-155.3, 82], width: 1.6 },
   { start: [-155.3, -59], end: [-155.3, -50], width: 2.6 },
   { start: [-134, -50], end: [-65, -50], width: 2.6 },
@@ -263,6 +333,7 @@ export const WORLD_REALM_PATHS: readonly RealmPath[] = [
   // plus 1 m from the kerb's outward probe (x 101), so the corner keeps its
   // kerb: at x 102.3 the kerb builder read it as a crossing and cut a gap.
   { start: [103.2, -91.5], end: [103.2, -83.5], width: 2 },
+  ...MEADOW_WALK,
 ];
 // Serving fascia at z=102.05 and existing table/stools at z=99/98.5.
 export const CAFE_COURT: RealmPatch = { x: -108, z: 100.4, halfX: 2.4, halfZ: 2.1 };
@@ -340,6 +411,51 @@ export const CAFE_COURT_LANTERN: readonly [number, number, number] = [
   0,
   CAFE_COURT.z,
 ];
+// The bridgehead, quay and lock are single merged meshes. Their solid feet
+// stand on the verge, clear of the full paving and the bypass's turning piers.
+// Keep flowers, light pools and the level bays out of both collision registries.
+function towpathFitting(x: number, z: number, width: number, depth: number, height: number) {
+  return { x, z, width, depth, height };
+}
+export const CANAL_VERGE = {
+  stepBed: towpathFitting(-135.07, -45.72, 0.86, 2.8, 0.48),
+  shoulderBed: towpathFitting(-135.15, -38.68, 0.74, 1.88, 0.325),
+  finger: towpathFitting(-133.76, -47.1, 0.28, 0.28, 2.445),
+  daySeat: towpathFitting(-134.46, -42.95, 0.48, 1.66, 0.91),
+  bin: towpathFitting(-133.88, -42.02, 0.46, 0.46, 0.95),
+  reading: towpathFitting(-134.98, -40.37, 0.514, 0.88, 1.133),
+  lantern: towpathFitting(-133.96, -40.75, 0.4, 0.4, 2.6325),
+  upperSeat: towpathFitting(-132.38, -56.8, 0.46, 1.66, 0.9),
+  quayReading: towpathFitting(-153.8, 17.8, 0.69, 1.24, 1.208),
+  quayGate: towpathFitting(-153.5, 7.2, 0.38, 0.38, 2.6425),
+  quayMiddle: towpathFitting(-153.5, 12.8, 0.38, 0.38, 2.6425),
+  quayEnd: towpathFitting(-153.5, 21.86, 0.38, 0.38, 2.6425),
+  quayTap: towpathFitting(-152.86, 16.5, 0.36, 0.36, 1.115),
+  quayBoards: towpathFitting(-152.61, 19.385, 0.56, 2.05, 0.1625),
+  quayLine: towpathFitting(-152.85, 15.55, 0.536, 0.536, 0.146),
+  quayNorth: towpathFitting(-153.86, 14.5, 0.66, 0.66, 0.77),
+  quaySouth: towpathFitting(-154.04, 20.89, 0.66, 0.66, 0.77),
+  quayBin: towpathFitting(-154, 22.55, 0.5, 0.5, 0.86),
+  lockBedA: towpathFitting(-135.08, 40.6, 0.96, 3.08, 0.33),
+  lockBedB: towpathFitting(-133.52, 45.28, 0.96, 3.08, 0.33),
+  lockSeat: towpathFitting(-134.91, 44.1, 0.46, 1.72, 0.92),
+  lockLamp: towpathFitting(-135.43, 45.7, 0.4, 0.4, 2.6325),
+  gardenLamp: towpathFitting(-134.15, -46.25, 0.4, 0.4, 2.6325),
+  westCrossing: towpathFitting(-157.96, -48, 0.41, 0.41, 4.45),
+  eastCrossing: towpathFitting(-133.24, -48, 0.41, 0.41, 4.45),
+};
+export const CANAL_VERGE_SOLIDS = Object.entries(CANAL_VERGE).map(
+  ([id, { x, z, width, depth, height }]) => ({
+    id: 'towpath-' + id,
+    minX: x - width / 2,
+    maxX: x + width / 2,
+    minZ: z - depth / 2,
+    maxZ: z + depth / 2,
+    minY: SITE_LAYOUT.datum.terrain,
+    maxY: SITE_LAYOUT.datum.terrain + height,
+  })
+);
+
 export const WORLD_REALM_PATCHES: readonly RealmPatch[] = [
   CAFE_COURT,
   { x: -156.8, z: 18.5, halfX: 3.8, halfZ: 4.5 },
@@ -351,6 +467,10 @@ export const WORLD_REALM_PATCHES: readonly RealmPatch[] = [
   { x: -137, z: 48.8, halfX: 1.2, halfZ: 1.2 },
   // And its south L, where it turns east to the footbridge's east flight foot.
   { x: -137, z: -48.35, halfX: 1.2, halfZ: 1.2 },
+  // Level stone bays with space to pull alongside each bench.
+  { x: -134.6, z: -42.03, halfX: 1.2, halfZ: 2.2 },
+  { x: -132.7, z: -56.8, halfX: 0.9, halfZ: 2.2 },
+  { x: -134.9, z: 43.8, halfX: 0.9, halfZ: 1.61 },
 ];
 /**
  * Metres between the cereal field's furrow ridges. The soil carries them as
@@ -421,7 +541,8 @@ export const CANAL_FOOTBRIDGE_ACCESS = {
   halfWidth: 1.25,
   deckY: 1.335,
   steps: 7,
-  going: 0.46,
+  // Leave a full wheel track past the handrail feet on both towpaths.
+  going: 0.36,
 } as const;
 export const CANAL_BRIDGE_STEPS = [-1, 1].flatMap((side) => {
   const b = CANAL_FOOTBRIDGE_ACCESS;
@@ -436,17 +557,77 @@ export const CANAL_BRIDGE_STEPS = [-1, 1].flatMap((side) => {
     };
   });
 });
+// The towpath bypass spans the high coping alongside the old stair bridge.
+// Three 9.2 m flights each side, 2 m resting landings, 2.2 m turning squares.
+// Heights are world metres; these same sections drive the mesh, walking and Rapier.
+export const CANAL_BYPASS = {
+  banks: [-153, -137],
+  z: -54,
+  halfWidth: 1.1,
+  toe: -86.7,
+  top: -55.1,
+  y: CANAL_FOOTBRIDGE_ACCESS.deckY,
+} as const;
+export const CANAL_BYPASS_DECKS = (() => {
+  const { banks, z, halfWidth: w, toe, top, y } = CANAL_BYPASS;
+  const sections: {
+    position: [number, number, number];
+    size: [number, number, number];
+    pitch: number;
+    start: number;
+    end: number;
+    base: number;
+    rise: number;
+  }[] = [];
+  function slab(x: number, width: number, start: number, end: number, base: number, rise: number) {
+    const pitch = -Math.atan2(rise, end - start);
+    sections.push({
+      position: [
+        x,
+        base + rise / 2 - 0.085 * Math.cos(pitch),
+        (start + end) / 2 - 0.085 * Math.sin(pitch),
+      ],
+      size: [width, 0.17, Math.hypot(end - start, rise)],
+      pitch,
+      start,
+      end,
+      base,
+      rise,
+    });
+  }
+  slab((banks[0] + banks[1]) / 2, banks[1] - banks[0] + 2 * w, top, z + w, y, 0);
+  const base = SITE_LAYOUT.datum.terrain,
+    rise = (y - base) / 3;
+  for (const x of banks)
+    for (let i = 0; i < 3; i++) {
+      const start = toe + i * 11.2;
+      slab(x, 2 * w, start, start + 9.2, base + i * rise, rise);
+      if (i < 2) slab(x, 2 * w, start + 9.2, start + 11.2, base + (i + 1) * rise, 0);
+    }
+  return sections;
+})();
+export function canalBypassHeight(x: number, z: number): number | null {
+  const { banks, halfWidth: w, toe, top, y, z: centre } = CANAL_BYPASS;
+  if (z < toe || z > centre + w || x < banks[0] - w || x > banks[1] + w) return null;
+  if (z >= top) return y;
+  if (x > banks[0] + w && x < banks[1] - w) return null;
+  for (const slab of CANAL_BYPASS_DECKS)
+    if (z >= slab.start && z <= slab.end + 1e-8)
+      return slab.base + slab.rise * Math.min(1, (z - slab.start) / (slab.end - slab.start));
+  return null;
+}
 export function nearCanalBridge(x: number, z: number): boolean {
   const b = CANAL_FOOTBRIDGE_ACCESS;
   return (
-    x > b.minX - b.steps * b.going - 0.5 &&
-    x < b.maxX + b.steps * b.going + 0.5 &&
-    Math.abs(z - b.z) < b.halfWidth + 0.5
+    canalBypassHeight(x, z) !== null ||
+    (x > b.minX - b.steps * b.going - 0.5 &&
+      x < b.maxX + b.steps * b.going + 0.5 &&
+      Math.abs(z - b.z) < b.halfWidth + 0.5)
   );
 }
 export function canalBridgeWalkingHeight(x: number, z: number): number | null {
   const b = CANAL_FOOTBRIDGE_ACCESS;
-  if (Math.abs(z - b.z) > b.halfWidth - 0.18) return null;
+  if (Math.abs(z - b.z) > b.halfWidth - 0.18) return canalBypassHeight(x, z);
   if (x >= b.minX && x <= b.maxX) return b.deckY;
   return CANAL_BRIDGE_STEPS.find((s) => x >= s.minX && x <= s.maxX)?.top ?? null;
 }

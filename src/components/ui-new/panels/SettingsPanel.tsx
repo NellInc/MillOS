@@ -1,3 +1,4 @@
+import { useWheelchairMode } from '../../../stores/wheelchairMode';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Volume2,
@@ -159,6 +160,9 @@ export const SettingsPanel: React.FC<{
   const showFPSCounter = useUIStore((state) => state.showFPSCounter);
   const setShowFPSCounter = useUIStore((state) => state.setShowFPSCounter);
   const { isCompactLayout } = useMobileDetection();
+  const chair = useWheelchairMode();
+  // Swapping controllers mid-walk would reset the camera and drop a cab lease.
+  const walking = useUIStore((state) => state.fpsMode);
   const motionMode = useMotionPreferenceStore((state) => state.mode);
   const setMotionMode = useMotionPreferenceStore((state) => state.setMode);
   const audio = useAudioState();
@@ -895,6 +899,21 @@ export const SettingsPanel: React.FC<{
             aria-valuetext={t('percentValue', { value: formatFixed(Math.round(uiScale * 100), 0) })}
             className="w-full cursor-pointer rounded accent-cyan-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           />
+          <label className="mt-3 flex items-start gap-3 border-t border-white/5 pt-3 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              disabled={walking}
+              checked={chair.enabled}
+              onChange={(event) => chair.setEnabled(event.currentTarget.checked)}
+              className="mt-0.5 size-4 accent-cyan-400"
+            />
+            <span>
+              {t('wheelchair')}
+              {walking && (
+                <span className="mt-1 block text-slate-400">{t('wheelchairLocked')}</span>
+              )}
+            </span>
+          </label>
           {FEATURE_FLAGS.IN_APP_REDUCED_MOTION_ENABLED && (
             <fieldset className="mt-3 space-y-2 border-t border-white/5 pt-3">
               <legend className="text-xs font-medium text-slate-200">{t('reduceMotion')}</legend>

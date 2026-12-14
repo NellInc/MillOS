@@ -9,13 +9,19 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { PALETTE } from '../utils/digitalTwinPalette';
 import { useMaterialFlowStore } from '../stores/materialFlowStore';
-import { createSpoutTubeGeometry, SPOUT_PIPE_RADIUS } from './flow/spoutRoutes';
+import { selectSafetyHoldActive, useGameSimulationStore } from '../stores/gameSimulationStore';
+import { useProductionStore } from '../stores/productionStore';
+import { lineMotionRate } from '../simulation/lineFlow';
+import { hasPipeTransfer, spoutTravel } from './flow/spoutTraffic';
+import { createSpoutTubeGeometry, SPOUT_PIPE_RADIUS, type SpoutRoute } from './flow/spoutRoutes';
 
 interface DataFlowLineProps {
   start: [number, number, number];
   end: [number, number, number];
   /** Optional physical spouting path; legacy point-to-point callers retain their arc. */
   path?: THREE.CurvePath<THREE.Vector3>;
+  /** Physical lines read their own traffic; standalone data arcs need no plant. */
+  connection?: Pick<SpoutRoute, 'fromMachineId' | 'toMachineId'>;
   /** Whether flow is active */
   active?: boolean;
   /** Custom flow color */
@@ -152,6 +158,7 @@ export const DataFlowLine: React.FC<DataFlowLineProps> = ({
   start,
   end,
   active = true,
+  connection,
   color = PALETTE.data.primary,
   segments = 32,
   path,
@@ -193,23 +200,26 @@ export const DataFlowLine: React.FC<DataFlowLineProps> = ({
     );
   }, [geometry, material]);
 
-  const lastStateRef = useRef({
-    time: Number.NaN,
-    active: false,
-    mat: null as THREE.ShaderMaterial | null,
-  });
-
-  // Animate time uniform only when the simulation clock or active state changes
-  useFrame(() => {
+  // Only physical signals interpolate between ticks. Keep the original
+  // simulation timestamp on the standalone point-to-point data arc.
+  useFrame((_, delta) => {
     const mat = materialRef.current;
     if (!mat?.uniforms) return;
-    const simulationTime = useMaterialFlowStore.getState().simulationTime;
-    const last = lastStateRef.current;
-    if (last.time === simulationTime && last.active === active && last.mat === mat) return;
-    last.time = simulationTime;
-    last.active = active;
-    last.mat = mat;
-    updateDataFlowUniforms(mat, active, simulationTime);
+    const { simulationTime, network } = useMaterialFlowStore.getState();
+    if (!connection) {
+      updateDataFlowUniforms(mat, active, simulationTime);
+      return;
+    }
+    const game = useGameSimulationStore.getState();
+    const rate = lineMotionRate(
+      useProductionStore.getState().productionSpeed,
+      game.gameSpeed,
+      selectSafetyHoldActive(game)
+    );
+    const moving =
+      active && game.isTabVisible && rate > 0 && hasPipeTransfer(connection, network.segments);
+    const phase = moving ? (mat.uniforms.time.value + spoutTravel(delta, rate)) % 1 : 0;
+    updateDataFlowUniforms(mat, moving, phase);
   });
 
   // Use primitive element for the pre-built Three.js Mesh

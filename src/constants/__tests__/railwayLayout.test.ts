@@ -198,6 +198,12 @@ describe('Riverside station', () => {
     }
   });
 
+  it('keeps the entire telephone kiosk clear of the booking ramp and its handrail', () => {
+    const { kiosk, entranceSteps } = RAILWAY_STATION;
+    expect(railwayStationBlocks(kiosk.x, kiosk.z, RAILWAY_LEVELS.ground)).toBe(true);
+    expect(kiosk.x + kiosk.half + 1.5).toBeLessThan(entranceSteps.face - entranceSteps.landing);
+  });
+
   it('makes the steps and ramps walkable and the building solid', () => {
     const { entranceSteps: e, entranceZ, platform1, rampLength, building } = RAILWAY_STATION;
     const foot = e.face - e.landing - (e.rises - 1) * e.going;

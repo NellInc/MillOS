@@ -1,17 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { SILO_IRONWORK } from './siloIronwork';
 import { NodeIO } from '@gltf-transform/core';
 import { restoreGeometryOrigin } from '../models/GeneratedGeometrySurface';
 import {
   SIFTER_LAYOUT,
   SITE_LAYOUT,
+  BULK_STORAGE_GALLERY,
   SILO_ACCESS_LAYOUT,
   PROCESS_MACHINE_INSTALL_SCALE,
   getSiloAssemblyScale,
 } from '../../constants/siteLayout';
 import { MachineType } from '../../types';
 import { COMMUNITY_ANCHORS } from '../../constants/communityLayout';
-import { createPackerPrintMaterial } from './machineSurfaces';
+import { createPackerPrintMaterial, MACHINE_MATERIALS } from './machineSurfaces';
 import {
   MILL_FEEDER_FASTENERS,
   PACKER_SACK_LAYOUT,
@@ -277,6 +279,47 @@ describe('shared machine part geometry', () => {
       normals.set(key, value);
     }
     expect(sharedCorners).toBeGreaterThan(40);
+  });
+
+  it('seats the conveyor on each silo, leaving the signal and lens clear', () => {
+    const p = SILO_IRONWORK.getAttribute('position');
+    const [sx, sy, sz] = getSiloAssemblyScale(SITE_LAYOUT.machineDimensions.silo);
+    const signal = new THREE.Box3(
+      new THREE.Vector3(-0.138, 16.475 * sy + 0.001, -0.138),
+      new THREE.Vector3(0.138, 16.475 * sy + 0.376, 0.138)
+    );
+    const tri = new THREE.Triangle();
+    let highest = 0;
+    for (let i = 0; i < p.count; i += 3) {
+      let j = i;
+      for (const v of [tri.a, tri.b, tri.c]) {
+        v.set(p.getX(j) * sx, p.getY(j) * sy, p.getZ(j) * sz);
+        j++;
+        highest = Math.max(highest, v.y);
+      }
+      if (signal.intersectsTriangle(tri)) throw new Error('Silo signal fouled');
+    }
+    for (const {
+      position: [x, y, z],
+    } of SITE_LAYOUT.machines.silos) {
+      expect(highest + y).toBeCloseTo(BULK_STORAGE_GALLERY.nearBin[1] - 0.56, 4);
+      expect(x).toBe(BULK_STORAGE_GALLERY.nearBin[0]);
+      expect(z).toBeGreaterThanOrEqual(BULK_STORAGE_GALLERY.nearBin[2]);
+      expect(z).toBeLessThanOrEqual(BULK_STORAGE_GALLERY.farBin[2]);
+    }
+  });
+
+  it('modulates each signal lens without erasing or shifting the status colour', () => {
+    const lens = MACHINE_PART_GEOMETRY.beacon;
+    const gain = lens.getAttribute('color');
+    expect(MACHINE_MATERIALS.beacon.vertexColors).toBe(true);
+    expect(gain.count).toBe(lens.getAttribute('position').count);
+    for (let i = 0; i < gain.count; i++) {
+      expect(gain.getX(i)).toBe(gain.getY(i));
+      expect(gain.getX(i)).toBe(gain.getZ(i));
+      expect(gain.getX(i)).toBeGreaterThan(0);
+    }
+    expect(Math.max(...gain.array)).toBeGreaterThan(1);
   });
 
   it('seats every compact beacon on the actual housing geometry', () => {

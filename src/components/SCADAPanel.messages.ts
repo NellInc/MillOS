@@ -317,8 +317,7 @@ export const scadaPanelMessages = defineMessages({
     // Simulation Lab
     faultTarget: 'Simulation tag',
     labUnavailable: 'Connect to the local simulation to inject faults.',
-    faultCommunication: 'Communication loss',
-    faultCommunicationDescription: 'Hold the last reading (STALE quality)',
+    faultCommunication: 'Communication loss (STALE)',
     faultSensorFail: 'sensor fail',
     faultSpike: 'spike',
     faultDrift: 'drift',
@@ -606,8 +605,7 @@ export const scadaPanelMessages = defineMessages({
 
     faultTarget: 'Tag da simulação',
     labUnavailable: 'Conecte-se à simulação local para injetar falhas.',
-    faultCommunication: 'Perda de comunicação',
-    faultCommunicationDescription: 'Mantém a última leitura (qualidade STALE)',
+    faultCommunication: 'Perda de comunicação (STALE)',
     faultSensorFail: 'Falha de sensor',
     faultSpike: 'Pico',
     faultDrift: 'Deriva',

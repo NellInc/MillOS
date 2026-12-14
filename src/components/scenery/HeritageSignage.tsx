@@ -244,6 +244,7 @@ export function DeadDinoPylonFace() {
  * controller, including delay holds. Working if day/dusk print stays in its
  * measured frame, service notices agree with the bus, and no light is added.
  */
+const arrivalText = new THREE.MeshBasicMaterial({ color: '#ffc064', toneMapped: false });
 const _busNoticeScratch = { serviceOpen: false, doorsOpen: false };
 
 export function TransitServiceBoard() {
@@ -299,6 +300,20 @@ export function TransitServiceBoard() {
       >
         {notice}
       </IlluminatedSignText>
+      {/* Street side, on the same controller as the paper display above the bench. */}
+      <SceneText
+        name="bus-shelter-arrivals"
+        position={[0, 0.69, 2.064]}
+        fontSize={notice.includes('\n') ? 0.074 : 0.095}
+        maxWidth={1.14}
+        anchorX="center"
+        anchorY="middle"
+        textAlign="center"
+        lineHeight={1.08}
+        material={arrivalText}
+      >
+        {notice}
+      </SceneText>
     </group>
   );
 }

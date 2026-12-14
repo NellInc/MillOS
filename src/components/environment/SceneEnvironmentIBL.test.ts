@@ -87,6 +87,34 @@ describe('writeEnvironmentBands', () => {
   const horizon = new THREE.Color('#b9dce7');
   const ground = new THREE.Color('#6f806c');
 
+  it('models both sides of a cylinder without raising the diffuse sky budget or inventing night light', () => {
+    const source = createEnvironmentSource();
+    const sun = new THREE.Vector3(1, 1, 0).normalize();
+    const black = new THREE.Color(0);
+    const energy = () => {
+      const { width, height, data } = source.image;
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const y = Math.floor(i / (4 * width));
+        sum += (data[i] + data[i + 1] + data[i + 2]) * Math.sin((Math.PI * (y + 0.5)) / height);
+      }
+      return sum;
+    };
+    writeEnvironmentBands(source, top, horizon, ground, sun, black);
+    const reference = energy();
+    writeEnvironmentBands(source, top, horizon, ground, sun, black, 1);
+    const key = sampleEquirect(source, new THREE.Vector3(1, 0.3, 0));
+    const rim = sampleEquirect(source, new THREE.Vector3(-1, 0.3, 0));
+    expect(key.g).toBeGreaterThan(1.5 * rim.g);
+    expect(key.r / key.b).toBeGreaterThan(rim.r / rim.b);
+    expect(energy() / reference).toBeGreaterThan(0.93);
+    expect(energy() / reference).toBeLessThan(1.04);
+    expect(source.image.data.every((v) => Number.isFinite(v) && v >= 0)).toBe(true);
+    writeEnvironmentBands(source, black, black, black, sun, black, 1);
+    expect(energy()).toBe(0);
+    source.dispose();
+  });
+
   it('places the zenith, horizon and nadir bands on the right latitudes', () => {
     const texture = createEnvironmentSource();
     const sun = new THREE.Vector3(0, -1, 0); // parked below, out of the way

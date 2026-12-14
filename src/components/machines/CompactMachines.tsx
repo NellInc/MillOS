@@ -35,10 +35,8 @@ import {
   createSiloHardwareGeometry,
   MACHINE_FINISH_GEOMETRY,
   SILO_BASE_ANCHORS,
-  MILL_CONCEPT_TRIM,
   MILL_PLINTH_HAZARD_GEOMETRY,
-  SIFTER_CONCEPT_TRIM,
-  PACKER_CONCEPT_TRIM,
+  SIFTER_INLET,
   PACKER_CONTROL_CABINET_GEOMETRY,
   PACKER_FLOOR_MAT_GEOMETRY,
   PACKER_GUARD_POST_GEOMETRY,
@@ -70,6 +68,9 @@ import {
 } from './machineDecals';
 import { MILL_LOUVRE_FACE_X, MILL_LOUVRE_THICKNESS } from '../flow/ventPlume';
 import { SIFTER_SUSPENSION } from './sifterSuspension';
+import { MILL_FITTINGS, SIFTER_FITTINGS, PACKER_FITTINGS, LIVERY } from './machineLivery';
+import { SILO_IRONWORK, SILO_ENAMEL } from './siloIronwork';
+import { MachineContactShadows } from './MachineContactShadows';
 import { useProcessInspectionStore } from '../../stores/processInspectionStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { MachineInspectionInterior, type MachineInspectionPose } from './MachineInspectionInterior';
@@ -234,19 +235,42 @@ const SILO_RING = new THREE.CylinderGeometry(1.03, 1.03, 0.08, 32, 1, true);
 const HOPPER = new THREE.CylinderGeometry(0.45, 1, 1, 24); // 3.7 m across
 const ROLLER = new THREE.CylinderGeometry(1, 1, 1, 20);
 const INLET = new THREE.CylinderGeometry(1, 1, 1, 20);
-// A chamfered lens, sharing the old unit envelope. The instance is now a
-// compact 19 cm signal lamp rather than a 44 cm luminous sphere in a pipe mouth.
-const BEACON = new THREE.LatheGeometry(
-  [
-    [0, -1],
-    [0.85, -1],
-    [1, -0.8],
-    [1, 0.65],
-    [0.85, 0.95],
-    [0, 1],
-  ].map(([radius, height]) => new THREE.Vector2(radius, height)),
-  12
-);
+// Neutral ribs in the lens tint every status equally. This is the actual
+// per-vertex channel, separate from the per-instance status colour.
+function prismaticLamp() {
+  const section = [
+    [0, -1, 0.18],
+    [0.86, -1, 0.22],
+    [1, -0.85, 0.53],
+    [1, -0.7, 1.22],
+    [0.94, -0.6, 0.37],
+    [1, -0.52, 0.91],
+    [1, -0.24, 1.26],
+    [0.94, -0.17, 0.53],
+    [1, -0.08, 1.13],
+    [1, 0.19, 1.38],
+    [0.94, 0.27, 0.45],
+    [1, 0.36, 0.9],
+    [1, 0.58, 1.19],
+    [0.94, 0.66, 0.38],
+    [0.93, 0.78, 0.83],
+    [0.76, 0.95, 1.2],
+    [0, 1, 1.06],
+  ];
+  const g = new THREE.LatheGeometry(
+    section.map(([radius, height]) => new THREE.Vector2(radius, height)),
+    12
+  );
+  const p = g.getAttribute('position');
+  const values = new Float32Array(3 * p.count);
+  for (let i = 0; i < p.count; i++) {
+    const gain = section[i % section.length][2] * (0.85 + 0.34 * p.getX(i) + 0.14 * p.getZ(i));
+    values.fill(gain, 3 * i, 3 * i + 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(values, 3));
+  return g;
+}
+const BEACON = prismaticLamp();
 export const MACHINE_BEACON_SCALE = [0.095, 0.14, 0.095] as const;
 export const MACHINE_BEACON_BASE_SCALE = [0.135, 0.1, 0.135] as const;
 export { MILL_BASE_PLATE_SCALE, PACKER_BASE_PLATE_SCALE } from '../../constants/siteLayout';
@@ -744,6 +768,9 @@ const MILL_SCREEN_SCALE: readonly [number, number, number] = [0.78, 0.52, 0.09];
 const MILL_SCREEN_ROT: readonly [number, number, number] = [MILL_CONTROL_FACE.rotationX, 0, 0];
 const MILL_VENT_SCALE: readonly [number, number, number] = [MILL_LOUVRE_THICKNESS, 0.18, 1.35];
 const MILL_ROLLER_SCALE: readonly [number, number, number] = [0.48, 3.25, 0.48];
+const SIFTER_DRIVE_SCALE = [0.62, 1.15, 0.62] as const;
+const DRIVE_ROT = [0, 0, Math.PI / 2] as const;
+const SIFTER_CAP_SCALE = [5.6, SIFTER_LAYOUT.capHeight, 4.8] as const;
 const SIFTER_BODY_SCALE: readonly [number, number, number] = [6.5, SIFTER_LAYOUT.bodyHeight, 5.65];
 const SIFTER_SCREEN_SCALE: readonly [number, number, number] = [0.82, 0.5, 0.08];
 const SIFTER_TRAY_SCALE: readonly [number, number, number] = [6.8, 0.13, 5.95];
@@ -788,6 +815,25 @@ export const setInstanceMatrix = (
   object.updateMatrix();
   mesh.setMatrixAt(index, object.matrix);
 };
+
+const lampPos: [number, number, number] = [0, 0, 0];
+function writeMachineLamp(
+  lamp: THREE.InstancedMesh | null,
+  base: THREE.InstancedMesh | null,
+  index: number,
+  object: THREE.Object3D,
+  type: MachineType,
+  origin: Vec3Tuple,
+  scale: Vec3Tuple
+) {
+  const mount = MACHINE_BEACON_MOUNTS[type];
+  if (!mount) return;
+  for (let i = 0; i < 3; i++) lampPos[i] = origin[i] + mount[i] * scale[i];
+  lampPos[1] += 0.04;
+  setInstanceMatrix(base, index, object, lampPos, MACHINE_BEACON_BASE_SCALE);
+  lampPos[1] += 0.19;
+  setInstanceMatrix(lamp, index, object, lampPos, MACHINE_BEACON_SCALE);
+}
 
 const CANE_UP = new THREE.Vector3(0, 1, 0);
 const CANE_AXIS = new THREE.Vector3();
@@ -1022,6 +1068,7 @@ function CompactMachineSet({
   const siloLadderLegacyRef = useRef<THREE.Group>(null);
   const siloHatchRef = useRef<THREE.InstancedMesh>(null);
   const siloHardwareRef = useRef<THREE.InstancedMesh>(null);
+  const siloFrameRef = useRef<THREE.InstancedMesh>(null);
   const siloBaseAnchorRef = useRef<THREE.InstancedMesh>(null);
   const millBodyRef = useRef<THREE.InstancedMesh>(null);
   const millHopperRef = useRef<THREE.InstancedMesh>(null);
@@ -1191,6 +1238,7 @@ function CompactMachineSet({
         siloHatchRef,
         siloHardwareRef,
         siloBaseAnchorRef,
+        siloFrameRef,
       ].forEach((ref) => hide(ref, [si]));
     if (mi >= 0) {
       [
@@ -1269,6 +1317,15 @@ function CompactMachineSet({
       const siloFrame = { origin: machine.position, scale: getSiloAssemblyScale(machine.size) };
       setInstanceMatrix(
         siloHardwareRef.current,
+        index,
+        object,
+        [x, y, z],
+        [1, 1, 1],
+        undefined,
+        siloFrame
+      );
+      setInstanceMatrix(
+        siloFrameRef.current,
         index,
         object,
         [x, y, z],
@@ -1619,7 +1676,7 @@ function CompactMachineSet({
         index,
         object,
         [x, y + SIFTER_LAYOUT.capCentreY, z],
-        [5.6, SIFTER_LAYOUT.capHeight, 4.8],
+        SIFTER_CAP_SCALE,
         undefined,
         frame
       );
@@ -1627,8 +1684,8 @@ function CompactMachineSet({
         sifterInletRef.current,
         index,
         object,
-        [x, y + SIFTER_LAYOUT.inletCentreY, z],
-        [0.72, SIFTER_LAYOUT.inletHeight, 0.72],
+        machine.position,
+        UNIT_SCALE,
         undefined,
         frame
       );
@@ -1652,8 +1709,8 @@ function CompactMachineSet({
         index,
         object,
         [x + 3.68, y + 2.2, z],
-        [0.62, 1.15, 0.62],
-        [0, 0, Math.PI / 2],
+        SIFTER_DRIVE_SCALE,
+        DRIVE_ROT,
         frame
       );
       setInstanceMatrix(
@@ -1830,28 +1887,14 @@ function CompactMachineSet({
     });
 
     allMachines.forEach((machine, index) => {
-      const [x, y, z] = machine.position;
-      const mount = MACHINE_BEACON_MOUNTS[machine.type];
-      if (!mount) return;
-      // The mount point is installed with its machine; the beacon keeps its
-      // real lamp size.
-      const [sx, sy, sz] = getMachineAssemblyScale(machine);
-      const dx = mount[0] * sx;
-      const height = mount[1] * sy;
-      const dz = mount[2] * sz;
-      setInstanceMatrix(
+      writeMachineLamp(
+        beaconRef.current,
         beaconBaseRef.current,
         index,
         object,
-        [x + dx, y + height + 0.04, z + dz],
-        [...MACHINE_BEACON_BASE_SCALE]
-      );
-      setInstanceMatrix(
-        beaconRef.current,
-        index,
-        object,
-        [x + dx, y + height + 0.23, z + dz],
-        [...MACHINE_BEACON_SCALE]
+        machine.type,
+        machine.position,
+        getMachineAssemblyScale(machine)
       );
       beaconRef.current?.setColorAt(
         index,
@@ -1895,6 +1938,7 @@ function CompactMachineSet({
       siloHatchRef,
       siloHardwareRef,
       siloBaseAnchorRef,
+      siloFrameRef,
       millBodyRef,
       millHopperRef,
       millRollerRef,
@@ -2004,6 +2048,11 @@ function CompactMachineSet({
       millRollerRef,
       sifterBodyRef,
       sifterHardwareRef,
+      sifterConceptTrimRef,
+      sifterCapRef,
+      sifterDriveRef,
+      beaconBaseRef,
+      beaconRef,
       sifterClampRef,
       sifterAccentRef,
       sifterServicePanelRef,
@@ -2249,7 +2298,49 @@ function CompactMachineSet({
           offsetX,
           offsetZ
         );
+        // The drum, lid, clamps and signal tower belong to the orbiting
+        // assembly. Only the overhead duct, gantry and cane heads stand still.
+        writeMachineLamp(
+          beaconRef.current,
+          beaconBaseRef.current,
+          subsets.silos.length + subsets.mills.length + index,
+          object,
+          machine.type,
+          _animOrigin,
+          _animFrame.scale
+        );
+        setInstanceMatrix(
+          sifterConceptTrimRef.current,
+          index,
+          object,
+          _animOrigin,
+          UNIT_SCALE,
+          undefined,
+          _animFrame
+        );
+        _animPos[0] = _animOrigin[0] + 3.68;
+        _animPos[1] = y + 2.2;
+        _animPos[2] = _animOrigin[2];
+        setInstanceMatrix(
+          sifterDriveRef.current,
+          index,
+          object,
+          _animPos,
+          SIFTER_DRIVE_SCALE,
+          DRIVE_ROT,
+          _animFrame
+        );
         _animPos[0] = x + offsetX;
+        _animPos[1] = y + SIFTER_LAYOUT.capCentreY;
+        setInstanceMatrix(
+          sifterCapRef.current,
+          index,
+          object,
+          _animPos,
+          SIFTER_CAP_SCALE,
+          undefined,
+          _animFrame
+        );
         _animPos[1] = y + SIFTER_LAYOUT.bodyCentreY;
         _animPos[2] = z + offsetZ;
         setInstanceMatrix(
@@ -2516,6 +2607,14 @@ function CompactMachineSet({
         receiveShadow
       />
 
+      {enableMachineGuard && (
+        <instancedMesh
+          name="silo-ironwork"
+          ref={siloFrameRef}
+          args={[SILO_IRONWORK, SILO_ENAMEL, subsets.silos.length]}
+          receiveShadow
+        />
+      )}
       {enableMachineFinish && (
         <>
           <instancedMesh
@@ -2570,7 +2669,7 @@ function CompactMachineSet({
           <instancedMesh
             name="mill-concept-chrome-trim"
             ref={millConceptTrimRef}
-            args={[MILL_CONCEPT_TRIM, MATERIALS.roller, subsets.mills.length]}
+            args={[MILL_FITTINGS, LIVERY, subsets.mills.length]}
             receiveShadow
           />
         </>
@@ -2660,7 +2759,7 @@ function CompactMachineSet({
           <instancedMesh
             name="plansifter-concept-flange-trim"
             ref={sifterConceptTrimRef}
-            args={[SIFTER_CONCEPT_TRIM, MATERIALS.hardware, subsets.sifters.length]}
+            args={[SIFTER_FITTINGS, LIVERY, subsets.sifters.length]}
             receiveShadow
           />
         </>
@@ -2705,7 +2804,7 @@ function CompactMachineSet({
       />
       <instancedMesh
         ref={sifterInletRef}
-        args={[INLET, MATERIALS.millTrim, subsets.sifters.length]}
+        args={[SIFTER_INLET, MATERIALS.millTrim, subsets.sifters.length]}
         castShadow
         receiveShadow
       />
@@ -2771,7 +2870,7 @@ function CompactMachineSet({
           <instancedMesh
             name="packer-concept-hopper-trim"
             ref={packerConceptTrimRef}
-            args={[PACKER_CONCEPT_TRIM, MATERIALS.hardware, subsets.packers.length]}
+            args={[PACKER_FITTINGS, LIVERY, subsets.packers.length]}
             receiveShadow
           />
         </>
@@ -2913,5 +3012,10 @@ export function CompactMachinesContainer({
     [onSelect]
   );
 
-  return <CompactMachineSet machines={machines} onSelect={selectCurrentMachine} />;
+  return (
+    <>
+      <MachineContactShadows machines={initialMachines} />
+      <CompactMachineSet machines={machines} onSelect={selectCurrentMachine} />
+    </>
+  );
 }

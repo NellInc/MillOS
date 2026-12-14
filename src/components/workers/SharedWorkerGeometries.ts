@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import {
   deinterleaveGeometry,
   mergeGeometries,
-  toCreasedNormals,
 } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -44,6 +43,8 @@ export function createWorkerShirtTrim(source: THREE.SkinnedMesh, kind: 'collar' 
     button.g / Math.max(0.001, palette.color.g),
     button.b / Math.max(0.001, palette.color.b)
   );
+  const burnish = button.clone().multiplyScalar(1.36);
+  const patina = button.clone().multiplyScalar(0.49);
   function emit(id: number, delta: THREE.Vector3, tone: number | THREE.Color) {
     const index = positions.length / 3;
     point.fromBufferAttribute(a.position, id).add(delta);
@@ -107,7 +108,7 @@ export function createWorkerShirtTrim(source: THREE.SkinnedMesh, kind: 'collar' 
       const index = emit(
         id,
         normal.clone().multiplyScalar(0.0008 + fold * (collar ? 0.004 : 0.002)),
-        collar ? 1.04 + fold * 0.13 : 0.9 + fold * 0.14
+        collar ? 0.89 + fold * 0.37 : 0.72 + fold * 0.41
       );
       cache.set(id, index);
       return index;
@@ -141,7 +142,7 @@ export function createWorkerShirtTrim(source: THREE.SkinnedMesh, kind: 'collar' 
             .clone()
             .multiplyScalar(0.0022)
             .add(new THREE.Vector3(side * 0.006, 0, 0)),
-          side < 0 ? 0.87 : 1.04
+          side < 0 ? 0.64 : 1.14
         );
       })
     );
@@ -155,7 +156,7 @@ export function createWorkerShirtTrim(source: THREE.SkinnedMesh, kind: 'collar' 
       normal.fromBufferAttribute(a.normal, id).normalize();
       const right = new THREE.Vector3(0, 1, 0).cross(normal).normalize(),
         up = normal.clone().cross(right).normalize();
-      const centre = emit(id, normal.clone().multiplyScalar(0.0044), button),
+      const centre = emit(id, normal.clone().multiplyScalar(0.0044), burnish),
         ring = [];
       for (let i = 0; i < 6; i++) {
         const angle = (i / 6) * Math.PI * 2;
@@ -167,7 +168,7 @@ export function createWorkerShirtTrim(source: THREE.SkinnedMesh, kind: 'collar' 
               .multiplyScalar(0.0024)
               .addScaledVector(right, Math.cos(angle) * 0.0028)
               .addScaledVector(up, Math.sin(angle) * 0.0028),
-            button
+            i < 3 ? button : patina
           )
         );
       }
@@ -1274,6 +1275,72 @@ export function createWorkerApronGeometry(source: THREE.SkinnedMesh) {
   return geometry;
 }
 
+// At the ends of the medium cut a pair of thin, one-sided locks left a
+// window to the street. Carry a full undercut from temple to temple, rolled
+// inward under the ends. Its dark return is visible when the head turns.
+function turnedUnderBob() {
+  // Rest height, radius (mm), fibre tint. Start and finish under the cap.
+  const contour = [
+    [157, 89, 0.69],
+    [131, 106, 0.94],
+    [103, 112, 1],
+    [75, 111, 1.04],
+    [48, 107, 0.99],
+    [24, 99, 0.93],
+    [10, 90, 0.82],
+    [6, 82, 0.71],
+    [11, 69, 0.49],
+    [46, 67, 0.52],
+    [112, 80, 0.5],
+  ];
+  const spans = 26;
+  const p: number[] = [],
+    col: number[] = [],
+    uv: number[] = [],
+    index: number[] = [];
+  for (const [row, [y, r, tint]] of contour.entries()) {
+    const t = 1 - THREE.MathUtils.smoothstep(y, 5, 147);
+    for (let j = 0; j <= spans; j++) {
+      const angle = Math.PI + (j / spans - 0.5) * (3.02 + 0.26 * t);
+      const wave = angle + 0.096 * Math.sin(2.8 * t) + 0.041 * Math.sin(angle * 3 - 0.4);
+      const back = -Math.cos(angle);
+      const crest = Math.cos(13 * wave);
+      const cut = Math.cos(6 * angle - 0.6) + 0.57 * Math.sin(13 * angle);
+      const radius = (r + 1.65 * crest + 1.4 * Math.sin(5 * wave)) * 0.001;
+      p.push(
+        radius * Math.sin(angle),
+        (y + t * (cut * 4.1 - back * 13.2)) * 0.001,
+        0.01 + radius * Math.cos(angle) * (1.04 + 0.12 * t)
+      );
+      const c = tint * (0.93 + 0.17 * crest + 0.11 * Math.sin(7 * wave - 0.7));
+      col.push(1.025 * c, c, 0.94 * c);
+      uv.push(2 + t, wave * 2.38);
+      const i = row * (spans + 1) + j;
+      if (row && j) index.push(i - spans - 2, i - 1, i - spans - 1, i - 1, i, i - spans - 1);
+    }
+  }
+  for (const end of [0, spans]) {
+    const centre = p.length / 3;
+    const side = end === 0 ? 1 : -1;
+    p.push(side * 0.089, 0.075, 0.019);
+    col.push(0.67, 0.65, 0.63);
+    uv.push(2.5, (end === 0 ? 1.6 : 4.8) * 2.38);
+    for (let i = 0; i < contour.length; i++) {
+      const a = i * (spans + 1) + end,
+        b = ((i + 1) % contour.length) * (spans + 1) + end;
+      if (end === 0) index.push(centre, b, a);
+      else index.push(centre, a, b);
+    }
+  }
+  const g = new THREE.BufferGeometry().setIndex(index);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('hairFlex', new THREE.Float32BufferAttribute(new Float32Array(p.length / 3), 1));
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Metre-space civilian cuts, seated on the measured Head-space scalp.
  * Each style is one shared lit surface. Industrial exports keep their own hair.
  * Working if front hairlines clear the eyes and the five styles resolve distinctly.
@@ -1299,6 +1366,8 @@ export function createWorkerHair(style: 'short' | 'medium' | 'curly' | 'ponytail
   const phiLow = new THREE.Vector3(),
     phiHigh = new THREE.Vector3();
   const partAngle = style === 'medium' ? -0.48 : 0.42;
+  const templeTaper = style === 'short' ? 0.258 : style === 'ponytail' ? 0.188 : 0.209;
+  const napeTaper = style === 'ponytail' ? 0.054 : 0.072;
   const sample = (theta: number, phi: number, out: THREE.Vector3) => {
     const sin = Math.sin(phi),
       front = Math.max(0, Math.cos(theta));
@@ -1324,10 +1393,20 @@ export function createWorkerHair(style: 'short' | 'medium' | 'curly' | 'ponytail
     // Working if real skin-plus-hair rays close both heads without enlarging the ear cover.
     const temple = Math.sin(theta) ** 8 * THREE.MathUtils.smoothstep(phi, 0.95, 1.35);
     const radial = THREE.MathUtils.lerp(1 + relief / rx, 1 + (sin * originalWave) / rx, temple);
+    // A uniformly enlarged dome covers the restored crown, but leaves
+    // the cut hanging out beyond the ear. Turn in only the lower sides.
+    // The rear curl now carries its own scalp instead of a ball behind it.
+    const taper = style !== 'medium' ? THREE.MathUtils.smoothstep(phi, 0.765, 1.65) : 0;
+    const nape =
+      style === 'curly'
+        ? 0.013 * THREE.MathUtils.smoothstep(-Math.cos(theta), 0.523, 0.9) * sin * sin
+        : 0;
+    const sides = THREE.MathUtils.smoothstep(Math.abs(Math.sin(theta)), 0.556, 0.965);
     return out.set(
-      rx * sin * Math.sin(theta) * radial,
+      (rx + nape) * sin * Math.sin(theta) * radial * (1 - templeTaper * taper * sides),
       0.09 + ry * Math.cos(phi) + sin * sin * (0.003 * Math.sin(theta - 0.6) + front * 0.002),
-      0.01 + rz * sin * Math.cos(theta) * radial
+      0.01 +
+        (rz + nape) * sin * Math.cos(theta) * radial * (1 - napeTaper * taper * taper * (1 - front))
     );
   };
   for (let row = 0; row <= rings; row++) {
@@ -1335,11 +1414,24 @@ export function createWorkerHair(style: 'short' | 'medium' | 'curly' | 'ponytail
       const theta = (column / segments) * Math.PI * 2;
       const front = Math.max(0, Math.cos(theta));
       const back = Math.max(0, -Math.cos(theta));
-      const hairline =
+      const contour =
         1.64 -
         front ** 3 * (0.63 + (style === 'medium' ? 0.1 : 0.06) * Math.sin(theta + 0.35)) +
         back * (style === 'medium' ? 0.6 : 0.25) +
-        0.04 * Math.sin(theta * 4 + 0.5);
+        0.04 * Math.sin(theta * 4 + 0.5) +
+        (style === 'short'
+          ? 0.075 * Math.exp(-(((Math.sin(theta) - 0.45) / 0.23) ** 2)) * front -
+            0.053 * Math.sin(theta) ** 8
+          : 0);
+      // Round the temple upwards before the sideburn. Two clear vertices can
+      // otherwise leave the joining triangle slanting through the brow.
+      const hairline = THREE.MathUtils.lerp(
+        contour,
+        Math.min(contour, 1.18 + 0.016 * Math.sin(theta)),
+        style === 'medium'
+          ? THREE.MathUtils.smoothstep(front, 0.5, 0.7)
+          : THREE.MathUtils.smoothstep(front, 0.26, 0.59)
+      );
       const phi = (row / rings) * hairline;
       sample(theta, phi, point);
       positions.push(...point.toArray());
@@ -1369,13 +1461,26 @@ export function createWorkerHair(style: 'short' | 'medium' | 'curly' | 'ponytail
       }
     }
   }
-  // A tucked front cut edge; the nape retains its soft open contour, without a visible loop.
-  // Separate edge normals retain the fine cut instead of rounding it into the face.
+  // Keep the fine cut over the brows. Behind the temples roll the lower
+  // edge all the way into the scalp: the wider cuts showed daylight where
+  // the one-sided shell ended, especially just above the ear.
   const edgeStart = positions.length / 3;
   for (let column = 0; column <= segments; column++) {
     const id = rings * (segments + 1) + column;
     point.fromArray(positions, id * 3);
-    const inner = across.set(point.x * 0.985, point.y + 0.0015, 0.01 + (point.z - 0.01) * 0.985);
+    const az = (column / segments) * Math.PI * 2;
+    const tuck = 1 - THREE.MathUtils.smoothstep(Math.cos(az), 0.54, 0.86);
+    const inner = across.set(
+      point.x * (0.985 - 0.37 * tuck),
+      point.y + 0.0015 + 0.053 * tuck,
+      0.01 +
+        (point.z - 0.01) *
+          (0.985 -
+            0.51 * tuck -
+            (style === 'short' || style === 'ponytail'
+              ? 0.098 * THREE.MathUtils.smoothstep(Math.cos(az), 0.87, 1)
+              : 0))
+    );
     const next = new THREE.Vector3().fromArray(
       positions,
       (rings * (segments + 1) + ((column + 1) % segments)) * 3
@@ -1385,11 +1490,11 @@ export function createWorkerHair(style: 'short' | 'medium' | 'curly' | 'ponytail
       positions.push(...vertex.toArray());
       normals.push(...normal.toArray());
       uvs.push(column / segments, vertex === point ? 0 : 1);
-      const tone = colours[id * 3] * 0.9;
+      const tone = colours[id * 3] * (vertex === point ? 0.9 : 0.9 - 0.42 * tuck);
       colours.push(tone, tone, tone);
       flex.push(0);
     }
-    if (column < segments && Math.cos(((column + 0.5) / segments) * Math.PI * 2) > 0.05) {
+    if (column < segments) {
       const a = edgeStart + column * 2;
       indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
@@ -1402,47 +1507,142 @@ export function createWorkerHair(style: 'short' | 'medium' | 'curly' | 'ponytail
   cap.setAttribute('hairFlex', new THREE.Float32BufferAttribute(flex, 1));
   cap.setIndex(indices);
   const parts = [cap];
-  if (style === 'curly') {
-    const locks = [
-      [-0.06, 0.177, 0.07],
-      [0, 0.19, 0.082],
-      [0.055, 0.181, 0.065],
-      [-0.085, 0.171, 0.005],
-      [-0.035, 0.203, 0.025],
-      [0.025, 0.208, 0.018],
-      [0.078, 0.183, 0.012],
-      [-0.065, 0.176, -0.052],
-      [-0.02, 0.194, -0.045],
-      [0.04, 0.193, -0.05],
-      [0.08, 0.16, -0.045],
-      [-0.035, 0.137, -0.085],
-      [0.026, 0.151, -0.084],
-    ];
-    for (let lock = 0; lock < locks.length; lock++) {
-      let curl: THREE.BufferGeometry = new THREE.SphereGeometry(1, 8, 6)
-        .scale(0.039 + (lock % 3) * 0.001, 0.026 + (lock % 3) * 0.001, 0.037)
-        .rotateY(lock * 0.71)
-        .translate(...(locks[lock] as [number, number, number]));
-      const vertices = curl.getAttribute('position'),
-        centre = new THREE.Vector3(...(locks[lock] as [number, number, number]));
-      for (let i = 0; i < vertices.count; i++) {
-        point.fromBufferAttribute(vertices, i).sub(centre);
-        const angle = Math.atan2(point.x, point.z),
-          height = point.y / (0.026 + (lock % 3) * 0.001);
-        const lobe =
-          0.965 + 0.035 * Math.cos(angle * 3 + lock * 0.71) * Math.max(0, 1 - height * height);
-        point.multiplyScalar(lobe).add(centre);
-        vertices.setXYZ(i, point.x, point.y, point.z);
-      }
-      const smooth = toCreasedNormals(curl, Math.PI / 2);
-      curl.dispose();
-      curl = smooth;
-      fittingTint(curl, 0.8 + (lock % 3) * 0.07);
-      curl.setAttribute(
-        'hairFlex',
-        new THREE.Float32BufferAttribute(new Float32Array(curl.attributes.position.count), 1)
+  // Overlapping, swept locks emerge from the fitted cap. Follow its crown
+  // instead of hanging a row of separate balls off the silhouette. Each
+  // ribbon has a rounded ridge, a shaded root and two turned-under edges.
+  function lock(
+    start: number,
+    end: number,
+    length: number,
+    width: number,
+    curl: number,
+    tint: number,
+    root = 0.38
+  ) {
+    const p: number[] = [],
+      tex: number[] = [],
+      c: number[] = [],
+      index: number[] = [];
+    const tangent = new THREE.Vector3(),
+      u = new THREE.Vector3(),
+      v = new THREE.Vector3(),
+      tip = new THREE.Vector3();
+    const at = (t: number, out: THREE.Vector3) =>
+      sample(
+        THREE.MathUtils.lerp(start, end, t) + curl * Math.sin(t * Math.PI),
+        THREE.MathUtils.lerp(root, length, t),
+        out
       );
-      parts.push(curl);
+    const rows = 7,
+      cols = 5;
+    for (let j = 0; j <= rows; j++) {
+      const t = j / rows;
+      const centre = at(t, new THREE.Vector3());
+      tangent.subVectors(at(t + 0.001, tip), at(t - 0.001, new THREE.Vector3())).normalize();
+      v.copy(centre);
+      v.y -= 0.09;
+      v.z -= 0.01;
+      v.normalize();
+      u.crossVectors(tangent, v).normalize();
+      v.crossVectors(u, tangent).normalize();
+      const swell = Math.sin(Math.PI * t) ** 0.68;
+      const w = width * (0.093 + 0.907 * swell);
+      for (let k = 0; k <= cols; k++) {
+        const a = (k / cols) * 2 - 1;
+        const round = 1 - a * a;
+        // Seat both ribbon edges below the curved hair even at full
+        // width. A flat profile bridged over it, with daylight underneath.
+        tip
+          .copy(centre)
+          .addScaledVector(u, w * a)
+          .addScaledVector(
+            v,
+            w * (style === 'curly' ? 0.77 : 0.56) * round -
+              0.0035 -
+              0.0042 * t * t -
+              w * a * a * (style === 'medium' ? 0.19 : 0.47)
+          );
+        p.push(tip.x, tip.y, tip.z);
+        // Reserve the third U tile for groomHair's swept ribbons. X follows
+        // root to tip; Y is the comb direction across the curved section.
+        tex.push(2 + t, k / cols);
+        const light = tint * (0.54 + 0.94 * round) * (0.64 + 0.48 * swell);
+        c.push(1.06 * light, light, light * 0.93);
+        if (j < rows && k < cols) {
+          const a = j * (cols + 1) + k,
+            b = a + 1 + cols;
+          index.push(a, a + 1, b, b, a + 1, b + 1);
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry().setIndex(index);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(tex, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    g.setAttribute('hairFlex', new THREE.Float32BufferAttribute(new Float32Array(p.length / 3), 1));
+    g.computeVertexNormals();
+    parts.push(g);
+  }
+  if (style !== 'curly') {
+    const s = style === 'medium' ? -1 : 1;
+    const tied = style === 'ponytail';
+    // Sweep the fringe above the brow, then let the outer lock turn down at
+    // the temple. The same cap fits both skulls, including the higher eye line.
+    for (let i = 0; i < 5; i++) {
+      lock(
+        s * (0.54 - i * 0.36),
+        s * (0.18 - 0.337 * i),
+        (tied ? 1.007 : 1.076) + i * 0.033 + (i === 4 ? (style === 'short' ? 0.119 : 0.195) : 0),
+        0.018 + (i % 3) * 0.002,
+        s * (tied ? -0.086 : 0.165),
+        i % 2 === 0 ? 1.18 : 0.945,
+        0.24 + 0.048 * i
+      );
+    }
+    lock(s * 0.98, s * 0.841, tied ? 1.115 : 1.168, 0.022, s * -0.153, 1.14);
+    lock(s * 1.51, s * 1.135, 1.483, 0.021, s * -0.164, 0.97);
+    for (const sign of [-1, 1]) {
+      lock(
+        sign * 1.93,
+        sign * (style === 'medium' ? 1.63 : 1.38),
+        style === 'medium' ? 1.97 : 1.668,
+        0.018,
+        sign * -0.24,
+        0.94,
+        0.73
+      );
+      if (style !== 'medium')
+        lock(sign * 2.69, sign * 2.04, 1.714, 0.024, sign * -0.28, 1.19, 0.64);
+    }
+  } else {
+    // Each crest feeds the next. The roots and tips dive back into the
+    // cap. The same curved strands carry the highlights down to the nape.
+    for (let i = 0; i < 12; i++) {
+      const angle = (Math.PI * i) / 6 - 0.074;
+      const fringe = THREE.MathUtils.smoothstep(Math.cos(angle), 0.02, 0.4);
+      const end = 1.62 + 0.061 * Math.sin(i * 3.4) - 0.5 * fringe;
+      const turn = 0.31 + 0.08 * Math.cos(i * 3);
+      lock(
+        angle + turn,
+        angle,
+        end,
+        0.023 - 0.004 * fringe + (i % 3) * 0.0016,
+        i % 3 === 0 ? -0.146 : 0.162,
+        0.94 + 0.12 * (i % 4),
+        0.32 + end * 0.128
+      );
+    }
+    for (let i = 0; i < 6; i++) {
+      const angle = (Math.PI * i) / 3;
+      lock(
+        angle - 1.29,
+        angle,
+        0.94 + 0.063 * Math.cos(i * 3.9),
+        0.032 + (i % 3) * 0.001,
+        0.189,
+        0.96 + 0.08 * (i % 4),
+        0.029
+      );
     }
   }
   if (style === 'ponytail') {
@@ -1494,6 +1694,7 @@ export function createWorkerHair(style: 'short' | 'medium' | 'curly' | 'ponytail
     );
     parts.push(tip);
   }
+  if (style === 'medium') parts.push(turnedUnderBob());
   const result = assembleWorkerFitting(parts);
   result.name = `worker-hair-${style}`;
   return result;
@@ -1579,6 +1780,26 @@ export function createWorkerHairMotion(source: THREE.BufferGeometry) {
  * Working if shells/cushions read separately without extra meshes or textures.
  */
 function assembleWorkerFitting(parts: THREE.BufferGeometry[]) {
+  // Revolved fittings emit two coincident vertices at the poles.
+  // Drop the empty faces before expanding for the single shared draw.
+  const triangle = new THREE.Triangle();
+  for (const part of parts) {
+    if (
+      !(part instanceof THREE.LatheGeometry || part instanceof THREE.CapsuleGeometry) ||
+      !part.index
+    )
+      continue;
+    const p = part.attributes.position,
+      idx = part.index,
+      faces: number[] = [];
+    for (let i = 0; i < idx.count; i += 3) {
+      const a = idx.getX(i),
+        b = idx.getX(i + 1),
+        c = idx.getX(i + 2);
+      if (triangle.setFromAttributeAndIndices(p, a, b, c).getArea() > 1e-12) faces.push(a, b, c);
+    }
+    part.setIndex(faces);
+  }
   const plain = parts.map((part) => (part.index ? part.toNonIndexed() : part));
   const result = mergeGeometries(plain);
   new Set([...parts, ...plain]).forEach((part) => part.dispose());
@@ -1706,7 +1927,10 @@ export function createWorkerGlassesFrame() {
       }).translate(x, 0, -0.003),
       // Flush outer temple hinge lug (|x| <= 0.0835) and rear nose-pad wing
       new THREE.BoxGeometry(0.004, 0.006, 0.006).translate(side * 0.0815, 0.0035, -0.002),
-      new THREE.BoxGeometry(0.0032, 0.007, 0.0045).translate(side * 0.0128, -0.0055, -0.0045)
+      new THREE.CapsuleGeometry(0.00225, 0.0093, 2, 7)
+        .rotateX(Math.PI / 2 - 0.21)
+        .scale(1, 1.4, 1)
+        .translate(side * 0.0124, -0.0055, -0.00895)
     );
   }
   return assembleWorkerFitting(parts);
@@ -1728,11 +1952,26 @@ export function createWorkerChestRadio() {
     // Recessed status LCD display bezel above speaker grille (max z = 0.0141)
     new THREE.BoxGeometry(0.034, 0.014, 0.0022).translate(0, 0.025, 0.013),
     // Twin top rotary volume & channel selector knobs
-    new THREE.CylinderGeometry(0.0044, 0.0048, 0.011, 8).translate(-0.013, 0.045, 0),
+    new THREE.CylinderGeometry(0.0044, 0.0048, 0.011, 8).translate(0.014, 0.045, 0),
     new THREE.CylinderGeometry(0.0038, 0.0042, 0.009, 8).translate(0.001, 0.044, 0),
     // Side PTT push-to-talk bar & rear belt/lapel clip
     new THREE.BoxGeometry(0.0036, 0.022, 0.01).translate(-0.027, 0.01, 0),
-    new THREE.BoxGeometry(0.016, 0.052, 0.005).translate(0, 0.002, -0.0155)
+    new THREE.BoxGeometry(0.016, 0.046, 0.017).translate(0, 0.002, -0.021),
+    new THREE.CylinderGeometry(0.0022, 0.0044, 0.076, 8).rotateZ(0.12).translate(-0.019, 0.075, 0),
+    // Short tether: from the side lug, below the case and into the rear clip.
+    new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.024, -0.021, 0.003),
+        new THREE.Vector3(0.039, -0.029, 0.005),
+        new THREE.Vector3(0.042, -0.055, 0.006),
+        new THREE.Vector3(0.022, -0.062, 0.001),
+        new THREE.Vector3(0.009, -0.042, -0.016),
+        new THREE.Vector3(0.005, -0.016, -0.02),
+      ]),
+      10,
+      0.0024,
+      5
+    )
   );
   return assembleWorkerFitting(parts);
 }
@@ -1741,42 +1980,90 @@ export function createWorkerChestRadio() {
  * Working if all details attach inside the original 75 x 105 x 45 mm envelope.
  */
 export function createWorkerToolPouch() {
+  // Waxed leather, a brass snap and heavy topstitching.
   const parts: THREE.BufferGeometry[] = [
-    new RoundedBoxGeometry(0.075, 0.105, 0.036, 2, 0.006).translate(0, 0, 0.0005),
-    new RoundedBoxGeometry(0.072, 0.039, 0.0056, 2, 0.0025).translate(0, 0.031, 0.0185),
-    new RoundedBoxGeometry(0.055, 0.045, 0.002, 1, 0.0008).translate(0, 0.024, -0.0215),
-    new RoundedBoxGeometry(0.012, 0.014, 0.003, 1, 0.001).translate(0, 0.025, 0.021),
-    new THREE.BoxGeometry(0.055, 0.0015, 0.002).translate(0, -0.04, 0.0194),
+    beltColour(
+      new RoundedBoxGeometry(0.075, 0.105, 0.036, 2, 0.006).translate(0, 0, 0.0005),
+      0x513328
+    ),
+    beltColour(
+      new RoundedBoxGeometry(0.072, 0.039, 0.0056, 1, 0.0025).translate(0, 0.031, 0.0185),
+      0x84523a
+    ),
+    beltColour(
+      new RoundedBoxGeometry(0.055, 0.045, 0.002, 1, 0.0008).translate(0, 0.024, -0.0215),
+      0x432d25
+    ),
+    beltColour(
+      new RoundedBoxGeometry(0.012, 0.014, 0.003, 1, 0.001).translate(0, 0.025, 0.021),
+      0xe8b966
+    ),
+    beltColour(new THREE.BoxGeometry(0.055, 0.0015, 0.002).translate(0, -0.04, 0.0194), 0xb87a49),
   ];
   for (const side of [-1, 1]) {
     parts.push(
-      new RoundedBoxGeometry(0.004, 0.045, 0.005, 1, 0.001).translate(side * 0.0255, 0.024, -0.0195)
-    );
-    parts.push(
-      new THREE.BoxGeometry(0.0015, 0.058, 0.002).translate(side * 0.0275, -0.011, 0.0194)
+      beltColour(
+        new RoundedBoxGeometry(0.004, 0.045, 0.005, 1, 0.001).translate(
+          side * 0.0255,
+          0.024,
+          -0.0195
+        ),
+        0x483327
+      ),
+      beltColour(
+        new THREE.BoxGeometry(0.0015, 0.058, 0.002).translate(side * 0.0275, -0.011, 0.0194),
+        0xc08450
+      )
     );
   }
   return assembleWorkerFitting(parts);
 }
 
+function beltColour(geometry: THREE.BufferGeometry, hex: number) {
+  const rgb = new THREE.Color(hex);
+  const colours = new Float32Array(geometry.getAttribute('position').count * 3);
+  for (let i = 0; i < colours.length; i += 3) rgb.toArray(colours, i);
+  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  return geometry;
+}
+
 function createWorkerToolBelt(pouch: THREE.BufferGeometry) {
-  // Contoured three-segment hip-hugging utility belt with rear clasp & keeper
-  // strictly inside the retained [-0.1775..0.1775, -0.0525..0.0525, -0.051..0.0225]
-  // envelope and 2200-triangle budget (5 boxes = 60 tris on top of twin pouches).
-  const parts: THREE.BufferGeometry[] = [
-    // Centre lumbar strap seated at min z = -0.051
-    new THREE.BoxGeometry(0.15, 0.028, 0.02).translate(0, 0.012, -0.041),
-    // Angled side waist cheeks hugging the hip arc into each pouch
-    new THREE.BoxGeometry(0.1, 0.028, 0.02).rotateY(-0.22).translate(-0.104, 0.012, -0.028),
-    new THREE.BoxGeometry(0.1, 0.028, 0.02).rotateY(0.22).translate(0.104, 0.012, -0.028),
-    // Rear belt adjustment buckle plate & adjacent keeper loop
-    new THREE.BoxGeometry(0.038, 0.034, 0.01).translate(0, 0.012, -0.046),
-    new THREE.BoxGeometry(0.012, 0.034, 0.026).translate(0.042, 0.012, -0.038),
-    pouch.clone().translate(-0.14, 0, 0),
-    pouch.clone().translate(0.14, 0, 0),
+  // Follow the waist in the Hips frame. The buckle used to sit behind
+  // the trousers, with both cases sticking out into the swinging hands.
+  const strap = new THREE.BoxGeometry(0.355, 0.033, 0.018, 12, 1, 1);
+  const p = strap.getAttribute('position');
+  for (let i = 0; i < p.count; i++)
+    p.setZ(i, p.getZ(i) + 0.005 - 0.047 * (p.getX(i) / 0.1775) ** 2);
+  strap.translate(0, 0.013, 0);
+  strap.computeVertexNormals();
+  const brass = 0xd6a058;
+  const parts = [
+    beltColour(strap, 0x553626),
+    beltColour(
+      new RoundedBoxGeometry(0.046, 0.039, 0.007, 1, 0.003).translate(0, 0.013, 0.016),
+      brass
+    ),
+    beltColour(new THREE.BoxGeometry(0.035, 0.026, 0.002).translate(0, 0.013, 0.0198), 0x412b23),
+    beltColour(new THREE.BoxGeometry(0.021, 0.004, 0.002).translate(0.008, 0.013, 0.0215), brass),
   ];
+  for (const side of [-1, 1]) {
+    parts.push(
+      beltColour(
+        new THREE.BoxGeometry(0.01, 0.039, 0.023)
+          .rotateY(0.14 * side)
+          .translate(side * 0.044, 0.013, 0.002),
+        0x876044
+      ),
+      pouch
+        .clone()
+        .scale(1.12, 1, 0.78)
+        .rotateY(side * 0.465)
+        .translate(0.125 * side, 0, -0.0125)
+    );
+  }
   return assembleWorkerFitting(parts);
 }
+
 const TOOL_POUCH = createWorkerToolPouch();
 
 // Immutable shared accessories. Instance disposal must never dispose these.
@@ -1789,7 +2076,9 @@ export const SHARED_WORKER_GEOMETRY = {
   identityBadge: new RoundedBoxGeometry(0.062, 0.082, 0.009, 2, 0.004),
   chestRadio: createWorkerChestRadio(),
   eyePupil: new THREE.SphereGeometry(1, 10, 6),
-  glassesLens: new RoundedBoxGeometry(0.073, 0.042, 0.01, 2, 0.008),
+  // Keep a straight optical edge. A radius of half the lens depth
+  // collapses both rings of the bevel into the same plane.
+  glassesLens: new RoundedBoxGeometry(0.073, 0.042, 0.01, 2, 0.00465),
   glassesBridge: createWorkerGlassesFrame(),
 };
 

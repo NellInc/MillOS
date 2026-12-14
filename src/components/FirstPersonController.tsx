@@ -1,13 +1,18 @@
+import { carryPassenger, leaveRoute, requestRoute, useRoutePrompt } from '../stores/route42Ride';
+import { galleryLift, requestGallery, useLiftPrompt } from '../stores/galleryLift';
+import { routeMessages } from './FirstPersonController.messages';
+import { SEATED_EYE, useWheelchairMode } from '../stores/wheelchairMode';
 import React, { useRef, useEffect, useCallback } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import { PointerLockControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { clampShelterVerticalMovement } from '../constants/publicRealmLayout';
+import { clampWalkingSpawn } from '../utils/castleNavigation';
 import {
+  chairSpawnClear,
   sampleWalkingGroundHeight,
-  clampWalkingSpawn,
   moveWalkingPosition,
-} from '../utils/castleNavigation';
+} from '../utils/stepFreeNavigation';
 import { findFreeWalkingSpawn, walkingCollides } from '../utils/firstPersonSpawn';
 import { getTerrainGridSegments } from './terrain/terrainTypes';
 import { useGraphicsStore } from '../stores/graphicsStore';
@@ -45,6 +50,7 @@ import { LADDER_TOP_TOLERANCE, siloLadderAt } from '../utils/siloLadders';
 import { clearFirstPersonPose, writeFirstPersonPose } from '../utils/firstPersonPose';
 import { linkSceneInteractables, unlinkSceneInteractables } from '../utils/sceneInteractables';
 import { WorldCard } from './worldCard/WorldCard';
+import { ProcessReadout } from './infrastructure/ProcessReadout';
 import { updateSiloCard } from './worldCard/worldCardStore';
 import { useWindmillLearningStore } from '../stores/windmillLearningStore';
 import { useProcessInspectionStore } from '../stores/processInspectionStore';
@@ -59,7 +65,7 @@ const lessonOpen = (): boolean =>
   useWindmillLearningStore.getState().open || useProcessInspectionStore.getState().active !== null;
 
 // Movement configuration: paces come from utils/walkingPace.ts (D16).
-const PLAYER_HEIGHT = FIRST_PERSON_EYE_HEIGHT;
+
 const PLAYER_RADIUS = 0.4; // Collision radius
 // Vertical FOV. 105 was a fish-eye (~140 degrees across at 16:9); 75 is about
 // 106 degrees across, still wide but without stretched edges (Nell, 2026-11-07).
@@ -78,7 +84,12 @@ const collides = walkingCollides;
  * (utils/firstPersonSpawn.ts, shared with the phone controller).
  */
 const findFreeSpawn = (x: number, z: number): [number, number] =>
-  findFreeWalkingSpawn(x, z, getTerrainGridSegments(useGraphicsStore.getState().graphics.quality));
+  findFreeWalkingSpawn(
+    x,
+    z,
+    getTerrainGridSegments(useGraphicsStore.getState().graphics.quality),
+    useWheelchairMode.getState().enabled ? chairSpawnClear : undefined
+  );
 
 // Track pressed keys
 const pressedKeys = new Set<string>();
@@ -89,7 +100,7 @@ const exitForklift = (camera: THREE.Camera, id: string): number | null => {
   if (!point) return null;
   const [x, z] = findFreeSpawn(point[0], point[1]);
   const height =
-    PLAYER_HEIGHT +
+    (useWheelchairMode.getState().enabled ? SEATED_EYE : FIRST_PERSON_EYE_HEIGHT) +
     sampleWalkingGroundHeight(
       x,
       z,
@@ -132,6 +143,8 @@ interface FirstPersonControllerProps {
 }
 
 export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ onLockChange }) => {
+  const chair = useWheelchairMode((s) => s.enabled);
+  const PLAYER_HEIGHT = chair ? SEATED_EYE : FIRST_PERSON_EYE_HEIGHT;
   const { camera, gl, scene } = useThree();
   const controlsRef = useRef<any>(null);
   const velocity = useRef(new THREE.Vector3());
@@ -167,6 +180,8 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     );
     camera.position.set(spawnX, PLAYER_HEIGHT + groundY, spawnZ);
     currentHeight.current = camera.position.y;
+    verticalSpeed.current = 0;
+    jumpRequested.current = false;
     camera.lookAt(0, PLAYER_HEIGHT, 0);
 
     // Set wide FOV for FPS mode
@@ -177,6 +192,8 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
 
     // Restore the orbit pose and release pointer lock when unmounting (exiting FPS mode)
     return () => {
+      leaveRoute();
+      galleryLift.reset();
       camera.position.copy(prevPosition);
       if (camera instanceof THREE.PerspectiveCamera && prevFov !== null) {
         camera.fov = prevFov;
@@ -187,7 +204,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
         document.exitPointerLock();
       }
     };
-  }, [camera]);
+  }, [camera, PLAYER_HEIGHT]);
 
   // Keyboard handlers
   //
@@ -204,6 +221,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
    * 2026-11-07). True when it acted.
    */
   const interact = useCallback((): boolean => {
+    if (requestRoute() || requestGallery()) return true;
     const drive = useForkliftDriveStore.getState();
     if (drive.drivenId) {
       // At a station, E picks or drops (the store says when it used the press).
@@ -236,7 +254,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       // Space jumps (the forklift stop moved to X). Held Space does not bounce.
       if (plain && e.code === 'Space') {
         e.preventDefault();
-        if (!e.repeat) jumpRequested.current = true;
+        if (!e.repeat && !useWheelchairMode.getState().enabled) jumpRequested.current = true;
         return;
       }
       // R raises the forks from the cab (E is the activation key there too).
@@ -362,11 +380,33 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   // Movement update
   useFrame((_, delta) => {
     linkSceneInteractables(scene);
+    const riding =
+      carryPassenger(camera, PLAYER_HEIGHT) ||
+      galleryLift.carry(camera, PLAYER_HEIGHT, delta, !!useForkliftDriveStore.getState().drivenId);
     writeFirstPersonPose(
       camera.position.x,
       camera.position.z,
       _yaw.setFromQuaternion(camera.quaternion).y
     );
+    if (riding || galleryLift.upstairs) {
+      if (!riding && isLocked.current) {
+        const input = getNavigationIntent(pressedKeys);
+        galleryLift.walk(
+          camera,
+          input.strafe,
+          input.forward,
+          input.sprint,
+          clampNavigationDelta(delta)
+        );
+      }
+      useForkliftDriveStore.getState().setInReach(null);
+      jumpRequested.current = false;
+      verticalSpeed.current = 0;
+      velocity.current.setScalar(0);
+      currentHeight.current = camera.position.y;
+      clearAimedInteractable();
+      return;
+    }
     if (!isLocked.current) return;
     const movementDelta = clampNavigationDelta(delta);
     const keyboardIntent = getNavigationIntent(pressedKeys);
@@ -422,7 +462,10 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     }
 
     // A person's pace in the hall, a jog and a run outside it (D16).
-    const speed = walkingPace(camera.position.x, camera.position.z, keyboardIntent.sprint);
+    const speed = Math.min(
+      chair ? (keyboardIntent.sprint ? 2.7 : 1.4) : Infinity,
+      walkingPace(camera.position.x, camera.position.z, keyboardIntent.sprint)
+    );
 
     // On a ladder Q descends (E is the activation key, so it no longer climbs;
     // W/S do). Held apart from the horizontal direction so a diagonal walk does
@@ -441,7 +484,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
 
     // Check ladder status
     const ladder = siloLadderAt(camera.position.x, camera.position.z);
-    const ladderMaxHeight = ladder?.height ?? null;
+    const ladderMaxHeight = chair ? null : (ladder?.height ?? null);
 
     // Enter/Exit climbing mode
     if (ladderMaxHeight !== null) {
@@ -490,7 +533,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
           : null
       );
     } else {
-      updateSiloCard(siloAtTop, null);
+      updateSiloCard(siloAtTop, chair ? (ladder?.siloId ?? null) : null);
       // WALKING PHYSICS
       const terrainSegments = getTerrainGridSegments(useGraphicsStore.getState().graphics.quality);
       const previousFloor =
@@ -516,7 +559,9 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
         terrainSegments,
         true,
         PLAYER_HEIGHT,
-        checkCollision
+        checkCollision,
+        chair ? 1.48 : 1.8,
+        chair
       );
 
       const floorHeight =
@@ -526,7 +571,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       // Space takes off from the ground. On the ground the eye stays glued to
       // the mesh (stairs and slopes, as before); only a jump, or an eye left
       // above the ground (a ladder top, a cab), falls under gravity.
-      if (jumpRequested.current) {
+      if (!chair && jumpRequested.current) {
         jumpRequested.current = false;
         if (walkingOnGround && verticalSpeed.current === 0) verticalSpeed.current = JUMP_SPEED;
       }
@@ -604,6 +649,10 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
   const workOffer = useForkliftDriveStore((state) => state.workOffer);
   const workRefusal = useForkliftDriveStore((state) => state.workRefusal);
   const t = useT(forkliftPromptMessages);
+  const bus = useRoutePrompt((s) => s.label);
+  const lift = useLiftPrompt((s) => s.label);
+  const route = lift ?? bus;
+  const tRoute = useT(routeMessages);
   const tWork = useT(forkliftWorkMessages);
   const tInteract = useT(interactPromptMessages);
   // A phone sheet is read, not walked through: the dot drew over its tabs.
@@ -628,7 +677,33 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
       {/* Crosshair dot */}
       <div className="w-1.5 h-1.5 bg-white/80 rounded-full shadow-sm" />
       <WorldCard />
-      {promptId && prompt && (
+      {!route && !drivenId && !inReachId && !aimedPrompt && <ProcessReadout />}
+      {route && (
+        <div
+          role="status"
+          className="absolute top-[25%] max-w-[92vw] rounded-2xl bg-emerald-950/95 text-white shadow-lg ring-1 ring-amber-200/50"
+        >
+          {route === 'waiting' ||
+          route === 'callMill' ||
+          route === 'callMeadow' ||
+          route === 'liftUp' ||
+          route === 'liftDown' ? (
+            <button
+              type="button"
+              onClick={lift ? requestGallery : requestRoute}
+              className="pointer-events-auto flex min-h-12 items-center gap-3 px-4 py-2 text-sm font-medium"
+            >
+              {!touch && (
+                <kbd className="rounded bg-amber-200 px-2 py-1 font-mono text-emerald-950">E</kbd>
+              )}
+              {tRoute(route)}
+            </button>
+          ) : (
+            <p className="px-4 py-3 text-sm">{tRoute(route)}</p>
+          )}
+        </div>
+      )}
+      {!route && promptId && prompt && (
         <div
           data-testid="forklift-drive-prompt"
           className="absolute top-1/2 left-1/2 -translate-x-1/2 translate-y-8 flex items-center gap-2 rounded-lg bg-slate-900/80 px-3 py-1.5 text-sm text-white"
@@ -653,6 +728,7 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
 // FPS mode instructions overlay
 export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible }) => {
   const t = useT(fpsInstructionsMessages);
+  const chair = useWheelchairMode((s) => s.enabled);
   const [captureFailed, setCaptureFailed] = React.useState(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const pending = useRef(false);
@@ -748,10 +824,12 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible }) => 
           <div className="bg-slate-800/50 rounded-lg p-3">
             <div className="flex items-center gap-2 mb-2">
               <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">
-                {t('keySpace')}
+                {chair ? t('chair') : t('keySpace')}
               </kbd>
             </div>
-            <span className="text-slate-300 text-sm">{t('jump')}</span>
+            <span className="text-slate-300 text-sm">
+              {chair ? t('chairSiloAction') : t('jump')}
+            </span>
           </div>
 
           <div className="bg-slate-800/50 rounded-lg p-3">
@@ -767,7 +845,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible }) => 
                 Shift
               </kbd>
             </div>
-            <span className="text-slate-300 text-sm">{t('sprint')}</span>
+            <span className="text-slate-300 text-sm">{chair ? t('faster') : t('sprint')}</span>
           </div>
 
           <div className="bg-slate-800/50 rounded-lg p-3">

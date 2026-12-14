@@ -5,6 +5,8 @@
  * Camera follows the physics body position.
  */
 
+import { galleryLift, requestGallery } from '../../stores/galleryLift';
+import { carryPassenger, leaveRoute, requestRoute } from '../../stores/route42Ride';
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import { PointerLockControls } from '@react-three/drei';
@@ -14,14 +16,13 @@ import * as THREE from 'three';
 import { clampShelterVerticalMovement } from '../../constants/publicRealmLayout';
 import { useUIStore } from '../../stores/uiStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
+import { isWithinWalkingDomain, clampWalkingSpawn } from '../../utils/castleNavigation';
 import {
   sampleWalkingGroundHeight,
-  isWithinWalkingDomain,
-  clampWalkingSpawn,
   walkingBlocks,
   isDryWalkingGround,
   moveWalkingPosition,
-} from '../../utils/castleNavigation';
+} from '../../utils/stepFreeNavigation';
 import { walkingObstacleBlocks } from '../../utils/walkingObstacles';
 import { getTerrainGridSegments } from '../terrain/terrainTypes';
 import {
@@ -156,6 +157,8 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
     camera.lookAt(0, PHYSICS_CONFIG.player.height, 0);
 
     return () => {
+      leaveRoute();
+      galleryLift.reset();
       if (camera instanceof THREE.PerspectiveCamera) {
         camera.fov = ORBIT_FOV;
         camera.updateProjectionMatrix();
@@ -169,6 +172,18 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
   // Keyboard event handlers
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        isLocked.current &&
+        e.code === 'KeyE' &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        (requestRoute() || requestGallery())
+      ) {
+        e.preventDefault();
+        return;
+      }
       if (shouldHandleNavigationKey(e)) {
         pressedKeys.add(e.code);
         if (shouldPreventNavigationDefault(e.code)) e.preventDefault();
@@ -184,12 +199,23 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
       if (document.hidden) clearPressedKeys();
     };
 
+    const click = (e: MouseEvent) => {
+      if (
+        isLocked.current &&
+        document.pointerLockElement &&
+        e.button === 0 &&
+        (requestRoute() || requestGallery())
+      )
+        e.preventDefault();
+    };
+    window.addEventListener('mousedown', click);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', clearPressedKeys);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
+      window.removeEventListener('mousedown', click);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', clearPressedKeys);
@@ -202,9 +228,34 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
 
   // Movement update
   useFrame((_state, delta) => {
-    if (!rigidBodyRef.current || !isLocked.current) return;
-
+    if (!rigidBodyRef.current) return;
     const rb = rigidBodyRef.current;
+    const passenger = carryPassenger(camera, PHYSICS_CONFIG.player.height);
+    const riding = !passenger && galleryLift.carry(camera, PHYSICS_CONFIG.player.height, delta);
+    if (passenger || riding || galleryLift.upstairs) {
+      if (!passenger && !riding && isLocked.current) {
+        const input = getNavigationIntent(pressedKeys);
+        galleryLift.walk(
+          camera,
+          input.strafe,
+          input.forward,
+          input.sprint,
+          clampNavigationDelta(delta)
+        );
+      }
+      // The controller owns both thresholds and the independent upper slab.
+      // Rejoin ground physics only at the end of the exit, with no momentum.
+      if (!passenger && rb.isEnabled() === (galleryLift.moving || galleryLift.upstairs))
+        rb.setEnabled(!galleryLift.moving && !galleryLift.upstairs);
+      const p = previousPosition.current;
+      p.x = camera.position.x;
+      p.z = camera.position.z;
+      p.y = camera.position.y - PHYSICS_CONFIG.player.height + MIN_BODY_HEIGHT;
+      rb.setLinvel(directionRef.current.setScalar(0), true);
+      rb.setTranslation(p, true);
+      return;
+    }
+    if (!isLocked.current) return;
     const cappedDelta = clampNavigationDelta(delta);
     const keyboardIntent = getNavigationIntent(pressedKeys);
 

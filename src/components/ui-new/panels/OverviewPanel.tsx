@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import { formatPaceRatio, PACE_GAME_SPEEDS, STANDARD_GAME_SPEED } from '../../../simulation/pace';
 import { useRunningThroughput } from '../../../hooks/useRunningThroughput';
 import { paceMessages } from '../../../simulation/pace.messages';
+import { harvestSource, sampleFarmHarvest } from '../../../simulation/farmHarvest';
 import { AnimatePresence } from 'framer-motion';
 import {
   Activity,
@@ -675,6 +676,52 @@ function lotSupplierText(lot: SourceLot): string {
   return lot.supplier;
 }
 
+/** Only the field strip subscribes to the clock. Progress is cut area;
+ * tonnes enter the trace only upon physical acceptance at the dock. */
+const HarvestStrip = React.memo(function HarvestStrip() {
+  const t = useT(overviewPanelMessages);
+  const minute = useGameSimulationStore((s) => s.gameDay * 1440 + selectClockMinuteOfDay(s));
+  const lots = useMaterialFlowStore((s) => s.sourceLots);
+  const field = sampleFarmHarvest(minute / 60);
+  const source = harvestSource({ day: 0, hour: minute / 60 });
+  const receipt = useMemo(() => {
+    if (source) for (const lot of lots.values()) if (lot.supplier === source) return lot;
+  }, [source, lots]);
+  return (
+    <div className="mb-3 space-y-1 text-[11px] tabular-nums text-amber-100">
+      <div className="flex flex-wrap justify-between gap-x-2">
+        <span>Millbrook Farm</span>
+        <span>
+          {field.returning
+            ? t('fieldRegrowth')
+            : t('fieldProgress', {
+                pass: formatFixed(field.pass, 0),
+                total: formatFixed(field.passes, 0),
+                percent: formatFixed(field.fraction * 100, 0),
+              })}
+        </span>
+      </div>
+      <div aria-hidden="true" className="flex h-1 gap-0.5">
+        {Array.from({ length: field.passes }, (_, index) => (
+          <div key={index} className="flex-1 overflow-hidden rounded-sm bg-slate-700">
+            <div
+              className="h-full origin-left bg-amber-300"
+              style={{
+                transform: `scaleX(${Math.min(1, Math.max(0, field.fraction * field.passes - index))})`,
+              }}
+            />
+          </div>
+        ))}
+      </div>
+      {receipt && (
+        <div className="text-slate-300">
+          {t('fieldReceipt', { id: receipt.id, kg: formatKgTenths(receipt.receivedKg) })}
+        </div>
+      )}
+    </div>
+  );
+});
+
 export const BatchGenealogySection: React.FC = React.memo(() => {
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   // A recall is terminal and scraps the mass, so it is asked once before acting.
@@ -940,6 +987,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
           })}
         </div>
       </div>
+      <HarvestStrip />
       {displayedBatches.length === 0 ? (
         <p className="py-2 text-xs text-slate-300">{t('firstBatch')}</p>
       ) : (

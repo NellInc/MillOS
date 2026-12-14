@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/renderLayers';
-import { CANAL_FOOTBRIDGE_ACCESS } from '../../constants/publicRealmLayout';
+import { CANAL_VERGE } from '../../constants/publicRealmLayout';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { getRuntimeMode } from '../../runtime/runtimeMode';
 import { getStartupSnapshot, startupDrawsOffscreen } from '../../utils/startupReadiness';
@@ -28,17 +28,11 @@ export const WEST_FACTORY_PATH_LAMPS: [number, number, number][] = [
 /** Bank-mounted lanterns beside the real bridge approaches, clear of the walking strip.
  * Working if both feet touch dry ground and the pools stop before the canal water.
  */
-export const CANAL_CROSSING_LAMPS = [-1, 1].map((side) => {
-  const bridge = CANAL_FOOTBRIDGE_ACCESS;
-  const edge = side < 0 ? bridge.minX : bridge.maxX;
-  return {
-    id: side < 0 ? 'west' : 'east',
-    position: [
-      edge + side * (bridge.steps * bridge.going + 1.5),
-      EXTERIOR_LAYERS.ground,
-      bridge.z + bridge.halfWidth + 0.75,
-    ] as [number, number, number],
-  };
+// A shortening of the stair flight used to drag both posts into the walk.
+// The west lamp also has to stand outside the clipped hedge.
+export const CANAL_CROSSING_LAMPS = (['west', 'east'] as const).map((id) => {
+  const { x, z } = id === 'west' ? CANAL_VERGE.westCrossing : CANAL_VERGE.eastCrossing;
+  return { id, position: [x, EXTERIOR_LAYERS.ground, z] as [number, number, number] };
 });
 export const CANAL_CROSSING_LIGHT = {
   // Midpoint of the delivered Victorian optic's 3.935-4.245 m aperture.
@@ -715,7 +709,7 @@ export const ExteriorLampDriver: React.FC = () => {
     // Additive pools are deliberately restrained. At full night they should
     // reveal the road surface and fixture spacing without merging into a flat
     // amber carpet when several yard poles overlap.
-    LAMP_POOL_MATERIAL.opacity = level * 0.34;
+    LAMP_POOL_MATERIAL.opacity = level * 0.29;
     // Skip the additive draw entirely while it would add nothing (clear days).
     LAMP_POOL_MATERIAL.visible = LAMP_POOL_MATERIAL.opacity > 0.002;
     for (const entry of pointLights) {

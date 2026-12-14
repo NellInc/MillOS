@@ -6,6 +6,7 @@ import {
   RAILWAY_LEVELS,
   RAILWAY_STATION,
   RAILWAY_TRACK_X,
+  STATION_GRADES,
 } from '../../constants/railwayLayout';
 import { PROCEDURAL_TEXTURES } from '../../utils/sharedMaterials';
 import { applyWorldSurface } from '../../utils/worldSurface';
@@ -640,7 +641,6 @@ function shapeMatrix(along: 'x' | 'z', sign: 1 | -1, at: V3): THREE.Matrix4 {
 }
 
 function buildPlatforms(b: StationBatches) {
-  const ramp = RAILWAY_STATION.rampLength;
   for (const [platform, edgeX, backX, edgeSide] of [
     [P1, P1.maxX, P1.minX, 1],
     [P2, P2.minX, P2.maxX, -1],
@@ -672,11 +672,18 @@ function buildPlatforms(b: StationBatches) {
     );
     // Ramps down to the ground at both ends: a brick body like the platform's,
     // so the sides read as wall from the forecourt, under a paved top.
-    for (const [z0, z1, top0, top1] of [
-      [platform.minZ - ramp, platform.minZ, G + 0.02, P],
-      [platform.maxZ, platform.maxZ + ramp, P, G + 0.02],
-    ] as const) {
-      wedge(b.brick, platform.minX, platform.maxX, z0, z1, G, top0 - 0.01, top1 - 0.01, C.brick);
+    for (const [z0, top0, z1, top1] of STATION_GRADES) {
+      wedge(
+        b.brick,
+        platform.minX,
+        platform.maxX,
+        z0,
+        z1,
+        G - 0.04,
+        top0 - 0.01,
+        top1 - 0.01,
+        C.brick
+      );
       b.paving.polygon(
         [
           [platform.minX, top0, z0],
@@ -716,7 +723,7 @@ function buildPlatforms(b: StationBatches) {
     RAILWAY_TRACK_X[track] - 0.836,
     RAILWAY_TRACK_X[track] + 0.836,
   ]);
-  const stops = [P1.maxX - 1, ...rails.flatMap((x) => [x - 0.09, x + 0.09]), P2.minX + 1];
+  const stops = [P1.maxX, ...rails.flatMap((x) => [x - 0.09, x + 0.09]), P2.minX];
   const boardTop = RAILWAY_LEVELS.railTop - 0.015;
   // Eight timbers across the width, with open joints between them.
   const planks = 8;
@@ -730,24 +737,6 @@ function buildPlatforms(b: StationBatches) {
         j % 3 === 1 ? C.timberDark : C.timber
       );
     }
-  // Sloping approach boards from the ground up to the crossing at both ends.
-  for (const [edge, out] of [
-    [stops[0], -1],
-    [stops[stops.length - 1], 1],
-  ] as const) {
-    const run = 1.6;
-    const approach = new THREE.Shape();
-    approach.moveTo(0, G);
-    approach.lineTo(run, G);
-    approach.lineTo(0, boardTop);
-    approach.lineTo(0, G);
-    b.paint.extrude(
-      approach,
-      2.4,
-      shapeMatrix('x', out, [edge, 0, out > 0 ? crossingZ - 1.2 : crossingZ + 1.2]),
-      C.timber
-    );
-  }
 }
 
 function buildBuilding(b: StationBatches) {
@@ -940,22 +929,24 @@ function buildBuilding(b: StationBatches) {
   // along it, and a capped pier at the foot.
   const cheekFoot = G + 0.62;
   const cheekTop = P + 0.75;
-  const profile = new THREE.Shape();
-  profile.moveTo(foot, G);
-  profile.lineTo(face, G);
-  profile.lineTo(face, cheekTop);
-  profile.lineTo(foot, cheekFoot);
-  profile.lineTo(foot, G);
-  const slope = Math.atan2(cheekTop - cheekFoot, face - foot);
-  const lift = 0.05 / Math.cos(slope);
   for (const side of [-1, 1]) {
+    // Open the full south side of the enlarged top landing to the ramp.
+    const end = side > 0 ? face - landing : face;
+    const profile = new THREE.Shape();
+    profile.moveTo(foot, G);
+    profile.lineTo(end, G);
+    profile.lineTo(end, cheekTop);
+    profile.lineTo(foot, cheekFoot);
+    profile.lineTo(foot, G);
+    const slope = Math.atan2(cheekTop - cheekFoot, end - foot);
+    const lift = 0.05 / Math.cos(slope);
     const zMin = Math.min(ez + side * halfWidth, ez + side * (halfWidth + cheek));
     const zMid = zMin + cheek / 2;
     b.brick.extrude(profile, cheek, shapeMatrix('x', 1, [0, 0, zMin]), C.brick);
     beam(
       b.paving,
       [foot + 0.3, cheekFoot + lift + 0.3 * Math.tan(slope), zMid],
-      [face, cheekTop + lift, zMid],
+      [end, cheekTop + lift, zMid],
       0.1,
       cheek + 0.08,
       C.stone
@@ -1576,8 +1567,8 @@ function buildFurniture(b: StationBatches) {
     [P1.minX + 1.2, P, 80],
     [P2.maxX - 0.8, P, 36],
     [P2.maxX - 0.8, P, 62],
-    [B.minX - 3.55, G, RAILWAY_STATION.entranceZ - 1.9],
-    [B.minX - 3.55, G, RAILWAY_STATION.entranceZ + 1.9],
+    [B.minX - 4.95, G, RAILWAY_STATION.entranceZ - 1.9],
+    [B.minX - 4.95, G, RAILWAY_STATION.entranceZ + 1.9],
   ];
   tubs.forEach((at, i) => planter(b, at, 0.38, false, i + 3));
   // Station gardens on platform 1's open ends: a brick kerb round dark soil,

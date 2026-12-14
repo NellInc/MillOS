@@ -394,19 +394,6 @@ const DOCK_SIGN_TEXT_MATERIAL = new THREE.MeshStandardMaterial({
 export const DOCK_FRAME_MATERIALS: Readonly<Record<string, THREE.Material>> = MATERIALS;
 
 /**
- * Where the dock label board sits, in the opening's local +Z (outdoors).
- *
- * MillScene places both openings 2 m inside the wall line (z = +/-48 against
- * the +/-50 portals), and `buildFactoryGlazing` puts the facade panes 0.31 m
- * outside the wall line with 0.16 m-deep frames, so the frame face is at local
- * 2 + 0.31 + 0.08 = 2.39. The 0.15 m board is centred 0.17 m proud of that, and
- * a short standoff (overlapping both by 5 mm, so no face is coplanar) bolts it
- * to the mullion at x = 0.
- */
-const DOCK_SIGN_LOCAL_Z = 2.56;
-const DOCK_SIGN_STANDOFF = 0.11;
-
-/**
  * Floor hazard paint at the dock threshold: 26 m of it, and the largest flat
  * row this branch had.
  *
@@ -745,6 +732,64 @@ export function dockHoodBraces(width: number, height: number) {
   });
 }
 
+/** The frame is 2 m inside the facade. Clamp the boards on opposite sides
+ * of the central mullion at 2 + 0.31 m. Each bolt seats 5 mm inside both
+ * panels. An indoor label behind the same sheet of glass loses its middle
+ * letters to the mullion, even when the outside of the sign reads clearly. */
+export function DockLabelBoard({ height, label }: { height: number; label: string }) {
+  return (
+    <group position={[0, height + 2.5, 2.31]}>
+      <mesh
+        geometry={UNIT_BOX}
+        material={MATERIALS.flange}
+        scale={[0.2, 0.28, 0.36]}
+        position={[0, -0.34, 0]}
+      />
+      <mesh
+        geometry={UNIT_BOX}
+        material={MATERIALS.flange}
+        scale={[0.2, 0.28, 0.36]}
+        position={[0, 0.34, 0]}
+      />
+      <mesh
+        geometry={UNIT_BOX}
+        material={MATERIALS.sign}
+        scale={[6, 1.2, 0.15]}
+        position={[0, 0, 0.25]}
+      />
+      <mesh
+        geometry={UNIT_BOX}
+        material={MATERIALS.flange}
+        scale={[6.06, 1.24, 0.15]}
+        position={[0, 0, -0.25]}
+      />
+      {/* Backlit fascia lettering stays legible under storm dusk canopy shadows. */}
+      <Text
+        position={[0, 0, 0.35]}
+        fontSize={0.6}
+        color="#ffffff"
+        anchorX="center"
+        anchorY="middle"
+        material={DOCK_SIGN_TEXT_MATERIAL}
+      >
+        {label}
+      </Text>
+      {/* Matching hall-facing painted lettering so the portal reads from inside the mill floor. */}
+      <Text
+        position={[0, 0, -0.345]}
+        rotation={[0, Math.PI, 0]}
+        fontSize={0.52}
+        color="#f8fafc"
+        anchorX="center"
+        anchorY="middle"
+        surface="painted"
+      >
+        {label}
+      </Text>
+    </group>
+  );
+}
+
 /**
  * Underside of the roof purlin over world x: the deck's lower face
  * (`roofDeckTopAt` less the 0.36 m deck, measured square to the pitch) less the
@@ -1054,59 +1099,7 @@ export const OpenDockOpening: React.FC<OpenDockOpeningProps> = ({
         </group>
       )}
 
-      {/* Dock label sign, on the OUTSIDE of the facade glazing. It used to hang
-          0.5 m in front of the opening, 1.5 m inside the wall line, where the
-          gable column and the glazing mullion over the door stood between it
-          and every exterior camera ("SH PPING" in shipping and
-          logistics-close). The column is gone from the opening and the panes
-          now meet in one mullion at x = 0; the board is bolted to that mullion
-          through a short standoff, in front of everything. */}
-      <group position={[0, height + 2.5, DOCK_SIGN_LOCAL_Z]}>
-        {/* Twin outer mounting standoffs clear of the hall-facing lettering */}
-        <mesh
-          geometry={UNIT_BOX}
-          material={MATERIALS.flange}
-          scale={[0.2, 0.36, DOCK_SIGN_STANDOFF]}
-          position={[-2.2, 0, -0.086 - DOCK_SIGN_STANDOFF / 2 + 0.005]}
-        />
-        <mesh
-          geometry={UNIT_BOX}
-          material={MATERIALS.flange}
-          scale={[0.2, 0.36, DOCK_SIGN_STANDOFF]}
-          position={[2.2, 0, -0.086 - DOCK_SIGN_STANDOFF / 2 + 0.005]}
-        />
-        {/* Galvanized rear backing plate framing the hall-facing side */}
-        <mesh
-          geometry={UNIT_BOX}
-          material={MATERIALS.flange}
-          scale={[6.06, 1.24, 0.02]}
-          position={[0, 0, -0.086]}
-        />
-        <mesh geometry={UNIT_BOX} material={MATERIALS.sign} scale={[6, 1.2, 0.15]} />
-        {/* Backlit fascia lettering stays legible under storm dusk canopy shadows. */}
-        <Text
-          position={[0, 0, 0.1]}
-          fontSize={0.6}
-          color="#ffffff"
-          anchorX="center"
-          anchorY="middle"
-          material={DOCK_SIGN_TEXT_MATERIAL}
-        >
-          {label}
-        </Text>
-        {/* Matching hall-facing painted lettering so the portal reads from inside the mill floor. */}
-        <Text
-          position={[0, 0, -0.105]}
-          rotation={[0, Math.PI, 0]}
-          fontSize={0.52}
-          color="#f8fafc"
-          anchorX="center"
-          anchorY="middle"
-          surface="painted"
-        >
-          {label}
-        </Text>
-      </group>
+      <DockLabelBoard height={height} label={label} />
     </group>
   );
 };

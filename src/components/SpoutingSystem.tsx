@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { applyWorldSurface } from '../utils/worldSurface';
 import { onVisualTerm, visualTerm } from '../runtime/visualTerms';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { MachineData, MachineType } from '../types';
+import { MachineData } from '../types';
 import { SITE_LAYOUT, PROCESS_GALLERY_POST_X } from '../constants/siteLayout';
 import { audioManager } from '../utils/audioManager';
 import { useAudioInitialized } from '../hooks/useAudioState';
@@ -16,7 +16,10 @@ import { selectSafetyHoldActive, useGameSimulationStore } from '../stores/gameSi
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { useProductionStore } from '../stores/productionStore';
 import { useMaterialFlowStore } from '../stores/materialFlowStore';
-import { isFlowAudible, machineFlowState } from '../simulation/lineFlow';
+import { isFlowAudible, lineMotionRate, machineFlowState } from '../simulation/lineFlow';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { createSightAssembly, fitSightPort, type SightPort } from './flow/spoutSightGlass';
+import { readSpoutPort, spoutTravel } from './flow/spoutTraffic';
 import { useShallow } from 'zustand/react/shallow';
 import { generateProceduralNormal } from '../textures/normalGenerator';
 import { useInstanceDistanceLod } from './performance/DistanceLod';
@@ -703,94 +706,9 @@ export const SpoutingSystem = React.memo<{
   // stop, so the flow sound stops with it and resumes when the hold clears.
   const safetyHold = useGameSimulationStore(selectSafetyHoldActive);
   const quality = useGraphicsStore(useShallow((state) => state.graphics.quality));
-  // Extract stable machine data to prevent unnecessary re-renders.
-  // Shared with GrainFlow through `spoutRoutes`, so both agree on when the
-  // layout has actually changed (and ignore per-tick status churn).
+  const showGrain = useGraphicsStore((state) => state.graphics.enableGrainFlow);
+  const reducedMotion = useReducedMotion();
   const machineKey = useMemo(() => spoutMachineKey(machines), [machines]);
-
-  // Calculate spouting sound positions (midpoints of key pipe connections)
-  const spoutPositions = useMemo(() => {
-    // `machineId` is the machine the product is pouring into or through; the
-    // pour is audible only while that machine is working.
-    const positions: { id: string; machineId: string; x: number; y: number; z: number }[] = [];
-    const silos = machines.filter((m) => m.type === MachineType.SILO);
-    const mills = machines.filter((m) => m.type === MachineType.ROLLER_MILL);
-    const sifters = machines.filter((m) => m.type === MachineType.PLANSIFTER);
-
-    // Add sound positions at key pipe junctions
-    mills.forEach((mill, i) => {
-      const silo = silos[i % silos.length];
-      if (silo) {
-        positions.push({
-          id: `spout-silo-mill-${i}`,
-          machineId: mill.id,
-          x: (silo.position[0] + mill.position[0]) / 2,
-          y: 8,
-          z: (silo.position[2] + mill.position[2]) / 2,
-        });
-      }
-    });
-
-    sifters.forEach((sifter, i) => {
-      positions.push({
-        id: `spout-sifter-${i}`,
-        machineId: sifter.id,
-        x: sifter.position[0],
-        y: sifter.position[1],
-        z: sifter.position[2],
-      });
-    });
-
-    return positions;
-  }, [machineKey]); // Use stable key instead of full machines array
-
-  // Each pour sound follows the product it stands for: silent while the shift
-  // clock or a safety hold stops the plant, and while its machine is critical,
-  // idle or starved (the state the machine itself animates from). Reconciled
-  // from the frame loop on a throttle, so per-tick status churn never
-  // re-renders this component.
-  const audioReady = useAudioInitialized();
-  const playingRef = useRef(new Set<string>());
-  useEffect(() => {
-    const playing = playingRef.current;
-    return () => {
-      playing.forEach((id) => audioManager.stopSpoutingSound(id));
-      playing.clear();
-    };
-  }, [enableAudio, audioReady, spoutPositions]);
-
-  useFrame(() => {
-    if (!isTabVisible) return;
-    const playing = playingRef.current;
-    if (shouldRunThisFrame(15)) {
-      const { gameSpeed } = useGameSimulationStore.getState();
-      const machinesNow = useProductionStore.getState().machines;
-      const buffers = useMaterialFlowStore.getState().machineBuffers;
-      for (let index = 0; index < spoutPositions.length; index += 1) {
-        const pos = spoutPositions[index];
-        const audible =
-          enableAudio &&
-          audioReady &&
-          isFlowAudible(
-            machineFlowState(pos.machineId, machinesNow, buffers),
-            gameSpeed,
-            safetyHold
-          );
-        if (audible && !playing.has(pos.id)) {
-          audioManager.startSpoutingSound(pos.id, pos.x, pos.y, pos.z);
-          playing.add(pos.id);
-        } else if (!audible && playing.has(pos.id)) {
-          audioManager.stopSpoutingSound(pos.id);
-          playing.delete(pos.id);
-        }
-      }
-    }
-    // Spatial volume is fine at ~30fps; throttle to reduce per-frame audio work
-    if (playing.size === 0 || !shouldRunThisFrame(2)) return;
-    for (const id of playing) {
-      audioManager.updateSpoutingSpatialVolume(id);
-    }
-  });
 
   // Silhouette quality by tier. 8 radial segments on a 0.17 m pipe is a visible
   // octagon at interior camera distance; the routes are merged into 3 draw
@@ -808,14 +726,17 @@ export const SpoutingSystem = React.memo<{
     const dummy = new THREE.Object3D();
     const tangentTarget = new THREE.Vector3();
 
-    // Curves come from the shared route builder so GrainFlow puts product
-    // inside these exact pipes.
     const spoutRoutes = buildSpoutRoutes(machines);
     const radii = spoutRouteRadii(spoutRoutes);
-    spoutRoutes.forEach(({ family, curve, length }, index) => {
-      routeGeometries[family].push(
-        spoutTubeArcLengthUvs(createSpoutTubeGeometry(curve, radialSegments, radii[index]))
+    const ports: SightPort[] = [];
+    spoutRoutes.forEach((route, index) => {
+      const { family, curve, length } = route;
+      const steel = spoutTubeArcLengthUvs(
+        createSpoutTubeGeometry(curve, radialSegments, radii[index])
       );
+      const port = fitSightPort(route, radii[index], steel, showGrain);
+      if (port) ports.push(port);
+      routeGeometries[family].push(steel);
 
       // Real spouting is bolted up roughly every 3-4 m. Flanges are instanced
       // into one draw call, so density here is nearly free and it is what makes
@@ -877,9 +798,62 @@ export const SpoutingSystem = React.memo<{
 
     const hangers = buildSpoutHangers(spoutRoutes, radii);
 
-    return { routes, flangeMatrices, portMatrices, hangers };
+    const inspection = showGrain && ports.length ? createSightAssembly(ports) : null;
+    return { routes, flangeMatrices, portMatrices, hangers, ports, inspection };
     // Stable layout key + tier, not the machines array (status ticks constantly).
-  }, [machineKey, radialSegments]);
+  }, [machineKey, radialSegments, showGrain]);
+
+  const { ports, inspection } = pipeData;
+  const audioReady = useAudioInitialized();
+  const playingRef = useRef(new Set<string>());
+  useEffect(() => {
+    const playing = playingRef.current;
+    return () => {
+      playing.forEach((id) => audioManager.stopSpoutingSound(id));
+      playing.clear();
+    };
+  }, [enableAudio, audioReady, ports, isTabVisible, safetyHold]);
+
+  useFrame((_, delta) => {
+    if (!isTabVisible) return;
+    const game = useGameSimulationStore.getState();
+    const held = selectSafetyHoldActive(game);
+    const production = useProductionStore.getState();
+    const rate = lineMotionRate(production.productionSpeed, game.gameSpeed, held);
+    const { network, machineBuffers } = useMaterialFlowStore.getState();
+    let changed = false;
+    const playing = playingRef.current;
+    for (const port of ports) {
+      const previous = port.kgPerSecond;
+      const previousMaize = port.maizeFraction;
+      readSpoutPort(port.route, network.segments, port);
+      const state =
+        port.kgPerSecond > 0
+          ? machineFlowState(port.machineId, production.machines, machineBuffers)
+          : null;
+      if (state === 'stopped' || state === 'faulted') port.kgPerSecond = 0;
+      if (previous !== port.kgPerSecond || previousMaize !== port.maizeFraction) changed = true;
+
+      // Audio follows the same physical mouths even when the visual option
+      // is off. Reconcile holds immediately, not at the next spatial refresh.
+      const audible =
+        enableAudio &&
+        audioReady &&
+        rate > 0 &&
+        port.kgPerSecond > 0 &&
+        isFlowAudible(state, game.gameSpeed, held);
+      const { soundId, position } = port;
+      if (audible && !playing.has(soundId)) {
+        audioManager.startSpoutingSound(soundId, position.x, position.y, position.z);
+        playing.add(soundId);
+      } else if (!audible && playing.delete(soundId)) audioManager.stopSpoutingSound(soundId);
+    }
+    if (changed) inspection?.refresh();
+    if (!reducedMotion) inspection?.advance(spoutTravel(delta, rate));
+    if (playing.size && shouldRunThisFrame(2)) {
+      for (const id of playing) audioManager.updateSpoutingSpatialVolume(id);
+    }
+  });
 
   // Dispose route geometries on unmount or when dependencies change. Module-level
   // materials and instanced detail geometry remain shared for the application lifetime.
@@ -890,6 +864,7 @@ export const SpoutingSystem = React.memo<{
         LIVE_SPOUT_GEOMETRIES.delete(geometry);
         geometry.dispose();
       });
+      pipeData.inspection?.dispose();
     };
   }, [pipeData]);
 
@@ -909,6 +884,13 @@ export const SpoutingSystem = React.memo<{
           receiveShadow
         />
       ))}
+      {inspection && (
+        <>
+          <primitive object={inspection.frame} />
+          <primitive object={inspection.glass} />
+          <primitive object={inspection.product} />
+        </>
+      )}
       <InstancedPipeFlanges matrices={pipeData.flangeMatrices} />
       <SpoutInspectionPorts matrices={pipeData.portMatrices} />
       <PipeSupports />

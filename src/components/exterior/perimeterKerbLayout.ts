@@ -233,3 +233,31 @@ export function kerbRunBoxes(run: PerimeterKerbRun): {
     kerb: block(kerbInner, kerbOuter, kerbTop, kerbFrom, kerbTo),
   };
 }
+
+/**
+ * Whether world (x, z) lies inside the mill perimeter hardstanding, its
+ * concrete edge channel and raised kerb (`PERIMETER_KERB_SECTION.kerbOuter`),
+ * or the receiving-yard extra paving, expanded by `margin` metres.
+ */
+export function inPerimeterKerbFootprint(x: number, z: number, margin = 0): boolean {
+  const reach = PERIMETER_KERB_SECTION.kerbOuter + margin;
+  if (
+    x >= PERIMETER_KERB_RECT.minX - reach &&
+    x <= PERIMETER_KERB_RECT.maxX + reach &&
+    z >= PERIMETER_KERB_RECT.minZ - reach &&
+    z <= PERIMETER_KERB_RECT.maxZ + reach
+  ) {
+    return true;
+  }
+  for (const paving of PERIMETER_KERB_EXTRA_PAVING) {
+    if (
+      x >= paving.minX - margin &&
+      x <= paving.maxX + margin &&
+      z >= paving.minZ - margin &&
+      z <= paving.maxZ + margin
+    ) {
+      return true;
+    }
+  }
+  return false;
+}

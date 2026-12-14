@@ -122,6 +122,23 @@ export const beginStaticBatch = (): symbol => {
   return token;
 };
 
+/**
+ * An empty root (every child hidden, or an ErrorBoundary rendered null) has
+ * nothing to batch. Once it has stayed empty for as many polls as the
+ * stability check takes, and no asset or lazy import is still loading that
+ * could fill it (only static batches are pending), its startup task is
+ * released so the cover can open. Polling continues, so meshes that appear
+ * later are still batched.
+ */
+export const shouldReleaseEmptyStaticBatch = (
+  emptyPolls: number,
+  snapshot: { pendingAssets: number; pendingTasks: number },
+  pendingStaticBatchCount: number = pendingStaticBatches.size
+): boolean =>
+  emptyPolls >= 3 &&
+  snapshot.pendingAssets === 0 &&
+  snapshot.pendingTasks <= pendingStaticBatchCount;
+
 export const finishStaticBatch = (token: symbol): void => {
   const finishStartupTask = pendingStaticBatches.get(token);
   if (!finishStartupTask) return;
@@ -1333,6 +1350,7 @@ export const StaticMeshBatch: React.FC<StaticMeshBatchProps> = ({
     const batchTimers: number[] = [];
     let previousCount = -1;
     let stablePolls = 0;
+    let emptyPolls = 0;
     // Quality changes after the loading cover keep the original settle path.
     const overlap = !getStartupSnapshot().opened;
     let observation: ReturnType<typeof observeStaticBatchTree> | undefined;
@@ -1431,6 +1449,14 @@ export const StaticMeshBatch: React.FC<StaticMeshBatchProps> = ({
           Boolean(surface)
         );
         return;
+      }
+      emptyPolls = candidateCount === 0 ? emptyPolls + 1 : 0;
+      if (
+        pendingStaticBatches.has(pendingToken) &&
+        shouldReleaseEmptyStaticBatch(emptyPolls, getStartupSnapshot())
+      ) {
+        phase('empty');
+        finishStaticBatch(pendingToken);
       }
       pollTimer = window.setTimeout(poll, 250);
     };

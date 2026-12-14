@@ -3,6 +3,7 @@ import { Group, SkinnedMesh } from 'three';
 import {
   COMMUNITY_ROSTER,
   createCommunityGreeting,
+  passingNeighbour,
   communityPassengerAttention,
   communityBusNotice,
   sampleCommunityGreeting,
@@ -619,9 +620,10 @@ describe('inhabited world routines', () => {
       for (let h = step; h < 24; h += step) {
         const now = sampleCommunityPerson(person, h);
         const still = communityStillHour(person, h);
-        expect(still, `${person.id} at ${h}`).toBeLessThanOrEqual(h);
-        if (now.activity !== 'walking' && !now.departingDuty)
-          expect(still, `${person.id} at ${h}`).toBe(h);
+        // Avoid allocating matchers for hundreds of thousands of clock ticks.
+        if (!(still <= h)) throw new Error(`${person.id} jumped ahead from ${h} to ${still}`);
+        if (now.activity !== 'walking' && !now.departingDuty && !Object.is(still, h))
+          throw new Error(`${person.id} held at ${still} instead of ${h}`);
         // Mid-trip the shown moment does not move, so neither does the body.
         if (
           now.visible &&
@@ -640,11 +642,9 @@ describe('inhabited world routines', () => {
             [BUS_STOP.x + 1.1, BUS_STOP.z - 2.4],
             ...(person.day ? [[person.day.door[0], person.day.door[2]]] : []),
           ];
-          expect(
-            origins.some(([ox, oz]) => Math.hypot(x - ox, z - oz) < 1e-6) ||
-              Math.abs(z - COMMUNITY_STREET_END_Z) < 1e-6,
-            `${person.id} shown part-way along a trip at ${h}`
-          ).toBe(true);
+          const atOrigin = origins.some(([ox, oz]) => Math.hypot(x - ox, z - oz) < 1e-6);
+          if (!atOrigin && !(Math.abs(z - COMMUNITY_STREET_END_Z) < 1e-6))
+            throw new Error(`${person.id} shown part-way along a trip at ${h}`);
         }
         previous = now;
         previousStill = still;
@@ -1229,6 +1229,21 @@ describe('bounded personnel presentation between actual simulation ticks', () =>
     expect(step(12, 12.1, 0, NaN, 180, true, false)).toBe(12);
     expect(step(12, 12.1, 0, 100, 180, true, false) - 12).toBeCloseTo((180 * 0.075) / 3600, 9);
   });
+});
+
+it('notices an approaching colleague on the actual rounds, not a hidden or departing one', () => {
+  const pair = ['mill-operator-east', 'mill-engineer'].map((id) => {
+    const person = COMMUNITY_ROSTER.find((p) => p.id === id)!;
+    return { person, pose: sampleCommunityPerson(person, 3.788) };
+  });
+  const [a, b] = pair;
+  expect(passingNeighbour(a.person, a.pose, pair)).toBe(b);
+  expect(passingNeighbour(b.person, b.pose, pair)).toBe(a);
+  b.pose.visible = false;
+  expect(passingNeighbour(a.person, a.pose, pair)).toBeUndefined();
+  b.pose.visible = true;
+  b.pose.rotation += Math.PI;
+  expect(passingNeighbour(a.person, a.pose, pair)).toBeUndefined();
 });
 
 describe('greetings acknowledge actual passing company', () => {

@@ -34,6 +34,8 @@ export const WHEELCHAIR = Object.freeze({
   casterRadius: 0.075,
   casterX: 0.2,
   casterZ: 0.3,
+  /** The fork angles forward from its stem to the actual tyre axis. */
+  casterAxleZ: 0.33,
   /** Where the feet rest. */
   footplateY: 0.12,
   footplateZ: 0.42,
@@ -341,7 +343,7 @@ export const DOC_M_RAMP = Object.freeze({
  * townhall.glb) 0.12 m off the wall, so nothing wider than a hand passes
  * behind it. The ramp's landing reaches the portico landing in front of the
  * column instead, on an apron built over the east end of the steps
- * (2026-11-07); the steps keep x -0.9..2.85, 3.75 m wide. The apron runs
+ * and up to the left door leaf. Both stair approaches stay open. The apron runs
  * 0.3 m further out than the head landing so that 1.5 m stays clear between
  * the column base and its kerb.
  *
@@ -404,10 +406,12 @@ export const TOWN_HALL_RAMP_FINISH = Object.freeze({
   kerb: '#ece8de',
 });
 
+const headLandings = [TOWN_HALL_RAMP.top, TOWN_HALL_RAMP.apron] as const;
+
 /** The ramp's walking height at a point in the town hall frame, or null off it. */
 export function townHallRampHeight(x: number, z: number): number | null {
   const r = TOWN_HALL_RAMP;
-  for (const level of [r.top, r.apron])
+  for (const level of headLandings)
     if (x >= level.minX && x <= level.maxX && z >= level.minZ && z <= level.maxZ) return r.landingY;
   const foot = r.footLanding;
   if (x >= r.minX && x <= r.clearMaxX + r.kerb.width && z < foot.fromZ && z >= foot.toZ)
@@ -423,6 +427,7 @@ export function townHallRampHeight(x: number, z: number): number | null {
       );
   }
   if (z <= r.midLanding.fromZ && z >= r.midLanding.toZ) return r.midLanding.y;
+  if (z <= r.footLanding.fromZ && z >= r.footLanding.toZ) return 0;
   return null;
 }
 
@@ -693,6 +698,33 @@ export const TOWN_HALL_FORECOURT_FIXTURES = Object.freeze({
  * a wheelchair's half-width plus 0.1 m off the column base and the rails
  * (agreedAdjustments.test.ts) and meets the door head on (D-143).
  */
+/** From the centre door to the street. The clerk faces out on leaving
+ * and in on returning. The two 800 mm turns keep the wheelbase on the
+ * apron as all four contact points sweep round the column and onto the ramp. */
+export const TOWN_HALL_CHAIR_ROUTE: readonly Vec3Tuple[] = (() => {
+  const r = TOWN_HALL_RAMP;
+  const e = TOWN_HALL_ENTRANCE;
+  const rampX = (r.clearMinX + r.clearMaxX) / 2;
+  const [f1, f2] = r.flights;
+  const leafX = 0,
+    bend = 0.8;
+  const turn = (cx: number, start: number) =>
+    Array.from({ length: 7 }, (_, i): Vec3Tuple => {
+      const a = start + (i * Math.PI) / 12;
+      return [cx + bend * Math.cos(a), r.landingY, 6.75 - bend + bend * Math.sin(a)];
+    });
+  return Object.freeze([
+    [leafX, r.landingY, e.door.faceZ + e.threshold.run + 0.05],
+    ...turn(leafX - bend, 0),
+    ...turn(rampX + bend, Math.PI / 2),
+    [rampX, f1.fromY, f1.fromZ],
+    [rampX, f1.toY, f1.toZ],
+    [rampX, f2.fromY, f2.fromZ],
+    [rampX, f2.toY, f2.toZ],
+    [rampX, 0, r.footLanding.toZ - 0.3],
+  ] as const);
+})();
+
 export const TOWN_HALL_STEP_FREE_ROUTE: readonly (readonly [number, number, number])[] = (() => {
   const r = TOWN_HALL_RAMP;
   const e = TOWN_HALL_ENTRANCE;

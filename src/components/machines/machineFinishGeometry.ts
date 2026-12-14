@@ -753,6 +753,14 @@ export function createSifterConceptTrimGeometry(): THREE.BufferGeometry {
     const a = (i * Math.PI) / 3;
     cylinder(parts, [4.268, 2.2 + Math.sin(a) * 0.44, Math.cos(a) * 0.44], 0.034, 0.04, 'x', 6);
   }
+  return finish(parts, 'plansifter-orbiting-drive-flanges');
+}
+
+// The receiving pipe stays on the fixed spout above the moving lid. Its two
+// flanges used to share a batch with the drive on the orbiting side wall.
+function fixedSifterInlet(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  cylinder(parts, [0, SIFTER_LAYOUT.inletCentreY, 0], 0.72, SIFTER_LAYOUT.inletHeight, 'y', 20);
   // Twin bolted circular spouting flange collars clamping the top inlet drum.
   const inletBot = SIFTER_LAYOUT.inletCentreY - SIFTER_LAYOUT.inletHeight * 0.42;
   const inletTop = SIFTER_LAYOUT.inletCentreY + SIFTER_LAYOUT.inletHeight * 0.44;
@@ -765,9 +773,10 @@ export function createSifterConceptTrimGeometry(): THREE.BufferGeometry {
       cylinder(parts, [Math.cos(a) * 0.76, fy + 0.045, Math.sin(a) * 0.76], 0.034, 0.045, 'y', 6);
     }
   }
-  return finish(parts, 'sifter-concept-flange-trim');
+  return finish(parts, 'plansifter-fixed-intake');
 }
 
+export const SIFTER_INLET = fixedSifterInlet();
 export const SIFTER_CONCEPT_TRIM = createSifterConceptTrimGeometry();
 
 /**

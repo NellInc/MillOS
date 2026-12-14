@@ -3768,26 +3768,42 @@ function buildToilets(b: FacilityBuilder) {
     1
   );
   b.cylinder('metal', [i.maxX - 0.068, 1.112, -31.21], 0.008, 0.007, 0.024, '#dfe4e7', 10);
-  // Recessed brushed-stainless wall-mounted C-fold paper-towel dispenser with chrome lip on east wall
-  b.span('metal', [i.maxX - 0.014, 1.305, -30.7], [i.maxX, 1.675, -30.38], '#b3bcc1');
+  // Pair the towels and bin beyond the dryer, clear of the east basin.
+  const towelZ = -29.14;
+  b.span(
+    'metal',
+    [i.maxX - 0.014, 1.305, towelZ - 0.16],
+    [i.maxX, 1.675, towelZ + 0.16],
+    '#b3bcc1'
+  );
   b.rspan(
     'metal',
-    [i.maxX - 0.115, 1.32, -30.68],
-    [i.maxX - 0.01, 1.66, -30.4],
+    [i.maxX - 0.115, 1.32, towelZ - 0.14],
+    [i.maxX - 0.01, 1.66, towelZ + 0.14],
     '#cfd5d8',
     0.014,
     2
   );
-  b.span('satin', [i.maxX - 0.119, 1.44, -30.565], [i.maxX - 0.112, 1.56, -30.515], '#273034');
+  b.span(
+    'satin',
+    [i.maxX - 0.119, 1.44, towelZ - 0.025],
+    [i.maxX - 0.112, 1.56, towelZ + 0.025],
+    '#273034'
+  );
   b.rspan(
     'metal',
-    [i.maxX - 0.112, 1.312, -30.655],
-    [i.maxX - 0.032, 1.328, -30.425],
+    [i.maxX - 0.112, 1.312, towelZ - 0.115],
+    [i.maxX - 0.032, 1.328, towelZ + 0.115],
     '#dfe4e7',
     0.004,
     1
   );
-  b.span('satin', [i.maxX - 0.09, 1.288, -30.62], [i.maxX - 0.045, 1.316, -30.46], '#f6f4ee');
+  b.span(
+    'satin',
+    [i.maxX - 0.09, 1.288, towelZ - 0.08],
+    [i.maxX - 0.045, 1.316, towelZ + 0.08],
+    '#f6f4ee'
+  );
   // Framed enameled blue-and-white "Please Wash Hands" hygiene plaque beside mirror on east wall
   b.rspan('oak', [i.maxX - 0.024, 1.44, -31.2], [i.maxX, 1.69, -30.86], '#4a3a2c', 0.005, 1);
   b.span('metal', [i.maxX - 0.026, 1.458, -31.182], [i.maxX - 0.021, 1.672, -30.878], '#c4ccd0');
@@ -3812,23 +3828,23 @@ function buildToilets(b: FacilityBuilder) {
   b.cylinder('satin', [i.maxX - 0.026, 1.134, -30.99], 0.004, 0.004, 0.11, '#1f4e84', 8, 'z');
   b.layer = 'dressing';
   // Tall brushed-stainless commercial washroom waste bin with dark plinth & swing-top hood beneath towel dispenser
-  b.cylinder('satin', [i.maxX - 0.17, F, -30.54], 0.128, 0.132, 0.024, '#252c30', 18);
-  b.cylinder('metal', [i.maxX - 0.17, F + 0.024, -30.54], 0.126, 0.122, 0.35, '#bec6ca', 18);
-  b.cylinder('satin', [i.maxX - 0.17, F + 0.372, -30.54], 0.13, 0.128, 0.018, '#283034', 18);
-  b.dome('metal', [i.maxX - 0.17, F + 0.388, -30.54], 0.126, '#d4dbde');
+  b.cylinder('satin', [i.maxX - 0.17, F, towelZ], 0.128, 0.132, 0.024, '#252c30', 18);
+  b.cylinder('metal', [i.maxX - 0.17, F + 0.024, towelZ], 0.126, 0.122, 0.35, '#bec6ca', 18);
+  b.cylinder('satin', [i.maxX - 0.17, F + 0.372, towelZ], 0.13, 0.128, 0.018, '#283034', 18);
+  b.dome('metal', [i.maxX - 0.17, F + 0.388, towelZ], 0.126, '#d4dbde');
   // Dark recessed swing-flap opening facing -x into the washroom
   b.rspan(
     'satin',
-    [i.maxX - 0.294, F + 0.398, -30.61],
-    [i.maxX - 0.255, F + 0.468, -30.47],
+    [i.maxX - 0.294, F + 0.398, towelZ - 0.07],
+    [i.maxX - 0.255, F + 0.468, towelZ + 0.07],
     '#22282c',
     0.008,
     1
   );
   b.rspan(
     'metal',
-    [i.maxX - 0.298, F + 0.408, -30.598],
-    [i.maxX - 0.282, F + 0.456, -30.482],
+    [i.maxX - 0.298, F + 0.408, towelZ - 0.058],
+    [i.maxX - 0.282, F + 0.456, towelZ + 0.058],
     '#b8c0c4',
     0.004,
     1
@@ -5354,9 +5370,9 @@ function buildManagerOffice(b: FacilityBuilder) {
       isOuter ? 0.78 : 0.56
     );
   }
-  // Visible slatted dark-charcoal steel waste-paper bin with brass rim & crumpled papers beside right desk end
-  const wbX = d.x + 1.0;
-  const wbZ = d.z + 0.14;
+  // Tuck the wastebasket behind the desk corner, clear of the open end.
+  const wbX = d.x + 1.04;
+  const wbZ = d.z - 0.65;
   b.cylinder('satin', [wbX, F, wbZ], 0.132, 0.112, 0.31, '#283035', 14);
   b.cylinder('metal', [wbX, F + 0.305, wbZ], 0.138, 0.136, 0.018, '#b89448', 14);
   for (let r = 0; r < 6; r += 1) {
@@ -6170,7 +6186,7 @@ function buildMeetingRoom(b: FacilityBuilder) {
     18
   );
   // East-wall presentation console under the three framed mill photos, fluted cream radiator,
-  // flipchart easel in back-right corner & tall ribbed ceramic floor planter in front-right corner.
+  // flipchart easel in back-right corner & tall ribbed ceramic floor planter by the front window.
   const ex = i.maxX;
   b.span('oak', [ex - 0.34, 0.64, -33.4], [ex - 0.02, 0.68, -31.2], C.oak);
   b.span('oak', [ex - 0.32, 0.24, -33.36], [ex - 0.04, 0.27, -31.24], '#d2ae84');
@@ -6262,9 +6278,9 @@ function buildMeetingRoom(b: FacilityBuilder) {
     l.box('satin', [-0.14, 0.922, 0.1], [0.1, 0.014, 0.014], '#2350a0', 0, -0.12);
     l.box('satin', [0.12, 0.928, 0.1], [0.09, 0.026, 0.03], '#2a3136', 0, -0.12);
   });
-  // Tall ribbed cream-ceramic floor planter with two-tier parlour palm in front-right east corner
-  const mFpX = ex - 0.36;
-  const mFpZ = -30.05;
+  // Keep the palm on the window side. The route past the door serves both table ends.
+  const mFpX = i.minX + 0.44;
+  const mFpZ = i.maxZ - 0.52;
   b.cylinder('satin', [mFpX, F, mFpZ], 0.19, 0.155, 0.38, '#e3ddd0', 16);
   b.cylinder('satin', [mFpX, F + 0.35, mFpZ], 0.205, 0.2, 0.045, '#c69e6d', 16);
   b.cylinder('fabric', [mFpX, F + 0.37, mFpZ], 0.175, 0.175, 0.02, '#4a3626', 14);
@@ -6735,7 +6751,8 @@ function buildFirstAid(b: FacilityBuilder) {
     [c.maxX - 0.078, 0.711, c.minZ + 0.41],
     '#dfe8e6'
   );
-  plant(b, [i.minX + 0.3, F, i.maxZ - 0.45], 0.7, 6, true);
+  // Under the front window instead of through the open door and its kick plate.
+  plant(b, [23.43, F, i.maxZ - 0.375], 0.7, 6, true);
   framedPrint(b, [i.maxX, 1.45, (c.minZ + c.maxZ) / 2], '-x', 0.48, 0.36, 'photoWaterMill');
   // Framed First Aid & CPR triage protocol chart mounted prominently on south wall above the clinical sink
   framedPrint(b, [22.36, 1.98, i.minZ], '+z', 0.42, 0.58, 'firstAidPoster', '#245e4c');
@@ -6892,9 +6909,9 @@ function buildFirstAid(b: FacilityBuilder) {
   b.span('metal', [tx - 0.12, 0.405, tz - 0.095], [tx - 0.06, 0.415, tz - 0.065], '#b8c0c6');
   b.rspan('satin', [tx + 0.06, 0.308, tz - 0.11], [tx + 0.21, 0.49, tz + 0.11], '#d9a422', 0.01, 1);
   b.span('satin', [tx + 0.055, 0.49, tz - 0.115], [tx + 0.215, 0.525, tz + 0.115], '#c2342c');
-  // 3. Clinician's rolling swivel stool (`[23.56, F, -32.62]`) & stainless step stool beside couch (`[24.06, F, -33.48]`)
-  const stX = 23.56;
-  const stZ = -32.62;
+  // Park the swivel stool with the visitor chair, out of the transfer bay.
+  const stX = R.chair.x + 0.07;
+  const stZ = R.chair.z - 1.06;
   for (let k = 0; k < 5; k += 1) {
     const a = (k / 5) * Math.PI * 2;
     b.box(
@@ -6916,11 +6933,11 @@ function buildFirstAid(b: FacilityBuilder) {
   }
   b.cylinder('metal', [stX, F + 0.05, stZ], 0.022, 0.026, 0.41, '#b8c0c6', 12);
   b.cylinder('fabric', [stX, F + 0.46, stZ], 0.17, 0.17, 0.065, '#326f7a', 18);
-  // Stainless 1-step examination couch footstool with rubber non-slip tread
-  b.rspan('metal', [23.92, 0.18, -33.66], [24.22, 0.215, -33.24], '#bcc4ca', 0.005, 1);
-  b.span('satin', [23.94, 0.215, -33.63], [24.2, 0.222, -33.27], '#2d3338');
-  for (const sx2 of [23.95, 24.19] as const) {
-    for (const sz2 of [-33.63, -33.27] as const) {
+  // Keep the step at the foot of the couch, leaving its long side clear.
+  b.rspan('metal', [24.22, 0.18, -32.39], [24.52, 0.215, -31.97], '#bcc4ca', 0.005, 1);
+  b.span('satin', [24.24, 0.215, -32.36], [24.5, 0.222, -32], '#2d3338');
+  for (const sx2 of [24.25, 24.49] as const) {
+    for (const sz2 of [-32.36, -32] as const) {
       b.cylinder('metal', [sx2, F, sz2], 0.014, 0.014, 0.18, '#aeb6bc', 8);
     }
   }
@@ -7442,7 +7459,7 @@ function buildFrontage(b: FacilityBuilder) {
         [x + gx + 0.006, lampY + 0.06, face + 0.094],
         '#2a3336'
       );
-    // Recessed industrial ribbed threshold doormat (trimmed cleanly clear of outward-swinging accessible-wc leaf)
+    // Trim the threshold mat at either outward-swinging leaf.
     const matX0 = d.from + 0.02;
     const matX1 = d.swing > 0 ? d.to - 0.11 : d.to - 0.02;
     const matZ0 = face + 0.02;
@@ -7859,20 +7876,8 @@ let cached: FacilityGeometrySet | null = null;
 /** Build (once) and return the merged geometry for both blocks. */
 export function getFacilityGeometry(): FacilityGeometrySet {
   if (cached) return cached;
-  const b = new FacilityBuilder();
-  buildWalls(b);
-  buildRoomFinishes(b);
-  buildRoofs(b);
-  buildStaffRoom(b);
-  buildLockers(b);
-  buildToilets(b);
-  buildAccessibleWc(b);
-  buildManagerOffice(b);
-  buildMeetingRoom(b);
-  buildFirstAid(b);
-  buildFrontage(b);
   const merged = new Map<string, THREE.BufferGeometry>();
-  for (const [id, list] of b.parts) {
+  for (const [id, list] of buildFacilityParts()) {
     const g = mergeGeometries(list, false);
     for (const part of list) part.dispose();
     if (!g) continue;
@@ -7884,7 +7889,7 @@ export function getFacilityGeometry(): FacilityGeometrySet {
   return cached;
 }
 
-/** Raw parts before merging, for tests that need per-part boxes. */
+/** Shared assembly for the batcher and per-piece clearance checks. */
 export function buildFacilityParts(): Map<string, THREE.BufferGeometry[]> {
   const b = new FacilityBuilder();
   buildWalls(b);

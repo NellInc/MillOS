@@ -19,10 +19,11 @@ const distDirectory = path.resolve(
 const reportDirectory = path.join(projectRoot, 'test-results');
 const reportPath = path.join(reportDirectory, 'bundle-budget.json');
 const MAX_INITIAL_GZIP_BYTES = 2.5 * 1024 * 1024;
-// 200 MiB: raised from 171 on 2026-10-20 at Nell's request, when the build stood
-// at 170.59 MiB after the polish waves. (171 MiB had been raised from 170 on
-// 2026-10-18 to admit the Brazilian Portuguese interface, ~340 KiB of catalogs.)
-const MAX_CURRENT_DIST_BYTES = 200 * 1024 * 1024;
+// 204 MiB: raised from 202 on 2026-12-12 at Nell's request to admit the expanded
+// 26-asset WebP+Draco ProcThreeTree English countryside flora pack (2.50 MiB total;
+// dist moved from 200.90 MiB -> 202.48 MiB, +1.58 MiB over the initial 8-asset pack).
+// Earlier: 202 MiB (2026-12-12, 200.90 MiB, 8-asset 0.92 MiB pack) <- 200 MiB (2026-10-20, 170.59 MiB) <- 171 MiB (2026-10-18, pt-BR catalogs).
+const MAX_CURRENT_DIST_BYTES = 204 * 1024 * 1024;
 const OPTIONAL_CHUNK_PATTERN =
   /(rapier|recharts|charts?|postprocessing|web[._-]?llm|webgpu|scadapanel|scada-workspace)/i;
 const REQUIRED_AUDIO = new Set([

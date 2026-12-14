@@ -15,11 +15,11 @@
  */
 import {
   isDryWalkingGround,
-  isWithinWalkingDomain,
   moveWalkingPosition,
   sampleWalkingGroundHeight,
   walkingBlocks,
-} from './castleNavigation';
+} from './stepFreeNavigation';
+import { isWithinWalkingDomain } from './castleNavigation';
 import { walkingObstacleBlocks } from './walkingObstacles';
 import {
   createConveyorObstacles,
@@ -159,10 +159,17 @@ export function canWalkAway(
  * step and freezes the player; several orbit presets and machine-focus poses
  * sit directly above a conveyor footprint.
  */
-export function findFreeWalkingSpawn(x: number, z: number, segments: number): [number, number] {
+export function findFreeWalkingSpawn(
+  x: number,
+  z: number,
+  segments: number,
+  clear?: (x: number, z: number, segments: number) => boolean
+): [number, number] {
   const enclosed = new Set<number>();
   const good = (a: number, b: number) =>
-    canStandAt(a, b, segments) && canWalkAway(a, b, segments, SPAWN_ESCAPE_METRES, enclosed);
+    canStandAt(a, b, segments) &&
+    (!clear || clear(a, b, segments)) &&
+    canWalkAway(a, b, segments, SPAWN_ESCAPE_METRES, enclosed);
   if (good(x, z)) return [x, z];
   for (let r = 1; r <= 64; r++) {
     for (let i = 0; i < 16; i++) {
@@ -172,5 +179,5 @@ export function findFreeWalkingSpawn(x: number, z: number, segments: number): [n
       if (good(cx, cz)) return [cx, cz];
     }
   }
-  return [x, z];
+  return clear ? [37, 48] : [x, z];
 }

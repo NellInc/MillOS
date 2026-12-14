@@ -13,6 +13,7 @@ import {
   createLightPoolTexture,
   floorPoolPositions,
   zoneLightPositions,
+  zoneWorkLightColor,
   zoneWorkLightIntensity,
   zoneWorkLightIntensity as zoneWorkLightIntensityFor,
 } from './InteriorLightRig';
@@ -230,6 +231,18 @@ function floorIrradiance(z: number, x = 0): number {
 }
 
 describe('zone light count by quality tier', () => {
+  it('keeps warm-white task light on blue paint at night and leaves the noon endpoint exact', () => {
+    const color = (warmth: number, reference = false) =>
+      zoneWorkLightColor(new THREE.Color(), warmth, reference);
+    expect(color(0)).toEqual(color(0, true));
+    const night = color(1);
+    expect(night.r).toBeGreaterThan(night.g);
+    expect(night.g).toBeGreaterThan(night.b);
+    expect(night.b).toBeGreaterThan(0.4);
+    expect(night.b).toBeGreaterThan(color(1, true).b * 8);
+    expect(color(0.5)).toEqual(color(0).lerp(night, 0.5));
+  });
+
   it('gives every emitted light a unique identity across quality changes', () => {
     const source = readFileSync('src/components/environment/InteriorLightRig.tsx', 'utf8');
     // Read the actual JSX key, not a parallel table that cannot see the

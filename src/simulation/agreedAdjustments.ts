@@ -86,6 +86,9 @@ export function agreedAdjustmentsFor(personId: string): AgreedAdjustments | unde
 }
 
 export function mobilityAidFor(personId: string): MobilityAid | undefined {
+  // The low boarding platform is a regular service, independent of any
+  // individually negotiated workplace adjustment.
+  if (personId === 'mill-east-relief') return 'wheelchair';
   return BY_PERSON.get(personId)?.aid;
 }
 

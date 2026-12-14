@@ -9,6 +9,16 @@ import { restoreGeometryOrigin } from './GeneratedGeometrySurface';
 import { getFlourPalletGeometry } from '../../utils/flourSacks';
 
 describe('shipped forklift material contract', () => {
+  it('contains a rejected primary GLB and leaves private fallback batches disposable', () => {
+    const source = readFileSync('src/components/models/ForkliftModel.tsx', 'utf8');
+    expect(source).toMatch(
+      /<GeneratedBoundary fallback=\{<ProceduralForklift [^\n]+\s*<GLTFForklift [^\n]+\s*<\/GeneratedBoundary>/
+    );
+    const compact = source.match(/<group [^>]*name="compact-forklift-model"[^>]*>/)?.[0];
+    expect(compact).toBeDefined();
+    expect(compact).not.toContain('dispose={null}');
+  });
+
   // The runtime swaps each GLB material for its own by NAME and silently keeps
   // the loader's material on a miss. a2662a8a renamed `operator-seat` to
   // `control-seat` in the normalizer and here without regenerating the GLB, so

@@ -1,5 +1,13 @@
 import React, { useMemo } from 'react';
+import {
+  STEP_FREE_PATHS,
+  HILL_WALK,
+  RIVER_WALK,
+  LOOKOUT_WALK,
+  LOOKOUT_RAILS,
+} from '../../constants/stepFreePaths';
 import { CastleAccessTrail } from './CastleAccessTrail';
+import { MeadowStop } from './MeadowStop';
 import * as THREE from 'three';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { addVillageFlower } from './VillageGardens';
@@ -8,18 +16,23 @@ import {
   WORLD_CRAFT_PALETTE as P,
   VILLAGE_REALM_PATHS,
   WORLD_REALM_PATHS,
+  MEADOW_WALK,
+  MEADOW_APRON,
   WORLD_REALM_PATCHES,
   FARM_REALM_PATHS,
   FARM_FURROW_PITCH,
   CANAL_FOOTBRIDGE_ACCESS,
   CANAL_BRIDGE_STEPS,
+  CANAL_BYPASS_DECKS,
+  CANAL_BYPASS,
   type RealmPath,
   type RealmPatch,
 } from '../../constants/publicRealmLayout';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET } from '../../constants/renderLayers';
 import { sampleTerrainGroundHeight } from '../terrain/splatMapGenerator';
 import { getTerrainGridSegments } from '../terrain/terrainTypes';
-import { applyWorldSurface } from '../../utils/worldSurface';
+import { applyWorldSurface, composeWorldSurface } from '../../utils/worldSurface';
+import { receiveHarvestLight } from './harvestLights';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 
 type Ground = (x: number, z: number) => number;
@@ -78,25 +91,38 @@ export const WORLD_REALM_PAVING_MATERIAL = applyWorldSurface(worldRealmPavingBas
  * shading, over the `masonry` clod break-up. Relief in the normal, not the
  * geometry, so the crop roots and the culvert clearances stay on the datum.
  */
-export const FARM_SOIL_MATERIAL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({
-    name: 'farm-field-soil',
-    vertexColors: true,
-    roughness: 0.97,
-    depthWrite: true,
-    polygonOffset: true,
-    polygonOffsetFactor: POLYGON_OFFSET.strong.factor,
-    polygonOffsetUnits: POLYGON_OFFSET.strong.units,
-  }),
+const SOIL_KEY = 'millos_tilled_lamps_v1';
+export const FARM_SOIL_MATERIAL = composeWorldSurface(
+  receiveHarvestLight(
+    new THREE.MeshStandardMaterial({
+      name: 'farm-field-soil',
+      vertexColors: true,
+      roughness: 0.97,
+      depthWrite: true,
+      polygonOffset: true,
+      polygonOffsetFactor: POLYGON_OFFSET.strong.factor,
+      polygonOffsetUnits: POLYGON_OFFSET.strong.units,
+    }),
+    SOIL_KEY,
+    true
+  ),
   'masonry',
   {
-    grime: 0,
-    dust: 0,
-    edge: 0,
-    lichen: 0,
-    ribPeriod: FARM_FURROW_PITCH,
-    ribDepth: 0.07,
-    ribAxis: 0,
+    cacheKey: SOIL_KEY,
+    overrides: {
+      grime: 0,
+      dust: 0,
+      edge: 0,
+      lichen: 0,
+      tilled: true,
+      mesoPeriod: 0.165,
+      meso: 0.21,
+      reliefMetres: 0.017,
+      mesoFadeMetres: 34,
+      ribPeriod: FARM_FURROW_PITCH,
+      ribDepth: 0.07,
+      ribAxis: 0,
+    },
   }
 );
 
@@ -264,17 +290,22 @@ function route(
     dz = path.end[1] - path.start[1];
   const length = Math.hypot(dx, dz),
     angle = Math.atan2(dx, dz);
-  const n = Math.ceil(length / 1.2),
+  // Longer flagstones along straight towpaths; keep the finer courses at corners.
+  // Continuous bound gravel with brick margins along the flat Meadow link.
+  // The wider waiting apron uses flagstones, like the bus shelter at the mill.
+  const gravel = path !== MEADOW_APRON && MEADOW_WALK.includes(path);
+  const n = Math.ceil(length / (gravel ? 12 : ground !== flat && length > 18 ? 1.6 : 1.2)),
     pitch = length / n;
   // Colour variation supplies joints with no individual tile meshes or textures.
   for (let i = 0; i < n; i++)
     for (let side = -1; side <= 1; side++) {
       const along = (i + 0.5) * pitch,
-        across = (side * path.width) / 3;
+        across = side * (gravel ? path.width / 2 - 0.087 : path.width / 3),
+        width = gravel ? (side ? 0.174 : path.width - 0.348) : path.width / 3;
       const x = path.start[0] + Math.sin(angle) * along + Math.cos(angle) * across,
         z = path.start[1] + Math.cos(angle) * along - Math.sin(angle) * across;
-      const colour = realmPavingColour(x, z, yard);
-      const g = new THREE.PlaneGeometry(path.width / 3 - 0.014, pitch - 0.014, 1, 1)
+      const colour = gravel && side ? P.brick : realmPavingColour(x, z, yard || gravel);
+      const g = new THREE.PlaneGeometry(width - 0.014, pitch - 0.014, 1, 1)
         .rotateX(-Math.PI / 2)
         .rotateY(angle)
         .translate(
@@ -543,7 +574,7 @@ export function canalMooringGeometry(line: (typeof CANAL_MOORING_LINES)[number])
 
 /**
  * The village's own paths, as world rectangles. Its east paths run out to
- * village-local x 36.8, across the west world path at x -155.3; the world path
+ * the west world path at x -155.3; the world path
  * is cut around them like any court, so each junction has one paving surface
  * instead of two at the same datum and bias.
  */
@@ -654,6 +685,12 @@ export function createWorldRealm(segments: number) {
         solid.box([0.075, top - base, 0.075], [x, (top + base) / 2, z], P.iron);
       }
     }
+  }
+  for (const { size, position, pitch, rise } of CANAL_BYPASS_DECKS) {
+    solid.add(
+      new THREE.BoxGeometry(...size).rotateX(pitch).translate(...position),
+      rise ? '#947659' : '#c6ab82'
+    );
   }
   // Interrupted towpath edging. Access points and the bridge are deliberately open.
   for (const [a, c] of [
@@ -815,6 +852,20 @@ function farmRealm() {
   };
 }
 export const FARM_REALM_GEOMETRY = farmRealm();
+
+export const SOUTH_FIELD_OFFSET_Z = -52;
+
+/** The automatic batcher's material clone loses the drills. Instance the two
+ * beds here so the original soil shader reaches both plots in one draw. */
+export function createFarmSoil() {
+  const beds = new THREE.InstancedMesh(FARM_REALM_GEOMETRY.soil, FARM_SOIL_MATERIAL, 2);
+  beds.name = 'farm-public-realm-soil';
+  beds.setMatrixAt(1, new THREE.Matrix4().makeTranslation(0, 0, SOUTH_FIELD_OFFSET_Z));
+  beds.receiveShadow = true;
+  beds.computeBoundingSphere();
+  return beds;
+}
+
 function Realm({
   name,
   geometry,
@@ -825,19 +876,10 @@ function Realm({
   geometry: {
     paving: THREE.BufferGeometry;
     solid: THREE.BufferGeometry;
-    soil?: THREE.BufferGeometry;
   };
 }) {
   return (
     <group name={name} dispose={null}>
-      {geometry.soil && (
-        <mesh
-          name={`${name}-soil`}
-          geometry={geometry.soil}
-          material={FARM_SOIL_MATERIAL}
-          receiveShadow
-        />
-      )}
       <mesh
         name={`${name}-paving`}
         geometry={geometry.paving}
@@ -861,17 +903,266 @@ export const VillagePublicRealm = React.memo(() => (
     pavingMaterial={WORLD_REALM_PAVING_MATERIAL}
   />
 ));
-export const FarmPublicRealm = React.memo(() => (
-  <Realm
-    name="farm-public-realm"
-    geometry={FARM_REALM_GEOMETRY}
-    pavingMaterial={WORLD_REALM_PAVING_MATERIAL}
-  />
-));
+export const FarmPublicRealm = React.memo(() => {
+  const beds = useMemo(createFarmSoil, []);
+  // Only the instance buffer is local. Geometry and material are shared.
+  React.useEffect(() => () => beds.dispose(), [beds]);
+  return (
+    <>
+      <Realm
+        name="farm-public-realm"
+        geometry={FARM_REALM_GEOMETRY}
+        pavingMaterial={WORLD_REALM_PAVING_MATERIAL}
+      />
+      <primitive object={beds} />
+    </>
+  );
+});
+// One shared indexed box for all uprights, cappings and supports. Keep
+// these off the valley-wide non-indexed paving so they can cull at the canal.
+function canalIronwork() {
+  const pieces: { matrix: THREE.Matrix4; colour: THREE.Color }[] = [];
+  const solid = {
+    box(size: THREE.Vector3Tuple, at: THREE.Vector3Tuple, colour: string) {
+      pieces.push({
+        matrix: new THREE.Matrix4().makeScale(...size).setPosition(...at),
+        colour: new THREE.Color(colour),
+      });
+    },
+    beam(a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, width: number, colour: string) {
+      const v = new THREE.Vector3(...b).sub(new THREE.Vector3(...a));
+      const matrix = new THREE.Matrix4().compose(
+        new THREE.Vector3(...a).addScaledVector(v, 0.5),
+        new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          v.clone().normalize()
+        ),
+        new THREE.Vector3(width, v.length(), width)
+      );
+      pieces.push({ matrix, colour: new THREE.Color(colour) });
+    },
+  };
+  // Oak grips over bottle-green uprights, with a continuous wheel guard.
+  const rail = (x: number, z: number, y: number, X: number, Z: number, Y: number) => {
+    const count = Math.ceil(Math.hypot(X - x, Z - z) / 1.75);
+    for (let i = 0; i < count; i++) {
+      const t = i / count,
+        h = y + (Y - y) * t;
+      solid.box([0.066, 1.04, 0.066], [x + (X - x) * t, h + 0.52, z + (Z - z) * t], '#31584f');
+    }
+    for (const h of [0.08, 0.68, 0.92])
+      solid.beam(
+        [x, y + h, z],
+        [X, Y + h, Z],
+        h === 0.08 ? 0.14 : 0.046,
+        h === 0.92 ? '#d1a46b' : '#31584f'
+      );
+  };
+  const { banks, top, z: bypassZ, y: level, halfWidth: w } = CANAL_BYPASS;
+  for (const [i, slab] of CANAL_BYPASS_DECKS.entries()) {
+    const { position, start, end, base, rise } = slab;
+    if (!i) continue;
+    for (const sign of [-1, 1]) {
+      const x = position[0] + sign * (w - 0.07);
+      rail(x, start, base, x, end, base + rise);
+      if (base > 0.1) solid.box([0.15, base + 0.02, 0.15], [x, base / 2 - 0.02, start], '#38544b');
+    }
+  }
+  for (const [i, x] of banks.entries()) {
+    const outside = x + (i ? 1 : -1) * (w - 0.07);
+    rail(outside, top, level, outside, bypassZ + w - 0.07, level);
+    solid.box([1.8, level + 0.02, 1.6], [x, level / 2 - 0.02, bypassZ], P.stone);
+  }
+  rail(
+    banks[0] - w + 0.07,
+    bypassZ + w - 0.07,
+    level,
+    banks[1] + w - 0.07,
+    bypassZ + w - 0.07,
+    level
+  );
+  rail(banks[0] + w - 0.07, top, level, banks[1] - w + 0.07, top, level);
+
+  const mesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(),
+    applyWorldSurface(new THREE.MeshStandardMaterial({ roughness: 0.75 }), 'painted'),
+    pieces.length
+  );
+  pieces.forEach(({ matrix, colour }, i) => {
+    mesh.setMatrixAt(i, matrix);
+    mesh.setColorAt(i, colour);
+  });
+  mesh.name = 'towpath-guardrails';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+// The same landing boxes drive the two turns, the camera and the collider.
+// The third is the flagstone surface of RiverFootbridgeCraft. Keep that one
+// in its original batch, so the terrace never draws a second skin over it.
+function makeRiverGallery() {
+  const b = new PlotGeometry();
+  const iron = '#254641',
+    brass = '#b58b52',
+    oak = '#b69060';
+  for (const slab of LOOKOUT_WALK.slice(0, 2)) {
+    const { size, centre, pitch, yaw } = slab;
+    const pose = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+    pose.setPosition(...centre);
+    b.add(
+      new THREE.BoxGeometry(size[0], 0.116, size[2]).translate(0, -0.017, 0).applyMatrix4(pose),
+      '#494438'
+    );
+    const count = Math.ceil(size[2] / 0.235),
+      pitchZ = size[2] / count;
+    const boards = ['#ae8c66', '#b69870', '#a9855e', '#b69268', '#b0926d'];
+    for (let j = 0; j < count; j++) {
+      const z = (j + 0.5) * pitchZ - size[2] / 2;
+      b.add(
+        new THREE.BoxGeometry(size[0], 0.034, pitchZ - 0.004)
+          .translate(0, 0.058, z)
+          .applyMatrix4(pose),
+        boards[(j * j + 3 * j + Math.floor(j / 3)) % boards.length]
+      );
+    }
+    // Twin bearers and masonry trestles below the oak boards.
+    for (const side of [-1, 1])
+      b.add(
+        new THREE.BoxGeometry(0.14, 0.15, size[2])
+          .translate(side * (slab.halfWidth - 0.16), -0.15, 0)
+          .applyMatrix4(pose),
+        iron
+      );
+    const bays = Math.ceil(slab.length / 2.85);
+    for (let j = 0; j < bays; j++) {
+      const d = (slab.length * (j + 0.5)) / bays;
+      b.box(
+        [size[0] - 0.12, 0.9, 0.32],
+        [slab.x + d * slab.u, -0.667, slab.z + d * slab.v],
+        '#867e69',
+        yaw
+      );
+    }
+  }
+  for (const [index, rail] of LOOKOUT_RAILS.entries()) {
+    const bays = Math.ceil(rail.length / 2.2);
+    const p = (t: number, y: number): [number, number, number] => [
+      rail.x + (rail.X - rail.x) * t,
+      rail.y + (rail.Y - rail.y) * t + y,
+      rail.z + (rail.Z - rail.z) * t,
+    ];
+    for (const h of [0.055, 0.695, 0.96]) b.beam(p(0, h), p(1, h), h < 0.1 ? 0.115 : 0.044, iron);
+    b.beam(p(0, 1.01), p(1, 1.01), 0.071, oak);
+    for (let j = 0; j <= bays; j++) {
+      const t = j / bays;
+      if (j !== bays || index === LOOKOUT_RAILS.length - 1) {
+        b.box([0.083, 1.04, 0.083], p(t, 0.52), iron);
+        b.box([0.124, 0.155, 0.124], p(t, 0.075), iron);
+        b.box([0.118, 0.039, 0.118], p(t, 1.05), brass);
+      }
+      if (j === bays) continue;
+      // Two diamonds per bay, like the struts of the iron bridge above.
+      for (const a of [0, 0.5]) {
+        const middle = (j + a + 0.25) / bays;
+        for (const side of [-1, 1]) {
+          const end = middle + (side * 0.25) / bays;
+          b.beam(p(end, 0.399), p(middle, 0.093), 0.033, iron);
+          b.beam(p(end, 0.399), p(middle, 0.69), 0.033, iron);
+          if (side === 1 && a === 0) b.beam(p(end, 0.68), p(end, 0.982), 0.024, iron);
+        }
+      }
+    }
+  }
+  return b.finish();
+}
+
+/** Bottle green ironwork, oak handrails and alternating rest bays. A
+ * single premerged draw per path, independently culled across the valley. */
+export function makePromenade(path: typeof HILL_WALK) {
+  if (path === LOOKOUT_WALK) return makeRiverGallery();
+  const b = new PlotGeometry();
+  for (const [i, s] of path.entries()) {
+    // The last two level collider boxes overlap at the turn for continuous
+    // support. Cut the visible boards and ironwork on one shared mitre.
+    const deck = new THREE.BoxGeometry(...s.size);
+    const atTurn = path === HILL_WALK && i >= path.length - 2;
+    const start = i === path.length - 1;
+    const corner = (width: number) => {
+      const a = path[path.length - 2],
+        b = path[path.length - 1];
+      const run = width / (1 + a.u * b.u + a.v * b.v);
+      return [a.X + run * (a.v + b.v), a.Z - run * (a.u + b.u)];
+    };
+    deck
+      .rotateX(s.pitch)
+      .rotateY(s.yaw)
+      .translate(...s.centre);
+    if (atTurn) {
+      const p = deck.attributes.position;
+      for (let j = 0; j < p.count; j++) {
+        const dx = p.getX(j) - s.centre[0],
+          dz = p.getZ(j) - s.centre[2];
+        if (dx * s.u + dz * s.v < 0 !== start) continue;
+        const [x, z] = corner(Math.sign(dx * s.v - dz * s.u) * s.halfWidth);
+        p.setXYZ(j, x, p.getY(j), z);
+      }
+    }
+    b.add(deck, s.y === s.Y ? '#baa685' : '#997658');
+    if (!s.guarded) continue;
+    const span = Math.ceil(s.length / 2.45);
+    for (const side of [-1, 1]) {
+      const w = side * (s.halfWidth - 0.04);
+      const [x, z] = atTurn && start ? corner(w) : [s.x + w * s.v, s.z - w * s.u];
+      const [X, Z] = atTurn && !start ? corner(w) : [s.X + w * s.v, s.Z - w * s.u];
+      const point = (t: number, h: number): [number, number, number] => [
+        x + (X - x) * t,
+        s.y + h + (s.Y - s.y) * t,
+        z + (Z - z) * t,
+      ];
+      for (const height of [0.06, 0.61, 1])
+        b.beam(
+          point(0, height),
+          point(1, height),
+          height === 0.06 ? 0.12 : 0.055,
+          height === 1 ? '#c18d50' : '#284947'
+        );
+      for (let j = 0; j < span; j++)
+        b.box([0.06, 1.05, 0.06], point(j / span, 0.51), '#284947', s.yaw);
+    }
+    if (path === HILL_WALK && (s.y === s.Y || !i)) continue;
+    const piers = Math.ceil(s.length / 9);
+    for (let j = 0; j < piers; j++) {
+      const t = j / piers;
+      const x = s.x + (s.X - s.x) * t,
+        z = s.z + (s.Z - s.z) * t,
+        y = s.y + (s.Y - s.y) * t;
+      const height = y + (path === RIVER_WALK ? 6 : 0.55);
+      b.box([0.78, height, 0.67], [x, y - height / 2 - 0.15, z], '#787365', s.yaw);
+      b.box([1.8, 0.27, 0.89], [x, y - 0.28, z], '#52625a', s.yaw);
+      if (y > 2 && path === HILL_WALK) {
+        b.beam([x, y - 2, z], [x + 2 * s.u, y - 0.24, z + 2 * s.v], 0.2, '#38544b');
+        b.beam([x, y - 2, z], [x - 2 * s.u, y - 0.39, z - 2 * s.v], 0.2, '#38544b');
+      }
+    }
+  }
+  return b.finish();
+}
+const promenades = STEP_FREE_PATHS.map(makePromenade);
+
 export function WorldPublicRealm() {
   const quality = useGraphicsStore((s) => s.graphics.quality);
   const segments = getTerrainGridSegments(quality);
   const geometry = useMemo(() => createWorldRealm(segments), [segments]);
+  const guards = useMemo(canalIronwork, []);
+  React.useEffect(
+    () => () => {
+      guards.dispose();
+      guards.geometry.dispose();
+      guards.material.dispose();
+    },
+    [guards]
+  );
   React.useEffect(
     () => () => {
       geometry.paving.dispose();
@@ -886,7 +1177,20 @@ export function WorldPublicRealm() {
         geometry={geometry}
         pavingMaterial={WORLD_REALM_PAVING_MATERIAL}
       />
+      <MeadowStop />
       <CastleAccessTrail segments={segments} />
+      <primitive object={guards} />
+      {promenades.map((geometry, i) => (
+        <mesh
+          key={i}
+          name={'step-free-promenade-' + i}
+          geometry={geometry}
+          material={material}
+          receiveShadow
+          castShadow
+          dispose={null}
+        />
+      ))}
     </>
   );
 }

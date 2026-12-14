@@ -31,7 +31,7 @@ const FORKLIFT_WHEEL_RADIUS = 0.32;
 /** Rear wheel radius of the procedural fallbacks, matched to their geometry. */
 const FORKLIFT_REAR_WHEEL_RADIUS = 0.25;
 
-import React, { useRef, Suspense, useLayoutEffect, useMemo, useEffect } from 'react';
+import React, { useRef, useLayoutEffect, useMemo, useEffect } from 'react';
 import { useDracoGLTF } from '../../utils/dracoLoader';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -870,7 +870,7 @@ const CompactForklift: React.FC<ForkliftModelProps> = ({
   });
 
   return (
-    <group ref={modelRef} name="compact-forklift-model" dispose={null}>
+    <group ref={modelRef} name="compact-forklift-model">
       <mesh
         geometry={compactForkliftGeometry.body}
         material={compactForkliftMaterial.yellow}
@@ -2080,9 +2080,9 @@ const DetailedForkliftModel: React.FC<ForkliftModelProps> = (props) => {
   }
 
   return (
-    <Suspense fallback={<ProceduralForklift {...props} />}>
+    <GeneratedBoundary fallback={<ProceduralForklift {...props} />}>
       <GLTFForklift {...props} />
-    </Suspense>
+    </GeneratedBoundary>
   );
 };
 

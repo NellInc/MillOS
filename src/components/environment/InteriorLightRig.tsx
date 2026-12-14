@@ -11,6 +11,7 @@ import {
 import * as THREE from 'three';
 import { FLOOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/renderLayers';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { DAYLIGHT_RIBBONS, RoofDaylight, beamTransmission } from '../infrastructure/roofDaylight';
 import { useGraphicsStore, type GraphicsQuality } from '../../stores/graphicsStore';
 import { INDOOR_SKY_BANK_GAIN } from '../../shaders/interiorLighting';
 import { INDOOR_SKY_TERM } from '../performance/IndoorSkyOcclusion';
@@ -192,14 +193,14 @@ function createSunbeamTexture(width = 64, height = 64): THREE.DataTexture {
   const data = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y += 1) {
     const v = (y + 0.5) / height;
-    const topFade = 1 - THREE.MathUtils.smoothstep(v, 0.86, 1.0);
-    const bottomFade = Math.pow(v, 1.45);
+    const topFade = 1 - THREE.MathUtils.smoothstep(v, 0.87, 1.0);
+    const bottomFade = THREE.MathUtils.smoothstep(v, 0, 0.42) * (0.05 + 0.95 * v);
     const vertical = topFade * bottomFade;
     for (let x = 0; x < width; x += 1) {
       const u = (x + 0.5) / width;
       const edge = Math.sin(u * Math.PI);
-      const across = Math.pow(edge, 2.0);
-      const streak = 0.76 + 0.24 * Math.sin(u * Math.PI * 5.0);
+      const across = Math.pow(edge, 1.5);
+      const streak = 0.82 + 0.115 * Math.sin(u * 10 + 1.8 * v) + 0.065 * Math.sin(u * 30 + v * 2);
       const alpha = Math.max(0, Math.min(1, across * vertical * streak));
       const offset = (y * width + x) * 4;
       data[offset] = 255;
@@ -219,31 +220,21 @@ function createSunbeamTexture(width = 64, height = 64): THREE.DataTexture {
 
 const SUNBEAM_TEXTURE = createSunbeamTexture();
 const SUNBEAM_UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
-const SKYLIGHT_HALF_X = SITE_LAYOUT.factory.floor.width / 4 - 5 * Math.cos(0.05);
-const SKYLIGHT_BEAM_Y = SITE_LAYOUT.factory.bounds.maxY + 0.3;
-const SKYLIGHT_BEAM_Z = [-26, 0, 26] as const;
-const SKYLIGHT_CENTRES: readonly (readonly [number, number, number])[] = ([-1, 1] as const).flatMap(
-  (side) => SKYLIGHT_BEAM_Z.map((z) => [SKYLIGHT_HALF_X * side, SKYLIGHT_BEAM_Y, z] as const)
-);
 const SUNBEAM_DAY_COLOR = new THREE.Color('#fff0cf');
 const SUNBEAM_GOLDEN_COLOR = new THREE.Color('#ffbe66');
-const _beamDir = new THREE.Vector3();
-const _beamNegDir = new THREE.Vector3();
-const _beamUp = new THREE.Vector3(0, 1, 0);
-const _beamQuat = new THREE.Quaternion();
-const _beamSpin = new THREE.Quaternion();
-const _beamComposedQuat = new THREE.Quaternion();
-const _beamSpinAxis = new THREE.Vector3(0, 1, 0);
-const _beamPos = new THREE.Vector3();
-const _beamScale = new THREE.Vector3();
-const _beamMat = new THREE.Matrix4();
-// Night is neutral-warm (about 3500 K), not sodium: `#ffa63d` turned the whole
-// hall one amber at 22:00 and took the hue out of every machine (D-124).
-const POOL_DAY_COLOR = new THREE.Color('#fbf8f2');
-const POOL_WARM_COLOR = new THREE.Color('#ffd5a0');
+const POOL_DAY_COLOR = new THREE.Color('#ffedce');
+const POOL_WARM_COLOR = new THREE.Color('#ffbf76');
 const POOL_REF_COLOR = new THREE.Color('#ffe0a0');
 const ZONE_LIGHT_DAY_COLOR = new THREE.Color(ZONE_LIGHT_COLOR);
-const ZONE_LIGHT_NIGHT_COLOR = new THREE.Color('#ffe3c4');
+const ZONE_LIGHT_NIGHT_COLOR = new THREE.Color('#ffe3c6');
+const ZONE_LIGHT_AMBER = new THREE.Color('#ffa63d');
+// Let the pools and diffusers carry the amber. Projecting that same orange
+// onto the plant left less than 5% blue for teal enamel to reflect at night.
+export function zoneWorkLightColor(target: THREE.Color, warmth: number, reference: boolean) {
+  return target
+    .copy(ZONE_LIGHT_DAY_COLOR)
+    .lerp(reference ? ZONE_LIGHT_AMBER : ZONE_LIGHT_NIGHT_COLOR, warmth);
+}
 const ZONE_LIGHT_REF_COLOR = new THREE.Color('#ffe8b0');
 // A blind read of the hall at noon: at (1.36, 1.3, 1.2) the nearest `sifting`
 // fitting read as "a flat grey slab ... switched off", no brighter than the
@@ -274,12 +265,15 @@ export function InteriorLightRig() {
   const referenceLighting = useGraphicsStore(
     (state) => state.graphics.perfDebug.disableLightingPolish
   );
+  const referenceValley = useGraphicsStore((state) => state.graphics.perfDebug.disableValleyLight);
   const referenceBanks = useGraphicsStore(
     (state) => state.graphics.perfDebug.disableInteriorLightBanks
   );
   const zoneLights = zoneLightPositions(quality, referenceBanks);
   const poolsRef = useRef<THREE.InstancedMesh>(null);
   const beamsRef = useRef<THREE.InstancedMesh>(null);
+  const daylightField = useMemo(() => new RoofDaylight(), []);
+  const eye = useMemo(() => new THREE.Vector3(), []);
   const rigRef = useRef<THREE.Group>(null);
   const atmosphere = useMemo(() => createAtmosphereState(), []);
   const celestial = useMemo(() => createCelestialState(), []);
@@ -291,6 +285,7 @@ export function InteriorLightRig() {
     weather: '',
     quality: '',
     referenceLighting: false,
+    referenceValley: false,
     referenceBanks: false,
     indoorSkyOcclusion: false,
     hallDusk: Number.NaN,
@@ -317,6 +312,7 @@ export function InteriorLightRig() {
       new THREE.MeshBasicMaterial({
         name: 'interior-skylight-sunbeam',
         map: SUNBEAM_TEXTURE,
+        forceSinglePass: true,
         color: '#ffdf9e',
         transparent: true,
         opacity: 0,
@@ -327,7 +323,7 @@ export function InteriorLightRig() {
       }),
     []
   );
-  useFrame(() => {
+  useFrame(({ camera }) => {
     const { gameDay, gameTime, weather, isTabVisible } = useGameSimulationStore.getState();
     if (!isTabVisible) return;
     // The indoor sky term and its control (`litIndoorSky`, IndoorSkyOcclusion).
@@ -340,9 +336,12 @@ export function InteriorLightRig() {
       prev.weather === weather &&
       prev.quality === quality &&
       prev.referenceLighting === referenceLighting &&
+      prev.referenceValley === referenceValley &&
       prev.referenceBanks === referenceBanks &&
       prev.indoorSkyOcclusion === indoorSkyOcclusion
     ) {
+      const mesh = beamsRef.current;
+      if (mesh?.visible) daylightField.write(mesh, camera.getWorldPosition(eye));
       return;
     }
     prev.hallDusk = HALL_DUSK_TERM.value;
@@ -350,6 +349,9 @@ export function InteriorLightRig() {
     prev.gameTime = gameTime;
     prev.weather = weather;
     prev.quality = quality;
+    const paletteChanged =
+      prev.referenceValley !== referenceValley || prev.referenceLighting !== referenceLighting;
+    prev.referenceValley = referenceValley;
     prev.referenceLighting = referenceLighting;
     prev.referenceBanks = referenceBanks;
     prev.indoorSkyOcclusion = indoorSkyOcclusion;
@@ -359,45 +361,18 @@ export function InteriorLightRig() {
     const overcast = getOvercastWeight(sampledAtmo.cloudCoverage);
     const beamMesh = beamsRef.current;
     if (beamMesh) {
-      const sunUp = sampledCelestial.sunDirection[1];
-      const beamStrength =
-        referenceLighting || sunUp < 0.08
-          ? 0
-          : sampledCelestial.sunOpacity *
-            (1 - overcast) *
-            THREE.MathUtils.smoothstep(sunUp, 0.08, 0.22) *
-            (0.052 + 0.118 * sampledCelestial.goldenHour);
+      const beamStrength = referenceLighting
+        ? 0
+        : beamTransmission(sampledCelestial, overcast) *
+          (0.078 + 0.064 * sampledCelestial.goldenHour);
       beamMaterial.opacity = beamStrength;
       beamMaterial.color
         .copy(SUNBEAM_DAY_COLOR)
         .lerp(SUNBEAM_GOLDEN_COLOR, sampledCelestial.goldenHour);
       beamMesh.visible = beamStrength > 0.002;
       if (beamMesh.visible) {
-        const sx = sampledCelestial.sunDirection[0];
-        const sy = Math.max(sunUp, 0.34);
-        const sz = sampledCelestial.sunDirection[2];
-        _beamDir.set(-sx, -sy, -sz).normalize();
-        _beamNegDir.copy(_beamDir).negate();
-        const beamLength = Math.min(27, (SKYLIGHT_BEAM_Y - 1.2) / Math.max(-_beamDir.y, 0.32));
-        _beamQuat.setFromUnitVectors(_beamUp, _beamNegDir);
-        let idx = 0;
-        for (const [cx, cy, cz] of SKYLIGHT_CENTRES) {
-          _beamPos.set(
-            cx + _beamDir.x * (beamLength * 0.5),
-            cy + _beamDir.y * (beamLength * 0.5),
-            cz + _beamDir.z * (beamLength * 0.5)
-          );
-          for (let cross = 0; cross < 2; cross += 1) {
-            _beamSpin.setFromAxisAngle(_beamSpinAxis, cross === 0 ? 0.35 : 0.35 + Math.PI / 2);
-            _beamComposedQuat.copy(_beamQuat).multiply(_beamSpin);
-            _beamScale.set(cross === 0 ? 9.4 : 10.6, beamLength, 1);
-            _beamMat.compose(_beamPos, _beamComposedQuat, _beamScale);
-            beamMesh.setMatrixAt(idx, _beamMat);
-            idx += 1;
-          }
-        }
-        beamMesh.instanceMatrix.needsUpdate = true;
-        beamMesh.computeBoundingSphere();
+        daylightField.aim(sampledCelestial.sunDirection);
+        beamMesh.visible = daylightField.write(beamMesh, camera.getWorldPosition(eye)) > 0;
       }
     }
     const intensity = zoneWorkLightIntensity(daylight, quality, referenceBanks, indoorSkyOcclusion);
@@ -413,7 +388,12 @@ export function InteriorLightRig() {
           twilightWarmth,
           stormWarmth
         );
-    if (intensity === lastIntensityRef.current && warmth === lastWarmthRef.current) return;
+    if (
+      !paletteChanged &&
+      intensity === lastIntensityRef.current &&
+      warmth === lastWarmthRef.current
+    )
+      return;
     lastIntensityRef.current = intensity;
     lastWarmthRef.current = warmth;
     for (const child of rigRef.current?.children ?? []) {
@@ -422,7 +402,7 @@ export function InteriorLightRig() {
         if (referenceLighting) {
           child.color.copy(ZONE_LIGHT_REF_COLOR);
         } else {
-          child.color.copy(ZONE_LIGHT_DAY_COLOR).lerp(ZONE_LIGHT_NIGHT_COLOR, warmth);
+          zoneWorkLightColor(child.color, warmth, referenceValley);
         }
       }
     }
@@ -490,7 +470,7 @@ export function InteriorLightRig() {
       <instancedMesh
         ref={beamsRef}
         name="interior-skylight-sunbeams"
-        args={[SUNBEAM_UNIT_PLANE, beamMaterial, SKYLIGHT_CENTRES.length * 2]}
+        args={[SUNBEAM_UNIT_PLANE, beamMaterial, DAYLIGHT_RIBBONS]}
         renderOrder={RENDER_ORDER.floorEffects + 1}
         visible={false}
         dispose={null}

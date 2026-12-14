@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createValleyCollider, generateObstacles } from './FactoryColliders';
+import { walkingObstacleAt } from '../../utils/walkingObstacles';
 import { sampleTerrainGroundHeight, VILLAGE_TERRACE } from '../terrain/splatMapGenerator';
 import {
   CANAL_BRIDGE_STEPS,
+  CANAL_VERGE,
   CANAL_FOOTBRIDGE_ACCESS,
   busShelterWalkingHeight,
 } from '../../constants/publicRealmLayout';
@@ -220,6 +222,29 @@ it.each([64, 128])(
     }
   }
 );
+
+it('blocks the same canal furniture on foot and in inspection without closing the rest bays', () => {
+  const solids = generateObstacles().filter(({ id }) => id.startsWith('towpath-'));
+  expect(solids).toHaveLength(Object.keys(CANAL_VERGE).length);
+  for (const [name, { x, z, height }] of Object.entries(CANAL_VERGE)) {
+    const solid = solids.find(({ id }) => id === 'towpath-' + name)!;
+    expect(solid.minY).toBe(SITE_LAYOUT.datum.terrain);
+    expect(solid.maxY! - solid.minY!).toBeCloseTo(height, 5);
+    expect(walkingObstacleAt(x, z, 0.01)).toEqual(solid);
+  }
+  for (const [x, z] of [
+    [-134.92, -41.46],
+    [-132.82, -58.26],
+    [-134.86, 42.69],
+  ]) {
+    expect(walkingObstacleAt(x, z, 0.4)).toBeNull();
+    expect(
+      solids.some(
+        (b) => x + 0.4 > b.minX && x - 0.4 < b.maxX && z + 0.4 > b.minZ && z - 0.4 < b.maxZ
+      )
+    ).toBe(false);
+  }
+});
 
 it('preserves the real canal deck, all access treads and the actual factory slab dimensions', () => {
   const obstacles = generateObstacles(),

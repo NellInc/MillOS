@@ -9,7 +9,7 @@
  *
  *   - `SpoutingSystem` extrudes them into tube geometry (and owns disposal of
  *     that geometry - this module never creates or holds GPU resources).
- *   - `GrainFlow` samples `curve.getPointAt(t)` to keep product inside the bore.
+ *   - Inspection glasses replace the terminal straights above the same ports.
  *   - `ProductionFlowVisualization` seats its signals on the same pipe sweep.
  *
  * The result is cached on the same machine key `SpoutingSystem` already used,

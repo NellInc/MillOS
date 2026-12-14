@@ -361,13 +361,15 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
     const openEntry = (event: Event) => {
       if (!FEATURE_FLAGS.KNOWLEDGE_LIBRARY_ENABLED) return;
       const entryId = parseDatalinksDetail((event as CustomEvent<unknown>).detail);
+      // The compact sheet makes the entire host of the guide inert.
+      if (isCompactLayout) useMobileControlStore.getState().closeMobilePanel();
       setDatalinksEntryId(entryId);
       setDatalinksOpen(true);
       knowledgeIntegration.triggerNarration('library-opened');
     };
     window.addEventListener(MILLOS_NAV_EVENTS.openDatalinks, openEntry);
     return () => window.removeEventListener(MILLOS_NAV_EVENTS.openDatalinks, openEntry);
-  }, [knowledgeIntegration]);
+  }, [isCompactLayout, knowledgeIntegration]);
   useEffect(() => {
     if (!onFocusMachine) return;
     const focusFromEvent = (event: Event) => {

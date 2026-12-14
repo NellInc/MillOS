@@ -17,30 +17,24 @@ import {
   installMachinePoint,
 } from '../constants/siteLayout';
 import { MachineType } from '../types';
-import { buildFactoryRoofGlazing } from './infrastructure/OptimizedFactoryInfrastructure';
+import { RoofDaylight, beamTransmission } from './infrastructure/roofDaylight';
+import {
+  createAtmosphereState,
+  createCelestialState,
+  getOvercastWeight,
+  sampleAtmosphere,
+  sampleCelestial,
+} from '../simulation/atmosphere';
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { selectSafetyHoldActive, useGameSimulationStore } from '../stores/gameSimulationStore';
 import { useProductionStore } from '../stores/productionStore';
 import { useMaterialFlowStore } from '../stores/materialFlowStore';
 import { plantTimeScale } from '../simulation/pace';
-import {
-  clampFrameDelta,
-  easeToward,
-  isMachineDischarging,
-  lineMotionRate,
-  machineFlowState,
-  spoutRouteTargets,
-} from '../simulation/lineFlow';
+import { isMachineDischarging, machineFlowState } from '../simulation/lineFlow';
 import { shouldRunThisFrame, getThrottleLevel } from '../utils/frameThrottle';
 import { useShallow } from 'zustand/react/shallow';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { createColorDataTexture } from '../utils/textureGenerator';
-import {
-  buildSpoutRoutes,
-  spoutMachineKey,
-  SPOUT_PIPE_RADIUS,
-  type SpoutRoute,
-} from './flow/spoutRoutes';
 import { buildVapourSpriteAlpha, STEAM_PUFF, VAPOUR_SPRITE_SIZE } from './flow/vapourSprite';
 import { MILL_VENT_OFFSET, seedVentPuff } from './flow/ventPlume';
 
@@ -123,31 +117,6 @@ interface DustParticlesEntry {
   throttleLevel: number;
 }
 
-interface GrainFlowEntry {
-  type: 'grainFlow';
-  particlesRef: React.RefObject<THREE.Points | null>;
-  routes: readonly SpoutRoute[];
-  /** Normalised arc position along the assigned route, 0..1. */
-  progress: Float32Array;
-  /** Per-particle speed jitter so product does not travel as a rigid comb. */
-  rates: Float32Array;
-  /** Which route each particle rides. */
-  routeIndex: Uint16Array;
-  /** In-bore offset (x,y,z) keeping product inside the pipe wall. */
-  jitter: Float32Array;
-  count: number;
-  throttleLevel: number;
-  /** Line setpoint; the pace term is read from the clock each frame. */
-  productionSpeed: number;
-  safetyHold: boolean;
-  /** Eased 0..1 per route: product stops in a pipe whose machines stop. */
-  routeActivity: Float32Array;
-  /** 1 where the route's machines are passing product now (spoutRouteTargets). */
-  routeTargets: Uint8Array;
-  /** Frames until the route targets are re-read from the machine state. */
-  refreshCountdown: number;
-}
-
 interface MachineSteamEntry {
   type: 'machineSteam';
   particlesRef: React.RefObject<THREE.Points | null>;
@@ -158,7 +127,7 @@ interface MachineSteamEntry {
   steamType: 'steam' | 'dust' | 'exhaust';
 }
 
-type DustEntry = DustParticlesEntry | GrainFlowEntry | MachineSteamEntry;
+type DustEntry = DustParticlesEntry | MachineSteamEntry;
 
 interface DustAnimationContextValue {
   register: (id: string, entry: DustEntry) => void;
@@ -189,7 +158,7 @@ export const DustAnimationManager: React.FC<{ children: React.ReactNode }> = ({ 
     // buffer, which is why it never appeared at all.
     if (prefersReducedMotion) return;
 
-    // Grain and machine exhaust are plant motion: they hold with the shift
+    // Machine exhaust is plant motion: the puffs hold with the shift
     // clock and run at the pace. Dust motes are air and stay on the frame clock.
     const gameSpeed = useGameSimulationStore.getState().gameSpeed;
     const plantScale = plantTimeScale(gameSpeed);
@@ -199,10 +168,6 @@ export const DustAnimationManager: React.FC<{ children: React.ReactNode }> = ({ 
         case 'dustParticles':
           if (!shouldRunThisFrame(entry.throttleLevel)) continue;
           animateDustParticles(entry, dustTicks(entry.throttleLevel, delta));
-          break;
-        case 'grainFlow':
-          if (!shouldRunThisFrame(entry.throttleLevel)) continue;
-          animateGrainFlow(entry, delta, gameSpeed);
           break;
         case 'machineSteam':
           if (plantScale <= 0 || !shouldRunThisFrame(3)) continue;
@@ -248,6 +213,14 @@ function animateDustParticles(entry: DustParticlesEntry, ticks: number) {
   if (!entry.meshRef.current) return;
   const mesh = entry.meshRef.current;
   const particles = entry.pool.particles;
+  let light = 0;
+  if (entry.isDaytime && !useGraphicsStore.getState().graphics.perfDebug.disableLightingPolish) {
+    const { gameDay, gameTime, weather } = useGameSimulationStore.getState();
+    const sky = sampleAtmosphere(gameDay, gameTime, weather, flourSky);
+    const sun = sampleCelestial(sky, flourSun);
+    light = beamTransmission(sun, getOvercastWeight(sky.cloudCoverage));
+    if (light > 0) flourLight.aim(sun.sunDirection);
+  }
 
   for (let i = 0; i < entry.count; i++) {
     const particle = particles[i];
@@ -285,7 +258,7 @@ function animateDustParticles(entry: DustParticlesEntry, ticks: number) {
     if (y < 1) y = MOTE_MAX_Y - 2;
     if (y > MOTE_MAX_Y) y = MOTE_BASE_Y;
 
-    const lightIntensity = entry.isDaytime ? isInLightShaft(x, y, z) : 0;
+    const lightIntensity = light > 0 ? light * flourLight.at(x, y, z) : 0;
 
     // Motes swell AND brighten inside a shaft. With additive blending
     // brightness IS presence, so the old +0.004/+0.047/+0.22 colour nudge made
@@ -316,85 +289,6 @@ function animateDustParticles(entry: DustParticlesEntry, ticks: number) {
   if (entry.colorAttr.current) {
     entry.colorAttr.current.needsUpdate = true;
   }
-}
-
-/** World units/sec of product travel down a spouting run at productionSpeed 1. */
-const GRAIN_FLOW_SPEED = 6.0;
-
-// Module-level scratch - no allocation inside the frame loop.
-const _grainPoint = new THREE.Vector3();
-
-/** Plant seconds for product in a pipe to stop, or to come back up to speed. */
-const GRAIN_ROUTE_EASE_SECONDS = 0.8;
-/** Machine state ticks at 2 Hz; route targets are re-read every this many updates. */
-const GRAIN_ROUTE_REFRESH_UPDATES = 8;
-
-function animateGrainFlow(entry: GrainFlowEntry, delta: number, gameSpeed: number) {
-  const points = entry.particlesRef.current;
-  if (!points || entry.routes.length === 0) return;
-
-  // Product in the spouts is plant motion: still while the clock or a safety
-  // hold stops the plant, 4x at 4x pace. A held frame writes nothing, so the
-  // grain freezes where it is.
-  const rate = lineMotionRate(entry.productionSpeed, gameSpeed, entry.safetyHold);
-  if (rate <= 0) return;
-
-  const posAttr = points.geometry.attributes.position as THREE.BufferAttribute;
-  const posArray = posAttr.array as Float32Array;
-
-  // The old integrator added a raw per-frame velocity with no `delta`, so grain
-  // fell at a rate proportional to framerate AND inversely proportional to the
-  // quality throttle - 4x slower on low than on ultra.
-  const cappedDelta = clampFrameDelta(delta * entry.throttleLevel);
-  const step = cappedDelta * rate * GRAIN_FLOW_SPEED;
-
-  // Each route follows the machines at its two ends, from the same state the
-  // machines animate from: grain stops in the pipes into and out of a critical
-  // mill or a broken packer, and in a run whose source is starved.
-  if (entry.refreshCountdown <= 0) {
-    spoutRouteTargets(
-      entry.routes,
-      useProductionStore.getState().machines,
-      useMaterialFlowStore.getState().machineBuffers,
-      entry.routeTargets
-    );
-    entry.refreshCountdown = GRAIN_ROUTE_REFRESH_UPDATES;
-  }
-  entry.refreshCountdown -= 1;
-  const plantDelta = cappedDelta * plantTimeScale(gameSpeed);
-  for (let r = 0; r < entry.routes.length; r++) {
-    entry.routeActivity[r] = easeToward(
-      entry.routeActivity[r],
-      entry.routeTargets[r],
-      plantDelta,
-      GRAIN_ROUTE_EASE_SECONDS
-    );
-  }
-
-  if (step <= 0) return;
-
-  let moved = false;
-  for (let i = 0; i < entry.count; i++) {
-    const routeSlot = entry.routeIndex[i] % entry.routes.length;
-    const route = entry.routes[routeSlot];
-    const activity = entry.routeActivity[routeSlot];
-    if (activity <= 0) continue;
-    moved = true;
-    let t = entry.progress[i] + (step * activity * entry.rates[i]) / Math.max(1, route.length);
-    if (t >= 1) t -= Math.floor(t);
-    entry.progress[i] = t;
-
-    route.curve.getPointAt(t, _grainPoint);
-
-    const idx = i * 3;
-    posArray[idx] = _grainPoint.x + entry.jitter[idx];
-    posArray[idx + 1] = _grainPoint.y + entry.jitter[idx + 1];
-    posArray[idx + 2] = _grainPoint.z + entry.jitter[idx + 2];
-  }
-
-  if (moved) posAttr.needsUpdate = true;
-  // Positions span the whole pipe network; recomputing per frame would cost
-  // more than it saves, so the bounds are set once at seed time.
 }
 
 function animateMachineSteam(entry: MachineSteamEntry, delta: number) {
@@ -446,13 +340,11 @@ interface PooledParticle {
   maxLifetime: number;
 }
 
-// Light shafts fall from the rendered roof glazing, so a brightened mote sits
-// under a real skylight. The panes are the authoritative light-path targets.
-const SKYLIGHT_XZ: readonly (readonly [number, number])[] = buildFactoryRoofGlazing().map(
-  ({ position }) => [position[0], position[2]] as const
-);
-const LIGHT_SHAFT_BASE_Y = 5;
-const LIGHT_SHAFT_TOP_Y = FACTORY_BOUNDS.maxY;
+// Use the same sloped openings as the light rig. A vertical cone left
+// the flour glittering under dark roof panels in the afternoon.
+const flourSky = createAtmosphereState();
+const flourSun = createCelestialState();
+const flourLight = new RoofDaylight();
 
 // The mote field fills the hall below the roof deck. Each mote wanders up to
 // 2 m about its anchor, so anchors are inset 4 m to keep the field 2 m clear of
@@ -481,34 +373,6 @@ const tempPosition = new THREE.Vector3();
 const tempMatrix = new THREE.Matrix4();
 const tempScale = new THREE.Vector3();
 const tempQuaternion = new THREE.Quaternion();
-
-// Check if a position is inside a light shaft cone (optimized)
-// Pre-calculates cone radius once per Y level to avoid redundant calculations
-const isInLightShaft = (x: number, y: number, z: number): number => {
-  // Early exit for out-of-bounds
-  if (y <= LIGHT_SHAFT_BASE_Y || y >= LIGHT_SHAFT_TOP_Y) return 0;
-
-  // Pre-calculate cone properties once per call (not per light shaft)
-  const normalizedY = (y - LIGHT_SHAFT_BASE_Y) / (LIGHT_SHAFT_TOP_Y - LIGHT_SHAFT_BASE_Y);
-  const coneRadius = 3 + normalizedY * 3;
-  const coneRadiusSq = coneRadius * coneRadius;
-  const invConeRadius = 1 / coneRadius; // Pre-compute inverse for faster division
-
-  // Check each light shaft
-  for (let i = 0; i < SKYLIGHT_XZ.length; i++) {
-    const [skylightX, skylightZ] = SKYLIGHT_XZ[i];
-    const dx = x - skylightX;
-    const dz = z - skylightZ;
-    const distanceSq = dx * dx + dz * dz;
-
-    if (distanceSq < coneRadiusSq) {
-      // Return intensity based on how centered the particle is
-      // Use inverse multiplication instead of division for better performance
-      return 1 - Math.sqrt(distanceSq) * invConeRadius * 0.5;
-    }
-  }
-  return 0;
-};
 
 // Particle pool class for efficient memory management
 class ParticlePool {
@@ -818,206 +682,6 @@ export const DustParticles: React.FC<DustParticlesProps> = ({ count }) => {
         />
       </planeGeometry>
     </instancedMesh>
-  );
-};
-
-// ============================================================
-// Grain flow (product travelling inside the spouting network)
-// ============================================================
-
-const GRAIN_FLOW_COUNT = 200;
-
-/** Linear-space tints per route family. Vertex colours are NOT colour-managed
- *  by three, so the sRGB hex has to be converted here. */
-const GRAIN_FAMILY_COLORS = {
-  intake: new THREE.Color('#e8c86a'),
-  pneumatic: new THREE.Color('#efd9a0'),
-  finished: new THREE.Color('#f0e3c2'),
-} as const;
-
-export const GrainFlow: React.FC = () => {
-  const particlesRef = useRef<THREE.Points>(null);
-  const colorAttrRef = useRef<THREE.BufferAttribute>(null);
-  const idRef = useRef(`grainFlow-${Math.random().toString(36).slice(2, 9)}`);
-  const context = useDustAnimation();
-  const { enableGrainFlow, quality } = useGraphicsStore(
-    useShallow((state) => ({
-      enableGrainFlow: state.graphics.enableGrainFlow,
-      quality: state.graphics.quality,
-    }))
-  );
-  const isTabVisible = useGameSimulationStore((state) => state.isTabVisible);
-  const isEnabled = enableGrainFlow;
-
-  // Read the machine layout directly rather than take it as a prop, so this
-  // component needs no MillScene change to learn where the pipes are.
-  // Subscribe to the layout string, not the machines array: status ticks every
-  // simulation step and would otherwise re-render and rebuild every curve.
-  const machineKey = useProductionStore((state) => spoutMachineKey(state.machines));
-  const routes = useMemo(
-    () => buildSpoutRoutes(useProductionStore.getState().machines),
-    [machineKey]
-  );
-
-  const count = GRAIN_FLOW_COUNT;
-
-  const buffers = useMemo(() => {
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3).fill(1);
-    const progress = new Float32Array(count);
-    const rates = new Float32Array(count);
-    const routeIndex = new Uint16Array(count);
-    const jitter = new Float32Array(count * 3);
-
-    for (let i = 0; i < count; i++) {
-      progress[i] = Math.random();
-      rates[i] = 0.85 + Math.random() * 0.3;
-      // Uniform-ish disc inside the bore so product hugs the pipe wall the way
-      // pneumatically conveyed grain actually does.
-      const angle = Math.random() * Math.PI * 2;
-      const radius = Math.sqrt(Math.random()) * SPOUT_PIPE_RADIUS * 0.7;
-      jitter[i * 3] = Math.cos(angle) * radius;
-      jitter[i * 3 + 1] = Math.sin(angle) * radius * 0.6;
-      jitter[i * 3 + 2] = Math.sin(angle) * radius;
-    }
-
-    return { positions, colors, progress, rates, routeIndex, jitter };
-  }, [count]);
-
-  const sprite = useMemo(() => getParticleSprite(), []);
-
-  // Assign particles to routes, tint them by family and seed their positions.
-  // Runs on mount and whenever the layout changes - never per frame.
-  useLayoutEffect(() => {
-    const points = particlesRef.current;
-    if (!points || routes.length === 0) return;
-
-    const { positions, colors, routeIndex, progress, jitter } = buffers;
-    const point = new THREE.Vector3();
-
-    for (let i = 0; i < count; i++) {
-      const index = i % routes.length;
-      routeIndex[i] = index;
-      const route = routes[index];
-
-      const tint = GRAIN_FAMILY_COLORS[route.family];
-      colors[i * 3] = tint.r;
-      colors[i * 3 + 1] = tint.g;
-      colors[i * 3 + 2] = tint.b;
-
-      route.curve.getPointAt(progress[i], point);
-      positions[i * 3] = point.x + jitter[i * 3];
-      positions[i * 3 + 1] = point.y + jitter[i * 3 + 1];
-      positions[i * 3 + 2] = point.z + jitter[i * 3 + 2];
-    }
-
-    const geometry = points.geometry;
-    geometry.attributes.position.needsUpdate = true;
-    if (colorAttrRef.current) colorAttrRef.current.needsUpdate = true;
-
-    // Bound the whole ROUTE NETWORK, not the seeded sample. Positions are
-    // rewritten every frame; a sphere fitted to one instant's sample would pop
-    // particles in and out as they travel to the ends of their runs.
-    const bounds = new THREE.Box3();
-    routes.forEach((route) => {
-      bounds.union(route.bounds);
-    });
-    bounds.expandByScalar(0.5);
-    geometry.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
-  }, [routes, buffers, count]);
-
-  // Throttle grain flow updates
-  const throttleLevel = getThrottleLevel(quality);
-
-  // Get production speed for velocity scaling. A fire drill or emergency stop
-  // halts product in the spouts along with the machines feeding them; the
-  // clock hold and pace are read per frame (lineMotionRate).
-  const productionSpeed = useProductionStore((state) => state.productionSpeed);
-  const safetyHold = useGameSimulationStore(selectSafetyHoldActive);
-
-  // Per-route flow state survives a setpoint change; only a new layout resets it.
-  const routeFlow = useMemo(
-    () => ({
-      activity: new Float32Array(routes.length).fill(1),
-      targets: new Uint8Array(routes.length).fill(1),
-    }),
-    [routes]
-  );
-
-  const entry = useMemo<GrainFlowEntry>(
-    () => ({
-      type: 'grainFlow',
-      particlesRef,
-      routes,
-      progress: buffers.progress,
-      rates: buffers.rates,
-      routeIndex: buffers.routeIndex,
-      jitter: buffers.jitter,
-      count,
-      throttleLevel,
-      productionSpeed,
-      safetyHold,
-      routeActivity: routeFlow.activity,
-      routeTargets: routeFlow.targets,
-      refreshCountdown: 0,
-    }),
-    [routes, buffers, count, throttleLevel, productionSpeed, safetyHold, routeFlow]
-  );
-
-  // Register with manager if available. Machines load asynchronously, so on the
-  // normal startup path `routes` is empty for the first few frames; `entry`
-  // depends on `routes`, so this re-registers as soon as the layout arrives.
-  useEffect(() => {
-    if (context && isEnabled && routes.length > 0) {
-      context.register(idRef.current, entry);
-      return () => context.unregister(idRef.current);
-    }
-  }, [context, isEnabled, entry, routes]);
-
-  // Fallback useFrame when not in manager context
-  useFrame((_, delta) => {
-    if (context) return; // Manager handles animation
-    if (!particlesRef.current || !isEnabled || !isTabVisible) return;
-    if (!shouldRunThisFrame(throttleLevel)) return;
-    animateGrainFlow(entry, delta, useGameSimulationStore.getState().gameSpeed);
-  });
-
-  // Return null if disabled (after all hooks have been called).
-  // Also bail with no routes: the position buffer would still be all zeros and
-  // would render 200 points piled on the world origin.
-  if (!isEnabled || routes.length === 0) {
-    return null;
-  }
-
-  return (
-    <points ref={particlesRef}>
-      <bufferGeometry>
-        <bufferAttribute
-          attach="attributes-position"
-          count={count}
-          array={buffers.positions}
-          itemSize={3}
-          args={[buffers.positions, 3]}
-        />
-        <bufferAttribute
-          ref={colorAttrRef}
-          attach="attributes-color"
-          count={count}
-          array={buffers.colors}
-          itemSize={3}
-          args={[buffers.colors, 3]}
-        />
-      </bufferGeometry>
-      <pointsMaterial
-        size={0.09}
-        map={sprite}
-        vertexColors
-        transparent
-        opacity={0.95}
-        depthWrite={false}
-        sizeAttenuation
-      />
-    </points>
   );
 };
 

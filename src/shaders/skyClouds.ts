@@ -34,8 +34,22 @@
  */
 
 import * as THREE from 'three';
+import type { GraphicsQuality, PerfDebugSettings } from '../stores/graphicsStore';
+import { RIDGE_LIGHT_GLSL, ridgeUniforms } from './ridgeLight';
 
 export const CLOUD_NOISE_SIZE = 256;
+
+/** Resolve the live preset every frame so an adaptive downgrade also drops the march. */
+export function cloudVolumeSteps(
+  quality: GraphicsQuality,
+  mode: string | null,
+  deck: number,
+  debug: Pick<PerfDebugSettings, 'disableCloudVolume' | 'denseCloudVolume'>
+): 0 | 4 | 8 {
+  if (quality === 'low' || mode === 'flat' || debug.disableCloudVolume || deck >= 0.999) return 0;
+  if (quality === 'medium' && mode !== 'volume') return 0;
+  return debug.denseCloudVolume ? 8 : 4;
+}
 
 /** Lattice frequency and weight per octave. Frequencies must divide the size. */
 const CLOUD_OCTAVES: readonly (readonly [number, number])[] = [
@@ -225,6 +239,70 @@ export function getCloudNoiseTexture(): THREE.DataTexture {
   return texture;
 }
 
+// Project the same noise field that the sky sees along the solar ray. One
+// prefiltered fetch per receiver: no new light, shadow pass or texture upload.
+// xy = phase at ground zero, z = coverage threshold, w = direct light lost.
+const cloudPatch = { value: new THREE.Vector4() };
+const cloudSlope = { value: new THREE.Vector2() };
+const CLOUD_PERIOD = 440;
+
+/** Keep the weather's wind speed without re-scaling the entire history of
+ * the mill when it changes. Clock seeks start at their deterministic phase. */
+export class CloudClock {
+  private minutes = NaN;
+  private phase = 0;
+
+  sample(minutes: number, wind: number) {
+    const elapsed = minutes - this.minutes;
+    const rate = 0.35 + wind * 1.15;
+    this.phase = elapsed >= 0 && elapsed < 5 ? this.phase + elapsed * rate : minutes * rate;
+    this.minutes = minutes;
+    return this.phase;
+  }
+}
+
+export function updateCloudShadow(
+  sun: THREE.Vector3,
+  drift: THREE.Vector2,
+  amount: number,
+  deck: number,
+  enabled: boolean
+) {
+  const scale = 0.715 / (Math.max(sun.y, 0) + 0.12);
+  const strength = enabled ? 0.58 * THREE.MathUtils.smoothstep(sun.y, 0.04, 0.24) * (1 - deck) : 0;
+  cloudPatch.value.set(
+    drift.x + sun.x * scale,
+    drift.y + sun.z * scale,
+    cloudCoverThreshold(amount),
+    strength
+  );
+  const slope = -1 / (CLOUD_PERIOD * Math.max(sun.y, 0.15));
+  cloudSlope.value.set(sun.x * slope, sun.z * slope);
+}
+
+export function injectCloudShadow(shader: THREE.WebGLProgramParametersWithUniforms) {
+  if (shader.uniforms.uCloudPatch === cloudPatch) return;
+  Object.assign(shader.uniforms, ridgeUniforms);
+  shader.uniforms.uCloudPatch = cloudPatch;
+  shader.uniforms.uCloudSlope = cloudSlope;
+  shader.uniforms.uCloudField = { value: getCloudNoiseTexture() };
+  shader.fragmentShader =
+    /* glsl */ `
+#define MILLOS_CLOUD_RECEIVER
+${RIDGE_LIGHT_GLSL}
+uniform sampler2D uCloudField;
+uniform vec4 uCloudPatch;
+uniform vec2 uCloudSlope;
+float millosCloudSun( vec3 viewPos ) {
+  if ( uCloudPatch.w <= 0.0 ) return 1.0;
+  vec3 p = ( viewPos - viewMatrix[3].xyz ) * mat3( viewMatrix );
+  vec2 uv = p.xz / ${CLOUD_PERIOD.toFixed(1)} + uCloudSlope * p.y + uCloudPatch.xy;
+  float field = textureLod( uCloudField, uv, 2.4 ).r;
+  return 1.0 - uCloudPatch.w * smoothstep( -0.075, 0.115, field - uCloudPatch.z );
+}
+` + shader.fragmentShader;
+}
+
 /**
  * Cloud-top plane over cloud-base plane. Fair-weather cumulus stand about as
  * tall as their base is high; 1.16 keeps the towers' parallax within a cloud
@@ -248,12 +326,47 @@ uniform vec2 uCirrusDrift;
 uniform vec3 uCloudLit;
 uniform vec3 uCloudShadow;
 uniform float uAtmClouds;
+uniform int uVolumeSteps;
+
+// March through a finite bank, front to back. The coarse field determines
+// tower height; sheared finer noise erodes the shoulders. One offset sample
+// towards the sun estimates optical depth above each occupied point.
+vec4 millosCloudVolume( vec2 uv, vec3 dir, vec3 sun, vec3 tint, float cover ) {
+  float stepSize = 1.0 / float( uVolumeSteps );
+  vec2 span = dir.xz * ( 0.040 / ( 0.22 + dir.y ) );
+  vec2 lightStep = sun.xz * 0.034;
+  float through = 1.0;
+  float light = 0.0;
+  float forward = pow( max( dot( dir, sun ), 0.0 ), 8.0 );
+  for ( int i = 0; i < 8; ++i ) {
+    if ( i >= uVolumeSteps || through < 0.025 ) break;
+    float h = ( float( i ) + 0.5 ) * stepSize;
+    vec2 q = uv + ( h - 0.5 ) * span;
+    float body = textureLod( uCloudNoise, q, 0.65 ).r;
+    float detail = textureLod( uCloudNoise, q * 4.0 + vec2( 0.12, -0.08 ) * h, 0.8 ).r;
+    float density = body - cover + (detail - 0.5) * 0.24 + 0.052 - 0.48 * (h-0.42) * (h-0.42);
+    float alpha = 1.0 - exp2( -stepSize * 7.0 * smoothstep(0.0, 0.17, density) );
+    float above = textureLod( uCloudNoise, q + lightStep, 1.45 ).r - cover;
+    float sunlit = exp2( -max(0.0, above + 0.06 - h * 0.12) * 8.0 );
+    light += through * alpha * (0.14 + 0.36 * h + 0.62 * sunlit);
+    through *= 1.0 - alpha;
+  }
+  float opacity = 1.0 - through;
+  vec3 colour = mix( uCloudShadow, uCloudLit, light / max(0.001, opacity) );
+  colour += tint * forward * through * 0.95;
+  return vec4( colour, opacity * smoothstep(0.0, 0.075, dir.y) );
+}
 
 vec4 millosSkyClouds( vec3 dir, float cloudAmount, vec3 sunDir, vec3 sunTint ) {
 	// Branch-cut-free projection compresses distant banks toward the horizon.
 	vec2 p = dir.xz / ( abs( dir.y ) + 0.12 ) * 0.65;
 
 	vec2 cloudUv = p * 1.1 + uCloudDrift;
+	float cover = mix( ${cloudCoverThreshold(0).toFixed(2)}, ${cloudCoverThreshold(1).toFixed(2)}, clamp( cloudAmount, 0.0, 1.0 ) );
+	if ( uVolumeSteps > 0 ) {
+		if ( dir.y <= 0.0 ) return vec4(0.0);
+		return millosCloudVolume( cloudUv, dir, sunDir, sunTint, cover );
+	}
 	float cumulus = texture2D( uCloudNoise, cloudUv ).r;
 	// Cirrus is combed out by the wind aloft: the tap is stretched along one
 	// axis (uAtmClouds), so the veil runs in long streaks converging on the
@@ -263,7 +376,6 @@ vec4 millosSkyClouds( vec3 dir, float cloudAmount, vec3 sunDir, vec3 sunTint ) {
 	float shape = cumulus * 0.78 + cirrus * 0.22;
 
 	// COVERAGE, not opacity: the threshold moves, the blend stays near opaque.
-	float cover = mix( ${cloudCoverThreshold(0).toFixed(2)}, ${cloudCoverThreshold(1).toFixed(2)}, clamp( cloudAmount, 0.0, 1.0 ) );
 	float mask = smoothstep( cover, cover + 0.09, shape );
 
 	// CUMULUS HAVE HEIGHT (uAtmClouds). The field above is where a ray from

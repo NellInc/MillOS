@@ -10,14 +10,18 @@ import { useMemo } from 'react';
 import { BoxGeometry, Matrix4, Quaternion, Euler, Vector3 } from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { createCastleStepsGeometry } from '../scenery/CastleSteps';
+import { LOOKOUT_SOLIDS, STEP_FREE_PATHS } from '../../constants/stepFreePaths';
 import { CASTLE_ROCK_SINK } from '../../constants/castleAccess';
 import {
   BUS_SHELTER_SITE,
-  BUS_SHELTER_SOLIDS,
-  busShelterWorldBounds,
+  MILL_GATE_SOLIDS,
+  MEADOW_SOLIDS,
   CANAL_FOOTBRIDGE_ACCESS,
   CANAL_BRIDGE_STEPS,
+  CANAL_BYPASS_DECKS,
+  CANAL_VERGE_SOLIDS,
 } from '../../constants/publicRealmLayout';
+import { LIFT_JAMBS } from '../../constants/galleryLayout';
 import { railwayStationObstacles } from '../../constants/railwayLayout';
 import {
   COLLISION_FILTERS,
@@ -153,7 +157,11 @@ export function generateObstacles(): ObstacleData[] {
       maxY: SITE_LAYOUT.datum.interiorFloor,
     },
     ...createMachineObstacles(),
-    ...BUS_SHELTER_SOLIDS.map(busShelterWorldBounds),
+    // The controller's swept walking test owns the retractable landing gate.
+    ...LIFT_JAMBS,
+    ...MILL_GATE_SOLIDS,
+    ...MEADOW_SOLIDS,
+    ...CANAL_VERGE_SOLIDS,
   ];
 
   obstacles.push(...createConveyorObstacles());
@@ -300,6 +308,30 @@ export const FactoryColliders: React.FC = () => {
       {/* The real terrain plus the actual concrete factory slab. */}
       <RigidBody type="fixed" collisionGroups={staticCollisionGroups}>
         <TrimeshCollider args={valley} />
+        {STEP_FREE_PATHS.flat().map(({ centre, size, yaw, pitch }, i) => (
+          <CuboidCollider
+            key={'graded-' + i}
+            position={centre}
+            rotation={new Euler(pitch, yaw, 0, 'YXZ')}
+            args={[size[0] / 2, size[1] / 2, size[2] / 2]}
+          />
+        ))}
+        {LOOKOUT_SOLIDS.map(({ centre, size, yaw }, i) => (
+          <CuboidCollider
+            key={'lookout-' + i}
+            position={centre}
+            rotation={[0, yaw, 0]}
+            args={[size[0] / 2, size[1] / 2, size[2] / 2]}
+          />
+        ))}
+        {CANAL_BYPASS_DECKS.map(({ position, size, pitch }, i) => (
+          <CuboidCollider
+            key={i}
+            position={position}
+            rotation={[pitch, 0, 0]}
+            args={[size[0] / 2, size[1] / 2, size[2] / 2]}
+          />
+        ))}
       </RigidBody>
 
       {/* Machine and obstacle colliders */}

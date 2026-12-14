@@ -22,6 +22,11 @@ export interface PerfDebugSettings {
   disableCommunityLife: boolean;
   disableEnvironment: boolean; // Disable FactoryEnvironment
   disableTerrain: boolean; // Disable unified terrain for GPU isolation
+  disableCloudShadows: boolean;
+  disableRidgeLight: boolean;
+  disableCloudVolume: boolean;
+  denseCloudVolume: boolean;
+  advanceCloudDrift: boolean;
   /**
    * Hide every non-shadow-casting point and spot light.
    *
@@ -33,6 +38,10 @@ export interface PerfDebugSettings {
   disablePunctualLights: boolean;
   /** Same-load reference control for night fill, neutral hall lamps and forecourt light. */
   disableLightingPolish: boolean;
+  /** Paired reference for the reflected valley and botanical modelling. */
+  disableValleyLight: boolean;
+  /** One-load control for contact occlusion, low-sun penumbrae and aerial perspective. */
+  disableDepthPolish: boolean;
   /** Same-page hall illumination reference, keeping source identities/counts.
    * Working if old bank uniforms restore without changing quality or gameplay.
    */
@@ -255,8 +264,15 @@ const DEFAULT_PERF_DEBUG: PerfDebugSettings = {
   disableCommunityLife: false,
   disableEnvironment: false,
   disableTerrain: false,
+  disableCloudShadows: false,
+  disableRidgeLight: false,
+  disableCloudVolume: false,
+  denseCloudVolume: false,
+  advanceCloudDrift: false,
   disablePunctualLights: false,
   disableLightingPolish: false,
+  disableValleyLight: false,
+  disableDepthPolish: false,
   disableInteriorLightBanks: false,
   disableSurfaceTreatment: false,
   disableWaterCaustics: false,

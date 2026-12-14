@@ -59,6 +59,20 @@ function compileInjection(material: THREE.Material) {
 }
 
 describe('worldSurface profiles', () => {
+  it('keeps skin and workwear off the bare-metal edge path while preserving painted wear', () => {
+    for (const profile of ['fabric', 'skin', 'painted'] as const) {
+      const material = applyWorldSurface(new THREE.MeshStandardMaterial(), profile);
+      const { uniforms, fragmentShader } = compileInjection(material);
+      expect(uniforms.uSurfFibre.value.toArray()).toEqual([
+        Number(profile === 'fabric'),
+        Number(profile === 'skin'),
+        0,
+      ]);
+      expect(fragmentShader).toContain('surfHardEdge * 0.5');
+      expect(fragmentShader).not.toContain('1.0, surfEdge * 0.5');
+      material.dispose();
+    }
+  });
   /**
    * THE UNITS INVARIANT, and the reason this file exists.
    *
