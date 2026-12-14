@@ -1178,7 +1178,6 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
   const targetRef = useRef<THREE.WebGLRenderTarget | null>(null);
   const lastSunRef = useRef(new THREE.Vector3(0, 1, 0));
   const lastTopRef = useRef(new THREE.Color(0, 0, 0));
-  const lastHorizonRef = useRef(new THREE.Color());
   const lastValleyRef = useRef(0);
   const lastGeneratedRef = useRef(0);
   const levelRef = useRef(ENVIRONMENT_INTENSITY);

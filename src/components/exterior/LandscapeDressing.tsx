@@ -42,7 +42,7 @@ import {
   type ClutterSpec,
   type TreeInstance,
 } from '../scenery/InstancedFoliage';
-import { ROAD_TUNNEL_HILL, ROAD_TUNNEL_TREES } from '../scenery/Tunnel';
+import { ROAD_TUNNEL_HILL, RAIL_TUNNEL_TREES } from '../scenery/Tunnel';
 import { floraTreeFields } from './floraPlanting';
 import { GroundCover } from './GroundCover';
 import { onVisualTerm } from '../../runtime/visualTerms';
@@ -53,7 +53,7 @@ let floraFields: TreeInstance[][] | null = null;
  * per place. Planted on first use (the first mount), never at import.
  */
 export function getFloraTreeFields(): TreeInstance[][] {
-  floraFields ??= floraTreeFields(ROAD_TUNNEL_HILL, ROAD_TUNNEL_TREES);
+  floraFields ??= floraTreeFields(ROAD_TUNNEL_HILL, RAIL_TUNNEL_TREES);
   return floraFields;
 }
 import { HEDGE_CROWN_GEOMETRY, hedgeCrownTransforms } from './HedgeFoliage';

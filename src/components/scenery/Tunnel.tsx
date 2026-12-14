@@ -1014,6 +1014,39 @@ export const CUTTING_STONE = (() => {
   return g;
 })();
 
+// Root the compact oak stand on the actual hill mesh. It uses the existing
+// instanced foliage pipeline, two draws for all thirteen trees per hill.
+export const RAIL_TUNNEL_TREES: readonly TreeInstance[] = (() => {
+  const bank = new THREE.Mesh(ROAD_TUNNEL_HILL, ROAD_TUNNEL_EARTH_MATERIAL);
+  bank.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+  return [
+    [-12, -13],
+    [2, -21],
+    [12, -12],
+    [-8, -38],
+    [10, -36],
+    [-15, -55],
+    [1, -49],
+    [13, -58],
+    [-10, -73],
+    [7, -73],
+    // On the tail, where it still stands clear of the foothills.
+    [-9, -98],
+    [6, -104],
+    [-2, -112],
+  ].map(([x, z], index) => {
+    ray.ray.origin.set(x, 40, z);
+    const hit = ray.intersectObject(bank)[0];
+    if (!hit) throw new Error('Road bank tree has no supporting ground');
+    return {
+      position: [x, hit.point.y - 0.015, z] as [number, number, number],
+      scale: 0.85 + (index % 4) * 0.1,
+      type: 'oak' as const,
+    };
+  });
+})();
+
 export const ROAD_TUNNEL_TREES: readonly TreeInstance[] = (() => {
   return [
     [-7, -13],

@@ -11,6 +11,7 @@ import {
 import {
   ExteriorLampPool,
   CANAL_CROSSING_LAMPS,
+  CANAL_TOWPATH_LAMPS,
   CANAL_CROSSING_LIGHT,
   WEST_FACTORY_PATH_LAMPS,
   WEST_FACTORY_PATH_POOL_RADIUS,
@@ -137,6 +138,8 @@ function actualExteriorPoolPlacements(): Placement[] {
     }))
   );
   expect(text.match(/<WestRiverPathLamp\s*\/>/g)).toHaveLength(1);
+  expect(text).toContain('CANAL_TOWPATH_LAMPS.map((position) => (');
+  placements.push(...CANAL_TOWPATH_LAMPS.map((position) => ({ position, radius: 5.5 })));
   expect(text).toContain('CANAL_CROSSING_LAMPS.map((lamp) => (');
   placements.push(
     ...CANAL_CROSSING_LAMPS.map((lamp) => ({

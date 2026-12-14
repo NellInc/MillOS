@@ -699,7 +699,7 @@ export const TOWN_HALL_FORECOURT_FIXTURES = Object.freeze({
  * (agreedAdjustments.test.ts) and meets the door head on (D-143).
  */
 /** From the centre door to the street. The clerk faces out on leaving
- * and in on returning. The two 800 mm turns keep the wheelbase on the
+ * and in on returning. The two 600 mm turns keep the wheelbase on the
  * apron as all four contact points sweep round the column and onto the ramp. */
 export const TOWN_HALL_CHAIR_ROUTE: readonly Vec3Tuple[] = (() => {
   const r = TOWN_HALL_RAMP;
@@ -707,14 +707,14 @@ export const TOWN_HALL_CHAIR_ROUTE: readonly Vec3Tuple[] = (() => {
   const rampX = (r.clearMinX + r.clearMaxX) / 2;
   const [f1, f2] = r.flights;
   const leafX = 0,
-    bend = 0.8;
+    bend = 0.6;
   const turn = (cx: number, start: number) =>
     Array.from({ length: 7 }, (_, i): Vec3Tuple => {
       const a = start + (i * Math.PI) / 12;
       return [cx + bend * Math.cos(a), r.landingY, 6.75 - bend + bend * Math.sin(a)];
     });
   return Object.freeze([
-    [leafX, r.landingY, e.door.faceZ + e.threshold.run + 0.05],
+    [leafX, r.landingY, e.door.faceZ + e.threshold.run + WHEELCHAIR.casterAxleZ + 0.02],
     ...turn(leafX - bend, 0),
     ...turn(rampX + bend, Math.PI / 2),
     [rampX, f1.fromY, f1.fromZ],

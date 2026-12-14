@@ -212,8 +212,10 @@ describe('worldSurface profiles', () => {
     expect(shader.uniforms.uMatSheen).toBe(WORLD_SURFACE_SHEEN_STRENGTH);
     // The rubbed steel rim is gated by class, its metalness by metal alone, and
     // F90 is written where three has set it.
-    expect(shader.fragmentShader).toContain('mix( roughnessFactor, 0.32, surfEdge * surfClsRim )');
-    expect(shader.fragmentShader).toContain('surfEdge * 0.5 * surfClsRimMetal');
+    expect(shader.fragmentShader).toContain(
+      'mix( roughnessFactor, 0.32, surfHardEdge * surfClsRim )'
+    );
+    expect(shader.fragmentShader).toContain('surfHardEdge * 0.5 * surfClsRimMetal');
     // Sub-metal metalness on paint (tanks 0.08, bin 0.04) goes to 0 under the term.
     expect(shader.fragmentShader).toContain(
       'metalnessFactor *= 1.0 - surfShK * ( 1.0 - surfClsMetal );'

@@ -25,6 +25,12 @@ export const WEST_FACTORY_PATH_LAMPS: [number, number, number][] = [
   -48, -32, -16, 0, 16, 32, 48,
 ].map((z) => [-66.6, 0, z]);
 
+export const CANAL_TOWPATH_LAMPS = [80, 40, 0, -80].map<[number, number, number]>((z) => [
+  -156.7,
+  0,
+  z,
+]);
+
 /** Bank-mounted lanterns beside the real bridge approaches, clear of the walking strip.
  * Working if both feet touch dry ground and the pools stop before the canal water.
  */
@@ -709,7 +715,7 @@ export const ExteriorLampDriver: React.FC = () => {
     // Additive pools are deliberately restrained. At full night they should
     // reveal the road surface and fixture spacing without merging into a flat
     // amber carpet when several yard poles overlap.
-    LAMP_POOL_MATERIAL.opacity = level * 0.29;
+    LAMP_POOL_MATERIAL.opacity = level * 0.34;
     // Skip the additive draw entirely while it would add nothing (clear days).
     LAMP_POOL_MATERIAL.visible = LAMP_POOL_MATERIAL.opacity > 0.002;
     for (const entry of pointLights) {

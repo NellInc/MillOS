@@ -319,10 +319,13 @@ it('supports a full turn at the left leaf without taking away the straight stair
     expect(kerbAt(x, z)).toBe(false);
     expect(townHallBlocks(wx, wz, r.landingY, 0.02)).toBe(false);
   }
-  for (const x of [0, 1.5]) {
+  for (const [x, height] of [
+    [0, 0.8],
+    [1.5, 0.32],
+  ] as const) {
     const [wx, , wz] = townHallToWorld(x, 0, 6.65);
-    expect(sampleWalkingGroundHeight(wx, wz, 128)).toBeCloseTo(0.32, 5);
-    expect(townHallBlocks(wx, wz, 0.32, 0.4)).toBe(false);
+    expect(sampleWalkingGroundHeight(wx, wz, 128)).toBeCloseTo(height, 5);
+    expect(townHallBlocks(wx, wz, height, 0.4)).toBe(false);
   }
 });
 

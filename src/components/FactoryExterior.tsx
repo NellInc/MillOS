@@ -237,6 +237,7 @@ import {
   PICNIC_SHELTER_LIGHT,
   picnicShelterLightLayout,
   CANAL_CROSSING_LAMPS,
+  CANAL_TOWPATH_LAMPS,
   CANAL_CROSSING_LIGHT,
   CANAL_BOAT_LANTERN,
   WEST_FACTORY_PATH,
@@ -262,8 +263,9 @@ import {
   ROAD_TUNNEL_EARTH_MATERIAL,
   ROAD_TUNNEL_HILL,
   RoadTunnel,
-  TunnelCopse,
+  RAIL_TUNNEL_TREES,
 } from './scenery/Tunnel';
+import { InstancedTreeField } from './scenery/InstancedFoliage';
 import {
   RAILWAY,
   RAILWAY_LEVELS,
@@ -4619,7 +4621,6 @@ const FenceSection: React.FC<{
 });
 
 // The canal and the fixtures share one placement. West then east in each pair.
-const CANAL_TOWPATH_LAMPS = [80, 40, 0, -80].map<[number, number, number]>((z) => [-156.7, 0, z]);
 const CANAL_COPING_LAMPS = [-151, -139].map<[number, number, number]>((x) => [x, 2.13, -48.25]);
 const CANAL_OPTICS = [
   ...CANAL_CROSSING_LAMPS.map(
@@ -49725,7 +49726,7 @@ const RailwayTunnelMouth: React.FC<{
         receiveShadow
       />
       <group name="railway-tunnel-oaks">
-        <TunnelCopse />
+        <InstancedTreeField trees={RAIL_TUNNEL_TREES} />
       </group>
 
       {/* ===== BORE ===== */}
