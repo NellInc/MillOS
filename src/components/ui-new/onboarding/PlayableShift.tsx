@@ -60,7 +60,7 @@ import {
 import { operationsPlayMessages } from '../../../simulation/operationsPlay.messages';
 import { openRush } from '../../../simulation/programmes';
 import { LearningNote } from '../../knowledge/LearningNote';
-import { CAMERA_PRESETS, useCameraStore } from '../../CameraController';
+import { GrainRoute, showGrainStop, YieldTrial } from './GrainRoute';
 import { deriveDeliveryDeadline, deriveDeliveryJourney, shownShippedKg } from './deliveryJourney';
 import { MachineType, type MachineData } from '../../../types';
 import type { CustomerOrder, ShiftCampaignReport } from '../../../stores/operationsCampaignStore';
@@ -688,6 +688,7 @@ export function FirstDeliveryJourney({
           </>
         )}
         <TeachingPace />
+        {!completed && order && order.status !== 'cancelled' && guide.view && <GrainRoute />}
         {compactWorkspace && (
           <button
             type="button"
@@ -809,12 +810,7 @@ export function FirstDeliveryJourney({
               onClick={() => {
                 // Reuse the actual site camera, without granting an inspection receipt.
                 // The host hides this guide during first-person walking.
-                if (useUIStore.getState().fpsMode) return;
-                const index = CAMERA_PRESETS.findIndex((preset) => preset.name === guide.view);
-                if (index >= 0) {
-                  useCameraStore.getState().setPreset(index);
-                  setSceneFocused(true);
-                }
+                if (guide.view && showGrainStop(guide.view)) setSceneFocused(true);
               }}
             >
               {guide.view === 'Milling'
@@ -840,6 +836,9 @@ export function FirstDeliveryJourney({
             </button>
           )}
         </div>
+      )}
+      {order && order.status !== 'cancelled' && guide.view && (
+        <YieldTrial key={order.id} corn={order.recipe.sourceMaterial === 'corn_grain'} />
       )}
       <LearningNote entryId={guide.entryId} />
       <LearningNote entryId={guide.millingEntryId} />
