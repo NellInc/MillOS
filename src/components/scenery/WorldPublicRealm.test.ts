@@ -11,6 +11,7 @@ import {
   createFarmSoil,
   FARM_SOIL_MATERIAL,
   createWorldRealm,
+  canalIronwork,
   realmPavingColour,
   finishRealmSurface,
   REALM_PAVING_MATERIAL,
@@ -648,7 +649,7 @@ describe('world public realm', () => {
     expect(new Set(hashes).size).toBe(5);
   });
   it.each([64, 128])('takes the canal bypass on wheels, without a step, on grid %i', (segments) => {
-    const world = createWorldRealm(segments);
+    const canal = canalIronwork();
     const p = new THREE.Vector3(-153, 1.68, -88);
     for (const [x, z] of [
       [-153, -54],
@@ -663,13 +664,19 @@ describe('world public realm', () => {
         moveWalkingPosition(p, dx, dz, segments, true, 1.7, () => false);
         expect(Math.abs(p.y - y)).toBeLessThanOrEqual(0.25 / 20 + 1e-8);
         if (i % 16 === 8 && p.z > -86.6)
-          expect(ray(world.solid, [p.x, 3, p.z], [0, -1, 0])[0]?.point.y).toBeCloseTo(p.y - 1.7, 4);
+          expect(
+            new THREE.Raycaster(
+              new THREE.Vector3(p.x, 3, p.z),
+              new THREE.Vector3(0, -1, 0)
+            ).intersectObject(canal)[0]?.point.y
+          ).toBeCloseTo(p.y - 1.7, 4);
       }
       expect(p.x).toBeCloseTo(x);
       expect(p.z).toBeCloseTo(z);
     }
-    world.solid.dispose();
-    world.paving.dispose();
+    canal.dispose();
+    canal.geometry.dispose();
+    canal.material.dispose();
   });
   it('connects both stair flights to the actual delivered bridge deck', async () => {
     const doc = await new NodeIO().read('public/models/world/wooden-footbridge.glb');

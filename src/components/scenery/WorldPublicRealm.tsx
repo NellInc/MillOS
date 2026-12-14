@@ -914,7 +914,7 @@ export const FarmPublicRealm = React.memo(() => {
 });
 // One shared indexed box for all uprights, cappings and supports. Keep
 // these off the valley-wide non-indexed paving so they can cull at the canal.
-function canalIronwork() {
+export function canalIronwork() {
   const pieces: { matrix: THREE.Matrix4; colour: THREE.Color }[] = [];
   const solid = {
     box(size: THREE.Vector3Tuple, at: THREE.Vector3Tuple, colour: string) {
