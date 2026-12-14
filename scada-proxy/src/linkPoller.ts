@@ -18,6 +18,8 @@ export class LinkPoller {
   private failedConnects = 0;
   private nextConnectAt = 0;
   private lastReadOk = false;
+  private timer?: NodeJS.Timeout;
+  private cycleId?: symbol;
 
   constructor(
     readonly protocol: 'opcua' | 'modbus',
@@ -36,13 +38,40 @@ export class LinkPoller {
     return this.adapter.isConnected() && this.lastReadOk;
   }
 
+  start(): void {
+    if (this.cycleId) return;
+    const id = Symbol();
+    this.cycleId = id;
+    const cycle = () => {
+      const started = this.now();
+      void this.poll()
+        .catch((error) => {
+          this.lastReadOk = false;
+          console.error(`[Poll] ${this.protocol} error:`, error);
+        })
+        .then(() => {
+          if (this.cycleId !== id) return;
+          const elapsed = this.now() - started;
+          this.timer = setTimeout(cycle, Math.max(0, this.baseDelayMs - elapsed));
+        });
+    };
+    cycle();
+  }
+
+  stop(): void {
+    this.cycleId = undefined;
+    clearTimeout(this.timer);
+  }
+
   async poll(): Promise<void> {
+    const id = this.cycleId;
     if (!this.adapter.isConnected()) {
       this.lastReadOk = false;
       this.markBad();
       if (this.now() < this.nextConnectAt) return;
       try {
         await this.adapter.connect();
+        if (id !== this.cycleId) return;
         this.failedConnects = 0;
         this.nextConnectAt = 0;
         console.log(`[${this.protocol}] Reconnected`);
@@ -62,12 +91,15 @@ export class LinkPoller {
     const tags = this.registry.getTagsByProtocol(this.protocol);
     try {
       const values = await this.adapter.readValues(tags.map((t) => t.id));
-      this.lastReadOk = true;
+      if (id !== this.cycleId) return;
+      // A Modbus timeout is a BAD sample, not a rejected read.
+      this.lastReadOk = values.some((value) => value.quality === 'GOOD');
       values.forEach((v) => {
         this.registry.updateValue(v.tagId, v.value, v.quality);
         this.broadcast(v.tagId, v.value, v.quality);
       });
     } catch (err) {
+      if (id !== this.cycleId) return;
       this.lastReadOk = false;
       console.error(`[Poll] ${this.protocol} read failed:`, err);
       this.markBad();

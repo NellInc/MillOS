@@ -24,6 +24,7 @@
 import type { ChronicleState } from './engine';
 import { chronicleLength } from './schedule';
 import type { ChronicleLength } from './types';
+import { shiftWritesBlocked } from '../stores/storage';
 
 export const FUNNEL_STORAGE_KEY = 'millos-chronicle-funnel';
 /** Oldest charters drop off past this, so the log stays small. */
@@ -269,6 +270,7 @@ export function installChronicleFunnel(
   if (!storage) return () => {};
   let log: FunnelLog;
   const save = () => {
+    if (shiftWritesBlocked()) return;
     try {
       storage.setItem(FUNNEL_STORAGE_KEY, JSON.stringify(log));
     } catch {

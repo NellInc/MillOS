@@ -64,6 +64,27 @@ describe('SCADAService start/stop lifecycle race', () => {
     expect(service.getState().connected).toBe(false);
   });
 
+  it('a late stop cannot detach a new session or keep old samples visible', async () => {
+    const service = new SCADAService({ mode: 'simulation', alarmsEnabled: false });
+    services.push(service);
+    await service.start();
+    const counts: number[] = [];
+    service.subscribeToValues((values) => counts.push(values.length));
+    const stop = service.stop();
+    expect(counts.at(-1)).toBe(0);
+    await Promise.all([stop, service.start()]);
+    expect(service.getState().connected).toBe(true);
+    expect(service.getAllValues()).toHaveLength(MILL_TAGS.length);
+  });
+
+  it('cannot display a simulated plant as a live installation without an endpoint', async () => {
+    const service = new SCADAService({ mode: 'live', connection: { type: 'opcua' } });
+    services.push(service);
+    await expect(service.start()).rejects.toThrow(/endpoint/);
+    expect(service.getAllValues()).toEqual([]);
+    expect(service.getState().connected).toBe(false);
+  });
+
   it('aborts start() before adapter creation when stop() runs synchronously during init', async () => {
     const service = new SCADAService({
       mode: 'live',

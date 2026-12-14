@@ -317,6 +317,24 @@ describe('SCADABridge', () => {
       expect(scadaToStoreMetrics('rm-101', values, [])?.metrics.vibration).toBe(1.7);
     });
 
+    it('requires good condition samples for recovery, independently of speed updates', () => {
+      const values = new Map<string, TagValue>();
+      const ready = (machine: string) =>
+        scadaToStoreMetrics(machine, values, [])?.hasGoodConditionData;
+      expect(ready('rm-101')).toBe(false);
+      values.set('RM101.TT001.PV', createTagValue('RM101.TT001.PV', 35));
+      expect(ready('rm-101')).toBe(false);
+      values.set('RM101.VT001.PV', createTagValue('RM101.VT001.PV', 1));
+      expect(ready('rm-101')).toBe(true);
+      for (const id of ['PACKER_1.PT001.PV', 'PACKER_1.WT001.PV', 'PACKER_1.ST001.PV']) {
+        expect(ready('packer-0')).toBe(false);
+        values.set(id, createTagValue(id, 25));
+      }
+      expect(ready('packer-0')).toBe(true);
+      values.get('PACKER_1.PT001.PV')!.quality = 'BAD';
+      expect(ready('packer-0')).toBe(false);
+    });
+
     it('should extract metrics from SCADA values', () => {
       const values = new Map<string, TagValue>();
       values.set('RM101.TT001.PV', createTagValue('RM101.TT001.PV', 55));

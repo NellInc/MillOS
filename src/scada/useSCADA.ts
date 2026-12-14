@@ -237,6 +237,16 @@ async function initializeSharedSCADA(): Promise<void> {
         const next = new Map(sharedState.values);
         const updatedTagIds: string[] = [];
         const affectedMachines = new Set<string>();
+        if (!newValues.length) {
+          // Service session boundary. Invalidate granular readers too, even
+          // if none of their tags exist at the new destination.
+          for (const id of next.keys()) {
+            updatedTagIds.push(id);
+            const machine = TAG_MACHINE_ID.get(id);
+            if (machine) affectedMachines.add(machine);
+          }
+          next.clear();
+        }
 
         newValues.forEach((v) => {
           next.set(v.tagId, v);
@@ -247,7 +257,14 @@ async function initializeSharedSCADA(): Promise<void> {
           if (machineId) affectedMachines.add(machineId);
         });
 
-        sharedState = { ...sharedState, values: next, isConnected: true };
+        const state = service.getState();
+        sharedState = {
+          ...sharedState,
+          values: next,
+          isConnected: true,
+          linkUp: state.connected,
+          mode: state.mode,
+        };
 
         // Granular notifications (OPT-7)
         notifyTagListeners(updatedTagIds); // Only notify per-tag listeners

@@ -179,6 +179,7 @@ const FAULT_LABEL_KEYS = {
   drift: { name: 'faultDrift', description: 'faultDriftDescription' },
   stuck: { name: 'faultStuck', description: 'faultStuckDescription' },
   noise: { name: 'faultNoise', description: 'faultNoiseDescription' },
+  communication: { name: 'faultCommunication', description: 'faultCommunicationDescription' },
 } as const;
 
 const defaultControlIdentity = (): string =>
@@ -282,7 +283,6 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
     linkUp,
     mode,
     writeSetpoint,
-    tagCount,
     values,
     tags,
     injectFault,
@@ -314,6 +314,8 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
   const dateLocale = locale === 'en' ? undefined : locale;
 
   const [activeTab, setActiveTab] = useState<SCADATab>(() => (embedded ? 'tags' : 'overview'));
+  const [faultTag, setFaultTag] = useState('RM101.TT001.PV');
+  const labEnabled = mode === 'simulation' && isConnected && linkUp;
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<TagGroup | 'ALL'>('ALL');
   const [expandedMachines, setExpandedMachines] = useState<Set<string>>(new Set());
@@ -522,27 +524,32 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
     [tagsByMachine]
   );
 
-  const operationalTelemetry = useMemo(() => {
-    const read = (tagId: string): number => {
-      const value = values.get(tagId)?.value;
-      return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-    };
-    return {
-      rawInventory: read(OPERATION_TAG_IDS.rawInventory),
-      inProcess: read(OPERATION_TAG_IDS.inProcess),
-      finishedGoods: read(OPERATION_TAG_IDS.finishedGoods),
-      packerFlow: read(OPERATION_TAG_IDS.packerFlow),
-      balanceError: read(OPERATION_TAG_IDS.materialBalanceError),
-      lastReceiving: read(OPERATION_TAG_IDS.lastReceiving),
-      lastShipping: read(OPERATION_TAG_IDS.lastShipping),
-      partsStock: read(OPERATION_TAG_IDS.partsStock),
-      shippingReleased: read(OPERATION_TAG_IDS.shippingReleased) >= 0.5,
-      activeQualityHolds: read(OPERATION_TAG_IDS.activeQualityHolds),
-      recalledBatches: read(OPERATION_TAG_IDS.recalledBatches),
-      openWorkOrders: read(OPERATION_TAG_IDS.openWorkOrders),
-      maintenanceDowntime: read(OPERATION_TAG_IDS.maintenanceDowntime),
-    };
-  }, [values]);
+  const mappedCount = tags.filter((tag) => values.has(tag.id)).length;
+  const coverage =
+    mappedCount === tags.length
+      ? formatFixed(mappedCount, 0)
+      : `${formatFixed(mappedCount, 0)}/${formatFixed(tags.length, 0)}`;
+  const standing = alarms.filter(
+    (a) => isInService(a) && (a.state === 'ACKED' || a.state === 'UNACK')
+  );
+
+  // Never infer zero inventory, a balanced ledger or permission to ship
+  // from absent telemetry. Only the visibly marked cards show held samples.
+  const read = (key: keyof typeof OPERATION_TAG_IDS, allowHeld = false): number => {
+    const sample = values.get(OPERATION_TAG_IDS[key]);
+    if (
+      !linkUp ||
+      !sample ||
+      (sample.quality !== 'GOOD' && !(allowHeld && doubtfulQuality(sample.quality)))
+    )
+      return Number.NaN;
+    if (typeof sample.value === 'boolean') return Number(sample.value);
+    return typeof sample.value === 'number' && Number.isFinite(sample.value)
+      ? sample.value
+      : Number.NaN;
+  };
+  const balanceError = read('materialBalanceError');
+  const shippingReleased = read('shippingReleased');
 
   const eventTimeline = useMemo(
     () =>
@@ -613,17 +620,6 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
       }
       return next;
     });
-  };
-
-  // Check if value is in alarm
-  const isInAlarm = (tag: TagDefinition, value: TagValue): 'hihi' | 'hi' | 'lo' | 'lolo' | null => {
-    if (typeof value.value !== 'number' || !Number.isFinite(value.value)) return null;
-    const numValue = value.value;
-    if (tag.alarmHiHi !== undefined && numValue >= tag.alarmHiHi) return 'hihi';
-    if (tag.alarmHi !== undefined && numValue >= tag.alarmHi) return 'hi';
-    if (tag.alarmLoLo !== undefined && numValue <= tag.alarmLoLo) return 'lolo';
-    if (tag.alarmLo !== undefined && numValue <= tag.alarmLo) return 'lo';
-    return null;
   };
 
   // Filter tags for trend selection
@@ -880,7 +876,11 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                 aria-label={linkUp ? t('telemetryConnected') : t('telemetryDisconnected')}
               />
               <span className="text-xs font-bold text-white">
-                {mode === 'simulation' ? t('scadaSimulation') : t('scadaConnected')}
+                {!linkUp
+                  ? t('telemetryDisconnected')
+                  : mode === 'simulation'
+                    ? t('scadaSimulation')
+                    : t('scadaConnected')}
               </span>
               {mode === 'simulation' && (
                 <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
@@ -890,7 +890,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
             </div>
             <div className="flex items-center gap-2">
               <span className="text-[11px] tabular-nums text-cyan-300">
-                {t('tagCount', { count: formatFixed(tags.length, 0), n: tags.length })}
+                {t('tagCount', { count: coverage, n: tags.length })}
               </span>
               <button
                 type="button"
@@ -1003,7 +1003,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                     <div className="space-y-1">
                       {machineTags.slice(0, 4).map((tag) => {
                         const value = values.get(tag.id);
-                        const displayValue = value ? formatValue(value, tag) : '---';
+                        const displayValue = value ? formatValue(value, tag) : t('noReading');
                         const isStale = value && Date.now() - value.timestamp > 5000;
                         return (
                           <div
@@ -1017,7 +1017,9 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                               data-quality={value?.quality}
                               className={`font-mono tabular-nums ${readoutClass(
                                 value?.quality,
-                                isStale ? 'text-yellow-400' : 'text-green-400'
+                                !linkUp || isStale || !value || value.quality === 'BAD'
+                                  ? 'text-yellow-400'
+                                  : 'text-green-400'
                               )}`}
                             >
                               {displayValue}
@@ -1141,7 +1143,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
           transition={reduceMotion ? { duration: 0 } : undefined}
           role="dialog"
           aria-modal="true"
-          aria-label={t('workspaceDialogLabel')}
+          aria-label={t(mode === 'simulation' ? 'workspaceDialogLabel' : 'externalWorkspace')}
           className="flex h-full w-full flex-col overflow-hidden millos-glass millos-glass-thick rounded-2xl border-cyan-300/25"
         >
           {/* Header */}
@@ -1157,7 +1159,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                   aria-hidden="true"
                 />
                 <h2 className="text-lg font-bold tracking-[-0.02em] text-white">
-                  {t('workspaceTitle')}
+                  {t(mode === 'simulation' ? 'workspaceTitle' : 'externalWorkspace')}
                 </h2>
               </div>
               <button
@@ -1177,8 +1179,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                 <span className="text-cyan-400">{t('modeName', { value: mode })}</span>
               </span>
               <span>
-                {t('tagsLabel')}{' '}
-                <span className="text-cyan-400 tabular-nums">{formatFixed(tagCount, 0)}</span>
+                {t('tagsLabel')} <span className="text-cyan-400 tabular-nums">{coverage}</span>
               </span>
               {hasCritical && (
                 <span className="flex items-center gap-1 text-red-400">
@@ -1390,9 +1391,11 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       {t('telemetry')}
                     </div>
                     <div className="mt-1 text-2xl font-semibold tracking-[-0.02em] tabular-nums text-white">
-                      {formatFixed(tagCount, 0)}
+                      {coverage}
                     </div>
-                    <div className="text-xs text-slate-300">{t('configuredProcessTags')}</div>
+                    <div className="text-xs text-slate-300">
+                      {linkUp ? t('configuredProcessTags') : t('telemetryDisconnected')}
+                    </div>
                   </div>
                   <div className="millos-card rounded-xl p-3.5">
                     <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-300">
@@ -1434,38 +1437,26 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                     >
                       {t('ledgerHeading')}
                     </h3>
-                    {(() => {
-                      const safeBalanceError = Number.isFinite(operationalTelemetry.balanceError)
-                        ? operationalTelemetry.balanceError
-                        : 0;
-                      return (
-                        <div
-                          className={`rounded border px-2 py-1 text-[10px] tabular-nums ${
-                            Math.abs(safeBalanceError) <= 0.01
-                              ? 'border-emerald-500/40 text-emerald-200'
-                              : 'border-amber-500/50 text-amber-200'
-                          }`}
-                        >
-                          {t('balance', {
-                            sign: safeBalanceError >= 0 ? '+' : '',
-                            value: formatFixed(safeBalanceError, 2),
-                          })}
-                        </div>
-                      );
-                    })()}
+                    <div
+                      className={`rounded border px-2 py-1 text-[10px] tabular-nums ${
+                        Math.abs(balanceError) <= 0.01
+                          ? 'border-emerald-500/40 text-emerald-200'
+                          : 'border-amber-500/50 text-amber-200'
+                      }`}
+                    >
+                      {t('balance', {
+                        sign: balanceError >= 0 ? '+' : '',
+                        value: withUnit(balanceError, 2),
+                      })}
+                    </div>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     {(
                       [
-                        [t('rawGrain'), operationalTelemetry.rawInventory, 't', 'rawInventory'],
-                        [t('inProcess'), operationalTelemetry.inProcess, 't', 'inProcess'],
-                        [
-                          t('finishedGoods'),
-                          operationalTelemetry.finishedGoods,
-                          't',
-                          'finishedGoods',
-                        ],
-                        [t('finalFlow'), operationalTelemetry.packerFlow, 't/h', 'packerFlow'],
+                        [t('rawGrain'), read('rawInventory', true), 't', 'rawInventory'],
+                        [t('inProcess'), read('inProcess', true), 't', 'inProcess'],
+                        [t('finishedGoods'), read('finishedGoods', true), 't', 'finishedGoods'],
+                        [t('finalFlow'), read('packerFlow', true), 't/h', 'packerFlow'],
                       ] as const
                     ).map(([label, value, unit, key]) => (
                       <div key={label} className="millos-well rounded-xl p-2.5">
@@ -1486,7 +1477,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                               })}{' '}
                             </span>
                           )}
-                          {formatFixed(value, 2)}{' '}
+                          {withUnit(value, 2)}{' '}
                           <span className="text-xs text-slate-400">{unit}</span>
                         </div>
                       </div>
@@ -1495,54 +1486,57 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                   <div className="mt-2 grid gap-2 text-xs text-slate-300 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="millos-well rounded-xl px-2.5 py-2">
                       {t('lastIntake', {
-                        value: formatFixed(operationalTelemetry.lastReceiving, 2),
+                        value: withUnit(read('lastReceiving'), 2),
                       })}
                     </div>
                     <div className="millos-well rounded-xl px-2.5 py-2">
                       {t('lastDispatch', {
-                        value: formatFixed(operationalTelemetry.lastShipping, 2),
+                        value: withUnit(read('lastShipping'), 2),
                       })}
                     </div>
                     <div className="millos-well rounded-xl px-2.5 py-2">
                       {t('maintenanceStock', {
-                        count: formatFixed(Math.round(operationalTelemetry.partsStock), 0),
-                        n: Math.round(operationalTelemetry.partsStock),
+                        count: withUnit(Math.round(read('partsStock')), 0),
+                        n: Math.round(read('partsStock')),
                       })}
                     </div>
                     <div
                       className={`millos-well rounded-xl px-2.5 py-2 ${
-                        operationalTelemetry.shippingReleased
+                        shippingReleased >= 0.5
                           ? 'border-emerald-400/35 text-emerald-200'
                           : 'border-amber-400/45 text-amber-200'
                       }`}
                       role="status"
                     >
-                      {operationalTelemetry.shippingReleased
-                        ? t('dispatchQualityReleased')
-                        : t('dispatchQualityHold')}
+                      <span>
+                        {shippingReleased >= 0.5
+                          ? t('dispatchQualityReleased')
+                          : t('dispatchQualityHold')}
+                      </span>
+                      {!Number.isFinite(shippingReleased) && <span> ({t('noReading')})</span>}
                     </div>
                   </div>
                   <div className="mt-2 grid gap-2 text-xs text-slate-300 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="millos-well rounded-xl px-2.5 py-2">
                       {t('qualityHolds', {
-                        count: formatFixed(Math.round(operationalTelemetry.activeQualityHolds), 0),
-                        n: Math.round(operationalTelemetry.activeQualityHolds),
+                        count: withUnit(Math.round(read('activeQualityHolds')), 0),
+                        n: Math.round(read('activeQualityHolds')),
                       })}
                     </div>
                     <div className="millos-well rounded-xl px-2.5 py-2">
                       {t('recalled', {
-                        count: formatFixed(Math.round(operationalTelemetry.recalledBatches), 0),
-                        n: Math.round(operationalTelemetry.recalledBatches),
+                        count: withUnit(Math.round(read('recalledBatches')), 0),
+                        n: Math.round(read('recalledBatches')),
                       })}
                     </div>
                     <div className="millos-well rounded-xl px-2.5 py-2">
                       {t('openWorkOrders', {
-                        count: formatFixed(Math.round(operationalTelemetry.openWorkOrders), 0),
+                        count: withUnit(Math.round(read('openWorkOrders')), 0),
                       })}
                     </div>
                     <div className="millos-well rounded-xl px-2.5 py-2">
                       {t('maintenanceDowntime', {
-                        count: formatFixed(Math.round(operationalTelemetry.maintenanceDowntime), 0),
+                        count: withUnit(Math.round(read('maintenanceDowntime')), 0),
                       })}
                     </div>
                   </div>
@@ -1737,7 +1731,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
 
                 <div className="grid gap-3 lg:grid-cols-5">
                   {processStages.map((stage, stageIndex) => {
-                    const stageAlarms = alarms.filter(
+                    const stageAlarms = standing.filter(
                       (alarm) => alarm.machineId && stage.machineIds.includes(alarm.machineId)
                     );
                     const poorQualityCount = stage.machineIds.reduce((total, machineId) => {
@@ -1746,7 +1740,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                         total +
                         machineTags.filter((tag) => {
                           const value = values.get(tag.id);
-                          return value?.quality === 'BAD' || value?.quality === 'STALE';
+                          return !linkUp || value?.quality !== 'GOOD';
                         }).length
                       );
                     }, 0);
@@ -1937,7 +1931,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                           <div className="px-2 pb-2 space-y-1" id={`machine-tags-${machineId}`}>
                             {filteredMachineTags.map((tag) => {
                               const value = values.get(tag.id);
-                              const alarmState = value ? isInAlarm(tag, value) : null;
+                              const rowAlarms = standing.filter((a) => a.tagId === tag.id);
                               const writable = tag.accessMode === 'READ_WRITE';
                               const follower = writable
                                 ? tags.find(
@@ -1949,8 +1943,10 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                                 <div
                                   key={tag.id}
                                   className={`px-2 py-1.5 rounded text-xs flex items-center justify-between ${
-                                    alarmState
-                                      ? alarmState === 'hihi' || alarmState === 'lolo'
+                                    rowAlarms.length > 0
+                                      ? rowAlarms.some(
+                                          (a) => a.type === 'HIHI' || a.type === 'LOLO'
+                                        )
                                         ? 'bg-red-500/20'
                                         : 'bg-yellow-500/20'
                                       : 'bg-slate-700/30'
@@ -1964,13 +1960,17 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                                     </div>
                                   </div>
                                   <div className="flex items-center gap-2 ml-2">
-                                    {value && (
+                                    {!value ? (
+                                      <span className="text-amber-300">{t('noReading')}</span>
+                                    ) : (
                                       <>
                                         <span
                                           data-quality={value.quality}
                                           className={`tabular-nums ${readoutClass(
                                             value.quality,
-                                            alarmState ? 'text-white font-bold' : 'text-cyan-400'
+                                            rowAlarms.length
+                                              ? 'text-white font-bold'
+                                              : 'text-cyan-400'
                                           )}`}
                                         >
                                           {formatValue(value, tag)}
@@ -1996,7 +1996,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                                     readingTag={follower}
                                     reading={follower ? values.get(follower.id) : undefined}
                                     mode={mode}
-                                    isConnected={isConnected}
+                                    isConnected={isConnected && linkUp}
                                     writeSetpoint={writeSetpoint}
                                   />
                                 </div>
@@ -2908,40 +2908,58 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
             {/* Simulation Lab */}
             {activeTab === 'faults' && (
               <div
-                className="h-full flex flex-col p-3"
+                className="h-full flex flex-col overflow-y-auto p-3"
                 role="tabpanel"
                 id="scada-tab-faults"
                 aria-labelledby="scada-tab-button-faults"
                 tabIndex={0}
               >
                 <div className="space-y-3">
-                  {(['sensor_fail', 'spike', 'drift', 'stuck', 'noise'] as const).map(
-                    (faultType) => (
-                      <button
-                        type="button"
-                        key={faultType}
-                        onClick={() =>
-                          injectFault({
-                            tagId: 'RM101.TT001.PV',
-                            faultType,
-                            duration: 10000,
-                            severity: 1.5,
-                          })
-                        }
-                        className="w-full px-4 py-3 bg-slate-800/50 hover:bg-slate-700/50 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-                      >
-                        <div className={`text-sm font-medium text-white ${capitalizeIn(locale)}`}>
-                          {t(FAULT_LABEL_KEYS[faultType].name)}
-                        </div>
-                        <div className="text-xs text-slate-400">
-                          {t(FAULT_LABEL_KEYS[faultType].description)}
-                        </div>
-                      </button>
-                    )
-                  )}
+                  <label className="block text-xs text-slate-200">
+                    {labEnabled ? t('faultTarget') : t('labUnavailable')}
+                    <select
+                      value={faultTag}
+                      disabled={!labEnabled}
+                      onChange={(event) => setFaultTag(event.target.value)}
+                      className="mt-1 block w-full min-h-11 rounded-lg bg-slate-800 px-3 text-sm text-white disabled:opacity-60"
+                    >
+                      {tags
+                        .filter((tag) => tag.accessMode === 'READ')
+                        .map((tag) => (
+                          <option key={tag.id} value={tag.id}>
+                            {tag.id}: {tag.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {(
+                    ['sensor_fail', 'spike', 'drift', 'stuck', 'noise', 'communication'] as const
+                  ).map((faultType) => (
+                    <button
+                      type="button"
+                      key={faultType}
+                      disabled={!labEnabled}
+                      onClick={() =>
+                        injectFault({
+                          tagId: faultTag,
+                          faultType,
+                          duration: 10000,
+                          severity: 1.5,
+                        })
+                      }
+                      className="w-full px-4 py-3 bg-slate-800/50 hover:bg-slate-700/50 disabled:opacity-60 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    >
+                      <div className={`text-sm font-medium text-white ${capitalizeIn(locale)}`}>
+                        {t(FAULT_LABEL_KEYS[faultType].name)}
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        {t(FAULT_LABEL_KEYS[faultType].description)}
+                      </div>
+                    </button>
+                  ))}
                 </div>
 
-                {activeFaults.length > 0 && (
+                {labEnabled && activeFaults.length > 0 && (
                   <div className="mt-4">
                     <div className="text-sm font-medium text-white mb-2">{t('activeFaults')}</div>
                     <div className="space-y-2">

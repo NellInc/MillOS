@@ -98,6 +98,21 @@ describe('SCADA integration', () => {
     });
   });
 
+  it('denies a stale UI write after switching out of simulation, even with a local fallback', async () => {
+    await service.setMode('hybrid');
+    const before = service.getValue('RM101.ST001.SP');
+    await expect(service.writeSetpoint('RM101.ST001.SP', 1500, 'operator')).resolves.toBe(false);
+    expect(service.getValue('RM101.ST001.SP')).toEqual(before);
+  });
+
+  it('does not credit an in-flight setpoint to a stopped session', async () => {
+    const write = service.writeSetpoint('RM101.ST001.SP', 1500);
+    const stopping = service.stop();
+    await expect(write).resolves.toBe(false);
+    await stopping;
+    expect(service.getValue('RM101.ST001.SP')).toBeUndefined();
+  });
+
   it('writes setpoints immediately and rejects writes to read-only values', async () => {
     await expect(service.writeSetpoint('RM101.ST001.SP', 1500)).resolves.toBe(true);
     expect(service.getValue('RM101.ST001.SP')).toMatchObject({

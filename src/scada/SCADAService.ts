@@ -33,7 +33,11 @@ import { WebSocketAdapter } from './adapters/WebSocketAdapter';
 import { AlarmManager } from './AlarmManager';
 import { HistoryStore } from './HistoryStore';
 import { recordSetpointDecision, type SetpointWriteActor } from './setpointDecisionLog';
-import { applyRollSpeedWrite } from './lineRateSetpoint';
+import {
+  applyRollSpeedWrite,
+  isRollSpeedSetpoint,
+  syncRollSpeedSetpoints,
+} from './lineRateSetpoint';
 
 /** Callback for real-time value updates */
 type ValueUpdateCallback = (values: TagValue[]) => void;
@@ -92,6 +96,9 @@ export class SCADAService {
   // live adapter that failed to connect or is reconnecting is still "running".
   private running = false;
   private lifecycleGeneration = 0;
+  private rollDemandRevision = 0;
+  private closing: Promise<void> | null = null;
+  private readonly operationalValues: Record<string, number> = {};
 
   // Replayed into a freshly built SimulationAdapter, which would otherwise
   // report every machine as running until the store next changes.
@@ -142,100 +149,79 @@ export class SCADAService {
     this.running = true;
     const generation = ++this.lifecycleGeneration;
 
-    // Initialize history store
+    const current = () => this.running && generation === this.lifecycleGeneration;
+    // A failed connect may still own timers. Detach that specific adapter
+    // synchronously. No continuation may disconnect a replacement.
+    const previous = this.detachAdapter();
+    if (previous) await previous.disconnect().catch(() => undefined);
+    if (this.closing) await this.closing.catch(() => undefined);
+    if (!current()) return;
     await this.historyStore.init();
-    if (!this.running || generation !== this.lifecycleGeneration) return;
+    if (!current()) return;
+    this.createAdapter();
+    const adapter = this.adapter;
+    if (!adapter) return;
+    await adapter.connect();
+    if (!current()) return;
 
-    // Create and connect adapter based on mode
-    await this.createAdapter();
-    if (!this.running || generation !== this.lifecycleGeneration) {
-      if (this.adapter) {
-        await this.adapter.disconnect().catch(() => undefined);
-        this.adapter = null;
-      }
+    const unsubscribe = adapter.subscribe(Array.from(this.tagRegistry.keys()), (values) => {
+      if (current()) this.handleTagUpdates(values);
+    });
+    // Some adapters replay synchronously. A listener can reconfigure us.
+    if (!current()) {
+      unsubscribe();
       return;
     }
-
-    const adapter = this.adapter;
-    if (adapter) {
-      await adapter.connect();
-      if (!this.running || generation !== this.lifecycleGeneration || this.adapter !== adapter) {
-        await adapter.disconnect().catch(() => undefined);
-        if (this.adapter === adapter) this.adapter = null;
+    this.adapterUnsubscribe = unsubscribe;
+    if (this.currentValues.size === 0) {
+      const initialValues =
+        adapter instanceof RESTAdapter ? adapter.connectedSnapshot() : await adapter.readAllTags();
+      if (!current()) return;
+      if (initialValues.length > 0) this.handleTagUpdates(initialValues);
+    }
+    if (!current()) return;
+    if (this.config.alarmsEnabled) {
+      const release = this.alarmManager.subscribe(this.handleAlarmUpdates.bind(this));
+      if (!current()) {
+        release();
         return;
       }
-
-      // Guard against double subscription - clean up existing subscriptions first
-      if (this.adapterUnsubscribe) {
-        this.adapterUnsubscribe();
-        this.adapterUnsubscribe = null;
-      }
-      if (this.alarmUnsubscribe) {
-        this.alarmUnsubscribe();
-        this.alarmUnsubscribe = null;
-      }
-
-      // Subscribe to all tags
-      const allTagIds = Array.from(this.tagRegistry.keys());
-      this.adapterUnsubscribe = adapter.subscribe(allTagIds, this.handleTagUpdates.bind(this));
-
-      // Backfill the cache for adapters that do not replay current values on subscribe.
-      if (this.currentValues.size === 0) {
-        const initialValues = await adapter.readAllTags();
-        if (!this.running || generation !== this.lifecycleGeneration || this.adapter !== adapter) {
-          if (this.adapterUnsubscribe) {
-            this.adapterUnsubscribe();
-            this.adapterUnsubscribe = null;
-          }
-          await adapter.disconnect().catch(() => undefined);
-          if (this.adapter === adapter) this.adapter = null;
-          return;
-        }
-        if (initialValues.length > 0) {
-          this.handleTagUpdates(initialValues);
-        }
-      }
-
-      // Subscribe to alarm updates
-      if (this.config.alarmsEnabled) {
-        this.alarmUnsubscribe = this.alarmManager.subscribe(this.handleAlarmUpdates.bind(this));
-      }
+      this.alarmUnsubscribe = release;
     }
+    if (this.lastMachineStates && adapter instanceof SimulationAdapter)
+      syncRollSpeedSetpoints(this);
   }
 
-  /**
-   * Stop the SCADA service
-   */
+  private detachAdapter(): IProtocolAdapter | null {
+    const adapter = this.adapter;
+    this.adapter = null;
+    this.adapterUnsubscribe?.();
+    this.adapterUnsubscribe = null;
+    this.alarmUnsubscribe?.();
+    this.alarmUnsubscribe = null;
+    const hadValues = this.currentValues.size > 0;
+    this.currentValues.clear();
+    this.archivedAlarmIds.clear();
+    this.lastHistorySample.clear();
+    if (adapter || hadValues) {
+      this.alarmManager.reset();
+      // Empty is a reset boundary for downstream snapshot caches.
+      this.handleTagUpdates([]);
+      this.handleAlarmUpdates([]);
+    }
+    return adapter;
+  }
+
   async stop(): Promise<void> {
     this.running = false;
     this.lifecycleGeneration++;
-
-    if (this.adapterUnsubscribe) {
-      this.adapterUnsubscribe();
-      this.adapterUnsubscribe = null;
-    }
-
-    if (this.alarmUnsubscribe) {
-      this.alarmUnsubscribe();
-      this.alarmUnsubscribe = null;
-    }
-
-    if (this.adapter) {
-      await this.adapter.disconnect();
-      this.adapter = null;
-    }
-
-    // Reset alarm state so future starts don't reuse stale alarms/suppressions
-    this.alarmManager.reset();
-
-    // close() throws to say "records retained for a later flush". That must not
-    // leave the value cache half torn down or make every later stop() fatal.
+    const adapter = this.detachAdapter();
+    const closing = this.closing ?? this.historyStore.close();
+    this.closing = closing;
     try {
-      await this.historyStore.close();
+      await Promise.all([closing, adapter?.disconnect()]);
     } finally {
-      this.currentValues.clear();
-      this.archivedAlarmIds.clear();
-      this.lastHistorySample.clear();
+      if (this.closing === closing) this.closing = null;
     }
   }
 
@@ -247,39 +233,46 @@ export class SCADAService {
     return this.config.mode;
   }
 
+  /** Read-only provenance, not the operator's selected mode or write authority.
+   * Hybrid may have fallen back to the simulated plant. */
+  getReadingSource(): 'simulation' | 'live' | 'disconnected' {
+    if (!this.running || !this.adapter?.isConnected()) return 'disconnected';
+    return this.adapter instanceof SimulationAdapter ? 'simulation' : 'live';
+  }
+
   async setMode(mode: SCADAMode): Promise<void> {
     if (mode === this.config.mode) return;
 
-    try {
-      await this.stop();
-    } catch (error) {
-      // stop() only throws from HistoryStore.close() (adapter disconnect errors
-      // are contained inside the adapters); retained history is not a reason
-      // to lose the mode change.
-      logger.warn('[SCADAService] stop() reported unflushed history during mode change', error);
-    }
     this.config.mode = mode;
-    await this.start();
+    await this.restart();
   }
 
-  private async createAdapter(): Promise<void> {
-    const connectionType = this.config.connection?.type ?? 'simulation';
-
-    // A failed connect() leaves the previous adapter assigned with its own
-    // timers; building a second one on top would orphan those.
-    if (this.adapter) {
-      await this.adapter.disconnect().catch(() => undefined);
-      this.adapter = null;
+  private async restart(): Promise<void> {
+    const stopping = this.stop();
+    const generation = this.lifecycleGeneration;
+    // A concurrent Apply must replace this intent, even during a slow flush.
+    this.running = true;
+    try {
+      await stopping;
+    } catch (error) {
+      logger.warn('[SCADAService] stop() reported unflushed history during reconfigure', error);
     }
+    if (generation === this.lifecycleGeneration) await this.start();
+  }
 
+  private createAdapter(): void {
+    const connectionType = this.config.connection?.type ?? 'simulation';
     switch (this.config.mode) {
       case 'simulation':
         this.adapter = new SimulationAdapter(MILL_TAGS);
         break;
 
       case 'live':
-        // Create adapter based on connection type
         this.adapter = this.createAdapterForConnection(this.config.connection);
+        if (this.adapter instanceof SimulationAdapter) {
+          this.adapter = null;
+          throw new Error('Live SCADA requires a configured equipment endpoint');
+        }
         break;
 
       case 'hybrid':
@@ -296,11 +289,12 @@ export class SCADAService {
         break;
     }
 
-    if (this.lastMachineStates && this.adapter instanceof SimulationAdapter) {
+    if (this.lastMachineStates) {
       this.updateMachineStates(this.lastMachineStates);
     }
     if (this.adapter instanceof SimulationAdapter) {
       this.adapter.setNetworkDegradation(this.networkDegradationKey);
+      this.adapter.updateOperationalValues(this.operationalValues);
     }
   }
 
@@ -336,7 +330,6 @@ export class SCADAService {
         }
         const proxyConfig: ConnectionConfig = {
           ...config,
-          type: 'rest',
           baseUrl: config.proxyUrl ?? config.baseUrl,
           apiKeyAuth: 'x-api-key',
         };
@@ -362,14 +355,6 @@ export class SCADAService {
   async setConnectionConfig(config: ConnectionConfig): Promise<void> {
     const wasRunning = this.running;
 
-    if (wasRunning) {
-      try {
-        await this.stop();
-      } catch (error) {
-        logger.warn('[SCADAService] stop() reported unflushed history during reconfigure', error);
-      }
-    }
-
     this.config.connection = config;
     lastConnectionConfig = config;
 
@@ -380,9 +365,7 @@ export class SCADAService {
       this.config.mode = 'live';
     }
 
-    if (wasRunning) {
-      await this.start();
-    }
+    if (wasRunning) await this.restart();
   }
 
   // =========================================================================
@@ -398,7 +381,10 @@ export class SCADAService {
 
       // Evaluate alarms
       if (this.config.alarmsEnabled) {
-        this.alarmManager.evaluate(value);
+        this.alarmManager.evaluate(
+          value,
+          this.adapter instanceof SimulationAdapter && this.adapter.isFeedPacedSpeed(value.tagId)
+        );
       }
     });
 
@@ -519,6 +505,14 @@ export class SCADAService {
     return Array.from(this.tagRegistry.values());
   }
 
+  /** Slider changes and operator commands supersede one another, including
+   * an ABA change while a receipt is outstanding. A new session cancels both. */
+  claimRollDemand(): () => boolean {
+    const revision = ++this.rollDemandRevision;
+    const session = this.lifecycleGeneration;
+    return () => revision === this.rollDemandRevision && session === this.lifecycleGeneration;
+  }
+
   /**
    * Write a setpoint value. `actor` names who decided it (the operator's UI or
    * an agent command) and logs it as a campaign decision; the plant's own
@@ -540,28 +534,59 @@ export class SCADAService {
       return false;
     }
 
-    if (!this.adapter) {
+    // The UI may still hold a simulation callback across a mode switch.
+    // Recheck at dispatch and keep the receipt tied to this exact session.
+    const adapter = this.adapter;
+    const generation = this.lifecycleGeneration;
+    if (
+      !this.running ||
+      this.config.mode !== 'simulation' ||
+      !(adapter instanceof SimulationAdapter)
+    ) {
       return false;
     }
 
-    const success = await this.adapter.writeTag(tagId, value);
-    if (!success) {
-      return false;
-    }
+    // The four demand registers share one operator intent. The plant's
+    // untagged mirror writes belong to their fan-out, not four new requests.
+    const demand = actor && isRollSpeedSetpoint(tagId) ? this.claimRollDemand() : undefined;
+    const current = () =>
+      generation === this.lifecycleGeneration && this.adapter === adapter && (!demand || demand());
 
+    let confirmed = false;
     try {
-      const updatedValue = await this.adapter.readTag(tagId);
-      this.handleTagUpdates([updatedValue]);
+      const written = await adapter.writeTag(tagId, value);
+      if (!current()) return false;
+      if (written) {
+        // SimulationAdapter already published the value synchronously. Echoing
+        // an awaited snapshot here can put an older value back in the cache.
+        const read = await adapter.readTag(tagId);
+        const held = this.currentValues.get(tagId);
+        confirmed =
+          read.tagId === tagId &&
+          read.quality === 'GOOD' &&
+          read.value === value &&
+          held?.quality === 'GOOD' &&
+          held.value === value;
+      }
     } catch {
-      // Read-back failed: still route the written value through the normal
-      // update path so listeners and alarm evaluation see it.
-      this.handleTagUpdates([{ tagId, value, quality: 'GOOD', timestamp: Date.now() }]);
+      // Rejected writes and unreadable receipts are both refusals.
     }
-
+    if (!current()) return false;
+    if (!confirmed) {
+      // The adapter can have saved a provisional value before readback failed.
+      // Only its current owner may reconcile it, never a stale continuation.
+      if (demand) syncRollSpeedSetpoints(this);
+      return false;
+    }
     if (actor) {
+      if (demand) {
+        const committed = this.claimRollDemand();
+        applyRollSpeedWrite(tagId, value);
+        // A changed rate normally triggered the binding. An unchanged winner
+        // still owes the sibling registers a repair after an overlapping write.
+        if (committed()) syncRollSpeedSetpoints(this);
+      }
       recordSetpointDecision(tag, value, actor);
-      // A roll speed is the line rate (lineRateSetpoint.ts, plan item 7.5).
-      applyRollSpeedWrite(tagId, value);
     }
     return true;
   }
@@ -780,9 +805,13 @@ export class SCADAService {
    */
   updateMachineStates(machines: MachineStateInput[]): void {
     this.lastMachineStates = machines;
-    // Stopped equipment suppresses its own low speed/flow limits for any adapter.
+    // A simulated stop must never silence a live low-speed alarm.
+    const simulated = this.adapter instanceof SimulationAdapter;
     machines.forEach((m) =>
-      this.alarmManager.setEquipmentRunning(m.id, m.status === 'running' || m.status === 'warning')
+      this.alarmManager.setEquipmentRunning(
+        m.id,
+        !simulated || m.status === 'running' || m.status === 'warning'
+      )
     );
     if (this.adapter instanceof SimulationAdapter) {
       this.adapter.updateMachineStates(machines);
@@ -791,6 +820,7 @@ export class SCADAService {
 
   /** Publish plant-level material and maintenance values in simulation mode. */
   updateOperationalValues(values: Readonly<Record<string, number>>): void {
+    Object.assign(this.operationalValues, values);
     if (this.adapter instanceof SimulationAdapter) {
       this.adapter.updateOperationalValues(values);
     }

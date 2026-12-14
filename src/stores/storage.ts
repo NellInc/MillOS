@@ -136,6 +136,28 @@ const baseJSONStorage: PersistStorage<unknown> = isTestEnvironment()
 
 let persistenceSuspended = false;
 
+// A different tab took the physical shift. Its companion saves must not be
+// overwritten by this tab's tick; personal display and audio settings still work.
+const shiftKeys = new Set([
+  'millos-autonomous-simulation',
+  'millos-autonomous-operations',
+  'millos-chronicle',
+  'millos-safety',
+  'millos-workplace-laboratory',
+]);
+let shiftReadOnly = false;
+
+export function suspendShiftWrites(): () => void {
+  shiftReadOnly = true;
+  return () => {
+    shiftReadOnly = false;
+  };
+}
+
+export function shiftWritesBlocked(): boolean {
+  return persistenceSuspended || shiftReadOnly;
+}
+
 // Reset Simulation clears every millos-* key and reloads, but the old document
 // keeps ticking until the navigation commits, and each tick's set() would write
 // the pre-reset orders and clock straight back. Every persist() store shares
@@ -149,8 +171,11 @@ export function suspendPersistence(): void {
 export const safeJSONStorage: PersistStorage<unknown> = {
   getItem: (name) => baseJSONStorage.getItem(name),
   setItem: (name, value) => {
-    if (persistenceSuspended) return;
+    if (persistenceSuspended || (shiftReadOnly && shiftKeys.has(name))) return;
     return baseJSONStorage.setItem(name, value);
   },
-  removeItem: (name) => baseJSONStorage.removeItem(name),
+  removeItem: (name) => {
+    if (shiftReadOnly && shiftKeys.has(name)) return;
+    return baseJSONStorage.removeItem(name);
+  },
 };

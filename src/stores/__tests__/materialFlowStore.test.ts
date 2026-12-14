@@ -7,15 +7,93 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
+import { canonicalProcessMachines } from '../../simulation/materialTransport';
+import { harvestSource } from '../../simulation/farmHarvest';
 import {
   cloneMaterialFlowData,
   createMaterialFlowStore,
+  getSpoutTransfer,
   useMaterialFlowStore,
 } from '../materialFlowStore';
+
+describe('material through the inspection glasses', () => {
+  const lane = (store: ReturnType<typeof createMaterialFlowStore>) =>
+    store.getState().network.segments.find((s) => s.id === 'conv-silo-0-rm-101')!;
+
+  it('reads the tick at each end, never a saved pulse or another plant, and clears on a stop', () => {
+    const plant = createMaterialFlowStore(),
+      other = createMaterialFlowStore();
+    plant.getState().tickMaterialFlow(0.5, 1);
+    other.getState().tickMaterialFlow(0.5, 1);
+    expect(getSpoutTransfer(lane(plant))).toEqual({ sentKg: 20, acceptedKg: 0, seconds: 0.5 });
+    const saved = cloneMaterialFlowData(plant.getState());
+    const restored = createMaterialFlowStore(saved);
+    expect(lane(restored).currentLoad).toBe(20);
+    expect(getSpoutTransfer(lane(restored))).toBeUndefined();
+    plant.getState().tickMaterialFlow(0.5, 0);
+    expect(getSpoutTransfer(lane(plant))).toBeUndefined();
+    expect(getSpoutTransfer(lane(other))?.sentKg).toBe(20);
+    expect(cloneMaterialFlowData(restored.getState())).toEqual(saved);
+
+    plant.getState().tickMaterialFlow(0.5, 1);
+    expect(getSpoutTransfer(lane(plant))?.sentKg).toBe(20);
+    plant.getState().resetMaterialFlow();
+    expect(getSpoutTransfer(lane(plant))).toBeUndefined();
+  });
+
+  it('totals partial arrivals, ignores repeated rejections and counts the last accepted parcel even at zero load', () => {
+    const plant = createMaterialFlowStore();
+    const hopper = plant.getState().machineBuffers.get('rm-101')!;
+    hopper.isProcessing = false;
+    hopper.inputCapacity = 526;
+    const segment = lane(plant);
+    segment.inTransit = [20, 20].map((amount) => ({
+      amount,
+      arrivalTime: 0.5,
+      type: 'wheat_grain',
+    }));
+    segment.currentLoad = 40;
+    const tick = () =>
+      plant.getState().tickMaterialFlow(1, 1, undefined, undefined, { planFeed: true });
+    tick();
+    expect(getSpoutTransfer(lane(plant))).toEqual({ sentKg: 0, acceptedKg: 26, seconds: 1 });
+    expect(lane(plant).currentLoad).toBe(14);
+    tick();
+    tick();
+    expect(lane(plant).currentLoad).toBe(14);
+    expect(getSpoutTransfer(lane(plant))).toBeUndefined();
+    plant.getState().syncMachineProcessing([{ id: 'rm-101', status: 'running' }]);
+    tick();
+    expect(lane(plant).currentLoad).toBe(0);
+    expect(getSpoutTransfer(lane(plant))?.acceptedKg).toBe(14);
+    tick();
+    expect(getSpoutTransfer(lane(plant))).toBeUndefined();
+  });
+});
 
 describe('MaterialFlowStore', () => {
   beforeEach(() => {
     useMaterialFlowStore.getState().resetMaterialFlow();
+  });
+
+  it('credits only one actual wheat receipt per Millbrook cut, including after restore', () => {
+    const receive = useMaterialFlowStore.getState().receiveGrainDelivery;
+    const localHarvest = harvestSource({ day: 0, hour: 10 });
+    expect(harvestSource({ day: 0, hour: 1 })).toBeUndefined();
+    expect(localHarvest).toBe('Millbrook Farm · H00005');
+    const wheat = { localHarvest, materialType: 'wheat_grain' as const };
+    expect(receive(0, wheat)).toBe(0);
+    expect(receive(75, { localHarvest, materialType: 'corn_grain' })).toBe(75);
+    expect(receive(125, wheat)).toBe(125);
+    useMaterialFlowStore.setState(cloneMaterialFlowData(useMaterialFlowStore.getState()));
+    expect(receive(50, wheat)).toBe(50);
+    const flow = useMaterialFlowStore.getState();
+    const local = Array.from(flow.sourceLots.values()).filter(
+      (lot) => lot.supplier === localHarvest
+    );
+    expect(local).toHaveLength(1);
+    expect(local[0]).toMatchObject({ receivedKg: 125, materialType: 'wheat_grain' });
+    expect(flow.receivedKg).toBe(250);
   });
 
   describe('Initial State', () => {
@@ -612,6 +690,61 @@ describe('MaterialFlowStore', () => {
       expect(available).toBeCloseTo(6000, 3);
       expect(state.getTotalInputBuffer('rm-102')).toBeCloseTo(500, 6);
       expect(Math.abs(state.getMaterialBalance().errorKg)).toBeLessThan(0.001);
+    });
+
+    it.each(['critical', 'empty', 'missing silo', 'missing packer'])(
+      'finishes a corn order over the remaining live routes (%s)',
+      (condition) => {
+        const flow = useMaterialFlowStore.getState();
+        if (condition === 'critical') {
+          flow.syncMachineProcessing([{ id: 'silo-1', status: 'critical' }]);
+        } else if (condition === 'empty') {
+          // Store both opening corn lots in silo 3. It reaches only packer 0.
+          const [lot] = flow.getMachineBuffer('silo-1')!.outputBuffer.splice(0);
+          const other = flow.getMachineBuffer('silo-3')!.outputBuffer[0];
+          other.amount += lot.amount;
+          other.sourceContributions!.push(...lot.sourceContributions!);
+        } else {
+          const missing = condition === 'missing silo' ? 'silo-1' : 'packer-1';
+          flow.syncTransportGeometry(canonicalProcessMachines().filter((m) => m.id !== missing));
+        }
+        const plan = {
+          sourceMaterial: 'corn_grain',
+          finishedMaterial: 'semolina',
+          remainingFinishedKg: 3000,
+        } as const;
+        const before = siloKg();
+        const silo1 = flow.getTotalOutputBuffer('silo-1');
+        for (let tick = 0; tick < 400; tick++)
+          flow.tickMaterialFlow(0.5, 1, plan, 99, { planFeed: true });
+
+        const packed = useMaterialFlowStore
+          .getState()
+          .productionBatches.filter((batch) => batch.materialType === 'semolina')
+          .reduce((sum, batch) => sum + batch.availableKg, 0);
+        if (condition !== 'missing packer') expect(flow.getTotalOutputBuffer('silo-1')).toBe(silo1);
+        expect(packed).toBeCloseTo(3000, 6);
+        expect(before - siloKg()).toBeCloseTo(3000 / (0.65 * 0.95), 6);
+        expect(flow.getMaterialBalance().errorKg).toBeCloseTo(0, 6);
+        expect(flow.getGenealogyBalance().errorKg).toBeCloseTo(0, 6);
+      }
+    );
+
+    it('drains parcels already sent, then resumes silo discharge only on restart', () => {
+      const flow = useMaterialFlowStore.getState();
+      flow.tickMaterialFlow(0.5, 1);
+      const stock = flow.getTotalOutputBuffer('silo-0');
+      const belt = 'conv-silo-0-rm-101';
+      expect(flow.getConveyorLoad(belt)).toBeGreaterThan(0);
+      flow.syncMachineProcessing([{ id: 'silo-0', status: 'idle' }]);
+      for (let tick = 0; tick < 40; tick++) flow.tickMaterialFlow(0.5, 1);
+      expect(flow.getTotalOutputBuffer('silo-0')).toBe(stock);
+      expect(flow.getConveyorLoad(belt)).toBe(0);
+      flow.syncMachineProcessing([{ id: 'silo-0', status: 'warning' }]);
+      flow.tickMaterialFlow(0.5, 1);
+      expect(flow.getConveyorLoad(belt)).toBeGreaterThan(0);
+      expect(flow.getMaterialBalance().errorKg).toBeCloseTo(0, 6);
+      expect(flow.getGenealogyBalance().errorKg).toBeCloseTo(0, 6);
     });
 
     it('closes the silo valves to a stopped mill when no order caps the feed', () => {

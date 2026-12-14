@@ -183,6 +183,18 @@ describe('SCADAPanel', () => {
     expect(screen.queryByText(/Training simulation only/)).not.toBeInTheDocument();
   });
 
+  it('targets the selected read-only transmitter in the Simulation Lab', () => {
+    render(<SCADAPanel isOpen onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Simulation Lab' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Simulation tag' }), {
+      target: { value: 'RM101.TT004.PV' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Communication loss/ }));
+    expect(testState.injectFault).toHaveBeenCalledWith(
+      expect.objectContaining({ tagId: 'RM101.TT004.PV', faultType: 'communication' })
+    );
+  });
+
   it('supports roving keyboard focus across the full workspace tabs', async () => {
     render(<SCADAPanel isOpen onClose={vi.fn()} />);
     const processTab = screen.getByRole('tab', { name: 'Process' });

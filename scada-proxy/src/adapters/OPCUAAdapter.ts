@@ -189,6 +189,10 @@ export class OPCUAAdapter {
       }));
     } catch (err) {
       console.error('[OPCUAAdapter] Read error:', err);
+      // A rejected session read cannot recover by polling the same handle.
+      // connect() releases the old client before creating its replacement.
+      this.connected = false;
+      this.session = null;
       this.lastError = err instanceof Error ? err.message : String(err);
       throw err;
     }

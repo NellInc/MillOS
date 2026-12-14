@@ -9,6 +9,8 @@ import { useOperationsCampaignStore } from '../../stores/operationsCampaignStore
 import { usePartnerProposalStore, readSavedProposals } from '../../stores/partnerProposalStore';
 import { raiseProposals, type PlantWorld } from '../../simulation/partnerProposals';
 import type { IntakeFacts } from '../../simulation/intakeProposal';
+import { receiveLot } from '../../systems/intakeRuntime';
+import { harvestSource } from '../../simulation/farmHarvest';
 import {
   registerReplayParticipant,
   REQUIRED_REPLAY_PARTICIPANTS,
@@ -53,6 +55,44 @@ beforeEach(() => {
 });
 
 describe('a save around intake and plant incidents', () => {
+  it('keeps the Millbrook cut through a deferred decision and a subsequent save', () => {
+    const supplier = harvestSource({ day: 1, hour: 10 })!;
+    const proposals = raiseProposals(
+      {
+        sessionId: useMaterialFlowStore.getState().sessionId,
+        minute: 0,
+        programme: { canAccept: false, programmeCount: 0, lastAcceptedBy: null, offer: null },
+        units: [],
+        intake: { ...lotFacts, supplier },
+      },
+      [],
+      () => 'proposal-00001'
+    );
+    usePartnerProposalStore.getState().setProposals(proposals, 1);
+    const saved = decodePhysicalSession(encodePhysicalSession(capturePhysicalSession()));
+    const pending = readSavedProposals(saved.proposals).proposals[0].facts as IntakeFacts;
+    expect(pending.supplier).toBe(supplier);
+    usePartnerProposalStore.getState().reset();
+    const receipt = {
+      supplier: pending.supplier,
+      siloId: pending.siloId,
+      amountKg: pending.amountKg,
+      crop: {
+        cropYear: pending.cropYear,
+        kind: pending.cropKind,
+        moisturePct: pending.moisturePct,
+        proteinPct: pending.proteinPct,
+        fallingNumberS: pending.fallingNumberS,
+      },
+    };
+    expect(receiveLot(receipt)).toBe(true);
+    const received = decodePhysicalSession(encodePhysicalSession(capturePhysicalSession()));
+    useMaterialFlowStore.getState().resetMaterialFlow();
+    useMaterialFlowStore.setState(received.material);
+    expect(receiveLot({ ...receipt, siloId: 'silo-0' })).toBe(true);
+    const trace = [...useMaterialFlowStore.getState().sourceLots.values()];
+    expect(trace.filter((lot) => lot.supplier === supplier)).toHaveLength(1);
+  });
   it('written now, keeps a lot readings, an incident origin, answer and end, and an open intake', () => {
     useMaterialFlowStore.getState().receiveGrainDelivery(15000, {
       materialType: 'wheat_grain',

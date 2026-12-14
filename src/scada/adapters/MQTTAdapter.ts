@@ -70,6 +70,7 @@ class MQTTWebSocketClient {
   private ws: WebSocket | null = null;
   private url: string;
   private clientId: string;
+  private hasCredentials: boolean;
   private subscriptions = new Map<string, Set<(topic: string, payload: string) => void>>();
   private subscriptionAcknowledgements = new Map<string, Promise<void>>();
   private pendingAcknowledgements = new Map<number, PendingAcknowledgement>();
@@ -84,9 +85,10 @@ class MQTTWebSocketClient {
   onDisconnect?: (reason: string) => void;
   onError?: (error: Error) => void;
 
-  constructor(url: string, clientId: string) {
+  constructor(url: string, clientId: string, hasCredentials = false) {
     this.url = url;
     this.clientId = clientId;
+    this.hasCredentials = hasCredentials;
   }
 
   connect(): Promise<void> {
@@ -132,6 +134,20 @@ class MQTTWebSocketClient {
         if (parsedMqttUrl.protocol !== 'wss:' && parsedMqttUrl.protocol !== 'ws:') {
           rejectAttempt(
             new Error(`Unsupported MQTT WebSocket protocol: ${parsedMqttUrl.protocol}`),
+            false
+          );
+          return;
+        }
+        const sendsCredentials =
+          this.hasCredentials || Boolean(parsedMqttUrl.username || parsedMqttUrl.password);
+        const isLoopback =
+          parsedMqttUrl.hostname === 'localhost' ||
+          parsedMqttUrl.hostname === '127.0.0.1' ||
+          parsedMqttUrl.hostname === '::1' ||
+          parsedMqttUrl.hostname === '[::1]';
+        if (sendsCredentials && parsedMqttUrl.protocol !== 'wss:' && !isLoopback) {
+          rejectAttempt(
+            new Error('MQTT credentials require wss:// unless targeting a loopback address'),
             false
           );
           return;
@@ -845,7 +861,8 @@ export class MQTTAdapter implements IProtocolAdapter {
     clientId: string,
     generation: number
   ): Promise<void> {
-    const client = new MQTTWebSocketClient(brokerUrl, clientId);
+    const hasCredentials = Boolean(this.config.username || this.config.password);
+    const client = new MQTTWebSocketClient(brokerUrl, clientId, hasCredentials);
     this.client = client;
 
     client.onDisconnect = () => {

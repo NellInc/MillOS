@@ -5,6 +5,7 @@ import type { TagDefinition, TagValue } from '../scada/types';
 import { setLocale } from '../i18n';
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { SCADAPanel } from './SCADAPanel';
+import { OPERATION_TAG_IDS } from '../scada/tagDatabase';
 
 /**
  * The SCADA workspace from a play-test screenshot in Portuguese: the tag-type
@@ -41,14 +42,14 @@ const state = vi.hoisted(() => {
       },
     ])
   );
-  return { tags, values };
+  return { tags, values, mode: 'simulation' };
 });
 
 vi.mock('../scada', () => ({
   useSCADA: () => ({
     isConnected: true,
     linkUp: true,
-    mode: 'simulation',
+    mode: state.mode,
     tagCount: state.tags.length,
     values: state.values,
     tags: state.tags,
@@ -101,6 +102,49 @@ async function openWorkspace(name: RegExp) {
 describe('SCADA workspace copy and readout quality', () => {
   beforeEach(() => useGraphicsStore.getState().setSCADAEnabled(true));
   afterEach(() => setLocale('en'));
+
+  it('reports partial live coverage and locks the fault lab', async () => {
+    const [tag] = state.tags;
+    const previous = state.values.get(tag.id)!;
+    state.values.delete(tag.id);
+    state.mode = 'live';
+    try {
+      const dialog = await openWorkspace(/Open full SCADA workspace/);
+      expect(dialog).toHaveAccessibleName('SCADA Workspace');
+      expect(dialog).toHaveTextContent('2/3');
+      fireEvent.click(within(dialog).getByRole('tab', { name: 'Simulation Lab' }));
+      expect(within(dialog).getByRole('combobox')).toBeDisabled();
+      expect(within(dialog).getByRole('button', { name: /Communication loss/ })).toBeDisabled();
+    } finally {
+      state.mode = 'simulation';
+      state.values.set(tag.id, previous);
+    }
+  });
+
+  it('does not invent a balanced ledger or show a failed sensor as stock, and reads BOOL release', async () => {
+    const { rawInventory, shippingReleased } = OPERATION_TAG_IDS;
+    state.values.set(rawInventory, {
+      tagId: rawInventory,
+      quality: 'BAD',
+      value: 42,
+      timestamp: 1,
+    });
+    state.values.set(shippingReleased, {
+      tagId: shippingReleased,
+      quality: 'GOOD',
+      value: true,
+      timestamp: 1,
+    });
+    try {
+      const dialog = await openWorkspace(/Open full SCADA workspace/);
+      expect(dialog).not.toHaveTextContent('42.00 t');
+      expect(dialog).not.toHaveTextContent('Balance +0.00 kg');
+      expect(dialog).toHaveTextContent('Dispatch quality: released');
+    } finally {
+      state.values.delete(rawInventory);
+      state.values.delete(shippingReleased);
+    }
+  });
 
   it('has no subtitle under its heading or under the ledger and commitments headings', async () => {
     const dialog = await openWorkspace(/Open full SCADA workspace/);

@@ -24,8 +24,10 @@ import { useQCLabStore } from '../stores/qcLabStore';
 import { adoptSavedSpeedZones, useSafetyStore } from '../stores/safetyStore';
 import { useAchievementsStore } from '../stores/achievementsStore';
 import { useUIStore } from '../stores/uiStore';
+import { shiftWritesBlocked, suspendShiftWrites } from '../stores/storage';
 import { registerAlertCatalog } from '../i18n/alertCopy';
 import { captureUnifiedTickState, restoreUnifiedTickState } from '../systems/UnifiedGameTick';
+import { releaseUnheldChronicleFire, resolveOrphanIncidents } from '../systems/incidentRuntime';
 import { centralTick } from '../systems/CentralTickSystem';
 import { peekSCADAService } from '../scada/SCADAService';
 import {
@@ -715,6 +717,10 @@ function restoreStores(saved: PhysicalSession) {
     isTabVisible: !document.hidden,
   });
   useGameSimulationStore.getState().holdClock('restore');
+  // The Chronicle saves at once and this record up to 5 s later: hand back what
+  // it had already let go of before the reload.
+  resolveOrphanIncidents();
+  releaseUnheldChronicleFire();
 }
 
 function finishRestore() {
@@ -803,6 +809,28 @@ export function installPhysicalSession(
   } catch (error) {
     halt(translate(messages, 'restoreFailed'), error);
   }
+  // Losing write ownership must not disable the pending restore watchdog.
+  let releaseReadOnly: (() => void) | undefined;
+  const stillOwner = () => {
+    if (releaseReadOnly || shiftWritesBlocked()) return false;
+    const current = storage.getItem(PHYSICAL_SESSION_KEY);
+    if (current === lastWritten) return true;
+    releaseReadOnly = suspendShiftWrites();
+    if (current !== null)
+      notify('physical-save-other-tab', 'info', 'otherTabTitle', 'otherTabMessage');
+    return false;
+  };
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== null && event.key !== PHYSICAL_SESSION_KEY) return;
+    if (event.storageArea && event.storageArea !== storage) return;
+    try {
+      // A queued event can describe a record already replaced by this tab.
+      stillOwner();
+    } catch {
+      // save() retries and reports storage failures on its normal schedule.
+    }
+  };
+  window.addEventListener('storage', onStorage);
   const save = () => {
     const startup = getStartupSnapshot();
     if (
@@ -817,15 +845,7 @@ export function installPhysicalSession(
       return;
     writing = true;
     try {
-      // Reset Simulation clears local storage before reload. Never resurrect it.
-      // Another tab owns a non-null record: stop writing here, keep this shift running.
-      const current = storage.getItem(PHYSICAL_SESSION_KEY);
-      if (current !== lastWritten) {
-        disabled = true;
-        if (current !== null)
-          notify('physical-save-other-tab', 'info', 'otherTabTitle', 'otherTabMessage');
-        return;
-      }
+      if (!stillOwner()) return;
       cleanupThrottledBags();
       const raw = encodePhysicalSession(capturePhysicalSession());
       storage.setItem(PHYSICAL_SESSION_KEY, raw);
@@ -964,6 +984,8 @@ export function installPhysicalSession(
     logistics();
     maintenance();
     window.removeEventListener('pagehide', save);
+    window.removeEventListener('storage', onStorage);
+    releaseReadOnly?.();
     document.removeEventListener('visibilitychange', visibility);
     pending = null;
   };

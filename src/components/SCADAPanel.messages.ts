@@ -108,6 +108,8 @@ export const scadaPanelMessages = defineMessages({
     // Workspace header and tabs
     workspaceDialogLabel: 'Full simulated SCADA workspace',
     workspaceTitle: 'Simulated SCADA Workspace',
+    externalWorkspace: 'SCADA Workspace',
+    noReading: 'No reading',
     closePanel: 'Close SCADA panel',
     modeLabel: 'Mode:',
     tagsLabel: 'Tags:',
@@ -313,6 +315,10 @@ export const scadaPanelMessages = defineMessages({
     unassigned: 'Unassigned',
 
     // Simulation Lab
+    faultTarget: 'Simulation tag',
+    labUnavailable: 'Connect to the local simulation to inject faults.',
+    faultCommunication: 'Communication loss',
+    faultCommunicationDescription: 'Hold the last reading (STALE quality)',
     faultSensorFail: 'sensor fail',
     faultSpike: 'spike',
     faultDrift: 'drift',
@@ -398,6 +404,8 @@ export const scadaPanelMessages = defineMessages({
 
     workspaceDialogLabel: 'Área de trabalho SCADA simulada completa',
     workspaceTitle: 'Área de trabalho SCADA simulada',
+    externalWorkspace: 'Área de trabalho SCADA',
+    noReading: 'Sem leitura',
     closePanel: 'Fechar o painel SCADA',
     modeLabel: 'Modo:',
     tagsLabel: 'Tags:',
@@ -596,6 +604,10 @@ export const scadaPanelMessages = defineMessages({
     eventDetail: '{machine}: {type} em {value}',
     unassigned: 'Sem atribuição',
 
+    faultTarget: 'Tag da simulação',
+    labUnavailable: 'Conecte-se à simulação local para injetar falhas.',
+    faultCommunication: 'Perda de comunicação',
+    faultCommunicationDescription: 'Mantém a última leitura (qualidade STALE)',
     faultSensorFail: 'Falha de sensor',
     faultSpike: 'Pico',
     faultDrift: 'Deriva',

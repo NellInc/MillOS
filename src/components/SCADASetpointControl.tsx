@@ -76,7 +76,9 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
   const format = (value: number) => formatGrouped(value, { maximumFractionDigits: 1 }, locale);
   const withUnit = (value: number) => (unit ? `${format(value)} ${unit}` : format(value));
   const numeric = (value?: TagValue) =>
-    typeof value?.value === 'number' && Number.isFinite(value.value) ? value.value : undefined;
+    value?.quality === 'GOOD' && typeof value.value === 'number' && Number.isFinite(value.value)
+      ? value.value
+      : undefined;
 
   const currentSetpoint = numeric(setpoint);
   const currentReading = numeric(reading);

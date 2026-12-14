@@ -1,6 +1,11 @@
 import { beforeEach, expect, it } from 'vitest';
 import { STANDARD_GAME_SPEED } from '../../simulation/pace';
-import { resetUnifiedTickState, unifiedGameTick } from '../UnifiedGameTick';
+import {
+  captureUnifiedTickState,
+  restoreUnifiedTickState,
+  resetUnifiedTickState,
+  unifiedGameTick,
+} from '../UnifiedGameTick';
 import type { TickContext } from '../CentralTickSystem';
 import { useMaterialFlowStore } from '../../stores/materialFlowStore';
 import { useQCLabStore } from '../../stores/qcLabStore';
@@ -71,6 +76,18 @@ beforeEach(() => {
     activeOrderId: null,
   });
   unifiedGameTick({ ...tick, tickCount: 1 });
+});
+
+it('keeps a previously loaded truck in inventory if its last commitment disappears before departure', () => {
+  const state = captureUnifiedTickState();
+  restoreUnifiedTickState({
+    ...state,
+    shippingLoad: { ...state.shippingLoad, status: 'ready', loadedKg: 1, materialType: 'flour' },
+  });
+  useTruckScheduleStore.getState().recordTruckDeparture('shipping', 1);
+  unifiedGameTick({ ...tick, tickCount: 2 });
+  expect(useMaterialFlowStore.getState().shippedKg).toBe(0);
+  expect(captureUnifiedTickState().shippingLoad.lastDispatchKg).toBe(0);
 });
 
 it('holds a docked truck with nothing loaded while no commitment is open, then loads for the next programme', () => {

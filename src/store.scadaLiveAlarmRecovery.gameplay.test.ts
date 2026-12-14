@@ -125,6 +125,61 @@ const tripOnCriticalAlarm = () => {
 };
 
 describe('live SCADA alarm escalation lifts once the alarm has returned', () => {
+  const delta = (tag: string, value: number, quality: TagValue['quality'] = 'GOOD') =>
+    valueCallbacks[valueCallbacks.length - 1]([
+      { tagId: `RM101.${tag}.PV`, value, quality, timestamp: Date.now() },
+    ]);
+
+  it('joins single-tag updates and flushes the last burst even when the broker goes quiet', () => {
+    tripOnCriticalAlarm();
+    activeAlarms = [];
+    const notify = valueCallbacks[valueCallbacks.length - 1];
+    notify([]);
+    delta('TT001', 40);
+    vi.advanceTimersByTime(100);
+    delta('VT001', 1.5);
+    expect(status()).toBe('critical');
+    vi.advanceTimersByTime(900);
+    expect(status()).toBe('warning');
+    delta('TT001', 41);
+    delta('VT001', 1.6);
+    vi.advanceTimersByTime(1000);
+    expect(status()).toBe('running');
+    expect(useProductionStore.getState().machines[0].metrics.temperature).toBe(41);
+  });
+
+  it('does not combine stale, expired or previous-session readings with good deltas', () => {
+    tripOnCriticalAlarm();
+    activeAlarms = [];
+    const notify = valueCallbacks[valueCallbacks.length - 1];
+    notify([]);
+    delta('VT001', 1.5);
+    vi.advanceTimersByTime(5000);
+    delta('TT001', 40);
+    expect(status()).toBe('critical');
+    delta('VT001', 1.5);
+    delta('VT001', 1.5, 'STALE');
+    vi.advanceTimersByTime(1000);
+    expect(status()).toBe('critical');
+    delta('VT001', 1.5);
+    notify([]);
+    delta('TT001', 40);
+    vi.advanceTimersByTime(1000);
+    expect(status()).toBe('critical');
+  });
+
+  it('does not release a trip on an empty or partial replacement installation', () => {
+    tripOnCriticalAlarm();
+    activeAlarms = [];
+    const notify = valueCallbacks[valueCallbacks.length - 1];
+    notify([]);
+    notify([{ tagId: 'RM101.TT001.PV', value: 40, quality: 'GOOD', timestamp: 1 }]);
+    expect(status()).toBe('critical');
+    vi.advanceTimersByTime(1000);
+    tick();
+    expect(status()).toBe('warning');
+  });
+
   it('steps a returned CRITICAL alarm back to warning, then to running', () => {
     tripOnCriticalAlarm();
     activeAlarms = [];

@@ -7,6 +7,7 @@ import { SCADA_SETPOINT_STORAGE_KEY, SimulationAdapter } from '../adapters/Simul
 import { TagDefinition } from '../types';
 import { safeJSONStorage } from '../../stores/storage';
 import { MILL_TAGS } from '../tagDatabase';
+import { AlarmManager } from '../AlarmManager';
 
 // Sample tag definitions for testing
 const sampleTags: TagDefinition[] = [
@@ -83,6 +84,46 @@ describe('SimulationAdapter', () => {
   });
 
   describe('Lifecycle', () => {
+    it('reports each packing line in bags per game minute without alarming on planned output', async () => {
+      const plant = new SimulationAdapter(MILL_TAGS);
+      const manager = new AlarmManager(MILL_TAGS);
+      await plant.connect();
+      plant.updateOperationalValues({
+        'PACKER_1.FT001.PV': 0,
+        'PACKER_2.FT001.PV': 3,
+        'PACKER_3.FT001.PV': 4.5,
+      });
+      vi.advanceTimersByTime(6000);
+      for (const [line, speed] of [
+        [1, 0],
+        [2, 2],
+        [3, 3],
+      ]) {
+        const reading = await plant.readTag(`PACKER_${line}.ST001.PV`);
+        expect(reading).toMatchObject({ quality: 'GOOD', value: speed });
+        manager.evaluate(reading, plant.isFeedPacedSpeed(reading.tagId));
+      }
+      expect(manager.getActiveAlarms()).toEqual([]);
+      const live = await plant.readTag('PACKER_1.ST001.PV');
+      manager.evaluate(live);
+      expect(manager.getActiveAlarms()).toMatchObject([{ type: 'LOLO' }]);
+      await plant.disconnect();
+    });
+
+    it('reads zero current after a stop, rejects disconnected and out of band writes', async () => {
+      const plant = new SimulationAdapter(MILL_TAGS);
+      await plant.connect();
+      plant.updateMachineStates(
+        ['rm-101', 'sifter-a'].map((id) => ({ id, status: 'idle', metrics: { load: 0, rpm: 0 } }))
+      );
+      vi.advanceTimersByTime(1000);
+      for (const id of ['RM101.IT001.PV', 'SIFTER_A.IT001.PV']) {
+        expect(await plant.readTag(id)).toMatchObject({ value: 0, quality: 'UNCERTAIN' });
+      }
+      expect(await plant.writeTag('RM101.ST001.SP', 2001)).toBe(false);
+      await plant.disconnect();
+      expect(await plant.writeTag('RM101.ST001.SP', 1200)).toBe(false);
+    });
     it('owns exactly one sampling interval across idempotent connect and disconnect', async () => {
       expect(adapter.isConnected()).toBe(false);
       expect(vi.getTimerCount()).toBe(0);

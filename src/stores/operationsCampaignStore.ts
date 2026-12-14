@@ -1138,6 +1138,15 @@ export function truckLoadingFor(
   );
 }
 
+function hourlyLateCost(order: CustomerOrder): number {
+  const required = Number.isFinite(order.requiredKg) ? Math.max(0, order.requiredKg) : 0;
+  const shipped = Number.isFinite(order.shippedKg) ? Math.max(0, order.shippedKg) : 0;
+  const rate = Number.isFinite(order.latePenaltyPerKgHour)
+    ? Math.max(0, order.latePenaltyPerKgHour)
+    : 0;
+  return Math.max(0, required - shipped) * rate;
+}
+
 /**
  * An open order forfeited now: closed unfulfilled ('cancelled') with when, why
  * and its fee (FORFEIT_FEE_HOURS of its late rate on what it lacked), and the
@@ -1148,13 +1157,7 @@ function forfeitOrderAt(
   minute: number,
   best: CampaignTickContext['bestReachableQuality']
 ): { order: CustomerOrder; fee: number; wording: LogWording } {
-  const requiredKg = Number.isFinite(order.requiredKg) ? Math.max(0, order.requiredKg) : 0;
-  const shippedKg = Number.isFinite(order.shippedKg) ? Math.max(0, order.shippedKg) : 0;
-  const lackingKg = Math.max(0, requiredKg - shippedKg);
-  const lateRate = Number.isFinite(order.latePenaltyPerKgHour)
-    ? Math.max(0, order.latePenaltyPerKgHour)
-    : 0;
-  const fee = Math.round(lackingKg * lateRate * FORFEIT_FEE_HOURS * 100) / 100;
+  const fee = Math.round(hourlyLateCost(order) * FORFEIT_FEE_HOURS * 100) / 100;
   const figure = best?.[order.recipe.sourceMaterial];
   const reason = orderReachable(order, best) ? 'late' : 'unreachable';
   return {
@@ -2943,10 +2946,21 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           const incidentEffect = combinedIncidentEffect(state.incidents);
           const batchesById = new Map(context.productionBatches.map((batch) => [batch.id, batch]));
 
+          let grainShipped = 0;
           for (const manifest of context.manifests) {
             if (manifest.kind !== 'shipping' || processedManifestIds.includes(manifest.id))
               continue;
             processedManifestIds.push(manifest.id);
+            grainShipped += grainInShipped(manifest.materials);
+            // Packers drain in physical order, which can differ from the plan's
+            // grade order. Keep each allocation across all rows of its batch.
+            const shares = new Map<string, Map<string, number>>();
+            for (const load of manifest.orderLoads ?? []) {
+              if (!Number.isFinite(load.kg) || load.kg <= 0) continue;
+              const byOrder = shares.get(load.batchId) ?? new Map<string, number>();
+              byOrder.set(load.orderId, (byOrder.get(load.orderId) ?? 0) + load.kg);
+              shares.set(load.batchId, byOrder);
+            }
             let remaining = Math.max(0, Number.isFinite(manifest.actualKg) ? manifest.actualKg : 0);
             const materialRemaining = new Map<MaterialType, number>();
             for (const material of manifest.materials)
@@ -3012,24 +3026,22 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
                     meetsMinimum(batch.qualityScore, candidate.recipe.minimumQuality)
                 )
                 .sort(compareDispatchOrder);
-              // The orders the shipment plan loaded this batch for are served
-              // first, in its order; then the one it named; the rest, and any
-              // manifest without either, go by the dispatch queue.
-              const preferred = [
-                ...(manifest.orderLoads ?? [])
-                  .filter((load) => load.batchId === product.batchId)
-                  .map((load) => load.orderId),
-                ...(manifest.orderId ? [manifest.orderId] : []),
-              ];
-              for (const orderId of [...preferred].reverse()) {
-                const chosen = queue.findIndex((candidate) => candidate.id === orderId);
-                if (chosen > 0) queue.unshift(...queue.splice(chosen, 1));
-              }
-              for (const order of queue) {
+              // Older manifests name at most one preferred customer, then
+              // serve the dispatch queue. Graded loads bind both order and kg.
+              const byOrder = shares.get(product.batchId);
+              const recipients = manifest.orderLoads
+                ? (byOrder?.keys() ?? [])
+                : new Set([manifest.orderId, ...queue.map((order) => order.id)]);
+              for (const id of recipients) {
                 if (productRemaining <= EPSILON_KG) break;
+                if (!id) continue;
+                const order = queue.find((candidate) => candidate.id === id);
+                if (!order) continue;
+                const share = manifest.orderLoads ? (byOrder?.get(id) ?? 0) : Infinity;
                 const needed = Math.max(0, order.requiredKg - order.shippedKg);
-                const allocated = Math.min(needed, productRemaining);
+                const allocated = Math.min(needed, productRemaining, share);
                 if (allocated <= EPSILON_KG) continue;
+                byOrder?.set(id, share - allocated);
                 order.shippedKg += allocated;
                 productRemaining -= allocated;
                 allocatedManifestKg += allocated;
@@ -3298,18 +3310,10 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
               (!context.dispatchReleased || incidentEffect.dispatchBlocked)
                 ? DEMURRAGE_COST_PER_HOUR
                 : 0,
-            late: orders.reduce((sum, order) => {
-              if (order.status !== 'late') return sum;
-              const lacking = Math.max(
-                0,
-                (Number.isFinite(order.requiredKg) ? order.requiredKg : 0) -
-                  (Number.isFinite(order.shippedKg) ? order.shippedKg : 0)
-              );
-              const lateRate = Number.isFinite(order.latePenaltyPerKgHour)
-                ? Math.max(0, order.latePenaltyPerKgHour)
-                : 0;
-              return sum + lacking * lateRate;
-            }, 0),
+            late: orders.reduce(
+              (sum, order) => (order.status === 'late' ? sum + hourlyLateCost(order) : sum),
+              0
+            ),
           };
           const costRates =
             rates.maintenance === state.costRates?.maintenance &&
@@ -3319,7 +3323,17 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
               : rates;
           const maintenanceCost = rates.maintenance * deltaHours;
           const demurrageCost = rates.demurrage * deltaHours;
-          const latePenalties = rates.late * deltaHours;
+          // Delivery and forfeit close at tick end. The card shows the rate
+          // still running then; the ledger charges the kilograms owed during
+          // the interval, and only its part after the deadline.
+          const latePenalties = state.orders.reduce((sum, order) => {
+            if (order.status === 'fulfilled' || order.status === 'cancelled') return sum;
+            const minutes =
+              order.status === 'late'
+                ? deltaMinutes
+                : Math.max(0, elapsedMinutes - Math.max(order.dueAtMinute, state.elapsedMinutes));
+            return minutes > 0 ? sum + (hourlyLateCost(order) * minutes) / 60 : sum;
+          }, 0);
           // Exposure is read at the start of the tick: an order fulfilled by
           // this tick's manifest was still owed while the tick ran.
           if (
@@ -3357,14 +3371,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           }
           // The grain in what left on a truck this tick leaves stock held: the
           // net pays for it now, as it pays for the grain in nothing unsold.
-          // Read from the shipping manifests the credit loop above took in.
-          let grainShipped = 0;
-          for (const manifest of context.manifests)
-            if (
-              manifest.kind === 'shipping' &&
-              (materialSessionChanged || !state.processedManifestIds.includes(manifest.id))
-            )
-              grainShipped += grainInShipped(manifest.materials);
+          // The credit loop above counts each manifest once.
           if (grainShipped > 0) {
             economics.stockHeld = (economics.stockHeld ?? 0) - grainShipped;
             shiftMetrics.stockHeld = (shiftMetrics.stockHeld ?? 0) - grainShipped;

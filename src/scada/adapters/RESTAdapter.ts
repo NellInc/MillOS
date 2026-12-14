@@ -32,6 +32,7 @@ interface RESTTagResponse {
 /** REST API response for batch reads */
 interface RESTBatchResponse {
   tags: RESTTagResponse[];
+  unmappedTagIds?: unknown;
   serverTime: number;
 }
 
@@ -248,8 +249,26 @@ export class RESTAdapter implements IProtocolAdapter {
       const batch = data as RESTBatchResponse;
       const requested = new Set(uniqueTagIds);
       const returned = new Set<string>();
+      // Only our protocol proxy declares a partition. Require exact coverage,
+      // disjoint sets and a real reading. Losing a previously installed point
+      // breaks the poll so its last GOOD sample is explicitly marked STALE.
+      const missing =
+        this.isProtocolProxy && batch.unmappedTagIds !== undefined ? batch.unmappedTagIds : [];
       const isCompleteSnapshot =
-        batch.tags.length === uniqueTagIds.length &&
+        Array.isArray(missing) &&
+        batch.tags.length > 0 &&
+        batch.tags.length + missing.length === uniqueTagIds.length &&
+        missing.every((id: unknown) => {
+          if (
+            typeof id !== 'string' ||
+            !requested.has(id) ||
+            returned.has(id) ||
+            this.values.has(id)
+          )
+            return false;
+          returned.add(id);
+          return true;
+        }) &&
         batch.tags.every((entry) => {
           const tag =
             this.isValidTagResponse(entry) && requested.has(entry.tagId)
@@ -783,11 +802,24 @@ export class RESTAdapter implements IProtocolAdapter {
     }, delay);
   }
 
+  private get isProtocolProxy(): boolean {
+    return this.config.type === 'opcua' || this.config.type === 'modbus';
+  }
+
+  /** Reuse the atomic snapshot read by connect, without a second polling request. */
+  connectedSnapshot(): TagValue[] {
+    return this.connected ? Array.from(this.values.values(), (value) => ({ ...value })) : [];
+  }
+
   private safePollInterval(): number {
     const interval = this.config.pollInterval;
-    return Number.isFinite(interval) && (interval as number) > 0
-      ? Math.max(10, interval as number)
-      : 1000;
+    const requested =
+      Number.isFinite(interval) && (interval as number) > 0
+        ? Math.max(10, interval as number)
+        : 1000;
+    // Proxy budget is 100 requests per IP per 15 minutes. Leave headroom for
+    // connection and recovery, even when the generic client asks for 1 Hz.
+    return this.isProtocolProxy ? Math.max(12_000, requested) : requested;
   }
 
   private assertCurrentLifecycle(epoch: number): void {
