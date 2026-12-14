@@ -479,9 +479,7 @@ export function FirstDeliveryJourney({
   // Working if a real fulfilment shows its receipt whether or not the
   // inspection step was done; inspection stays a separate milestone.
   // The campaign keeps only its last 30 orders, so a guided order can be
-  // trimmed away after many programmes. A programme is accepted only once
-  // every order is in, so a guided order that is gone was fulfilled: the card
-  // reads the live order, never "Awaiting an order" while one is running.
+  // trimmed away after many programmes. The guide then follows the live order.
   const guidedOrderGone = ui.orderId !== null && order === null;
   // With every order in there is no active order, so Replay guided delivery
   // opens on none. That is a finished programme, not a customer to choose.
@@ -490,7 +488,11 @@ export function FirstDeliveryJourney({
     order === null &&
     campaign.orders.length > 0 &&
     campaign.orders.every((item) => item.status === 'fulfilled' || item.status === 'cancelled');
-  const completed = order?.status === 'fulfilled' || guidedOrderGone || programmeDone;
+  // A forfeit closes the commitment even before the next plant tick changes
+  // the execution snapshot. Never teach preparation for a closed order.
+  const forfeited = order?.status === 'cancelled';
+  const completed = forfeited || order?.status === 'fulfilled' || guidedOrderGone || programmeDone;
+  const receiptTitle = forfeited ? t('deliveryForfeited') : t('deliveryFulfilled');
   const chronicleOwned = useChronicleStore((s) => s.chronicle.ownedIncidents);
   const play = deriveOperationsPlay(campaign, ownedIncidentIds(chronicleOwned));
   const currentOrder =
@@ -528,7 +530,7 @@ export function FirstDeliveryJourney({
             tabIndex={-1}
             className={`font-semibold text-white ${HEADING_FOCUS}`}
           >
-            {t('deliveryFulfilled')}
+            {receiptTitle}
           </h2>
           <button
             type="button"
@@ -551,16 +553,30 @@ export function FirstDeliveryJourney({
         </div>
         {order && (
           <p className="mt-2 text-sm leading-6 text-slate-200">
-            {order.completedAtMinute !== null
+            {forfeited && order.forfeitedAtMinute !== undefined
               ? describeOrderOutcome(
-                  { ...order, completedAtMinute: order.completedAtMinute },
+                  {
+                    ...order,
+                    forfeit: {
+                      atMinute: order.forfeitedAtMinute,
+                      reason: order.forfeitReason ?? 'late',
+                      minimum: order.recipe.minimumQuality,
+                      best: order.forfeitBestQuality ?? null,
+                    },
+                  },
                   campaign.elapsedMinutes,
                   locale
                 )
-              : t('fulfilledDispatched', {
-                  customer: customerDisplayName(order.customer),
-                  kg: formatKg(order.shippedKg),
-                })}
+              : order.completedAtMinute !== null
+                ? describeOrderOutcome(
+                    { ...order, completedAtMinute: order.completedAtMinute },
+                    campaign.elapsedMinutes,
+                    locale
+                  )
+                : t('fulfilledDispatched', {
+                    customer: customerDisplayName(order.customer),
+                    kg: formatKg(order.shippedKg),
+                  })}
           </p>
         )}
         {/* The receipt stays, but the order being made now is the goal on
@@ -604,7 +620,7 @@ export function FirstDeliveryJourney({
           </button>
           <NextLayerButtons layers={play.nextLayers} />
         </div>
-        {order && (
+        {order && !forfeited && (
           <details className="mt-2 text-xs text-slate-300">
             <summary className="min-h-11 cursor-pointer rounded py-3 text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
               {t('receiptAndLearning')}
@@ -629,7 +645,7 @@ export function FirstDeliveryJourney({
             aria-live="polite"
             className={`min-w-0 flex-1 font-semibold text-white ${HEADING_FOCUS}`}
           >
-            {completed && !order ? t('deliveryFulfilled') : guide.title}
+            {completed ? receiptTitle : guide.title}
           </h2>
           <button
             type="button"
@@ -688,7 +704,7 @@ export function FirstDeliveryJourney({
           </>
         )}
         <TeachingPace />
-        {!completed && order && order.status !== 'cancelled' && guide.view && <GrainRoute />}
+        {!completed && order && guide.view && <GrainRoute />}
         {compactWorkspace && (
           <button
             type="button"
@@ -837,7 +853,7 @@ export function FirstDeliveryJourney({
           )}
         </div>
       )}
-      {order && order.status !== 'cancelled' && guide.view && (
+      {order && guide.view && (
         <YieldTrial key={order.id} corn={order.recipe.sourceMaterial === 'corn_grain'} />
       )}
       <LearningNote entryId={guide.entryId} />
