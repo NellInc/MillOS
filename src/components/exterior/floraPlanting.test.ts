@@ -97,10 +97,10 @@ describe('flora planting', () => {
     // Both grids lose clumps along the new step-free paths.
     const high = cover(128);
     expect(cover(64), `64 segments (128: ${high})`).toBe(
-      'longGrass:263151:3988596758 wildflowers:78795:3853344634 reeds:3393:3539253864 fern:87588:1682587555'
+      'longGrass:263151:1539178249 wildflowers:78795:815414766 reeds:3393:1178333919 fern:87588:3282874824'
     );
     expect(high).toBe(
-      'longGrass:263151:375189850 wildflowers:78795:3216439587 reeds:3393:3539253864 fern:87588:3426638111'
+      'longGrass:263151:3994679049 wildflowers:78795:1343528011 reeds:3393:1178333919 fern:87588:3582490876'
     );
   });
 });

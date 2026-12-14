@@ -7,7 +7,9 @@ const STEP = 12;
 const SIZE = 97;
 const HALF = (SIZE - 1) / 2;
 const SECTORS = 32;
-const SKYLINE = 1536;
+// Two bearings per column of the drawn 736-column range. A nonintegral
+// ratio loses narrow peaks between samples and lets sunlight through.
+const SKYLINE = 2 * 736;
 const TAU = Math.PI * 2;
 const byte = (v: number) => Math.round(255 * THREE.MathUtils.clamp(v, 0, 1));
 
@@ -31,15 +33,21 @@ function* skylineSlopes(range: THREE.BufferGeometry) {
     const start = (Math.atan2(z, x) * SKYLINE) / TAU;
     const arc = (Math.atan2(x * dz - z * dx, x * (x + dx) + z * (z + dz)) * SKYLINE) / TAU;
     if (Math.abs(arc) < 0.0001) continue;
-    for (let j = Math.ceil(Math.min(start, start + arc)); j <= Math.max(start, start + arc); j++) {
+    // Allow for Float32 position rounding at a shared column boundary.
+    for (
+      let j = Math.ceil(Math.min(start, start + arc) - 1e-4);
+      j <= Math.max(start, start + arc) + 1e-4;
+      j++
+    ) {
       const angle = (j * TAU) / SKYLINE;
       const c = Math.cos(angle),
         s = Math.sin(angle);
       const t = (z * c - x * s) / (dx * s - dz * c);
-      if (!(t >= -1e-6 && t <= 1.000001)) continue;
-      const h = THREE.MathUtils.lerp(positions.getY(a), positions.getY(b), t);
+      if (!(t >= -1e-4 && t <= 1.0001)) continue;
+      const edgeT = THREE.MathUtils.clamp(t, 0, 1);
+      const h = THREE.MathUtils.lerp(positions.getY(a), positions.getY(b), edgeT);
       const slot = (j + SKYLINE) % SKYLINE;
-      const distance = Math.hypot(x + dx * t, z + dz * t);
+      const distance = Math.hypot(x + dx * edgeT, z + dz * edgeT);
       if (h > skyline[slot] * distance) {
         skyline[slot] = h / distance;
         inverseRange[slot] = 1 / distance;

@@ -686,12 +686,6 @@ export function createWorldRealm(segments: number) {
       }
     }
   }
-  for (const { size, position, pitch, rise } of CANAL_BYPASS_DECKS) {
-    solid.add(
-      new THREE.BoxGeometry(...size).rotateX(pitch).translate(...position),
-      rise ? '#947659' : '#c6ab82'
-    );
-  }
   // Interrupted towpath edging. Access points and the bridge are deliberately open.
   for (const [a, c] of [
     [-84, -62],
@@ -960,7 +954,16 @@ function canalIronwork() {
   };
   const { banks, top, z: bypassZ, y: level, halfWidth: w } = CANAL_BYPASS;
   for (const [i, slab] of CANAL_BYPASS_DECKS.entries()) {
-    const { position, start, end, base, rise } = slab;
+    const { position, start, end, base, rise, pitch, size } = slab;
+    // Batch the slabs with their rails. Recess the sloping fascias 5 mm
+    // beneath the wheel guards so they cannot fight the landing end faces.
+    pieces.push({
+      matrix: new THREE.Matrix4()
+        .makeRotationX(pitch)
+        .scale(new THREE.Vector3(size[0] - (rise ? 0.01 : 0), size[1], size[2]))
+        .setPosition(...position),
+      colour: new THREE.Color(rise ? '#947659' : '#c6ab82'),
+    });
     if (!i) continue;
     for (const sign of [-1, 1]) {
       const x = position[0] + sign * (w - 0.07);
