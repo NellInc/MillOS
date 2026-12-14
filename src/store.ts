@@ -1009,7 +1009,16 @@ export function initializeSCADASync(): () => void {
           return;
         }
         const now = Date.now();
-        if ((service.getMode?.() ?? service.getState().mode) === 'simulation') {
+        const mode = service.getMode?.() ?? service.getState().mode;
+        // A hybrid fallback mirrors this plant. Its stopped RPM alarms cannot
+        // take ownership of the status that caused those readings.
+        const source = mode === 'hybrid' ? service.getReadingSource() : mode;
+        if (source === 'disconnected') {
+          resetSamples();
+          return;
+        }
+        if (source === 'simulation') {
+          if (pending.size || trailing !== undefined) resetSamples();
           if (now - lastMachineUpdate >= 1000)
             syncMachines(new Map(values.map((v) => [v.tagId, v])), true);
           return;

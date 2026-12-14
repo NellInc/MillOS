@@ -315,6 +315,11 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
 
   const [activeTab, setActiveTab] = useState<SCADATab>(() => (embedded ? 'tags' : 'overview'));
   const [faultTag, setFaultTag] = useState('RM101.TT001.PV');
+  const source = !linkUp
+    ? 'disconnected'
+    : mode === 'hybrid'
+      ? getSCADAService().getReadingSource()
+      : mode;
   const labEnabled = mode === 'simulation' && isConnected && linkUp;
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<TagGroup | 'ALL'>('ALL');
@@ -878,11 +883,11 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
               <span className="text-xs font-bold text-white">
                 {!linkUp
                   ? t('telemetryDisconnected')
-                  : mode === 'simulation'
+                  : source === 'simulation'
                     ? t('scadaSimulation')
                     : t('scadaConnected')}
               </span>
-              {mode === 'simulation' && (
+              {source === 'simulation' && (
                 <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
                   {t('simulatedBadge')}
                 </span>
@@ -1143,7 +1148,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
           transition={reduceMotion ? { duration: 0 } : undefined}
           role="dialog"
           aria-modal="true"
-          aria-label={t(mode === 'simulation' ? 'workspaceDialogLabel' : 'externalWorkspace')}
+          aria-label={t(source === 'simulation' ? 'workspaceDialogLabel' : 'externalWorkspace')}
           className="flex h-full w-full flex-col overflow-hidden millos-glass millos-glass-thick rounded-2xl border-cyan-300/25"
         >
           {/* Header */}
@@ -1159,7 +1164,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                   aria-hidden="true"
                 />
                 <h2 className="text-lg font-bold tracking-[-0.02em] text-white">
-                  {t(mode === 'simulation' ? 'workspaceTitle' : 'externalWorkspace')}
+                  {t(source === 'simulation' ? 'workspaceTitle' : 'externalWorkspace')}
                 </h2>
               </div>
               <button
@@ -1419,12 +1424,14 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                     <div
                       className={`mt-1 text-base font-semibold ${capitalizeIn(locale)} text-cyan-300`}
                     >
-                      {t('modeHeading', { value: mode })}
+                      {t('modeHeading', { value: source })}
                     </div>
                     <div className="text-xs text-slate-300">
-                      {mode === 'simulation'
-                        ? t('localSimulatedTelemetry')
-                        : t('configuredDataAdapter')}
+                      {source === 'disconnected'
+                        ? t('telemetryDisconnected')
+                        : source === 'simulation'
+                          ? t('localSimulatedTelemetry')
+                          : t('configuredDataAdapter')}
                     </div>
                   </div>
                 </div>

@@ -225,9 +225,6 @@ export class SCADAService {
     }
   }
 
-  /**
-   * Change operating mode (requires restart)
-   */
   /** The operating mode: plant writes (lineRateSetpoint) go only to the simulation. */
   getMode(): SCADAMode {
     return this.config.mode;

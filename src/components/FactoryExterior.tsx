@@ -25964,9 +25964,6 @@ function createParklandLakePierCraftGeometry(): {
   const irisGold = '#e0b324';
   const lilyGreen = '#2d6338';
   const lilyPink = '#d98899';
-  const beakOrange = '#d97626';
-  const mallardGreen = '#1f5a3e';
-  const mallardBrown = '#6c523b';
   const binGreen = '#214a37';
 
   // 8a. Weathered oak SE Angler's Viewing Deck anchored at deg=-48 ([133.9, 0, 131.8]) facing NW
@@ -26330,26 +26327,6 @@ function createParklandLakePierCraftGeometry(): {
   // 8g. Pair of white domestic geese & three mallard ducks on the foreground lake water
   // (gooseGeometry.ts; clicked, the geese honk through <GooseHonkTargets>)
   for (const goose of LAKE_GEESE) addWhiteGoose(goose, (geom, col) => g.add(geom, col));
-
-  const addDuck = (dx: number, dz: number, yawD: number, drake: boolean) => {
-    const addD = (geom: THREE.BufferGeometry, col: string) => {
-      geom.rotateY(yawD);
-      geom.translate(dx, waterY, dz);
-      g.add(geom, col);
-    };
-    addD(
-      new THREE.SphereGeometry(0.18, 8, 6).scale(0.85, 0.68, 1.35).translate(0, 0.08, 0),
-      drake ? '#8b8378' : mallardBrown
-    );
-    addD(
-      new THREE.SphereGeometry(0.095, 8, 6).translate(0, 0.21, 0.18),
-      drake ? mallardGreen : mallardBrown
-    );
-    addD(new THREE.BoxGeometry(0.07, 0.035, 0.1).translate(0, 0.19, 0.28), beakOrange);
-  };
-  addDuck(123.2, 127.4, 0.65, true);
-  addDuck(124.3, 128.1, 0.92, false);
-  addDuck(133.5, 121.8, -1.4, true);
 
   // 9. Wave CJ North-West Pierhead Approach, Lakeside Viewing Bench, Shoreline Wetland Cattails
   // & Forged Victorian Pierhead Dusk Lantern Post (strictly clear of gravel path, pier planks & bin `[100.4, 113.4]`):
