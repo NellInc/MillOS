@@ -22,7 +22,9 @@ export type Device =
   | 'pressure'
   | 'dispatch'
   | 'moisture'
-  | `sifter:${string}`;
+  | MachineDevice;
+
+export type MachineDevice = `${'mill' | 'sifter' | 'packer'}:${string}`;
 
 type Tone = 'normal' | 'warning' | 'fault';
 interface Reading {
@@ -72,8 +74,8 @@ export function readDisplay(device: Device, service = peekSCADAService()): Displ
     simulated
       ? useProductionStore.getState().machines.find((machine) => machine.id === id)?.status
       : undefined;
-  const sifter = device.startsWith('sifter:') ? device.slice(7) : '';
-  const unitState = sifter ? status(sifter) : undefined;
+  const unit = device.includes(':') ? device.slice(device.indexOf(':') + 1) : '';
+  const unitState = unit ? status(unit) : undefined;
   const state = stopped
     ? t(game.emergencyActive ? 'emergency' : 'restart')
     : paused
@@ -92,7 +94,7 @@ export function readDisplay(device: Device, service = peekSCADAService()): Displ
     const sample = link?.getValue(id);
     const value = validReading(id, sample);
     const definition = link?.getTagDefinition(id);
-    const op = machine ? status(machine) : undefined;
+    const op = machine ? status(machine) : unitState;
     let text: string;
     let level: Tone = op === 'critical' ? 'fault' : op === 'warning' ? 'warning' : 'normal';
     if (value === undefined || !definition || definition.id !== id) {
@@ -132,11 +134,16 @@ export function readDisplay(device: Device, service = peekSCADAService()): Displ
         level = 'warning';
         text = t('missing');
       } else {
-        const unit = id === OPERATION_TAG_IDS.activeQualityHolds ? '' : ' ' + definition.engUnit;
-        text = formatFixed(value, digits) + unit;
+        const suffix = id === OPERATION_TAG_IDS.activeQualityHolds ? '' : ' ' + definition.engUnit;
+        text = formatFixed(value, digits) + suffix;
       }
     }
-    rows.push({ label, value: text, state: op && !stopped && !paused ? t(op) : '', tone: level });
+    rows.push({
+      label,
+      value: text,
+      state: !unit && op && !stopped && !paused ? t(op) : '',
+      tone: level,
+    });
   };
   let title: string;
   switch (device) {
@@ -177,7 +184,25 @@ export function readDisplay(device: Device, service = peekSCADAService()): Displ
       }
       break;
     default: {
-      const prefix = sifter.replace('-', '_').toUpperCase();
+      if (device.startsWith('mill:') || device.startsWith('packer:')) {
+        const mill = device.startsWith('mill:');
+        const tags = mill ? MILL_FEED_TAG_IDS : PACKER_FEED_TAG_IDS;
+        if (!Object.hasOwn(tags, unit))
+          return { title: unit, source: t(mode), state: t('missing'), tone: 'fault', rows };
+        const feed = tags[unit];
+        const prefix = feed.split('.')[0];
+        title = mill ? prefix : translate(msg, 'line', { n: prefix.slice(7) });
+        add(t(simulated ? 'averageFeed' : 'feed'), feed, 2);
+        if (mill) {
+          add(t('current'), prefix + '.IT001.PV', 1);
+          add(t('bearing'), prefix + '.TT001.PV', 1);
+        } else {
+          add(t('bag'), prefix + '.WT001.PV', 2, unit, feed);
+          add(t('air'), prefix + '.PT001.PV', 1);
+        }
+        break;
+      }
+      const prefix = unit.replace('-', '_').toUpperCase();
       title = translate(msg, 'sifter', { letter: prefix.slice(7) });
       add(t('stroke'), prefix + '.VT001.PV', 1);
       add(t('current'), prefix + '.IT001.PV', 1);

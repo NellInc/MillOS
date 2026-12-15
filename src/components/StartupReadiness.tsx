@@ -138,18 +138,22 @@ export function StartupReadiness(): null {
         throw new Error('Shader context was lost during preparation');
       for (const program of configuration.programs)
         if (!program.program) throw new Error('Shader was disposed during preparation');
-      return (
-        resourceRevision() === configuration.resourceRevision &&
-        scene.environment === configuration.environment &&
-        useGraphicsStore.getState().graphics.quality === configuration.quality &&
-        target === configuration.target &&
-        colourSpace() === configuration.targetColourSpace &&
-        renderer.toneMapping === configuration.toneMapping &&
-        [...configuration.materials].every(
-          ([material, config]) =>
-            material.version === config.version && material.customProgramCacheKey() === config.key
-        )
-      );
+      if (
+        resourceRevision() !== configuration.resourceRevision ||
+        scene.environment !== configuration.environment ||
+        useGraphicsStore.getState().graphics.quality !== configuration.quality ||
+        target !== configuration.target ||
+        colourSpace() !== configuration.targetColourSpace ||
+        renderer.toneMapping !== configuration.toneMapping
+      )
+        return false;
+      // Check every live material without copying the entire assembly on
+      // each poll and each draw in the stable-frame window.
+      for (const [material, config] of configuration.materials) {
+        if (material.version !== config.version || material.customProgramCacheKey() !== config.key)
+          return false;
+      }
+      return true;
     };
     const invalidate = () => {
       clearTimeout(timer);
@@ -286,7 +290,9 @@ export function StartupReadiness(): null {
       });
     };
     // Loading-bar counts: programs linked of those submitted, world then trucks.
-    const remainingBy = new Map<Configuration, Set<PreparedProgram>>();
+    // A re-submission abandons the old configuration. The loading bar must
+    // not keep its materials and linked programs alive for the whole visit.
+    const remainingBy = new WeakMap<Configuration, Set<PreparedProgram>>();
     const reportShaders = () => {
       let total = 0;
       let linked = 0;

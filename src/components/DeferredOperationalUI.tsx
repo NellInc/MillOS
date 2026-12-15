@@ -15,6 +15,8 @@ import { AudioReactiveProvider } from './AudioReactiveProvider';
 import { MobileControlsOverlay, RotateDeviceOverlay } from './mobile/MobileControlsOverlay';
 import { CameraPresetIndicator } from './CameraController';
 import { FPSCrosshair, FPSInstructions } from './FirstPersonController';
+import { WalkInspectionCard } from './ui-new/widgets/ProcessInspectionCard';
+import { useProcessInspectionStore } from '../stores/processInspectionStore';
 import { MobileFPSInstructions } from './mobile/MobileFirstPersonController';
 import type { ForkliftData } from './ForkliftSystem';
 import type { MachineData } from '../types';
@@ -208,6 +210,7 @@ interface DeferredOperationalUIProps {
   onSCADAPanelChange: (show: boolean) => void;
   onFocusMachine: (machineId: string) => void;
   isMobile: boolean;
+  touchControls?: boolean;
   isCompactLayout: boolean;
   isLandscape: boolean;
   fpsMode: boolean;
@@ -238,6 +241,7 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
   onSCADAPanelChange,
   onFocusMachine,
   isMobile,
+  touchControls = isMobile,
   isCompactLayout,
   isLandscape,
   fpsMode,
@@ -272,6 +276,10 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
   // once (no exit animation over the dialog), as the rain badge does; the
   // live region below still announces it.
   const sheetOpen = useMobileControlStore((state) => state.mobilePanelVisible);
+  const walkLesson = useProcessInspectionStore((s) => (s.fromWalk ? s.active : null));
+  React.useEffect(() => {
+    if (!fpsMode && walkLesson) useProcessInspectionStore.getState().close();
+  }, [fpsMode, walkLesson]);
   const chronicleDialog = useChronicleStore((state) => state.dialogOpen);
   const modalOpen = useModalDialogOpen(Boolean(qualityNotification));
   const noticeCovered = sheetOpen || chronicleDialog || modalOpen;
@@ -299,10 +307,12 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
         onFocusMachine={onFocusMachine}
       />
 
-      {isCompactLayout && <MobileControlsOverlay showTouchControls={isMobile} />}
+      {(isCompactLayout || touchControls) && !walkLesson && (
+        <MobileControlsOverlay showTouchControls={touchControls} />
+      )}
 
       <AnimatePresence>
-        {selectedForklift && (
+        {selectedForklift && !walkLesson && (
           <motion.aside
             id="forklift-inspector"
             aria-label={t('forkliftRegion', { id: selectedForklift.id })}
@@ -366,14 +376,18 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
       </AnimatePresence>
 
       {!fpsMode && <CameraPresetIndicator />}
-      <FPSCrosshair touch={isMobile} />
-      {isMobile ? (
+      {fpsMode && walkLesson ? (
+        <WalkInspectionCard subject={walkLesson} />
+      ) : (
+        <FPSCrosshair touch={touchControls} />
+      )}
+      {touchControls ? (
         <MobileFPSInstructions
-          visible={showFpsInstructions && fpsMode}
+          visible={showFpsInstructions && fpsMode && !walkLesson}
           onDismiss={onDismissFpsInstructions}
         />
       ) : (
-        <FPSInstructions visible={showFpsInstructions && fpsMode} />
+        <FPSInstructions visible={showFpsInstructions && fpsMode && !walkLesson} />
       )}
 
       {/* A live region inserted together with its text is not read, so the
@@ -410,12 +424,16 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
         )}
       </AnimatePresence>
 
-      <ProductionTargetWidget />
-      <EnergyDashboard />
-      <MultiObjectiveDashboard />
-      <CostEstimationOverlay />
+      {/* Keep a dragged target and open charts in place, outside the
+          cutaway's field of view and tab order until the visitor returns. */}
+      <div hidden={!!walkLesson} inert={!!walkLesson}>
+        <ProductionTargetWidget />
+        <EnergyDashboard />
+        <MultiObjectiveDashboard />
+        <CostEstimationOverlay />
+      </div>
       <WeatherEffectsOverlay />
-      <RotateDeviceOverlay visible={isMobile && !isLandscape} />
+      <RotateDeviceOverlay visible={isMobile && !isLandscape && !walkLesson} />
     </AppMotionConfig>
   );
 };

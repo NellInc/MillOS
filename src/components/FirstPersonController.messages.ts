@@ -48,7 +48,7 @@ export const fpsInstructionsMessages = defineMessages({
     lookAround: 'Look around',
     sprint: 'Sprint',
     exitFirstPerson: 'Exit first-person',
-    forklift: 'Ride the 42 at the mill stop, drive a forklift or ring the school bell',
+    forklift: 'Inspect a machine, ride the 42, drive a forklift or ring the school bell',
     forks: 'Raise and lower the forks',
     forkliftStop: 'Stop the forklifts',
     keyClick: 'Click',
@@ -70,7 +70,8 @@ export const fpsInstructionsMessages = defineMessages({
     lookAround: 'Olhar ao redor',
     sprint: 'Correr',
     exitFirstPerson: 'Sair da visão em primeira pessoa',
-    forklift: 'Pegar o 42 no ponto do moinho, dirigir a empilhadeira ou tocar o sino da escola',
+    forklift:
+      'Inspecionar uma máquina, pegar o 42, dirigir a empilhadeira ou tocar o sino da escola',
     forks: 'Erguer e baixar os garfos',
     forkliftStop: 'Parar as empilhadeiras',
     keyClick: 'Clique',
@@ -101,11 +102,13 @@ export const interactPromptMessages = defineMessages({
     greet: 'Say hello',
     windmillLesson: 'Inside the windmill',
     henhouseInspection: 'Inspect the henhouse',
+    inspectMachine: 'Look inside {name}',
   },
   'pt-BR': {
     ringBell: 'Tocar o sino da escola',
     greet: 'Cumprimentar',
     windmillLesson: 'Dentro do moinho',
     henhouseInspection: 'Inspecionar o galinheiro',
+    inspectMachine: 'Ver o interior de {name}',
   },
 });

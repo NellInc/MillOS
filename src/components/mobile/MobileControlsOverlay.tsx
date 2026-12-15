@@ -11,6 +11,7 @@ import {
   Forklift,
   Hand,
   LogOut,
+  ScanSearch,
   Wind,
   Zap,
   type LucideIcon,
@@ -88,6 +89,7 @@ const PROMPT_ICONS: Record<WorldInteractPrompt, LucideIcon> = {
   greet: Hand,
   windmillLesson: Wind,
   henhouseInspection: Egg,
+  inspectMachine: ScanSearch,
 };
 
 /**
@@ -131,6 +133,7 @@ const ForkliftWorkButton: React.FC = () => {
 const WorldTouchInteract: React.FC = () => {
   const t = useT(interactPromptMessages);
   const prompt = useAimedInteractableStore((s) => s.prompt);
+  const name = useAimedInteractableStore((s) => s.name);
   if (!prompt || !Object.prototype.hasOwnProperty.call(PROMPT_ICONS, prompt)) return null;
   const Icon = PROMPT_ICONS[prompt];
   return (
@@ -141,7 +144,7 @@ const WorldTouchInteract: React.FC = () => {
       data-testid="world-touch-interact"
     >
       <Icon className="w-5 h-5 text-cyan-300" aria-hidden="true" />
-      {t(prompt)}
+      {t(prompt, { name })}
     </button>
   );
 };

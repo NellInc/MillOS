@@ -10,7 +10,6 @@ import { STANDARD_GAME_SPEED } from '../simulation/pace';
 import { targetSlotHeld } from '../components/productionTargetSlot';
 import { audioManager } from '../utils/audioManager';
 import { useCameraStore, CAMERA_PRESETS } from '../components/CameraController';
-import { useForkliftDriveStore } from '../stores/forkliftDriveStore';
 import { useMobileControlStore } from '../stores/mobileControlStore';
 import { getMobileDetection } from './useMobileDetection';
 import { cameraControllerMessages } from '../components/CameraController.messages';
@@ -550,10 +549,7 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
         return;
       }
 
-      // F - Toggle fullscreen. In first person, beside or inside a forklift, F
-      // boards or leaves it instead (FirstPersonController).
-      const drive = useForkliftDriveStore.getState();
-      if (key === 'f' && (drive.drivenId || drive.inReachId)) return;
+      // D-053: E or a click boards and leaves a forklift. F always toggles fullscreen.
       if (key === 'f') {
         e.preventDefault();
         audioManager.playClick();

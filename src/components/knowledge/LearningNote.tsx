@@ -4,7 +4,13 @@ import { learningNoteMessages } from './LearningNote.messages';
 import { dispatchOpenDatalinks } from '../../utils/millosNavigation';
 
 /** Contextual, quiet teaching. The process remains authoritative and uninterrupted. */
-export function LearningNote({ entryId }: { entryId: string }) {
+export function LearningNote({
+  entryId,
+  inlineOnly = false,
+}: {
+  entryId: string;
+  inlineOnly?: boolean;
+}) {
   const t = useT(learningNoteMessages);
   const entry = KNOWLEDGE_ENTRIES.find(
     (item) => item.id === entryId && item.audience !== 'developer'
@@ -22,7 +28,7 @@ export function LearningNote({ entryId }: { entryId: string }) {
       <p className="mt-2 leading-5 text-slate-300">
         {t('seeItIn', { places: entry.seeInAction.join(', ') })}
       </p>
-      {unlocked && (
+      {unlocked && !inlineOnly && (
         <button
           type="button"
           onClick={() => dispatchOpenDatalinks(entry.id)}

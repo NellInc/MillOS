@@ -12,6 +12,7 @@ import { CompactMachinesContainer as MachinesContainer } from './machines/Compac
 import { MachineSimulationController } from './machines/MachineSimulationController';
 import { DustParticles, MachineSteamVents, DustAnimationManager } from './DustParticles';
 import { OptimizedFactoryInfrastructure } from './infrastructure/OptimizedFactoryInfrastructure';
+import { ProcessConsoles } from './infrastructure/ProcessScreen';
 import { HallDressing } from './infrastructure/HallDressing';
 import { StaffFacilities } from './facilities/StaffFacilities';
 import type { ForkliftData } from './ForkliftSystem';
@@ -857,26 +858,28 @@ export const MillScene: React.FC<MillSceneProps> = ({
       <CameraBoundsTracker />
 
       {/* Main Systems - Respect perfDebug toggles for A/B testing */}
-      <group name="world-factory-process">
-        {!perfDebug?.disableMachines && (
-          <MachinesContainer initialMachines={displayMachines} onSelect={onSelectMachine} />
-        )}
-        <DistantFactoryInteriorDetail>
-          {!isLowGraphics && !perfDebug?.disableMachines && (
-            <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
-              <Suspense fallback={null}>
-                <HighDetailSpoutingSystem machines={displayMachines} />
-              </Suspense>
-            </ErrorBoundary>
+      <ProcessConsoles>
+        <group name="world-factory-process">
+          {!perfDebug?.disableMachines && (
+            <MachinesContainer initialMachines={displayMachines} onSelect={onSelectMachine} />
           )}
-          {!isLowGraphics && <ProductionFlowVisualization />}
-        </DistantFactoryInteriorDetail>
-      </group>
-      <group name="world-factory-infrastructure">
-        <OptimizedFactoryInfrastructure showZones={showZones} />
-        <HallDressing revision={staticBatchRevision} />
-        <StaffFacilities />
-      </group>
+          <DistantFactoryInteriorDetail>
+            {!isLowGraphics && !perfDebug?.disableMachines && (
+              <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
+                <Suspense fallback={null}>
+                  <HighDetailSpoutingSystem machines={displayMachines} />
+                </Suspense>
+              </ErrorBoundary>
+            )}
+            {!isLowGraphics && <ProductionFlowVisualization />}
+          </DistantFactoryInteriorDetail>
+        </group>
+        <group name="world-factory-infrastructure">
+          <OptimizedFactoryInfrastructure showZones={showZones} />
+          <HallDressing revision={staticBatchRevision} />
+          <StaffFacilities />
+        </group>
+      </ProcessConsoles>
 
       {/* Dynamic Elements - Respect perfDebug toggles */}
       <group name="world-conveyors">

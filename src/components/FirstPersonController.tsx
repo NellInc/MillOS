@@ -55,19 +55,14 @@ import { LADDER_TOP_TOLERANCE, siloLadderAt } from '../utils/siloLadders';
 import { clearFirstPersonPose, writeFirstPersonPose } from '../utils/firstPersonPose';
 import { linkSceneInteractables, unlinkSceneInteractables } from '../utils/sceneInteractables';
 import { WorldCard } from './worldCard/WorldCard';
-import { ProcessReadout } from './infrastructure/ProcessReadout';
+import { ProcessReadout, useProcessReadout } from './infrastructure/ProcessReadout';
 import { updateSiloCard } from './worldCard/worldCardStore';
-import { useWindmillLearningStore } from '../stores/windmillLearningStore';
-import { useProcessInspectionStore } from '../stores/processInspectionStore';
+import { inspectingOnFoot, lessonOpen, useWalkLesson } from '../hooks/useWalkLesson';
 
 /** View direction scratch for the activation's aim test (no per-frame allocation). */
 const _aimDirection = new THREE.Vector3();
 /** Yaw scratch for the published pose (the mini-map). */
 const _yaw = new THREE.Euler(0, 0, 0, 'YXZ');
-
-/** True while a farm lesson card (windmill or henhouse) is open. */
-const lessonOpen = (): boolean =>
-  useWindmillLearningStore.getState().open || useProcessInspectionStore.getState().active !== null;
 
 // Movement configuration: paces come from utils/walkingPace.ts (D16).
 
@@ -261,7 +256,11 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   );
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      if (!isLocked.current && (!useUIStore.getState().fpsDragLook || lessonOpen())) return;
+      if (
+        inspectingOnFoot() ||
+        (!isLocked.current && (!useUIStore.getState().fpsDragLook || lessonOpen()))
+      )
+        return;
       if (e.repeat && !pressedKeys.has(e.code)) return;
       const plain =
         !e.ctrlKey &&
@@ -300,7 +299,8 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   // A left click while the mouse is captured is the activation too.
   useEffect(() => {
     const onMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0 || !isLocked.current || !document.pointerLockElement) return;
+      if (inspectingOnFoot() || e.button !== 0 || !isLocked.current || !document.pointerLockElement)
+        return;
       if (interact()) e.preventDefault();
     };
     window.addEventListener('mousedown', onMouseDown);
@@ -343,54 +343,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     []
   );
 
-  /**
-   * A farm lesson is a card in the Overview panel, answered with the mouse.
-   * Opening one from first person releases the mouse without leaving first
-   * person; closing it takes the mouse back (inside the close click, which
-   * the browser requires), or leaves first person if that is refused.
-   */
-  const releasedForLesson = useRef(false);
-  useEffect(() => {
-    let wasOpen = lessonOpen();
-    // Taking the mouse back failed: leave first person rather than strand a dead view.
-    const leave = () => {
-      if (!releasedForLesson.current) return;
-      releasedForLesson.current = false;
-      useUIStore.getState().setFpsMode(false);
-    };
-    const onLessonChange = () => {
-      const open = lessonOpen();
-      const opened = open && !wasOpen;
-      const closed = !open && wasOpen;
-      wasOpen = open;
-      if (opened && useUIStore.getState().fpsDragLook) {
-        handleBlur();
-      } else if (opened && isLocked.current && document.pointerLockElement) {
-        releasedForLesson.current = true;
-        document.exitPointerLock();
-      } else if (closed && releasedForLesson.current && !isLocked.current) {
-        try {
-          const request: Promise<void> | void = gl.domElement.requestPointerLock?.();
-          if (request) void request.catch(leave);
-          else if (!gl.domElement.requestPointerLock) leave();
-        } catch {
-          leave();
-        }
-      }
-    };
-    // Browsers whose request returns nothing report a refusal as this event.
-    const onLockError = () => {
-      if (!lessonOpen()) leave();
-    };
-    const offWindmill = useWindmillLearningStore.subscribe(onLessonChange);
-    const offInspection = useProcessInspectionStore.subscribe(onLessonChange);
-    document.addEventListener('pointerlockerror', onLockError);
-    return () => {
-      offWindmill();
-      offInspection();
-      document.removeEventListener('pointerlockerror', onLockError);
-    };
-  }, [gl, handleBlur]);
+  const releasedForLesson = useWalkLesson(gl.domElement, isLocked, handleBlur);
 
   // Collision detection
   const checkCollision = collides;
@@ -404,6 +357,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
 
   // Movement update
   useFrame((_, delta) => {
+    if (inspectingOnFoot()) return;
     linkSceneInteractables(scene);
     const freeLook = dragLook && !lessonOpen();
     if (freeLook) stepArrowLook(camera, pressedKeys, delta);
@@ -431,7 +385,10 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       verticalSpeed.current = 0;
       velocity.current.setScalar(0);
       currentHeight.current = camera.position.y;
-      clearAimedInteractable();
+      if (!riding && (isLocked.current || freeLook)) {
+        camera.getWorldDirection(_aimDirection);
+        updateAimedInteractable(camera.position, _aimDirection);
+      } else clearAimedInteractable();
       return;
     }
     if (!isLocked.current && !freeLook) return;
@@ -636,9 +593,9 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   const handleLock = useCallback(() => {
     if (useUIStore.getState().fpsDragLook) return;
     isLocked.current = true;
-    releasedForLesson.current = false;
+    releasedForLesson.current = null;
     onLockChange?.(true);
-  }, [onLockChange]);
+  }, [onLockChange, releasedForLesson]);
 
   const handleUnlock = useCallback(() => {
     if (useUIStore.getState().fpsDragLook) return;
@@ -647,12 +604,12 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     useForkliftDriveStore.getState().exit();
     clearAimedInteractable();
     onLockChange?.(false);
-    // Released for a farm lesson: first person waits for the card to close.
+    // Released for a lesson: first person waits for the card to close.
     if (releasedForLesson.current) return;
 
     // Exit FPS mode when pointer lock is lost
     useUIStore.getState().setFpsMode(false);
-  }, [handleBlur, onLockChange]);
+  }, [handleBlur, onLockChange, releasedForLesson]);
 
   return (
     <PointerLockControls
@@ -675,6 +632,8 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
   const drivenId = useForkliftDriveStore((state) => state.drivenId);
   const inReachId = useForkliftDriveStore((state) => state.inReachId);
   const aimedPrompt = useAimedInteractableStore((state) => state.prompt);
+  const aimedName = useAimedInteractableStore((state) => state.name);
+  const reading = useProcessReadout((s) => s.display !== null);
   const workOffer = useForkliftDriveStore((state) => state.workOffer);
   const workRefusal = useForkliftDriveStore((state) => state.workRefusal);
   const t = useT(forkliftPromptMessages);
@@ -698,7 +657,7 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
     : inReachId
       ? t('drive', { tag: FORKLIFT_FLEET_TAGS[inReachId] ?? inReachId })
       : aimedPrompt
-        ? tInteract(aimedPrompt)
+        ? tInteract(aimedPrompt, { name: aimedName })
         : null;
 
   return (
@@ -706,7 +665,9 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
       {/* Crosshair dot */}
       <div className="w-1.5 h-1.5 bg-white/80 rounded-full shadow-sm" />
       <WorldCard />
-      {!route && !drivenId && !inReachId && !aimedPrompt && <ProcessReadout />}
+      {!route && !drivenId && !inReachId && (!aimedPrompt || aimedPrompt === 'inspectMachine') && (
+        <ProcessReadout />
+      )}
       {route && (
         <div
           role="status"
@@ -735,7 +696,11 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
       {!route && promptId && prompt && (
         <div
           data-testid="forklift-drive-prompt"
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 translate-y-8 flex items-center gap-2 rounded-lg bg-slate-900/80 px-3 py-1.5 text-sm text-white"
+          className={`absolute top-1/2 left-1/2 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-lg bg-slate-900/80 px-3 py-1.5 text-sm text-white ${
+            reading && aimedPrompt === 'inspectMachine' && !drivenId && !inReachId
+              ? 'translate-y-[14vh]'
+              : 'translate-y-8'
+          }`}
         >
           <kbd className="px-2 py-0.5 bg-slate-700 rounded font-mono">E</kbd>
           <span>{prompt}</span>
@@ -764,9 +729,23 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
   const visible = requested && !dragLook;
   const [captureFailed, setCaptureFailed] = React.useState(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const dragButton = useRef<HTMLButtonElement>(null);
+  const captureButton = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
   const attempt = useRef(0);
   useFocusTrap(surfaceRef as React.RefObject<HTMLElement>, visible, leaveWalk);
+
+  const offerDrag = useCallback(() => {
+    pending.current = false;
+    setCaptureFailed(true);
+    // Enter should take the player into the mill, not ask for permission
+    // all over again. Leave focus alone if they have tabbed on to Close.
+    if (
+      document.activeElement === captureButton.current ||
+      document.activeElement === document.body
+    )
+      dragButton.current?.focus();
+  }, []);
 
   useEffect(() => {
     attempt.current += 1;
@@ -791,8 +770,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
     }
     const onError = () => {
       if (!pending.current || !surfaceRef.current?.isConnected) return;
-      pending.current = false;
-      setCaptureFailed(true);
+      offerDrag();
     };
     const onChange = () => {
       pending.current = false;
@@ -805,7 +783,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
       document.removeEventListener('pointerlockerror', onError);
       document.removeEventListener('pointerlockchange', onChange);
     };
-  }, [visible, dragLook]);
+  }, [visible, dragLook, offerDrag]);
 
   const requestCapture = () => {
     if (pending.current) return;
@@ -815,14 +793,10 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
     const surface = surfaceRef.current;
     const id = ++attempt.current;
     setCaptureFailed(false);
-    if (!canvas?.requestPointerLock || !surface) {
-      setCaptureFailed(true);
-      return;
-    }
+    if (!canvas?.requestPointerLock || !surface) return offerDrag();
     const reportFailure = () => {
       if (id !== attempt.current || surfaceRef.current !== surface || !surface.isConnected) return;
-      pending.current = false;
-      setCaptureFailed(true);
+      offerDrag();
     };
     pending.current = true;
     try {
@@ -877,7 +851,11 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
         }
       }}
       onClick={(e) => {
-        if (e.target instanceof Element && !e.target.closest('button')) requestCapture();
+        if (
+          e.target === e.currentTarget ||
+          (e.target instanceof Element && e.target.closest('#fps-entry-title'))
+        )
+          requestCapture();
       }}
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-3 pointer-events-auto"
     >
@@ -895,6 +873,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
         )}
         <div className="my-3 grid gap-2 sm:grid-cols-2">
           <button
+            ref={dragButton}
             type="button"
             onClick={() => useUIStore.setState({ fpsDragLook: true })}
             className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-cyan-200 px-3 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
@@ -903,6 +882,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
             {t('drag')}
           </button>
           <button
+            ref={captureButton}
             type="button"
             onClick={requestCapture}
             className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-slate-500 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"

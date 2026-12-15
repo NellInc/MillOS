@@ -24,6 +24,7 @@ import { FEATURE_FLAGS } from '../../config/featureFlags';
 import { useAINarrationStore, type NarrationEntry } from '../../stores/aiNarrationStore';
 import { useKnowledgeIntegration } from '../../hooks/useKnowledgeIntegration';
 import { isStandingCriticalAlert, useUIStore } from '../../stores/uiStore';
+import { useProcessInspectionStore } from '../../stores/processInspectionStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useAnnouncementsStore } from '../../stores/announcementsStore';
 import { useMobileControlStore } from '../../stores/mobileControlStore';
@@ -182,6 +183,7 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
   // for acknowledgement but no longer holds this state.
   const hasCriticalAlert = useUIStore((s) => s.alerts.some(isStandingCriticalAlert));
   const fpsMode = useUIStore((s) => s.fpsMode);
+  const walkLesson = useProcessInspectionStore((s) => s.fromWalk);
   const safetyStateActive = useGameSimulationStore(
     (state) => state.emergencyActive || state.emergencyDrillMode || state.crisisState.active
   );
@@ -646,12 +648,13 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
         } as React.CSSProperties
       }
       data-testid="game-interface"
+      hidden={walkLesson}
       // src/index.css keeps a compact-layout Inspector above the centred dock.
       data-compact-layout={isCompactLayout ? '' : undefined}
       data-active-mode={activeMode}
       data-sidebar-visible={isSidebarVisible}
-      aria-hidden={isCompactLayout && mobilePanelVisible ? true : undefined}
-      inert={isCompactLayout && mobilePanelVisible ? true : undefined}
+      aria-hidden={walkLesson || (isCompactLayout && mobilePanelVisible) ? true : undefined}
+      inert={walkLesson || (isCompactLayout && mobilePanelVisible) ? true : undefined}
     >
       {/* 1. Top HUD Layer - Desktop only (draggable, complex interactions) */}
       {!isCompactLayout && (

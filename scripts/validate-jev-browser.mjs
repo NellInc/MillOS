@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { withChromeLeakGuard } from './lib/chrome-launch-args.mjs';
 import { preview } from 'vite';
 import { acquireCaptureLock } from './lib/capture-lock.mjs';
+import { checkWalk } from './lib/walk-acceptance.mjs';
 import { ownedGpuPid, preflightMetalTrace, startMetalTrace } from './lib/metal-system-trace.mjs';
 import {
   contrastFailedDefaultBuffer,
@@ -341,10 +342,14 @@ try {
     window.__THREE_DEVTOOLS__.addEventListener('observe', (event) => {
       window.jevObservedThree.push(event.detail);
     });
-    localStorage.setItem(
-      'millos-ui',
-      JSON.stringify({ state: { hasSeenIntro: true }, version: 1 })
-    );
+    // Chromium also runs this on the initial, opaque about:blank document.
+    // Only the application origin has the intro preference.
+    if (location.href !== 'about:blank') {
+      localStorage.setItem(
+        'millos-ui',
+        JSON.stringify({ state: { hasSeenIntro: true }, version: 1 })
+      );
+    }
     window.jevCspViolations = [];
     document.addEventListener('securitypolicyviolation', (event) => {
       window.jevCspViolations.push(event.violatedDirective);
@@ -631,6 +636,12 @@ try {
     report.worldPresentationElapsedMs <= startupTimeoutMs,
     'Overview must finish within the original startup budget'
   );
+  // Old downloaded contrast builds predate walking lessons. The shipped
+  // assembly must also pass interactive play, after its timed world image.
+  if (!localMetalDist) {
+    await checkpoint('first-person');
+    report.walk = await checkWalk(page, layoutSource, output);
+  }
   report.csp = await page.evaluate(() => window.jevCspViolations);
   assert.equal(report.csp.length, 0);
   assert.equal(report.pageErrors.length, 0);

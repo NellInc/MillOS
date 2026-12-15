@@ -1,17 +1,21 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { CircleCheck } from 'lucide-react';
+import { CircleCheck, RotateCcw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { formatFixed, useT } from '../../../i18n';
+import { useFocusTrap } from '../../../hooks/useFocusTrap';
 import {
+  hasInspectionTrial,
   inspectionChoiceOrder,
   useProcessInspectionStore,
   type ProcessInspectionKind,
+  type ProcessInspectionSubject,
 } from '../../../stores/processInspectionStore';
 import {
   BREAK_ROLL_DIFFERENTIAL,
   BREAK_ROLL_DIFFERENTIAL_RANGE,
   REDUCTION_ROLL_DIFFERENTIAL_RANGE,
 } from '../../../stores/millingSources';
+import { gateClears, modelGateCycle, siftedSample } from '../../../simulation/inspectionSample';
 import { LearningNote } from '../../knowledge/LearningNote';
 import { useKnowledgeStore } from '../../../stores/knowledgeStore';
 import {
@@ -31,12 +35,139 @@ const MILLING_ENTRY: Partial<Record<ProcessInspectionKind, string>> = {
   henhouse: 'farm-henhouse',
 };
 
-function closeSubject(id: string) {
+function closeSubject(id: string, fromWalk = false) {
   const state = useProcessInspectionStore.getState();
-  if (state.active?.id === id) state.close();
+  if (state.active?.id === id && state.fromWalk === fromWalk) state.close();
 }
 
-export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
+/** A hand-driven explanation, independent of the mill clock. */
+function MechanismTrial({ kind }: { kind: ProcessInspectionKind }) {
+  const t = useT(processInspectionMessages);
+  const id = useId();
+  const slider = useRef<HTMLInputElement>(null);
+  const sample = useProcessInspectionStore((s) => s.modelProgress);
+  const setSample = useProcessInspectionStore((s) => s.setModelProgress);
+  const progress = sample ?? 0;
+  const front = progress * BREAK_ROLL_DIFFERENTIAL;
+  let label = t('turnModel');
+  let reading: string;
+  if (kind === 'sifter') {
+    label = t('traceSample');
+    const { through, over } = siftedSample(progress);
+    reading = t('screenReading', { through: formatFixed(through, 0), over: formatFixed(over, 0) });
+  } else if (kind === 'packer') {
+    label = t('cycleGate');
+    const cycle = modelGateCycle(progress);
+    reading = t(
+      cycle === 0 ? 'shut' : gateClears(cycle) ? 'flowing' : progress < 0.5 ? 'opening' : 'closing'
+    );
+  } else {
+    reading = t('readTurns', { front: formatFixed(front, 2), back: formatFixed(progress, 2) });
+  }
+  const end = (name: string, angle: number, count: number) => (
+    <div className="flex flex-1 items-center gap-2">
+      <svg aria-hidden="true" viewBox="-26 -26 52 52" className="size-11 shrink-0 text-amber-200">
+        <circle r="24" fill="#152b37" stroke="#506976" />
+        <g transform={`rotate(${angle})`}>
+          <circle
+            r="19"
+            fill="#263e49"
+            pathLength="24"
+            stroke="#97b2bc"
+            strokeWidth="4"
+            strokeDasharray=".64 .36"
+          />
+          <path d="M-2 -22H2L1 0H-1Z" fill="currentColor" />
+        </g>
+        <circle r="6" fill="#0a1824" stroke="#64808a" strokeWidth="2" />
+        <circle r="2.5" fill="currentColor" />
+      </svg>
+      <div className="text-xs text-slate-300">
+        {name}
+        <span className="block font-mono text-base tabular-nums text-white">
+          {formatFixed(count, 2)}
+        </span>
+      </div>
+    </div>
+  );
+  return (
+    <div className="rounded-lg border border-slate-600/80 bg-slate-950/40 px-3">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className="text-sm font-semibold text-amber-200">
+          {label}
+        </label>
+        {kind === 'mill' && <span className="ml-auto text-xs text-slate-300">{t('turns')}</span>}
+        <button
+          type="button"
+          aria-label={t('resetModel')}
+          disabled={sample === null}
+          className="-mr-2 grid size-11 shrink-0 place-items-center rounded text-cyan-200 focus-visible:outline-2 disabled:text-slate-500"
+          onClick={() => {
+            slider.current?.focus({ preventScroll: true });
+            setSample(null);
+          }}
+        >
+          <RotateCcw size={16} aria-hidden="true" />
+        </button>
+      </div>
+      {kind === 'mill' ? (
+        <div className="flex flex-wrap gap-2">
+          {end(t('front'), front * 360, front)}
+          {end(t('rear'), -progress * 360, progress)}
+        </div>
+      ) : (
+        <span className="block min-h-5 text-sm tabular-nums text-white">
+          {sample !== null && reading}
+        </span>
+      )}
+      <input
+        ref={slider}
+        id={id}
+        type="range"
+        min={0}
+        max={1}
+        step={0.02}
+        value={progress}
+        aria-valuetext={sample === null ? undefined : reading}
+        onKeyDown={(event) => {
+          if (event.key === 'Home' && sample === null) setSample(0);
+        }}
+        onChange={(event) => setSample(event.currentTarget.valueAsNumber)}
+        className="my-1 block h-11 w-full cursor-ew-resize rounded-md accent-amber-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cyan-300"
+      />
+    </div>
+  );
+}
+
+/** The other half of borrowInspectionLens. Never put a question over the mechanism. */
+export function WalkInspectionCard({ subject }: { subject: ProcessInspectionSubject }) {
+  const surface = useRef<HTMLDivElement>(null);
+  useFocusTrap(surface as React.RefObject<HTMLElement>, true, () => closeSubject(subject.id, true));
+  return (
+    <div
+      ref={surface}
+      role="dialog"
+      aria-modal="true"
+      aria-label={subject.name}
+      tabIndex={-1}
+      className="pointer-events-auto fixed inset-0 z-[100] select-none outline-none"
+    >
+      {/* Keep the canvas in the composite under the bottom sheet. An opaque
+          half-height layer can cull the visible half of a flipped GL surface. */}
+      <div className="absolute bottom-0 right-0 flex h-[50dvh] w-full flex-col overflow-y-auto overscroll-contain border-t border-amber-200/35 bg-[#0b1923]/98 text-slate-100 shadow-2xl min-[680px]:h-full min-[680px]:w-[min(352px,42vw)] min-[680px]:border-l min-[680px]:border-t-0 min-[680px]:bg-[#0b1923]">
+        <ProcessInspectionCard subjectId={subject.id} fromWalk />
+      </div>
+    </div>
+  );
+}
+
+export function ProcessInspectionCard({
+  subjectId,
+  fromWalk = false,
+}: {
+  subjectId?: string;
+  fromWalk?: boolean;
+}) {
   const {
     available,
     active,
@@ -53,7 +184,7 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
   } = useProcessInspectionStore(
     useShallow((state) => ({
       available: state.available,
-      active: state.active,
+      active: state.fromWalk === fromWalk ? state.active : null,
       stage: state.stage,
       feedback: state.feedback,
       seed: state.seed,
@@ -91,16 +222,27 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const viewButtonRef = useRef<HTMLButtonElement>(null);
   const returnFocusToView = useRef(false);
-  useEffect(() => () => closeSubject(id), [id]);
+  const previousStage = useRef(stage);
+  useEffect(() => {
+    if (!fromWalk) return () => closeSubject(id);
+  }, [id, fromWalk]);
   useEffect(() => {
     if (open) {
-      heading.current?.focus();
+      // On first entry the parent trap must see the walking canvas as the
+      // opener. The trap focuses the first answer; later stages announce
+      // their own heading without losing the way back to the canvas.
+      if (!fromWalk || previousStage.current !== stage) heading.current?.focus();
+      previousStage.current = stage;
     } else if (returnFocusToView.current) {
       returnFocusToView.current = false;
       viewButtonRef.current?.focus();
     }
-  }, [open, id, stage]);
+  }, [open, id, stage, fromWalk]);
   const question = stage === 0 || stage === 2;
+  // The walking lesson opens before the new section's first frame. Wait for
+  // its column, or a fast Enter can score an empty silo before seeing grain.
+  const awaitingColumn =
+    fromWalk && lessonKind === 'silo' && stage === 0 && liveFillPercent === null;
   // The silo question reads the level its cutaway draws; the wrong choice is
   // half a silo away, so the two can be told apart at a glance.
   const fill =
@@ -121,7 +263,13 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
       : undefined;
 
   return (
-    <section className="rounded-xl border border-white/10 bg-slate-900/40 p-3 text-slate-200">
+    <section
+      className={
+        fromWalk
+          ? 'my-auto p-5 pb-[max(20px,env(safe-area-inset-bottom))] [&_button]:text-sm [&_legend]:mb-2 [&_legend]:text-base [&_p]:text-sm [&_fieldset_button]:w-full [&_fieldset_button]:text-left'
+          : 'rounded-xl border border-white/10 bg-slate-900/40 p-3 text-slate-200'
+      }
+    >
       <div className="flex flex-wrap items-center gap-2">
         {subjectId === undefined ? (
           <>
@@ -144,6 +292,23 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
                 </option>
               ))}
             </select>
+          </>
+        ) : fromWalk ? (
+          <>
+            <h3 className="font-mono text-sm font-semibold tracking-wide text-amber-200">
+              {subject?.name}
+            </h3>
+            <span className="ml-auto font-mono text-sm tabular-nums text-slate-300">
+              {formatFixed(stage + 1, 0)} / {formatFixed(4, 0)}
+            </span>
+            <div className="flex w-full gap-1" aria-hidden="true">
+              {[0, 1, 2, 3].map((step) => (
+                <span
+                  key={step}
+                  className={`h-1 flex-1 rounded-full ${step <= stage ? 'bg-amber-200' : 'bg-white/15'}`}
+                />
+              ))}
+            </div>
           </>
         ) : (
           <h3 className="text-sm font-semibold">{subject?.name ?? t('inspect')}</h3>
@@ -172,26 +337,31 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
           <h3
             id={headingId}
             ref={heading}
-            tabIndex={-1}
-            className="rounded text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            tabIndex={awaitingColumn ? 0 : -1}
+            className={`rounded font-semibold outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${fromWalk ? 'text-xl text-white' : 'text-sm'}`}
           >
-            {subject?.name}: {lesson(`title${stage}`)}
+            {!fromWalk && `${subject?.name}: `}
+            {lesson(`title${stage}`)}
           </h3>
           <p className="text-xs leading-relaxed tabular-nums">{lesson(`text${stage}`, params)}</p>
+          {subject && hasInspectionTrial(subject.kind, stage) && (
+            <MechanismTrial kind={subject.kind} />
+          )}
           {question && (
-            <fieldset className="space-y-2">
+            <fieldset className="space-y-2" aria-busy={awaitingColumn}>
               <legend className="text-xs font-medium">{lesson(`question${stage}`)}</legend>
               <div className="flex flex-wrap gap-2">
-                {choices.map((choice) => (
-                  <button
-                    type="button"
-                    key={choice}
-                    className={`${buttonClass} tabular-nums`}
-                    onClick={() => answer(choice)}
-                  >
-                    {lesson(`${choice}${stage}`, params)}
-                  </button>
-                ))}
+                {!awaitingColumn &&
+                  choices.map((choice) => (
+                    <button
+                      type="button"
+                      key={choice}
+                      className={`${buttonClass} tabular-nums`}
+                      onClick={() => answer(choice)}
+                    >
+                      {lesson(`${choice}${stage}`, params)}
+                    </button>
+                  ))}
               </div>
             </fieldset>
           )}
@@ -202,14 +372,20 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
                 ? lesson(`retry${stage}`)
                 : ''}
           </p>
-          {stage === 3 && millingEntry && <LearningNote entryId={millingEntry} />}
+          {stage === 3 && millingEntry && (
+            <LearningNote entryId={millingEntry} inlineOnly={fromWalk} />
+          )}
           <div className="flex flex-wrap gap-2">
             <button type="button" className={buttonClass} disabled={stage === 0} onClick={back}>
               {t('back')}
             </button>
             <button
               type="button"
-              className={buttonClass}
+              className={
+                fromWalk
+                  ? `${buttonClass} flex-1 enabled:bg-cyan-200 enabled:text-slate-950 enabled:hover:bg-cyan-100`
+                  : buttonClass
+              }
               disabled={question && feedback !== 'correct'}
               onClick={() => {
                 if (stage === 3) returnFocusToView.current = true;
@@ -223,7 +399,7 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
               className={buttonClass}
               onClick={() => {
                 returnFocusToView.current = true;
-                closeSubject(id);
+                closeSubject(id, fromWalk);
               }}
             >
               {t('close')}

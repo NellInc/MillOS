@@ -10,6 +10,12 @@ import { carryPassenger, leaveRoute, requestRoute } from '../../stores/route42Ri
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import { PointerLockControls } from '@react-three/drei';
+import { inspectingOnFoot, lessonOpen, useWalkLesson } from '../../hooks/useWalkLesson';
+import {
+  activateAimedInteractable,
+  clearAimedInteractable,
+  updateAimedInteractable,
+} from '../../utils/worldInteractables';
 import { stepArrowLook, useDragLook } from '../../hooks/useDragLook';
 import { RigidBody, CapsuleCollider } from '@react-three/rapier';
 import type { RapierRigidBody } from '@react-three/rapier';
@@ -40,10 +46,9 @@ import {
 } from '../../utils/cameraNavigation';
 
 // Movement configuration
-const FPS_FOV = 105;
-const ORBIT_FOV = 65;
+const FPS_FOV = 75;
 const MOUSE_SENSITIVITY = 1.5;
-const interact = () => requestRoute() || requestGallery();
+const _aimDirection = new THREE.Vector3();
 const PLAYER_RADIUS = PHYSICS_CONFIG.player.capsuleRadius;
 const VERTICAL_SPEED = 8;
 const MIN_BODY_HEIGHT = 0.02;
@@ -78,12 +83,20 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
   const controlsRef = useRef<typeof PointerLockControls.prototype>(null);
   const rigidBodyRef = useRef<RapierRigidBody>(null);
   const isLocked = useRef(false);
+  const releasedForLesson = useWalkLesson(gl.domElement, isLocked, clearPressedKeys);
+  const interact = useCallback(() => {
+    if (lessonOpen()) return false;
+    if (requestRoute() || requestGallery()) return true;
+    camera.getWorldDirection(_aimDirection);
+    return activateAimedInteractable(camera.position, _aimDirection);
+  }, [camera]);
   const dragLook = useDragLook(
     gl.domElement,
     camera,
     MOUSE_SENSITIVITY,
     interact,
-    clearPressedKeys
+    clearPressedKeys,
+    lessonOpen
   );
 
   // Reusable vectors for calculations
@@ -154,6 +167,9 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
 
   // Set initial camera FOV and look direction
   useEffect(() => {
+    const orbitPosition = camera.position.clone();
+    const orbitRotation = camera.quaternion.clone();
+    const priorFov = camera instanceof THREE.PerspectiveCamera ? camera.fov : null;
     if (camera instanceof THREE.PerspectiveCamera) {
       camera.fov = FPS_FOV;
       camera.updateProjectionMatrix();
@@ -168,10 +184,13 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
     camera.lookAt(0, PHYSICS_CONFIG.player.height, 0);
 
     return () => {
+      clearAimedInteractable();
       leaveRoute();
       galleryLift.reset();
-      if (camera instanceof THREE.PerspectiveCamera) {
-        camera.fov = ORBIT_FOV;
+      camera.position.copy(orbitPosition);
+      camera.quaternion.copy(orbitRotation);
+      if (camera instanceof THREE.PerspectiveCamera && priorFov !== null) {
+        camera.fov = priorFov;
         camera.updateProjectionMatrix();
       }
       if (document.pointerLockElement === gl.domElement) {
@@ -183,7 +202,7 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
   // Keyboard event handlers
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isLocked.current && !useUIStore.getState().fpsDragLook) return;
+      if (lessonOpen() || (!isLocked.current && !useUIStore.getState().fpsDragLook)) return;
       if (e.repeat && !pressedKeys.has(e.code)) return;
       if (!shouldHandleNavigationKey(e)) return;
       if (e.code === 'KeyE' && !e.repeat && interact()) {
@@ -220,17 +239,24 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       clearPressedKeys();
     };
-  }, []);
-
-  // Track frame count for throttled multiplayer updates
+  }, [interact]);
 
   // Movement update
   useFrame((_state, delta) => {
     if (!rigidBodyRef.current) return;
-    if (dragLook) stepArrowLook(camera, pressedKeys, delta);
     const rb = rigidBodyRef.current;
+    if (inspectingOnFoot()) {
+      rb.setLinvel(directionRef.current.setScalar(0), true);
+      return;
+    }
+    if (dragLook && !lessonOpen()) stepArrowLook(camera, pressedKeys, delta);
     const passenger = carryPassenger(camera, PHYSICS_CONFIG.player.height);
     const riding = !passenger && galleryLift.carry(camera, PHYSICS_CONFIG.player.height, delta);
+    if (passenger || riding || (!isLocked.current && !dragLook)) clearAimedInteractable();
+    else {
+      camera.getWorldDirection(_aimDirection);
+      updateAimedInteractable(camera.position, _aimDirection);
+    }
     if (passenger || riding || galleryLift.upstairs) {
       if (!passenger && !riding && (isLocked.current || dragLook)) {
         const input = getNavigationIntent(pressedKeys, !dragLook);
@@ -386,16 +412,18 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
   const handleLock = useCallback(() => {
     if (useUIStore.getState().fpsDragLook) return;
     isLocked.current = true;
+    releasedForLesson.current = null;
     onLockChange?.(true);
-  }, [onLockChange]);
+  }, [onLockChange, releasedForLesson]);
 
   const handleUnlock = useCallback(() => {
     if (useUIStore.getState().fpsDragLook) return;
     isLocked.current = false;
     pressedKeys.clear();
     onLockChange?.(false);
+    if (releasedForLesson.current) return;
     useUIStore.getState().setFpsMode(false);
-  }, [onLockChange]);
+  }, [onLockChange, releasedForLesson]);
 
   return (
     <>

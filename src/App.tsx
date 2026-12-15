@@ -50,6 +50,7 @@ if (import.meta.env.DEV) {
 }
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useMobileDetection } from './hooks/useMobileDetection';
+import { useWalkingTouch } from './hooks/useDragLook';
 import { canvasDpr, useDevicePixelRatio } from './hooks/useDevicePixelRatio';
 import { useAdaptiveResolutionStore } from './stores/adaptiveResolutionStore';
 import { TouchLookHandler } from './components/mobile/TouchLookHandler';
@@ -249,7 +250,8 @@ const App: React.FC = () => {
   const t = useT(appMessages);
 
   // Mobile detection for touch controls
-  const { isMobile, isCompactLayout, isLandscape } = useMobileDetection();
+  const device = useMobileDetection();
+  const { isMobile, isCompactLayout, isLandscape } = device;
   const runtimeMode = getRuntimeMode();
   const showOperationalUI = !runtimeMode.benchmark || runtimeMode.operationalCapture;
   const [deferredUIReady, setDeferredUIReady] = useState(
@@ -347,6 +349,7 @@ const App: React.FC = () => {
   // Session-only; 1 unless Adaptive Resolution is on and has lowered it.
   const adaptiveResolutionFactor = useAdaptiveResolutionStore((state) => state.factor);
   const fpsMode = useUIStore((state) => state.fpsMode);
+  const touchControls = useWalkingTouch(fpsMode, device);
   const [showFpsInstructions, setShowFpsInstructions] = useState(false);
   const hasShownFpsInstructions = useRef(false);
   const orbitControlsRef = useRef<OrbitControlsImpl>(null);
@@ -423,11 +426,11 @@ const App: React.FC = () => {
   // and the overlay is the only cue to click (it hides itself on lock). Mobile
   // needs a manual dismiss, so it shows once per session.
   useEffect(() => {
-    if (fpsMode && (!isMobile || !hasShownFpsInstructions.current)) {
+    if (fpsMode && (!touchControls || !hasShownFpsInstructions.current)) {
       setShowFpsInstructions(true);
       hasShownFpsInstructions.current = true;
     }
-  }, [fpsMode, isMobile]);
+  }, [fpsMode, touchControls]);
 
   // Mobile enters first-person each time it rotates into landscape. Within a
   // landscape session the on-screen view toggle owns the choice, so resize and
@@ -776,6 +779,7 @@ const App: React.FC = () => {
               onSCADAPanelChange={setShowSCADAPanel}
               onFocusMachine={handleFocusMachine}
               isMobile={isMobile}
+              touchControls={touchControls}
               isCompactLayout={isCompactLayout}
               isLandscape={isLandscape}
               fpsMode={fpsMode}
@@ -939,7 +943,7 @@ const App: React.FC = () => {
                   >
                     <PhysicsScene
                       fpsMode={fpsMode}
-                      isMobile={isMobile}
+                      isMobile={touchControls}
                       orbitControlsRef={orbitControlsRef}
                       productionSpeed={productionSpeed}
                       showZones={showZones}
@@ -952,7 +956,7 @@ const App: React.FC = () => {
                   /* Legacy non-physics mode */
                   <>
                     {fpsMode ? (
-                      isMobile ? (
+                      touchControls ? (
                         <MobileFirstPersonController />
                       ) : (
                         <FirstPersonController onLockChange={handleLockChange} />
