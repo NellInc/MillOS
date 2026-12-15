@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { formatFixed, useT } from '../../../i18n';
 import { useFocusTrap } from '../../../hooks/useFocusTrap';
 import {
+  hasInspectionTrial,
   inspectionChoiceOrder,
   useProcessInspectionStore,
   type ProcessInspectionKind,
@@ -14,6 +15,7 @@ import {
   BREAK_ROLL_DIFFERENTIAL_RANGE,
   REDUCTION_ROLL_DIFFERENTIAL_RANGE,
 } from '../../../stores/millingSources';
+import { gateClears, modelGateCycle, siftedSample } from '../../../simulation/inspectionSample';
 import { LearningNote } from '../../knowledge/LearningNote';
 import { useKnowledgeStore } from '../../../stores/knowledgeStore';
 import {
@@ -38,15 +40,30 @@ function closeSubject(id: string, fromWalk = false) {
   if (state.active?.id === id && state.fromWalk === fromWalk) state.close();
 }
 
-/** End view down the shafts. The two witness marks move towards the nip.
- * The counts are turns of the model, independent of the mill clock. */
-function RollTrial() {
+/** A hand-driven explanation, independent of the mill clock. */
+function MechanismTrial({ kind }: { kind: ProcessInspectionKind }) {
   const t = useT(processInspectionMessages);
   const id = useId();
-  const turns = useProcessInspectionStore((s) => s.modelTurns);
-  const turn = useProcessInspectionStore((s) => s.turnModel);
-  const back = turns ?? 0;
-  const front = back * BREAK_ROLL_DIFFERENTIAL;
+  const slider = useRef<HTMLInputElement>(null);
+  const sample = useProcessInspectionStore((s) => s.modelProgress);
+  const setSample = useProcessInspectionStore((s) => s.setModelProgress);
+  const progress = sample ?? 0;
+  const front = progress * BREAK_ROLL_DIFFERENTIAL;
+  let label = t('turnModel');
+  let reading: string;
+  if (kind === 'sifter') {
+    label = t('traceSample');
+    const { through, over } = siftedSample(progress);
+    reading = t('screenReading', { through: formatFixed(through, 0), over: formatFixed(over, 0) });
+  } else if (kind === 'packer') {
+    label = t('cycleGate');
+    const cycle = modelGateCycle(progress);
+    reading = t(
+      cycle === 0 ? 'shut' : gateClears(cycle) ? 'flowing' : progress < 0.5 ? 'opening' : 'closing'
+    );
+  } else {
+    reading = t('readTurns', { front: formatFixed(front, 2), back: formatFixed(progress, 2) });
+  }
   const end = (name: string, angle: number, count: number) => (
     <div className="flex flex-1 items-center gap-2">
       <svg aria-hidden="true" viewBox="-26 -26 52 52" className="size-11 shrink-0 text-amber-200">
@@ -77,36 +94,46 @@ function RollTrial() {
     <div className="rounded-lg border border-slate-600/80 bg-slate-950/40 px-3">
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className="text-sm font-semibold text-amber-200">
-          {t('turnModel')}
+          {label}
         </label>
-        <span className="ml-auto text-xs text-slate-300">{t('turns')}</span>
+        {kind === 'mill' && <span className="ml-auto text-xs text-slate-300">{t('turns')}</span>}
         <button
           type="button"
           aria-label={t('resetModel')}
-          disabled={turns === null}
-          className="-mr-2 grid size-11 place-items-center rounded text-cyan-200 focus-visible:outline-2 disabled:text-slate-500"
-          onClick={() => turn(null)}
+          disabled={sample === null}
+          className="-mr-2 grid size-11 shrink-0 place-items-center rounded text-cyan-200 focus-visible:outline-2 disabled:text-slate-500"
+          onClick={() => {
+            slider.current?.focus({ preventScroll: true });
+            setSample(null);
+          }}
         >
           <RotateCcw size={16} aria-hidden="true" />
         </button>
       </div>
-      <div className="flex flex-wrap gap-2">
-        {end(t('front'), front * 360, front)}
-        {end(t('rear'), -back * 360, back)}
-      </div>
+      {kind === 'mill' ? (
+        <div className="flex flex-wrap gap-2">
+          {end(t('front'), front * 360, front)}
+          {end(t('rear'), -progress * 360, progress)}
+        </div>
+      ) : (
+        <span className="block min-h-5 text-sm tabular-nums text-white">
+          {sample !== null && reading}
+        </span>
+      )}
       <input
+        ref={slider}
         id={id}
         type="range"
         min={0}
         max={1}
         step={0.02}
-        value={back}
-        aria-valuetext={t('readTurns', {
-          front: formatFixed(front, 2),
-          back: formatFixed(back, 2),
-        })}
-        onChange={(event) => turn(event.currentTarget.valueAsNumber)}
-        className="block h-11 w-full cursor-ew-resize accent-amber-200 focus-visible:outline-2 focus-visible:outline-cyan-300"
+        value={progress}
+        aria-valuetext={sample === null ? undefined : reading}
+        onKeyDown={(event) => {
+          if (event.key === 'Home' && sample === null) setSample(0);
+        }}
+        onChange={(event) => setSample(event.currentTarget.valueAsNumber)}
+        className="my-1 block h-11 w-full cursor-ew-resize rounded-md accent-amber-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cyan-300"
       />
     </div>
   );
@@ -210,6 +237,10 @@ export function ProcessInspectionCard({
     }
   }, [open, id, stage, fromWalk]);
   const question = stage === 0 || stage === 2;
+  // The walking lesson opens before the new section's first frame. Wait for
+  // its column, or a fast Enter can score an empty silo before seeing grain.
+  const awaitingColumn =
+    fromWalk && lessonKind === 'silo' && stage === 0 && liveFillPercent === null;
   // The silo question reads the level its cutaway draws; the wrong choice is
   // half a silo away, so the two can be told apart at a glance.
   const fill =
@@ -304,28 +335,31 @@ export function ProcessInspectionCard({
           <h3
             id={headingId}
             ref={heading}
-            tabIndex={-1}
+            tabIndex={awaitingColumn ? 0 : -1}
             className={`rounded font-semibold outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${fromWalk ? 'text-xl text-white' : 'text-sm'}`}
           >
             {!fromWalk && `${subject?.name}: `}
             {lesson(`title${stage}`)}
           </h3>
           <p className="text-xs leading-relaxed tabular-nums">{lesson(`text${stage}`, params)}</p>
-          {subject?.kind === 'mill' && (stage === 1 || stage === 2) && <RollTrial />}
+          {subject && hasInspectionTrial(subject.kind, stage) && (
+            <MechanismTrial kind={subject.kind} />
+          )}
           {question && (
-            <fieldset className="space-y-2">
+            <fieldset className="space-y-2" aria-busy={awaitingColumn}>
               <legend className="text-xs font-medium">{lesson(`question${stage}`)}</legend>
               <div className="flex flex-wrap gap-2">
-                {choices.map((choice) => (
-                  <button
-                    type="button"
-                    key={choice}
-                    className={`${buttonClass} tabular-nums`}
-                    onClick={() => answer(choice)}
-                  >
-                    {lesson(`${choice}${stage}`, params)}
-                  </button>
-                ))}
+                {!awaitingColumn &&
+                  choices.map((choice) => (
+                    <button
+                      type="button"
+                      key={choice}
+                      className={`${buttonClass} tabular-nums`}
+                      onClick={() => answer(choice)}
+                    >
+                      {lesson(`${choice}${stage}`, params)}
+                    </button>
+                  ))}
               </div>
             </fieldset>
           )}

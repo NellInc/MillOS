@@ -4,6 +4,13 @@ import { MachineType, type MachineData } from '../../types';
 import { getMachineAssemblyScale, type Vec3Tuple } from '../../constants/siteLayout';
 import type { ProcessInspectionKind } from '../../stores/processInspectionStore';
 import { BREAK_ROLL_DIFFERENTIAL } from '../../stores/millingSources';
+import {
+  endOfTravel,
+  fineStock,
+  heightOverScreen,
+  sampleLane,
+  STOCK_COUNT,
+} from '../../simulation/inspectionSample';
 
 export function machineInspectionKind(
   type: MachineType
@@ -167,11 +174,14 @@ export function createMachineInspectionGeometry(machine: Pick<MachineData, 'type
       // The total wire count stays fixed; the two faces never fight for depth.
       const nx = 76 - k * 4,
         nz = 68 - k * 4;
+      // A clear slot at the discharge end. The overs travel to x = +/-2.84;
+      // a full-width weave ran straight through the falling stream.
+      const outlet = k % 2 === 0 ? 1 : -1;
       for (let j = 0; j <= nx; j++)
-        box(screens, [-2.94 + (j * 5.88) / nx, y + 0.008, 0], [0.012, 0.016, 5.16]);
+        box(screens, [outlet * (-2.94 + (j * 5.64) / nx), y + 0.008, 0], [0.012, 0.016, 5.16]);
       for (let j = 0; j <= nz; j++)
-        box(screens, [0, y - 0.008, -2.55 + (j * 5.1) / nz], [5.9, 0.016, 0.012]);
-      box(lining, [k % 2 === 0 ? 2.77 : -2.77, y - 0.17, -1.7], [0.18, 0.38, 1.3]);
+        box(screens, [-0.12 * outlet, y - 0.008, -2.55 + (j * 5.1) / nz], [5.66, 0.016, 0.012]);
+      box(lining, [outlet * 2.67, y - 0.17, 0], [0.08, 0.31, 5.16]);
     }
     for (const x of [-1.1, 1.1]) {
       funnel(metal, 0.23, 0.58, -0.15, 0.4, x);
@@ -289,10 +299,7 @@ export function millBackRollAngle(phase: number): number {
   return (phase * FAST_ROLL_RATE) / BREAK_ROLL_DIFFERENTIAL;
 }
 
-export const STOCK_COUNT = 70;
-/** A kernel keeps its grade and outlet for its entire passage. */
-export const fineStock = (kind: string, lane: number) =>
-  kind === 'packer' || (kind === 'sifter' && lane % 2 === 0);
+export { fineStock, STOCK_COUNT };
 
 /** Selected stage's illustrative route. No inventory is created or transferred. */
 export function sampleMachineInspectionGrain(
@@ -304,7 +311,7 @@ export function sampleMachineInspectionGrain(
 ) {
   const u = THREE.MathUtils.clamp(t, 0, 1);
   const fall = u * (0.42 + 0.58 * u);
-  const x = ((lane * 37) % STOCK_COUNT) / (STOCK_COUNT / 2) - 1;
+  const x = sampleLane(lane);
   const z = ((lane * 19) % STOCK_COUNT) / (STOCK_COUNT / 2) - 1;
   if (kind === 'mill') {
     if (stage === 0) {
@@ -323,11 +330,9 @@ export function sampleMachineInspectionGrain(
     const deck = stage === 2 ? 2 : lane % 7;
     // Oversize stock travels to the end of the screen. Fine stock separates
     // earlier, dropping one deck at a different point for each lane.
-    const cutoff = fine ? 0.4 + x * 0.28 : 0.84;
-    const travel = Math.min(u, cutoff);
-    const drop = Math.max(0, (u - cutoff) / (1 - cutoff));
-    const y = 0.62 + deck * 0.82 + 0.065 + Math.sin(travel * 74 + lane) * 0.017;
-    return out.set((deck % 2 ? -1 : 1) * (travel * 6.76 - 2.84), y - drop * drop * 0.82, z * 2.05);
+    const travel = Math.min(u, endOfTravel(lane));
+    const y = 0.62 + deck * 0.82 + heightOverScreen(u, lane);
+    return out.set((deck % 2 ? -1 : 1) * (travel * 6.76 - 2.84), y, z * 2.05);
   }
   if (stage === 0) return out.set(x * (0.55 - fall * 0.42), 6.3 - fall * 1.75, z * 0.09);
   if (stage === 1) return out.set(x * (0.85 - fall * 0.72), 4.5 - fall * 1.43, z * 0.09);

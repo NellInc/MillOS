@@ -424,10 +424,14 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
         )}
       </AnimatePresence>
 
-      <ProductionTargetWidget />
-      <EnergyDashboard />
-      <MultiObjectiveDashboard />
-      <CostEstimationOverlay />
+      {/* Keep a dragged target and open charts in place, outside the
+          cutaway's field of view and tab order until the visitor returns. */}
+      <div hidden={!!walkLesson} inert={!!walkLesson}>
+        <ProductionTargetWidget />
+        <EnergyDashboard />
+        <MultiObjectiveDashboard />
+        <CostEstimationOverlay />
+      </div>
       <WeatherEffectsOverlay />
       <RotateDeviceOverlay visible={isMobile && !isLandscape && !walkLesson} />
     </AppMotionConfig>

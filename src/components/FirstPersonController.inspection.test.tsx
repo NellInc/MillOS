@@ -195,23 +195,78 @@ it('lets the player turn the two rolls without answering, and resets the model b
   const dial = screen.getByRole('slider', { name: 'Turn the model' });
   expect(button('Reset the model')).toBeDisabled();
   fireEvent.change(dial, { target: { value: '0.4' } });
-  expect(lessons.getState().modelTurns).toBe(0.4);
+  expect(lessons.getState().modelProgress).toBe(0.4);
   expect(dial).toHaveAttribute('aria-valuetext', 'Turns. Front: 1.00. Back: 0.40.');
   act(() => setLocale('pt-BR'));
   expect(dial).toHaveAccessibleName('Girar o modelo');
   expect(dial).toHaveAttribute('aria-valuetext', 'Voltas. Dianteiro: 1,00. Traseiro: 0,40.');
   fireEvent.click(button('Avançar'));
-  expect(lessons.getState().modelTurns).toBeNull();
+  expect(lessons.getState().modelProgress).toBeNull();
   fireEvent.change(screen.getByRole('slider'), { target: { value: '1' } });
   expect(button('Avançar')).toBeDisabled();
   fireEvent.click(button('Redefinir o modelo'));
-  expect(lessons.getState().modelTurns).toBeNull();
+  expect(lessons.getState().modelProgress).toBeNull();
+  expect(screen.getByRole('slider')).toHaveFocus();
   expect(button('Avançar')).toBeDisabled();
   fireEvent.change(screen.getByRole('slider'), { target: { value: '0.5' } });
   act(() => lessons.getState().close());
-  expect(lessons.getState().modelTurns).toBeNull();
+  expect(lessons.getState().modelProgress).toBeNull();
   expect(rig.canvas).toHaveFocus();
 });
+
+it('waits for the rendered grain column before offering an answer, including a genuinely empty silo', () => {
+  releases.push(lessons.getState().register({ id: 'silo-0', kind: 'silo', name: 'Alpha' }));
+  lessons.getState().start('silo-0', 'walk');
+  render(<Walk />);
+  expect(screen.queryByRole('button', { name: 'About 0% full' })).toBeNull();
+  act(() => lessons.getState().answer('a'));
+  expect(button('Next')).toBeDisabled();
+  act(() => lessons.getState().setLiveFillPercent(0));
+  fireEvent.click(button('About 0% full'));
+  expect(button('Next')).toBeEnabled();
+});
+
+it.each([
+  [
+    'sifter',
+    'Follow a sample',
+    'Pieces too big for its openings',
+    'Through the mesh: 35. Off the end: 0.',
+    'Acompanhar uma amostra',
+  ],
+  [
+    'packer',
+    'Cycle the model gate',
+    'The buffer hopper above the gate',
+    'Flour flowing',
+    'Mover a comporta do modelo',
+  ],
+] as const)(
+  'lets a visitor try the %s without answering or starting the line',
+  (kind, label, answer, reading, portuguese) => {
+    releases.push(lessons.getState().register({ id: kind, kind, name: kind }));
+    lessons.getState().start(kind, 'walk');
+    render(<Walk />);
+    fireEvent.click(button(answer));
+    fireEvent.click(button('Next'));
+    fireEvent.click(button('Next'));
+    const slider = screen.getByRole('slider', { name: label });
+    fireEvent.change(slider, { target: { value: kind === 'packer' ? '0.5' : '0.8' } });
+    expect(slider).toHaveAttribute('aria-valuetext', reading);
+    expect(button('Next')).toBeDisabled();
+    fireEvent.change(slider, { target: { value: '1' } });
+    expect(slider).toHaveAttribute(
+      'aria-valuetext',
+      kind === 'packer' ? 'Gate shut' : 'Through the mesh: 35. Off the end: 35.'
+    );
+    act(() => setLocale('pt-BR'));
+    expect(slider).toHaveAccessibleName(portuguese);
+    fireEvent.click(button('Redefinir o modelo'));
+    expect(button('Redefinir o modelo')).toBeDisabled();
+    expect(slider).toHaveFocus();
+    expect(button('Avançar')).toBeDisabled();
+  }
+);
 
 it('opens from the gallery in a chair, releases held movement, retries and completes in Portuguese', () => {
   useUIStore.setState({ fpsDragLook: true });

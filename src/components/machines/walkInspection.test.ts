@@ -9,7 +9,19 @@ import { FIRST_PERSON_EYE_HEIGHT } from '../../utils/cameraNavigation';
 import { registerInspectionTarget } from '../../utils/sceneInteractables';
 import { activateAimedInteractable, findAimedInteractable } from '../../utils/worldInteractables';
 import { borrowInspectionLens, machineInspectionCamera } from './machineInspectionCamera';
-import { STOCK_COUNT, fineStock, sampleMachineInspectionGrain } from './machineInspectionGeometry';
+import {
+  STOCK_COUNT,
+  fineStock,
+  sampleMachineInspectionGrain,
+  createMachineInspectionGeometry,
+} from './machineInspectionGeometry';
+import {
+  gateClears,
+  gateTravel,
+  modelGateCycle,
+  sampleTravel,
+  siftedSample,
+} from '../../simulation/inspectionSample';
 
 const { machines, machineDimensions } = SITE_LAYOUT;
 const installations = [
@@ -127,4 +139,58 @@ it('keeps each stream in its own sifter outlet and separates fines before the de
     else expect(point.x).toBeGreaterThan(2.8);
   }
   expect(outlets.size).toBe(2);
+});
+
+it('counts the actual particles below the screen at every slider stop, leaving the overs a clear slot', () => {
+  const machine = {
+    type: MachineType.PLANSIFTER,
+    size: [...machineDimensions.sifter] as [number, number, number],
+  };
+  const parts = createMachineInspectionGeometry(machine);
+  const surface = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const solids = [parts.screens, parts.brass, parts.lining, parts.shell].map(
+    (g) => new THREE.Mesh(g!, surface)
+  );
+  const p = new THREE.Vector3();
+  const scale = new THREE.Vector3(...getMachineAssemblyScale(machine));
+  const deckY = 0.62 + 2 * 0.82;
+  try {
+    for (let step = 0; step <= 50; step++) {
+      let through = 0,
+        over = 0;
+      for (let i = 0; i < STOCK_COUNT; i++) {
+        const progress = sampleTravel(step / 50, i);
+        sampleMachineInspectionGrain('sifter', 2, progress, p, i);
+        if (p.y >= deckY) continue;
+        if (fineStock('sifter', i)) through++;
+        else over++;
+        if (step === 50 && !fineStock('sifter', i)) {
+          const ray = new THREE.Raycaster(
+            p.setY(deckY + 0.1).multiply(scale),
+            new THREE.Vector3(0, -1, 0),
+            0,
+            0.6 * scale.y
+          );
+          expect(ray.intersectObjects(solids)).toHaveLength(0);
+        }
+      }
+      expect(siftedSample(step / 50)).toEqual({ through, over });
+    }
+  } finally {
+    Object.values(parts).forEach((part) => part?.dispose());
+    surface.dispose();
+  }
+});
+
+it('allows a model charge only while the slide has fully cleared the hopper', () => {
+  let open = 0;
+  for (let step = 0; step <= 50; step++) {
+    const cycle = modelGateCycle(step / 50);
+    const edge = gateTravel(cycle) - 0.75 / 2;
+    expect(gateClears(cycle)).toBe(edge > 0.44 / 2);
+    if (gateClears(cycle)) open++;
+    if (step === 0 || step === 50) expect(edge).toBeLessThan(-0.44 / 2);
+  }
+  expect(open).toBeGreaterThan(0);
+  expect(open).toBeLessThan(25);
 });

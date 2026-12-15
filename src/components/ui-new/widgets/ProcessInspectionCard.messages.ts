@@ -16,6 +16,13 @@ export const processInspectionMessages = defineMessages({
     turns: 'Turns',
     readTurns: 'Turns. Front: {front}. Back: {back}.',
     resetModel: 'Reset the model',
+    traceSample: 'Follow a sample',
+    screenReading: 'Through the mesh: {through}. Off the end: {over}.',
+    cycleGate: 'Cycle the model gate',
+    shut: 'Gate shut',
+    opening: 'Gate opening',
+    flowing: 'Flour flowing',
+    closing: 'Gate closing',
   },
   'pt-BR': {
     inspect: 'Inspecionar',
@@ -32,6 +39,13 @@ export const processInspectionMessages = defineMessages({
     turns: 'Voltas',
     readTurns: 'Voltas. Dianteiro: {front}. Traseiro: {back}.',
     resetModel: 'Redefinir o modelo',
+    traceSample: 'Acompanhar uma amostra',
+    screenReading: 'Pela tela: {through}. Pela extremidade: {over}.',
+    cycleGate: 'Mover a comporta do modelo',
+    shut: 'Comporta fechada',
+    opening: 'Comporta abrindo',
+    flowing: 'Farinha escoando',
+    closing: 'Comporta fechando',
   },
 });
 

@@ -11,6 +11,13 @@ export interface ProcessInspectionSubject {
 export type ProcessInspectionStage = 0 | 1 | 2 | 3;
 export type ProcessInspectionChoice = 'a' | 'b';
 
+export function hasInspectionTrial(kind: ProcessInspectionKind, stage: ProcessInspectionStage) {
+  return (
+    (kind === 'mill' && (stage === 1 || stage === 2)) ||
+    ((kind === 'sifter' || kind === 'packer') && stage === 2)
+  );
+}
+
 /** The default seed for answer order; tests and captures may set their own. */
 export const PROCESS_INSPECTION_SEED = 0x6d696c6c;
 
@@ -39,7 +46,7 @@ const closed = {
   feedback: 'none' as const,
   run: 0,
   liveFillPercent: null,
-  modelTurns: null,
+  modelProgress: null,
 };
 interface ProcessInspectionState {
   available: Record<string, ProcessInspectionSubject>;
@@ -60,9 +67,9 @@ interface ProcessInspectionState {
   completed: string[];
   /** The open silo cutaway's grain level, to the nearest 10%, as it draws it. */
   liveFillPercent: number | null;
-  /** Turns of the slow roll in the teaching model. Null follows the plant. */
-  modelTurns: number | null;
-  turnModel: (turns: number | null) => void;
+  /** One slow roll revolution, deck passage or gate cycle. Null follows the plant. */
+  modelProgress: number | null;
+  setModelProgress: (progress: number | null) => void;
   register: (subject: ProcessInspectionSubject) => () => void;
   start: (id: string, origin?: 'walk') => boolean;
   close: () => void;
@@ -122,15 +129,16 @@ export const useProcessInspectionStore = create<ProcessInspectionState>()((set, 
     return true;
   },
   close: () => set(closed),
-  turnModel: (turns) => {
+  setModelProgress: (progress) => {
     const { active, stage } = get();
-    if (active?.kind !== 'mill' || (stage !== 1 && stage !== 2)) return;
-    if (turns !== null && !Number.isFinite(turns)) return;
-    set({ modelTurns: turns === null ? null : Math.min(1, Math.max(0, turns)) });
+    if (!active || !hasInspectionTrial(active.kind, stage)) return;
+    if (progress !== null && !Number.isFinite(progress)) return;
+    set({ modelProgress: progress === null ? null : Math.min(1, Math.max(0, progress)) });
   },
   answer: (answer) => {
-    const { active, stage } = get();
+    const { active, stage, fromWalk, liveFillPercent } = get();
     if (!active || (stage !== 0 && stage !== 2)) return;
+    if (fromWalk && active.kind === 'silo' && stage === 0 && liveFillPercent === null) return;
     set({ feedback: answer === (stage === 0 ? 'a' : 'b') ? 'correct' : 'retry' });
   },
   next: () => {
@@ -140,7 +148,7 @@ export const useProcessInspectionStore = create<ProcessInspectionState>()((set, 
       if (!completed.includes(active.id)) set({ completed: [...completed, active.id] });
       get().close();
     } else
-      set({ stage: (stage + 1) as ProcessInspectionStage, feedback: 'none', modelTurns: null });
+      set({ stage: (stage + 1) as ProcessInspectionStage, feedback: 'none', modelProgress: null });
   },
   back: () => {
     const { active, stage } = get();
@@ -148,7 +156,7 @@ export const useProcessInspectionStore = create<ProcessInspectionState>()((set, 
       set({
         stage: Math.max(0, stage - 1) as ProcessInspectionStage,
         feedback: 'none',
-        modelTurns: null,
+        modelProgress: null,
       });
   },
   setLiveFillPercent: (percent) => {

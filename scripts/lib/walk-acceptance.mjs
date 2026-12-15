@@ -79,6 +79,7 @@ export async function checkWalk(page, layoutSource, output) {
   await press('e');
   await button('Grind middlings into flour').click();
   assert.equal(await button('Next').isDisabled(), true);
+  assert.equal(await button('Show production target tracker').isVisible(), false);
   await button('Shear the grain open').click();
   await button('Next').click();
   await page.waitForFunction(
@@ -91,24 +92,24 @@ export async function checkWalk(page, layoutSource, output) {
   await nextFrames(2);
   const section = await camera();
   assert.ok(section.fov < walked.fov, 'The cutaway should frame the rolls');
-  const rolls = () =>
+  const mechanism = (machine = anchor[1]) =>
     page.evaluate((id) => {
       const group = window.jevObservedThree
         .find((scene) => scene.isScene && scene.getObjectByName('machine-inspection-' + id))
         .getObjectByName('machine-inspection-' + id);
-      const sample = { phase: group.userData.phase };
+      const sample = { phase: group.userData.phase, fill: group.userData.fill };
       group.traverse((mesh) => {
         if (mesh.isInstancedMesh && mesh.visible) sample.kernels = mesh.count;
         else if (mesh.isMesh && mesh.position.z !== 0)
           sample[mesh.position.z > 0 ? 'front' : 'back'] = mesh.rotation.x;
       });
       return sample;
-    }, anchor[1]);
-  const live = await rolls();
+    }, machine);
+  const live = await mechanism();
   const dial = page.getByRole('slider', { name: 'Turn the model' });
   await dial.press('End');
   await nextFrames(3);
-  const model = await rolls();
+  const model = await mechanism();
   assert.ok(Math.abs(model.front + 5 * Math.PI) < 1e-6);
   assert.ok(Math.abs(model.back - 2 * Math.PI) < 1e-6);
   assert.equal(model.kernels, 70);
@@ -116,7 +117,7 @@ export async function checkWalk(page, layoutSource, output) {
   await shot('walk-rolls');
   await button('Next').click();
   await nextFrames(3);
-  assert.deepEqual(await rolls(), live, 'Changing stage hands the model back to the mill');
+  assert.deepEqual(await mechanism(), live, 'Changing stage hands the model back to the mill');
   await dial.press('ArrowRight');
   await dial.press('ArrowRight');
   await dial.press('ArrowRight');
@@ -124,7 +125,7 @@ export async function checkWalk(page, layoutSource, output) {
   await shot('walk-differential');
   await button('Reset the model').click();
   await nextFrames(3);
-  assert.deepEqual(await rolls(), live, 'Reset hands the model back to the mill');
+  assert.deepEqual(await mechanism(), live, 'Reset hands the model back to the mill');
   await button('The front roll, nearer you').click();
   await button('Next').click();
   await button('Finish').click();
@@ -156,6 +157,90 @@ export async function checkWalk(page, layoutSource, output) {
   await button('Use drag controls').click();
   await nextFrames(3);
   assert.deepEqual(await camera(), entered, 'A second walk keeps the ground spawn and lens');
+  // The other three machine classes use different floor levels, sight
+  // lines and mechanisms. Check one installed example of each in this walk.
+  const place = (position, target) =>
+    page.evaluate(([p, t]) => window.__MILLOS_RUNTIME__.setCameraPose(p, t), [position, target]);
+  const visit = async (id, height = 1.7) => {
+    const line = layoutSource.split('\n').find((s) => s.includes("id: '" + id + "', position:"));
+    assert.ok(line, 'No installation for ' + id);
+    const [x, , z] = JSON.parse(line.match(/position:\s*(\[[^\]]+\])/)[1]);
+    await place(id.startsWith('silo-') ? [x + 8, height, z] : [x, height, z + 3.8], [x, height, z]);
+    await nextFrames(3);
+    await look.waitFor();
+    await press('e');
+    await button('Close').waitFor();
+    await nextFrames(3);
+    return mechanism(id);
+  };
+  const stageThree = async (answer) => {
+    await button(answer).click();
+    await button('Next').click();
+    await button('Next').click();
+    assert.equal(await button('Next').isDisabled(), true);
+  };
+  const silo = await visit('silo-0');
+  const level = Math.round(silo.fill * 10) * 10;
+  await button('About ' + level + '% full').click();
+  assert.equal(await button('Next').isEnabled(), true);
+  await shot('walk-silo');
+  await button('Close').click();
+  await nextFrames(3);
+
+  await visit('packer-0');
+  await stageThree('The buffer hopper above the gate');
+  const gate = page.getByRole('slider', { name: 'Cycle the model gate' });
+  await gate.click();
+  await nextFrames(3);
+  assert.equal((await mechanism('packer-0')).kernels, 70);
+  assert.equal(await gate.getAttribute('aria-valuetext'), 'Flour flowing');
+  await shot('walk-packer');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await nextFrames(6);
+  await gate.scrollIntoViewIfNeeded();
+  assert.ok(
+    await gate.evaluate((slider) => {
+      const r = slider.getBoundingClientRect();
+      return (
+        r.left >= 0 && r.right <= innerWidth && r.top >= innerHeight / 2 && r.bottom <= innerHeight
+      );
+    }),
+    'The narrow lesson must keep its model and gate control in separate halves'
+  );
+  assert.equal(await gate.getAttribute('aria-valuetext'), 'Flour flowing');
+  await shot('walk-packer-narrow');
+  await page.setViewportSize({ width, height });
+  await nextFrames(6);
+  await gate.press('End');
+  await nextFrames(3);
+  assert.equal((await mechanism('packer-0')).kernels, undefined);
+  await button('Close').click();
+  await nextFrames(3);
+
+  // Ride the real lift from the lower landing; never set an upstairs flag.
+  await place([16, 1.7, 9.9], [16, 1.7, 20]);
+  await page.getByRole('button', { name: /Lift to the sifting gallery/ }).waitFor();
+  await press('e');
+  await page.getByRole('button', { name: /Lift to the mill floor/ }).waitFor({ timeout: 90000 });
+  const upper = await camera();
+  assert.ok(upper.position[1] > 10);
+  await visit('sifter-b', upper.position[1]);
+  await stageThree('Pieces too big for its openings');
+  const screen = page.getByRole('slider', { name: 'Follow a sample' });
+  await screen.press('End');
+  await nextFrames(3);
+  assert.equal((await mechanism('sifter-b')).kernels, 70);
+  assert.equal(
+    await screen.getAttribute('aria-valuetext'),
+    'Through the mesh: 35. Off the end: 35.'
+  );
+  await screen.press('PageDown');
+  await screen.press('PageDown');
+  await nextFrames(3);
+  await shot('walk-sifter');
+  await button('Close').click();
+  await nextFrames(3);
+  assert.equal((await camera()).position[1], upper.position[1]);
   await press('v');
   await nextFrames(3);
   assert.deepEqual(await camera(), orbit);
@@ -163,5 +248,17 @@ export async function checkWalk(page, layoutSource, output) {
     JSON.stringify(await preferences()) === JSON.stringify(stored),
     'Control changes must leave the stored plant, graphics and PA settings untouched'
   );
-  return { machine: anchor[1], orbit, entered, start, walked, section, live, model, resumed };
+  return {
+    machine: anchor[1],
+    orbit,
+    entered,
+    start,
+    walked,
+    section,
+    live,
+    model,
+    resumed,
+    level,
+    upper,
+  };
 }

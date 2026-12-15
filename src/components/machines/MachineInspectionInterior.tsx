@@ -6,6 +6,12 @@ import type { MachineOperationalState } from '../../simulation/machineMotion';
 import { getMachineAssemblyScale } from '../../constants/siteLayout';
 import { useProcessInspectionStore } from '../../stores/processInspectionStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
+import {
+  gateClears,
+  gateTravel,
+  modelGateCycle,
+  sampleTravel,
+} from '../../simulation/inspectionSample';
 import { useCameraStore } from '../CameraController';
 import { taskLitMaterial, type WindmillTaskLight } from '../models/WindmillInterior';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
@@ -174,6 +180,7 @@ export function MachineInspectionInterior({
   // while the clock is still.
   const lastParticleStateRef = useRef({
     phase: Number.NaN,
+    sample: null as number | null,
     stage: -1,
     kind: '',
     mesh: null as THREE.InstancedMesh | null,
@@ -185,13 +192,18 @@ export function MachineInspectionInterior({
     // The slider turns only the open teaching model. Never write its angle,
     // sample kernels or apparent motion into the machine, inventory or SCADA.
     const lesson = useProcessInspectionStore.getState();
-    const turns = kind === 'mill' && lesson.active?.id === machine.id ? lesson.modelTurns : null;
-    const t = turns === null ? (p.phase ?? 0) : (turns * 2 * Math.PI) / millBackRollAngle(1);
+    const sample = lesson.active?.id === machine.id ? lesson.modelProgress : null;
+    const cycle = kind === 'packer' && sample !== null ? modelGateCycle(sample) : p.cycle;
+    const t =
+      sample === null
+        ? (p.phase ?? 0)
+        : kind === 'mill'
+          ? (sample * 2 * Math.PI) / millBackRollAngle(1)
+          : sample;
     if (mechanism.current) mechanism.current.position.set(...p.offset);
     if (rollA.current) rollA.current.rotation.x = millBackRollAngle(t);
     if (rollB.current) rollB.current.rotation.x = millFrontRollAngle(t);
-    // The 0.75 m plate has to clear the whole 0.44 m throat before filling.
-    if (gate.current) gate.current.position.x = p.cycle * 0.67 * scale[0];
+    if (gate.current) gate.current.position.x = gateTravel(cycle) * scale[0];
     if (column.current) {
       column.current.visible = p.fill > 0;
       column.current.scale.y = p.fill * 11.9;
@@ -209,26 +221,33 @@ export function MachineInspectionInterior({
     root.current.userData.fill = p.fill;
     if (particles.current) {
       const showParticles =
-        (p.phase !== null || turns !== null) &&
+        (p.phase !== null || sample !== null) &&
         kind !== 'silo' &&
-        (kind !== 'packer' || stage < 2 || p.cycle * 0.67 > 0.375 + 0.22);
+        (kind !== 'packer' || stage < 2 || gateClears(cycle));
       particles.current.visible = showParticles;
       const last = lastParticleStateRef.current;
       if (
         showParticles &&
         (t !== last.phase ||
+          sample !== last.sample ||
           stage !== last.stage ||
           kind !== last.kind ||
           particles.current !== last.mesh ||
           scratch.scale !== last.scale)
       ) {
         last.phase = t;
+        last.sample = sample;
         last.stage = stage;
         last.kind = kind;
         last.mesh = particles.current;
         last.scale = scratch.scale;
         for (let i = 0; i < STOCK_COUNT; i++) {
-          const progress = (t * (kind === 'sifter' ? 0.36 : 0.75) + i * 0.61803398875) % 1;
+          // Trace the same handful from edge to edge, without wrapping it
+          // back into the feed at the last notch of the control.
+          const progress =
+            kind === 'sifter' && sample !== null
+              ? sampleTravel(sample, i)
+              : (t * (kind === 'sifter' ? 0.36 : 0.75) + i * 0.61803398875) % 1;
           sampleMachineInspectionGrain(kind, stage, progress, scratch.point, i);
           scratch.point.multiply(scratch.scale);
           const radius = (fineStock(kind, i) ? 0.53 : 1) * (0.88 + (i % 7) * 0.04);
