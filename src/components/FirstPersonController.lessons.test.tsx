@@ -174,7 +174,7 @@ describe('the farm lessons in first person', () => {
     release();
   });
 
-  it('resumes with drag controls at the windmill if the mouse cannot be taken back', () => {
+  it('resumes with drag controls at the windmill if the mouse cannot be taken back', async () => {
     const release = useWindmillLearningStore.getState().registerModel();
     harness.canvas.requestPointerLock = vi.fn(() =>
       Promise.reject(new Error('no gesture'))
@@ -184,15 +184,15 @@ describe('the farm lessons in first person', () => {
     const here = harness.camera.position.clone();
     pressE();
     expect(useUIStore.getState().fpsMode).toBe(true);
-    return act(async () => {
+    // act().then() returns void, so await act itself before Vitest can clean up the walk.
+    await act(async () => {
       useWindmillLearningStore.getState().close();
       await Promise.resolve();
-    }).then(() => {
-      expect(useUIStore.getState()).toMatchObject({ fpsMode: true, fpsDragLook: true });
-      expect(harness.camera.position).toEqual(here);
-      expect(document.pointerLockElement).toBeNull();
-      release();
     });
+    expect(useUIStore.getState()).toMatchObject({ fpsMode: true, fpsDragLook: true });
+    expect(harness.camera.position).toEqual(here);
+    expect(document.pointerLockElement).toBeNull();
+    release();
   });
 });
 
