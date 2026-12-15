@@ -567,10 +567,11 @@ export const ExteriorLampDriver: React.FC = () => {
       if (prewarmed) lampVariantsPrewarmed = true;
       release();
     };
-    // A benchmark page keeps D-030's one task. Nobody is playing it, and its
-    // frame sample has always begun after that task: with slices the sample
-    // fell inside them (18 FPS where the scene holds 60, D-145).
-    const oneTask = getRuntimeMode().benchmark;
+    // Only unattended benchmarks sample frames after D-030's single compile.
+    // A fixed camera can still host the interactive dock (App.showOperationalUI).
+    // Give those controls the same bounded slices as play, even during a resize.
+    const runtime = getRuntimeMode();
+    const oneTask = runtime.benchmark && !runtime.operationalCapture;
     const run = () => {
       if (cancelled || lampVariantsPrewarmed || pointLights.size === 0) return;
       const shown = lampsShown;
