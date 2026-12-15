@@ -35,7 +35,7 @@ import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { createAtmosphereState, sampleAtmosphere } from '../../simulation/atmosphere';
 import { getWindmillAngularSpeed } from '../../simulation/ambientWorld';
 import { useWindmillLearningStore } from '../../stores/windmillLearningStore';
-import { useCameraStore } from '../CameraController';
+import { InspectionLens } from '../machines/InspectionLens';
 import { createWindmillCutawayGeometry } from './windmillCutaway';
 import { WindmillInterior } from './WindmillInterior';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
@@ -443,6 +443,7 @@ export const GeneratedWindmillModel: React.FC = () => {
   const atmosphereRef = useRef(createAtmosphereState());
   const reducedMotion = useReducedMotion();
   const open = useWindmillLearningStore((state) => state.open);
+  const fromWalk = useWindmillLearningStore((state) => state.fromWalk);
   const stage = useWindmillLearningStore((state) => state.stage);
   const prepared = useMemo(() => prepareWindmillModel(scene, angleRef.current), [scene]);
   const { frame } = prepared;
@@ -477,8 +478,8 @@ export const GeneratedWindmillModel: React.FC = () => {
       section.dispose();
     };
   }, [frame, section]);
-  useEffect(() => {
-    if (!open || !frame) return;
+  const framing = React.useCallback(() => {
+    if (!frame) return null;
     const mesh = frame.part.mesh;
     mesh.updateWorldMatrix(true, false);
     const targets = {
@@ -492,15 +493,8 @@ export const GeneratedWindmillModel: React.FC = () => {
       stage === 'power' ? new THREE.Vector3(0.75, 0.12, 1.65) : new THREE.Vector3(0.45, -0.02, 1.65)
     );
     const target = mesh.localToWorld(new THREE.Vector3(...targets[stage]));
-    useCameraStore.getState().focusOn(eye.toArray(), target.toArray());
-    useCameraStore.setState({ targetFov: stage === 'power' ? 45 : 20 });
-    const ownedTarget = useCameraStore.getState().targetPosition;
-    return () => {
-      // Closing never fights a newer player/preset flight, and hands the
-      // narrow detail lens back to the ordinary one.
-      useCameraStore.getState().releaseFocus(ownedTarget);
-    };
-  }, [frame, open, stage]);
+    return { eye: eye.toArray(), target: target.toArray(), fov: stage === 'power' ? 45 : 20 };
+  }, [frame, stage]);
 
   // Integrate active time, shared with the primitive's atmospheric speed.
   // Pausing or resuming never jumps to a later wall-clock sail angle.
@@ -519,6 +513,7 @@ export const GeneratedWindmillModel: React.FC = () => {
   return (
     <>
       <primitive object={prepared.model} />
+      {open && frame && <InspectionLens fromWalk={fromWalk} pose={framing} />}
       {frame && (
         <WindmillHub angle={angleRef.current} modelScale={frame.scale} modelOrigin={frame.origin} />
       )}

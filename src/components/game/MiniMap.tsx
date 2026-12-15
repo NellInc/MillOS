@@ -234,7 +234,6 @@ function MapPanel({ fpsMode, compact }: { fpsMode: boolean; compact: boolean }) 
               type="button"
               onClick={() => setFleet(!fleet)}
               aria-label={switchTo}
-              title={switchTo}
               className="ml-auto -my-2 grid size-11 shrink-0 place-items-center rounded text-slate-200 hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {walking ? (

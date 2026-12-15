@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useDracoGLTF } from '../../utils/dracoLoader';
@@ -11,7 +11,7 @@ import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useMaterialFlowStore } from '../../stores/materialFlowStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
-import { useCameraStore } from '../CameraController';
+import { InspectionLens } from '../machines/InspectionLens';
 import { EXTERIOR_LAMP_LEVEL, EXTERIOR_LAMP_LENS_MATERIAL } from '../exterior/ExteriorLighting';
 import { GeneratedBody, GeneratedBoundary } from './GeneratedModel';
 import { CreatureBody, type CreatureRigHandle } from './RiggedCreatureModel';
@@ -170,6 +170,7 @@ function LoadedHenhouse({ fallback }: { fallback: ReactNode }) {
   const { scene } = useDracoGLTF(GENERATED_ASSET_PATHS.coop);
   const root = useRef<THREE.Group>(null);
   const open = useProcessInspectionStore((state) => state.active?.id === 'henhouse');
+  const fromWalk = useProcessInspectionStore((state) => state.fromWalk);
   const stage = useProcessInspectionStore((state) => state.stage);
   const prepared = useMemo(() => (open ? prepareHenhouseSection(scene) : null), [scene, open]);
   useEffect(() => {
@@ -183,8 +184,8 @@ function LoadedHenhouse({ fallback }: { fallback: ReactNode }) {
         .register({ id: 'henhouse', kind: 'henhouse', name: 'Henhouse' });
   }, [scene]);
   useEffect(() => () => prepared?.dispose(), [prepared]);
-  useEffect(() => {
-    if (!open || !prepared || !root.current) return;
+  const framing = useCallback(() => {
+    if (!prepared || !root.current) return null;
     root.current.updateWorldMatrix(true, false);
     const frame = root.current.matrixWorld.clone().multiply(prepared.frame);
     const targets: THREE.Vector3Tuple[] = [
@@ -195,21 +196,18 @@ function LoadedHenhouse({ fallback }: { fallback: ReactNode }) {
     ];
     const target = new THREE.Vector3(...targets[stage]).applyMatrix4(frame);
     const direction = new THREE.Vector3(0.16, 0.14, 1).transformDirection(frame);
-    const eye = target.clone().addScaledVector(direction, 15.5);
-    useCameraStore.getState().focusOn(eye.toArray(), target.toArray());
-    useCameraStore.setState({ targetFov: stage === 1 ? 12 : 14 });
-    const ownedTarget = useCameraStore.getState().targetPosition;
-    return () => {
-      // Closing never fights a newer player/preset flight, and hands the
-      // narrow detail lens back to the ordinary one.
-      useCameraStore.getState().releaseFocus(ownedTarget);
-    };
-  }, [open, prepared, stage]);
+    // Look through the open face from the verge. The orbit eye, which
+    // must stay outside the 15 m limit, is across the cattle paddock.
+    const eye = target.clone().addScaledVector(direction, fromWalk ? 4.4 : 15.5);
+    const fov = fromWalk ? [30, 23, 28, 20][stage] : stage === 1 ? 12 : 14;
+    return { eye: eye.toArray(), target: target.toArray(), fov };
+  }, [fromWalk, prepared, stage]);
   return (
     <group ref={root} name="henhouse-inspection" userData={{ noStaticBatch: true }} dispose={null}>
       {prepared ? (
         <>
           <primitive object={prepared.model} />
+          <InspectionLens fromWalk={fromWalk} pose={framing} />
           <HenhouseInterior frame={prepared.frame} stage={stage} />
         </>
       ) : (

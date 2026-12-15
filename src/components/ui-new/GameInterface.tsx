@@ -24,7 +24,7 @@ import { FEATURE_FLAGS } from '../../config/featureFlags';
 import { useAINarrationStore, type NarrationEntry } from '../../stores/aiNarrationStore';
 import { useKnowledgeIntegration } from '../../hooks/useKnowledgeIntegration';
 import { isStandingCriticalAlert, useUIStore } from '../../stores/uiStore';
-import { useProcessInspectionStore } from '../../stores/processInspectionStore';
+import { useWalkSubject } from '../../hooks/useWalkLesson';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useAnnouncementsStore } from '../../stores/announcementsStore';
 import { useMobileControlStore } from '../../stores/mobileControlStore';
@@ -183,7 +183,7 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
   // for acknowledgement but no longer holds this state.
   const hasCriticalAlert = useUIStore((s) => s.alerts.some(isStandingCriticalAlert));
   const fpsMode = useUIStore((s) => s.fpsMode);
-  const walkLesson = useProcessInspectionStore((s) => s.fromWalk);
+  const walkLesson = useWalkSubject() !== null;
   const safetyStateActive = useGameSimulationStore(
     (state) => state.emergencyActive || state.emergencyDrillMode || state.crisisState.active
   );

@@ -357,6 +357,63 @@ export async function checkWalk(page, layoutSource, output) {
   await button('Close').click();
   await nextFrames(3);
 
+  // Look from the two mapped approaches, not from an orbit camera already
+  // facing the section. The nests are behind a solid wall from the west.
+  const inspectFarm = async (name, position, target, prompt, answer) => {
+    await place(position, target);
+    await page.getByText(prompt, { exact: true }).waitFor();
+    await nextFrames(3);
+    if (name === 'windmill') await checkMap('farm');
+    const before = await camera();
+    const view = await lens();
+    await press('e');
+    await button(answer).waitFor();
+    await nextFrames(3);
+    assert.notDeepEqual(
+      (await camera()).position,
+      before.position,
+      name + ' must face the section'
+    );
+    await shot('walk-' + name);
+    await button(answer).click();
+    await button('Next').click();
+    if (name === 'windmill') {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await nextFrames(6);
+      await button('Next').click();
+      await button('Bed stone').waitFor();
+      await nextFrames(3);
+      await shot('walk-windmill-stones');
+      await page.setViewportSize({ width, height });
+      await nextFrames(6);
+      await button('Bed stone').click();
+      await button('Next').click();
+      await button('Finish').click();
+    } else {
+      await nextFrames(3);
+      await shot('walk-henhouse-feed');
+      await press('Escape');
+    }
+    await page.getByText(prompt, { exact: true }).waitFor();
+    await nextFrames(3);
+    assert.deepEqual(await camera(), before, name + ' changed the walking position');
+    assert.deepEqual(await lens(), view, name + ' changed the heading or lens');
+  };
+  await inspectFarm(
+    'windmill',
+    [54.2, 1.68, 134],
+    [60, 5.76, 134.68],
+    'Inside the windmill',
+    'Runner stone'
+  );
+  await inspectFarm(
+    'henhouse',
+    [59.5, 1.68, 125],
+    [63, 1.31, 125],
+    'Inspect the henhouse',
+    'Laying eggs'
+  );
+
   // Ride the real lift from the lower landing; never set an upstairs flag.
   await place([16, 1.7, 9.9], [16, 1.7, 20]);
   await page.getByRole('button', { name: /Lift to the sifting gallery/ }).waitFor();

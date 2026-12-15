@@ -113,8 +113,14 @@ export const useProcessInspectionStore = create<ProcessInspectionState>()((set, 
     if (!Object.prototype.hasOwnProperty.call(available, id)) return false;
     const subject = available[id];
     if (!subject) return false;
-    if (origin === 'walk' && (subject.kind === 'henhouse' || get().active)) return false;
-    useWindmillLearningStore.getState().close();
+    const windmill = useWindmillLearningStore.getState();
+    if (
+      get().fromWalk ||
+      windmill.fromWalk ||
+      (origin === 'walk' && (get().active || windmill.open))
+    )
+      return false;
+    if (windmill.open) windmill.close();
     if (get().active?.id !== id) {
       const runs = get().runs;
       const run = Object.prototype.hasOwnProperty.call(runs, id) ? runs[id] : 0;
@@ -164,3 +170,11 @@ export const useProcessInspectionStore = create<ProcessInspectionState>()((set, 
     if (get().liveFillPercent !== percent) set({ liveFillPercent: percent });
   },
 }));
+
+/** A panel can disappear on resize while the walk still owns the cutaway. */
+export function closePanelLessons() {
+  const windmill = useWindmillLearningStore.getState();
+  if (windmill.open && !windmill.fromWalk) windmill.close();
+  const lesson = useProcessInspectionStore.getState();
+  if (lesson.active && !lesson.fromWalk) lesson.close();
+}

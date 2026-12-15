@@ -16,7 +16,7 @@ import { MobileControlsOverlay, RotateDeviceOverlay } from './mobile/MobileContr
 import { CameraPresetIndicator } from './CameraController';
 import { FPSCrosshair, FPSInstructions } from './FirstPersonController';
 import { WalkInspectionCard } from './ui-new/widgets/ProcessInspectionCard';
-import { useProcessInspectionStore } from '../stores/processInspectionStore';
+import { closeWalkSubject, useWalkSubject } from '../hooks/useWalkLesson';
 import { MobileFPSInstructions } from './mobile/MobileFirstPersonController';
 import type { ForkliftData } from './ForkliftSystem';
 import type { MachineData } from '../types';
@@ -276,9 +276,9 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
   // once (no exit animation over the dialog), as the rain badge does; the
   // live region below still announces it.
   const sheetOpen = useMobileControlStore((state) => state.mobilePanelVisible);
-  const walkLesson = useProcessInspectionStore((s) => (s.fromWalk ? s.active : null));
+  const walkLesson = useWalkSubject();
   React.useEffect(() => {
-    if (!fpsMode && walkLesson) useProcessInspectionStore.getState().close();
+    if (!fpsMode && walkLesson) closeWalkSubject(walkLesson);
   }, [fpsMode, walkLesson]);
   const chronicleDialog = useChronicleStore((state) => state.dialogOpen);
   const modalOpen = useModalDialogOpen(Boolean(qualityNotification));

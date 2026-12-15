@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
-import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { MachineData } from '../../types';
 import type { MachineOperationalState } from '../../simulation/machineMotion';
@@ -12,7 +12,7 @@ import {
   modelGateCycle,
   sampleTravel,
 } from '../../simulation/inspectionSample';
-import { useCameraStore } from '../CameraController';
+import { InspectionLens } from './InspectionLens';
 import { taskLitMaterial, type WindmillTaskLight } from '../models/WindmillInterior';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import {
@@ -27,24 +27,7 @@ import {
   millBackRollAngle,
   millFrontRollAngle,
 } from './machineInspectionGeometry';
-import {
-  borrowInspectionLens,
-  machineInspectionCamera,
-  machineInspectionYaw,
-  type MachineInspectionCameraPose,
-} from './machineInspectionCamera';
-
-function WalkInspectionLens({ pose }: { pose: MachineInspectionCameraPose }) {
-  const {
-    camera,
-    size: { width, height },
-  } = useThree();
-  useLayoutEffect(() => {
-    if (camera instanceof THREE.PerspectiveCamera && width > 0 && height > 0)
-      return borrowInspectionLens(camera, pose, width, height);
-  }, [camera, pose, width, height]);
-  return null;
-}
+import { machineInspectionCamera, machineInspectionYaw } from './machineInspectionCamera';
 
 /** Mutated by the incumbent assembly owner before this frame callback. */
 export interface MachineInspectionPose {
@@ -176,18 +159,6 @@ export function MachineInspectionInterior({
     () => machineInspectionCamera(kind, stage, [px, py, pz], [sx, sy, sz]),
     [kind, stage, px, py, pz, sx, sy, sz]
   );
-  useEffect(() => {
-    if (fromWalk) return;
-    const { eye, target, fov } = framing;
-    useCameraStore.getState().focusOn(eye, target);
-    useCameraStore.setState({ targetFov: fov });
-    const owned = useCameraStore.getState().targetPosition;
-    return () => {
-      // Closing never fights a newer player/preset flight, and hands the
-      // narrow detail lens back to the ordinary one.
-      useCameraStore.getState().releaseFocus(owned);
-    };
-  }, [fromWalk, framing]);
   // The key carries the mesh and the scale vector too: either can be rebuilt
   // while the clock is still.
   const lastParticleStateRef = useRef({
@@ -298,7 +269,7 @@ export function MachineInspectionInterior({
       dispose={null}
       onClick={pick}
     >
-      {fromWalk && <WalkInspectionLens pose={framing} />}
+      <InspectionLens pose={framing} fromWalk={fromWalk} />
       <group ref={mechanism}>
         {(['shell', 'lining', 'metal', 'brass', 'screens'] as const).map(
           (key) =>

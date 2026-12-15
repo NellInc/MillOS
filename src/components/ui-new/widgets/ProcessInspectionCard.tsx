@@ -3,6 +3,11 @@ import { CircleCheck, RotateCcw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { formatFixed, useT } from '../../../i18n';
 import { useFocusTrap } from '../../../hooks/useFocusTrap';
+import { closeWalkSubject } from '../../../hooks/useWalkLesson';
+import { windmillStages, useWindmillLearningStore } from '../../../stores/windmillLearningStore';
+import { miniMapMessages } from '../../game/MiniMap.messages';
+import { windmillLearningMessages } from './WindmillLearningCard.messages';
+import { WindmillLearningCard } from './WindmillLearningCard';
 import {
   hasInspectionTrial,
   inspectionChoiceOrder,
@@ -139,23 +144,67 @@ function MechanismTrial({ kind }: { kind: ProcessInspectionKind }) {
   );
 }
 
+const walkStyle =
+  'my-auto p-5 pb-[max(20px,env(safe-area-inset-bottom))] [&_button]:text-sm [&_legend]:mb-2 [&_legend]:text-base [&_p]:text-sm [&_fieldset_button]:w-full [&_fieldset_button]:text-left';
+
+function WalkHeading({ name, stage }: { name: string; stage: number }) {
+  return (
+    <>
+      <h3 className="font-mono text-sm font-semibold tracking-wide text-amber-200">{name}</h3>
+      <span className="ml-auto font-mono text-sm tabular-nums text-slate-300">
+        {formatFixed(stage + 1, 0)} / {formatFixed(4, 0)}
+      </span>
+      <div className="flex w-full gap-1" aria-hidden="true">
+        {[0, 1, 2, 3].map((step) => (
+          <span
+            key={step}
+            className={`h-1 flex-1 rounded-full ${step <= stage ? 'bg-amber-200' : 'bg-white/15'}`}
+          />
+        ))}
+      </div>
+    </>
+  );
+}
+
 /** The other half of borrowInspectionLens. Never put a question over the mechanism. */
-export function WalkInspectionCard({ subject }: { subject: ProcessInspectionSubject }) {
+export function WalkInspectionCard({
+  subject,
+}: {
+  subject: ProcessInspectionSubject | 'windmill';
+}) {
   const surface = useRef<HTMLDivElement>(null);
-  useFocusTrap(surface as React.RefObject<HTMLElement>, true, () => closeSubject(subject.id, true));
+  const farm = useT(miniMapMessages);
+  const wind = useT(windmillLearningMessages);
+  const stage = useWindmillLearningStore((s) => s.stage);
+  const name =
+    subject === 'windmill'
+      ? wind('title')
+      : subject.kind === 'henhouse'
+        ? farm('henhouse')
+        : subject.name;
+  useFocusTrap(surface as React.RefObject<HTMLElement>, true, () => closeWalkSubject(subject));
   return (
     <div
       ref={surface}
       role="dialog"
       aria-modal="true"
-      aria-label={subject.name}
+      aria-label={name}
       tabIndex={-1}
       className="pointer-events-auto fixed inset-0 z-[100] select-none outline-none"
     >
       {/* Keep the canvas in the composite under the bottom sheet. An opaque
           half-height layer can cull the visible half of a flipped GL surface. */}
       <div className="absolute bottom-0 right-0 flex h-[50dvh] w-full flex-col overflow-y-auto overscroll-contain border-t border-amber-200/35 bg-[#0b1923]/98 text-slate-100 shadow-2xl min-[680px]:h-full min-[680px]:w-[min(352px,42vw)] min-[680px]:border-l min-[680px]:border-t-0 min-[680px]:bg-[#0b1923]">
-        <ProcessInspectionCard subjectId={subject.id} fromWalk />
+        {subject === 'windmill' ? (
+          <section className={walkStyle}>
+            <div className="flex flex-wrap items-center gap-2">
+              <WalkHeading name={name} stage={windmillStages.indexOf(stage)} />
+            </div>
+            <WindmillLearningCard fromWalk />
+          </section>
+        ) : (
+          <ProcessInspectionCard subjectId={subject.id} fromWalk />
+        )}
       </div>
     </div>
   );
@@ -212,6 +261,7 @@ export function ProcessInspectionCard({
   );
   const open = Boolean(subject && active?.id === id);
   const t = useT(processInspectionMessages);
+  const farm = useT(miniMapMessages);
   const lessonKind: ProcessInspectionKind =
     subject && Object.prototype.hasOwnProperty.call(processInspectionLessons, subject.kind)
       ? subject.kind
@@ -266,7 +316,7 @@ export function ProcessInspectionCard({
     <section
       className={
         fromWalk
-          ? 'my-auto p-5 pb-[max(20px,env(safe-area-inset-bottom))] [&_button]:text-sm [&_legend]:mb-2 [&_legend]:text-base [&_p]:text-sm [&_fieldset_button]:w-full [&_fieldset_button]:text-left'
+          ? walkStyle
           : 'rounded-xl border border-white/10 bg-slate-900/40 p-3 text-slate-200'
       }
     >
@@ -294,22 +344,10 @@ export function ProcessInspectionCard({
             </select>
           </>
         ) : fromWalk ? (
-          <>
-            <h3 className="font-mono text-sm font-semibold tracking-wide text-amber-200">
-              {subject?.name}
-            </h3>
-            <span className="ml-auto font-mono text-sm tabular-nums text-slate-300">
-              {formatFixed(stage + 1, 0)} / {formatFixed(4, 0)}
-            </span>
-            <div className="flex w-full gap-1" aria-hidden="true">
-              {[0, 1, 2, 3].map((step) => (
-                <span
-                  key={step}
-                  className={`h-1 flex-1 rounded-full ${step <= stage ? 'bg-amber-200' : 'bg-white/15'}`}
-                />
-              ))}
-            </div>
-          </>
+          <WalkHeading
+            name={subject?.kind === 'henhouse' ? farm('henhouse') : (subject?.name ?? t('inspect'))}
+            stage={stage}
+          />
         ) : (
           <h3 className="text-sm font-semibold">{subject?.name ?? t('inspect')}</h3>
         )}
