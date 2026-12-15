@@ -76,7 +76,6 @@ export function GrainRoute() {
               key={name}
               type="button"
               aria-label={label}
-              title={label}
               aria-pressed={name === stop}
               onClick={() => showGrainStop(name)}
               className="flex min-h-11 items-center justify-center rounded-lg border border-transparent text-cyan-200 hover:bg-cyan-900/50 focus-visible:outline-2 focus-visible:outline-white aria-pressed:border-amber-200/80 aria-pressed:bg-amber-300/15 aria-pressed:text-amber-200"
