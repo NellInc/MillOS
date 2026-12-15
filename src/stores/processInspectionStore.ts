@@ -39,6 +39,7 @@ const closed = {
   feedback: 'none' as const,
   run: 0,
   liveFillPercent: null,
+  modelTurns: null,
 };
 interface ProcessInspectionState {
   available: Record<string, ProcessInspectionSubject>;
@@ -59,6 +60,9 @@ interface ProcessInspectionState {
   completed: string[];
   /** The open silo cutaway's grain level, to the nearest 10%, as it draws it. */
   liveFillPercent: number | null;
+  /** Turns of the slow roll in the teaching model. Null follows the plant. */
+  modelTurns: number | null;
+  turnModel: (turns: number | null) => void;
   register: (subject: ProcessInspectionSubject) => () => void;
   start: (id: string, origin?: 'walk') => boolean;
   close: () => void;
@@ -118,6 +122,12 @@ export const useProcessInspectionStore = create<ProcessInspectionState>()((set, 
     return true;
   },
   close: () => set(closed),
+  turnModel: (turns) => {
+    const { active, stage } = get();
+    if (active?.kind !== 'mill' || (stage !== 1 && stage !== 2)) return;
+    if (turns !== null && !Number.isFinite(turns)) return;
+    set({ modelTurns: turns === null ? null : Math.min(1, Math.max(0, turns)) });
+  },
   answer: (answer) => {
     const { active, stage } = get();
     if (!active || (stage !== 0 && stage !== 2)) return;
@@ -129,11 +139,17 @@ export const useProcessInspectionStore = create<ProcessInspectionState>()((set, 
     if (stage === 3) {
       if (!completed.includes(active.id)) set({ completed: [...completed, active.id] });
       get().close();
-    } else set({ stage: (stage + 1) as ProcessInspectionStage, feedback: 'none' });
+    } else
+      set({ stage: (stage + 1) as ProcessInspectionStage, feedback: 'none', modelTurns: null });
   },
   back: () => {
     const { active, stage } = get();
-    if (active) set({ stage: Math.max(0, stage - 1) as ProcessInspectionStage, feedback: 'none' });
+    if (active)
+      set({
+        stage: Math.max(0, stage - 1) as ProcessInspectionStage,
+        feedback: 'none',
+        modelTurns: null,
+      });
   },
   setLiveFillPercent: (percent) => {
     if (percent !== null && !Number.isFinite(percent)) return;

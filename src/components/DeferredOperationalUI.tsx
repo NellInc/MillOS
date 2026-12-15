@@ -210,6 +210,7 @@ interface DeferredOperationalUIProps {
   onSCADAPanelChange: (show: boolean) => void;
   onFocusMachine: (machineId: string) => void;
   isMobile: boolean;
+  touchControls?: boolean;
   isCompactLayout: boolean;
   isLandscape: boolean;
   fpsMode: boolean;
@@ -240,6 +241,7 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
   onSCADAPanelChange,
   onFocusMachine,
   isMobile,
+  touchControls = isMobile,
   isCompactLayout,
   isLandscape,
   fpsMode,
@@ -305,7 +307,9 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
         onFocusMachine={onFocusMachine}
       />
 
-      {isCompactLayout && !walkLesson && <MobileControlsOverlay showTouchControls={isMobile} />}
+      {(isCompactLayout || touchControls) && !walkLesson && (
+        <MobileControlsOverlay showTouchControls={touchControls} />
+      )}
 
       <AnimatePresence>
         {selectedForklift && !walkLesson && (
@@ -375,15 +379,15 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
       {fpsMode && walkLesson ? (
         <WalkInspectionCard subject={walkLesson} />
       ) : (
-        <FPSCrosshair touch={isMobile} />
+        <FPSCrosshair touch={touchControls} />
       )}
-      {isMobile ? (
+      {touchControls ? (
         <MobileFPSInstructions
-          visible={showFpsInstructions && fpsMode}
+          visible={showFpsInstructions && fpsMode && !walkLesson}
           onDismiss={onDismissFpsInstructions}
         />
       ) : (
-        <FPSInstructions visible={showFpsInstructions && fpsMode} />
+        <FPSInstructions visible={showFpsInstructions && fpsMode && !walkLesson} />
       )}
 
       {/* A live region inserted together with its text is not read, so the
@@ -425,7 +429,7 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
       <MultiObjectiveDashboard />
       <CostEstimationOverlay />
       <WeatherEffectsOverlay />
-      <RotateDeviceOverlay visible={isMobile && !isLandscape} />
+      <RotateDeviceOverlay visible={isMobile && !isLandscape && !walkLesson} />
     </AppMotionConfig>
   );
 };

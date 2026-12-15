@@ -722,9 +722,23 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
   const visible = requested && !dragLook;
   const [captureFailed, setCaptureFailed] = React.useState(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const dragButton = useRef<HTMLButtonElement>(null);
+  const captureButton = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
   const attempt = useRef(0);
   useFocusTrap(surfaceRef as React.RefObject<HTMLElement>, visible, leaveWalk);
+
+  const offerDrag = useCallback(() => {
+    pending.current = false;
+    setCaptureFailed(true);
+    // Enter should take the player into the mill, not ask for permission
+    // all over again. Leave focus alone if they have tabbed on to Close.
+    if (
+      document.activeElement === captureButton.current ||
+      document.activeElement === document.body
+    )
+      dragButton.current?.focus();
+  }, []);
 
   useEffect(() => {
     attempt.current += 1;
@@ -749,8 +763,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
     }
     const onError = () => {
       if (!pending.current || !surfaceRef.current?.isConnected) return;
-      pending.current = false;
-      setCaptureFailed(true);
+      offerDrag();
     };
     const onChange = () => {
       pending.current = false;
@@ -763,7 +776,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
       document.removeEventListener('pointerlockerror', onError);
       document.removeEventListener('pointerlockchange', onChange);
     };
-  }, [visible, dragLook]);
+  }, [visible, dragLook, offerDrag]);
 
   const requestCapture = () => {
     if (pending.current) return;
@@ -773,14 +786,10 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
     const surface = surfaceRef.current;
     const id = ++attempt.current;
     setCaptureFailed(false);
-    if (!canvas?.requestPointerLock || !surface) {
-      setCaptureFailed(true);
-      return;
-    }
+    if (!canvas?.requestPointerLock || !surface) return offerDrag();
     const reportFailure = () => {
       if (id !== attempt.current || surfaceRef.current !== surface || !surface.isConnected) return;
-      pending.current = false;
-      setCaptureFailed(true);
+      offerDrag();
     };
     pending.current = true;
     try {
@@ -835,7 +844,11 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
         }
       }}
       onClick={(e) => {
-        if (e.target instanceof Element && !e.target.closest('button')) requestCapture();
+        if (
+          e.target === e.currentTarget ||
+          (e.target instanceof Element && e.target.closest('#fps-entry-title'))
+        )
+          requestCapture();
       }}
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-3 pointer-events-auto"
     >
@@ -853,6 +866,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
         )}
         <div className="my-3 grid gap-2 sm:grid-cols-2">
           <button
+            ref={dragButton}
             type="button"
             onClick={() => useUIStore.setState({ fpsDragLook: true })}
             className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-cyan-200 px-3 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
@@ -861,6 +875,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
             {t('drag')}
           </button>
           <button
+            ref={captureButton}
             type="button"
             onClick={requestCapture}
             className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-slate-500 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"

@@ -10,6 +10,12 @@ export const processInspectionMessages = defineMessages({
     finish: 'Finish',
     correct: 'Correct.',
     completed: 'Lesson completed',
+    turnModel: 'Turn the model',
+    front: 'Front roll',
+    rear: 'Back roll',
+    turns: 'Turns',
+    readTurns: 'Turns. Front: {front}. Back: {back}.',
+    resetModel: 'Reset the model',
   },
   'pt-BR': {
     inspect: 'Inspecionar',
@@ -20,6 +26,12 @@ export const processInspectionMessages = defineMessages({
     finish: 'Concluir',
     correct: 'Correto.',
     completed: 'Lição concluída',
+    turnModel: 'Girar o modelo',
+    front: 'Dianteiro',
+    rear: 'Traseiro',
+    turns: 'Voltas',
+    readTurns: 'Voltas. Dianteiro: {front}. Traseiro: {back}.',
+    resetModel: 'Redefinir o modelo',
   },
 });
 

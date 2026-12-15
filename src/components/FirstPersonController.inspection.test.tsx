@@ -10,7 +10,8 @@ import { useUIStore } from '../stores/uiStore';
 import { SEATED_EYE, useWheelchairMode } from '../stores/wheelchairMode';
 import { MachineType } from '../types';
 import { registerInspectionTarget } from '../utils/sceneInteractables';
-import { FirstPersonController, FPSCrosshair } from './FirstPersonController';
+import { FirstPersonController, FPSCrosshair, FPSInstructions } from './FirstPersonController';
+import { PhysicsFirstPersonController } from './physics/PhysicsFirstPersonController';
 import { ProcessInspectionCard, WalkInspectionCard } from './ui-new/widgets/ProcessInspectionCard';
 
 const rig = vi.hoisted(() => ({
@@ -26,6 +27,7 @@ vi.mock('@react-three/fiber', () => ({
     rig.frame = step;
   },
 }));
+vi.mock('@react-three/rapier', () => ({ RigidBody: () => null, CapsuleCollider: () => null }));
 vi.mock('@react-three/drei', () => ({
   PointerLockControls: ({ onLock, onUnlock }: { onLock: () => void; onUnlock: () => void }) => {
     rig.lock = onLock;
@@ -58,6 +60,10 @@ const props = ['pointerLockElement', 'exitPointerLock'].map((key) => ({
 beforeEach(() => {
   rig.camera = new THREE.PerspectiveCamera();
   rig.canvas = document.createElement('canvas');
+  rig.canvas.tabIndex = -1;
+  rig.canvas.dataset.millosFpsEntry = 'true';
+  document.body.append(rig.canvas);
+  rig.canvas.focus();
   useUIStore.getState().setFpsMode(true);
   useWheelchairMode.getState().setEnabled(true);
   releases.push(lessons.getState().register(subject));
@@ -75,6 +81,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  rig.canvas.remove();
   releases
     .splice(0)
     .reverse()
@@ -98,6 +105,113 @@ function arrive() {
   rig.camera.lookAt(0, 10.5, 20);
   step();
 }
+
+it('keeps the same walking lens with physics enabled and restores the actual orbit camera', () => {
+  rig.camera.fov = 51;
+  rig.camera.position.set(-30, 6, 10);
+  rig.camera.lookAt(-12, 3, 5);
+  rig.camera.updateProjectionMatrix();
+  const previous = rig.camera.clone();
+  const view = render(<PhysicsFirstPersonController />);
+  expect(rig.camera.fov).toBe(75);
+  rig.camera.lookAt(-50, 1, 3);
+  view.unmount();
+  expect(rig.camera.position).toEqual(previous.position);
+  expect(rig.camera.quaternion.toArray()).toEqual(previous.quaternion.toArray());
+  expect(rig.camera.projectionMatrix).toEqual(previous.projectionMatrix);
+});
+
+it('offers the working control on Enter after denial and lets a player read the keys without retrying', async () => {
+  rig.canvas.requestPointerLock = vi
+    .fn()
+    .mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
+  render(<FPSInstructions visible />);
+  const capture = button('Capture mouse');
+  capture.focus();
+  fireEvent.click(capture);
+  await screen.findByRole('alert');
+  expect(button('Use drag controls')).toHaveFocus();
+  fireEvent.click(screen.getByText('Move around'));
+  expect(rig.canvas.requestPointerLock).toHaveBeenCalledTimes(1);
+  fireEvent.click(document.activeElement!);
+  expect(useUIStore.getState().fpsDragLook).toBe(true);
+  expect(rig.canvas).toHaveFocus();
+});
+
+// Walk the final approach with the controller's own collision and terrain
+// rules. A ray can reach a casing even when a wheelchair cannot get there.
+const { machines, machineDimensions } = SITE_LAYOUT;
+const floor = [
+  ['mill', MachineType.ROLLER_MILL, machines.rollerMills, machineDimensions.rollerMill],
+  ['packer', MachineType.PACKER, machines.packers, machineDimensions.packer],
+  ['silo', MachineType.SILO, machines.silos, machineDimensions.silo],
+] as const;
+for (const [kind, type, anchors, size] of floor) {
+  for (const { id, position } of anchors) {
+    it(`rolls up to ${id}, inspects and backs away with ordinary keyboard input`, () => {
+      const [x, , z] = position;
+      const start = kind === 'silo' ? [x + 8.7, z] : [x, z + 4.5];
+      const machine = { id, name: id, kind };
+      releases.push(lessons.getState().register(machine));
+      releases.push(
+        registerInspectionTarget(
+          { ...machine, type, size: [...size], position: [...position] },
+          kind
+        )
+      );
+      useUIStore.setState({ fpsDragLook: true });
+      rig.camera.position.set(start[0], 6, start[1]);
+      render(<Walk />);
+      const eye = rig.camera.position;
+      expect([eye.x, eye.z]).toEqual(start);
+      rig.camera.lookAt(x, eye.y, z);
+      const distance = () => Math.hypot(eye.x - x, eye.z - z);
+      const before = distance();
+      press('KeyW');
+      for (let i = 0; i < 7; i++) step();
+      expect(distance()).toBeLessThan(before - 0.5);
+      expect(screen.getByText('Look inside ' + id)).toBeVisible();
+      press('KeyE');
+      const stopped = distance();
+      expect(screen.getByRole('dialog', { name: id })).toBeVisible();
+      fireEvent.click(button('Close'));
+      step();
+      expect(distance()).toBe(stopped);
+      expect(rig.canvas).toHaveFocus();
+      press('KeyS');
+      step();
+      expect(distance()).toBeGreaterThan(stopped);
+    });
+  }
+}
+
+it('lets the player turn the two rolls without answering, and resets the model between stages', () => {
+  releases.push(lessons.getState().register({ id: 'rm-101', kind: 'mill', name: 'R.M. 101' }));
+  lessons.getState().start('rm-101', 'walk');
+  render(<Walk />);
+  expect(screen.queryByRole('slider')).toBeNull();
+  fireEvent.click(button('Shear the grain open'));
+  fireEvent.click(button('Next'));
+  const dial = screen.getByRole('slider', { name: 'Turn the model' });
+  expect(button('Reset the model')).toBeDisabled();
+  fireEvent.change(dial, { target: { value: '0.4' } });
+  expect(lessons.getState().modelTurns).toBe(0.4);
+  expect(dial).toHaveAttribute('aria-valuetext', 'Turns. Front: 1.00. Back: 0.40.');
+  act(() => setLocale('pt-BR'));
+  expect(dial).toHaveAccessibleName('Girar o modelo');
+  expect(dial).toHaveAttribute('aria-valuetext', 'Voltas. Dianteiro: 1,00. Traseiro: 0,40.');
+  fireEvent.click(button('Avançar'));
+  expect(lessons.getState().modelTurns).toBeNull();
+  fireEvent.change(screen.getByRole('slider'), { target: { value: '1' } });
+  expect(button('Avançar')).toBeDisabled();
+  fireEvent.click(button('Redefinir o modelo'));
+  expect(lessons.getState().modelTurns).toBeNull();
+  expect(button('Avançar')).toBeDisabled();
+  fireEvent.change(screen.getByRole('slider'), { target: { value: '0.5' } });
+  act(() => lessons.getState().close());
+  expect(lessons.getState().modelTurns).toBeNull();
+  expect(rig.canvas).toHaveFocus();
+});
 
 it('opens from the gallery in a chair, releases held movement, retries and completes in Portuguese', () => {
   useUIStore.setState({ fpsDragLook: true });
@@ -127,6 +241,7 @@ it('opens from the gallery in a chair, releases held movement, retries and compl
   fireEvent.click(button('Concluir'));
   expect(lessons.getState().completed).toContain(subject.id);
   expect(screen.queryByRole('dialog')).toBeNull();
+  expect(rig.canvas).toHaveFocus();
   step();
   expect(rig.camera.position).toEqual(start);
   expect(galleryLift.upstairs).toBe(true);
@@ -158,8 +273,43 @@ it('restores ordinary walking after a browser refuses recapture, even when the l
   expect(rig.canvas.requestPointerLock).toHaveBeenCalledTimes(1);
   expect(useUIStore.getState()).toMatchObject({ fpsMode: true, fpsDragLook: true });
   expect(lessons.getState().active).toBeNull();
+  expect(rig.canvas).toHaveFocus();
   press('KeyD');
   step();
   expect(rig.camera.position.x).toBeGreaterThan(0);
   expect(galleryLift.upstairs).toBe(true);
 });
+
+it.each([true, false])(
+  'relinquishes a late recapture only on its own canvas (owned: %s)',
+  async (own) => {
+    let owner: Element | null = rig.canvas;
+    const release = vi.fn(() => {
+      owner = null;
+      rig.unlock();
+    });
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => owner });
+    Object.defineProperty(document, 'exitPointerLock', { configurable: true, value: release });
+    let grant!: () => void;
+    rig.canvas.requestPointerLock = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          grant = resolve;
+        })
+    );
+    const view = render(<Walk />);
+    act(() => rig.lock());
+    arrive();
+    press('KeyE');
+    fireEvent.click(button('Close'));
+    expect(rig.canvas.requestPointerLock).toHaveBeenCalledTimes(1);
+    act(() => useUIStore.getState().setFpsMode(false));
+    view.unmount();
+    owner = own ? rig.canvas : document.createElement('canvas');
+    await act(async () => {
+      grant();
+    });
+    expect(release).toHaveBeenCalledTimes(own ? 2 : 1);
+    expect(useUIStore.getState().fpsMode).toBe(false);
+  }
+);

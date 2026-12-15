@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { CircleCheck } from 'lucide-react';
+import { CircleCheck, RotateCcw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { formatFixed, useT } from '../../../i18n';
 import { useFocusTrap } from '../../../hooks/useFocusTrap';
@@ -36,6 +36,80 @@ const MILLING_ENTRY: Partial<Record<ProcessInspectionKind, string>> = {
 function closeSubject(id: string, fromWalk = false) {
   const state = useProcessInspectionStore.getState();
   if (state.active?.id === id && state.fromWalk === fromWalk) state.close();
+}
+
+/** End view down the shafts. The two witness marks move towards the nip.
+ * The counts are turns of the model, independent of the mill clock. */
+function RollTrial() {
+  const t = useT(processInspectionMessages);
+  const id = useId();
+  const turns = useProcessInspectionStore((s) => s.modelTurns);
+  const turn = useProcessInspectionStore((s) => s.turnModel);
+  const back = turns ?? 0;
+  const front = back * BREAK_ROLL_DIFFERENTIAL;
+  const end = (name: string, angle: number, count: number) => (
+    <div className="flex flex-1 items-center gap-2">
+      <svg aria-hidden="true" viewBox="-26 -26 52 52" className="size-11 shrink-0 text-amber-200">
+        <circle r="24" fill="#152b37" stroke="#506976" />
+        <g transform={`rotate(${angle})`}>
+          <circle
+            r="19"
+            fill="#263e49"
+            pathLength="24"
+            stroke="#97b2bc"
+            strokeWidth="4"
+            strokeDasharray=".64 .36"
+          />
+          <path d="M-2 -22H2L1 0H-1Z" fill="currentColor" />
+        </g>
+        <circle r="6" fill="#0a1824" stroke="#64808a" strokeWidth="2" />
+        <circle r="2.5" fill="currentColor" />
+      </svg>
+      <div className="text-xs text-slate-300">
+        {name}
+        <span className="block font-mono text-base tabular-nums text-white">
+          {formatFixed(count, 2)}
+        </span>
+      </div>
+    </div>
+  );
+  return (
+    <div className="rounded-lg border border-slate-600/80 bg-slate-950/40 px-3">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className="text-sm font-semibold text-amber-200">
+          {t('turnModel')}
+        </label>
+        <span className="ml-auto text-xs text-slate-300">{t('turns')}</span>
+        <button
+          type="button"
+          aria-label={t('resetModel')}
+          disabled={turns === null}
+          className="-mr-2 grid size-11 place-items-center rounded text-cyan-200 focus-visible:outline-2 disabled:text-slate-500"
+          onClick={() => turn(null)}
+        >
+          <RotateCcw size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {end(t('front'), front * 360, front)}
+        {end(t('rear'), -back * 360, back)}
+      </div>
+      <input
+        id={id}
+        type="range"
+        min={0}
+        max={1}
+        step={0.02}
+        value={back}
+        aria-valuetext={t('readTurns', {
+          front: formatFixed(front, 2),
+          back: formatFixed(back, 2),
+        })}
+        onChange={(event) => turn(event.currentTarget.valueAsNumber)}
+        className="block h-11 w-full cursor-ew-resize accent-amber-200 focus-visible:outline-2 focus-visible:outline-cyan-300"
+      />
+    </div>
+  );
 }
 
 /** The other half of borrowInspectionLens. Never put a question over the mechanism. */
@@ -119,17 +193,22 @@ export function ProcessInspectionCard({
   const heading = useRef<HTMLHeadingElement>(null);
   const viewButtonRef = useRef<HTMLButtonElement>(null);
   const returnFocusToView = useRef(false);
+  const previousStage = useRef(stage);
   useEffect(() => {
     if (!fromWalk) return () => closeSubject(id);
   }, [id, fromWalk]);
   useEffect(() => {
     if (open) {
-      heading.current?.focus();
+      // On first entry the parent trap must see the walking canvas as the
+      // opener. The trap focuses the first answer; later stages announce
+      // their own heading without losing the way back to the canvas.
+      if (!fromWalk || previousStage.current !== stage) heading.current?.focus();
+      previousStage.current = stage;
     } else if (returnFocusToView.current) {
       returnFocusToView.current = false;
       viewButtonRef.current?.focus();
     }
-  }, [open, id, stage]);
+  }, [open, id, stage, fromWalk]);
   const question = stage === 0 || stage === 2;
   // The silo question reads the level its cutaway draws; the wrong choice is
   // half a silo away, so the two can be told apart at a glance.
@@ -232,6 +311,7 @@ export function ProcessInspectionCard({
             {lesson(`title${stage}`)}
           </h3>
           <p className="text-xs leading-relaxed tabular-nums">{lesson(`text${stage}`, params)}</p>
+          {subject?.kind === 'mill' && (stage === 1 || stage === 2) && <RollTrial />}
           {question && (
             <fieldset className="space-y-2">
               <legend className="text-xs font-medium">{lesson(`question${stage}`)}</legend>

@@ -46,8 +46,7 @@ import {
 } from '../../utils/cameraNavigation';
 
 // Movement configuration
-const FPS_FOV = 105;
-const ORBIT_FOV = 65;
+const FPS_FOV = 75;
 const MOUSE_SENSITIVITY = 1.5;
 const _aimDirection = new THREE.Vector3();
 const PLAYER_RADIUS = PHYSICS_CONFIG.player.capsuleRadius;
@@ -168,6 +167,9 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
 
   // Set initial camera FOV and look direction
   useEffect(() => {
+    const orbitPosition = camera.position.clone();
+    const orbitRotation = camera.quaternion.clone();
+    const priorFov = camera instanceof THREE.PerspectiveCamera ? camera.fov : null;
     if (camera instanceof THREE.PerspectiveCamera) {
       camera.fov = FPS_FOV;
       camera.updateProjectionMatrix();
@@ -185,8 +187,10 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
       clearAimedInteractable();
       leaveRoute();
       galleryLift.reset();
-      if (camera instanceof THREE.PerspectiveCamera) {
-        camera.fov = ORBIT_FOV;
+      camera.position.copy(orbitPosition);
+      camera.quaternion.copy(orbitRotation);
+      if (camera instanceof THREE.PerspectiveCamera && priorFov !== null) {
+        camera.fov = priorFov;
         camera.updateProjectionMatrix();
       }
       if (document.pointerLockElement === gl.domElement) {

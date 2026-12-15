@@ -107,17 +107,23 @@ export function machineInspectionCamera(
       ? Math.max(5.4 * scale[0], (stage === 0 ? 17.5 : 5.5) * scale[1])
       : kind === 'sifter'
         ? 3.9
-        : 3;
+        : kind === 'mill' && stage === 2
+          ? 2.45
+          : 3;
   const distance = Math.max(15.5, size * 1.5);
   const eye = target.clone().add(
     new THREE.Vector3(
-      ...(kind === 'mill' && (stage === 1 || stage === 2)
-        ? ([0.6, 1.7, 1] as const)
-        : kind === 'silo'
-          ? // Square to the turned cut, edged towards +z so the nearest
-            // silo's eye clears the maintenance garage at z <= 6.15.
-            ([1, 0.14, 0.19] as const)
-          : ([0.19, 0.14, 1] as const))
+      ...(kind === 'mill' && stage === 2
+        ? // Higher for the second question: both flutes and the gap between
+          // the rolls have to be visible at the same time.
+          ([0.74, 1.9, 0.63] as const)
+        : kind === 'mill' && stage === 1
+          ? ([0.6, 1.7, 1] as const)
+          : kind === 'silo'
+            ? // Square to the turned cut, edged towards +z so the nearest
+              // silo's eye clears the maintenance garage at z <= 6.15.
+              ([1, 0.14, 0.19] as const)
+            : ([0.19, 0.14, 1] as const))
     )
       .normalize()
       .multiplyScalar(distance)

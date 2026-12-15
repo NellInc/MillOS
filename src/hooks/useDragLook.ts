@@ -1,7 +1,29 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Euler, type Camera } from 'three';
 import { useUIStore } from '../stores/uiStore';
 import { clampNavigationDelta, isNavigationBlockedTarget } from '../utils/cameraNavigation';
+import { isKeyboardlessTouch } from '../utils/keyboardlessTouch';
+
+/**
+ * Input ownership lasts for one walk. Swapping controllers at a responsive
+ * breakpoint resets the lift, drops a held load and spawns the visitor again.
+ * A large tablet can keep the wide dock and still needs a way to move.
+ */
+export function useWalkingTouch(
+  walking: boolean,
+  { isMobile, isTouchDevice }: { isMobile: boolean; isTouchDevice: boolean }
+) {
+  const [held, setHeld] = useState<boolean | null>(null);
+  const touch =
+    isMobile ||
+    (walking &&
+      isKeyboardlessTouch(isTouchDevice) &&
+      window.matchMedia('(pointer: coarse)').matches);
+  useLayoutEffect(() => {
+    setHeld((current) => (walking ? (current ?? touch) : null));
+  }, [walking, touch]);
+  return walking ? (held ?? touch) : isMobile;
+}
 
 const look = new Euler(0, 0, 0, 'YXZ');
 const pitchLimit = Math.PI / 2 - 0.01;

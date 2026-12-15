@@ -86,15 +86,16 @@ export function MachineInspectionInterior({
   const materials = useMemo(
     () => ({
       shell: taskLitMaterial(
-        kind === 'mill' ? '#c8c5ad' : kind === 'sifter' ? '#c7ad7c' : '#a7b8b5',
+        kind === 'mill' ? '#28636b' : kind === 'sifter' ? '#c7ad7c' : '#a7b8b5',
         'painted',
         light
       ),
-      lining: taskLitMaterial('#b2c2c0', 'metal', light, 0.28),
-      metal: taskLitMaterial('#576967', 'metal', light, 0.55),
-      brass: taskLitMaterial('#c19a5a', 'metal', light, 0.4),
+      lining: taskLitMaterial(kind === 'mill' ? '#749396' : '#b2c2c0', 'metal', light, 0.28),
+      metal: taskLitMaterial(kind === 'mill' ? '#384b52' : '#576967', 'metal', light, 0.55),
+      brass: Object.assign(taskLitMaterial('#d39b4a', 'metal', light, 0.52), { roughness: 0.43 }),
       screens: taskLitMaterial('#8b9c9a', 'metal', light, 0.45),
-      roller: Object.assign(taskLitMaterial('#a1b2b3', 'metal', light, 0.6), {
+      roller: Object.assign(taskLitMaterial('#c3d5db', 'metal', light, 0.6), {
+        roughness: 0.37,
         vertexColors: true,
       }),
       gate: taskLitMaterial('#acbabb', 'metal', light, 0.5),
@@ -181,7 +182,11 @@ export function MachineInspectionInterior({
   useFrame(() => {
     const p = pose.current;
     if (!p || !root.current) return;
-    const t = p.phase ?? 0;
+    // The slider turns only the open teaching model. Never write its angle,
+    // sample kernels or apparent motion into the machine, inventory or SCADA.
+    const lesson = useProcessInspectionStore.getState();
+    const turns = kind === 'mill' && lesson.active?.id === machine.id ? lesson.modelTurns : null;
+    const t = turns === null ? (p.phase ?? 0) : (turns * 2 * Math.PI) / millBackRollAngle(1);
     if (mechanism.current) mechanism.current.position.set(...p.offset);
     if (rollA.current) rollA.current.rotation.x = millBackRollAngle(t);
     if (rollB.current) rollB.current.rotation.x = millFrontRollAngle(t);
@@ -204,7 +209,7 @@ export function MachineInspectionInterior({
     root.current.userData.fill = p.fill;
     if (particles.current) {
       const showParticles =
-        p.phase !== null &&
+        (p.phase !== null || turns !== null) &&
         kind !== 'silo' &&
         (kind !== 'packer' || stage < 2 || p.cycle * 0.67 > 0.375 + 0.22);
       particles.current.visible = showParticles;

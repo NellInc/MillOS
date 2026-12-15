@@ -53,9 +53,21 @@ export function useWalkLesson(
           const request: Promise<void> | void = canvas.requestPointerLock();
           if (released.current) pending = setTimeout(refused, 1600);
           if (request)
-            void request.catch(() => {
-              if (id === attempt) refused();
-            });
+            void request.then(
+              () => {
+                // A late permission grant can outlive both the lesson and
+                // the controller. Never release another element's capture.
+                const { fpsMode, fpsDragLook } = useUIStore.getState();
+                if (
+                  (!fpsMode || fpsDragLook || lessonOpen()) &&
+                  document.pointerLockElement === canvas
+                )
+                  document.exitPointerLock();
+              },
+              () => {
+                if (id === attempt) refused();
+              }
+            );
         } catch {
           refused();
         }

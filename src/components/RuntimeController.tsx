@@ -1754,24 +1754,6 @@ export const RuntimeController: React.FC<RuntimeControllerProps> = ({
     game.setTimeOfDayHeld(true);
     game.setWeather(mode.weather);
 
-    const benchmarkCamera = resolveBenchmarkCamera(
-      mode.benchmarkScene,
-      mode.gameTime,
-      mode.weather
-    );
-    const perspectiveCamera = camera instanceof THREE.PerspectiveCamera ? camera : null;
-    const previousFov = perspectiveCamera?.fov;
-    camera.position.set(...benchmarkCamera.position);
-    camera.lookAt(...benchmarkCamera.target);
-    if (perspectiveCamera && benchmarkCamera.fov) perspectiveCamera.fov = benchmarkCamera.fov;
-    camera.updateProjectionMatrix();
-
-    const orbitControls = controls as OrbitLikeControls | null;
-    if (orbitControls?.target) {
-      orbitControls.target.set(...benchmarkCamera.target);
-      orbitControls.update?.();
-    }
-
     return () => {
       // Benchmark and demo inputs are ephemeral and never reach localStorage:
       // persistence stays detached for the life of the route. Restore the
@@ -1779,10 +1761,6 @@ export const RuntimeController: React.FC<RuntimeControllerProps> = ({
       // only then reattach storage, so the stored values stay pre-benchmark.
       useGraphicsStore.setState({ graphics: previousGraphics });
       useAnnouncementsStore.getState().setMode(previousPAMode);
-      if (perspectiveCamera && previousFov !== undefined) {
-        perspectiveCamera.fov = previousFov;
-        perspectiveCamera.updateProjectionMatrix();
-      }
       const currentGame = useGameSimulationStore.getState();
       currentGame.setGameTime(previousGameInputs.gameTime);
       currentGame.setGameSpeed(previousGameInputs.gameSpeed);
@@ -1792,7 +1770,39 @@ export const RuntimeController: React.FC<RuntimeControllerProps> = ({
       useAnnouncementsStore.persist.setOptions({ storage: previousPAStorage });
       useGameSimulationStore.persist.setOptions({ storage: previousGameStorage });
     };
-  }, [camera, controls, mode, scene]);
+  }, [mode]);
+
+  // The lazy orbit rig detaches for a walk. A control change must not replay
+  // the sun shot over the walking eye, rewind the plant or reattach storage.
+  const pendingOrbitTarget = useRef<Vec3Tuple | null>(null);
+  useEffect(() => {
+    if (!mode.benchmark || useUIStore.getState().fpsMode) return;
+    const pose = resolveBenchmarkCamera(mode.benchmarkScene, mode.gameTime, mode.weather);
+    const previousFov = camera instanceof THREE.PerspectiveCamera ? camera.fov : null;
+    camera.position.set(...pose.position);
+    camera.lookAt(...pose.target);
+    if (camera instanceof THREE.PerspectiveCamera && pose.fov) camera.fov = pose.fov;
+    camera.updateProjectionMatrix();
+    pendingOrbitTarget.current = pose.target;
+    return () => {
+      pendingOrbitTarget.current = null;
+      if (camera instanceof THREE.PerspectiveCamera && previousFov !== null) {
+        camera.fov = previousFov;
+        camera.updateProjectionMatrix();
+      }
+    };
+  }, [camera, mode]);
+
+  useEffect(() => {
+    const orbit = controls as OrbitLikeControls | null;
+    if (!mode.benchmark || !orbit?.target || useUIStore.getState().fpsMode) return;
+    if (pendingOrbitTarget.current) {
+      orbit.target.set(...pendingOrbitTarget.current);
+      pendingOrbitTarget.current = null;
+    }
+    // A returning rig already has the player's target from before the walk.
+    orbit.update?.();
+  }, [camera, controls, mode]);
 
   useEffect(() => {
     let observer: PerformanceObserver | null = null;

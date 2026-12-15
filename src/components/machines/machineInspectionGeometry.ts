@@ -88,6 +88,35 @@ export function createMachineInspectionGeometry(machine: Pick<MachineData, 'type
     section(4.8, 4.7, 3.8, 2.7);
     funnel(shell, 0.22, 1.25, 4.4, 6.55);
     funnel(lining, 0.17, 0.95, 3.05, 4.35);
+    // The feed horn seats on the top crosshead. Keep the front half cut
+    // away, including each rolled edge, so the path stays open to the eye.
+    const bead = (radius: number, y: number, parts: Parts) =>
+      parts.push(
+        new THREE.TorusGeometry(radius, 0.051, 6, 32, Math.PI)
+          .rotateX(-Math.PI / 2)
+          .translate(0, y, 0)
+      );
+    bead(1.285, 6.55, brass);
+    bead(0.525, 4.96, metal);
+    bead(0.985, 4.35, brass);
+    bead(0.205, 3.05, metal);
+    bead(1.185, 1.76, metal);
+    funnel(metal, 0.23, 0.23, 4.27, 4.47);
+    // Stiffened backplate, rolled sill and braces at the two bearing beds.
+    for (const x of [-1.5, 0, 1.5]) box(metal, [x, 2.7, -1.76], [0.1, 4.46, 0.13]);
+    for (const side of [-1, 1]) {
+      box(shell, [side * 1.42, 4.93, -0.16], [1.91, 0.22, 0.32]);
+      box(metal, [side * 1.42, 5.06, -0.16], [1.9, 0.056, 0.32]);
+      box(metal, [side * 1.66, 0.5, -0.05], [1.42, 0.15, 0.33]);
+      box(shell, [side * 1.84, 1.82, 0], [0.51, 0.16, 1.82]);
+      box(shell, [side * 1.84, 1.1, 0.49], [0.28, 1.34, 0.22]);
+      box(metal, [side * 1.84, 0.43, 0.27], [0.56, 0.16, 1.05]);
+      for (const z of [-0.49, 0.49]) {
+        cyl(metal, [side * 1.67, 2.28, z], 0.27, 0.081, true);
+        cyl(brass, [side * 1.67, 2.28, z], 0.19, 0.12, true);
+      }
+      for (const x of [0.68, 2.15]) cyl(brass, [side * x, 5.115, -0.16], 0.063, 0.06);
+    }
     // Two X shafts, a narrow nip, flutes and end bearing journals.
     cyl(roller, [0, 0, 0], 0.45, 3.25, true);
     for (const side of [-1, 1]) {
@@ -120,7 +149,9 @@ export function createMachineInspectionGeometry(machine: Pick<MachineData, 'type
       }
     for (const strip of roller) {
       const rgb = new Float32Array(strip.attributes.position.count * 3);
-      rgb.fill(strip.userData.witness ? 0.055 : 1);
+      // Dark grooves break up the reflection even on the shadowless tier.
+      const recessed = strip === roller[0];
+      rgb.fill(strip.userData.witness ? 0.022 : recessed ? 0.5 : 1);
       strip.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
     }
     funnel(lining, 0.25, 1.15, 0.65, 1.76);
