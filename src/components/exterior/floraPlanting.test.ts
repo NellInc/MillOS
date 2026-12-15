@@ -94,11 +94,13 @@ describe('flora planting', () => {
     // character beside them moved; the reeds keep their count and their hash
     // moved with it. Values are the Linux ones CI computes; the hashes differ on
     // macOS.
-    expect(cover(64)).toBe(
-      'longGrass:266445:1854725465 wildflowers:79416:143579328 reeds:3393:3513139685 fern:88740:3459648232'
+    // Both grids lose clumps along the new step-free paths.
+    const high = cover(128);
+    expect(cover(64), `64 segments (128: ${high})`).toBe(
+      'longGrass:263151:1539178249 wildflowers:78795:815414766 reeds:3393:1178333919 fern:87588:3282874824'
     );
-    expect(cover(128)).toBe(
-      'longGrass:266445:2060325380 wildflowers:79416:313138464 reeds:3393:3513139685 fern:88740:2574067506'
+    expect(high).toBe(
+      'longGrass:263151:3994679049 wildflowers:78795:1343528011 reeds:3393:1178333919 fern:87588:3582490876'
     );
   });
 });

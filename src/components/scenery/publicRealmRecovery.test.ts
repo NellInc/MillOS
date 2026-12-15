@@ -9,16 +9,17 @@ import {
 } from '../../constants/publicRealmLayout';
 vi.mock('../../utils/critterAudio', () => ({ playCritterSound: vi.fn() }));
 
-// Measured from main 5c805723 before appending mounts/herbs. Every current
-// painted rail, cap, cross, coping, flower, mooring line and finish must survive.
+// The 0.36 m stair going frees 0.70 m on each towpath. Restoring 0.46 m
+// reproduced every pre-mount hash from 5c805723. Only world position,
+// normal and colour change; the original UVs, counts and farm buffers remain.
 const retained = {
   world: {
     count: 16428,
     hashes: {
-      position: '8326c30a5e39574e78bf9626bd878026bf226588b2eb5f490099f5d470ad8eb9',
-      normal: '9a9df5c686c6f31e8dba15d50ae13495cbf7e24b6024480cc2c380b13372b362',
+      position: '554c269f26167a88b80d21d4479692325649903d0bf24652d27a59ed6857025f',
+      normal: 'a58a7be4632880f35d65432cc7f4edfab70752a6d7c1ef38ac24240becf50efb',
       uv: '63e7b982bcab150c0d2cc407c6bb9c8c3f87124c81e9033b8ae6203bb6867820',
-      color: '0bad6df8a61789db94b0ce9964637539c0df24886d9acd0d1855cbae4de1adb2',
+      color: 'f40d69cc93cacd224cdb6c5e97266bcfa766fb84b19e8e70912a447475b3ae4a',
     },
   },
   farm: {

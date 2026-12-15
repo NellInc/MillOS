@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MEADOW_CROSSING } from '../../constants/publicRealmLayout';
 import { GAS_STATION_SITE, SITE_LAYOUT } from '../../constants/siteLayout';
 import { bellMouthHalfWidthAt, bellMouthKerb } from '../../constants/railwayRoadLayout';
 import { bellMouthTone, giveWayMarkings } from './railwayRoadGeometry';
@@ -125,6 +126,9 @@ export function createStationAccessMarkings(): THREE.BufferGeometry {
   for (let x = -59; x <= 7; x += 6) paint(x, a.centreZ, 2, 0.12);
   paint(-27.5, a.centreZ - a.halfWidth + 0.25, 65, 0.12);
   paint(-31, a.centreZ + a.halfWidth - 0.25, 72, 0.12);
+  // Keep both edge guides and the gaps between the centre dashes intact.
+  for (let i = -3; i <= 3; i++)
+    paint(MEADOW_CROSSING.x, a.centreZ + i * 0.88, MEADOW_CROSSING.width, 0.44);
   // Give way across the outbound lane: eastbound traffic keeps right (D-023),
   // which is the south half. Nothing is painted across the main road.
   const flare = STATION_ACCESS_MOUTH_X - a.roadNeckX;

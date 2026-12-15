@@ -12,6 +12,7 @@ import { useUIStore } from '../../../stores/uiStore';
 import { useMobileControlStore } from '../../../stores/mobileControlStore';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
 import { STANDARD_GAME_SPEED } from '../../../simulation/pace';
+import { dispatchOpenDatalinks } from '../../../utils/millosNavigation';
 
 vi.mock('../../../hooks/useMobileDetection', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../hooks/useMobileDetection')>()),
@@ -98,6 +99,17 @@ afterEach(() => {
 });
 
 describe('the verb keys in the compact layout', () => {
+  it('releases the inert sheet before presenting a requested milling guide', () => {
+    useMobileControlStore.getState().openMobilePanel('overview');
+    renderGame();
+    const root = screen.getByTestId('game-interface');
+    expect(root.hasAttribute('inert')).toBe(true);
+    act(() => dispatchOpenDatalinks('milling-break-reduction'));
+    expect(sheet()).toBeNull();
+    expect(root.hasAttribute('inert')).toBe(false);
+    expect(root.hasAttribute('aria-hidden')).toBe(false);
+  });
+
   it('open and close the Overview, Safety and Chronicle sheets', () => {
     renderGame();
     press('n');

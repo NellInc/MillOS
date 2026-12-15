@@ -12,6 +12,7 @@ import React, { useMemo } from 'react';
 import { useProductionStore } from '../stores/productionStore';
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { useShallow } from 'zustand/react/shallow';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { DataFlowLine } from './DataFlowLine';
 import { MachineData } from '../types';
 import { buildSpoutRoutes, type SpoutRoute } from './flow/spoutRoutes';
@@ -73,6 +74,7 @@ export function isProcessFlowActive(
 }
 
 export const ProductionFlowVisualization: React.FC = () => {
+  const reducedMotion = useReducedMotion();
   const graphicsQuality = useGraphicsStore((state) => state.graphics.quality);
   const { machines, productionSpeed } = useProductionStore(
     useShallow((state) => ({
@@ -99,7 +101,8 @@ export const ProductionFlowVisualization: React.FC = () => {
           start={conn.from}
           end={conn.to}
           path={conn.path}
-          active={isProcessFlowActive(conn, statusByMachine, productionSpeed)}
+          connection={conn}
+          active={!reducedMotion && isProcessFlowActive(conn, statusByMachine, productionSpeed)}
           color={PROCESS_FLOW_COLORS[conn.zone]}
           segments={24}
         />

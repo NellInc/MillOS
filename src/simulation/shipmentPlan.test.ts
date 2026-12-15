@@ -260,6 +260,18 @@ describe('planShipment default policy reproduces the inline rule', () => {
 });
 
 describe('planShipment fill policy', () => {
+  it('names the first order actually loaded when the earliest order needs a higher grade', () => {
+    const plan = planShipment(
+      input({
+        policy: 'fill',
+        orders: [flour001, { ...flour003, dueAtMinute: 480 }],
+        stock: [{ ...released('flour', 1000), qualityScore: 93 }],
+      })
+    );
+    expect(plan.loads[0]?.orderId).toBe(flour003.id);
+    expect(plan.orderId).toBe(flour003.id);
+  });
+
   it('loads up to capacity across open orders of the product and serves the earliest due', () => {
     const plan = planShipment(input({ activeOrderId: 'order-003', policy: 'fill' }));
     expect(plan.materialType).toBe('flour');

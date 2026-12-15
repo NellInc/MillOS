@@ -4,9 +4,74 @@ import {
   CLOUD_NOISE_SIZE,
   CUMULUS_ATLAS_GLSL,
   SKY_CLOUD_GLSL,
+  CloudClock,
   cloudCoverThreshold,
+  cloudVolumeSteps,
+  getCloudNoiseTexture,
+  injectCloudShadow,
   sampleCloudNoise,
+  updateCloudShadow,
 } from '../skyClouds';
+
+describe('cloud volume presets', () => {
+  const debug = { disableCloudVolume: false, denseCloudVolume: false };
+
+  it('defaults to four steps on High and Ultra and drops back on lower tiers', () => {
+    expect(cloudVolumeSteps('high', null, 0, debug)).toBe(4);
+    expect(cloudVolumeSteps('ultra', null, 0, debug)).toBe(4);
+    expect(cloudVolumeSteps('medium', null, 0, debug)).toBe(0);
+    expect(cloudVolumeSteps('medium', 'volume', 0, debug)).toBe(4);
+    expect(cloudVolumeSteps('low', 'volume', 0, debug)).toBe(0);
+  });
+
+  it('respects the flat override, closed decks and diagnostic controls', () => {
+    expect(cloudVolumeSteps('high', 'flat', 0, debug)).toBe(0);
+    expect(cloudVolumeSteps('ultra', 'volume', 1, debug)).toBe(0);
+    expect(cloudVolumeSteps('high', null, 0, { ...debug, disableCloudVolume: true })).toBe(0);
+    expect(cloudVolumeSteps('ultra', null, 0, { ...debug, denseCloudVolume: true })).toBe(8);
+  });
+});
+
+describe('sunlight through moving cloud', () => {
+  it('holds the field on pause, changes speed without jumping and resets on a seek', () => {
+    const clock = new CloudClock();
+    const start = clock.sample(720, 0.2);
+    expect(clock.sample(720, 0.92)).toBe(start);
+    expect(clock.sample(721, 0.92) - start).toBeCloseTo(0.35 + 0.92 * 1.15);
+    expect(clock.sample(720, 0.2)).toBe(start);
+  });
+
+  it('shares one projected noise field between receivers and leaves night and closed decks alone', () => {
+    const receiver = () => {
+      const shader = {
+        uniforms: {},
+        fragmentShader: '',
+      } as THREE.WebGLProgramParametersWithUniforms;
+      injectCloudShadow(shader);
+      injectCloudShadow(shader);
+      expect(shader.fragmentShader.match(/uniform sampler2D uCloudField/g)).toHaveLength(1);
+      expect(shader.uniforms.uCloudField.value).toBe(getCloudNoiseTexture());
+      return shader.uniforms.uCloudPatch.value as THREE.Vector4;
+    };
+    const patch = receiver();
+    expect(receiver()).toBe(patch);
+    const sun = new THREE.Vector3(0.8, 0.6, 0);
+    const drift = new THREE.Vector2();
+    updateCloudShadow(sun, drift, 0.52, 0, true);
+    expect(patch.w).toBeGreaterThan(0);
+    expect(patch.z).toBeCloseTo(cloudCoverThreshold(0.52));
+    const start = patch.x;
+    expect(start).toBeCloseTo((0.8 * 0.65 * 1.1) / (0.6 + 0.12));
+    updateCloudShadow(sun, drift.set(0.1, 0), 0.52, 0, true);
+    expect(patch.x - start).toBeCloseTo(0.1);
+    updateCloudShadow(sun, drift, 0.74, 1, true);
+    expect(patch.w).toBe(0);
+    updateCloudShadow(sun, drift, 0.2, 0, false);
+    expect(patch.w).toBe(0);
+    updateCloudShadow(sun.negate(), drift, 0.2, 0, true);
+    expect(patch.w).toBe(0);
+  });
+});
 
 describe('sky cloud noise', () => {
   it('tiles seamlessly on both axes', () => {

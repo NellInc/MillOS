@@ -4,6 +4,8 @@ import { SITE_LAYOUT, getLandmarkBounds } from '../../constants/siteLayout';
 import { PROCEDURAL_TEXTURES } from '../../utils/sharedMaterials';
 import { MOUNTAIN_RIDGE_GEOMETRIES } from '../environment/OptimizedSkySystem';
 import * as THREE from 'three';
+import { foliageJitter, type TreeInstance } from './InstancedFoliage';
+import { createTreeMatrix } from './treeForms';
 import {
   CULVERT_HEADWALL,
   CULVERT_BANK,
@@ -16,6 +18,10 @@ import {
   ROAD_TUNNEL_ROAD_MATERIAL,
   ROAD_TUNNEL_TAIL,
   ROAD_TUNNEL_TREES,
+  CUTTING_TREES,
+  CUTTING_STONE,
+  ROAD_TUNNEL_HILL,
+  TunnelCopse,
   createVictorianTunnelPortalGeometry,
   createVictorianTunnelSideGeometry,
 } from './Tunnel';
@@ -76,6 +82,155 @@ describe('rounded road tunnel hill', () => {
     geometry.dispose();
   });
 
+  it('beds the copse and the rock ledges in both cuttings without entering the tunnel', () => {
+    const geometry = createRoadTunnelHillGeometry();
+    const bank = new THREE.Mesh(geometry, ROAD_TUNNEL_EARTH_MATERIAL);
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+    function heightAt(x: number, z: number) {
+      ray.ray.origin.set(x, 40, z);
+      return ray.intersectObject(bank)[0]?.point.y ?? -Infinity;
+    }
+    expect(CUTTING_TREES.length).toBeGreaterThan(54);
+    expect(CUTTING_TREES.length).toBeLessThan(108);
+    for (const {
+      position: [x, y, z],
+    } of CUTTING_TREES.slice(ROAD_TUNNEL_TREES.length)) {
+      expect(z).toBeLessThanOrEqual(-10);
+      expect(heightAt(x, z) - y).toBeCloseTo(0.035, 4);
+      if (Math.abs(x) < ROAD_TUNNEL_BORE.halfWidth + 0.4)
+        expect(y).toBeGreaterThan(ROAD_TUNNEL_BORE.height + 2);
+    }
+    const p = CUTTING_STONE.getAttribute('position');
+    const n = CUTTING_STONE.getAttribute('normal');
+    expect(p.count / 3).toBeGreaterThan(1500);
+    expect(p.count / 3).toBeLessThan(3000);
+    let nearest = Infinity,
+      minNormal = 1;
+    for (let i = 0; i < p.count; i++) {
+      nearest = Math.min(nearest, Math.abs(p.getX(i)));
+      minNormal = Math.min(minNormal, Math.hypot(n.getX(i), n.getY(i), n.getZ(i)));
+    }
+    expect(nearest).toBeGreaterThan(ROAD_TUNNEL_BORE.halfWidth + 1.2);
+    expect(minNormal).toBeGreaterThan(0.999);
+    // The lowest point of each separate rock is buried in the drawn hill.
+    const unit = new THREE.DodecahedronGeometry(1);
+    const count = unit.getAttribute('position').count;
+    for (let start = 0; start < p.count; start += count) {
+      let k = start;
+      for (let i = start + 1; i < start + count; i++) if (p.getY(i) < p.getY(k)) k = i;
+      expect(p.getY(k)).toBeLessThan(heightAt(p.getX(k), p.getZ(k)));
+    }
+    unit.dispose();
+    geometry.dispose();
+  });
+
+  it('seats the rendered copse on the bank, clear of the ledges and passage', () => {
+    const { children } = TunnelCopse().props;
+    const planted: readonly TreeInstance[] = children[0].props.trees;
+    const bank = new THREE.Mesh(ROAD_TUNNEL_HILL, ROAD_TUNNEL_EARTH_MATERIAL);
+    const rock = new THREE.Mesh(CUTTING_STONE, children[1].props.material);
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+    const foot = new THREE.Vector3();
+    let highest = -Infinity,
+      throughStone = 0,
+      closest = Infinity;
+    for (const [i, tree] of planted.entries()) {
+      const { position, type, scale = 1 } = tree;
+      const [x, y, z] = position;
+      const form = foliageJitter(position);
+      const matrix = createTreeMatrix(
+        position,
+        scale * form.scaleJitter,
+        form.rotY,
+        type === 'pine'
+      );
+      // Both trunk LODs have the same foot. Test the transformed rim, not
+      // the planting point: that point can sit below turf while half the
+      // root flare is in the air on a steep slope.
+      const radius = type === 'pine' ? 0.24 : 0.32;
+      for (let j = 0; j < 12; j++) {
+        const angle = (j * Math.PI) / 6;
+        foot.set(radius * Math.cos(angle), 0, radius * Math.sin(angle)).applyMatrix4(matrix);
+        ray.ray.origin.set(foot.x, 40, foot.z);
+        const ground = ray.intersectObject(bank, false)[0]?.point.y ?? -Infinity;
+        highest = Math.max(highest, foot.y - ground);
+        if ((ray.intersectObject(rock, false)[0]?.point.y ?? -Infinity) > ground) throughStone++;
+      }
+      for (let j = 0; j < i; j++) {
+        const [u, , v] = planted[j].position;
+        closest = Math.min(closest, Math.hypot(x - u, z - v));
+      }
+      if (Math.abs(x) < ROAD_TUNNEL_BORE.halfWidth + 0.4)
+        expect(y).toBeGreaterThan(ROAD_TUNNEL_BORE.height + 2);
+    }
+    expect(planted).toHaveLength(CUTTING_TREES.length);
+    expect(throughStone).toBe(0);
+    expect(highest).toBeLessThanOrEqual(0.001);
+    expect(closest).toBeGreaterThanOrEqual(3.4);
+  });
+
+  it('gives even the thinnest edge of a gritstone joint a proper texture area', () => {
+    const uv = CUTTING_STONE.getAttribute('uv');
+    const p = CUTTING_STONE.getAttribute('position');
+    const ab = new THREE.Vector3(),
+      ac = new THREE.Vector3(),
+      anchor = new THREE.Vector3();
+    let smallest = Infinity;
+    for (let i = 0; i < p.count; i += 3) {
+      anchor.fromBufferAttribute(p, i);
+      ab.fromBufferAttribute(p, i + 1).sub(anchor);
+      ac.fromBufferAttribute(p, i + 2).sub(anchor);
+      const area = ab.cross(ac).length();
+      const projected = Math.abs(
+        (uv.getX(i + 1) - uv.getX(i)) * (uv.getY(i + 2) - uv.getY(i)) -
+          (uv.getX(i + 2) - uv.getX(i)) * (uv.getY(i + 1) - uv.getY(i))
+      );
+      smallest = Math.min(smallest, projected / area);
+    }
+    expect(smallest).toBeGreaterThan(0.001);
+  });
+
+  it('keeps the grit free from repeating diagonal stripes', () => {
+    const material: THREE.MeshStandardMaterial = TunnelCopse().props.children[1].props.material;
+    const { data, width, height } = (material.map as THREE.DataTexture).image;
+    if (!(data instanceof Uint8Array)) throw new Error('The rock atlas needs colour bytes');
+    // Remove the broad stone courses. A sine of linear texel index
+    // imposed a diagonal weave with a fixed phase on every exposed face.
+    const grain = (x: number, y: number) => {
+      const at = (i: number, j: number) => data[(j * width + i) * 4 + 1];
+      return 4 * at(x, y) - at(x - 1, y) - at(x + 1, y) - at(x, y - 1) - at(x, y + 1);
+    };
+    let power = 0,
+      across = 0,
+      along = 0;
+    for (let y = 3; y < height - 3; y++)
+      for (let x = 3; x < width - 3; x++) {
+        const g = grain(x, y);
+        power += g * g;
+        across += g * grain(x + 2, y - 2);
+        along += g * grain(x + 2, y + 2);
+      }
+    expect(Math.max(Math.abs(across), Math.abs(along)) / power).toBeLessThan(0.15);
+  });
+
+  it('lets the baked grass hue carry through the road and rail banks, including their shaded shoulders', () => {
+    const hill = createRoadTunnelHillGeometry(90),
+      c = hill.getAttribute('color');
+    const { color } = ROAD_TUNNEL_EARTH_MATERIAL;
+    const p = hill.getAttribute('position');
+    let mean = 0,
+      n = 0;
+    for (let i = 0; i < c.count; i++) {
+      if (p.getY(i) < 6 || Math.abs(p.getX(i)) < 6.4 || p.getZ(i) < -84) continue;
+      mean +=
+        c.getX(i) * color.r * 0.2126 + c.getY(i) * color.g * 0.7152 + c.getZ(i) * color.b * 0.0722;
+      n++;
+    }
+    hill.dispose();
+    expect(n).toBeGreaterThan(30);
+    expect(mean / n).toBeGreaterThan(0.6);
+    expect(mean / n).toBeLessThanOrEqual(1);
+  });
   it('uses metre-scaled grass without changing the shared terrain samplers', () => {
     const material = ROAD_TUNNEL_EARTH_MATERIAL;
     expect(material.map!.repeat.toArray()).toEqual([1 / 8, 1 / 8]);

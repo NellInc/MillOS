@@ -44,6 +44,7 @@ import { useQCLabStore } from '../../stores/qcLabStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useSafetyStore } from '../../stores/safetyStore';
 import { useUIStore } from '../../stores/uiStore';
+import { safeJSONStorage, suspendPersistence } from '../../stores/storage';
 import { captureUnifiedTickState, resetUnifiedTickState } from '../../systems/UnifiedGameTick';
 import { MachineType } from '../../types';
 import {
@@ -993,6 +994,26 @@ describe('atomic local physical shift continuation', () => {
     }
   });
 
+  it('blocks companion writes on an external save before the next physical interval', async () => {
+    dispose = installPhysicalSession();
+    ready();
+    const key = 'millos-chronicle';
+    const winner = { state: { charter: 'winner' }, version: 1 };
+    await safeJSONStorage.setItem(key, winner);
+    const elsewhere = encodePhysicalSession(capturePhysicalSession());
+    localStorage.setItem(PHYSICAL_SESSION_KEY, elsewhere);
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: PHYSICAL_SESSION_KEY, newValue: elsewhere })
+    );
+    await safeJSONStorage.setItem(key, { state: {}, version: 1 });
+    await safeJSONStorage.removeItem(key);
+    expect(await safeJSONStorage.getItem(key)).toEqual(winner);
+    dispose();
+    dispose = undefined;
+    await safeJSONStorage.removeItem(key);
+    expect(await safeJSONStorage.getItem(key)).toBeNull();
+  });
+
   it('preserves a record created by another tab before this tab writes its first save', () => {
     dispose = installPhysicalSession();
     ready();
@@ -1347,4 +1368,13 @@ describe('save size and scene-owner visibility', () => {
       vi.useRealTimers();
     }
   });
+});
+
+it('does not save the old shift on pagehide when Reset precedes the very first save', () => {
+  dispose = installPhysicalSession();
+  ready();
+  suspendPersistence();
+  localStorage.clear();
+  exit();
+  expect(localStorage.getItem(PHYSICAL_SESSION_KEY)).toBeNull();
 });

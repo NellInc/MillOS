@@ -216,7 +216,7 @@ export class AlarmManager {
    * Evaluate a tag value against alarm thresholds.
    * Call this for every SCADA value update.
    */
-  evaluate(tagValue: TagValue): void {
+  evaluate(tagValue: TagValue, plannedLow = false): void {
     const now = Date.now();
     const tag = this.tagThresholds.get(tagValue.tagId);
     if (!tag) return;
@@ -247,15 +247,17 @@ export class AlarmManager {
     const deadband = tag.deadband ?? 0;
 
     // Check if alarm is suppressed
-    if (this.isAlarmSuppressed(tag.id)) {
+    if (this.isAlarmSuppressed(tag.id) || tagValue.quality === 'STALE') {
       return;
     }
 
-    // Check quality alarm first. A sustained BAD signal is one condition, not
-    // one occurrence per sample.
+    // Keep signal loss separate from the process band: on recovery a jump
+    // from HIHI to LO still needs to retire HIHI, even across a failed sensor.
+    const signal = this.activeAlarms.get(`${tag.id}-BAD_QUALITY`);
+    const signalFailed = signal && signal.state !== 'RTN_UNACK';
     if (tagValue.quality === 'BAD') {
       const safeValue = Number.isFinite(numValue) ? numValue : (lastState?.value ?? 0);
-      if (!lastState?.inAlarm || lastState.type !== 'BAD_QUALITY') {
+      if (!signalFailed) {
         this.raiseAlarm(
           tag,
           'BAD_QUALITY',
@@ -265,7 +267,6 @@ export class AlarmManager {
           tagValue.quality
         );
       }
-      this.lastAlarmStates.set(tag.id, { inAlarm: true, type: 'BAD_QUALITY', value: safeValue });
       return;
     }
 
@@ -273,10 +274,15 @@ export class AlarmManager {
     if (!Number.isFinite(numValue)) {
       return;
     }
+    if (signalFailed) {
+      if (tagValue.quality !== 'GOOD') return;
+      this.clearAlarm(tag.id, 'BAD_QUALITY');
+    }
 
     // A stopped machine's speed and flow legitimately read zero.
     const designedStop =
-      tag.simulation?.statusDependent === true && this.stoppedEquipment.has(tag.machineId);
+      plannedLow ||
+      (tag.simulation?.statusDependent === true && this.stoppedEquipment.has(tag.machineId));
 
     // Determine alarm condition (check from most severe to least)
     let alarmType: AlarmType | null = null;
@@ -348,7 +354,7 @@ export class AlarmManager {
       if (!lastState?.inAlarm || lastState.type !== alarmType) {
         // Retire every standing alarm the new condition contradicts: the
         // higher alarm on de-escalation (no CRITICAL beside the HI/LO that
-        // replaces it), a bad-quality alarm once a good sample arrives, and
+        // replaces it), and
         // the opposite side when the value jumps across the normal band.
         // Escalation keeps HI under HIHI (and LO under LOLO): it still holds.
         if (lastState?.inAlarm && lastState.type) {
@@ -356,7 +362,6 @@ export class AlarmManager {
           const isLow = (type: AlarmType) => type === 'LO' || type === 'LOLO';
           const retire: AlarmType[] = [];
           if (
-            lastState.type === 'BAD_QUALITY' ||
             (lastState.type === 'HIHI' && alarmType === 'HI') ||
             (lastState.type === 'LOLO' && alarmType === 'LO')
           ) {

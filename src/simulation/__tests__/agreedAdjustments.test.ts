@@ -222,21 +222,26 @@ describe('the people who use the adjustments', () => {
       ...DOCK_PLATFORM_OBSTACLES,
       ...hallDressingSolids().filter((solid) => solid.minY < 1.2),
     ];
+    let comparisons = 0;
     for (const id of ['mill-quality-bench', 'mill-packing-quiet']) {
       const person = roster.get(id)!;
       const margin = person.mobility === 'wheelchair' ? WHEELCHAIR.halfWidth : 0.25;
       for (let h = 0; h < routineDuration(person); h += 0.002) {
         const [x, , z] = sampleCommunityPerson(person, h).position;
-        for (const o of obstacles)
-          expect(
+        // Keep every sample, but only build a diagnostic on contact.
+        for (const o of obstacles) {
+          comparisons++;
+          if (
             x > o.minX - margin &&
-              x < o.maxX + margin &&
-              z > o.minZ - margin &&
-              z < o.maxZ + margin,
-            `${id} meets ${o.id} at ${x},${z}`
-          ).toBe(false);
+            x < o.maxX + margin &&
+            z > o.minZ - margin &&
+            z < o.maxZ + margin
+          )
+            throw new Error(`${id} meets ${o.id} at ${x},${z} at hour ${h}`);
+        }
       }
     }
+    expect(comparisons).toBeGreaterThan(0);
   });
 
   it('takes the quiet-room break in the booked half hours', () => {

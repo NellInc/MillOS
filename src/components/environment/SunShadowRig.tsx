@@ -176,7 +176,7 @@ export const LEAD_GROUND_FRACTION = 0.5;
 export const EXTENT_QUANTUM = 4;
 
 /** `normalBias`, in world-space texels of the current fit. */
-export const NORMAL_BIAS_TEXELS = 1.35;
+export const NORMAL_BIAS_TEXELS = 1.06;
 
 /** Clamp for the derived normal bias, in world units. */
 export const NORMAL_BIAS_RANGE = { min: 0.02, max: 0.28 };

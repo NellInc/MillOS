@@ -631,6 +631,30 @@ it('keeps coloured cereal geometry finite, bounded and attached at its actual ve
   expect(GRAIN_FIELD_MATERIAL.map).toBeNull();
 });
 
+it('bends the ears with their beards and keeps the glume normals smooth across split vertices', () => {
+  const ears = GRAIN_PLANT_GEOMETRY.ears;
+  const p = ears.getAttribute('position'),
+    n = ears.getAttribute('normal');
+  const apex = new THREE.Vector3(),
+    normal = new THREE.Vector3();
+  const shared = new Map<string, THREE.Vector3>();
+  let smooth = 0;
+  for (let i = 0; i < p.count; i++) {
+    normal.fromBufferAttribute(n, i);
+    const v = new THREE.Vector3().fromBufferAttribute(p, i);
+    if (v.y > apex.y) apex.copy(v);
+    const key = v.toArray().join(',');
+    const previous = shared.get(key);
+    if (previous && normal.dot(previous) > 0.999) smooth++;
+    shared.set(key, normal.clone());
+    expect(normal.length()).toBeCloseTo(1, 5);
+  }
+  // Flat octahedra meet with different normals. Each eight-face kernel
+  // has six unique poles, leaving 18 repeated smooth vertices.
+  expect(smooth).toBeGreaterThanOrEqual(3 * 8 * 18);
+  expect(apex.z).toBeGreaterThan(0.09);
+});
+
 it('retains all planting roots with identical transforms and conservative wind bounds for every part', () => {
   const meshes = Object.values(GRAIN_PLANT_GEOMETRY).map(
     (g) => new THREE.InstancedMesh(g, GRAIN_FIELD_MATERIAL, GRAIN_FIELD_COUNT)

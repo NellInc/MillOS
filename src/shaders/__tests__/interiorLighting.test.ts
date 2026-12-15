@@ -298,6 +298,16 @@ describe('roof occlusion for the tier with no shadow map', () => {
 });
 
 describe('chunk installation', () => {
+  it('falls back to the geometric normal before a bad mapped sample reaches lighting', () => {
+    const begin = patchInteriorLightingBegin(originalBegin);
+    const guard = begin.indexOf('normal = nonPerturbedNormal;');
+    expect(guard).toBeGreaterThan(0);
+    expect(guard).toBeLessThan(begin.indexOf('vec3 geometryNormal = normal;'));
+    expect(begin.slice(0, guard)).toContain('USE_NORMALMAP_TANGENTSPACE');
+    expect(begin.slice(0, guard)).toContain('floatBitsToUint( abs( normal ) )');
+    expect(patchInteriorLightingBegin(begin)).toBe(begin);
+  });
+
   it('applies roof occlusion to directional light only when there is no shadow map', () => {
     const begin = patchInteriorLightingBegin(originalBegin);
     const directional = begin.slice(begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'));

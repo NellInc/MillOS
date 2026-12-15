@@ -490,7 +490,7 @@ export function planShipment(input: ShipmentPlanInput): ShipmentPlan {
   const loads = trimLoads(allocation.loads, targetKg);
   return {
     materialType,
-    orderId,
+    orderId: loads[0]?.orderId ?? orderId,
     targetKg,
     readyAtKg,
     releasedKg,

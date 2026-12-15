@@ -25,6 +25,7 @@ import {
 } from '../simulation/intakeProposal';
 import { seededUnit } from '../simulation/partnerProposals';
 import { readPlantClock } from '../utils/timeFormatting';
+import { MILLBROOK_PREFIX } from '../simulation/farmHarvest';
 
 /** The lot as the tick hands it over: already intake facts, raised this tick. */
 export type ArrivedLot = IntakeFacts;
@@ -257,7 +258,9 @@ export function receiveLot(effect: {
     materialType: 'wheat_grain',
     siloId: effect.siloId,
     gameClock: readPlantClock(),
-    ...(effect.supplier ? { supplier: effect.supplier } : {}),
+    ...(effect.supplier?.startsWith(MILLBROOK_PREFIX)
+      ? { localHarvest: effect.supplier }
+      : { supplier: effect.supplier ?? undefined }),
   });
   if (taken > 0)
     useOperationsCampaignStore

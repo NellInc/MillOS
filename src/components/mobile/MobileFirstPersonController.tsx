@@ -1,14 +1,18 @@
+import { carryPassenger, leaveRoute, route42 } from '../../stores/route42Ride';
+import { galleryLift } from '../../stores/galleryLift';
+import { SEATED_EYE, useWheelchairMode } from '../../stores/wheelchairMode';
 import React, { useRef, useEffect } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Forklift, Hand, Move } from 'lucide-react';
 import { useMobileControlStore } from '../../stores/mobileControlStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
+import { clampWalkingSpawn } from '../../utils/castleNavigation';
 import {
+  chairSpawnClear,
   sampleWalkingGroundHeight,
-  clampWalkingSpawn,
   moveWalkingPosition,
-} from '../../utils/castleNavigation';
+} from '../../utils/stepFreeNavigation';
 import { findFreeWalkingSpawn, walkingCollides } from '../../utils/firstPersonSpawn';
 import { getTerrainGridSegments } from '../terrain/terrainTypes';
 import { FIRST_PERSON_EYE_HEIGHT, clampNavigationDelta } from '../../utils/cameraNavigation';
@@ -33,7 +37,7 @@ import { updateSiloCard } from '../worldCard/worldCardStore';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 // Movement configuration: paces come from utils/walkingPace.ts (D16), as on desktop.
-const PLAYER_HEIGHT = FIRST_PERSON_EYE_HEIGHT;
+
 const PLAYER_RADIUS = 0.4;
 const FPS_FOV = 75; // Reduced FOV for mobile to reduce fish-eye effect
 const LOOK_SENSITIVITY = 0.006; // Fine-tuned for smooth mobile experience
@@ -57,7 +61,14 @@ let aimCamera: THREE.Camera | null = null;
  * so a sound it starts stays inside the user gesture. True when it acted.
  */
 export function activateMobileAim(): boolean {
-  if (!aimCamera || useForkliftDriveStore.getState().drivenId) return false;
+  if (
+    route42.riding ||
+    galleryLift.moving ||
+    galleryLift.upstairs ||
+    !aimCamera ||
+    useForkliftDriveStore.getState().drivenId
+  )
+    return false;
   aimCamera.getWorldDirection(_aimDirection);
   return activateAimedInteractable(aimCamera.position, _aimDirection);
 }
@@ -70,7 +81,12 @@ const collides = walkingCollides;
  * (utils/firstPersonSpawn.ts, shared with the desktop controller).
  */
 const findFreeSpawn = (x: number, z: number): [number, number] =>
-  findFreeWalkingSpawn(x, z, getTerrainGridSegments(useGraphicsStore.getState().graphics.quality));
+  findFreeWalkingSpawn(
+    x,
+    z,
+    getTerrainGridSegments(useGraphicsStore.getState().graphics.quality),
+    useWheelchairMode.getState().enabled ? chairSpawnClear : undefined
+  );
 
 /**
  * Mobile-friendly first-person controller.
@@ -78,6 +94,8 @@ const findFreeSpawn = (x: number, z: number): [number, number] =>
  * No pointer lock required - works on touch devices.
  */
 export const MobileFirstPersonController: React.FC = () => {
+  const chair = useWheelchairMode((s) => s.enabled);
+  const PLAYER_HEIGHT = chair ? SEATED_EYE : FIRST_PERSON_EYE_HEIGHT;
   const { camera, gl, scene } = useThree();
   const velocity = useRef(new THREE.Vector3());
   const direction = useRef(new THREE.Vector3());
@@ -128,6 +146,8 @@ export const MobileFirstPersonController: React.FC = () => {
     aimCamera = camera;
 
     return () => {
+      leaveRoute();
+      galleryLift.reset();
       if (aimCamera === camera) aimCamera = null;
       clearAimedInteractable();
       unlinkSceneInteractables();
@@ -143,7 +163,7 @@ export const MobileFirstPersonController: React.FC = () => {
         camera.updateProjectionMatrix();
       }
     };
-  }, [camera]);
+  }, [camera, PLAYER_HEIGHT]);
 
   // Touch-to-look handlers
   useEffect(() => {
@@ -239,7 +259,10 @@ export const MobileFirstPersonController: React.FC = () => {
     // the no-movement early-return below, so touch-to-look did nothing unless a
     // D-pad direction was also held.
     const drive = useForkliftDriveStore.getState();
-    if (drive.drivenId && writtenYawRef.current !== null) {
+    const riding =
+      carryPassenger(camera, PLAYER_HEIGHT) ||
+      galleryLift.carry(camera, PLAYER_HEIGHT, delta, !!drive.drivenId);
+    if ((drive.drivenId || riding) && writtenYawRef.current !== null) {
       // In a seat the forklift carries the camera and turns it with the cab
       // (ForkliftSystem). Fold that turn into the look, or the write below
       // would undo it and the view would stay fixed while the truck turns.
@@ -255,6 +278,13 @@ export const MobileFirstPersonController: React.FC = () => {
     linkSceneInteractables(scene);
     writeFirstPersonPose(camera.position.x, camera.position.z, writtenYawRef.current);
 
+    if (riding || galleryLift.upstairs) {
+      if (!riding && dpadDirection)
+        galleryLift.walk(camera, dpadDirection.x, -dpadDirection.y, isSprinting, dt);
+      drive.setInReach(null);
+      clearAimedInteractable();
+      return;
+    }
     // Driving: the D-pad is throttle and steering (forks are their own buttons,
     // MobileControlsOverlay), and the seat owns the camera's position.
     if (drive.drivenId) {
@@ -288,7 +318,7 @@ export const MobileFirstPersonController: React.FC = () => {
     // back down. The height is held between frames, so lifting the thumb
     // leaves the body where it is on the rungs (report 04 F8).
     const ladder = siloLadderAt(camera.position.x, camera.position.z);
-    if (ladder) {
+    if (ladder && !chair) {
       const climb = dpadDirection ? -dpadDirection.y : 0;
       const eye = Math.min(
         ladder.height,
@@ -315,7 +345,7 @@ export const MobileFirstPersonController: React.FC = () => {
       return;
     }
     climbHeight.current = null;
-    updateSiloCard(siloAtTop, null);
+    updateSiloCard(siloAtTop, chair ? (ladder?.siloId ?? null) : null);
     camera.position.y = groundEye;
     drive.setInReach(
       forkliftInReach(camera.position.x, camera.position.y, camera.position.z, segments)
@@ -340,7 +370,10 @@ export const MobileFirstPersonController: React.FC = () => {
     direction.current.normalize();
 
     // A person's pace in the hall, a jog and a run outside it (D16).
-    const speed = walkingPace(camera.position.x, camera.position.z, isSprinting);
+    const speed = Math.min(
+      chair ? (isSprinting ? 2.7 : 1.4) : Infinity,
+      walkingPace(camera.position.x, camera.position.z, isSprinting)
+    );
 
     // Get forward and right vectors from the (already-updated) camera orientation
     _forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -364,7 +397,9 @@ export const MobileFirstPersonController: React.FC = () => {
       segments,
       true,
       PLAYER_HEIGHT,
-      checkCollision
+      checkCollision,
+      chair ? 1.48 : 1.8,
+      chair
     );
   });
 

@@ -16,6 +16,8 @@ import {
   LONG_CANE,
   WHEELCHAIR,
   WHEELCHAIR_PUSH,
+  TOWN_HALL_FRAME,
+  townHallRampHeight,
   longCanePoints,
 } from '../../constants/accessibilityLayout';
 import type { MobilityAid } from '../../simulation/agreedAdjustments';
@@ -27,6 +29,8 @@ export interface MobilityState {
   aid: MobilityAid;
   /** Wheel turn, radians, from the ground actually covered. */
   wheelAngle: number;
+  /** Opposed push-rim turn for manoeuvring in the coach doorway. */
+  wheelTurn?: number;
   /** Push cycle, radians: one cycle per WHEELCHAIR_PUSH.metresPerPush. */
   push: number;
   /** 0 hands on the rims, 1 hands at the work surface. */
@@ -105,6 +109,27 @@ export function advanceMobility(
 // ---------------------------------------------------------------------------
 // Wheelchair
 // ---------------------------------------------------------------------------
+
+/**
+ * Pitch the chair and its rider together, after easing the heading. The front
+ * and rear tyres meet a change of grade at different times. The support line
+ * between them also lifts the root a little at a concave landing join.
+ * A held pose needs no extra key: x, z and yaw determine the correction.
+ */
+export function placeChairOnTownHallRamp(root: THREE.Group): void {
+  const x = TOWN_HALL_FRAME.x - root.position.x;
+  const z = TOWN_HALL_FRAME.z - root.position.z;
+  const c = Math.cos(root.rotation.y);
+  const rear = townHallRampHeight(x, z - c * WHEELCHAIR.axleZ);
+  const front = townHallRampHeight(x, z - c * WHEELCHAIR.casterAxleZ);
+  if (rear === null || front === null || rear === front) {
+    if (root.rotation.x !== 0) root.rotation.x = 0;
+    return;
+  }
+  const pitch = Math.atan2(rear - front, WHEELCHAIR.casterAxleZ - WHEELCHAIR.axleZ);
+  root.rotation.set(pitch, root.rotation.y, 0, 'YXZ');
+  root.position.y = rear + WHEELCHAIR.axleZ * Math.sin(pitch);
+}
 
 const FRAME_METAL = new THREE.MeshStandardMaterial({
   name: 'wheelchair-frame',
@@ -221,7 +246,7 @@ function createWheelchairFrame(): THREE.BufferGeometry {
       parts.push(
         tube(
           [cx + forkSide * 0.014, W.casterRadius * 2 + 0.04, W.casterZ],
-          [cx + forkSide * 0.018, W.casterRadius, W.casterZ + 0.03],
+          [cx + forkSide * 0.018, W.casterRadius, W.casterAxleZ],
           0.0065
         )
       );
@@ -401,11 +426,13 @@ const WHEELCHAIR_GEOMETRY = (() => {
 
 function Wheelchair({ state }: { state: MobilityState }) {
   const wheels = useRef<Array<THREE.Group | null>>([]);
-  const lastAngleRef = useRef(Number.NaN);
   useFrame(() => {
-    if (state.wheelAngle === lastAngleRef.current) return;
-    lastAngleRef.current = state.wheelAngle;
-    for (const wheel of wheels.current) if (wheel) wheel.rotation.x = state.wheelAngle;
+    const steer = state.wheelTurn ?? 0;
+    for (let i = 0; i < 2; i++) {
+      const wheel = wheels.current[i];
+      const angle = state.wheelAngle + (i === 0 ? steer : -steer);
+      if (wheel && wheel.rotation.x !== angle) wheel.rotation.x = angle;
+    }
   });
   const W = WHEELCHAIR;
   return (
@@ -430,7 +457,7 @@ function Wheelchair({ state }: { state: MobilityState }) {
           key={side}
           geometry={WHEELCHAIR_GEOMETRY.caster}
           material={TYRE}
-          position={[side * W.casterX, W.casterRadius, W.casterZ + 0.03]}
+          position={[side * W.casterX, W.casterRadius, W.casterAxleZ]}
         />
       ))}
     </group>

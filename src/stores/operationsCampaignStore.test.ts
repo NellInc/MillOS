@@ -6,6 +6,7 @@ import {
 } from './materialFlowStore';
 import { useOperationsCampaignStore, type CampaignTickContext } from './operationsCampaignStore';
 import { gradeShift, shiftGradeReasons } from '../simulation/shiftReview';
+import { planShipment, shipmentOrdersFrom } from '../simulation/shipmentPlan';
 
 const flourBatch: ProductionBatch = {
   id: 'batch-0001',
@@ -624,6 +625,78 @@ describe('autonomous operations programme', () => {
       maintenance: 0,
       demurrage: 0,
     });
+  });
+
+  it('charges only time past due, including the tick that delivers the remaining kilograms', () => {
+    const store = useOperationsCampaignStore.getState();
+    const order = { ...store.orders[0], requiredKg: 5000 };
+    useOperationsCampaignStore.setState({ orders: [order] });
+    store.tickCampaign((order.dueAtMinute + 5) * 60, context());
+    const rate = order.requiredKg * order.latePenaltyPerKgHour;
+    expect(useOperationsCampaignStore.getState().economics.latePenalties).toBeCloseTo(rate / 12);
+    store.tickCampaign(
+      5 * 60,
+      context({ manifests: [shippingManifest], productionBatches: [flourBatch] })
+    );
+    const after = useOperationsCampaignStore.getState();
+    expect(after.costRates.late).toBe(0);
+    expect(after.economics.latePenalties).toBeCloseTo(rate / 6);
+    expect(after.shiftMetrics.latePenalties).toBeCloseTo(rate / 6);
+  });
+
+  it('debits stock once when the same manifest arrives twice together', () => {
+    const store = useOperationsCampaignStore.getState();
+    const ship = (manifests: MaterialManifest[]) => {
+      store.tickCampaign(60, context({ manifests, productionBatches: [flourBatch] }));
+      return useOperationsCampaignStore.getState().economics;
+    };
+    const once = ship([shippingManifest]);
+    expect(once.revenue).toBeGreaterThan(0);
+    expect(once.stockHeld).toBeLessThan(0);
+    store.resetCampaign();
+    expect(ship([shippingManifest, shippingManifest])).toEqual(once);
+  });
+
+  it('pays each order its planned share when the packer drains the shared high grade first', () => {
+    const store = useOperationsCampaignStore.getState();
+    const strong = { ...store.orders[0], requiredKg: 2000 };
+    const community = { ...store.orders[2], requiredKg: 3000, dueAtMinute: 120 };
+    const orders = [strong, community];
+    useOperationsCampaignStore.setState({ orders });
+    const batches = [
+      { ...flourBatch, producedKg: 3000, qualityScore: 96 },
+      { ...flourBatch, id: 'batch-0002', packerId: 'packer-1', producedKg: 2000, qualityScore: 93 },
+    ];
+    const plan = planShipment({
+      orders: shipmentOrdersFrom(orders),
+      activeOrderId: strong.id,
+      truck: { materialType: 'flour', loadedKg: 0, capacityKg: 5000 },
+      stock: batches.map((batch) => ({
+        ...batch,
+        disposition: 'released',
+        availableKg: batch.producedKg,
+      })),
+    });
+    expect(plan.loads.map((load) => load.kg)).toEqual([2000, 1000, 2000]);
+    const manifest = {
+      ...shippingManifest,
+      orderLoads: plan.loads,
+      productBatches: [
+        { batchId: batches[0].id, amount: 1500 },
+        { batchId: batches[0].id, amount: 1500 },
+        { batchId: batches[1].id, amount: 2000 },
+      ],
+    };
+    const delivery = context({ manifests: [manifest], productionBatches: batches });
+    store.tickCampaign(60, delivery);
+    store.tickCampaign(60, delivery);
+    const after = useOperationsCampaignStore.getState();
+    expect(after.orders.map((order) => order.shippedKg)).toEqual([2000, 3000]);
+    expect(after.orders.every((order) => order.status === 'fulfilled')).toBe(true);
+    expect(after.shiftMetrics.dispatchedKg).toBe(5000);
+    expect(after.economics.revenue).toBeCloseTo(
+      2000 * strong.revenuePerKg + 3000 * community.revenuePerKg
+    );
   });
 
   it('judges a shipped batch by the quality it was made at, not the plant reading at dispatch', () => {

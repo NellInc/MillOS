@@ -59,6 +59,7 @@ import {
   SLAB_JOINT_WIDTH,
 } from '../../utils/concreteSlab';
 import { WORLD_SURFACE_STRENGTH } from '../../utils/worldSurface';
+import { injectCloudShadow } from '../../shaders/skyClouds';
 import { GRASS_GRIT_CELL, SURFACE_GRIT_GLSL } from '../../utils/surfaceGrit';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -324,6 +325,8 @@ const vertexShaderWorldPos = `
  * where reflectedLight is in scope).
  */
 const fragmentShaderPreamble = `
+  #define MILLOS_RIDGE_TERRAIN
+  float millosTerrainSky = 1.0;
   ${WET_GROUND_GLSL}
   ${WET_PUDDLE_REFLECTION_GLSL}
   ${CONCRETE_SLAB_GLSL}
@@ -545,11 +548,9 @@ ${GRASS_BLADE_LEAN_GLSL}
       weights = w / (w.r + w.g + w.b + w.a + 1e-4);
     }
 
-    vec3 albedo =
-      albedoGrass * weights.r +
-      albedoAsphalt * weights.g +
-      albedoRoad * weights.b +
-      albedoDirt * weights.a;
+    vec3 macroTint = vec3(1.0);
+    float grassBreak = 1.0;
+    float ripe = 0.38;
 
     // Macro variation. A low-frequency control map at 175 world units, plus an
     // optional second tap at 38 units (rotated to decorrelate it), shared by all
@@ -599,7 +600,7 @@ ${GRASS_BLADE_LEAN_GLSL}
 
       // Range kept inside 0.78-1.22 so the field cannot be pushed bright enough
       // to clip against the sky.
-      vec3 macroTint = mix(vec3(0.72, 0.80, 0.66), vec3(1.22, 1.26, 0.96), dry);
+      macroTint = mix(vec3(0.72, 0.80, 0.66), vec3(1.22, 1.26, 0.96), dry);
       // Soiling is centred on 1.0, not on 1.0-to-darker: "soil" has mean 0.5, so
       // a mix(1.0, 0.88, soil) would have cost a flat 6% brightness everywhere
       // in exchange for the variation. This keeps the variation and the mean.
@@ -608,12 +609,30 @@ ${GRASS_BLADE_LEAN_GLSL}
       vec3 pavedMacro = vec3((0.85 + 0.3 * dry) * mix(1.04, 0.96, soil));
       macroTint = mix(pavedMacro, macroTint, clamp(weights.r + weights.a, 0.0, 1.0));
 
-      albedo *= mix(vec3(1.0), macroTint, uMacroAmount);
+      // Reuse the two existing scales. The alpha field breaks up the margins
+      // of the long dry sweeps without an extra noise sample or varying.
+      float exposure = dry + hue * 0.38 - (soil - 0.5) * 0.22 + (macroFar.a - 0.5) * 0.85;
+      ripe = mix(ripe, smoothstep(0.19, 0.87, exposure), uMacroAmount);
       // Grass tile break, mean-centred on 0.5 by the generator and standardised
       // to the same spread the grass surface height channel had, so the 0.55
       // stays the value it was calibrated at when this cost its own tap.
-      albedo *= 1.0 + (macroFar.a - 0.5) * 0.55 * weights.r * uMacroAmount;
+      grassBreak = 1.0 + (macroFar.a - 0.5) * 0.55 * weights.r * uMacroAmount;
     }
+
+    // Green leaves reflect some blue as well as green. Without it the display
+    // toe clips the blue channel to black and every sunny verge turns yellow.
+    // Dry, exposed tufts tend to straw; shade keeps a cooler, deeper green.
+    // Mix the pigments before splatting, so stone and soil keep their colours.
+    vec3 pasture = mix(vec3(0.59, 0.83, 0.35), vec3(1.16, 0.79, 0.16), ripe);
+    albedoGrass.b += pasture.b * albedoGrass.g;
+    albedoGrass.rg *= pasture.rg;
+    vec3 albedo =
+      albedoGrass * weights.r +
+      albedoAsphalt * weights.g +
+      albedoRoad * weights.b +
+      albedoDirt * weights.a;
+    albedo *= mix(vec3(1.0), macroTint, uMacroAmount);
+    albedo *= grassBreak;
 
     // Poured hardstanding: per-slab tone, the odd paler replaced slab, the
     // sawn joint and the grit either side of it. Weighted by the hardstanding
@@ -777,7 +796,7 @@ const fragmentShaderNormalReplace = `
 // <aomap_fragment> is the first point at which reflectedLight is in scope.
 const fragmentShaderAOReplace = `
   float terrainAOFactor = mix(1.0, gTerrainAO, uAOIntensity);
-  reflectedLight.indirectDiffuse *= terrainAOFactor;
+  reflectedLight.indirectDiffuse *= terrainAOFactor * millosTerrainSky;
   reflectedLight.indirectSpecular *= terrainAOFactor;
   float dryGrass = gTerrainGrassWeight * (1.0 - uSurfaceWetness);
   if (dryGrass > 0.001) {
@@ -995,7 +1014,7 @@ export function TerrainMaterial(props: TerrainMaterialProps) {
     // v16: ground character map (groundCharacter.ts), mown stripes, the
     // sun-warm gate replaced by a grazing sheen.
     // v17: the included concrete wear code changed (concreteSlab.ts, 2026-12-11).
-    mat.customProgramCacheKey = () => `terrain_v17_${hasDisplacementKey}`;
+    mat.customProgramCacheKey = () => `terrain_v17_${hasDisplacementKey}_cloud1_meadow1_ridge1`;
 
     // Inject custom shader code
     mat.onBeforeCompile = (shader) => {
@@ -1003,6 +1022,7 @@ export function TerrainMaterial(props: TerrainMaterialProps) {
       // uniform without triggering a shader recompile.
       Object.assign(shader.uniforms, uniformsRef.current!);
       injectTerrainShader(shader);
+      injectCloudShadow(shader);
       injectWaterCaustics(shader, RIVER_BED_CAUSTICS, RIVER_BED_CAUSTIC_UNIFORMS);
     };
 

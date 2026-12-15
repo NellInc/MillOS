@@ -54,6 +54,53 @@ describe('SCADAService real credential routing and replacement', () => {
     return service;
   }
 
+  it.each(['opcua', 'modbus', 'rest'] as const)(
+    'checks the complete mapping partition for %s',
+    async (type) => {
+      const service = create({ type, baseUrl: BASE, apiKeyAuth: 'x-api-key', pollInterval: 100 });
+      let mapped = 2;
+      const polls = vi.fn(() => ({
+        tags: MILL_TAGS.slice(0, mapped).map((tag) => ({
+          tagId: tag.id,
+          quality: 'GOOD',
+          value: 0,
+          timestamp: Date.now(),
+        })),
+        unmappedTagIds: MILL_TAGS.slice(mapped).map((tag) => tag.id),
+      }));
+      fetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: polls }));
+      if (type === 'rest') {
+        await expect(service.start()).rejects.toThrow(/snapshot/);
+        return;
+      }
+      await service.start();
+      expect(service.getAllValues()).toHaveLength(2);
+      expect(polls).toHaveBeenCalledTimes(1);
+      mapped = 1;
+      await vi.advanceTimersByTimeAsync(11999);
+      expect(polls).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(service.getState().connected).toBe(false);
+      expect(service.getValue(MILL_TAGS[1].id)?.quality).toBe('STALE');
+    }
+  );
+
+  it('never accepts an empty, overlapping or unexplained proxy partition', async () => {
+    const ids = MILL_TAGS.map((tag) => tag.id);
+    for (const missing of [ids, ids.slice(2), [...ids.slice(2), ids[2]], 'unknown']) {
+      const service = create({ type: 'modbus', proxyUrl: BASE });
+      fetchMock.mockImplementation(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          tags: [{ tagId: ids[0], quality: 'GOOD', value: 0, timestamp: Date.now() }],
+          unmappedTagIds: missing,
+        }),
+      }));
+      await expect(service.start()).rejects.toThrow(/snapshot/);
+    }
+  });
+
   it.each([
     { type: 'rest', apiKeyAuth: 'bearer', header: 'authorization', value: 'Bearer ' + KEY },
     { type: 'rest', apiKeyAuth: 'x-api-key', header: 'x-api-key', value: KEY },

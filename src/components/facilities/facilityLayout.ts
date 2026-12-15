@@ -269,8 +269,9 @@ export const FACILITY_WALLS: readonly FacilityWallLine[] = [
     outer: true,
     openings: [
       window('toilets-high', -24.4, -22.75, 1.7, 2.2, 'obscured-window'),
-      // Inward, hinged at its east frame; the vanity is opposite.
-      door('toilets-door', 'toilets', -21.65, 'to', -1),
+      // Outward like the next door. Swung in, the east leaf and last cubicle
+      // leave only 710 mm between them across the route to both basins.
+      door('toilets-door', 'toilets', -21.65, 'to', 1),
       // Outward into the hall (Approved Document M), hinged at its east frame.
       door('accessible-wc-door', 'accessible-wc', -19.5, 'to', 1),
       door('staff-room-door', 'staff-room', -16.6, 'from', -1),
@@ -545,8 +546,8 @@ export const ACCESSIBLE_WC = {
   basinRim: 0.72,
   /** Drop-down rail on the transfer side, 320 mm from the pan centre. */
   dropRailX: accessible.maxX - 0.45 - 0.32,
-  /** The cord hangs from the ceiling beside the pan, its lower bangle 100 mm up. */
-  pullCord: { x: -18.75, z: -30.95, bangles: [0.1, 0.9] as const },
+  /** Just outside the rail, clear of the transfer space. Lower bangle 100 mm up. */
+  pullCord: { x: accessible.maxX - 0.45 - 0.4, z: -30.95, bangles: [0.1, 0.9] as const },
   turning: { x: -19.25, z: -29.85, radius: 0.75 },
 } as const;
 

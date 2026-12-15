@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { sampleAtmosphere, sampleCelestial } from '../../simulation/atmosphere';
+import { DAYLIGHT_RIBBONS, RoofDaylight } from './roofDaylight';
 import { MachineData, MachineType } from '../../types';
 import { buildSpoutRoutes, SPOUT_PIPE_RADIUS } from '../flow/spoutRoutes';
 import { PIPE_SUPPORT_SEGMENTS, buildSpoutHangers, spoutRouteRadii } from '../SpoutingSystem';
@@ -344,6 +346,97 @@ describe('factory roof light paths', () => {
       const inner = at + Math.sign(toward - at) * half;
       const nearest = Math.min(...panelEnds[axis].map((end) => Math.abs(end - inner)));
       expect(nearest, `${axis} kerb at ${at.toFixed(3)}`).toBeGreaterThan(0.005);
+    }
+  });
+
+  it('keeps every angled light slice inside its pane and the hall, with the flour in the same light', () => {
+    const { panels, kerbs } = buildFactoryRoofEnvelope();
+    const { glazingBars } = buildFactoryRoofStructure();
+    const blocks = [...panels, ...kerbs, ...glazingBars].map(({ position, rotation, scale }) =>
+      new THREE.Matrix4()
+        .compose(
+          new THREE.Vector3(...position),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rotation ?? [0, 0, 0]))),
+          new THREE.Vector3(...scale)
+        )
+        .invert()
+    );
+    const unit = new THREE.Box3(
+      new THREE.Vector3(-0.5, -0.5, -0.5),
+      new THREE.Vector3(0.5, 0.5, 0.5)
+    );
+    const field = new RoofDaylight(),
+      mesh = new THREE.InstancedMesh(
+        new THREE.PlaneGeometry(),
+        new THREE.MeshBasicMaterial(),
+        DAYLIGHT_RIBBONS
+      );
+    const m = new THREE.Matrix4(),
+      ray = new THREE.Ray(),
+      hit = new THREE.Vector3();
+    const b = SITE_LAYOUT.factory.bounds,
+      eye = new THREE.Vector3(19, 3, 36);
+    try {
+      for (const hour of [7, 12, 17]) {
+        const sun = sampleCelestial(sampleAtmosphere(1, hour, 'clear')).sunDirection;
+        const direction = new THREE.Vector3(...sun);
+        field.aim(sun);
+        const count = field.write(mesh, eye);
+        expect(count).toBeGreaterThan(0);
+        expect(count).toBeLessThanOrEqual(DAYLIGHT_RIBBONS);
+        if (hour === 12) expect(count).toBe(54);
+        const version = mesh.instanceMatrix.version;
+        field.write(mesh, eye);
+        expect(mesh.instanceMatrix.version).toBe(version);
+        let blocked = 0,
+          outside = 0,
+          dark = 0,
+          checked = 0;
+        for (let i = 0; i < count; i++) {
+          mesh.getMatrixAt(i, m);
+          expect(new THREE.Vector3().setFromMatrixColumn(m, 1).angleTo(direction)).toBeLessThan(
+            1e-5
+          );
+          for (const u of [-0.5, 0, 0.5]) {
+            const top = new THREE.Vector3(u, 0.5, 0).applyMatrix4(m);
+            const end = new THREE.Vector3(u, -0.5, 0).applyMatrix4(m);
+            if (
+              blocks.some((inv) =>
+                ray.set(top, direction).applyMatrix4(inv).intersectBox(unit, hit)
+              )
+            )
+              blocked++;
+            for (const p of [top, end])
+              if (
+                !(
+                  p.y > 0 &&
+                  p.y < b.maxY + 1 &&
+                  p.x > b.minX &&
+                  p.x < b.maxX &&
+                  p.z > b.minZ &&
+                  p.z < b.maxZ
+                )
+              )
+                outside++;
+          }
+          const p = new THREE.Vector3(0, 0.01, 0).applyMatrix4(m);
+          if (p.y > 5 && p.y < b.maxY) {
+            checked++;
+            if (!field.at(p.x, p.y, p.z)) dark++;
+          }
+        }
+        expect(checked).toBeGreaterThan(0);
+        expect({ blocked, outside, dark }).toEqual({ blocked: 0, outside: 0, dark: 0 });
+      }
+      field.aim([0, 1, 0]);
+      expect(field.at(0, 10, 0)).toBe(0);
+      field.aim([0, -1, 0]);
+      expect(field.write(mesh, eye)).toBe(0);
+      expect(field.at(15, 10, 0)).toBe(0);
+    } finally {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      mesh.dispose();
     }
   });
 
@@ -1042,8 +1135,10 @@ describe('overhead spouting hangers', () => {
     for (const member of [...hangers.beams, ...hangers.rods])
       for (let s = 0; s <= 60; s += 1) {
         const p = new THREE.Vector3(...member.start).lerp(new THREE.Vector3(...member.end), s / 60);
-        expect(fixtures.some((box) => box.containsPoint(p))).toBe(false);
-        expect(steel.some((box) => box.distanceToPoint(p) < member.radius)).toBe(false);
+        if (fixtures.some((box) => box.containsPoint(p)))
+          throw new Error(`fixture intersects hanger at ${p.toArray()}`);
+        if (steel.some((box) => box.distanceToPoint(p) < member.radius))
+          throw new Error(`steel intersects hanger at ${p.toArray()}`);
       }
   });
 

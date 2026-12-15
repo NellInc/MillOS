@@ -139,4 +139,36 @@ test('production /health accepts headerless probes while /tags remains protected
     },
   });
   assert.equal(authedTags.status, 200);
+  const installed = (await authedTags.json()).tags[0].tagId;
+  const read = (tagIds) => fetch(`http://127.0.0.1:${port}/tags/batch`, {
+    method: 'POST',
+    headers: { Origin: 'https://millos.example.com', 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tagIds }),
+  });
+  const batch = await (await read([installed, 'UNINSTALLED'])).json();
+  assert.deepEqual(batch.tags.map((tag) => tag.tagId), [installed]);
+  assert.deepEqual(batch.unmappedTagIds, ['UNINSTALLED']);
+  assert.equal((await read([null])).status, 400);
+
+  // Native control frames cannot satisfy the browser's application heartbeat.
+  const WebSocket = require('ws');
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
+    headers: { Origin: 'https://millos.example.com', 'x-api-key': apiKey },
+  });
+  try {
+    const reply = await new Promise((resolve, reject) => {
+      const deadline = setTimeout(() => reject(new Error('No browser heartbeat reply')), 5000);
+      socket.on('close', () => clearTimeout(deadline));
+      socket.on('error', reject);
+      socket.on('open', () => socket.send(JSON.stringify({ type: 'ping' })));
+      socket.on('message', (bytes) => {
+        const data = JSON.parse(bytes);
+        if (data.type !== 'snapshot') resolve(data);
+      });
+      socket.on('close', () => reject(new Error('Closed before heartbeat response')));
+    });
+    assert.deepEqual(reply, { type: 'pong' });
+  } finally {
+    socket.close();
+  }
 });

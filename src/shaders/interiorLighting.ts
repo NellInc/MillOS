@@ -791,8 +791,43 @@ const DIRECTIONAL_INCIDENT = 'getDirectionalLightInfo( directionalLight, directL
 const ROOF_TERM = `
 		#ifndef USE_SHADOWMAP
 		directLight.color *= millosRoofOcclusion( geometryPosition );
+		#endif
+		#ifdef MILLOS_CLOUD_RECEIVER
+		directLight.color *= millosCloudSun( geometryPosition );
+		#ifdef USE_SHADOWMAP
+		// Only the celestial key. Covered points already have the roof, banks
+		// and hall field. Leave their sky, PMREM and all local lights alone.
+		if ( uRidgeSun.w > 0.0 ) {
+			vec3 ridgeP = ( geometryPosition - viewMatrix[3].xyz ) * mat3( viewMatrix );
+			// Only the playable disc has the measured high-sun clearance.
+			// Terrain still needs the sky channel, and the castle sits beyond it.
+			bool checkRidge = true;
+			#ifndef MILLOS_RIDGE_TERRAIN
+			checkRidge = uRidgeSun.y < 0.72 || dot(ridgeP.xz, ridgeP.xz) > ${f(SITE_LAYOUT.world.radius ** 2)};
+			#endif
+			float deckY = ${f(INDOOR_SKY.deckTop)} - ( abs( ridgeP.x ) - ${f(INDOOR_SKY.deckHalfCentre)} ) * ${f(Math.tan(INDOOR_SKY.deckPitch))};
+			if ( checkRidge && ( abs(ridgeP.x) >= ${f(ROOF.maxX)} || abs(ridgeP.z) >= ${f(ROOF.maxZ)} || ridgeP.y >= deckY ) ) {
+				vec2 ridgeExposure = millosRidgeLight( ridgeP );
+				directLight.color *= ridgeExposure.x;
+				#ifdef MILLOS_RIDGE_TERRAIN
+				millosTerrainSky = ridgeExposure.y;
+				#endif
+			}
+		}
+		#endif
 		#endif`;
 
+// High, cloudy farm at noon: one MSAA sample on the hall roof yielded a NaN
+// tangent-space normal with a finite geometric normal. Bloom spread that one
+// texel across the frame. Check IEEE exponents before the lighting equations;
+// the derivative-free materials and all valid mapped normals stay untouched.
+const MAPPED_NORMAL_GUARD = /* glsl */ `
+#if defined( USE_NORMALMAP_TANGENTSPACE ) && !defined( USE_TANGENT )
+  if ( any( greaterThanEqual( floatBitsToUint( abs( normal ) ), uvec3( 0x7f800000u ) ) ) ) {
+    normal = nonPerturbedNormal;
+  }
+#endif
+`;
 /**
  * SUN-FACING GATE (D-125). three shades direct light with the PERTURBED
  * normal, so relief (worldSurface ribs) on a surface facing AWAY from the sun
@@ -877,7 +912,7 @@ export function patchInteriorLightingBegin(source: string): string {
     throw new Error(
       'Three light assembly changed; review interior line lights and roof occlusion.'
     );
-  return source
+  return (MAPPED_NORMAL_GUARD + source)
     .replace(POINT_INCIDENT, `${POINT_INCIDENT}${BANK_CALL}${UPLIGHT_CALL}`)
     .replace(
       DIRECTIONAL_INCIDENT,
@@ -985,6 +1020,77 @@ vec3 litHallReflect = vec3( 0.0 );
 #endif
 #if defined( RE_IndirectSpecular )
 	radiance += litHallReflect;
+#endif
+
+// The long windows, roof lanterns and shadow under the sifting floor give the
+// room its own indirect field. Weight the sky and PMREM already present (zero
+// in, zero out). No second sun, unshadowed additive light or exposure change.
+// MILLOS_PLAIN_HALL isolates this term on a held frame. D-063 stays independent.
+#if defined( STANDARD ) && !defined( PHYSICAL ) && defined( RE_IndirectDiffuse ) && defined( RE_IndirectSpecular ) && NUM_DIR_LIGHTS > 0 && !defined( MILLOS_PLAIN_HALL ) && !defined( ${INDOOR_SKY_DEFINE} )
+	{
+		vec3 p = ( geometryPosition - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );
+		vec2 wall = vec2( ${f(ROOF.maxX - INDOOR_SKY.inset)}, ${f(ROOF.maxZ - INDOOR_SKY.inset)} ) - abs( p.xz );
+		float ceiling = ${f(INDOOR_SKY.deckTop)} - ( abs( p.x ) - ${f(INDOOR_SKY.deckHalfCentre)} ) * ${f(Math.tan(INDOOR_SKY.deckPitch))};
+		float inside = min( min( wall.x, wall.y ), ceiling - 0.18 - p.y );
+		if ( inside > 0.0 ) {
+			float room = smoothstep( 0.0, 1.6, inside );
+			vec3 n = geometryNormal * mat3( viewMatrix );
+			float day = smoothstep( 0.16, 1.8, directionalLights[ 0 ].color.g );
+			// Six roof lights. Broader penumbra at the slab than on the top deck.
+			vec2 sky = vec2( abs( abs( p.x ) - 15.0 ), min( abs( p.z ), abs( abs( p.z ) - 26.0 ) ) );
+			float blur = 1.0 + 0.24 * ( ceiling - p.y );
+			vec2 aperture = vec2( 4.5, 5.5 ) - sky;
+			float lantern = smoothstep( -blur, 0.6 * blur, min( aperture.x, aperture.y ) );
+			float reach = max( abs( p.x ) - 21.5, abs( p.z - ${f(SITE_LAYOUT.factory.zones.sifting)} ) - 5.5 );
+			float cover = ( 1.0 - smoothstep( -2.4, 2.5, reach ) ) * ( 1.0 - smoothstep( 8.45, 8.85, p.y ) );
+			float up = saturate( 0.55 + 0.45 * n.y );
+			// Raking light across the enamel, cool shade in the gallery, warm
+			// reflected light on the working faces of the mill and packing rows.
+			float window = saturate( 0.45 + dot( n, vec3( 0.52, 0.14, 0.3 ) ) );
+			// Separate banks of four mills and three packers. The remaining
+			// spill into the aisle fades before the next station's centre.
+			bool mills = p.z > 0.0;
+			float row = mills ? ${f(SITE_LAYOUT.factory.zones.milling)} : ${f(SITE_LAYOUT.factory.zones.packing)};
+			float start = mills ? ${f(SITE_LAYOUT.machines.rollerMills[0].position[0])} : ${f(SITE_LAYOUT.machines.packers[0].position[0])};
+			float pitch = mills ? ${f(SITE_LAYOUT.machines.rollerMills[1].position[0] - SITE_LAYOUT.machines.rollerMills[0].position[0])} : ${f(SITE_LAYOUT.machines.packers[1].position[0] - SITE_LAYOUT.machines.packers[0].position[0])};
+			float number = clamp( floor( ( p.x - start ) / pitch + 0.5 ), 0.0, mills ? 3.0 : 2.0 );
+			vec2 delta = p.xz - vec2( start + pitch * number, row + 0.75 );
+			float apron = ( 1.0 - smoothstep( 3.5, 15.8, dot( delta, delta ) ) ) * ( 1.0 - smoothstep( 3.0, 5.7, p.y ) );
+			vec3 northLight = vec3( 0.42, 0.57, 0.84 ) + vec3( 0.61, 0.65, 0.63 ) * window;
+			northLight += vec3( 0.68, 0.79, 0.96 ) * ( lantern * up );
+			vec3 bounce = mix( vec3( 0.52, 0.74, 1.02 ), northLight, day );
+			bounce += mix( vec3( 9.4, 7.95, 6.15 ), vec3( 0.94, 0.76, 0.59 ), day )
+				* ( apron * ( 1.0 - abs( n.y ) ) * ( 0.58 + 0.42 * window ) );
+			bounce *= mix( vec3( 1.0 ), vec3( 0.43, 0.54, 0.66 ), cover * up );
+			vec3 fill = mix( vec3( 1.0 ), bounce, room );
+			irradiance *= fill;
+			iblIrradiance *= fill;
+			#ifdef USE_ENVMAP
+				// Intersect the reflected ray with the first wall. The glazing is
+				// broken up by iron piers and diffuses as the finish roughens.
+				if ( roughnessFactor < 0.87 ) {
+					vec3 ray = reflect( -geometryViewDir, geometryNormal ) * mat3( viewMatrix );
+					vec2 t = ( vec2( ${f(ROOF.maxX)}, ${f(ROOF.maxZ)} ) - sign( ray.xz ) * p.xz ) / max( abs( ray.xz ), vec2( 0.001 ) );
+					vec3 hit = p + min( t.x, t.y ) * ray;
+					float along = t.x < t.y ? hit.z + 50.0 : hit.x + 40.0;
+					float bay = abs( fract( along * 0.05 ) - 0.5 );
+					float spread = roughnessFactor * roughnessFactor;
+					float pane = smoothstep( 0.0, 0.065 + 0.32 * spread, 0.49 - bay );
+					float glass = smoothstep( -8.0 * spread, 1.7 + 9.0 * spread, min( hit.y - 0.8, 20.5 - hit.y ) );
+					float band = 1.0 - smoothstep( 0.35, 1.55 + 6.0 * spread, abs( hit.y - 15.6 ) );
+					vec3 light = mix( vec3( 0.39, 0.81, 1.4 ), vec3( 1.94, 2.23, 2.63 ), day );
+					vec3 reflection = vec3( 0.34, 0.38, 0.44 ) + light * ( pane * glass );
+					reflection += mix( vec3( 3.15, 2.25, 1.6 ), vec3( 1.43, 1.33, 1.25 ), day ) * ( pane * band );
+					// The polished steel already resolves the outdoor PMREM. Give
+					// that return less gain, particularly at grazing angles on the slab.
+					float peak = max( max( radiance.r, radiance.g ), radiance.b );
+					float gloss = ( 1.0 - smoothstep( 0.29, 0.87, roughnessFactor ) ) * ( 1.0 - 0.68 * metalnessFactor );
+					float weight = room * gloss * ( 0.93 - 0.67 * abs( n.y ) ) / ( 1.0 + peak );
+					radiance *= mix( vec3( 1.0 ), reflection, weight );
+				}
+			#endif
+		}
+	}
 #endif
 `;
 

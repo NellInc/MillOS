@@ -378,6 +378,8 @@ export interface MaterialFlowState {
     amountKg: number,
     details?: {
       supplier?: string;
+      /** A completed local cut, pending a positive wheat receipt. */
+      localHarvest?: string;
       materialType?: Extract<MaterialType, 'wheat_grain' | 'corn_grain'>;
       crop?: CropAttributes;
       gameClock?: PlantClock;
@@ -468,6 +470,40 @@ const PRODUCT_BATCH_TARGET_KG = 1000;
  */
 export const PLAN_ONLY_SILO_FEED = true;
 const GRAIN_TYPES: ReadonlySet<MaterialType> = new Set(['wheat_grain', 'corn_grain']);
+
+// The two ends of a conveyor are distinct events. A rejected parcel remains
+// in transit and retries every second; neither its weight nor a new arrival
+// timestamp means it passed the glass. Each real tick owns fresh segments.
+// Weak keys keep the observation out of saves and independent across plants.
+interface SpoutTransfer {
+  sentKg: number;
+  acceptedKg: number;
+  seconds: number;
+}
+const portTransfers = new WeakMap<ConveyorSegment, SpoutTransfer>();
+
+function transferThisTick(segment: ConveyorSegment, seconds: number): SpoutTransfer {
+  let transfer = portTransfers.get(segment);
+  if (!transfer) {
+    transfer = { sentKg: 0, acceptedKg: 0, seconds };
+    portTransfers.set(segment, transfer);
+  }
+  return transfer;
+}
+
+export const getSpoutTransfer = (segment: ConveyorSegment): Readonly<SpoutTransfer> | undefined =>
+  portTransfers.get(segment);
+
+// Only future departures need a valid route. Parcels already on the belt
+// carry their own arrival time, even if the route has since disappeared.
+function canDepart(segment: ConveyorSegment): boolean {
+  return (
+    segment.routeProvenance !== 'unresolved' &&
+    Number.isFinite(segment.transitTime) &&
+    segment.transitTime > 0
+  );
+}
+
 // Bran and middlings have no conveyor lane: a mill discharges them to the
 // millfeed system whenever its co-product bin reaches this level. Without the
 // outlet they filled the mill's output buffer and stopped the line for good.
@@ -1436,6 +1472,8 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
 
         const state = get();
         if (productionSpeed <= 0) {
+          // Unlike an advancing tick, this path retains the previous segments.
+          for (const segment of state.network.segments) portTransfers.delete(segment);
           // Stopped production processes nothing for these plant seconds.
           recordFeedWindow(state.sessionId, deltaSeconds, new Map());
           if (state.currentFlowRate !== 0 || state.currentPackerFlowRate !== 0) {
@@ -1513,6 +1551,7 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
             if (!segmentsFrom) {
               segmentsFrom = new Map();
               for (const segment of state.network.segments) {
+                if (!canDepart(segment)) continue;
                 const from = segmentsFrom.get(segment.fromMachineId);
                 if (from) from.push(segment);
                 else segmentsFrom.set(segment.fromMachineId, [segment]);
@@ -1561,12 +1600,21 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
           // Only lines a silo lane can still reach take a share: rm-102 alone
           // feeds sifter-b, and while it is down packer-1's share could never
           // be admitted, capping the live lines at a third each per truck.
-          const sourceLanes = state.network.segments.filter(
-            (segment) =>
-              state.machineBuffers.get(segment.fromMachineId)?.machineType === 'silo' &&
+          // An empty or offline silo cannot supply its share either. Recheck
+          // each tick so a delivery or repair reopens those lanes at once.
+          const sourceLanes = state.network.segments.filter((segment) => {
+            const silo = state.machineBuffers.get(segment.fromMachineId);
+            return (
+              silo?.machineType === 'silo' &&
+              silo.isProcessing &&
+              canDepart(segment) &&
               (!productionPlan?.sourceMaterial ||
-                segment.fromOutputType === productionPlan.sourceMaterial)
-          );
+                segment.fromOutputType === productionPlan.sourceMaterial) &&
+              silo.outputBuffer.some(
+                (m) => m.type === segment.fromOutputType && m.amount > GENEALOGY_EPSILON_KG
+              )
+            );
+          });
           const packers = [...state.machineBuffers.values()].filter(
             (b) =>
               b.machineType === 'packer' &&
@@ -1965,6 +2013,7 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
             const toAdd = Math.max(0, Math.min(arrived.amount, spaceAvailable));
 
             if (toAdd > 0) {
+              transferThisTick(segment, effectiveDelta).acceptedKg += toAdd;
               const acceptedContributions = scaleSourceContributions(
                 arrived.sourceContributions,
                 arrived.amount > 0 ? toAdd / arrived.amount : 0
@@ -2046,15 +2095,14 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
             )
               return;
           }
-          // A silo valve stays shut to a machine that is not processing, with
-          // or without an order: grain admitted there would sit in its hopper.
-          if (fromBuffer.machineType === 'silo' && !toBuffer.isProcessing) return;
+          // Discharge is the silo's work. Both it and the mill must be live;
+          // already converted product can still drain from a stopped unit.
           if (
-            segment.routeProvenance === 'unresolved' ||
-            !Number.isFinite(segment.transitTime) ||
-            segment.transitTime <= 0
+            fromBuffer.machineType === 'silo' &&
+            (!fromBuffer.isProcessing || !toBuffer.isProcessing)
           )
             return;
+          if (!canDepart(segment)) return;
 
           // Move material from source output to conveyor
           const outputMaterial = fromBuffer.outputBuffer.find(
@@ -2105,6 +2153,7 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
               const sourceContributions = withdrawSourceContributions(outputMaterial, toMove);
               outputMaterial.amount -= toMove;
               segment.currentLoad += toMove;
+              transferThisTick(segment, effectiveDelta).sentKg += toMove;
               segment.inTransit.push({
                 amount: toMove,
                 arrivalTime: newTime + segment.transitTime,
@@ -2288,15 +2337,26 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
           ...(details?.gameClock ? { gameClock: { ...details.gameClock } } : {}),
         };
         const sourceLots = new Map(state.sourceLots);
+        // Commit provenance here, once the silo, grain and actual weight are
+        // known. Deferred acceptances may race another truck. The two-hour
+        // cut is covered by three game days of retained, persisted genealogy.
+        let supplier = details?.supplier?.trim();
+        if (!supplier && grainType === 'wheat_grain' && details?.localHarvest) {
+          supplier = details.localHarvest;
+          for (const lot of sourceLots.values()) {
+            if (lot.supplier === supplier) {
+              supplier = undefined;
+              break;
+            }
+          }
+        }
         sourceLots.set(lotId, {
           id: lotId,
           materialType: grainType,
           origin: 'receiving',
           sourceManifestId: manifestId,
-          supplier:
-            details?.supplier?.trim() ||
-            translate(materialFlowStoreMessages, 'scheduledFarmIntake'),
-          ...(details?.supplier?.trim() ? {} : { supplierKey: 'scheduledFarmIntake' as const }),
+          supplier: supplier || translate(materialFlowStoreMessages, 'scheduledFarmIntake'),
+          ...(supplier ? {} : { supplierKey: 'scheduledFarmIntake' as const }),
           receivedKg: toAdd,
           simulationTime: state.simulationTime,
           disposition: 'released',

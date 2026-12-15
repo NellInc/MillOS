@@ -28,7 +28,7 @@ import {
   type VehicleTelemetrySnapshot,
 } from './simulation/vehicles/vehicleTelemetryRegistry';
 import type { AlertData, MachineData } from './types';
-import type { Alarm } from './scada/types';
+import type { Alarm, TagValue } from './scada/types';
 import { defineMessages, formatFixed, translate } from './i18n';
 import { registerAlertCatalog } from './i18n/alertCopy';
 import { storeMessages as msg } from './store.messages';
@@ -781,10 +781,20 @@ export function initializeSCADASync(): () => void {
       // computes it from the packer mass flow, the single authority SCADA shares.
       // PERFORMANCE FIX: Use batch updates to prevent multiple re-renders per second
       let lastMachineUpdate = 0;
-      const unsubValueSync = service.subscribeToValues((values) => {
-        if (isWorkplaceReplayActive()) return;
+      // MQTT and WebSocket send individual transmitters. Join them before
+      // throttling, for at most two bridge periods on this connection. Use
+      // local arrival time: the instruments need not share a wall clock.
+      const pending = new Map<string, { value: TagValue; received: number }>();
+      let trailing: ReturnType<typeof setTimeout> | undefined;
+      let connectionStarted: number | undefined;
+      const resetSamples = () => {
+        pending.clear();
+        clearTimeout(trailing);
+        trailing = undefined;
+        lastMachineUpdate = 0;
+      };
+      const syncMachines = (valueMap: Map<string, TagValue>, storeOwnsStatus: boolean) => {
         const now = Date.now();
-        if (now - lastMachineUpdate < 1000) return;
         // Load eases on plant time (10% per plant second, the authored 1 Hz
         // step at standard pace): it drives wear and the energy bill, which
         // run on game time, so it holds while paused and keeps pace with 4x.
@@ -812,13 +822,11 @@ export function initializeSCADASync(): () => void {
         const machines = store.machines;
         if (machines.length === 0) return;
 
-        const valueMap = new Map(values.map((v) => [v.tagId, v]));
         const flow = useMaterialFlowStore.getState();
         const alarms = service.getActiveAlarms();
         // In simulation mode the store is the status authority and the adapter
         // only mirrors it: a stopped machine reads 0 RPM, trips LOLO, and
         // writing that alarm back as 'critical' would strand the machine.
-        const storeOwnsStatus = service.getState().mode === 'simulation';
         // The control-network incident degrades the SCADA view (panel, alarms,
         // history), not the plant the store owns in simulation mode: a held
         // reading gives way here to the simulation's own figure, so a tripped
@@ -840,11 +848,13 @@ export function initializeSCADASync(): () => void {
         // Collect all updates first, then apply as a single store write.
         const metricsByMachineId = new Map<string, Partial<MachineData['metrics']>>();
         const statusByMachineId = new Map<string, MachineData['status']>();
+        const consumed = new Set<string>();
         let hasAnyChanges = false;
 
         machines.forEach((machine) => {
           const sync = scadaToStoreMetrics(machine.id, valueMap, alarms, machine.name);
           if (!sync) return;
+          if (!storeOwnsStatus && sync.hasGoodConditionData) consumed.add(machine.id);
           // The simulation adapter derives mill feed from the load the store
           // pushed it (writing that back pins mills at 100%), and its silo
           // level is a fixed synthetic baseline. The store keeps owning load,
@@ -905,7 +915,7 @@ export function initializeSCADASync(): () => void {
           ) {
             statusByMachineId.set(machine.id, sync.status);
             hasAnyChanges = true;
-          } else if (!storeOwnsStatus && alarmsSettled) {
+          } else if (!storeOwnsStatus && alarmsSettled && sync.hasGoodConditionData) {
             // ...and once no standing alarm on the unit justifies its status,
             // it steps back down, one step per sample: a cooled 'critical' to
             // 'warning' (as a metric-only trip does), then 'warning' to
@@ -947,6 +957,13 @@ export function initializeSCADASync(): () => void {
           }
         });
 
+        // One complete set proves at most one recovery step. A later feed
+        // update alone cannot lift a warning using the same evidence.
+        for (const id of pending.keys()) {
+          const machineId = getTagById(id)?.machineId;
+          if (machineId && consumed.has(machineId)) pending.delete(id);
+        }
+
         if (hasAnyChanges) {
           useProductionStore.setState((state) => ({
             machines: state.machines.map((m) => {
@@ -966,8 +983,57 @@ export function initializeSCADASync(): () => void {
         if (!store.scadaLive) {
           store.setScadaLive(true);
         }
+      };
+      const flushLive = () => {
+        clearTimeout(trailing);
+        trailing = undefined;
+        if (
+          isWorkplaceReplayActive() ||
+          !service.getState().connected ||
+          service.getConnectionStatus?.().lastConnectTime !== connectionStarted
+        ) {
+          resetSamples();
+          return;
+        }
+        const now = Date.now();
+        const snapshot = new Map<string, TagValue>();
+        for (const [id, sample] of pending) {
+          if (now - sample.received > 2000 || now < sample.received) pending.delete(id);
+          else snapshot.set(id, sample.value);
+        }
+        if (snapshot.size) syncMachines(snapshot, false);
+      };
+      const unsubValueSync = service.subscribeToValues((values) => {
+        if (!values.length || isWorkplaceReplayActive()) {
+          resetSamples();
+          return;
+        }
+        const now = Date.now();
+        const mode = service.getMode?.() ?? service.getState().mode;
+        // A hybrid fallback mirrors this plant. Its stopped RPM alarms cannot
+        // take ownership of the status that caused those readings.
+        const source = mode === 'hybrid' ? service.getReadingSource() : mode;
+        if (source === 'disconnected') {
+          resetSamples();
+          return;
+        }
+        if (source === 'simulation') {
+          if (pending.size || trailing !== undefined) resetSamples();
+          if (now - lastMachineUpdate >= 1000)
+            syncMachines(new Map(values.map((v) => [v.tagId, v])), true);
+          return;
+        }
+        const connectedAt = service.getConnectionStatus?.().lastConnectTime;
+        if (connectedAt !== connectionStarted) {
+          resetSamples();
+          connectionStarted = connectedAt;
+        }
+        for (const value of values) pending.set(value.tagId, { value, received: now });
+        const remaining = 1000 - (now - lastMachineUpdate);
+        if (remaining <= 0 || remaining > 1000) flushLive();
+        else trailing ??= setTimeout(flushLive, remaining);
       });
-      cleanupFunctions.push(unsubValueSync);
+      cleanupFunctions.push(unsubValueSync, resetSamples);
 
       // A connection Apply whose adapter never connects, or a live link that
       // drops, stops every sample without publishing anything. scadaLive must
@@ -978,6 +1044,7 @@ export function initializeSCADASync(): () => void {
       const liveWatchdog = setInterval(() => {
         const production = useProductionStore.getState();
         if (production.scadaLive && !service.getState().connected) {
+          resetSamples();
           production.setScadaLive(false);
         }
       }, 1000);

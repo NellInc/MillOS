@@ -25,6 +25,8 @@ import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { plantSecondsForRealSeconds } from '../../simulation/pace';
 import { safeJSONStorage } from '../../stores/storage';
 import { logger } from '../../utils/logger';
+import { BAG_WEIGHT_KG } from '../../types';
+import { PACKER_FEED_TAG_IDS } from '../tagDatabase';
 
 /**
  * Setpoints written to the simulated plant, kept across a reload. Every shipped
@@ -298,13 +300,18 @@ export class SimulationAdapter implements IProtocolAdapter {
       return false;
     }
 
-    if (tag.accessMode === 'READ') {
+    if (!this.connected || tag.accessMode === 'READ') {
       return false;
     }
 
     // For setpoints, update the base value in simulation
     if (tag.simulation) {
-      if (typeof value !== 'number' || !Number.isFinite(value)) {
+      if (
+        typeof value !== 'number' ||
+        !Number.isFinite(value) ||
+        value < tag.engLow ||
+        value > tag.engHigh
+      ) {
         this.stats.errorCount++;
         return false;
       }
@@ -424,6 +431,17 @@ export class SimulationAdapter implements IProtocolAdapter {
     // The adapter's 1 Hz sampler publishes the latest snapshot. Running a
     // complete tag tick for every material-flow update would move simulation
     // work onto the render-critical path and oversample historian data.
+  }
+
+  /** A line packs to its order, including deliberate gaps. Its measured
+   * bags per game minute are below the live drive's fixed low-speed band. */
+  isFeedPacedSpeed(tagId: string): boolean {
+    const tag = this.tags.get(tagId);
+    return (
+      tag?.group === 'SPEED' &&
+      this.operationalValues.has(PACKER_FEED_TAG_IDS[tag.machineId]) &&
+      !this.activeFaults.has(tagId)
+    );
   }
 
   /**
@@ -613,7 +631,7 @@ export class SimulationAdapter implements IProtocolAdapter {
         // machine, and the store takes GOOD readings only: marked UNCERTAIN
         // they froze at their running values, so a trip never read cooled.
         quality = 'UNCERTAIN';
-        if (tag.group === 'SPEED' || tag.group === 'FLOW') {
+        if (tag.group === 'SPEED' || tag.group === 'FLOW' || tag.group === 'CURRENT') {
           newValue = 0;
         } else if (tag.group === 'TEMPERATURE') {
           // Temperature drops slowly when machine stops
@@ -626,6 +644,9 @@ export class SimulationAdapter implements IProtocolAdapter {
           newValue = newValue + (STOPPED_VIBRATION_MM_S - newValue) * settlingEase;
           quality = 'GOOD';
         }
+      } else if (this.isFeedPacedSpeed(id)) {
+        const tph = this.operationalValues.get(PACKER_FEED_TAG_IDS[tag.machineId])!;
+        newValue = Math.max(tag.engLow, Math.min(tag.engHigh, (tph * 1000) / (60 * BAG_WEIGHT_KG)));
       }
       // Normal operation
       else {
@@ -767,7 +788,8 @@ export class SimulationAdapter implements IProtocolAdapter {
     const correlationStrength = 0.1;
 
     correlatedTags.forEach((correlatedTagId) => {
-      const correlatedValue = this.values.get(correlatedTagId);
+      const correlatedValue =
+        this.heldProcess.get(correlatedTagId) ?? this.values.get(correlatedTagId);
       const correlatedDef = this.tags.get(correlatedTagId);
 
       if (

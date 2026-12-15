@@ -14,6 +14,7 @@ const fakeService = {
   subscribeToAlarms: () => () => undefined,
   getActiveAlarms: () => [],
   getState: () => ({ mode: 'simulation', connected: true }),
+  writeSetpoint: vi.fn(async (_tagId: string, _rpm: number) => true),
   updateMachineStates: () => undefined,
   updateOperationalValues: (values: Readonly<Record<string, number>>) => {
     published.push({ ...values });
@@ -47,6 +48,12 @@ describe('mill feed tags when production stops', () => {
   it('publishes zero feed once the stop has outlasted the feed window', async () => {
     const cleanup = initializeSCADASync();
     await vi.advanceTimersByTimeAsync(0);
+    expect(fakeService.writeSetpoint.mock.calls.map(([id]) => id)).toEqual([
+      'RM101.ST001.SP',
+      'RM102.ST001.SP',
+      'RM103.ST001.SP',
+      'RM104.ST001.SP',
+    ]);
 
     for (let i = 0; i < 20; i += 1) useMaterialFlowStore.getState().tickMaterialFlow(0.5, 1);
     expect(lastFeed('RM102.FT001.PV')).toBeGreaterThan(0);

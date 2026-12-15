@@ -782,9 +782,7 @@ function sideSolid(
   const solid = new THREE.ExtrudeGeometry(profile, { depth: maxX - minX, bevelEnabled: false });
   // Shape x -> world z, extrusion -> world -x.
   solid.rotateY(-Math.PI / 2).translate(maxX, 0, 0);
-  const flat = solid.toNonIndexed();
-  solid.dispose();
-  return flat;
+  return solid;
 }
 
 /** Flat-shaded triangles of a convex solid, each turned to face away from its centre. */
@@ -973,7 +971,7 @@ export function createTownHallRamp() {
   const mid = r.midLanding;
   // The foot landing and the door's threshold ramp are landing stone too.
   const landings = merge([
-    slab.toNonIndexed(),
+    slab,
     box(
       r.maxX - r.clearMinX,
       mid.y - GROUND,
@@ -985,7 +983,6 @@ export function createTownHallRamp() {
     createFootLanding(),
     createThresholdRamp(),
   ]);
-  slab.dispose();
   // Kerbs: the side ones follow the surface beside them, the rest are level.
   const kerbs = merge(
     TOWN_HALL_RAMP_KERBS.map((k) =>
@@ -1007,6 +1004,7 @@ export function createTownHallRamp() {
   // the pitch changes, joined with spherical knuckle elbows; every post seats
   // in a circular bolted base escutcheon and ends close with vertical returns.
   const rails: THREE.BufferGeometry[] = [];
+  const posts = new Set<string>();
   const knuckle = (x: number, y: number, z: number, rad: number) =>
     new THREE.SphereGeometry(rad, 8, 6).translate(x, y, z).toNonIndexed();
   for (const { from, to } of TOWN_HALL_RAMP_RAILS) {
@@ -1028,16 +1026,14 @@ export function createTownHallRamp() {
         y1 = surfaceAt(x1, z1);
       for (const h of [r.railHeight, 0.6]) {
         rails.push(rod([x0, y0 + h, z0], [x1, y1 + h, z1], r.railRadius));
-        rails.push(knuckle(x0, y0 + h, z0, r.railRadius * 1.12));
-        rails.push(knuckle(x1, y1 + h, z1, r.railRadius * 1.12));
+        if (i > 1) rails.push(knuckle(x0, y0 + h, z0, r.railRadius * 1.12));
       }
     }
-    // Closed vertical end return joining upper and lower rails at both segment ends.
-    for (const [ex, ez] of [from, to]) {
-      const ey = surfaceAt(ex, ez);
-      rails.push(rod([ex, ey + 0.6, ez], [ex, ey + r.railHeight, ez], r.railRadius * 0.96));
-    }
+    // The full-height post closes both rails. Share it at joined lengths.
     for (const [x, z] of townHallRailPosts({ from, to })) {
+      const key = `${Math.fround(x)},${Math.fround(z)}`;
+      if (posts.has(key)) continue;
+      posts.add(key);
       const y = surfaceAt(x, z);
       // Circular cast-iron base flange + tapered collar + post + upper rail tee knuckle.
       rails.push(cylinder(0.048, 0.014, x, y + 0.007, z, 12));

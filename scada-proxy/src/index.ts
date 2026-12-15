@@ -23,8 +23,8 @@ import { createServer } from 'http';
 import { timingSafeEqual } from 'node:crypto';
 import dotenv from 'dotenv';
 import rateLimit from 'express-rate-limit';
-import { OPCUAAdapter } from './adapters/OPCUAAdapter';
-import { ModbusAdapter } from './adapters/ModbusAdapter';
+import type { OPCUAAdapter } from './adapters/OPCUAAdapter';
+import type { ModbusAdapter } from './adapters/ModbusAdapter';
 import { TagRegistry, TagDefinition } from './TagRegistry';
 import { LinkPoller } from './linkPoller';
 import { parseAllowedOrigins, registerAdapterTags } from './tagRegistration';
@@ -258,7 +258,7 @@ wss.on('connection', (ws, req) => {
 });
 
 // Valid WebSocket message types
-const VALID_WS_MESSAGE_TYPES = ['subscribe', 'write'] as const;
+const VALID_WS_MESSAGE_TYPES = ['subscribe', 'write', 'ping'] as const;
 type ValidWSMessageType = typeof VALID_WS_MESSAGE_TYPES[number];
 
 function handleWSMessage(ws: WebSocket, data: { type: string; tagId?: string; value?: unknown }) {
@@ -273,6 +273,11 @@ function handleWSMessage(ws: WebSocket, data: { type: string; tagId?: string; va
   }
 
   switch (data.type) {
+    case 'ping':
+      // Browser clients cannot observe the server's native control frames.
+      ws.send(JSON.stringify({ type: 'pong' }));
+      break;
+
     case 'subscribe':
       // Client subscriptions are handled implicitly - all clients get all updates
       break;
@@ -359,10 +364,11 @@ app.get('/tags/:tagId', (req: Request, res: Response) => {
 
 // Get multiple tag values
 app.post('/tags/batch', (req: Request, res: Response) => {
-  const { tagIds } = req.body as { tagIds: string[] };
+  const { tagIds } = (req.body ?? {}) as { tagIds?: string[] };
 
-  if (!Array.isArray(tagIds)) {
-    res.status(400).json({ error: 'tagIds must be an array' });
+  if (!Array.isArray(tagIds) || tagIds.length > 1000 ||
+      tagIds.some(id => typeof id !== 'string' || !id.trim())) {
+    res.status(400).json({ error: 'Expected up to 1000 tag IDs' });
     return;
   }
 
@@ -372,6 +378,9 @@ app.post('/tags/batch', (req: Request, res: Response) => {
 
   res.json({
     tags,
+    // Only absent definitions are outside the installation. An installed
+    // point without a reading must never be disguised as unmapped.
+    unmappedTagIds: tagIds.filter(id => !tagRegistry.getTagDefinition(id)),
     serverTime: Date.now()
   });
 });
@@ -452,28 +461,9 @@ async function handleTagWrite(tagId: string, value: unknown): Promise<boolean> {
 // Polling Loop
 // ============================================================================
 
-let pollTimeout: NodeJS.Timeout | null = null;
 // One poller per configured link: each reads, marks its tags BAD while down,
 // and reconnects with backoff from POLL_INTERVAL up to HEARTBEAT_MS.
 const linkPollers: LinkPoller[] = [];
-
-async function pollTags() {
-  const startTime = Date.now();
-
-  // Each link in its own try: one protocol's failure never skips the other.
-  for (const poller of linkPollers) {
-    try {
-      await poller.poll();
-    } catch (err) {
-      console.error(`[Poll] ${poller.protocol} error:`, err);
-    }
-  }
-
-  // Schedule next poll
-  const elapsed = Date.now() - startTime;
-  const delay = Math.max(0, POLL_INTERVAL - elapsed);
-  pollTimeout = setTimeout(pollTags, delay);
-}
 
 // ============================================================================
 // Startup
@@ -487,28 +477,16 @@ async function start() {
   // Initialize OPC-UA adapter if configured
   const opcuaEndpoint = process.env.OPCUA_ENDPOINT;
   if (opcuaEndpoint) {
-    console.log(`[OPC-UA] Connecting to ${opcuaEndpoint}...`);
+    const { OPCUAAdapter } = await import('./adapters/OPCUAAdapter');
     opcuaAdapter = new OPCUAAdapter(opcuaEndpoint);
-    try {
-      await opcuaAdapter.connect();
-      console.log('[OPC-UA] Connected');
-    } catch (err) {
-      console.error('[OPC-UA] Connection failed:', err);
-    }
   }
 
   // Initialize Modbus adapter if configured
   const modbusHost = process.env.MODBUS_HOST;
   if (modbusHost) {
     const modbusPort = parseInt(process.env.MODBUS_PORT ?? '502', 10);
-    console.log(`[Modbus] Connecting to ${modbusHost}:${modbusPort}...`);
+    const { ModbusAdapter } = await import('./adapters/ModbusAdapter');
     modbusAdapter = new ModbusAdapter(modbusHost, modbusPort);
-    try {
-      await modbusAdapter.connect();
-      console.log('[Modbus] Connected');
-    } catch (err) {
-      console.error('[Modbus] Connection failed:', err);
-    }
   }
 
   // Load tag definitions and wire protocol mappings into initialized adapters
@@ -527,8 +505,8 @@ async function start() {
       new LinkPoller('modbus', modbusAdapter, tagRegistry, broadcastTagUpdate, POLL_INTERVAL, HEARTBEAT_MS)
     );
 
-  // Start polling
-  pollTags();
+  // Each link owns its first connection and its own non-overlapping cadence.
+  for (const poller of linkPollers) poller.start();
 
   // Start HTTP server
   server.listen(PORT, () => {
@@ -542,13 +520,10 @@ async function start() {
 process.on('SIGINT', async () => {
   console.log('\n[Shutdown] Stopping...');
 
-  if (pollTimeout) {
-    clearTimeout(pollTimeout);
-  }
-
   clearInterval(heartbeat);
 
   wsClients.forEach((client) => client.close());
+  for (const poller of linkPollers) poller.stop();
 
   if (opcuaAdapter) {
     await opcuaAdapter.disconnect();

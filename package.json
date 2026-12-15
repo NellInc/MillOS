@@ -43,6 +43,7 @@
     "provenance:models": "node scripts/write-model-provenance.mjs",
     "optimize-assets": "node scripts/optimize-assets.mjs",
     "optimize-assets:dry": "node scripts/optimize-assets.mjs --dry-run",
+    "bake:procthreetree": "node scripts/bake-procthreetree-flora.mjs --update-manifest",
     "validate:assets": "node scripts/validate-assets.mjs",
     "validate:depth": "node scripts/validate-depth-policy.mjs",
     "validate:shaders": "node scripts/validate-shaders.mjs",
@@ -108,6 +109,7 @@
     "puppeteer": "^24.34.0",
     "recast-navigation": "0.43.1",
     "tailwindcss": "^4.1.18",
+    "threejs-tree-gen": "file:vendor/threejs-tree-gen-2.2.0.tgz",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.65.0",
     "vite": "^7.3.7",
@@ -118,6 +120,9 @@
   },
   "overrides": {
     "stats-gl": {
+      "three": "$three"
+    },
+    "threejs-tree-gen": {
       "three": "$three"
     },
     "tunnel-rat": {

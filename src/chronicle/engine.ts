@@ -2603,7 +2603,7 @@ export function suppressFire(
     next,
     'event',
     method === 'suppress' ? 'Suppression under way' : 'Cleaning the duct by hand',
-    `Restart in about ${minutes} minutes.`
+    `Interlock release in about ${minutes} minutes.`
   );
   if (actor === 'ai-partner')
     next = initiative(next, {
@@ -2649,7 +2649,7 @@ export function tickMinute(state: ChronicleState, nowMinute: number): Step {
         { ...state, fire: { active: false, suppressing: false, resolveAtMinute: null } },
         'event',
         'Duct cleaned',
-        'The extraction duct is clean and the interlock has released. Production restarts.'
+        'The extraction duct is clean and the interlock has released.'
       ),
       commands: [{ type: 'resolve_fire' }],
     };

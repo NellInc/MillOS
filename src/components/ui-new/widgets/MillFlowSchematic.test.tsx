@@ -76,6 +76,20 @@ describe('MillFlowSchematic and analyzeMillFlow', () => {
     useMaterialFlowStore.setState({ machineBuffers: savedBuffers });
   });
 
+  it('counts actual flow and distinguishes an idle spare from a stopped stage', () => {
+    const { machines, buffers } = healthyPlant();
+    buffers.get('rm-101')!.isProcessing = false;
+    const stopped = analyzeMillFlow(machines, buffers);
+    expect(stopped.stages[1]).toMatchObject({ state: 'idle', running: 0, idle: 1 });
+    expect(stopped.bottleneck?.machineId).toBe('rm-101');
+
+    machines.push(makeMachine('rm-102', 'R.M. 102', MachineType.ROLLER_MILL, 'running'));
+    buffers.set('rm-102', makeBuffer('rm-102', 'roller_mill', 100));
+    const flowing = analyzeMillFlow(machines, buffers);
+    expect(flowing.stages[1]).toMatchObject({ state: 'operating', running: 1, idle: 1 });
+    expect(flowing.bottleneck).toBeNull();
+  });
+
   it('reports all four stages flowing with no bottleneck on a healthy line', () => {
     const { machines, buffers } = healthyPlant();
     const analysis = analyzeMillFlow(machines, buffers);

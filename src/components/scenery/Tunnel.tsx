@@ -1,6 +1,6 @@
 import { POLYGON_OFFSET, RENDER_ORDER } from '../../constants/renderLayers';
 import { GeneratedSurfaceMesh } from '../models/GeneratedGeometrySurface';
-import { InstancedTreeField, type TreeInstance } from './InstancedFoliage';
+import { foliageJitter, InstancedTreeField, type TreeInstance } from './InstancedFoliage';
 /**
  * Tunnel and Culvert Components
  *
@@ -26,6 +26,11 @@ import { TUNNEL_MATERIALS, PROCEDURAL_TEXTURES } from '../../utils/sharedMateria
 import { generateGravelPathNormal } from '../../textures/gravelPath';
 import { generateTarmacNormal } from '../../textures/tarmacNormal';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import {
+  createColorDataTexture,
+  createLinearDataTexture,
+  hash,
+} from '../../utils/textureGenerator';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { createAtmosphereState, sampleAtmosphere } from '../../simulation/atmosphere';
 import { getCulvertWaterHeight } from '../../simulation/ambientWorld';
@@ -823,9 +828,195 @@ export const ROAD_TUNNEL_EARTH_MATERIAL = applyWorldSurface(
     edge: 0,
   }
 );
+// Raycast the actual loft, including the narrowing tail. This runs once for
+// the common geometry, independent of the number or yaw of the portals.
+const cuttingGround = (() => {
+  // Reject triangles outside the vertical ray in XZ before unpacking them.
+  // No mesh sorting, UVs, shading or intersections array per sample.
+  const p = ROAD_TUNNEL_HILL.getAttribute('position');
+  const indices = ROAD_TUNNEL_HILL.getIndex()!.array;
+  const a = new THREE.Vector3(),
+    b = new THREE.Vector3(),
+    c = new THREE.Vector3();
+  const point = new THREE.Vector3();
+  const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+  return (x: number, z: number) => {
+    ray.origin.set(x, 40, z);
+    let y = -Infinity;
+    for (let t = 0; t < indices.length; t += 3) {
+      const i = indices[t],
+        j = indices[t + 1],
+        k = indices[t + 2];
+      const u = p.getZ(i),
+        v = p.getZ(j),
+        w = p.getZ(k);
+      if (z < Math.min(u, v, w) || z > Math.max(u, v, w)) continue;
+      a.fromBufferAttribute(p, i);
+      b.fromBufferAttribute(p, j);
+      c.fromBufferAttribute(p, k);
+      if (x < Math.min(a.x, b.x, c.x) || x > Math.max(a.x, b.x, c.x)) continue;
+      if (ray.intersectTriangle(a, b, c, true, point)) y = Math.max(y, point.y);
+    }
+    if (y === -Infinity) throw new Error('Cutting has no supporting ground');
+    return y;
+  };
+})();
+
+// Graded shelves of exposed gritstone. The clear ground between beds is
+// also the planting envelope, so a trunk cannot run through the cliff.
+const cuttingBeds = [
+  [-1, 18, 7],
+  [1, 19, 8],
+  [-1, 32, 12],
+  [1, 48, 13],
+  [-1, 66, 11],
+  [1, 78, 11],
+  [-1, 91, 9],
+  [1, 100, 7],
+] as const;
+const stoneFootprints: THREE.Box3[] = [];
+
+// Each ledge has one weathered lip, a sheared face and a buried foot.
+// Three six-corner rings and two caps keep the 36-triangle closed solids
+// in the original single shared draw, including their undersides.
+export const CUTTING_STONE = (() => {
+  const vertices: number[] = [],
+    colours: number[] = [],
+    uv: number[] = [];
+  const lichen = new THREE.Color('#7d864b');
+  const tint = new THREE.Color(),
+    normal = new THREE.Vector3(),
+    e = new THREE.Vector3();
+  // [downslope centre, fractional run, half width, fractional length, crown height]
+  const slabs = [
+    [10.97, -0.15, 2.84, 0.51, 2.26],
+    [11.52, 0.49, 2.37, 0.47, 1.54],
+    [12.51, -0.6, 2.58, 0.43, 1.41],
+    [13.28, -0.08, 2.76, 0.58, 1.72],
+    [15.58, -0.78, 1.85, 0.31, 1.47],
+    [15.72, 0.13, 2.02, 0.28, 1.28],
+    [13.91, 0.53, 2.64, 0.47, 1.33],
+    [16.7, 0.52, 1.07, 0.25, 0.56],
+    [16.07, -0.28, 1.73, 0.38, 0.82],
+  ];
+  const rim = [
+    [-0.98, -0.72],
+    [-0.36, -1],
+    [0.87, -0.88],
+    [1, 0.34],
+    [0.7, 0.95],
+    [-0.81, 0.87],
+  ];
+  for (const [i, [side, run, span]] of cuttingBeds.entries()) {
+    for (const [j, [toe, along, wide, long, raise]] of slabs.entries()) {
+      const key = i * slabs.length + j,
+        a = key * 2.39,
+        drift = Math.cos(a);
+      // The fracture map steps forward downhill. Reverse and dip the beds
+      // independently so the two slopes don't repeat one another's profile.
+      const sense = i % 3 === 1 ? -1 : 1;
+      const x = toe + 0.53 * Math.sin(i * 3.57) + 0.21 * Math.sin(key * 8.33);
+      const z = -run + sense * span * (along + 0.088 * Math.sin(a * 3.12));
+      const breadth = wide * (0.988 + 0.125 * drift);
+      const length = span * long * (1 + 0.17 * Math.cos(key * 5.7));
+      const strike = 0.168 * Math.sin(i * 1.7) - 0.038;
+      const crest = cuttingGround(x * side, z) + raise + 0.4 * drift + strike * (z + run) * 0.62;
+      tint.setHex([0xbbb6aa, 0xa9a08c, 0x9e9d95, 0xc0b79c, 0xa8a397][(key + i) % 5]);
+      const points: THREE.Vector3[] = [],
+        shade: THREE.Color[] = [];
+      for (const [m, [r, t]] of rim.entries()) {
+        const cut = r + 0.16 * Math.sin(a + m * 11),
+          runOffset = t + 0.119 * Math.cos(a + m * 5.8);
+        const joint = (0.15 + 0.35 * drift) * runOffset;
+        const edge = cut * breadth + joint;
+        const depth = length * runOffset + cut * 0.54 * Math.sin(key * 7);
+        const y =
+          crest + strike * depth - (0.17 + 0.14 * drift) * edge + 0.26 * Math.sin(m * 2 + a);
+        const X = side * (x + edge),
+          Z = z + depth;
+        const soil = cuttingGround(X, Z);
+        const base = Math.min(y - 1.44, soil - 0.75);
+        const lip = 0.284 + 0.57 * (0.5 + 0.5 * Math.sin(m * 5.17 + key));
+        // The joint at the grass line stays damp; outer faces bleach in the light.
+        const colour =
+          0.5 +
+          0.39 * THREE.MathUtils.smoothstep(y - lip - soil, 0.03, 2.2) +
+          0.11 * Math.cos(m * 7 + a);
+        points.push(
+          new THREE.Vector3(X - side * edge * 0.14, base, Z - depth * 0.06),
+          new THREE.Vector3(X + 0.1 * side * drift, y - lip, Z + 0.12 * drift),
+          new THREE.Vector3(
+            side * (x + edge * (0.768 + 0.106 * drift + 0.085 * Math.sin(m * 1.8 + key))),
+            y,
+            Z - depth * (0.165 + 0.06 * drift)
+          )
+        );
+        const moss = THREE.MathUtils.smoothstep(
+          0.58 * Math.sin(3 * i + m) + 0.4 * drift,
+          -0.14,
+          0.92
+        );
+        shade.push(
+          tint.clone().multiplyScalar(0.134),
+          tint.clone().multiplyScalar(colour * 0.73),
+          tint
+            .clone()
+            .lerp(lichen, moss * 0.62)
+            .multiplyScalar(0.75 + 0.54 * colour)
+        );
+      }
+      // Include the broadest root flare and a margin for the tilted trunk.
+      stoneFootprints.push(new THREE.Box3().setFromPoints(points).expandByScalar(0.89));
+      for (const k of [0, 2]) {
+        const centre = new THREE.Vector3();
+        for (let m = 0; m < 6; m++) centre.add(points[m * 3 + k]);
+        centre.divideScalar(6);
+        centre.y += k === 2 ? 0.11 : -0.3;
+        points.push(centre);
+        shade.push(tint.clone().multiplyScalar(k ? 0.944 : 0.25));
+      }
+      const tri = (u: number, v: number, w: number) => {
+        const ids = side === 1 ? [u, v, w] : [u, w, v];
+        const a = points[ids[0]],
+          b = points[ids[1]],
+          c = points[ids[2]];
+        // Dominant face projection avoids collapsing an edge-on chip to a line.
+        normal.subVectors(b, a).cross(e.subVectors(c, a));
+        const top = Math.abs(normal.y) > Math.max(Math.abs(normal.x), Math.abs(normal.z));
+        for (const id of ids) {
+          const q = points[id];
+          vertices.push(q.x, q.y, q.z);
+          colours.push(shade[id].r, shade[id].g, shade[id].b);
+          uv.push(
+            (top || Math.abs(normal.x) > Math.abs(normal.z) ? q.z : q.x) / 7.3,
+            top ? q.x / 4.6 : (q.y - q.z * strike) / 4.6
+          );
+        }
+      };
+      for (let m = 0; m < 6; m++) {
+        const a = 3 * m,
+          b = 3 * ((m + 1) % 6);
+        tri(18, a, b);
+        tri(19, b + 2, a + 2);
+        for (const k of [0, 1]) {
+          tri(a + k, a + k + 1, b + k + 1);
+          tri(a + k, b + k + 1, b + k);
+        }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+})();
+
 // Root the compact oak stand on the actual hill mesh. It uses the existing
 // instanced foliage pipeline, two draws for all thirteen trees per hill.
-export const ROAD_TUNNEL_TREES: readonly TreeInstance[] = (() => {
+export const RAIL_TUNNEL_TREES: readonly TreeInstance[] = (() => {
   const bank = new THREE.Mesh(ROAD_TUNNEL_HILL, ROAD_TUNNEL_EARTH_MATERIAL);
   bank.updateMatrixWorld(true);
   const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
@@ -855,6 +1046,204 @@ export const ROAD_TUNNEL_TREES: readonly TreeInstance[] = (() => {
     };
   });
 })();
+
+export const ROAD_TUNNEL_TREES: readonly TreeInstance[] = (() => {
+  return [
+    [-7, -13],
+    [2, -21],
+    [7, -12],
+    [-7, -38],
+    [7, -36],
+    [-14, -51],
+    [1, -49],
+    [7, -58],
+    [-7, -73],
+    [7, -73],
+    // On the tail, where it still stands clear of the foothills.
+    [-6.9, -98],
+    [6, -104],
+    [-2, -112],
+  ].map(([x, z], index) => {
+    return {
+      position: [x, cuttingGround(x, z) - 0.015, z] as [number, number, number],
+      // Taller shelter trees along the crown, wind-cut oaks below the portal.
+      scale: (z > -18 ? 1.03 : 1.42) + 0.32 * Math.sin(index * 4.31 + 0.27),
+      type: 'oak' as const,
+    };
+  });
+})();
+
+// Leave glades between the older trees. Taper each stand to young trees at
+// its edge and break up the straight ridge where the railway meets the hills.
+export const CUTTING_TREES: readonly TreeInstance[] = (() => {
+  const trees = [...ROAD_TUNNEL_TREES];
+  const centres = [
+    [-5, -17, 8],
+    [4, -25, 10],
+    [-5, -44, 10],
+    [3, -58, 12],
+    [4, -69, 10],
+    [-4, -86, 11],
+    [4, -98, 9],
+    [-7, -112, 7],
+    [-1, -34, 10],
+    [12, -32, 6],
+    [-11, -52, 6],
+    [9, -63, 6],
+  ];
+  for (const [i, [cx, cz, radius]] of centres.entries()) {
+    for (let j = 0; j < 21; j++) {
+      const a = i * 0.71 + j * 2.4;
+      const r = Math.sqrt((j + 0.6) / 21);
+      const x = cx + Math.cos(a) * r * radius;
+      const z = cz + Math.sin(a) * r * radius * 1.35;
+      if (
+        Math.abs(x) > 15.8 ||
+        stoneFootprints.some(
+          ({ min, max }) => x >= min.x && x <= max.x && z >= min.z && z <= max.z
+        ) ||
+        z > -10 ||
+        trees.some(({ position: [u, , v] }) => (x - u) ** 2 + (z - v) ** 2 < 3.4 ** 2)
+      )
+        continue;
+      const y = cuttingGround(x, z);
+      if (
+        y < 0.5 ||
+        (Math.abs(x) < ROAD_TUNNEL_BORE.halfWidth + 0.4 && y < ROAD_TUNNEL_BORE.height + 2.3)
+      )
+        continue;
+      const pine = (j + 3 * i) % 5 < 4;
+      const size = 0.5 + 0.5 * Math.sin(i * 2.3 + j * 17.58);
+      trees.push({
+        position: [x, y - 0.035, z],
+        type: pine ? 'pine' : 'oak',
+        scale: pine ? 2.57 - r * 1.03 + size * 0.6 : 1.12 + size * 0.83,
+      });
+    }
+  }
+  return trees;
+})();
+
+// Sedimentary seams cut across neighboring blocks. The same broken bed
+// height drives the pale lip, dark joint and its signed tangent gradient.
+function cuttingStrata() {
+  const n = 192;
+  const colour = new Uint8Array(n * n * 4),
+    normal = new Uint8Array(n * n * 4);
+  const heights = new Float32Array(n * n);
+  // Interpolate periodic layers in two axes. A sine of the linear buffer
+  // index used to turn the grit into diagonal stripes across every face.
+  function mottling(u: number, v: number, cols: number, rows: number) {
+    const x = u * cols,
+      y = v * rows,
+      i = Math.floor(x),
+      j = Math.floor(y);
+    const t = THREE.MathUtils.smoothstep(x - i, 0, 1);
+    const sample = (row: number) =>
+      THREE.MathUtils.lerp(hash(i % cols, row % rows), hash((i + 1) % cols, row % rows), t);
+    return THREE.MathUtils.lerp(sample(j), sample(j + 1), THREE.MathUtils.smoothstep(y - j, 0, 1));
+  }
+  for (let row = 0; row < n; row++)
+    for (let col = 0; col < n; col++) {
+      const k = row * n + col,
+        u = col / n,
+        v = row / n;
+      const mineral = mottling(u, v, 7, 10),
+        scuff = mottling(u, v, 21, 39),
+        fleck = mottling(u, v, 56, 62);
+      const grain = hash(col, row);
+      const bed = 3 * v + 0.235 * mineral + 0.076 * scuff + 0.027 * fleck;
+      const d = bed - Math.round(bed);
+      const split = 1 - THREE.MathUtils.smoothstep(Math.abs(d), 0.004, 0.052 + 0.082 * scuff);
+      const cross = 4 * u + v + 0.42 * mottling(u, v, 6, 7) + 0.09 * scuff;
+      const fissure =
+        (1 - THREE.MathUtils.smoothstep(Math.abs(cross - Math.round(cross)), 0, 0.071)) *
+        THREE.MathUtils.smoothstep(mineral, 0.33, 0.74);
+      const lip = (1 - THREE.MathUtils.smoothstep(Math.abs(d - 0.126), 0, 0.068)) * scuff;
+      const joint = Math.max(split * (0.38 + 0.62 * mottling(u, v, 4, 6)), fissure);
+      const iron = THREE.MathUtils.smoothstep(mineral * 0.59 + fleck * 0.41, 0.56, 0.85);
+      heights[k] =
+        0.52 * joint - 0.21 * lip + 0.35 * mineral - 0.24 * scuff + 0.16 * fleck + 0.084 * grain;
+      const tone =
+        135 +
+        61 * mineral +
+        39 * scuff +
+        16 * fleck +
+        21 * grain +
+        42 * lip -
+        joint * (77 + 32 * grain);
+      colour[4 * k] = Math.min(255, tone + iron * 17);
+      colour[4 * k + 1] = Math.min(255, tone + 3 - iron * 6);
+      colour[4 * k + 2] = THREE.MathUtils.clamp(tone + 6 - iron * 24, 0, 255);
+      colour[4 * k + 3] = 255;
+    }
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      const dx = (heights[j * n + ((i + 1) % n)] - heights[j * n + ((i + n - 1) % n)]) * 0.74;
+      const dy = (heights[((j + 1) % n) * n + i] - heights[((j + n - 1) % n) * n + i]) * 1.16;
+      const scale = 127 / Math.sqrt(1 + dx * dx + dy * dy);
+      normal[k * 4] = 128 + scale * dx;
+      normal[k * 4 + 1] = 128 + scale * dy;
+      normal[k * 4 + 2] = 128 + scale;
+      normal[k * 4 + 3] = 255;
+    }
+  }
+  return {
+    map: createColorDataTexture(colour, n, n),
+    normalMap: createLinearDataTexture(normal, n, n),
+  };
+}
+const cuttingMaterial = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    ...cuttingStrata(),
+    vertexColors: true,
+    roughness: 0.93,
+    envMapIntensity: 0.55,
+  }),
+  'masonry',
+  {
+    macroPeriod: 4.5,
+    macro: 0.39,
+    mesoPeriod: 0.45,
+    meso: 0.24,
+    reliefMetres: 0.018,
+    grime: 0,
+    edge: 0,
+  }
+);
+
+// Planting sites retain their turf datum. The trunk is a disk rather than
+// a point: seat its downhill edge too. Jitter is horizontal-position only.
+const rootedCopse: TreeInstance[] = CUTTING_TREES.map((tree) => {
+  const [x, y, z] = tree.position;
+  const r =
+    (tree.type === 'pine' ? 0.24 : 0.32) *
+    (tree.scale ?? 1) *
+    foliageJitter(tree.position).scaleJitter;
+  const foot = Math.min(
+    y,
+    cuttingGround(x - r, z - r),
+    cuttingGround(x - r, z + r),
+    cuttingGround(x + r, z - r),
+    cuttingGround(x + r, z + r)
+  );
+  return { ...tree, position: [x, foot - 0.008, z] };
+});
+
+export const TunnelCopse = () => (
+  <>
+    <InstancedTreeField trees={rootedCopse} />
+    <mesh
+      name="cutting-gritstone"
+      geometry={CUTTING_STONE}
+      material={cuttingMaterial}
+      castShadow
+      receiveShadow
+      dispose={null}
+    />
+  </>
+);
 
 // The shared tarmac samplers repeat 25x25 over a normalized plane, which
 // stretched this 10 x 110 m road 11:1. Match TruckBay's ROAD_TARMAC_MAP texel
@@ -1775,7 +2164,7 @@ export const RoadTunnel: React.FC<{
         receiveShadow
       />
       <group name="road-hill-oaks">
-        <InstancedTreeField trees={ROAD_TUNNEL_TREES} />
+        <TunnelCopse />
       </group>
 
       {/* Portal */}

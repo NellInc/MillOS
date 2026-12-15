@@ -3,6 +3,24 @@ import { GeneratedGeometrySurface } from '../models/GeneratedGeometrySurface';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
+import { GALLERY_DECK_TOP, LIFT_HALF_ENTRY, LIFT_X } from '../../constants/galleryLayout';
+import { GalleryLift } from './GalleryLift';
+import { ProcessConsoles, ProcessScreen } from './ProcessScreen';
+import { buildGalleryDeck, buildProcessPads } from './hallDressingLayout';
+import { MillFrontage, GalleryCastings } from './MillFrontage';
+import {
+  ROOF_PITCH,
+  ROOF_HALF_CENTRE,
+  ROOF_DECK_TOP,
+  SKYLIGHT_Z,
+  SKYLIGHT_SIZE,
+  SKYLIGHT_KERB_HEIGHT,
+  SKYLIGHT_TIE_HEIGHT,
+  deckPoint,
+  roofSlope,
+  skylightLocalX,
+} from './roofDaylight';
+export { ROOF_PITCH, ROOF_HALF_CENTRE, ROOF_DECK_TOP };
 import * as THREE from 'three';
 import { FLOOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/renderLayers';
 import { SITE_LAYOUT, PROCESS_GALLERY_POST_X } from '../../constants/siteLayout';
@@ -685,6 +703,11 @@ const MATERIALS = {
    */
   skylight: new THREE.MeshStandardMaterial({
     name: 'factory-skylight',
+    // A folded single skin, visible overhead and from the roof camera.
+    side: THREE.DoubleSide,
+    forceSinglePass: true,
+    vertexColors: true,
+    envMapIntensity: 1.54,
     color: '#a9d8e4',
     roughness: FACTORY_GLAZING_SURFACES.skylight.roughness,
     metalness: 0,
@@ -1626,7 +1649,6 @@ export const FACTORY_GLASS_MATERIAL: THREE.Material = MATERIALS.glass;
 // elevated floor, and a term that evaluates to nothing still reports as a
 // finished surface in every gate. The sifter gallery deck sits at y 8.62 with a
 // 0.46 m slab, so its walking surface is 8.85 and its rails stand on that.
-const GALLERY_DECK_TOP = 8.85;
 
 /**
  * Which finish each shell material takes, and why it is not the default.
@@ -2612,11 +2634,6 @@ function chamferStrip(
 // transformed out, not written as a world constant. `local` below is the
 // offset from a half's centre measured along the tilted deck.
 
-export const ROOF_PITCH = 0.05;
-/** X of each half's centre. */
-export const ROOF_HALF_CENTRE = FLOOR_WIDTH / 4;
-/** Roof deck height follows the shared shell and navigation envelope. */
-export const ROOF_DECK_TOP = SITE_LAYOUT.factory.bounds.maxY + 0.63;
 /** Half length of a full-width batten, in deck-local units. */
 const ROOF_BATTEN_REACH = ROOF_HALF_CENTRE - 0.75;
 const ROOF_BATTEN_HEIGHT = 0.12;
@@ -2625,31 +2642,14 @@ const ROOF_BATTEN_PROUD = 0.085;
 const ROOF_BATTEN_PITCH = 4.4;
 const ROOF_BATTEN_WIDTH = 0.18;
 
-const SKYLIGHT_Z = [-26, 0, 26] as const;
-const SKYLIGHT_SIZE = { x: 9, z: 11 } as const;
-/** Deck-local X of a skylight centre, for the half at `ROOF_HALF_CENTRE * side`. */
-const skylightLocalX = (side: -1 | 1): number => -5 * side;
 /** Clearance a batten keeps from a skylight kerb. */
 const SKYLIGHT_BATTEN_CLEARANCE = SKYLIGHT_SIZE.x / 2 + 0.7;
-const SKYLIGHT_KERB_HEIGHT = 0.9;
 /**
  * How far a kerb's inner face stands into the aperture past the deck panel end
  * below it. Flush, the two faces were coplanar over the full 0.36 m panel end
  * (38.9 m^2 across the twelve end kerbs alone) and z-fought seen from below.
  */
 const SKYLIGHT_KERB_PROUD = 0.02;
-
-/** Slope of one roof half, as a rotation about Z. */
-const roofSlope = (side: -1 | 1): number => -ROOF_PITCH * side;
-
-/** Transform a deck-local X offset into world (x, y) on that half's top face. */
-function deckPoint(side: -1 | 1, local: number): { x: number; y: number } {
-  const slope = roofSlope(side);
-  return {
-    x: ROOF_HALF_CENTRE * side + local * Math.cos(slope),
-    y: ROOF_DECK_TOP + local * Math.sin(slope),
-  };
-}
 
 export function buildFactoryRoofBatten(
   side: -1 | 1,
@@ -3110,16 +3110,20 @@ export function buildFactoryRoofStructure(): {
       for (const sign of [-1, 1]) {
         const longitudinal = deckPoint(side, x + (sign * SKYLIGHT_SIZE.x) / 6);
         const transverse = deckPoint(side, x);
-        // The upper faces meet the existing pane's underside. Two divisions
-        // per axis make nine lights, leaving the centre of each well open.
+        // Lower ties seat the lantern posts at their four crossings.
+        // Two divisions per axis keep nine clear paths through each well.
         glazingBars.push(
           {
-            position: [longitudinal.x, longitudinal.y + 0.38, z],
+            position: [longitudinal.x, longitudinal.y + SKYLIGHT_TIE_HEIGHT, z],
             scale: [0.1, 0.14, SKYLIGHT_SIZE.z],
             rotation: [0, 0, roofSlope(side)],
           },
           {
-            position: [transverse.x, transverse.y + 0.38, z + (sign * SKYLIGHT_SIZE.z) / 6],
+            position: [
+              transverse.x,
+              transverse.y + SKYLIGHT_TIE_HEIGHT,
+              z + (sign * SKYLIGHT_SIZE.z) / 6,
+            ],
             scale: [SKYLIGHT_SIZE.x, 0.14, 0.1],
             rotation: [0, 0, roofSlope(side)],
           }
@@ -4141,7 +4145,10 @@ function FactoryShell() {
     return result;
   }, []);
 
-  const roofSkylights = useMemo(buildFactoryRoofGlazing, []);
+  const lanternRoof = useMemo(
+    () => ({ lights: buildFactoryRoofGlazing(), ridgeY: deckPoint(1, -ROOF_HALF_CENTRE).y }),
+    []
+  );
   const rooftopPlant = useMemo(buildFactoryRooftopPlant, []);
 
   const windows = useMemo(buildFactoryGlazing, []);
@@ -4227,7 +4234,6 @@ function FactoryShell() {
         castShadow
         receiveShadow
       />
-      <InstancedBoxes instances={roofSkylights} material={MATERIALS.skylight} />
       <InstancedBoxes
         instances={rooflights.top}
         material={MATERIALS.rooflight}
@@ -4253,6 +4259,7 @@ function FactoryShell() {
         material={MATERIALS.glass}
         renderOrder={RENDER_ORDER.default}
       />
+      <MillFrontage roof={lanternRoof} glass={MATERIALS.skylight} />
       <FactoryIdentitySign />
     </group>
   );
@@ -4354,7 +4361,7 @@ function FactoryIdentitySign() {
     <mesh
       geometry={UNIT_PLANE}
       material={material}
-      position={[-FLOOR_WIDTH / 2 + 10, SITE_LAYOUT.factory.bounds.maxY - 1, 50.34]}
+      position={[-FLOOR_WIDTH / 2 + 10, SITE_LAYOUT.factory.bounds.maxY - 0.794, 51.27]}
       scale={[12, 2.5, 1]}
       renderOrder={RENDER_ORDER.default + 1}
     />
@@ -5408,21 +5415,7 @@ function SafetyFurniture() {
   );
 }
 
-/** The silo, milling and packing pads: raised concrete the process machines stand on. */
-export function buildProcessPads(): BoxInstance[] {
-  return [
-    {
-      position: [
-        SITE_LAYOUT.bulkStorage.siloPad.position[0],
-        0.08,
-        SITE_LAYOUT.factory.zones.silos,
-      ],
-      scale: SITE_LAYOUT.bulkStorage.siloPad.size,
-    },
-    { position: [-3, 0.08, SITE_LAYOUT.factory.zones.milling], scale: [53, 0.16, 7] },
-    { position: [0, 0.08, SITE_LAYOUT.factory.zones.packing], scale: [26, 0.16, 9] },
-  ];
-}
+export { buildProcessPads };
 
 /** The pedestrian lanes: one down each side wall, one across each dock end. */
 export function buildWalkwayLanes(): BoxInstance[] {
@@ -5556,23 +5549,7 @@ export function buildProcessGallery(): {
   const deckBottom = deckTop - 0.16;
   const girderBottom = deckBottom - 0.7;
   const shaftTop = girderBottom - 0.08;
-  const deck: BoxInstance[] = [];
-  const apertureHalfSize = 0.55;
-  for (const side of [-1, 1]) {
-    deck.push({
-      position: [0, deckTop - 0.08, z + (side * (5.5 + apertureHalfSize)) / 2],
-      scale: [43, 0.16, 5.5 - apertureHalfSize],
-    });
-  }
-  const openings = SITE_LAYOUT.machines.sifters.map((anchor) => anchor.position[0]);
-  let left = -21.5;
-  for (const right of [...openings.map((x) => x - apertureHalfSize), 21.5]) {
-    deck.push({
-      position: [(left + right) / 2, deckTop - 0.08, z],
-      scale: [right - left, 0.16, apertureHalfSize * 2],
-    });
-    left = right + apertureHalfSize * 2;
-  }
+  const deck = buildGalleryDeck();
   const supports: BoxInstance[] = [];
   const rails: BoxInstance[] = [];
 
@@ -5620,10 +5597,19 @@ export function buildProcessGallery(): {
   const railTop = deckTop + 1.2;
   for (const side of [-1, 1]) {
     const rowZ = z + side * 5.35;
-    // Restrained toe board, mid rail and handrail, continuous around the ends.
-    rails.push({ position: [0, deckTop + 0.12, rowZ], scale: [42.7, 0.24, 0.07] });
+    // Flush threshold at the north gate; keep both end returns continuous.
+    const span = (a: number, b: number, y: number, h: number, depth: number) =>
+      rails.push({ position: [(a + b) / 2, y, rowZ], scale: [b - a, h, depth] });
+    const rail = (y: number, h: number, depth: number) => {
+      if (side === 1) span(-21.35, 21.35, y, h, depth);
+      else {
+        span(-21.35, LIFT_X - LIFT_HALF_ENTRY, y, h, depth);
+        span(LIFT_X + LIFT_HALF_ENTRY, 21.35, y, h, depth);
+      }
+    };
+    rail(deckTop + 0.12, 0.24, 0.07);
     for (const y of [deckTop + 0.57, railTop - 0.055]) {
-      rails.push({ position: [0, y, rowZ], scale: [42.7, 0.11, 0.11] });
+      rail(y, 0.11, 0.11);
       rails.push({ position: [side * 21.35, y, z], scale: [0.11, 0.11, 10.7] });
     }
     rails.push({ position: [side * 21.35, deckTop + 0.12, z], scale: [0.07, 0.24, 10.7] });
@@ -5647,6 +5633,7 @@ function ElevatedProcessGallery() {
   const { deck, supports, rails } = useMemo(buildProcessGallery, []);
   return (
     <group name="sifter-process-gallery">
+      <GalleryCastings glow={FACTORY_FIXTURE_GLOW_MATERIAL} />
       <InstancedBoxes instances={deck} material={MATERIALS.gallery} castShadow receiveShadow />
       <InstancedBoxes
         instances={supports}
@@ -5812,9 +5799,9 @@ function createSifterMezzanineCraftGeometry(): THREE.BufferGeometry {
   for (const hx of [-7, 7] as const) {
     const hz = sifterZ - 3.85;
     g.box([1.28, 0.016, 0.92], [hx, deckTop + 0.008, hz], safetyYellow);
-    g.box([1.14, 0.02, 0.78], [hx, deckTop + 0.01, hz], stainless);
+    g.box([1.14, 0.018, 0.78], [hx, deckTop + 0.009, hz], stainless);
     for (const dx of [-0.36, 0.36] as const) {
-      g.box([0.14, 0.024, 0.05], [hx + dx, deckTop + 0.012, hz], nemaPlinth);
+      g.box([0.14, 0.02, 0.05], [hx + dx, deckTop + 0.01, hz], nemaPlinth);
     }
   }
 
@@ -5947,7 +5934,7 @@ function createSifterMezzanineCraftGeometry(): THREE.BufferGeometry {
     const sx = sifter.position[0];
     const sz = sifterZ + 3.45;
     g.box([2.24, 0.016, 1.06], [sx, deckTop + 0.008, sz], safetyYellow);
-    g.box([2.06, 0.022, 0.88], [sx, deckTop + 0.011, sz], rubber);
+    g.box([2.06, 0.02, 0.88], [sx, deckTop + 0.01, sz], rubber);
   }
 
   // 9b. Two steel spare bolting-sieve vertical cassette storage racks along the south guardrail (`x = -7.0` & `+7.0`, `z = sifterZ + 4.72`)
@@ -6139,10 +6126,10 @@ function createSifterMezzanineCraftGeometry(): THREE.BufferGeometry {
   // 11b. Diamond-plate galvanized cable-duct threshold covers bridging south spouting/control drops (`x = -14, 0, +14`)
   for (const sifter of SITE_LAYOUT.machines.sifters) {
     const sx = sifter.position[0];
-    g.box([2.24, 0.022, 0.34], [sx, deckTop + 0.011, sifterZ + 3.12], steelFrame);
-    g.box([2.16, 0.026, 0.24], [sx, deckTop + 0.013, sifterZ + 3.12], stainless);
+    g.box([2.24, 0.014, 0.34], [sx, deckTop + 0.007, sifterZ + 3.12], steelFrame);
+    g.box([2.16, 0.017, 0.24], [sx, deckTop + 0.0085, sifterZ + 3.12], stainless);
     for (const dz of [-0.15, 0.15] as const) {
-      g.box([2.24, 0.028, 0.032], [sx, deckTop + 0.014, sifterZ + 3.12 + dz], safetyYellow);
+      g.box([2.24, 0.019, 0.032], [sx, deckTop + 0.0095, sifterZ + 3.12 + dz], safetyYellow);
     }
   }
 
@@ -6238,7 +6225,7 @@ function createSifterMezzanineCraftGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-const SIFTER_MEZZANINE_CRAFT_GEOMETRY = createSifterMezzanineCraftGeometry();
+export const SIFTER_MEZZANINE_CRAFT_GEOMETRY = createSifterMezzanineCraftGeometry();
 const SIFTER_MEZZANINE_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -6248,30 +6235,6 @@ const SIFTER_MEZZANINE_CRAFT_MATERIAL = applyWorldSurface(
   'painted',
   { indoorBounce: 0.85, datum: GALLERY_DECK_TOP }
 );
-
-const CONSOLE_SCADA_SCREEN_TEXTURE = createPackingMasterHmiScreenTexture();
-const CONSOLE_SCADA_SCREEN_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'console-scada-screen',
-  color: CONSOLE_SCADA_SCREEN_TEXTURE ? '#ffffff' : '#111e25',
-  map: CONSOLE_SCADA_SCREEN_TEXTURE,
-  emissive: CONSOLE_SCADA_SCREEN_TEXTURE ? '#ffffff' : '#000000',
-  emissiveMap: CONSOLE_SCADA_SCREEN_TEXTURE,
-  emissiveIntensity: CONSOLE_SCADA_SCREEN_TEXTURE ? 0.32 : 0,
-  roughness: 0.16,
-  metalness: 0,
-});
-
-const CONSOLE_CHECKWEIGH_SCREEN_TEXTURE = createCheckweigherReadoutTexture();
-const CONSOLE_CHECKWEIGH_SCREEN_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'console-checkweigh-screen',
-  color: CONSOLE_CHECKWEIGH_SCREEN_TEXTURE ? '#ffffff' : '#122027',
-  map: CONSOLE_CHECKWEIGH_SCREEN_TEXTURE,
-  emissive: CONSOLE_CHECKWEIGH_SCREEN_TEXTURE ? '#ffffff' : '#000000',
-  emissiveMap: CONSOLE_CHECKWEIGH_SCREEN_TEXTURE,
-  emissiveIntensity: CONSOLE_CHECKWEIGH_SCREEN_TEXTURE ? 0.32 : 0,
-  roughness: 0.16,
-  metalness: 0,
-});
 
 const HIGH_VOLTAGE_PLACARD_TEXTURE = createIndustrialPlacardTexture(
   'HIGH VOLTAGE',
@@ -6386,10 +6349,10 @@ function SifterMezzanineCraft() {
       })}
       {/* Backlit SCADA display screens on the 3 Plansifter Mezzanine NEMA consoles (5 mm proud facing -Z) */}
       {SITE_LAYOUT.machines.sifters.map((sifter, index) => (
-        <mesh
+        <ProcessScreen
           key={`sifter-nema-scada-${index}`}
           geometry={UNIT_PLANE}
-          material={CONSOLE_SCADA_SCREEN_MATERIAL}
+          device={`sifter:${sifter.id}`}
           position={[sifter.position[0] - 3.35, deckTop + 1.28, sifterZ - 3.45 - 0.17]}
           rotation={[0, Math.PI, 0]}
           scale={[0.31, 0.19, 1]}
@@ -6399,10 +6362,10 @@ function SifterMezzanineCraft() {
       ))}
       {/* Backlit manometer readout screens on the 2 south mezzanine stanchions (5 mm proud facing -Z) */}
       {([-2.2, 11.8] as const).map((ax, index) => (
-        <mesh
+        <ProcessScreen
           key={`south-manometer-screen-${index}`}
           geometry={UNIT_PLANE}
-          material={CONSOLE_CHECKWEIGH_SCREEN_MATERIAL}
+          device="pressure"
           position={[ax, deckTop + 1.13, sifterZ + 4.92 - 0.16]}
           rotation={[0, Math.PI, 0]}
           scale={[0.18, 0.12, 1]}
@@ -6923,10 +6886,10 @@ function RollerAisleFloorCraft() {
       />
       {/* Backlit SCADA display screens on the 3 Roller-Mill QC consoles (5 mm proud facing -Z) */}
       {ROLLER_QC_CONSOLE_XS.map((cx, index) => (
-        <mesh
+        <ProcessScreen
           key={`roller-qc-scada-${index}`}
           geometry={UNIT_PLANE}
-          material={CONSOLE_SCADA_SCREEN_MATERIAL}
+          device="mills"
           position={[cx - 0.1, padTop + 1.22, cz + 0.07]}
           rotation={[0, Math.PI, 0]}
           scale={[0.48, 0.175, 1]}
@@ -9083,10 +9046,10 @@ function MachineryZoneCraft() {
         dispose={null}
       />
       {/* West sieve-inspection cabinet backlit SCADA screen (5 mm proud facing -X) */}
-      <mesh
+      <ProcessScreen
         name="machinery-west-cabinet-scada-screen"
         geometry={UNIT_PLANE}
-        material={CONSOLE_SCADA_SCREEN_MATERIAL}
+        device="mills"
         position={[-9.85 - 0.17, deckTop + 1.38, sifterZ + 2.55 + 0.4]}
         rotation={[0, -Math.PI / 2, 0]}
         scale={[0.21, 0.21, 1]}
@@ -9094,20 +9057,20 @@ function MachineryZoneCraft() {
         dispose={null}
       />
       {/* South dust-monitor front (-Z) & west (-X) backlit LCD screens (5 mm proud) */}
-      <mesh
+      <ProcessScreen
         name="machinery-dust-monitor-front-screen"
         geometry={UNIT_PLANE}
-        material={CONSOLE_SCADA_SCREEN_MATERIAL}
+        device="pressure"
         position={[-9.5, deckTop + 1.22, sifterZ + 5.05 - 0.139]}
         rotation={[0, Math.PI, 0]}
         scale={[0.25, 0.155, 1]}
         receiveShadow
         dispose={null}
       />
-      <mesh
+      <ProcessScreen
         name="machinery-dust-monitor-west-screen"
         geometry={UNIT_PLANE}
-        material={CONSOLE_CHECKWEIGH_SCREEN_MATERIAL}
+        device="pressure"
         position={[-9.5 - 0.231, deckTop + 1.22, sifterZ + 5.05]}
         rotation={[0, -Math.PI / 2, 0]}
         scale={[0.12, 0.12, 1]}
@@ -9115,10 +9078,10 @@ function MachineryZoneCraft() {
         dispose={null}
       />
       {/* West QC workbench moisture-analyzer backlit readout screen (5 mm proud facing +Z) */}
-      <mesh
+      <ProcessScreen
         name="machinery-moisture-analyzer-screen"
         geometry={UNIT_PLANE}
-        material={CONSOLE_CHECKWEIGH_SCREEN_MATERIAL}
+        device="moisture"
         position={[-19.46, deckTop + 1.01, sifterZ + 2.27 + 0.203]}
         scale={[0.24, 0.07, 1]}
         receiveShadow
@@ -9405,10 +9368,10 @@ function PackerPadCraft() {
         dispose={null}
       />
       {/* Backlit digital checkweigher readout on packing check-scale head (5 mm proud facing +Z) */}
-      <mesh
+      <ProcessScreen
         name="packer-pad-checkweigher-screen"
         geometry={UNIT_PLANE}
-        material={CONSOLE_CHECKWEIGH_SCREEN_MATERIAL}
+        device="scales"
         position={[-11.65, 1.62, -11.63]}
         scale={[0.31, 0.14, 1]}
         receiveShadow
@@ -9539,10 +9502,10 @@ function ShippingStagingCraft() {
         dispose={null}
       />
       {/* Shipping dispatch podium backlit SCADA readout screen (5 mm proud facing -X) */}
-      <mesh
+      <ProcessScreen
         name="shipping-dispatch-podium-screen"
         geometry={UNIT_PLANE}
-        material={CONSOLE_SCADA_SCREEN_MATERIAL}
+        device="dispatch"
         position={[18.835, 1.12, -2.26]}
         rotation={[0, -Math.PI / 2, 0]}
         scale={[0.21, 0.12, 1]}
@@ -9798,10 +9761,10 @@ function ConveyorAisleCraft() {
         dispose={null}
       />
       {/* Palletizer Operator HMI Control Pedestal backlit SCADA screen (5 mm proud facing +Z) */}
-      <mesh
+      <ProcessScreen
         name="palletizer-hmi-pedestal-screen"
         geometry={UNIT_PLANE}
-        material={CONSOLE_SCADA_SCREEN_MATERIAL}
+        device="packing"
         position={[-18.6, 1.2, -13.505]}
         scale={[0.38, 0.23, 1]}
         receiveShadow
@@ -10151,7 +10114,7 @@ function createStagingHallFloorCraftGeometries(): {
     m.box([0.53, 0.045, 0.14], [qtX - 0.3, 0.4 + s * 0.19, qtZ], kraftTeal, s * 0.06);
   }
   h.box([0.46, 0.26, 0.38], [qtX + 0.34, 0.39, qtZ], rackBlue);
-  // Digital stainless checkweigher bench scale with rear readout head & green pass LED
+  // Digital stainless checkweigher bench scale with rear readout head
   h.box([0.42, 0.075, 0.42], [qtX - 0.42, 1.005, qtZ - 0.02], steelDark);
   h.box([0.38, 0.024, 0.38], [qtX - 0.42, 1.055, qtZ - 0.02], stainless);
   h.box([0.045, 0.38, 0.045], [qtX - 0.42, 1.2, qtZ - 0.24], steelDark);
@@ -10286,10 +10249,10 @@ function StagingHallFloorCraft() {
         dispose={null}
       />
       {/* Staging-hall QC bench checkweigher backlit readout screen (5 mm proud facing +Z) */}
-      <mesh
+      <ProcessScreen
         name="staging-hall-qc-checkweigher-screen"
         geometry={UNIT_PLANE}
-        material={CONSOLE_CHECKWEIGH_SCREEN_MATERIAL}
+        device="scales"
         position={[-3.47, 1.4, 22.75]}
         scale={[0.25, 0.135, 1]}
         receiveShadow
@@ -11233,20 +11196,20 @@ function ReceivingBayAndNorthAisleCraft() {
         dispose={null}
       />
       {/* East Receiving QC desk grain moisture-tester backlit readout screen (5 mm proud facing +Z) */}
-      <mesh
+      <ProcessScreen
         name="receiving-east-qc-moisture-screen"
         geometry={UNIT_PLANE}
-        material={CONSOLE_CHECKWEIGH_SCREEN_MATERIAL}
+        device="moisture"
         position={[4.7, 1.13, -28.688]}
         scale={[0.21, 0.095, 1]}
         receiveShadow
         dispose={null}
       />
       {/* North-aisle NEMA pneumatic differential-pressure console backlit SCADA screen (5 mm proud facing -Z) */}
-      <mesh
+      <ProcessScreen
         name="north-aisle-nema-scada-screen"
         geometry={UNIT_PLANE}
-        material={CONSOLE_SCADA_SCREEN_MATERIAL}
+        device="mills"
         position={[5.85, 1.3, -23.111]}
         rotation={[0, Math.PI, 0]}
         scale={[0.29, 0.175, 1]}
@@ -12831,10 +12794,10 @@ function PackingStagingAndShippingApronCraft() {
         dispose={null}
       />
       {/* Outbound pallet checkweigher mast backlit readout screen (5 mm proud facing -X) */}
-      <mesh
+      <ProcessScreen
         name="outbound-checkweigher-mast-screen"
         geometry={UNIT_PLANE}
-        material={CONSOLE_CHECKWEIGH_SCREEN_MATERIAL}
+        device="scales"
         position={[14.325, 1.64, -9.22]}
         rotation={[0, -Math.PI / 2, 0]}
         scale={[0.24, 0.135, 1]}
@@ -12843,10 +12806,10 @@ function PackingStagingAndShippingApronCraft() {
       />
       {/* Packing utility-cart checkweigher backlit readout screen (5 mm proud local +Z) */}
       <group position={[-8.4, 0, 1.15]} rotation={[0, 0.22, 0]}>
-        <mesh
+        <ProcessScreen
           name="packing-utility-cart-checkweigher-screen"
           geometry={UNIT_PLANE}
-          material={CONSOLE_CHECKWEIGH_SCREEN_MATERIAL}
+          device="scales"
           position={[0.28, 1.26, -0.115]}
           scale={[0.21, 0.115, 1]}
           receiveShadow
@@ -12855,10 +12818,10 @@ function PackingStagingAndShippingApronCraft() {
       </group>
       {/* Outbound Shipping Dispatch Desk hutch backlit SCADA status strip (5 mm proud local +Z) */}
       <group position={[11.45, 0, 44.95]} rotation={[0, -0.22, 0]}>
-        <mesh
+        <ProcessScreen
           name="shipping-dispatch-desk-hutch-screen"
           geometry={UNIT_PLANE}
-          material={CONSOLE_SCADA_SCREEN_MATERIAL}
+          device="dispatch"
           position={[0, 1.44, -0.095]}
           scale={[1.44, 0.09, 1]}
           receiveShadow
@@ -16165,142 +16128,6 @@ const WEST_MCC_Z = 1.65;
 const WEST_MCC_YAW = Math.PI / 2;
 
 /**
- * SSR-safe dielectric CanvasTexture for the East Silo Aisle SCADA telemetry
- * display (`SILO INTAKE · BIN TELEMETRY`): 5 silo level bars + moisture %
- * readouts and live conveyor intake metrics.
- */
-function createSiloTelemetryScreenTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  ctx.fillStyle = '#132128';
-  ctx.fillRect(0, 0, 768, 512);
-
-  // Mill-teal top header bar & safety-yellow accent strip
-  ctx.fillStyle = '#1f6a72';
-  ctx.fillRect(14, 14, 740, 76);
-  ctx.fillStyle = '#eab308';
-  ctx.fillRect(14, 90, 740, 8);
-
-  ctx.fillStyle = '#f4f6f4';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '800 30px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('SILO INTAKE · BIN TELEMETRY', 30, 52, 470);
-
-  // Live RUN status pill
-  ctx.fillStyle = '#1c8c4d';
-  ctx.fillRect(540, 28, 198, 46);
-  ctx.fillStyle = '#f4f8f5';
-  ctx.textAlign = 'center';
-  ctx.font = '800 22px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('T-01 BELT RUN', 639, 52, 180);
-
-  // Five silo bin-level columns + moisture % readouts
-  const bins = [
-    { id: 'S1', pct: 84, moisture: '13.4%', col: '#2c9aa4' },
-    { id: 'S2', pct: 71, moisture: '13.8%', col: '#2c9aa4' },
-    { id: 'S3', pct: 92, moisture: '14.1%', col: '#2ca664' },
-    { id: 'S4', pct: 64, moisture: '13.2%', col: '#d99a1e' },
-    { id: 'S5', pct: 78, moisture: '13.6%', col: '#2c9aa4' },
-  ] as const;
-
-  // Chart frame background
-  ctx.fillStyle = '#1b2c35';
-  ctx.fillRect(22, 114, 486, 316);
-  ctx.strokeStyle = '#334c57';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(22, 114, 486, 316);
-
-  // Subtle horizontal grid lines
-  ctx.strokeStyle = 'rgba(180, 206, 214, 0.16)';
-  for (let g = 1; g <= 4; g += 1) {
-    const gy = 342 - g * 46;
-    ctx.beginPath();
-    ctx.moveTo(34, gy);
-    ctx.lineTo(496, gy);
-    ctx.stroke();
-  }
-
-  bins.forEach((bin, idx) => {
-    const bx = 46 + idx * 92;
-    const barW = 58;
-    const maxH = 190;
-    const fillH = Math.round((bin.pct / 100) * maxH);
-    const barTop = 342 - fillH;
-
-    // Bin vessel outline
-    ctx.fillStyle = '#101c22';
-    ctx.fillRect(bx, 152, barW, maxH);
-    ctx.fillStyle = bin.col;
-    ctx.fillRect(bx + 4, barTop, barW - 8, fillH);
-    ctx.strokeStyle = '#5c7c88';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(bx, 152, barW, maxH);
-
-    // Fill percentage label above bar
-    ctx.fillStyle = '#e7f1f2';
-    ctx.textAlign = 'center';
-    ctx.font = '800 20px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText(`${bin.pct}%`, bx + barW * 0.5, 134, 72);
-
-    // Bin ID & moisture % below bar
-    ctx.fillStyle = '#f4f6f4';
-    ctx.font = '800 22px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText(bin.id, bx + barW * 0.5, 368, 68);
-    ctx.fillStyle = '#7dd3c8';
-    ctx.font = '700 18px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText(bin.moisture, bx + barW * 0.5, 398, 76);
-  });
-
-  // Right-side KPI telemetry cards
-  const cards = [
-    { label: 'INTAKE FLOW', value: '42.8 T/H', accent: '#2ca664' },
-    { label: 'AVG MOISTURE', value: '13.6% H2O', accent: '#2c9aa4' },
-    { label: 'BELT SPEED', value: '1.42 M/S', accent: '#eab308' },
-    { label: 'SLIDE GATE', value: 'AUTO OPEN', accent: '#2ca664' },
-  ] as const;
-
-  cards.forEach((card, idx) => {
-    const cy = 114 + idx * 81;
-    ctx.fillStyle = '#1b2c35';
-    ctx.fillRect(524, cy, 224, 72);
-    ctx.fillStyle = card.accent;
-    ctx.fillRect(524, cy, 10, 72);
-    ctx.fillStyle = '#9bb6c0';
-    ctx.textAlign = 'left';
-    ctx.font = '700 16px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText(card.label, 546, cy + 23, 190);
-    ctx.fillStyle = '#f4f6f4';
-    ctx.font = '800 26px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText(card.value, 546, cy + 52, 190);
-  });
-
-  // Bottom status bar
-  ctx.fillStyle = '#20323c';
-  ctx.fillRect(14, 444, 740, 54);
-  ctx.fillStyle = '#eab308';
-  ctx.fillRect(26, 456, 12, 30);
-  ctx.fillStyle = '#e2ecee';
-  ctx.textAlign = 'left';
-  ctx.font = '700 20px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('MOISTURE TARGET 13.0 - 14.2%  |  SAMPLER CYCLE 15 MIN', 52, 471, 680);
-
-  ctx.strokeStyle = '#334c57';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 762, 506);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
-/**
  * SSR-safe dielectric CanvasTexture for the West Quiet-Room Break Nook
  * book-swap & mug shelf header (`QUIET ZONE · BREAK NOOK`).
  */
@@ -16345,108 +16172,6 @@ function createQuietZoneHeaderTexture(): THREE.CanvasTexture | null {
   ctx.fillStyle = '#d9efec';
   ctx.font = '700 22px "Helvetica Neue", Arial, sans-serif';
   ctx.fillText('BOOK SWAP · TEA & MUGS · LOW-VOICE REST AREA', 384, 124, 520);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
-/**
- * SSR-safe dielectric CanvasTexture for the West Bay Motor Control Centre
- * mimic panel (`MCC-02 · MILLING`).
- */
-function createMccMimicPanelTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  ctx.fillStyle = '#263139';
-  ctx.fillRect(0, 0, 768, 512);
-
-  // Safety-yellow high-voltage header band
-  ctx.fillStyle = '#eab308';
-  ctx.fillRect(14, 14, 740, 74);
-  ctx.fillStyle = '#182026';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 34px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('MCC-02 · MILLING', 32, 52, 390);
-  ctx.textAlign = 'right';
-  ctx.font = '800 24px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('400V 3-PH  |  50 HZ', 736, 52, 300);
-
-  // Single-line electrical busbar mimic diagram
-  ctx.fillStyle = '#1a232a';
-  ctx.fillRect(24, 108, 720, 296);
-  ctx.strokeStyle = '#475966';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(24, 108, 720, 296);
-
-  // Three horizontal 3-phase busbars
-  const busColors = ['#eab308', '#38bdf8', '#e5ecee'] as const;
-  busColors.forEach((col, i) => {
-    ctx.fillStyle = col;
-    ctx.fillRect(58, 138 + i * 14, 652, 6);
-  });
-
-  // Four mill motor feeder circuits
-  const feeders = [
-    { name: 'RM-101', amps: '38 A', state: 'RUN', col: '#22a357' },
-    { name: 'RM-102', amps: '41 A', state: 'RUN', col: '#22a357' },
-    { name: 'RM-103', amps: '36 A', state: 'RUN', col: '#22a357' },
-    { name: 'RM-104', amps: '33 A', state: 'STBY', col: '#d99a1e' },
-  ] as const;
-
-  feeders.forEach((f, idx) => {
-    const fx = 128 + idx * 170;
-    // Drop bus line
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(fx, 174);
-    ctx.lineTo(fx, 296);
-    ctx.stroke();
-
-    // Breaker symbol box
-    ctx.fillStyle = '#2d3b45';
-    ctx.fillRect(fx - 26, 206, 52, 44);
-    ctx.strokeStyle = f.col;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(fx - 26, 206, 52, 44);
-
-    // Status pill & feeder label
-    ctx.fillStyle = f.col;
-    ctx.fillRect(fx - 46, 296, 92, 34);
-    ctx.fillStyle = '#f8fafc';
-    ctx.textAlign = 'center';
-    ctx.font = '800 20px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText(f.state, fx, 314, 84);
-
-    ctx.fillStyle = '#f1f5f9';
-    ctx.font = '800 22px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText(f.name, fx, 354, 120);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 18px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText(f.amps, fx, 382, 120);
-  });
-
-  // Footer instrumentation strip
-  ctx.fillStyle = '#182127';
-  ctx.fillRect(14, 422, 740, 74);
-  ctx.fillStyle = '#c62828';
-  ctx.fillRect(28, 436, 16, 46);
-  ctx.fillStyle = '#f3f4f6';
-  ctx.textAlign = 'left';
-  ctx.font = '800 22px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('LOAD 148 A   |   PF 0.94   |   BUS 401 V   |   ARC-FLASH CAT 2', 60, 459, 680);
-
-  ctx.strokeStyle = '#475966';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 762, 506);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -17500,30 +17225,12 @@ const EAST_SILO_WEST_LOUNGE_HARDWARE_MATERIAL = applyWorldSurface(
   { indoorBounce: 0.85 }
 );
 
-const SILO_TELEMETRY_SCREEN_TEXTURE = createSiloTelemetryScreenTexture();
-const SILO_TELEMETRY_SCREEN_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'silo-intake-bin-telemetry-screen',
-  color: SILO_TELEMETRY_SCREEN_TEXTURE ? '#ffffff' : '#132128',
-  map: SILO_TELEMETRY_SCREEN_TEXTURE,
-  roughness: 0.16,
-  metalness: 0,
-});
-
 const QUIET_ZONE_HEADER_TEXTURE = createQuietZoneHeaderTexture();
 const QUIET_ZONE_HEADER_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'quiet-zone-break-nook-header',
   color: QUIET_ZONE_HEADER_TEXTURE ? '#ffffff' : '#1f6a72',
   map: QUIET_ZONE_HEADER_TEXTURE,
   roughness: 0.6,
-  metalness: 0,
-});
-
-const WEST_MCC_MIMIC_TEXTURE = createMccMimicPanelTexture();
-const WEST_MCC_MIMIC_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'west-mcc-02-milling-mimic',
-  color: WEST_MCC_MIMIC_TEXTURE ? '#ffffff' : '#263139',
-  map: WEST_MCC_MIMIC_TEXTURE,
-  roughness: 0.18,
   metalness: 0,
 });
 
@@ -17553,10 +17260,10 @@ function EastSiloAisleAndWestLoungeCraft() {
         position={[SILO_TELEMETRY_X, 0, SILO_TELEMETRY_Z]}
         rotation={[0, SILO_TELEMETRY_YAW, 0]}
       >
-        <mesh
+        <ProcessScreen
           name="silo-intake-bin-telemetry-screen"
           geometry={UNIT_PLANE}
-          material={SILO_TELEMETRY_SCREEN_MATERIAL}
+          device="levels"
           position={[
             0,
             1.44 - screenProud * Math.sin(SILO_TELEMETRY_TILT),
@@ -17582,10 +17289,10 @@ function EastSiloAisleAndWestLoungeCraft() {
       </group>
       {/* West Bay MCC-02 · MILLING mimic panel & front/rear HIGH VOLTAGE 400V placards */}
       <group position={[WEST_MCC_X, 0, WEST_MCC_Z]} rotation={[0, WEST_MCC_YAW, 0]}>
-        <mesh
+        <ProcessScreen
           name="west-mcc-02-milling-mimic"
           geometry={UNIT_PLANE}
-          material={WEST_MCC_MIMIC_MATERIAL}
+          device="drives"
           position={[-0.46, 1.66, 0.358]}
           scale={[0.74, 0.48, 1]}
           receiveShadow
@@ -17631,85 +17338,6 @@ const RECEIVING_EAST_BENCH_YAW = -0.22;
 const MOISTURE_SCREEN_TILT = -0.34;
 
 /**
- * SSR-safe dielectric CanvasTexture for the Receiving East benchtop digital
- * grain moisture analyzer LCD screen (`INBOUND QC · 13.8% H2O · PASS`).
- */
-function createInboundMoistureAnalyzerScreenTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 288;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  ctx.fillStyle = '#122027';
-  ctx.fillRect(0, 0, 512, 288);
-
-  // Subtle backlit instrument grid
-  ctx.strokeStyle = 'rgba(120, 185, 192, 0.14)';
-  ctx.lineWidth = 2;
-  for (let gx = 48; gx < 480; gx += 64) {
-    ctx.beginPath();
-    ctx.moveTo(gx, 66);
-    ctx.lineTo(gx, 224);
-    ctx.stroke();
-  }
-  for (let gy = 104; gy < 224; gy += 40) {
-    ctx.beginPath();
-    ctx.moveTo(18, gy);
-    ctx.lineTo(494, gy);
-    ctx.stroke();
-  }
-
-  // Mill-teal top instrument header bar & yellow rule
-  ctx.fillStyle = '#1f6a72';
-  ctx.fillRect(10, 10, 492, 48);
-  ctx.fillStyle = '#eab308';
-  ctx.fillRect(10, 58, 492, 6);
-
-  ctx.fillStyle = '#f4f6f4';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '800 24px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('INBOUND QC · MOISTURE', 24, 34, 310);
-
-  // Emerald PASS status pill
-  ctx.fillStyle = '#1d8a4e';
-  ctx.fillRect(368, 17, 122, 34);
-  ctx.fillStyle = '#f8faf8';
-  ctx.textAlign = 'center';
-  ctx.font = '800 22px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('PASS', 429, 34, 110);
-
-  // Primary bold digital moisture readout
-  ctx.fillStyle = '#7bf0c8';
-  ctx.textAlign = 'center';
-  ctx.font = '800 72px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('13.8% H2O', 256, 134, 464);
-
-  // Secondary intake lot specification line
-  ctx.fillStyle = '#d3e5e7';
-  ctx.font = '700 21px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('INBOUND QC · 13.8% H2O · PASS', 256, 198, 468);
-
-  // Footer telemetry strip
-  ctx.fillStyle = '#1c2c35';
-  ctx.fillRect(10, 228, 492, 50);
-  ctx.fillStyle = '#eab308';
-  ctx.font = '700 18px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('WHEAT #1  |  TW 79.4 KG/HL  |  18.2 C', 256, 253, 468);
-
-  ctx.strokeStyle = '#334650';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 506, 282);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
-/**
  * Wave DG (Round 121) Interior South Shipping Dock West Deck & North Receiving
  * Dock East Deck Craft (`02-packing-logistics.png`, completing symmetric 4-corner
  * interior dock deck fidelity alongside Waves DB & DC):
@@ -17746,7 +17374,7 @@ function createInboundMoistureAnalyzerScreenTexture(): THREE.CanvasTexture | nul
  *      base, and upright `RECEIVING BAY E · SAMPLE BEFORE TIP` stanchion sign.
  *    - Teal & Brushed-Steel Inbound Grain QC & Moisture-Testing Bench (`[16.30, 0, -46.85]`,
  *      yaw `-0.22`) with stainless grain trier probe in rack, 3 stacked brass/copper dockage test
- *      sieves, digital grain moisture analyzer (`INBOUND QC · 13.8% H2O · PASS` CanvasTexture screen),
+ *      sieves, digital grain moisture analyzer (silo moisture readout),
  *      stainless sample scoop, porcelain wheat dish, and warm-oak intake clipboard.
  *    - Staged Inbound Bulk Grain Tote & Burlap Sample-Sack Bay (`[19.65, 0, -47.05]`) with a
  *      sculpted white FIBC woven bulk-grain super-sack (corner lifting loops + teal MillOS intake
@@ -18561,7 +18189,7 @@ function createShippingWestAndReceivingEastDockCraftGeometries(): {
     );
 
     // Digital Grain Moisture Analyzer (`lx = +0.02, lz = -0.05`) with top brass hopper funnel & angled LCD bezel
-    // (`INBOUND QC · 13.8% H2O · PASS` CanvasTexture screen mounted 6 mm proud in JSX)
+    // (silo moisture readout mounted 6 mm proud in JSX)
     h.box([0.38, 0.24, 0.3], pt(0.02, 1.042, -0.08), millTeal, RECEIVING_EAST_BENCH_YAW);
     h.box([0.36, 0.056, 0.28], pt(0.02, 1.19, -0.08), nemaCream, RECEIVING_EAST_BENCH_YAW);
     // Brass funnel grain-sample intake hopper on top of analyzer
@@ -18795,15 +18423,6 @@ const RECEIVING_EAST_STANCHION_PLACARD_MATERIAL = new THREE.MeshStandardMaterial
   metalness: 0,
 });
 
-const RECEIVING_EAST_MOISTURE_SCREEN_TEXTURE = createInboundMoistureAnalyzerScreenTexture();
-const RECEIVING_EAST_MOISTURE_SCREEN_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'receiving-east-moisture-analyzer-screen',
-  color: RECEIVING_EAST_MOISTURE_SCREEN_TEXTURE ? '#ffffff' : '#122027',
-  map: RECEIVING_EAST_MOISTURE_SCREEN_TEXTURE,
-  roughness: 0.16,
-  metalness: 0,
-});
-
 function ShippingWestAndReceivingEastDockCraft() {
   const SHIPPING_WEST_RECEIVING_EAST_DOCK_CRAFT = get_SHIPPING_WEST_RECEIVING_EAST_DOCK_CRAFT();
   const screenProud = 0.02; // 6 mm proud of angled console bezel front face (+0.014)
@@ -18912,10 +18531,10 @@ function ShippingWestAndReceivingEastDockCraft() {
         position={[RECEIVING_EAST_BENCH_X, 0, RECEIVING_EAST_BENCH_Z]}
         rotation={[0, RECEIVING_EAST_BENCH_YAW, 0]}
       >
-        <mesh
+        <ProcessScreen
           name="receiving-east-moisture-analyzer-screen"
           geometry={UNIT_PLANE}
-          material={RECEIVING_EAST_MOISTURE_SCREEN_MATERIAL}
+          device="moisture"
           position={[
             0.02,
             1.13 - screenProud * Math.sin(MOISTURE_SCREEN_TILT),
@@ -18957,175 +18576,6 @@ const MCC_SAFETY_STANCHION_Z = 5.25;
 const MCC_SAFETY_STANCHION_YAW = -1.42;
 
 /**
- * SSR-safe dielectric CanvasTexture for the Zone 4 Packing Line Master HMI
- * backlit SCADA screen (`PACKING LINES 1-3 · 420 BAGS/HR · CHECKWEIGH PASS`).
- */
-function createPackingMasterHmiScreenTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 320;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  ctx.fillStyle = '#111e25';
-  ctx.fillRect(0, 0, 512, 320);
-
-  // Subtle backlit SCADA instrument grid
-  ctx.strokeStyle = 'rgba(116, 186, 194, 0.12)';
-  ctx.lineWidth = 2;
-  for (let gx = 48; gx < 480; gx += 64) {
-    ctx.beginPath();
-    ctx.moveTo(gx, 68);
-    ctx.lineTo(gx, 266);
-    ctx.stroke();
-  }
-  for (let gy = 104; gy < 266; gy += 40) {
-    ctx.beginPath();
-    ctx.moveTo(16, gy);
-    ctx.lineTo(496, gy);
-    ctx.stroke();
-  }
-
-  // Mill-teal top header bar & safety-yellow rule
-  ctx.fillStyle = '#1f6a72';
-  ctx.fillRect(10, 10, 492, 48);
-  ctx.fillStyle = '#eab308';
-  ctx.fillRect(10, 58, 492, 6);
-
-  ctx.fillStyle = '#f4f6f4';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '800 21px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('ZONE 4 · PACKING LINE MASTER HMI', 22, 34, 366);
-
-  // Emerald RUN status pill
-  ctx.fillStyle = '#1d8a4e';
-  ctx.fillRect(404, 18, 86, 32);
-  ctx.fillStyle = '#f8faf8';
-  ctx.textAlign = 'center';
-  ctx.font = '800 20px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('RUN', 447, 34, 78);
-
-  // Primary throughput banner
-  ctx.fillStyle = '#7bf0c8';
-  ctx.textAlign = 'left';
-  ctx.font = '800 44px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('420 BAGS/HR', 24, 104, 290);
-
-  ctx.fillStyle = '#1d8a4e';
-  ctx.fillRect(326, 82, 162, 42);
-  ctx.fillStyle = '#f8faf8';
-  ctx.textAlign = 'center';
-  ctx.font = '800 18px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('CHECKWEIGH PASS', 407, 103, 152);
-
-  // Three horizontal packing-line bar rows
-  const lines = [
-    { label: 'LINE 1 · 25 KG FLOUR', rate: '140/HR', fill: 0.92 },
-    { label: 'LINE 2 · 25 KG FLOUR', rate: '142/HR', fill: 0.94 },
-    { label: 'LINE 3 · 25 KG FLOUR', rate: '138/HR', fill: 0.9 },
-  ] as const;
-  lines.forEach((line, idx) => {
-    const ry = 142 + idx * 40;
-    ctx.fillStyle = '#1b2c35';
-    ctx.fillRect(20, ry, 472, 30);
-    ctx.fillStyle = '#247f86';
-    ctx.fillRect(22, ry + 2, Math.round(284 * line.fill), 26);
-    ctx.fillStyle = '#f1f5f4';
-    ctx.textAlign = 'left';
-    ctx.font = '700 16px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText(line.label, 30, ry + 15, 224);
-    ctx.fillStyle = '#e2f6f0';
-    ctx.textAlign = 'right';
-    ctx.fillText(line.rate, 386, ry + 15, 76);
-    ctx.fillStyle = '#22a357';
-    ctx.fillRect(402, ry + 4, 82, 22);
-    ctx.fillStyle = '#f8faf8';
-    ctx.textAlign = 'center';
-    ctx.font = '800 14px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText('PASS', 443, ry + 15, 74);
-  });
-
-  // Footer specification strip
-  ctx.fillStyle = '#1c2c35';
-  ctx.fillRect(10, 268, 492, 42);
-  ctx.fillStyle = '#eab308';
-  ctx.textAlign = 'center';
-  ctx.font = '700 17px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('PACKING LINES 1-3 · 420 BAGS/HR · CHECKWEIGH PASS', 256, 289, 472);
-
-  ctx.strokeStyle = '#334650';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 506, 314);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
-/**
- * SSR-safe dielectric CanvasTexture for the mobile stainless floor checkweigher
- * column digital weight indicator (`25.00 KG · PASS`).
- */
-function createCheckweigherReadoutTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  ctx.fillStyle = '#122027';
-  ctx.fillRect(0, 0, 512, 256);
-
-  ctx.fillStyle = '#1f6a72';
-  ctx.fillRect(10, 10, 492, 46);
-  ctx.fillStyle = '#eab308';
-  ctx.fillRect(10, 56, 492, 6);
-
-  ctx.fillStyle = '#f4f6f4';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '800 22px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('FLOOR CHECKWEIGHER QC', 22, 33, 330);
-
-  ctx.fillStyle = '#1d8a4e';
-  ctx.fillRect(374, 17, 114, 32);
-  ctx.fillStyle = '#f8faf8';
-  ctx.textAlign = 'center';
-  ctx.font = '800 21px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('PASS', 431, 33, 104);
-
-  ctx.fillStyle = '#7bf0c8';
-  ctx.textAlign = 'center';
-  ctx.font = '800 76px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('25.00 KG', 256, 134, 468);
-
-  // Centered tolerance band bar
-  ctx.fillStyle = '#1e323c';
-  ctx.fillRect(46, 184, 420, 14);
-  ctx.fillStyle = '#22a357';
-  ctx.fillRect(186, 184, 140, 14);
-  ctx.fillStyle = '#eab308';
-  ctx.fillRect(252, 180, 8, 22);
-
-  ctx.fillStyle = '#d3e5e7';
-  ctx.font = '700 19px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('25.00 KG · PASS  |  TOL +/- 0.05 KG', 256, 228, 468);
-
-  ctx.strokeStyle = '#334650';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 506, 250);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
-/**
  * Wave DI (Round 123) Interior Packing-Line Baffle Wall Instrumentation, Foreground
  * Checkweigher Trolley & Mid-Hall Staging Floor Micro-Craft
  * (`r123-interior-packers-west-conveyor.png`, `r123-interior-roller-mills-front-aisle.png`):
@@ -19138,7 +18588,7 @@ function createCheckweigherReadoutTexture(): THREE.CanvasTexture | null {
  *      grey wall into five architectural switchgear bays.
  *    - Left-center (`x = -14.12`): Mill-teal & brushed-steel `ZONE 4 · PACKING LINE MASTER HMI`
  *      NEMA control cabinet with recessed backlit `CanvasTexture` SCADA screen
- *      (`PACKING LINES 1-3 · 420 BAGS/HR · CHECKWEIGH PASS`), 3 vertical analog dial gauges,
+ *      (packer feed rates), 3 vertical analog dial gauges,
  *      crimson E-stop mushroom button on yellow collar, green/amber/teal push-buttons, and 4
  *      vertical galvanized steel conduit risers running cleanly down into a floor-bolted junction
  *      gland behind the rubber mat (`z = 24.96`).
@@ -19149,7 +18599,7 @@ function createCheckweigherReadoutTexture(): THREE.CanvasTexture | null {
  *    - Foreground-center clear concrete floor (`[-14.05, 0, 21.45]`, yaw `-2.42`, > 1.35 m clear
  *      of left staging bay `[-12.75..-9.25, 17.85..19.75]`, bollards, and guardrail `z = 23.62`):
  *      Mobile Stainless Floor Checkweigher & Bag-Stitching QC Trolley with 8-roller stainless
- *      scale deck, 25 kg MillOS flour sack, angled `25.00 KG · PASS` column readout, overhead
+ *      scale deck, 25 kg MillOS flour sack, angled line-scale readout, overhead
  *      white bag-stitching twine cones & teal sewing head, plus a bolted crimson Fire Extinguisher
  *      Post Stand flanking the east end of the guardrail (`[-12.68, 0, 23.62]`).
  *
@@ -19616,7 +19066,7 @@ function createPackingWallAndStagingFloorCraftGeometries(): {
     m.box([0.556, 0.028, 0.14], pt(-0.04, 0.96, 0.03), kraftOat, CHECKWEIGH_TROLLEY_YAW + 0.05);
 
     // Upright brushed-steel checkweigher column & tilted dark-slate indicator housing
-    // (`25.00 KG · PASS` CanvasTexture screen mounted 8 mm proud in JSX)
+    // (line-scale readout mounted 8 mm proud in JSX)
     h.box([0.054, 0.66, 0.054], pt(-0.36, 1.11, -0.25), stainless, CHECKWEIGH_TROLLEY_YAW);
     addLocal(
       new THREE.BoxGeometry(0.42, 0.24, 0.08)
@@ -19989,15 +19439,6 @@ const PACKING_WALL_STAGING_FLOOR_HARDWARE_MATERIAL = applyWorldSurface(
   { indoorBounce: 0.85 }
 );
 
-const PACKING_MASTER_HMI_SCREEN_TEXTURE = createPackingMasterHmiScreenTexture();
-const PACKING_MASTER_HMI_SCREEN_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'packing-wall-master-hmi-screen',
-  color: PACKING_MASTER_HMI_SCREEN_TEXTURE ? '#ffffff' : '#111e25',
-  map: PACKING_MASTER_HMI_SCREEN_TEXTURE,
-  roughness: 0.16,
-  metalness: 0,
-});
-
 const PACKING_LOTO_PLACARD_TEXTURE = createShippingAndGalleryPlacardTexture(
   'ZONE 4 · LOTO & PPE STATION',
   'HIGH NOISE · HEARING PROTECTION',
@@ -20009,15 +19450,6 @@ const PACKING_LOTO_PLACARD_MATERIAL = new THREE.MeshStandardMaterial({
   color: PACKING_LOTO_PLACARD_TEXTURE ? '#ffffff' : '#b45309',
   map: PACKING_LOTO_PLACARD_TEXTURE,
   roughness: 0.62,
-  metalness: 0,
-});
-
-const CHECKWEIGH_READOUT_TEXTURE = createCheckweigherReadoutTexture();
-const CHECKWEIGH_READOUT_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'packing-floor-checkweigher-readout',
-  color: CHECKWEIGH_READOUT_TEXTURE ? '#ffffff' : '#122027',
-  map: CHECKWEIGH_READOUT_TEXTURE,
-  roughness: 0.16,
   metalness: 0,
 });
 
@@ -20071,10 +19503,10 @@ function PackingWallAndStagingFloorCraft() {
         dispose={null}
       />
       {/* Packing Baffle / MCC Rear Wall: ZONE 4 · PACKING LINE MASTER HMI backlit SCADA screen (8 mm proud, facing -Z) */}
-      <mesh
+      <ProcessScreen
         name="packing-wall-master-hmi-screen"
         geometry={UNIT_PLANE}
-        material={PACKING_MASTER_HMI_SCREEN_MATERIAL}
+        device="packing"
         position={[PACKING_HMI_X + 0.18, 1.49, PACKING_BAFFLE_WALL_Z - 0.168]}
         rotation={[0, Math.PI, 0]}
         scale={[0.74, 0.44, 1]}
@@ -20092,15 +19524,15 @@ function PackingWallAndStagingFloorCraft() {
         receiveShadow
         dispose={null}
       />
-      {/* Foreground Mobile Checkweigher Trolley: 25.00 KG · PASS column readout (8 mm proud) */}
+      {/* Foreground Mobile Checkweigher Trolley: line-scale readout (8 mm proud) */}
       <group
         position={[CHECKWEIGH_TROLLEY_X, 0, CHECKWEIGH_TROLLEY_Z]}
         rotation={[0, CHECKWEIGH_TROLLEY_YAW, 0]}
       >
-        <mesh
+        <ProcessScreen
           name="packing-floor-checkweigher-readout"
           geometry={UNIT_PLANE}
-          material={CHECKWEIGH_READOUT_MATERIAL}
+          device="scales"
           position={[
             -0.36,
             1.46 - readoutProud * Math.sin(CHECKWEIGH_READOUT_TILT),
@@ -20187,25 +19619,28 @@ export function OptimizedFactoryInfrastructure({ showZones }: OptimizedFactoryIn
       <PortalFrames />
       <FloorWayfinding />
       <ElevatedProcessGallery />
-      <SifterMezzanineCraft />
-      <RollerAisleFloorCraft />
-      {SHOW_EXTENDED_AISLE_CRAFT && <MachineryZoneCraft />}
-      <PackerPadCraft />
-      <ShippingStagingCraft />
-      <ConveyorAisleCraft />
-      <StagingHallFloorCraft />
-      {SHOW_EXTENDED_AISLE_CRAFT && (
-        <>
-          <ReceivingBayAndNorthAisleCraft />
-          <PackingStagingAndShippingApronCraft />
-          <RearGalleryAndReceivingDeckCraft />
-          <ShippingDeckAndSifterNorthGalleryCraft />
-          <FacilityCorridorApronCraft />
-          <EastSiloAisleAndWestLoungeCraft />
-          <ShippingWestAndReceivingEastDockCraft />
-          <PackingWallAndStagingFloorCraft />
-        </>
-      )}
+      <GalleryLift />
+      <ProcessConsoles>
+        <SifterMezzanineCraft />
+        <RollerAisleFloorCraft />
+        {SHOW_EXTENDED_AISLE_CRAFT && <MachineryZoneCraft />}
+        <PackerPadCraft />
+        <ShippingStagingCraft />
+        <ConveyorAisleCraft />
+        <StagingHallFloorCraft />
+        {SHOW_EXTENDED_AISLE_CRAFT && (
+          <>
+            <ReceivingBayAndNorthAisleCraft />
+            <PackingStagingAndShippingApronCraft />
+            <RearGalleryAndReceivingDeckCraft />
+            <ShippingDeckAndSifterNorthGalleryCraft />
+            <FacilityCorridorApronCraft />
+            <EastSiloAisleAndWestLoungeCraft />
+            <ShippingWestAndReceivingEastDockCraft />
+            <PackingWallAndStagingFloorCraft />
+          </>
+        )}
+      </ProcessConsoles>
       <WelfareRoofPlantGalleryCraft />
       <OfficeRoofPlantGalleryCraft />
       <SafetyFurniture />

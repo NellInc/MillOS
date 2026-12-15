@@ -81,6 +81,33 @@ describe('SCADA during the control-network incident', () => {
     await adapter.disconnect();
   });
 
+  it('keeps every underlying reading identical to an unaffected plant when speed is held', async () => {
+    const a = new SimulationAdapter(MILL_TAGS);
+    const b = new SimulationAdapter(MILL_TAGS);
+    await b.connect();
+    b.updateMachineStates(RUNNING);
+    await a.connect();
+    a.updateMachineStates(RUNNING);
+    a.setNetworkDegradation('incident-0005');
+    expect(a.getNetworkUncertainTagIds()).toContain('RM101.ST001.PV');
+    for (const plant of [a, b]) {
+      for (const tag of MILL_TAGS.filter((t) => t.accessMode === 'READ_WRITE')) {
+        await plant.writeTag(tag.id, 350);
+      }
+    }
+    vi.advanceTimersByTime(20_000);
+    const actual = new Map(
+      [...(await a.readAllTags()), ...a.getNetworkHeldProcessValues()].map((v) => [
+        v.tagId,
+        v.value,
+      ])
+    );
+    expect(actual.size).toBe(122);
+    for (const v of await b.readAllTags()) expect(actual.get(v.tagId), v.tagId).toBe(v.value);
+    await a.disconnect();
+    await b.disconnect();
+  });
+
   // A packing line's speed: a mill's roll speed has had no operating band since
   // it became the line rate (tagDatabase.ts), so it cannot show a held LOLO.
   it('raises no alarm from a held reading: a line restarted under the hold does not trip LOLO', () => {

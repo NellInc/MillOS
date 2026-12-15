@@ -11,6 +11,7 @@ import {
 import {
   ExteriorLampPool,
   CANAL_CROSSING_LAMPS,
+  CANAL_TOWPATH_LAMPS,
   CANAL_CROSSING_LIGHT,
   WEST_FACTORY_PATH_LAMPS,
   WEST_FACTORY_PATH_POOL_RADIUS,
@@ -137,6 +138,8 @@ function actualExteriorPoolPlacements(): Placement[] {
     }))
   );
   expect(text.match(/<WestRiverPathLamp\s*\/>/g)).toHaveLength(1);
+  expect(text).toContain('CANAL_TOWPATH_LAMPS.map((position) => (');
+  placements.push(...CANAL_TOWPATH_LAMPS.map((position) => ({ position, radius: 5.5 })));
   expect(text).toContain('CANAL_CROSSING_LAMPS.map((lamp) => (');
   placements.push(
     ...CANAL_CROSSING_LAMPS.map((lamp) => ({
@@ -152,10 +155,10 @@ function actualExteriorPoolPlacements(): Placement[] {
 /** Source potential draws when the shared night driver makes its material visible.
  * This uses the real batching implementation, without a renderer or GPU claim.
  */
-function batchedPoolFixture(quality: string, after: boolean) {
+function batchedPoolFixture(quality: string, after: boolean, placements: readonly Placement[]) {
   const root = new THREE.Group();
   const grounding = after ? createWestRiverLampGrounding(getTerrainGridSegments(quality)) : null;
-  for (const placement of actualExteriorPoolPlacements()) {
+  for (const placement of placements) {
     const element = (
       ExteriorLampPool as (props: {
         radius: number;
@@ -211,12 +214,15 @@ function batchedPoolFixture(quality: string, after: boolean) {
   };
 }
 
+// One immutable source snapshot for all eight real batching passes.
+const placements = actualExteriorPoolPlacements();
+
 describe.each(['low', 'medium', 'high', 'ultra'])(
   'west lamp real static batching at %s',
   (quality) => {
     it('records the explicit +1 potential pool submission and +6 triangles, with one shared material/map', () => {
-      const before = batchedPoolFixture(quality, false);
-      const after = batchedPoolFixture(quality, true);
+      const before = batchedPoolFixture(quality, false, placements);
+      const after = batchedPoolFixture(quality, true, placements);
       try {
         expect(before.submissions).toHaveLength(1);
         expect(after.submissions).toHaveLength(2);

@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GRASS_PALETTE } from '../terrain/groundCharacter';
@@ -592,7 +593,10 @@ describe('solid fixed foothills', () => {
       expect(material.depthWrite).toBe(true);
       expect(material.fragmentShader).toContain('gl_FragColor = vec4(lit, 1.0)');
       expect(material.fragmentShader).not.toContain('groundBlend');
-      expect(material.fragmentShader).not.toContain('sampler');
+      expect(material.fragmentShader.match(/sampler\w*\s+\w+/g)).toEqual([
+        'sampler2DArray uRidgeAtlas',
+      ]);
+      expect(material.fragmentShader).toContain('uniform highp sampler2DArray uRidgeAtlas;');
       expect(material.customProgramCacheKey()).toBe('millos-ridge-aerial-geology-v38');
       material.dispose();
     }
@@ -708,12 +712,14 @@ describe('single sun/moon shadowed key', () => {
 });
 
 it('retains explicit finite snow caps on the far range and snow-free rolling foothills', () => {
-  for (const geometry of MOUNTAIN_RIDGE_GEOMETRIES) {
+  // Check every vertex without constructing a matcher chain for each bound.
+  for (const [ridge, geometry] of MOUNTAIN_RIDGE_GEOMETRIES.entries()) {
     const snow = geometry.getAttribute('ridgeSnow');
     expect(snow.count).toBe(geometry.getAttribute('position').count);
     for (let i = 0; i < snow.count; i++) {
-      expect(snow.getX(i)).toBeGreaterThanOrEqual(0);
-      expect(snow.getX(i)).toBeLessThanOrEqual(1);
+      const weight = snow.getX(i);
+      assert.ok(weight >= 0, `ridge ${ridge}, vertex ${i}: snow ${weight} below zero`);
+      assert.ok(weight <= 1, `ridge ${ridge}, vertex ${i}: snow ${weight} above one`);
     }
   }
   expect(
@@ -734,11 +740,15 @@ it('retains explicit finite snow caps on the far range and snow-free rolling foo
   const previous = createMountainRidgeGeometry({ ...FAR_MOUNTAIN_SPEC, snowLine: 0.46 });
   try {
     for (const attribute of ['position', 'color', 'normal', 'ridgeHeight']) {
-      expect(far.getAttribute(attribute).array).toEqual(previous.getAttribute(attribute).array);
+      assert.deepStrictEqual(
+        far.getAttribute(attribute).array,
+        previous.getAttribute(attribute).array,
+        attribute
+      );
     }
-    expect(far.index?.array).toEqual(previous.index?.array);
+    assert.deepStrictEqual(far.index!.array, previous.index!.array);
     for (let i = 0; i < positions.count; i++) {
-      if (positions.getY(i) <= 55) expect(snow.getX(i)).toBe(0);
+      if (positions.getY(i) <= 55) assert.strictEqual(snow.getX(i), 0, `low snow at vertex ${i}`);
     }
   } finally {
     previous.dispose();
@@ -781,6 +791,32 @@ it('isolates the alpine finish to each far material, preserving shared snow/deta
   expect(far.uniforms.uSnowStrength.value).toBe(snow);
   expect(far.customProgramCacheKey()).toBe(key);
   for (const m of [far, sibling, near]) m.dispose();
+});
+
+it('breaks long skyline chords on the high range without subdividing the valley or the foothills', () => {
+  // Only the paired control splits exposed chords. The drawn range is a full grid.
+  expect(MOUNTAIN_RIDGE_GEOMETRIES[0].getAttribute('position').count).toBe((736 + 1) * (40 + 1));
+  const far = LEGACY_FAR_RIDGE_GEOMETRY;
+  const p = far.getAttribute('position');
+  const n = far.getAttribute('normal');
+  const base = (MOUNTAIN_RIDGE_SEGMENTS + 1) * MOUNTAIN_RIDGE_ROWS;
+  const used = new Set(far.index!.array);
+  let rough = 0;
+  for (let i = base; i < p.count; i++) {
+    assert.ok(used.has(i), 'isolated crest vertex');
+    assert.ok(p.getY(i) > 34);
+    assert.ok(n.getX(i) * p.getX(i) + n.getZ(i) * p.getZ(i) < 0, 'outward face');
+    const angle = Math.atan2(p.getZ(i), p.getX(i));
+    const column =
+      THREE.MathUtils.euclideanModulo(angle / (2 * Math.PI), 1) * MOUNTAIN_RIDGE_SEGMENTS;
+    const left = (Math.floor(column) + 1) * MOUNTAIN_RIDGE_ROWS - 1;
+    const line = THREE.MathUtils.lerp(p.getY(left), p.getY(left + MOUNTAIN_RIDGE_ROWS), column % 1);
+    if (Math.abs(p.getY(i) - line) > 0.4) rough++;
+  }
+  expect(rough).toBeGreaterThan(180);
+  expect(p.count - base).toBeLessThanOrEqual(MOUNTAIN_RIDGE_SEGMENTS);
+  for (const hill of MOUNTAIN_RIDGE_GEOMETRIES.slice(1))
+    expect(hill.getAttribute('position').count % (MOUNTAIN_RIDGE_SEGMENTS + 1)).toBe(0);
 });
 
 it('gives actual steep snowy faces a mineral substrate while retaining snow potential, summit caps and filtered metre relief', () => {
@@ -829,10 +865,12 @@ it('carves broad peak-rooted basins inside the original envelope with exact skyl
     snow = sculpted.getAttribute('ridgeSnow');
   try {
     expect(after.count).toBe(before.count);
-    expect(sculpted.index!.array).toEqual(original.index!.array);
+    assert.deepStrictEqual(sculpted.index!.array, original.index!.array);
     for (const attribute of ['color', 'ridgeHeight'])
-      expect(sculpted.getAttribute(attribute).array).toEqual(
-        original.getAttribute(attribute).array
+      assert.deepStrictEqual(
+        sculpted.getAttribute(attribute).array,
+        original.getAttribute(attribute).array,
+        attribute
       );
     let changed = 0,
       greatestCarve = 0;
@@ -841,6 +879,8 @@ it('carves broad peak-rooted basins inside the original envelope with exact skyl
       const oldRadii = Array.from({ length: MOUNTAIN_RIDGE_ROWS }, (_, row) =>
         Math.hypot(before.getX(start + row), before.getZ(start + row))
       );
+      const inner = Math.min(...oldRadii) - 0.0001;
+      const outer = Math.max(...oldRadii) + 0.0001;
       let previousHeight = -Infinity,
         previousRadius = -Infinity;
       for (let row = 0; row < MOUNTAIN_RIDGE_ROWS; row++) {
@@ -848,13 +888,15 @@ it('carves broad peak-rooted basins inside the original envelope with exact skyl
           height = after.getY(i),
           carve = before.getY(i) - height;
         const radius = Math.hypot(after.getX(i), after.getZ(i));
-        expect(radius).toBeGreaterThanOrEqual(Math.min(...oldRadii) - 0.0001);
-        expect(radius).toBeLessThanOrEqual(Math.max(...oldRadii) + 0.0001);
-        if (height >= 0) expect(radius).toBeGreaterThan(previousRadius);
-        expect(carve).toBeGreaterThanOrEqual(0);
-        expect(carve).toBeLessThanOrEqual(30.0001);
-        if (row === 0 || row === MOUNTAIN_RIDGE_ROWS - 1) expect(height).toBe(before.getY(i));
-        if (height >= 0) expect(height).toBeGreaterThan(previousHeight);
+        const at = `column ${column}, row ${row}`;
+        assert.ok(radius >= inner, `${at}: radius ${radius} below ${inner}`);
+        assert.ok(radius <= outer, `${at}: radius ${radius} above ${outer}`);
+        if (height >= 0) assert.ok(radius > previousRadius, `${at}: radius did not increase`);
+        assert.ok(carve >= 0, `${at}: negative carve ${carve}`);
+        assert.ok(carve <= 30.0001, `${at}: excessive carve ${carve}`);
+        if (row === 0 || row === MOUNTAIN_RIDGE_ROWS - 1)
+          assert.strictEqual(height, before.getY(i), at);
+        if (height >= 0) assert.ok(height > previousHeight, `${at}: height did not increase`);
         if (row > 0) {
           const expectedSnow = THREE.MathUtils.clamp(
             (height -
@@ -867,7 +909,7 @@ it('carves broad peak-rooted basins inside the original envelope with exact skyl
           );
           expect(snow.getX(i)).toBeCloseTo(expectedSnow, 5);
         }
-        if (height < 55) expect(snow.getX(i)).toBe(0);
+        if (height < 55) assert.strictEqual(snow.getX(i), 0, at);
         if (carve > 0.1) changed++;
         greatestCarve = Math.max(greatestCarve, carve);
         previousHeight = height;

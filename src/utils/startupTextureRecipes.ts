@@ -5,8 +5,21 @@
  */
 import { SHARED_TEXTURE_BAKE_ORDER, SHARED_TEXTURE_RECIPES } from './sharedTextureRecipes';
 import { SCENE_TEXTURE_RECIPES, type SceneTextureRecipeName } from './sceneTextureRecipes';
+import { generateBrick, generateBrickNormal } from '../textures/brick';
 
+export const FRONTAGE_TEXTURE_RECIPES = {
+  frontageBrick: () =>
+    generateBrick(256, {
+      baseColor: '#aa5336',
+      mortarColor: '#ae9282',
+      brickWidth: 32,
+      brickHeight: 16,
+      mortarWidth: 1,
+    }),
+  frontageNormal: () => generateBrickNormal(256, 32, 16, 1),
+};
 export const STARTUP_TEXTURE_RECIPES = {
+  ...FRONTAGE_TEXTURE_RECIPES,
   ...SHARED_TEXTURE_RECIPES,
   ...SCENE_TEXTURE_RECIPES,
 } as const;
@@ -24,4 +37,6 @@ export const STARTUP_TEXTURE_BAKE_ORDER: readonly StartupTextureRecipeName[] = [
   ...SHARED_TEXTURE_BAKE_ORDER.slice(0, LONGEST_SHARED),
   ...(Object.keys(SCENE_TEXTURE_RECIPES) as SceneTextureRecipeName[]),
   ...SHARED_TEXTURE_BAKE_ORDER.slice(LONGEST_SHARED),
+  'frontageBrick',
+  'frontageNormal',
 ];

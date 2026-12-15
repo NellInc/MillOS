@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./BuildCacheDiagnostics', () => ({ BuildCacheDiagnostics: () => null }));
 
 import { SettingsPanel } from './SettingsPanel';
+import { useUIStore } from '../../../stores/uiStore';
+import { useWheelchairMode } from '../../../stores/wheelchairMode';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
 import { AUDIO_SETTINGS_KEY } from '../../../utils/audioManager';
 import { LOCALE_STORAGE_KEY } from '../../../i18n';
@@ -11,6 +13,26 @@ import { overrideFlag } from '../../../config/featureFlags';
 
 const renderPanel = () =>
   render(<SettingsPanel productionSpeed={1} setProductionSpeed={() => {}} />);
+
+it('keeps the wheelchair setting stable during a first-person trip', () => {
+  const wasWalking = useUIStore.getState().fpsMode;
+  const wasSeated = useWheelchairMode.getState().enabled;
+  try {
+    useUIStore.setState({ fpsMode: false });
+    const panel = renderPanel();
+    const checkbox = screen.getByLabelText(/use a wheelchair in first person/i);
+    fireEvent.click(checkbox);
+    expect(useWheelchairMode.getState().enabled).toBe(!wasSeated);
+    panel.unmount();
+    useUIStore.setState({ fpsMode: true });
+    renderPanel();
+    expect(screen.getByLabelText(/use a wheelchair in first person/i)).toBeDisabled();
+  } finally {
+    cleanup();
+    useUIStore.setState({ fpsMode: wasWalking });
+    useWheelchairMode.getState().setEnabled(wasSeated);
+  }
+});
 
 describe('SettingsPanel simulation resets', () => {
   afterEach(() => {

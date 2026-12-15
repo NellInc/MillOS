@@ -408,6 +408,8 @@ export function calculateMachineVisuals(
 
 export interface SCADAToStoreSync {
   machineId: string;
+  /** Current evidence for live recovery. Partial samples can still escalate. */
+  hasGoodConditionData: boolean;
   metrics: {
     rpm?: number;
     temperature?: number;
@@ -462,6 +464,7 @@ export function scadaToStoreMetrics(
 
   const sync: SCADAToStoreSync = {
     machineId,
+    hasGoodConditionData: false,
     metrics: {},
   };
 
@@ -484,6 +487,15 @@ export function scadaToStoreMetrics(
 
   const rpm = getNumericValue(speedTag);
   if (rpm !== undefined) sync.metrics.rpm = rpm;
+
+  // A packer has no TT/VT. Its pressure, bag weight and speed are its
+  // condition transmitters. Neither a feed update nor old store metrics
+  // demonstrate that the machine has recovered.
+  sync.hasGoodConditionData = prefix.startsWith('PACKER_')
+    ? rpm !== undefined &&
+      getNumericValue(values.get(`${prefix}.PT001.PV`)) !== undefined &&
+      getNumericValue(values.get(`${prefix}.WT001.PV`)) !== undefined
+    : temp !== undefined && vib !== undefined;
 
   const level = getNumericValue(levelTag);
   if (level !== undefined) {

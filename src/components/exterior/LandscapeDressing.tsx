@@ -1,12 +1,20 @@
 import {
-  VILLAGE_REALM_PATHS,
-  VILLAGE_REALM_PATCHES,
-  WORLD_REALM_PATHS,
-  WORLD_REALM_PATCHES,
+  BUS_SHELTER_SITE,
+  BUS_TURNAROUND,
   FARM_REALM_PATHS,
-  inRealmPath,
+  FRONT_POND_APPROACH,
   inRealmPatch,
+  inRealmPath,
+  VILLAGE_REALM_PATCHES,
+  VILLAGE_REALM_PATHS,
+  WORLD_REALM_PATCHES,
+  WORLD_REALM_PATHS,
+  type RealmPath,
 } from '../../constants/publicRealmLayout';
+import { RAILWAY_STATION } from '../../constants/railwayLayout';
+import { onRailwayRoad } from '../../constants/railwayRoadLayout';
+import { inPerimeterKerbFootprint, PERIMETER_KERB_CROSSINGS } from './perimeterKerbLayout';
+import { LAKE_BASIN, sampleLakeBankHeight, sampleLakeBasinHeight } from '../terrain/lakeBasin';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import {
@@ -34,7 +42,7 @@ import {
   type ClutterSpec,
   type TreeInstance,
 } from '../scenery/InstancedFoliage';
-import { ROAD_TUNNEL_HILL, ROAD_TUNNEL_TREES } from '../scenery/Tunnel';
+import { ROAD_TUNNEL_HILL, RAIL_TUNNEL_TREES } from '../scenery/Tunnel';
 import { floraTreeFields } from './floraPlanting';
 import { GroundCover } from './GroundCover';
 import { onVisualTerm } from '../../runtime/visualTerms';
@@ -45,12 +53,13 @@ let floraFields: TreeInstance[][] | null = null;
  * per place. Planted on first use (the first mount), never at import.
  */
 export function getFloraTreeFields(): TreeInstance[][] {
-  floraFields ??= floraTreeFields(ROAD_TUNNEL_HILL, ROAD_TUNNEL_TREES);
+  floraFields ??= floraTreeFields(ROAD_TUNNEL_HILL, RAIL_TUNNEL_TREES);
   return floraFields;
 }
 import { HEDGE_CROWN_GEOMETRY, hedgeCrownTransforms } from './HedgeFoliage';
 import { treeSeed } from '../scenery/treeForms';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import { ProcFloraDressing } from './ProcFloraDressing';
 
 type Point = readonly [number, number];
 export interface LandscapeHedge {
@@ -267,6 +276,109 @@ export function meadowTransforms(segments: number, rocks = false) {
   });
 }
 
+const FRONT_POND_REALM_PATHS: readonly RealmPath[] = FRONT_POND_APPROACH.map((p) => ({
+  start: [p.start[0], p.start[2]],
+  end: [p.end[0], p.end[2]],
+  width: p.width,
+}));
+
+/** Distance check against the lakeside gravel loop (`LAKE_LOOP_PATH` at (120, 120), rx 24.5, rz 19.5, width 2)
+ * and the paved approach turn (`LAKE_APPROACH_TURN` at (120, 100), r 8, width 2.5). */
+export function onLakesideWalk(x: number, z: number, margin = 0): boolean {
+  const dx = x - 120;
+  const dz = z - 120;
+  const r = Math.hypot(dx / 24.5, dz / 19.5);
+  if (r > 1e-4) {
+    const radialDist = Math.abs(1 - 1 / r) * Math.hypot(dx, dz);
+    if (radialDist <= 1.15 + margin) return true;
+  }
+  const tdx = x - 120;
+  const tdz = z - 100;
+  const angle = Math.atan2(tdz, tdx);
+  if (angle >= -Math.PI / 2 - 0.16 && angle <= 0.28) {
+    if (Math.abs(Math.hypot(tdx, tdz) - 8) <= 1.35 + margin) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether world (x, z) stays clear of concrete perimeter kerbs, station
+ * aprons, car-park kerbs, paved footpaths, public-realm patches, lakeside
+ * walks, railway road tarmac, bus turnaround, and tended cottage/allotment
+ * plots by `margin` metres.
+ */
+export function publicRealmHardstandClear(x: number, z: number, margin = 0.65): boolean {
+  if (inPerimeterKerbFootprint(x, z, margin + 0.1)) return false;
+  if (onRailwayRoad(x, z, Math.max(0.9, margin + 0.25))) return false;
+  if (onLakesideWalk(x, z, margin)) return false;
+  if (
+    PERIMETER_KERB_CROSSINGS.some((p) => inRealmPath(x, z, p, margin + 0.05)) ||
+    WORLD_REALM_PATHS.some((p) => inRealmPath(x, z, p, margin)) ||
+    WORLD_REALM_PATCHES.some((p) => inRealmPatch(x, z, p, margin)) ||
+    FRONT_POND_REALM_PATHS.some((p) => inRealmPath(x, z, p, margin))
+  ) {
+    return false;
+  }
+  // Riverside station forecourt, platforms, ramps and visitor car-park kerbs.
+  const { forecourt, platform1, platform2, rampLength } = RAILWAY_STATION;
+  if (
+    x >= forecourt.minX - margin - 0.3 &&
+    x <= platform2.maxX + margin + 0.5 &&
+    z >= Math.min(forecourt.minZ, platform1.minZ - rampLength) - margin - 0.5 &&
+    z <= Math.max(forecourt.maxZ, platform1.maxZ + rampLength) + margin + 0.5
+  ) {
+    return false;
+  }
+  if (
+    x >= 107.5 - margin - 0.6 &&
+    x <= 132.5 + margin + 0.6 &&
+    z >= 40 - margin - 0.6 &&
+    z <= 60 + margin + 0.6
+  ) {
+    return false;
+  }
+  if (
+    Math.hypot(x - BUS_TURNAROUND.centre[0], z - BUS_TURNAROUND.centre[1]) <=
+      BUS_TURNAROUND.apronRadius + margin + 0.1 ||
+    (Math.abs(x - BUS_SHELTER_SITE.position[0]) <= 2.3 + margin &&
+      Math.abs(z - BUS_SHELTER_SITE.position[2]) <= 2.3 + margin)
+  ) {
+    return false;
+  }
+  const village = SITE_LAYOUT.landmarks.village;
+  const cosine = Math.cos(village.rotation[1]);
+  const sine = Math.sin(village.rotation[1]);
+  const dx = x - village.position[0];
+  const dz = z - village.position[2];
+  const lx = (dx * cosine - dz * sine) / village.scale;
+  const lz = (dx * sine + dz * cosine) / village.scale;
+  if (
+    VILLAGE_REALM_PATHS.some((p) => inRealmPath(lx, lz, p, margin)) ||
+    VILLAGE_REALM_PATCHES.some((p) => inRealmPatch(lx, lz, p, margin))
+  ) {
+    return false;
+  }
+  const farm = SITE_LAYOUT.landmarks.farm;
+  // Cultivated ground and turning clearance for both harvesters. Leave
+  // the apple trees in the orchard between them.
+  if (
+    Math.abs(x - farm.position[0] - 0.75) <= 16.75 + margin &&
+    (Math.abs(z - farm.position[2] - 42.4) <= 13.5 + margin ||
+      Math.abs(z - farm.position[2] - 94.4) <= 13.5 + margin)
+  )
+    return false;
+  if (
+    FARM_REALM_PATHS.some((p) => inRealmPath(farm.position[0] - x, farm.position[2] - z, p, margin))
+  ) {
+    return false;
+  }
+  return [...VILLAGE_GARDEN_FOOTPRINTS, VILLAGE_ALLOTMENT].every(
+    (plot) =>
+      Math.abs(lx - plot.x) > plot.halfX + Math.max(0.35, margin - 0.15) ||
+      Math.abs(lz - plot.z) > plot.halfZ + Math.max(0.35, margin - 0.15)
+  );
+}
+
 /** Rough margins follow existing boundaries, with open meadows left quiet.
  * Reuse the tuft atlas and wind program; one draw, zero shadow casters.
  * Working if both terrain grids seat the blades and hardstands stay clear.
@@ -289,31 +401,8 @@ export function landscapeGrassSpec(segments: number, density: number): ClutterSp
       const r = Math.sqrt((i + 1) / 14);
       attractors.push([x + Math.cos(a) * rx * r, z + Math.sin(a) * rz * r]);
     }
-  const village = SITE_LAYOUT.landmarks.village;
-  const cosine = Math.cos(village.rotation[1]),
-    sine = Math.sin(village.rotation[1]);
-  const outsideTendedPlots = (x: number, z: number) => {
-    const dx = x - village.position[0],
-      dz = z - village.position[2];
-    const lx = (dx * cosine - dz * sine) / village.scale;
-    const lz = (dx * sine + dz * cosine) / village.scale;
-    if (
-      VILLAGE_REALM_PATHS.some((p) => inRealmPath(lx, lz, p, 0.45)) ||
-      VILLAGE_REALM_PATCHES.some((p) => inRealmPatch(lx, lz, p, 0.45)) ||
-      WORLD_REALM_PATHS.some((p) => inRealmPath(x, z, p, 0.65)) ||
-      WORLD_REALM_PATCHES.some((p) => inRealmPatch(x, z, p, 0.45))
-    )
-      return false;
-    const farm = SITE_LAYOUT.landmarks.farm;
-    if (
-      FARM_REALM_PATHS.some((p) => inRealmPath(farm.position[0] - x, farm.position[2] - z, p, 0.5))
-    )
-      return false;
-    return [...VILLAGE_GARDEN_FOOTPRINTS, VILLAGE_ALLOTMENT].every(
-      (plot) =>
-        Math.abs(lx - plot.x) > plot.halfX + 0.35 || Math.abs(lz - plot.z) > plot.halfZ + 0.35
-    );
-  };
+  const lakeRx = LAKE_BASIN.radiusX + 2.5;
+  const lakeRz = LAKE_BASIN.radiusZ + 2.5;
   return {
     count: 3000,
     density,
@@ -323,7 +412,10 @@ export function landscapeGrassSpec(segments: number, density: number): ClutterSp
     openExclude: [{ x: 0, z: 0, halfX: 500, halfZ: 500 }],
     accepts: (x, z) =>
       meadowSiteClear(x, z, 0.6) &&
-      outsideTendedPlots(x, z) &&
+      publicRealmHardstandClear(x, z, 0.65) &&
+      ((x - LAKE_BASIN.x) / lakeRx) ** 2 + ((z - LAKE_BASIN.z) / lakeRz) ** 2 >= 1 &&
+      sampleLakeBasinHeight(x, z) === undefined &&
+      sampleLakeBankHeight(x, z) === undefined &&
       COTTAGE_GARDENS.every(([cx, cz]) => {
         const [gx, , gz] = landmarkLocalToWorld(SITE_LAYOUT.landmarks.village, [
           cx - Math.sign(cx) * 8,
@@ -469,6 +561,7 @@ export function LandscapeDressing() {
         args={[MEADOW_STONE_GEOMETRY, MEADOW_STONE_MATERIAL, stones.length]}
         receiveShadow
       />
+      <ProcFloraDressing />
     </>
   );
 }

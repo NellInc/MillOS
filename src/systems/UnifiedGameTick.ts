@@ -87,6 +87,7 @@ import { unifiedGameTickMessages as msg } from './UnifiedGameTick.messages';
 import { registerAlertCatalog } from '../i18n/alertCopy';
 import { nothingDueYet } from '../simulation/shiftReview';
 import { readPlantClock } from '../utils/timeFormatting';
+import { harvestSource } from '../simulation/farmHarvest';
 import { incidentAlertCopy } from '../stores/incidentText';
 import { dispatchHoldAlertCopy } from '../stores/dispatchBlockText';
 import { registerTickHooks, stepPartnerProposals } from './partnerProposalRuntime';
@@ -1673,6 +1674,16 @@ function unifiedGameTick(
     const before = useMaterialFlowStore.getState();
     const wheatBefore = sumMaterialInventory(before, 'wheat_grain');
     const cornBefore = sumMaterialInventory(before, 'corn_grain');
+    const deliveryClock = readPlantClock();
+    const localHarvest =
+      replayActive || improvementActive || isBenchmarkRuntime()
+        ? undefined
+        : harvestSource(deliveryClock);
+    const supplier =
+      localHarvest &&
+      !Array.from(before.sourceLots.values()).some((lot) => lot.supplier === localHarvest)
+        ? localHarvest
+        : undefined;
     // Intake (plan item 3.1): under a charter a wheat lot waits at the intake
     // for the partner's proposal, which takes it in (or refuses it) below.
     // Without a charter, in a replay, a trial or a benchmark, it goes to the
@@ -1680,7 +1691,7 @@ function unifiedGameTick(
     const intakeFacts =
       crop && stampContext && !isBenchmarkRuntime()
         ? buildIntakeFacts(
-            { deliveryIndex, amountKg: GRAIN_DELIVERY_KG, crop },
+            { deliveryIndex, amountKg: GRAIN_DELIVERY_KG, crop, supplier },
             stampContext,
             stampBase(useProductionStore.getState().machines)
           )
@@ -1689,7 +1700,8 @@ function unifiedGameTick(
     else
       flowStore.receiveGrainDelivery(GRAIN_DELIVERY_KG, {
         ...(crop ? { crop } : {}),
-        gameClock: readPlantClock(),
+        gameClock: deliveryClock,
+        localHarvest: supplier,
       });
     // Grain is bought as it is taken in (plan item 3.8): what the silo took,
     // by grain, at its price (simulation/grainPrice.ts). The same truck brings
@@ -1761,25 +1773,16 @@ function unifiedGameTick(
           shipmentPlanInput(activeProductionPlan, dockFlow.productionBatches, shipmentPolicy)
         );
     const departureOrderId = departurePlan?.orderId ?? null;
-    // An order of another product is the line's, and nothing of this load's
-    // product is owed any more (its order was forfeited while the truck was
-    // held at the dock past the forfeit's wait): the load stays in stock
-    // rather than leave with no order to pay for it (review 2, finding 7).
-    // Benchmarks keep the old truck rule.
-    const ownerless =
-      !!departurePlan &&
-      !departurePlan.graded &&
-      departureOrderId === null &&
-      !!activeProductionPlan &&
-      !isBenchmarkRuntime();
+    // A commitment can disappear between loading and departure. An order ID
+    // alone does not prove grade or product eligibility. Only benchmarks use
+    // the historical unallocated truck rule.
+    const ownerless = departurePlan && !departurePlan.graded && !isBenchmarkRuntime();
     const actualKg =
       !departurePlan || ownerless
         ? 0
         : dockFlow.shipFinishedGoods(_shippingLoad.loadedKg, _shippingLoad.materialType, {
             gameClock: readPlantClock(),
             ...(departureOrderId ? { orderId: departureOrderId } : {}),
-            // With no order of its product owed nothing is read against a
-            // minimum, and the truck takes released stock as it always did.
             ...(departurePlan.graded
               ? { loads: trimLoads(departurePlan.loads, _shippingLoad.loadedKg) }
               : {}),

@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { SACK_BRAND_ALPHA_RUNS, SACK_BRAND_SIZE } from './sackBrandRaster';
+import { SACK_WEAVE } from './sackWeave';
 import {
   getTexture,
   hash,
@@ -162,43 +163,45 @@ export const generateGrainNormal = (
   density: number = 0.4,
   amplitude: number = 1.2
 ): THREE.DataTexture => {
-  return getTexture(`grain-normal-${size}-${density}-${amplitude}`, () => {
-    const data = new Uint8Array(size * size * 4);
-    const height = blurField(buildGrainHeightField(size, density), size);
-
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const i = (y * size + x) * 4;
-
-        const xm = (x - 1 + size) % size;
-        const xp = (x + 1) % size;
-        const ym = (y - 1 + size) % size;
-        const yp = (y + 1) % size;
-
-        // Central differences -> signed slope. Unsigned noise here would tilt
-        // every texel the same way and cancel the relief.
-        const dhdx = (height[y * size + xp] - height[y * size + xm]) * amplitude;
-        const dhdy = (height[yp * size + x] - height[ym * size + x]) * amplitude;
-
-        const nxv = -dhdx;
-        const nyv = -dhdy;
-        const nzv = 1;
-        const len = Math.sqrt(nxv * nxv + nyv * nyv + nzv * nzv);
-
-        // Round, not floor: truncation biases every channel half an LSB, which
-        // is exactly the kind of constant tilt a signed normal map exists to
-        // avoid.
-        data[i] = Math.round(((nxv / len) * 0.5 + 0.5) * 255);
-        data[i + 1] = Math.round(((nyv / len) * 0.5 + 0.5) * 255);
-        data[i + 2] = Math.round(((nzv / len) * 0.5 + 0.5) * 255);
-        data[i + 3] = 255;
-      }
-    }
-
-    // Linear: normals are data, never colour.
-    return createLinearDataTexture(data, size, size);
-  });
+  return getTexture(`grain-normal-${size}-${density}-${amplitude}`, () =>
+    kernelNormal(blurField(buildGrainHeightField(size, density), size), size, amplitude)
+  );
 };
+
+function kernelNormal(height: Float32Array, size: number, amplitude: number) {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const ym = (y - 1 + size) % size;
+      const yp = (y + 1) % size;
+
+      // Central differences -> signed slope. Unsigned noise here would tilt
+      // every texel the same way and cancel the relief.
+      const dhdx = (height[y * size + xp] - height[y * size + xm]) * amplitude;
+      const dhdy = (height[yp * size + x] - height[ym * size + x]) * amplitude;
+
+      const nxv = -dhdx;
+      const nyv = -dhdy;
+      const nzv = 1;
+      const len = Math.sqrt(nxv * nxv + nyv * nyv + nzv * nzv);
+
+      // Round, not floor: truncation biases every channel half an LSB, which
+      // is exactly the kind of constant tilt a signed normal map exists to
+      // avoid.
+      data[i] = Math.round(((nxv / len) * 0.5 + 0.5) * 255);
+      data[i + 1] = Math.round(((nyv / len) * 0.5 + 0.5) * 255);
+      data[i + 2] = Math.round(((nzv / len) * 0.5 + 0.5) * 255);
+      data[i + 3] = 255;
+    }
+  }
+
+  // Linear: normals are data, never colour.
+  return createLinearDataTexture(data, size, size);
+}
 
 /**
  * Roughness map for the same kernel field.
@@ -237,7 +240,7 @@ export const generateGrainRoughness = (
 // preloader request byte-identical cache keys. A mismatch here means the sack
 // maps are generated on the main thread at conveyor mount instead.
 
-const FLOUR_SACK_SIZE = 256;
+const FLOUR_SACK_SIZE = SACK_WEAVE.length - 2;
 /**
  * A complete cloth panel per authored UV face. Broad gathered creases carry
  * at belt distance; the eight-pixel weave and sewn hems resolve up close.
@@ -251,16 +254,72 @@ export interface GrainMapSet {
   roughness: THREE.DataTexture;
 }
 
+// A brimming combine has no broad, flat spaces between individual kernels.
+// Stamp overlapping, randomly turned wheat onto a torus. A ridge down either
+// side of the crease catches light; darker cuts and chaff vary from seed to seed.
+// Both harvesters share a single set, created alongside their shared geometry.
+export function makeThreshedWheat(): GrainMapSet {
+  const size = 256;
+  const height = new Float32Array(size * size);
+  const straw = new Float32Array(size * size);
+  for (let j = 0; j < 2250; j++) {
+    const x = hash(j, 11) * size,
+      y = hash(j, 12) * size;
+    const angle = hash(j, 13) * Math.PI * 2;
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    const half = 4.8 + 2.1 * hash(j, 14),
+      width = 2.3 + 0.9 * hash(j, 15);
+    const lift = 0.58 + 0.42 * hash(j, 16),
+      tint = hash(j, 17);
+    for (let row = Math.floor(y) - 7; row <= y + 7; row++) {
+      for (let col = Math.floor(x) - 7; col <= x + 7; col++) {
+        const u = ((col - x) * c + (row - y) * s) / half;
+        const v = ((row - y) * c - (col - x) * s) / width;
+        const r = 1 - u * u - v * v * (1 + 0.24 * u);
+        if (r <= 0) continue;
+        const crease = Math.max(0, 1 - Math.abs(v + 0.08 * u) * 4);
+        const h = lift * Math.sqrt(r) * (1 - 0.48 * crease);
+        const k = ((row + size) % size) * size + ((col + size) % size);
+        if (h <= height[k]) continue;
+        height[k] = h;
+        straw[k] = tint - 0.17 * u;
+      }
+    }
+  }
+  const colour = new Uint8ClampedArray(size * size * 4);
+  const matte = new Uint8Array(size * size * 4);
+  for (let i = 0; i < height.length; i++) {
+    const h = height[i],
+      husk = straw[i];
+    const k = i * 4;
+    colour[k] = 142 + 105 * h + husk * 16;
+    colour[k + 1] = 88 + 104 * h + husk * 27;
+    colour[k + 2] = 49 + 62 * h + husk * 19;
+    colour[k + 3] = 255;
+    matte[k] = matte[k + 1] = matte[k + 2] = Math.round(246 - h * 69);
+    matte[k + 3] = 255;
+  }
+  return {
+    map: createColorDataTexture(new Uint8Array(colour.buffer), size, size),
+    normal: kernelNormal(blurField(height, size), size, 1.75),
+    roughness: createLinearDataTexture(matte, size, size),
+  };
+}
+
 /** Albedo, normal and roughness share one field and the existing texture cache. */
 export const getFlourSackMaps = (): GrainMapSet => {
   const size = FLOUR_SACK_SIZE;
-  const profile = (u: number, v: number) => {
+  const profile = (x: number, y: number) => {
+    const u = x / size;
+    const v = y / size;
     const edge = Math.min(u, 1 - u);
     const creaseAt = 0.07 + 0.022 * Math.sin(v * Math.PI * 6);
     const crease = Math.exp(-(((edge - creaseAt) / 0.025) ** 2));
     const hem = Math.exp(-(((Math.min(v, 1 - v) - 0.065) / 0.014) ** 2));
-    const weave = Math.cos(u * Math.PI * 64) * Math.cos(v * Math.PI * 64);
-    const stitch = hem * Math.max(0, Math.cos(u * Math.PI * 64));
+    const warp = SACK_WEAVE[x + 1];
+    const weave = warp * SACK_WEAVE[y + 1];
+    const stitch = hem * Math.max(0, warp);
     return {
       crease,
       hem,
@@ -274,23 +333,22 @@ export const getFlourSackMaps = (): GrainMapSet => {
       const data = new Uint8Array(size * size * 4);
       for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
-          const u = x / size;
-          const v = y / size;
-          const { crease, hem, weave, stitch } = profile(u, v);
           const i = (y * size + x) * 4;
-          if (channel === 'map') {
-            const tone = 0.97 + weave * 0.012 - crease * 0.08 - hem * 0.025 - stitch * 0.06;
-            data[i] = Math.round(FLOUR_SACK_COLOR.r * tone * 255);
-            data[i + 1] = Math.round(FLOUR_SACK_COLOR.g * tone * 255);
-            data[i + 2] = Math.round(FLOUR_SACK_COLOR.b * tone * 255);
-          } else if (channel === 'normal') {
-            const dx = profile(u + 1 / size, v).height - profile(u - 1 / size, v).height;
-            const dy = profile(u, v + 1 / size).height - profile(u, v - 1 / size).height;
+          if (channel === 'normal') {
+            const dx = profile(x + 1, y).height - profile(x - 1, y).height;
+            const dy = profile(x, y + 1).height - profile(x, y - 1).height;
             const length = Math.hypot(dx, dy, 1);
             data[i] = Math.round((0.5 - (dx / length) * 0.5) * 255);
             data[i + 1] = Math.round((0.5 - (dy / length) * 0.5) * 255);
             data[i + 2] = Math.round((0.5 + 0.5 / length) * 255);
+          } else if (channel === 'map') {
+            const { crease, hem, weave, stitch } = profile(x, y);
+            const tone = 0.97 + weave * 0.012 - crease * 0.08 - hem * 0.025 - stitch * 0.06;
+            data[i] = Math.round(FLOUR_SACK_COLOR.r * tone * 255);
+            data[i + 1] = Math.round(FLOUR_SACK_COLOR.g * tone * 255);
+            data[i + 2] = Math.round(FLOUR_SACK_COLOR.b * tone * 255);
           } else {
+            const { crease, hem, weave } = profile(x, y);
             const value = Math.round((0.91 + crease * 0.035 + hem * 0.025 + weave * 0.02) * 255);
             data[i] = data[i + 1] = data[i + 2] = value;
           }

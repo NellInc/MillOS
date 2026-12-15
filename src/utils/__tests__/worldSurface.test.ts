@@ -59,6 +59,20 @@ function compileInjection(material: THREE.Material) {
 }
 
 describe('worldSurface profiles', () => {
+  it('keeps skin and workwear off the bare-metal edge path while preserving painted wear', () => {
+    for (const profile of ['fabric', 'skin', 'painted'] as const) {
+      const material = applyWorldSurface(new THREE.MeshStandardMaterial(), profile);
+      const { uniforms, fragmentShader } = compileInjection(material);
+      expect(uniforms.uSurfFibre.value.toArray()).toEqual([
+        Number(profile === 'fabric'),
+        Number(profile === 'skin'),
+        0,
+      ]);
+      expect(fragmentShader).toContain('surfHardEdge * 0.5');
+      expect(fragmentShader).not.toContain('1.0, surfEdge * 0.5');
+      material.dispose();
+    }
+  });
   /**
    * THE UNITS INVARIANT, and the reason this file exists.
    *
@@ -198,8 +212,10 @@ describe('worldSurface profiles', () => {
     expect(shader.uniforms.uMatSheen).toBe(WORLD_SURFACE_SHEEN_STRENGTH);
     // The rubbed steel rim is gated by class, its metalness by metal alone, and
     // F90 is written where three has set it.
-    expect(shader.fragmentShader).toContain('mix( roughnessFactor, 0.32, surfEdge * surfClsRim )');
-    expect(shader.fragmentShader).toContain('surfEdge * 0.5 * surfClsRimMetal');
+    expect(shader.fragmentShader).toContain(
+      'mix( roughnessFactor, 0.32, surfHardEdge * surfClsRim )'
+    );
+    expect(shader.fragmentShader).toContain('surfHardEdge * 0.5 * surfClsRimMetal');
     // Sub-metal metalness on paint (tanks 0.08, bin 0.04) goes to 0 under the term.
     expect(shader.fragmentShader).toContain(
       'metalnessFactor *= 1.0 - surfShK * ( 1.0 - surfClsMetal );'

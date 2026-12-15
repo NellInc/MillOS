@@ -5,8 +5,14 @@ import {
   VILLAGE_ALLOTMENT,
   VILLAGE_HOME_PLOTS,
 } from '../constants/siteLayout';
-import { CANAL_FOOTBRIDGE_ACCESS } from '../constants/publicRealmLayout';
+import {
+  CANAL_FOOTBRIDGE_ACCESS,
+  CANAL_BYPASS,
+  CANAL_VERGE_SOLIDS,
+} from '../constants/publicRealmLayout';
 import { RIVERBANK_HEDGE_TRANSLATION_XZ } from '../components/exterior/riverbankHedgeGrounding';
+import { LIFT_GATE, LIFT_JAMBS } from '../constants/galleryLayout';
+import { galleryLift } from '../stores/galleryLift';
 import { facilityWalkingSolids } from '../components/facilities/facilityLayout';
 import { PERSONNEL_DOOR, PERSONNEL_DOORS } from '../constants/accessibilityLayout';
 
@@ -802,10 +808,34 @@ function buildWalkingObstacles(): WalkingSolid[] {
       toStation
     )
   );
-  solids.push(...villageCivicSolids(), ...hedgeSolids());
+  solids.push(...villageCivicSolids(), ...hedgeSolids(), ...CANAL_VERGE_SOLIDS);
+  const {
+    banks: [west, east],
+    toe,
+    top,
+    z,
+    halfWidth,
+  } = CANAL_BYPASS;
+  const offset = halfWidth - 0.07;
+  for (const [x, end] of [
+    [west - offset, z + offset],
+    [east + offset, z + offset],
+    [west + offset, top],
+    [east - offset, top],
+  ])
+    solids.push(hedgeRowSolid('canal-guard-' + x, [x, toe], [x, end], 0.14));
+  solids.push(
+    hedgeRowSolid(
+      'canal-guard-outer',
+      [west - offset, z + offset],
+      [east + offset, z + offset],
+      0.14
+    ),
+    hedgeRowSolid('canal-guard-inner', [west + offset, top], [east - offset, top], 0.14)
+  );
   // The staff facilities in the hall: walls with their doorways left open,
   // the open door leaves and the larger fittings (facilityLayout.ts).
-  solids.push(...facilityWalkingSolids());
+  solids.push(...facilityWalkingSolids(), ...LIFT_JAMBS, LIFT_GATE);
   return solids;
 }
 
@@ -897,6 +927,7 @@ export function walkingObstacleAt(x: number, z: number, radius = 0.4): WalkingSo
       )
     )
       continue;
+    if (box === LIFT_GATE && galleryLift.lower === 1) continue;
     const f = box.frame;
     if (!f) return box;
     // Into the box's frame: the inverse of `groupToParent`'s turn.

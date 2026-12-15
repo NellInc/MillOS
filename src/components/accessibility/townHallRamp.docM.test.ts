@@ -4,7 +4,7 @@
  * raycast as well as its constants read, and a wheelchair's width is pushed
  * along the step-free route through the real walking predicates.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
   DOC_M_RAMP,
@@ -20,6 +20,13 @@ import {
   townHallToWorld,
 } from '../../constants/accessibilityLayout';
 import { createTownHallRamp } from './AccessFittings';
+import { placeChairOnTownHallRamp } from './MobilityAids';
+import { workerContacts } from '../workers/workerContacts';
+import {
+  COMMUNITY_ROSTER,
+  sampleCommunityPerson,
+  WALK_HOURS_PER_METRE,
+} from '../../simulation/communityLife';
 import { sampleWalkingGroundHeight } from '../../utils/castleNavigation';
 import { walkingObstacleAt } from '../../utils/walkingObstacles';
 import { VILLAGE_PAVED_AREAS } from '../VillageArea';
@@ -63,6 +70,17 @@ function lrv(hex: string): number {
 }
 
 describe('town hall ramp: Approved Document M Volume 2', () => {
+  it('assembles the extruded flights, landings and kerbs without redundant conversions', () => {
+    const warnings = vi.spyOn(console, 'warn');
+    try {
+      const parts = createTownHallRamp();
+      for (const part of Object.values(parts)) part.dispose();
+      expect(warnings.mock.calls.flat().join(' ')).not.toContain('already non-indexed');
+    } finally {
+      warnings.mockRestore();
+    }
+  });
+
   it("reads Table 1's limits as the document states them", () => {
     for (const [going, gradient] of [
       [2, 12],
@@ -287,4 +305,105 @@ describe('town hall ramp: Approved Document M Volume 2', () => {
     expect(samples).toBeGreaterThan(400);
     expect(previous).toBeCloseTo(r.landingY, 6);
   });
+});
+
+it('supports a full turn at the left leaf without taking away the straight stair approach', () => {
+  // A 1.68 m turning disc. Its back edge lies on the original stone threshold.
+  for (let i = 0; i < 64; i++) {
+    const a = (i * Math.PI) / 32;
+    const x = -1.43 + 0.84 * Math.sin(a),
+      z = 6.62 + 0.84 * Math.cos(a);
+    const [wx, , wz] = townHallToWorld(x, 0, z);
+    expect(sampleWalkingGroundHeight(wx, wz, 128)).toBeCloseTo(r.landingY, 6);
+    if (z > TOWN_HALL_PORTICO.nosingZ) expect(surfaceAt(x, z)).toBeCloseTo(r.landingY, 5);
+    expect(kerbAt(x, z)).toBe(false);
+    expect(townHallBlocks(wx, wz, r.landingY, 0.02)).toBe(false);
+  }
+  for (const [x, height] of [
+    [0, 0.8],
+    [1.5, 0.32],
+  ] as const) {
+    const [wx, , wz] = townHallToWorld(x, 0, 6.65);
+    expect(sampleWalkingGroundHeight(wx, wz, 128)).toBeCloseTo(height, 5);
+    expect(townHallBlocks(wx, wz, height, 0.4)).toBe(false);
+  }
+});
+
+it('takes the clerk out facing the square and supports all four wheels coming back', () => {
+  const clerk = COMMUNITY_ROSTER.find(({ id }) => id === 'village-hall-clerk')!;
+  for (const direction of [1, -1]) {
+    const at = direction > 0 ? clerk.day!.open : clerk.day!.close;
+    for (let i = 1; i <= 100; i++) {
+      const pose = sampleCommunityPerson(clerk, at + direction * i * 0.02 * WALK_HOURS_PER_METRE);
+      const [x, y, z] = pose.position;
+      const c = Math.cos(pose.rotation),
+        s = Math.sin(pose.rotation);
+      if (i === 1) expect(c * direction).toBeLessThan(-0.95);
+      for (const side of [-1, 1])
+        for (const [u, v] of [
+          [side * WHEELCHAIR.wheelX, WHEELCHAIR.axleZ],
+          [side * WHEELCHAIR.casterX, WHEELCHAIR.casterAxleZ],
+        ]) {
+          expect(sampleWalkingGroundHeight(x + c * u + s * v, z - s * u + c * v, 128)).toBeCloseTo(
+            y,
+            5
+          );
+        }
+    }
+  }
+});
+
+it('fits a single pair of handrail joints at each shared post', () => {
+  const points = ramp.rails.getAttribute('position');
+  const faces = new Set<string>();
+  const xyz = (i: number) =>
+    [points.getX(i), points.getY(i), points.getZ(i)].map((v) => Math.round(v * 1e6)).join(',');
+  for (let i = 0; i < points.count; i += 3)
+    faces.add([xyz(i), xyz(i + 1), xyz(i + 2)].sort().join('/'));
+  expect(faces.size).toBe(points.count / 3);
+});
+
+it('seats both axles over the changes of grade and keeps each contact above the stone', () => {
+  const chair = new THREE.Group();
+  const contacts = workerContacts(1);
+  const stamps = contacts.geometry.getAttribute('position');
+  const people = [
+    {
+      motion: {
+        mobility: 'wheelchair',
+        activity: 'walking',
+        seated: false,
+        enabled: true,
+        phase: 0,
+        groundSpeed: 1.25,
+      },
+    },
+  ] as const;
+  const x = (r.clearMinX + r.clearMaxX) / 2;
+  for (const yaw of [0, Math.PI]) {
+    for (const flight of r.flights) {
+      for (const join of [flight.fromZ, (flight.fromZ + flight.toZ) / 2, flight.toZ]) {
+        for (const offset of [-0.32, -0.12, 0, 0.12, 0.32]) {
+          const z = join + offset;
+          chair.position.set(...townHallToWorld(x, townHallRampHeight(x, z)!, z));
+          chair.rotation.y = yaw;
+          placeChairOnTownHallRamp(chair);
+          for (const axle of [WHEELCHAIR.axleZ, WHEELCHAIR.casterAxleZ]) {
+            const contact = chair.localToWorld(new THREE.Vector3(0, 0, axle));
+            expect(contact.y).toBeCloseTo(sampleWalkingGroundHeight(contact.x, contact.z, 128), 3);
+          }
+          expect(contacts.update([chair], people, chair.position, 128, 1)).toBe(30);
+          for (let i = 0; i < 30; i++) {
+            const floor = sampleWalkingGroundHeight(stamps.getX(i), stamps.getZ(i), 128);
+            expect(stamps.getY(i)).toBeGreaterThan(floor);
+          }
+        }
+      }
+    }
+  }
+  chair.position.set(0, 0, 0);
+  placeChairOnTownHallRamp(chair);
+  expect(chair.rotation.x).toBe(0);
+  expect(chair.position.y).toBe(0);
+  contacts.geometry.dispose();
 });

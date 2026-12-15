@@ -434,6 +434,48 @@ function warmShellCache(withEntryAssets: boolean): Record<string, Record<string,
 }
 
 describe('service worker offline shell', () => {
+  it.each(['offline', '5xx', 'stall'])(
+    'keeps a cached landing page separate from the simulator on %s',
+    async (outage) => {
+      vi.useFakeTimers();
+      const cached = warmShellCache(true);
+      const url = SW_SCOPE + 'landing/';
+      cached[SW_SHELL][url] = '<script src="landing.js"></script>';
+      const network = deferredResponse();
+      const worker = executeNetworkWorker(async () => {
+        if (outage === 'offline') throw new Error('offline');
+        if (outage === '5xx') return new Response('', { status: 503 });
+        return network.promise;
+      }, cached);
+      const navigation = worker.navigate(url);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(navigation.settled()).toBe(true);
+      expect(await (await navigation.response).text()).toBe(cached[SW_SHELL][url]);
+      network.resolve(new Response('landing'));
+      await navigation.lifetime();
+    }
+  );
+
+  it('rejects a partial install without replacing the last bootable index', async () => {
+    const next = SW_SHELL_HTML.replace('main-DwV4wW66.js', 'main-unready.js');
+    const worker = executeNetworkWorker(async (input) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (url.endsWith('main-unready.js')) return new Response('missing', { status: 404 });
+      return new Response(url in SW_ENTRY_ASSETS ? 'asset' : next);
+    }, warmShellCache(true));
+    await expect(worker.dispatch('install', {})).rejects.toThrow();
+    expect(await worker.cached(SW_SHELL, `${SW_SCOPE}index.html`)?.text()).toBe(SW_SHELL_HTML);
+  });
+
+  it('falls back to the complete index when a refreshed URL depends on an uncached bundle', async () => {
+    const cached = warmShellCache(true);
+    cached[SW_SHELL][SW_SCOPE] = SW_SHELL_HTML.replace('main-DwV4wW66.js', 'main-unready.js');
+    const worker = executeNetworkWorker(async () => {
+      throw new Error('offline');
+    }, cached);
+    expect(await (await worker.navigate(SW_SCOPE).response).text()).toBe(SW_SHELL_HTML);
+  });
+
   it('precaches the hashed entry graph named by index.html, each into the cache that serves it', async () => {
     const fetcher = vi.fn(async (input: string | { url: string }) => {
       const url = typeof input === 'string' ? input : input.url;

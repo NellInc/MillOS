@@ -128,17 +128,20 @@ export function analyzeMillFlow(
 
   const stages: MillStageSnapshot[] = STAGE_SPECS.map((spec) => {
     const units = machines.filter((machine) => machine.type === spec.type);
-    const running = units.filter(
-      (machine) => machine.status === 'running' || machine.status === 'warning'
-    ).length;
-    const warning = units.filter((machine) => machine.status === 'warning').length;
-    const critical = units.filter((machine) => machine.status === 'critical').length;
-    const idle = units.filter((machine) => machine.status === 'idle').length;
+    let running = 0;
+    let idle = 0;
+    let warning = 0;
+    let critical = 0;
 
     let bufferedKg = 0;
     let powerKw = 0;
     let maxWear = 0;
     for (const unit of units) {
+      const state = unitFlowState(unit, machineBuffers.get(unit.id));
+      if (state === 'operating' || state === 'warning') running++;
+      if (state === 'warning') warning++;
+      if (state === 'idle') idle++;
+      if (state === 'faulted') critical++;
       bufferedKg += bufferMassKg(machineBuffers.get(unit.id));
       powerKw += getMachineEnergy(unit, productionSpeed);
       const wear = unitWear(unit);
@@ -160,8 +163,8 @@ export function analyzeMillFlow(
       }
     }
 
-    if (urgent && urgent.state !== 'operating') {
-      const priority = STATE_PRIORITY[urgent.state];
+    if (urgent && stageState !== 'operating') {
+      const priority = STATE_PRIORITY[stageState];
       const wear = unitWear(urgent.machine);
       if (
         !topBottleneck ||
@@ -174,7 +177,7 @@ export function analyzeMillFlow(
             machineId: urgent.machine.id,
             machineName: urgent.machine.name,
             stageType: spec.type,
-            state: urgent.state,
+            state: stageState,
             wear,
           },
         };

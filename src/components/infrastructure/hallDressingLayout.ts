@@ -1,3 +1,4 @@
+import { LIFT_WELL } from '../../constants/galleryLayout';
 import {
   MILL_BASE_PLATE_SCALE,
   PACKER_BASE_PLATE_SCALE,
@@ -23,6 +24,54 @@ import {
 
 /** Top of the milling and packing pads (`buildProcessPads`: 0.16 m slabs on the floor). */
 export const PROCESS_PAD_TOP = 0.16;
+
+/** The same six plates take the sifter feet and occlude the floor below.
+ * Leave the three clear spout throats open in the contact mesh too. */
+export const GALLERY_THROAT_HALF = 0.55;
+export function buildGalleryDeck(): { position: Vec3Tuple; scale: Vec3Tuple }[] {
+  const z = SITE_LAYOUT.factory.zones.sifting;
+  const deckTop = SITE_LAYOUT.datum.mezzanine - 0.15;
+  const deck: { position: Vec3Tuple; scale: Vec3Tuple }[] = [];
+  const apertureHalfSize = GALLERY_THROAT_HALF;
+  for (const side of [-1, 1]) {
+    deck.push({
+      position: [0, deckTop - 0.08, z + (side * (5.5 + apertureHalfSize)) / 2],
+      scale: [43, 0.16, 5.5 - apertureHalfSize],
+    });
+  }
+  const openings = SITE_LAYOUT.machines.sifters.map((anchor) => anchor.position[0]);
+  let left = -21.5;
+  for (const right of [...openings.map((x) => x - apertureHalfSize), 21.5]) {
+    deck.push({
+      position: [(left + right) / 2, deckTop - 0.08, z],
+      scale: [right - left, 0.16, apertureHalfSize * 2],
+    });
+    left = right + apertureHalfSize * 2;
+  }
+  return deck;
+}
+
+/** The silo, milling and packing pads: raised concrete the process machines stand on. */
+export function buildProcessPads(): { position: Vec3Tuple; scale: Vec3Tuple }[] {
+  return [
+    {
+      position: [
+        SITE_LAYOUT.bulkStorage.siloPad.position[0],
+        PROCESS_PAD_TOP / 2,
+        SITE_LAYOUT.factory.zones.silos,
+      ],
+      scale: SITE_LAYOUT.bulkStorage.siloPad.size,
+    },
+    {
+      position: [-3, PROCESS_PAD_TOP / 2, SITE_LAYOUT.factory.zones.milling],
+      scale: [53, PROCESS_PAD_TOP, 7],
+    },
+    {
+      position: [0, PROCESS_PAD_TOP / 2, SITE_LAYOUT.factory.zones.packing],
+      scale: [26, PROCESS_PAD_TOP, 9],
+    },
+  ];
+}
 
 /** Plan half-extents (x, z) of each prop in its own frame, and its height. */
 export const HALL_PROP_SIZE = {
@@ -609,7 +658,7 @@ const placedBox = (
 
 /** Every solid piece of the dressing as a world box (decals are not solids). */
 export function hallDressingSolids(): HallSolid[] {
-  const solids: HallSolid[] = [];
+  const solids: HallSolid[] = [{ ...LIFT_WELL, group: LIFT_WELL.id, onFloor: true, baseY: 0 }];
   const pallet = HALL_PROP_SIZE.pallet;
   for (const stack of HALL_SACK_STACKS)
     solids.push(placedBox(stack, pallet.halfX, pallet.halfZ, pallet.height));

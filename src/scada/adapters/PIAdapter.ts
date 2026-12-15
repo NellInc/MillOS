@@ -558,6 +558,26 @@ export class PIAdapter implements IHistorian {
     url: string,
     consume: (response: Response) => Promise<T>
   ): Promise<T> {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      throw new Error(`Invalid PI Web API URL: ${url}`);
+    }
+    if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+      throw new Error(`Unsupported PI Web API protocol: ${parsedUrl.protocol}`);
+    }
+    const isLoopback =
+      parsedUrl.hostname === 'localhost' ||
+      parsedUrl.hostname === '127.0.0.1' ||
+      parsedUrl.hostname === '::1' ||
+      parsedUrl.hostname === '[::1]';
+    if (this.authHeader && parsedUrl.protocol !== 'https:' && !isLoopback) {
+      throw new Error(
+        'PI Web API credentials require https:// unless targeting a loopback address'
+      );
+    }
+
     const controller = new AbortController();
     let onAbort = (): void => undefined;
     const aborted = new Promise<never>((_resolve, reject) => {

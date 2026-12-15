@@ -6,8 +6,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSCADAService, initializeSCADA, shutdownSCADA } from '../SCADAService';
 import { useProductionStore } from '../../stores/productionStore';
+import { safeJSONStorage } from '../../stores/storage';
 import { useOperationsCampaignStore } from '../../stores/operationsCampaignStore';
 import { setLocale } from '../../i18n';
+import { SimulationAdapter, SCADA_SETPOINT_STORAGE_KEY } from '../adapters/SimulationAdapter';
 import { createMillOSRuntimeCommandHandlers } from '../../agent/adapters/runtime/runtimeCommandHandlers';
 import {
   bindRollSpeedSetpoints,
@@ -37,6 +39,83 @@ describe('the roll-speed setpoint is the line rate', () => {
     await shutdownSCADA();
     vi.useRealTimers();
   });
+
+  const [first, second] = ROLL_SPEED_SETPOINT_TAG_IDS;
+  const expectLine = async (rpm: number, actors: string[]) => {
+    await flush();
+    expect(useProductionStore.getState().productionSpeed).toBeCloseTo(rpm / 1000, 9);
+    const saved = await safeJSONStorage.getItem(SCADA_SETPOINT_STORAGE_KEY);
+    for (const id of ROLL_SPEED_SETPOINT_TAG_IDS) {
+      expect(getSCADAService().getValue(id)).toMatchObject({
+        tagId: id,
+        quality: 'GOOD',
+        value: rpm,
+      });
+      expect(saved).toMatchObject({ state: { setpoints: { [id]: rpm } } });
+    }
+    const log = useOperationsCampaignStore.getState().logbook;
+    expect(
+      log
+        .filter((entry) => (entry.relatedId ?? '').endsWith('.ST001.SP'))
+        .map((entry) => entry.actor)
+    ).toEqual(actors);
+  };
+
+  it.each([
+    [first, 1300],
+    [second, 1250],
+    [second, 800],
+  ] as const)('commits only the newest overlapping demand (%s at %i RPM)', async (winner, rpm) => {
+    const service = getSCADAService();
+    const old = service.writeSetpoint(first, 700, 'operator');
+    const next = service.writeSetpoint(winner, rpm, 'agent');
+    await expect(Promise.all([old, next])).resolves.toEqual([false, true]);
+    await expectLine(rpm, ['agent']);
+  });
+
+  it('gives a new slider change priority even if the rate comes back while reading', async () => {
+    const pending = getSCADAService().writeSetpoint(first, 600, 'operator');
+    await Promise.resolve();
+    useProductionStore.getState().setProductionSpeed(1.5);
+    useProductionStore.getState().setProductionSpeed(0.8);
+    await expect(pending).resolves.toBe(false);
+    await expectLine(800, []);
+  });
+
+  it('stops mirroring the old rate when a synchronous subscriber picks a newer one', async () => {
+    const unsub = getSCADAService().subscribeToValues((values) => {
+      if (values.some((v) => v.tagId === first && v.value === 700))
+        useProductionStore.getState().setProductionSpeed(1.45);
+    });
+    try {
+      useProductionStore.getState().setProductionSpeed(0.7);
+      await expectLine(1450, []);
+    } finally {
+      unsub();
+    }
+  });
+
+  it.each([
+    { tagId: first, quality: 'BAD', value: 1300 },
+    { tagId: second, quality: 'GOOD', value: 1300 },
+    { tagId: first, quality: 'GOOD', value: 1250 },
+  ] as const)(
+    'rejects a mismatched receipt %o and restores both provisional writes',
+    async (receipt) => {
+      const service = getSCADAService();
+      const read = vi
+        .spyOn(SimulationAdapter.prototype, 'readTag')
+        .mockResolvedValueOnce({ ...receipt, timestamp: Date.now() });
+      try {
+        const old = service.writeSetpoint(second, 700, 'operator');
+        const next = service.writeSetpoint(first, 1300, 'agent');
+        await expect(Promise.all([old, next])).resolves.toEqual([false, false]);
+        await expectLine(800, []);
+      } finally {
+        read.mockRestore();
+      }
+    }
+  );
 
   it('an operator write sets the rate the tick reads', async () => {
     expect(await getSCADAService().writeSetpoint('RM102.ST001.SP', 1200, 'operator')).toBe(true);

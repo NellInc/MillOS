@@ -28,7 +28,7 @@ import { LOW_SUN_KEY_GAIN_APPLIED } from './keyLight';
  * WHY NOT THE HDRI: `public/hdri/warehouse.hdr` exists and `MillScene` already
  * mounts it behind the Ultra reflections toggle, with a note that its PMREM
  * compile costs multiple seconds. That is fine for an explicit opt-in and
- * unacceptable for the default preset. A 64 x 32 procedural equirect costs
+ * unacceptable for the default preset. A 128 x 64 procedural equirect costs
  * microseconds to author and a single small PMREM pass to convolve, and it has
  * a property the HDRI does not: it tracks the simulated sun, so reflections
  * move with the time of day.
@@ -941,12 +941,14 @@ export function writeEnvironmentBands(
   horizon: THREE.Color,
   ground: THREE.Color,
   sunDirection: THREE.Vector3,
-  discColor: THREE.Color
+  discColor: THREE.Color,
+  valleyLight = 0
 ): void {
   const width = texture.image.width;
   const height = texture.image.height;
   const data = texture.image.data as Float32Array;
   const discCos = Math.cos(SUN_DISC_RADIANS);
+  const strength = clamp01(valleyLight);
 
   for (let y = 0; y < height; y += 1) {
     const v = (y + 0.5) / height;
@@ -961,6 +963,12 @@ export function writeEnvironmentBands(
       _band.lerp(ground, smoothstep(0, -0.35, dirY));
     }
 
+    // A dark tree line below a long break in the sky. Keeping these features
+    // wide lets them survive the roughness mip used by brushed steel. Light
+    // is borrowed from the horizon, so a dark sky cannot light up the mill.
+    const skyline = 1 - smoothstep(0.035, 0.19, Math.abs(dirY));
+    const opening = smoothstep(0.06, 0.23, dirY) * (1 - smoothstep(0.37, 0.74, dirY));
+    const shoulder = smoothstep(-0.5, 0.1, dirY) * (1 - smoothstep(0.62, 1, dirY));
     for (let x = 0; x < width; x += 1) {
       const u = (x + 0.5) / width;
       const longitude = (u - 0.5) * Math.PI * 2;
@@ -971,6 +979,26 @@ export function writeEnvironmentBands(
       let b = _band.b;
 
       const alignment = _sampleDirection.dot(sunDirection);
+      if (strength > 0) {
+        // Two unequal banks of clerestory light along the mill's long axis.
+        // The sunward bank catches straw gold; the return stays pearl blue.
+        // Cartesian lobes meet at the equirect seam and vanish at the poles.
+        const side = _sampleDirection.x;
+        const bank = smoothstep(0.55, 0.93, Math.abs(side));
+        const toward = alignment - dirY * sunDirection.y;
+        const key = opening * bank * (0.98 + 0.62 * toward);
+        // Break up the long reflection in tanks and polished pipe bends.
+        // cos(4 * longitude) times radial^4 has zero mean on each latitude,
+        // closes across the seam and vanishes at both poles. Bake into the
+        // existing environment, never a per-fragment reflection lookup.
+        const z = _sampleDirection.z;
+        const sweep = side * side - z * z;
+        const panes = sweep * sweep - 4 * side * side * z * z;
+        const modelling = 0.37 * toward * shoulder - 0.56 * skyline + 0.36 * panes * opening;
+        r *= 1 + strength * (modelling + key * (1.01 + 0.17 * toward));
+        g *= 1 + strength * (modelling + key);
+        b *= 1 + strength * (modelling + key * (1.02 - 0.2 * toward));
+      }
       if (alignment > discCos) {
         // Soft-edged so a 64 x 32 source does not alias the disc into a square.
         const falloff = smoothstep(discCos, 1, alignment);
@@ -1150,6 +1178,7 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
   const targetRef = useRef<THREE.WebGLRenderTarget | null>(null);
   const lastSunRef = useRef(new THREE.Vector3(0, 1, 0));
   const lastTopRef = useRef(new THREE.Color(0, 0, 0));
+  const lastValleyRef = useRef(0);
   const lastGeneratedRef = useRef(0);
   const levelRef = useRef(ENVIRONMENT_INTENSITY);
   const lastHorizonRef = useRef(new THREE.Color(0, 0, 0));
@@ -1272,7 +1301,12 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
       Math.max(GROUND_NIGHT_FLOOR, Math.min(1, horizonLuminance / DAY_HORIZON_LUMINANCE))
     );
 
-    const referenceLighting = useGraphicsStore.getState().graphics.perfDebug.disableLightingPolish;
+    const { disableLightingPolish: referenceLighting, disableValleyLight } =
+      useGraphicsStore.getState().graphics.perfDebug;
+    const valleyLight =
+      referenceLighting || disableValleyLight
+        ? 0
+        : (1 - 0.65 * atmosphere.cloudCoverage) * (0.38 + 0.62 * atmosphere.daylight);
     const hemisphere = hemisphereRef.current;
     if (hemisphere) {
       // THE PRE-CONTRACT FILL, kept for the sun-down hours it was tuned for
@@ -1306,6 +1340,19 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
         const gain = daylightHemisphereGain(atmosphere.daylight);
         _legacySky.multiplyScalar(gain);
         _legacyGround.multiplyScalar(gain);
+        // A clay-coloured return under the cool sky, principally visible on
+        // down-facing planes. Keep the night and blue-hour fill intact.
+        const bounce = valleyLight * smoothstep(0.35, 0.9, atmosphere.daylight);
+        const earth = _legacyGround;
+        // Let the low faces borrow a little diffuse light from the lit
+        // ground. Leave skylight on horizontal surfaces and the night
+        // floor alone. The warm return is strongest beside long shadows.
+        earth.multiplyScalar(1 + bounce * (0.32 + 0.3 * celestial.goldenHour));
+        const red = earth.r * 0.19 * bounce;
+        const blue = earth.b * 0.13 * bounce;
+        earth.r += red;
+        earth.b -= blue;
+        earth.g -= (0.2126 * red - 0.0722 * blue) / 0.7152;
       }
       _legacySky.multiplyScalar(legacyIntensity);
       _legacyGround.multiplyScalar(legacyIntensity);
@@ -1393,20 +1440,26 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
       // The horizon band is half of what a pipe mirrors; a change of horizon
       // alone never rebuilt it.
       const recoloured =
-        colorDistanceSquared(_top, lastTopRef.current) >
-          REGENERATE_COLOR_DELTA * REGENERATE_COLOR_DELTA ||
-        colorDistanceSquared(_horizon, lastHorizonRef.current) >
-          REGENERATE_COLOR_DELTA * REGENERATE_COLOR_DELTA;
-      const stale = lastGeneratedRef.current === 0;
+        Math.max(
+          colorDistanceSquared(_top, lastTopRef.current),
+          colorDistanceSquared(_horizon, lastHorizonRef.current)
+        ) >
+        REGENERATE_COLOR_DELTA * REGENERATE_COLOR_DELTA;
+      // A paired control must also work while the render clock is held.
+      const stale =
+        lastGeneratedRef.current === 0 || (valleyLight === 0) !== (lastValleyRef.current === 0);
       const settled = now - lastGeneratedRef.current >= REGENERATE_MIN_INTERVAL_MS;
 
-      if (stale || ((moved || recoloured) && settled)) {
+      if (
+        stale ||
+        ((moved || recoloured || Math.abs(valleyLight - lastValleyRef.current) > 0.02) && settled)
+      ) {
         const daylight = clamp01(celestial.sunLightIntensity / SUN_REFERENCE_INTENSITY);
         _sunTint.copy(SUN_TINT_DAY).lerp(SUN_TINT_GOLDEN, celestial.goldenHour);
         const topMean = (_top.r + _top.g + _top.b) / 3;
         _disc.copy(_sunTint).multiplyScalar(SUN_DISC_GAIN * topMean * daylight);
 
-        writeEnvironmentBands(source, _top, _horizon, _ground, _sunDirection, _disc);
+        writeEnvironmentBands(source, _top, _horizon, _ground, _sunDirection, _disc, valleyLight);
 
         // THE TARGET IS REUSED, NOT REALLOCATED. `fromEquirectangular` takes
         // the target to render into, and passing the previous one keeps the
@@ -1435,6 +1488,7 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
         lastSunRef.current.copy(_sunDirection);
         lastTopRef.current.copy(_top);
         lastHorizonRef.current.copy(_horizon);
+        lastValleyRef.current = valleyLight;
         lastGeneratedRef.current = now;
       }
     }

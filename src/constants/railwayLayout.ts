@@ -271,16 +271,18 @@ export const RAILWAY_STATION = {
     maxZ: 88,
   },
   /** Each platform runs down to ground over a ramp this long at both ends. */
-  rampLength: 8,
-  /** Boarded barrow crossing between the feet of the north ramps. */
-  crossingZ: 2.6,
+  rampLength: 22,
+  /** The crossing connects the level intermediate landings of both ramps. */
+  crossingZ: -2.5,
   /** The forecourt entrance: a flight of steps up the plinth, beside the cross gable. */
   entranceZ: 62.5,
+  // On the cycle-shelter side of the forecourt, clear of the booking ramp.
+  kiosk: { x: 135.1, z: 69.2, half: 0.51 },
   /**
    * Eight stone treads from the forecourt to the booking hall door, the top
    * one a landing. `face` is the plinth's street face.
    */
-  entranceSteps: { face: 140.9, rises: 8, going: 0.3, landing: 0.7, halfWidth: 1.25, cheek: 0.25 },
+  entranceSteps: { face: 140.9, rises: 8, going: 0.3, landing: 2.1, halfWidth: 1.25, cheek: 0.25 },
   /** The street-side cross gable, a metre proud of the building. */
   gable: { front: 140, minZ: 52, maxZ: 60.5 },
   /** Timber screen at the back of platform 2's shelter. */
@@ -506,6 +508,27 @@ export function nearRailwayStation(x: number, z: number): boolean {
   );
 }
 
+/** The north platforms pause at rail height. The timber crossing used to
+ * lead to a 29% wedge and was absent from the walking floor altogether. */
+export const STATION_GRADES = (() => {
+  const { platform1: p, crossingZ: z, rampLength: l } = RAILWAY_STATION;
+  const { ground: g, platformTop: t, railTop } = RAILWAY_LEVELS;
+  const mid = railTop - 0.015;
+  return [
+    [p.minZ - l, g, z - 1.2, mid],
+    [z - 1.2, mid, z + 1.2, mid],
+    [z + 1.2, mid, p.minZ, t],
+    [p.maxZ, t, p.maxZ + 10, (g + t) / 2],
+    [p.maxZ + 10, (g + t) / 2, p.maxZ + 12, (g + t) / 2],
+    [p.maxZ + 12, (g + t) / 2, p.maxZ + l, g],
+  ] as const;
+})();
+function gradeHeight(z: number) {
+  for (const [start, a, end, b] of STATION_GRADES)
+    if (z >= start && z <= end) return a + ((b - a) * (z - start)) / (end - start);
+  return null;
+}
+
 /** Height of a tread of the forecourt steps at `x`, or null off them. */
 function entranceStepHeight(x: number, z: number): number | null {
   const { face, rises, going, landing, halfWidth } = RAILWAY_STATION.entranceSteps;
@@ -528,14 +551,14 @@ export function railwayStationWalkingHeight(x: number, z: number): number | null
   if (!nearRailwayStation(x, z)) return null;
   const step = entranceStepHeight(x, z);
   if (step !== null) return step;
-  const { platformTop: top, ground } = RAILWAY_LEVELS;
-  const ramp = RAILWAY_STATION.rampLength;
+  const { platformTop: top } = RAILWAY_LEVELS;
+  const { platform1, platform2, crossingZ } = RAILWAY_STATION;
+  if (x >= platform1.maxX && x <= platform2.minX && Math.abs(z - crossingZ) <= 1.2)
+    return gradeHeight(z);
   for (const p of [RAILWAY_STATION.platform1, RAILWAY_STATION.platform2]) {
     if (x < p.minX || x > p.maxX) continue;
     if (z >= p.minZ && z <= p.maxZ) return top;
-    if (z >= p.minZ - ramp && z < p.minZ)
-      return ground + ((top - ground) * (z - (p.minZ - ramp))) / ramp;
-    if (z > p.maxZ && z <= p.maxZ + ramp) return top - ((top - ground) * (z - p.maxZ)) / ramp;
+    return gradeHeight(z);
   }
   return null;
 }
@@ -554,6 +577,7 @@ export const RAILWAY_STATION_SOLIDS: readonly (readonly [
     gable: g,
     entranceSteps: e,
     entranceZ,
+    kiosk,
     platform1: p1,
     platform2: p2,
     shelterScreen: sc,
@@ -567,7 +591,7 @@ export const RAILWAY_STATION_SOLIDS: readonly (readonly [
       (side) =>
         [
           foot,
-          e.face,
+          side > 0 ? e.face - e.landing : e.face,
           Math.min(entranceZ + side * e.halfWidth, entranceZ + side * (e.halfWidth + e.cheek)),
           Math.max(entranceZ + side * e.halfWidth, entranceZ + side * (e.halfWidth + e.cheek)),
           ground,
@@ -578,6 +602,14 @@ export const RAILWAY_STATION_SOLIDS: readonly (readonly [
     [p1.minX + 0.07, p1.minX + 0.17, p1.minZ, b.minZ, platformTop, platformTop + 1.2],
     [p1.minX + 0.07, p1.minX + 0.17, b.maxZ, p1.maxZ, platformTop, platformTop + 1.2],
     [p2.maxX - 0.17, p2.maxX - 0.07, p2.minZ, p2.maxZ, platformTop, platformTop + 1.2],
+    [
+      kiosk.x - kiosk.half,
+      kiosk.x + kiosk.half,
+      kiosk.z - kiosk.half,
+      kiosk.z + kiosk.half,
+      ground,
+      2.55,
+    ],
     ...RAILWAY_STATION.gardens.map(
       (g) =>
         [
@@ -616,7 +648,7 @@ export function railwayStationBlocks(
 
 /**
  * The station's floors and solids as boxes for the physics assembly: both
- * platform decks, each ramp as eight 1 m treads, the forecourt steps and the
+ * platform decks, each ramp sampled in 1 m treads, the forecourt steps and the
  * solids walking already blocks.
  */
 export function railwayStationObstacles(): {
@@ -643,7 +675,7 @@ export function railwayStationObstacles(): {
       maxY: platformTop,
     });
     for (let i = 0; i < rampLength; i++) {
-      const top = ground + ((platformTop - ground) * (i + 1)) / (rampLength + 1);
+      const distance = i + 0.5;
       boxes.push(
         {
           id: `railway-ramp-${index + 1}-n${i}`,
@@ -652,7 +684,7 @@ export function railwayStationObstacles(): {
           minZ: minZ - rampLength + i,
           maxZ: minZ - rampLength + i + 1,
           minY: ground - 0.2,
-          maxY: top,
+          maxY: gradeHeight(minZ - rampLength + distance)!,
         },
         {
           id: `railway-ramp-${index + 1}-s${i}`,
@@ -661,10 +693,19 @@ export function railwayStationObstacles(): {
           minZ: maxZ + rampLength - i - 1,
           maxZ: maxZ + rampLength - i,
           minY: ground - 0.2,
-          maxY: top,
+          maxY: gradeHeight(maxZ + rampLength - distance)!,
         }
       );
     }
+  });
+  boxes.push({
+    id: 'railway-barrow-crossing',
+    minX: platform1.maxX,
+    maxX: platform2.minX,
+    minZ: RAILWAY_STATION.crossingZ - 1.2,
+    maxZ: RAILWAY_STATION.crossingZ + 1.2,
+    minY: ground - 0.2,
+    maxY: gradeHeight(RAILWAY_STATION.crossingZ)!,
   });
   const foot = e.face - e.landing - (e.rises - 1) * e.going;
   for (let i = 0; i < e.rises; i++)

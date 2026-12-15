@@ -59,6 +59,8 @@ export interface CelebrationEvent {
 }
 
 export interface CrisisState {
+  /** A cleared stop still owed a deliberate restart when this crisis intervened. */
+  restartPendingOnEntry?: boolean;
   active: boolean;
   type: CrisisType | null;
   severity: CrisisSeverity;
@@ -1156,6 +1158,7 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
         set({
           crisisState: {
             active: true,
+            restartPendingOnEntry: selectRestartPending(state),
             type,
             severity,
             startTime: Date.now(),
@@ -1188,7 +1191,10 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
         // monitored crisis stopped nothing, so a line idle from an earlier
         // cleared stop keeps waiting for its deliberate restart.
         const interlocked = state.emergencyActive;
-        if (interlocked) {
+        // Legacy saves do not say who stopped the line. In that case keep
+        // the recorded settings for an explicit restart rather than guessing.
+        const restoreLine = interlocked && state.crisisState.restartPendingOnEntry === false;
+        if (restoreLine) {
           restoreProduction(state.preEmergencyMachineStatuses);
           retireRestartAlert();
         }
@@ -1196,7 +1202,7 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
           crisisState: defaultCrisis(),
           emergencyActive: false,
           emergencyMachineId: null,
-          preEmergencyMachineStatuses: interlocked ? new Map() : state.preEmergencyMachineStatuses,
+          preEmergencyMachineStatuses: restoreLine ? new Map() : state.preEmergencyMachineStatuses,
           activeSafetyEventId: null,
           safetyEvents: state.safetyEvents.map((event) =>
             event.id === state.activeSafetyEventId
@@ -1212,6 +1218,7 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
         });
         releaseForkliftsAfterStop();
         silenceAlarmUnlessForkliftStop();
+        if (interlocked && selectRestartPending(get())) raiseRestartAlert();
       },
 
       celebrations: defaultCelebrations(),

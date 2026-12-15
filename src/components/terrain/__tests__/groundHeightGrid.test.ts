@@ -18,7 +18,7 @@ type Generator = typeof import('../splatMapGenerator');
 const GOLDEN_3D2AF742: Record<number, string> = {
   64: '22e93ae9be5a369f',
   128: '5771147f586714b2',
-  96: 'c8b470db41ec4b9f',
+  96: '939f33b63a9b0c39',
 };
 
 /** Seeded scatter, every 64-grid vertex column, off-grid rows, the edges, -0 and NaN. */
@@ -91,9 +91,9 @@ describe('terrain ground height at startup', () => {
     const GOLDEN_0B899E77: Record<string, string> = {
       // Re-taken 2026-10-31 with the heights above (Riverside railway corridor).
       '1200-64': 'b914234e9f41882c 9d140b56f2d8e821',
-      '1200-128': 'd0a00a2942ef90f8 f0fb8069fd174322',
+      '1200-128': '2b5ca2349f09cf8a 143b1f58251a5a70',
       // Not laid over TERRAIN_BOUNDS' grid: every vertex takes the direct path.
-      '1000-50': 'c8de31ed063a90f8 cb712d490132609a',
+      '1000-50': '2c7e1af89b572882 26b3174b68033c62',
     };
     const generator = await fresh();
     const { createDisplacedGeometry } = await import('../TerrainGround');

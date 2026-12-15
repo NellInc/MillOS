@@ -88,6 +88,22 @@ describe('reset, then restart', () => {
     expect(restartAlert()).toBeUndefined();
   });
 
+  it('keeps a cleared stop waiting for Restart through an interlocked duct fire', () => {
+    const before = statuses();
+    const game = useGameSimulationStore.getState();
+    game.triggerEmergency('E-STOP');
+    game.resolveEmergency();
+    game.triggerCrisis('fire', 'high');
+    expect(restartAlert()).toBeUndefined();
+    game.resolveCrisis();
+    expect(running()).toBe(0);
+    expect(useSafetyStore.getState().forkliftEmergencyStop).toBe(false);
+    expect(selectRestartPending(useGameSimulationStore.getState())).toBe(true);
+    expect(restartAlert()).toBeDefined();
+    game.restartLine();
+    expect(statuses()).toEqual(before);
+  });
+
   it('restarts under a monitored crisis, which stops nothing', () => {
     const before = statuses();
     useGameSimulationStore.getState().triggerEmergency('E-STOP');

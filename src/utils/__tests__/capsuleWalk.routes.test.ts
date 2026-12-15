@@ -19,15 +19,18 @@
  * props (benches, stalls, lamps, the fountain) are not solid.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { HILL_WALK, RIVER_WALK } from '../../constants/stepFreePaths';
+import { SEATED_EYE } from '../../stores/wheelchairMode';
+import { FACILITY_DOOR_APPROACHES } from '../../components/facilities/facilityLayout';
 import * as THREE from 'three';
 import {
+  castleWorldPosition,
   CASTLE_WALKING_ROUTE,
   castleBlocks,
   isWithinWalkingDomain,
-  moveWalkingPosition,
   nearCastle,
-  sampleWalkingGroundHeight,
 } from '../castleNavigation';
+import { moveWalkingPosition, sampleWalkingGroundHeight } from '../stepFreeNavigation';
 import { FIRST_PERSON_EYE_HEIGHT } from '../cameraNavigation';
 import {
   createConveyorObstacles,
@@ -40,6 +43,7 @@ import {
   BUS_SHELTER_SOLIDS,
   busShelterBlocks,
   CANAL_FOOTBRIDGE_ACCESS,
+  CANAL_BYPASS,
   FARM_REALM_PATHS,
   FRONT_POND_APPROACH,
   FRONT_POND_RING,
@@ -68,7 +72,14 @@ import {
   VILLAGE_HOME_PLOTS,
 } from '../../constants/siteLayout';
 import { VILLAGE_HOMES } from '../../components/scenery/VillageGardens';
-import { CANAL_WEST_PATH, LAKE_APPROACH_PATH } from '../../components/FactoryExterior';
+import {
+  CANAL_WEST_PATH,
+  CANAL_HERITAGE_CRAFT_GEOMETRY,
+  CANAL_QUAY_PROMENADE_CRAFT,
+  CANAL_LOCKSIDE_CRAFT,
+  LAKE_APPROACH_PATH,
+  RIVER_FOOTBRIDGE_CRAFT,
+} from '../../components/FactoryExterior';
 import { readFileSync } from 'node:fs';
 import { PERIMETER_FENCE, STATION_SHOP_LOCAL, walkingObstacleAt } from '../walkingObstacles';
 import { STEP_FREE_EGRESS } from '../../systems/accessibleEgress';
@@ -879,6 +890,290 @@ const SERVICE_DOOR_ROUTES: Route[] = STEP_FREE_EGRESS.filter(
   (e) => e.zoneId === 'west' || e.zoneId === 'east'
 ).map((e) => ({ name: `${e.zoneId} service door, hall floor to the marker`, points: e.route }));
 describe('capsule walk: service doors', () => walkCases(SERVICE_DOOR_ROUTES));
+
+describe('wheelchair: level access in both directions', () => {
+  const [gateX, , gateZ] = castleWorldPosition(6.23, 3.2, 10);
+  const chairRoutes: Route[] = [
+    ...plotRoutes,
+    ALLOTMENT_ROUTE,
+    ...realmRoutes,
+    SHOP_ROUTE,
+    MAIN_PATH_ROUTE,
+    LAKE_PATH_ROUTE,
+    TOWN_HALL_RAMP_ROUTE,
+    ...SERVICE_DOOR_ROUTES,
+    ...PERSONNEL_DOOR_ROUTES,
+    ...STATION_ROUTES.slice(1),
+    {
+      name: 'Riverside forecourt to the booking hall landing',
+      points: [
+        [139.85, 87],
+        [139.85, station.entranceZ],
+        [140.4, station.entranceZ],
+      ],
+    },
+    {
+      name: 'Riverside platform crossing',
+      points: [
+        [p1Lane, 12],
+        [p1Lane, station.crossingZ],
+        [p2Lane, station.crossingZ],
+        [p2Lane, 12],
+      ],
+    },
+    ...FACILITY_DOOR_APPROACHES.map((d) => ({
+      name: d.door,
+      points: [d.outside, d.inside].map(([x, , z]) => [x, z] as XZ),
+    })),
+    {
+      name: 'canal towpaths',
+      points: [
+        [-153, -88],
+        [-153, -54],
+        [-137, -54],
+        [-137, -88],
+      ],
+    },
+    {
+      name: 'bus boarding lane to personnel gate',
+      points: [
+        [26.8, 137.6],
+        [27.45, 137.34],
+        [30, 137.32],
+        [30, 135],
+        [34.7, 135],
+        [34.7, 96],
+        [30.8, 88],
+        [30.8, 82],
+        [37, 76],
+        [37, 48],
+      ],
+    },
+    {
+      name: 'open side of bus shelter',
+      points: [
+        [27.4, 145],
+        [27.4, 140],
+        [28.57, 140],
+      ],
+    },
+    {
+      name: 'river promenade and ridge to the court',
+      points: [
+        [-6, -93],
+        [-6, -197],
+        [-6, -203],
+        [-1.95, -204.23],
+        [HILL_WALK[0].x, HILL_WALK[0].z],
+        ...HILL_WALK.map((s) => [s.X, s.Z] as XZ),
+        [gateX, gateZ],
+      ],
+    },
+  ];
+  function roll(points: readonly XZ[], segments: number) {
+    const [x, z] = points[0];
+    const p = { x, z, y: sampleWalkingGroundHeight(x, z, segments) + SEATED_EYE };
+    for (const [a, b] of points.slice(1)) {
+      moveWalkingPosition(p, a - p.x, b - p.z, segments, true, SEATED_EYE, collides, 1.48, true);
+      if (Math.hypot(a - p.x, b - p.z) > 0.001) return [p.x, p.z, a, b];
+    }
+    return null;
+  }
+  for (const route of chairRoutes)
+    it.each(SEGMENTS)(route.name + ' on grid %i', (segments) => {
+      expect(roll(route.points, segments)).toBeNull();
+      expect(roll([...route.points].reverse(), segments)).toBeNull();
+    });
+  it.each(SEGMENTS)(
+    'connects both banks to the ramp, seats and lecterns on grid %i',
+    (segments) => {
+      const paths: XZ[][] = [
+        [
+          [-155.3, 82],
+          [-155.3, -88],
+          [-153, -88],
+          [-153, -54],
+          [-137, -54],
+          [-137, -88],
+          [-134.5, -88],
+          [-134.5, -50],
+          [-134.5, -48.35],
+          [-137, -48.35],
+          [-137, 48.8],
+          [-130, 48.8],
+        ],
+        [
+          [-137, -39],
+          [-137, -41.46],
+          [-134.92, -41.46],
+        ],
+        [
+          [-134.5, -53],
+          [-134.5, -58.26],
+          [-132.82, -58.26],
+        ],
+        [
+          [-137, 38],
+          [-137, 42.69],
+          [-134.86, 42.69],
+        ],
+        [
+          [-137, -43.51],
+          [-137, -40.37],
+          [-135.67, -40.37],
+        ],
+        [
+          [-155.3, 21.4],
+          [-155.3, 17.8],
+          [-154.62, 17.8],
+        ],
+      ];
+      for (const path of paths) {
+        expect(roll(path, segments)).toBeNull();
+        expect(roll([...path].reverse(), segments)).toBeNull();
+        const walk = walkRoute(path, segments, 0.2);
+        expect(walk.blockers).toEqual([]);
+        expect(Math.max(walk.arrival, walk.returned)).toBeLessThan(ARRIVAL);
+      }
+    }
+  );
+
+  it('keeps the rendered heritage, lock and quay furniture outside the full canal approaches', () => {
+    const { banks, z: crossingZ, halfWidth, toe, y: level } = CANAL_BYPASS;
+    const bounds: THREE.Box3[] = [];
+    for (const {
+      start: [x, z],
+      end: [X, Z],
+      width,
+    } of WORLD_REALM_PATHS) {
+      if (
+        Math.min(x, X) > banks[1] + 10 ||
+        Math.max(x, X) < banks[0] - 6 ||
+        Math.max(z, Z) < toe - 3
+      )
+        continue;
+      const r = width / 2;
+      bounds.push(
+        new THREE.Box3(
+          new THREE.Vector3(
+            Math.min(x, X) - r,
+            SITE_LAYOUT.datum.terrain + 0.004,
+            Math.min(z, Z) - r
+          ),
+          new THREE.Vector3(Math.max(x, X) + r, SITE_LAYOUT.datum.terrain + 2.1, Math.max(z, Z) + r)
+        )
+      );
+    }
+    for (const x of banks) {
+      // Include both ramp returns down to ground so an object underneath
+      // a platform cannot merge into a pier and still pass a deck-only sweep.
+      bounds.push(
+        new THREE.Box3(
+          new THREE.Vector3(x - halfWidth, -0.016, toe),
+          new THREE.Vector3(x + halfWidth, level + 2.1, crossingZ + halfWidth)
+        )
+      );
+    }
+    const triangle = new THREE.Triangle();
+    for (const part of [
+      CANAL_HERITAGE_CRAFT_GEOMETRY,
+      CANAL_LOCKSIDE_CRAFT.body,
+      CANAL_LOCKSIDE_CRAFT.lens,
+      CANAL_QUAY_PROMENADE_CRAFT.body,
+      CANAL_QUAY_PROMENADE_CRAFT.lens,
+    ]) {
+      const points = part.getAttribute('position');
+      for (let i = 0; i < (part.index?.count ?? points.count); i += 3) {
+        triangle.a.fromBufferAttribute(points, part.index?.getX(i) ?? i);
+        triangle.b.fromBufferAttribute(points, part.index?.getX(i + 1) ?? i + 1);
+        triangle.c.fromBufferAttribute(points, part.index?.getX(i + 2) ?? i + 2);
+        if (bounds.some((box) => box.intersectsTriangle(triangle)))
+          throw new Error(
+            `${part.name}, triangle ${i / 3}, obstructs the canal route at ${triangle.a.toArray()}`
+          );
+      }
+    }
+  });
+
+  // A path can pass the collision checks and still be full of scenery.
+  // Sweep the complete rendered width, including the two inclined ramps.
+  it('keeps bridge masonry, planting and lamps clear of the step-free river deck', () => {
+    const [x, , z] = RIVER_FOOTBRIDGE_DECK.centre;
+    const bridge = new THREE.Matrix4().makeTranslation(x, 0, z);
+    const triangle = new THREE.Triangle();
+    for (const { centre, size, yaw, pitch } of RIVER_WALK) {
+      const local = new THREE.Matrix4()
+        .makeRotationFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'))
+        .setPosition(...centre)
+        .invert()
+        .multiply(bridge);
+      const above = new THREE.Box3(
+        new THREE.Vector3(-size[0] / 2, size[1] / 2, -size[2] / 2),
+        new THREE.Vector3(size[0] / 2, size[1] / 2 + 2.1, size[2] / 2)
+      );
+      for (const part of [RIVER_FOOTBRIDGE_CRAFT.body, RIVER_FOOTBRIDGE_CRAFT.lens]) {
+        const points = part.getAttribute('position');
+        for (let i = 0; i < (part.index?.count ?? points.count); i += 3) {
+          triangle.a.fromBufferAttribute(points, part.index?.getX(i) ?? i).applyMatrix4(local);
+          triangle.b
+            .fromBufferAttribute(points, part.index?.getX(i + 1) ?? i + 1)
+            .applyMatrix4(local);
+          triangle.c
+            .fromBufferAttribute(points, part.index?.getX(i + 2) ?? i + 2)
+            .applyMatrix4(local);
+          if (above.intersectsTriangle(triangle))
+            throw new Error(
+              `${part.name}, triangle ${i / 3}, enters the deck at ${centre.join(',')}`
+            );
+        }
+      }
+    }
+  });
+
+  it.each(SEGMENTS)('reaches the river lectern above the flagstones, grid %i', (segments) => {
+    const route: XZ[] = [
+      [26.65, -109.6],
+      [26.65, -118.2],
+      [10.97, -118.2],
+      [10.97, -120.22],
+    ];
+    expect(roll(route, segments)).toBeNull();
+    expect(roll([...route].reverse(), segments)).toBeNull();
+    expect(sampleWalkingGroundHeight(10.97, -120.22, segments)).toBeCloseTo(0.02, 4);
+    for (let i = 0; i < 16; i++) {
+      const a = (Math.PI * i) / 8;
+      const bay: XZ = [10.97 + Math.cos(a) * 0.65, -118.54 + Math.sin(a) * 0.65];
+      expect(roll([[10.97, -118.54], bay], segments)).toBeNull();
+      expect(sampleWalkingGroundHeight(...bay, segments)).toBeCloseTo(0.02, 4);
+    }
+    // A route through the furniture, the outer rail or the privet is no shortcut.
+    const seat: XZ = [10.97, -120.22];
+    expect(roll([seat, [9.05, -120.22]], segments)).not.toBeNull();
+    expect(roll([seat, [11.04, -121.21]], segments)).not.toBeNull();
+    expect(
+      roll(
+        [
+          [16, -118.2],
+          [16, -119.16],
+        ],
+        segments
+      )
+    ).not.toBeNull();
+    expect(
+      roll(
+        [
+          [16, -114],
+          [16, -118.2],
+        ],
+        segments
+      )
+    ).not.toBeNull();
+  });
+  it('cannot use a stair as a convenient shortcut', () => {
+    expect(roll(CANAL_BRIDGE_ROUTE.points, 64)).not.toBeNull();
+    expect(roll(CONTROL_ROUTES[0].points, 128)).not.toBeNull();
+  });
+});
 
 describe('capsule walk: the hall walls', () => {
   it('stops a capsule at the gable wall beside the shipping dock', () => {

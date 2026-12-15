@@ -25,7 +25,6 @@ const CACHE_NAMES = {
 };
 const CURRENT_CACHES = new Set(Object.values(CACHE_NAMES));
 const LEGACY_ROOT_CACHES = new Set(['millos-static-v4', 'millos-audio-v4', 'millos-models-v4']);
-const PRECACHE_URLS = [new URL('./', SCOPE_URL).href, new URL('index.html', SCOPE_URL).href];
 const WORLD_EXTENSIONS = new Set(['.glb', '.gltf', '.bin', '.hdr', '.ktx2']);
 const OPTIONAL_EXTENSIONS = new Set(['.mp3', '.ogg', '.wav', '.m4a']);
 const OPTIONAL_CHUNK_PATTERN =
@@ -200,24 +199,18 @@ function cacheNameFor(requestUrl) {
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAMES.shell).then(async (cache) => {
-      const results = await Promise.allSettled(
-        PRECACHE_URLS.map((url) =>
-          fetchWithRetry(url, { cache: 'no-store' }).then((response) => {
-            if (!isCacheable(response)) {
-              throw new Error(`Precache failed with status ${response.status}`);
-            }
-            return cache.put(url, response);
-          })
-        )
-      );
+      // Publish the new index last. A partial install must reject before
+      // activate can retire the previous build, including on a same-key retry.
+      const shell = await fetchWithRetry(INDEX_URL, { cache: 'no-store' });
+      if (!isCacheable(shell)) throw new Error('Cannot cache the application index');
       // The entry bundle loads before this worker exists on a first visit, so
       // it never passes the fetch handler. Precache the graph index.html names,
       // so one visit is enough to boot offline. Hashed names are immutable, so
       // the browser's HTTP cache usually answers. Working if one visit followed
       // by an offline reload boots past the inline loader.
-      const shell = await cache.match(INDEX_URL);
-      const entryUrls = shell ? entryAssetUrls(await shell.text()) : [];
-      const entryResults = await Promise.allSettled(
+      const entryUrls = entryAssetUrls(await shell.clone().text());
+      if (!entryUrls.length) throw new Error('Missing application entry graph');
+      await Promise.all(
         entryUrls.map(async (url) => {
           const response = await fetchWithRetry(url);
           if (!isCacheable(response)) {
@@ -227,12 +220,7 @@ self.addEventListener('install', (event) => {
           await target.put(url, response);
         })
       );
-      const failures = [...results, ...entryResults].filter(
-        (result) => result.status === 'rejected'
-      );
-      if (failures.length > 0) {
-        console.warn(`[SW] ${failures.length} shell resources were unavailable during install.`);
-      }
+      await cache.put(INDEX_URL, shell);
     })
   );
 });
@@ -299,7 +287,9 @@ self.addEventListener('fetch', (event) => {
  * good network response into an offline error.
  */
 function cacheInBackground(event, cache, request, networkResponse) {
-  if (!isCacheable(networkResponse)) return;
+  // Only install owns the canonical fallback. An ordinary navigation can
+  // fetch HTML for the next build before its bundles have reached this cache.
+  if (request.url === INDEX_URL || !isCacheable(networkResponse)) return;
   const clone = networkResponse.clone();
   event.waitUntil(
     (async () => {
@@ -367,9 +357,21 @@ async function cachedShellIfNetworkStalls(cache, request, networkPromise) {
   clearTimeout(timer);
   if (!stalled) return null;
 
-  const shell = (await safeCacheMatch(cache, request)) || (await safeCacheMatch(cache, INDEX_URL));
-  if (!shell || !(await shellIsComplete(shell))) return null;
-  return shell;
+  return cachedFallback(cache, request, true);
+}
+
+async function cachedFallback(cache, request, requireComplete = false) {
+  const exact = await safeCacheMatch(cache, request);
+  if (request.mode !== 'navigate') return exact;
+  // The landing page and archived releases have their own entry points.
+  // Never substitute the current simulator for a different document.
+  const path = new URL(request.url).pathname;
+  if (path !== SCOPE_PATH && path !== SCOPE_PATH + 'index.html') return exact;
+  if (exact && (await shellIsComplete(exact))) return exact;
+  const index = request.url === INDEX_URL ? exact : await safeCacheMatch(cache, INDEX_URL);
+  if (index && index !== exact && (await shellIsComplete(index))) return index;
+  // Once the network actually failed, a partial shell is the last resort.
+  return requireComplete ? null : exact || index;
 }
 
 async function networkFirst(event, request, cacheName) {
@@ -381,7 +383,11 @@ async function networkFirst(event, request, cacheName) {
       // The late answer still refreshes the cached shell for the next load.
       event.waitUntil(
         networkPromise
-          .then((response) => (isCacheable(response) ? cache.put(request, response) : undefined))
+          .then((response) =>
+            request.url !== INDEX_URL && isCacheable(response)
+              ? cache.put(request, response)
+              : undefined
+          )
           .catch(() => {})
       );
       return stalledShell;
@@ -392,22 +398,15 @@ async function networkFirst(event, request, cacheName) {
   try {
     networkResponse = await networkPromise;
   } catch {
-    const cachedResponse = await safeCacheMatch(cache, request);
+    const cachedResponse = await cachedFallback(cache, request);
     if (cachedResponse) return cachedResponse;
-
-    if (request.mode === 'navigate') {
-      const indexResponse = await safeCacheMatch(cache, INDEX_URL);
-      if (indexResponse) return indexResponse;
-    }
     return new Response('Offline', {
       status: 503,
       statusText: 'Service Unavailable',
     });
   }
   if (networkResponse.status >= 500 && cache) {
-    const cachedResponse =
-      (await safeCacheMatch(cache, request)) ||
-      (request.mode === 'navigate' ? await safeCacheMatch(cache, INDEX_URL) : undefined);
+    const cachedResponse = await cachedFallback(cache, request);
     if (cachedResponse) return cachedResponse;
   }
   if (cache) cacheInBackground(event, cache, request, networkResponse);

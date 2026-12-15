@@ -1,4 +1,11 @@
 import * as THREE from 'three';
+import {
+  CANAL_FOOTBRIDGE_ACCESS as bridge,
+  CANAL_BRIDGE_STEPS,
+  MILL_GATE_SOLIDS,
+} from '../../constants/publicRealmLayout';
+import { SHELTER_STEP, shelterStepMetres } from '../../constants/stepFreePaths';
+import { SITE_LAYOUT } from '../../constants/siteLayout';
 import type {
   WorkerBodyType,
   WorkerWorkAction,
@@ -15,6 +22,8 @@ import {
   longCanePoints,
   wheelchairHandPoint,
 } from '../../constants/accessibilityLayout';
+
+const endPost = MILL_GATE_SOLIDS.find((s) => s.id === 'bus-shelter-post--1-1')!;
 
 export function validWorkerSeatCue(cue: WorkerSeatCue | undefined): cue is WorkerSeatCue {
   return (
@@ -252,6 +261,14 @@ export function createWorkerEyeBlink(model: THREE.Object3D, bodyType: WorkerBody
         const centreVec = new THREE.Vector3();
         for (let index = 0; index < position.count; index++) {
           point.fromArray(open, index * 3).applyMatrix4(intoHead);
+          if (
+            normals &&
+            normal.fromBufferAttribute(normals, index).applyMatrix3(normalMatrix).normalize().z <=
+              0.8
+          ) {
+            uvs[index * 2] = -1;
+            continue;
+          }
           const surface = point.x < 0 ? sorted[0] : sorted[1];
           centreVec.fromArray(surface.centre);
           right.fromArray(surface.right);
@@ -437,11 +454,19 @@ export function createWorkerFaceExpression(
   const fitMouth = (amount: number) => {
     for (let column = 0; column < columns; column++) {
       const u = (column / (columns - 1)) * 2 - 1;
-      const x = WORKER_EYE_CENTRES[bodyType][0] + u * (bodyType === 'masculine' ? 0.022 : 0.02);
+      const male = bodyType === 'masculine';
+      const x = WORKER_EYE_CENTRES[bodyType][0] + u * ((male ? 0.0235 : 0.022) + 0.0016 * amount);
+      // The near corner leads the smile. Bow the upper lip either side of
+      // the philtrum; the lower lip keeps its fullness at the centre.
       const centre =
-        (bodyType === 'masculine' ? 0.018 : 0.024) + (0.0006 + amount * 0.0036) * u * u;
+        (male ? 0.018 : 0.024) +
+        (0.0022 + amount * 0.00485) * u * u +
+        (male ? -u : u) * (0.00032 + amount * 0.00074);
+      const bow = 1 - THREE.MathUtils.smoothstep(Math.abs(Math.abs(u) - 0.32), 0, 0.33);
       for (let row = 0; row < 3; row++) {
-        const y = centre + (row - 1) * (0.00018 + 0.0012 * (1 - u * u));
+        const y =
+          centre +
+          (row - 1) * (0.00031 + (row === 2 ? 0.00178 + 0.00108 * bow : 0.00326) * (1 - u * u));
         const z = surface(x, y);
         if (!Number.isFinite(z) || z < 0.075 || z > 0.145) return false;
         const index = column * 3 + row;
@@ -528,11 +553,12 @@ export function createWorkerFaceExpression(
         colours = new Float32Array(positions.length),
         indices: number[] = [];
       const skin = new THREE.Color(skinTone);
-      const lip = skin.clone().lerp(new THREE.Color('#925e54'), 0.22).multiplyScalar(0.86);
-      const crease = skin.clone().multiplyScalar(0.28).lerp(new THREE.Color('#502b2c'), 0.3);
+      const lower = skin.clone().lerp(new THREE.Color('#cc7967'), 0.26).multiplyScalar(1.18);
+      const upper = skin.clone().lerp(new THREE.Color('#aa5347'), 0.32).multiplyScalar(0.88);
+      const crease = skin.clone().multiplyScalar(0.25).lerp(new THREE.Color('#6f2826'), 0.38);
       for (let column = 0; column < columns; column++)
         for (let row = 0; row < 3; row++) {
-          (row === 1 ? crease : lip).toArray(colours, (column * 3 + row) * 3);
+          (row === 1 ? crease : row === 2 ? upper : lower).toArray(colours, (column * 3 + row) * 3);
           if (column < columns - 1 && row < 2) {
             const i = column * 3 + row;
             indices.push(i, i + 3, i + 1, i + 1, i + 3, i + 4);
@@ -812,6 +838,39 @@ export const createWorkerGesture = () => ({
 });
 export type WorkerGesture = ReturnType<typeof createWorkerGesture>;
 
+/** Eyes find the opening leaves before the shoulders follow. Hips and
+ * soles remain fixed; the outside hand steadies the body on a bend. */
+export function passengerGesture(
+  out: WorkerGesture,
+  cue: NonNullable<WorkerMotionState['passenger']>,
+  seconds = 0
+) {
+  const side = cue.side;
+  const attend = cue.door;
+  // A view out of the side window, then an answering look across the
+  // aisle. Different phases; neither steals attention from opening doors.
+  const t = Number.isFinite(seconds) ? ((seconds % 21.6) + 21.6) % 21.6 : 0;
+  const windowLook =
+    THREE.MathUtils.smoothstep(t, 0.76, 1.72) * (1 - THREE.MathUtils.smoothstep(t, 5.9, 6.86));
+  const across =
+    THREE.MathUtils.smoothstep(t, 11.4, 12.14) * (1 - THREE.MathUtils.smoothstep(t, 13.87, 14.7));
+  const settle =
+    THREE.MathUtils.smoothstep(t, 12.32, 12.81) * (1 - THREE.MathUtils.smoothstep(t, 12.88, 13.44));
+  const glimpse = (1 - attend) * side * (0.39 * windowLook - 0.5 * across);
+  out.lookYaw =
+    glimpse +
+    out.lookYaw * 0.55 +
+    0.23 * cue.bend +
+    side * 0.17 * (1 - attend) -
+    attend * (side > 0 ? 0.54 : 0.22);
+  out.lookPitch +=
+    attend * 0.085 - 0.05 * cue.brake + (1 - attend) * (0.104 * settle - 0.055 * windowLook);
+  out.twist = 0.24 * out.lookYaw;
+  out.lean = 0.085 * cue.brake + 0.021 * attend;
+  out.sway = cue.bend * (side > 0 ? -0.064 : -0.052) + glimpse * 0.05;
+  out.restReach += cue.bend * 0.16 + side * cue.brake * 0.14;
+}
+
 /** Held props on the actor root, in unscaled metres facing +Z. The prop group
  * sits here, offset by the gesture's tool channels; the hands are solved to the
  * grips this module computes from the same channels, so prop and palms share
@@ -1065,6 +1124,29 @@ export function easeWorkerGesture(
   return out;
 }
 
+/** Read, dip, recover and release. One answer per encounter, even if
+ * two people stand together for a long time. Kept off the prop channels. */
+export function sampleRecognition(seconds: number, yaw: number, pitch: number, out: WorkerGesture) {
+  const t = Number.isFinite(seconds) ? seconds : 0;
+  const hold =
+    THREE.MathUtils.smoothstep(t, 0, 0.16) * (1 - THREE.MathUtils.smoothstep(t, 1.05, 1.8));
+  if (!hold) return 0;
+  const dip =
+    THREE.MathUtils.smoothstep(t, 0.16, 0.36) * (1 - THREE.MathUtils.smoothstep(t, 0.36, 0.64));
+  const rebound =
+    THREE.MathUtils.smoothstep(t, 0.41, 0.63) * (1 - THREE.MathUtils.smoothstep(t, 0.63, 0.92));
+  out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, THREE.MathUtils.clamp(yaw, -0.58, 0.58), hold);
+  out.lookPitch =
+    THREE.MathUtils.lerp(out.lookPitch, THREE.MathUtils.clamp(pitch, -0.26, 0.26), hold) +
+    0.141 * dip -
+    0.043 * rebound;
+  return (
+    0.76 *
+    THREE.MathUtils.smoothstep(t, 0.08, 0.34) *
+    (1 - THREE.MathUtils.smoothstep(t, 0.85, 1.59))
+  );
+}
+
 /** One hello per arrival, with a quiet hand-down dwell while the neighbour stays.
  * Working if the wave ends after 2.1 seconds and never repeats on its own clock.
  */
@@ -1217,12 +1299,14 @@ export function createSeatedWorkerPose(
   heightScale = 1,
   bodyScale = 1,
   referenceClip?: THREE.AnimationClip,
-  handheldTool: ToolType = 'none'
+  handheldTool: ToolType = 'none',
+  ridesShuttle = false
 ) {
   const names = [
     'Body',
     'Hips',
     'Abdomen',
+    'Chest',
     'Head',
     'WristL',
     'WristR',
@@ -1977,7 +2061,176 @@ export function createSeatedWorkerPose(
     solveChain(upper, lower, wrist, target, armLengths, pole.set(sign, -0.6, -0.25), false);
     aim(wrist, undefined, driveFingers);
   }
+  // The root follows the continuous line between landings. Resolve the actual
+  // contacts in world metres, including a seek into the middle of the flight.
+  // Never run this solver for a wheelchair, a seated actor or a coupled prop.
+  const neutralBody = new THREE.Vector3();
+  const flatFeet = sides.map(() => ({
+    position: new THREE.Vector3(),
+    rotation: new THREE.Quaternion(),
+  }));
+  const relaxedArms = sides.map(() => [new THREE.Quaternion(), new THREE.Quaternion()]);
+  function stairTop(side: number, index: number) {
+    if (index < 0) return SITE_LAYOUT.datum.terrain;
+    if (side === 0) return SHELTER_STEP.top;
+    if (index >= bridge.steps) return bridge.deckY;
+    return CANAL_BRIDGE_STEPS[(side < 0 ? 0 : bridge.steps) + index].top;
+  }
+
+  function applyFlight(x: number) {
+    const body = bones.get('Body')!;
+    const matrix = model.matrixWorld.elements,
+      z = matrix[14];
+    const kerb = ridesShuttle && z > SHELTER_STEP.z;
+    const edge = x < (bridge.maxX + bridge.minX) * 0.5 ? bridge.minX : bridge.maxX;
+    const side = kerb ? 0 : edge === bridge.minX ? -1 : 1;
+    const going = kerb ? SHELTER_STEP.going : bridge.going;
+    const dxDoor = x - SHELTER_STEP.x,
+      dzDoor = z - SHELTER_STEP.z;
+    const length = kerb ? Math.hypot(dxDoor, dzDoor) : 1;
+    // Unit direction up the steps. The four door rays and both bridge
+    // flights share the same foot plant in either direction.
+    const u = kerb ? dxDoor / length : -side,
+      v = kerb ? dzDoor / length : 0;
+    const r = kerb ? shelterStepMetres(x, z) / going : bridge.steps + ((edge - x) * side) / going;
+    const step = Math.floor(r),
+      t = r - step;
+    const strength = kerb
+      ? THREE.MathUtils.smoothstep(r, -SHELTER_STEP.approachSteps, -0.81) *
+        (1 - THREE.MathUtils.smoothstep(r, 1, SHELTER_STEP.landingSteps))
+      : THREE.MathUtils.smoothstep(r, -2.1, -0.8) *
+        (1 - THREE.MathUtils.smoothstep(r, bridge.steps, bridge.steps + 3.2));
+    const climb = matrix[8] * u + matrix[10] * v < 0 ? -1 : 1;
+    // Give the near screen upright shoulder room. Keep the supporting
+    // ankle on a fixed mark while the weight passes over it.
+    const sidestep = kerb
+      ? Math.max(0, 0.34 - Math.abs((endPost.minX - x) * v - (endPost.maxZ - z) * u))
+      : 0;
+    const low = stairTop(side, step - 1),
+      high = stairTop(side, step);
+    // Take the oblique kerb with the nearer foot first. Leading with the
+    // other foot would leave the trailing toe inside the corner of the slab.
+    const lead = kerb && climb > 0 ? 1 : 0;
+    const sway = Math.sin(Math.PI * (r + lead));
+    const lift = THREE.MathUtils.smoothstep(t, 0, 1);
+    const stance = THREE.MathUtils.lerp(low, high, lift);
+    const base = matrix[13];
+    modelPosition(body, p);
+    q.set(
+      neutralBody.x + 0.031 * sway - (climb * sidestep) / widthScale,
+      neutralBody.y + (stance - base - 0.047) / scale,
+      neutralBody.z
+    );
+    const dx = strength * (q.x - p.x),
+      dz = strength * (q.z - p.z);
+    let dy = strength * (q.y - p.y);
+    for (let i = 0; i < 2; i++) {
+      const foot = bones.get(`Foot${sides[i]}`)!,
+        thigh = bones.get(`UpperLeg${sides[i]}`)!;
+      const support = ((step + lead) & 1) === i;
+      const forward = support ? 0 : 2 * THREE.MathUtils.smoothstep(t, 0.185, 1) - 1;
+      // The toe rises before going forward. At the next nosing the full
+      // sole must already clear the higher of the two intervening risers.
+      const top = support
+        ? high
+        : THREE.MathUtils.lerp(low, high, THREE.MathUtils.smoothstep(t, 0, 0.3)) +
+          (stairTop(side, step + 1) - high) * THREE.MathUtils.smoothstep(t, 0.21, 0.56) +
+          0.046 * sway * sway;
+      const ankle = flatFeet[i].position;
+      const along = (step + 0.5 + forward - r) * going - climb * 0.071;
+      const across = climb * ankle.x * widthScale - sidestep;
+      const worldX = x + along * u + across * v;
+      const worldZ = (kerb ? z : bridge.z) + along * v - across * u;
+      const goal = feet[i].set(worldX, top + 0.002 + ankle.y * scale, worldZ).applyMatrix4(inverse);
+      footMatrix
+        .copy(inverse)
+        .multiply(foot.matrixWorld)
+        .decompose(incomingFeet[i], incomingFootRotation[i], incomingFootScale[i]);
+      goal.lerpVectors(incomingFeet[i], goal, strength);
+      modelPosition(thigh, q);
+      const leg = standingLegLengths[i];
+      const reach = leg[0] + leg[1] - 0.006 * strength;
+      const vertical = Math.sqrt(
+        Math.max(0, reach * reach - (goal.x - q.x - dx) ** 2 - (goal.z - q.z - dz) ** 2)
+      );
+      dy = Math.min(dy, goal.y + vertical - q.y);
+    }
+    modelPosition(body, p);
+    p.x += dx;
+    p.y += dy;
+    p.z += dz;
+    setPosition(body, p);
+    // Lean into the climb, watch the landing on the descent. The arms
+    // counter the leading knee rather than an unrelated flat-walk phase.
+    const lean = climb > 0 ? 0.15 : 0.048;
+    bones.get('Abdomen')?.rotateX(strength * lean);
+    bones.get('Head')?.rotateX(strength * (climb > 0 ? -0.065 : 0.15));
+    body.updateWorldMatrix(false, true);
+    for (let i = 0; i < 2; i++) {
+      const s = sides[i],
+        thigh = bones.get(`UpperLeg${s}`)!,
+        calf = bones.get(`LowerLeg${s}`)!,
+        foot = bones.get(`Foot${s}`)!;
+      const upper = bones.get(`UpperArm${s}`),
+        lower = bones.get(`LowerArm${s}`);
+      if (upper && lower) {
+        const swing = (i ? -1 : 1) * climb * Math.cos(Math.PI * (r + lead));
+        upper.quaternion.slerp(relaxedArms[i][0], strength);
+        lower.quaternion.slerp(relaxedArms[i][1], strength);
+        turnBone(upper, xAxis, strength * (0.24 * swing + 0.023 - lean));
+        turnBone(lower, xAxis, strength * (-0.26 + 0.11 * swing));
+      }
+      modelPosition(calf, pole)
+        .sub(modelPosition(thigh, p))
+        .normalize()
+        .lerp(direction.set(0, 0, 1), strength);
+      if (!solveChain(thigh, calf, foot, feet[i], standingLegLengths[i], pole, true, true))
+        return undefined;
+      blendWorkerRotation(footQuaternion, incomingFootRotation[i], flatFeet[i].rotation, strength);
+      footMatrix.compose(feet[i], footQuaternion, incomingFootScale[i]);
+      footLocal
+        .copy(foot.parent!.matrixWorld)
+        .invert()
+        .multiply(model.matrixWorld)
+        .multiply(footMatrix);
+      footLocal.decompose(foot.position, foot.quaternion, foot.scale);
+    }
+    applied = true;
+    model.updateWorldMatrix(false, true);
+    return strength === 1;
+  }
+
   const controller = {
+    /** All four passenger walks and both flights progress in X. Keep feet
+     * planted even on a paused seek or a distant low-frequency pose. */
+    stairPosition() {
+      const m = model.matrixWorld.elements;
+      const x = m[12];
+      if (
+        !referenceClip ||
+        !bones.get('Body') ||
+        !standingLegLengths[0][0] ||
+        !standingLegLengths[1][0]
+      )
+        return undefined;
+      if (
+        ridesShuttle &&
+        x > SHELTER_STEP.x &&
+        x < endPost.minX + 1 &&
+        m[14] > SHELTER_STEP.z &&
+        m[14] < endPost.maxZ + 1.65 &&
+        m[13] <= SHELTER_STEP.top + 0.01
+      ) {
+        const r = shelterStepMetres(x, m[14]) / SHELTER_STEP.going;
+        return r > -SHELTER_STEP.approachSteps && r < SHELTER_STEP.landingSteps ? x : undefined;
+      }
+      if (Math.abs(m[14] - bridge.z) > 0.05 || Math.abs(m[8]) < 0.3) return undefined;
+      const away = Math.max(bridge.minX - x, x - bridge.maxX);
+      if (away <= -3.2 * bridge.going || away >= (bridge.steps + 2.1) * bridge.going)
+        return undefined;
+      return x;
+    },
+
     applyTask,
     /** Seated at a vehicle's controls (after applySeat): both palms on the
      * wheel's rim at ten and two, going round with it as it turns, and the
@@ -2048,8 +2301,13 @@ export function createSeatedWorkerPose(
      * Reuse the cached bind bounds and anatomical closure, never lift the body.
      * Working if soles clear the floor with exact horizontal stride and restore.
      */
-    applyGroundContact() {
+    applyGroundContact(stairX?: number) {
       if (!applied) capture();
+      if (stairX !== undefined) {
+        const planted = applyFlight(stairX);
+        if (planted === undefined) return false;
+        if (planted) return true;
+      }
       let closed = true;
       for (let i = 0; i < sides.length; i++) {
         const foot = bones.get(`Foot${sides[i]}`),
@@ -2244,14 +2502,72 @@ export function createSeatedWorkerPose(
       applied = true;
       model.updateWorldMatrix(false, true);
     },
-    applyWalkingLook(gesture: WorkerGesture) {
+    applyWalkingLook(gesture: WorkerGesture, stride?: number, recognition = 0) {
       capture();
       // A small occasional look complements the walking clip. No torso/limb
       // edits: working if both real rigs retain exact gait/boot transforms and
       // restore the incoming mixer pose without rotational accumulation.
-      look(gesture, 0.35);
+      // A meeting deserves a full glance. Ordinary scanning and route turns
+      // keep their small gain. The smile envelope lags the eyes on the way in.
+      const answer = Number.isFinite(recognition) ? THREE.MathUtils.clamp(recognition, 0, 0.76) : 0;
+      look(gesture, 0.35 + answer * 1.36);
+      // Counter-roll the head over the support leg, with a smaller double
+      // beat for weight transfer. The foot tracks still own the whole stride.
+      const head = bones.get('Head');
+      if (head && stride !== undefined) {
+        head.rotateZ(-0.021 * Math.sin(stride + 0.25) - answer * gesture.lookYaw * 0.121);
+        head.rotateX(0.014 * Math.sin(2 * stride - 0.55));
+      }
       applied = true;
       model.updateWorldMatrix(false, true);
+    },
+    /** The first wrist turns palm up; the reply is smaller and late. This
+     * overlays only the short exchange on the canal path, after applyWalkingLook
+     * took its snapshot. Do not capture again over the incoming clip. */
+    applyWalkingAside(turn: NonNullable<WorkerMotionState['walkingAside']>, seconds: number) {
+      if (!applied || !Number.isFinite(seconds) || seconds <= 0 || seconds >= 1.59) return;
+      const speak = turn === 'tell',
+        sign = speak ? -1 : 1;
+      const amount =
+        THREE.MathUtils.smoothstep(seconds, speak ? 0.09 : 0.21, speak ? 0.54 : 0.6) *
+        (1 - THREE.MathUtils.smoothstep(seconds, speak ? 0.924 : 0.819, speak ? 1.56 : 1.41));
+      if (!amount) return;
+      const upper = bones.get(speak ? 'UpperArmR' : 'UpperArmL'),
+        lower = bones.get(speak ? 'LowerArmR' : 'LowerArmL'),
+        wrist = bones.get(speak ? 'WristR' : 'WristL');
+      if (!upper || !lower || !wrist) return;
+      const arm = speak ? lengths.armR : lengths.armL;
+      chainLengths(upper, lower, wrist, arm);
+      modelPosition(upper, p);
+      const inflect = Math.sin((seconds - 0.39) * 8);
+      // Stay inside both real reaches, including the speaker's shorter
+      // upper arm. An unreachable solve would snap back to the walking hand.
+      const reach = arm[0] + arm[1];
+      target.set(
+        p.x + sign * reach * (speak ? 0.313 : 0.207),
+        p.y + reach * ((speak ? -0.405 : -0.577) + 0.065 * inflect),
+        p.z + reach * ((speak ? 0.56 : 0.455) + 0.064 * Math.cos(6 * seconds))
+      );
+      if (
+        !solveChain(upper, lower, wrist, target, arm, pole.set(sign * 0.54, -1, -0.45), false, true)
+      )
+        return;
+      orientHand(
+        wrist,
+        direction.set(sign * (speak ? 0.41 : 0.275), 0.22 + inflect * 0.17, 1).normalize(),
+        pole.set(-sign * 0.79, 1, 0)
+      );
+      for (const entry of seatArms) {
+        if (entry.bone !== upper && entry.bone !== lower && entry.bone !== wrist) continue;
+        poseQuaternion.copy(entry.bone.quaternion);
+        blendWorkerRotation(
+          entry.bone.quaternion,
+          entry.quaternion,
+          poseQuaternion,
+          entry.bone === wrist ? 0.77 * amount : amount
+        );
+      }
+      upper.updateWorldMatrix(false, true);
     },
     applyIdle(gesture: WorkerGesture) {
       capture();
@@ -2261,6 +2577,19 @@ export function createSeatedWorkerPose(
         abdomen.rotateZ(gesture.lookPitch * 0.25 + gesture.idleSettle);
         abdomen.userData.workerIdleSettle = gesture.idleSettle;
         abdomen.scale.z *= 1 + gesture.breath * 0.012;
+        // The chest leads the rising breath. Let the shoulders unwind into
+        // the standing hip, with a counter-tilt to keep the gaze level.
+        const chest = bones.get('Chest'),
+          head = bones.get('Head');
+        const rise = gesture.breath - 0.5;
+        chest?.rotateX(-0.027 * rise);
+        chest?.rotateY(gesture.idleSettle * 1.35);
+        head?.rotateX(0.019 * rise);
+        head?.rotateZ(-gesture.idleSettle * 1.65 - 0.055 * gesture.lookYaw);
+        // Blend the wave from the same breathing pose on every frame.
+        // Removing the counter-swing at lift-off also jolted the held wrist.
+        bones.get('UpperArmL')?.rotateZ(-0.034 * rise - gesture.idleSettle);
+        bones.get('UpperArmR')?.rotateZ(0.027 * rise - gesture.idleSettle);
       }
       const upper = bones.get('UpperArmR'),
         lower = bones.get('LowerArmR'),
@@ -2368,7 +2697,7 @@ export function createSeatedWorkerPose(
      * Working if the palms meet the rims through the push and the feet stay on
      * the plate (accessibilityLayout.test.ts covers the hand path).
      */
-    applyWheelchair(phase: number, reach = 0) {
+    applyWheelchair(phase: number, reach = 0, gesture?: WorkerGesture) {
       capture();
       const body = bones.get('Body'),
         hips = bones.get('Hips'),
@@ -2403,7 +2732,12 @@ export function createSeatedWorkerPose(
       setPosition(body, p);
       if (abdomen) aim(hips, abdomen, direction.set(0, 1, 0.1 + 0.22 * lean + 0.2 * work));
       const head = bones.get('Head');
-      if (head) aim(head, undefined, direction.set(0, 1, 0.08));
+      if (head) {
+        aim(head, undefined, direction.set(0, 1, 0.08));
+        look(gesture, 0.88);
+        head.rotateX(-0.054 * lean);
+        head.rotateZ((gesture?.lookYaw ?? 0) * -0.09);
+      }
       for (const side of sides) {
         const sign = side === 'L' ? 1 : -1;
         const thigh = bones.get(`UpperLeg${side}`),
@@ -2603,7 +2937,7 @@ export function createSeatedWorkerPose(
       model.updateWorldMatrix(false, true);
       if (drive) this.applyDrive(drive);
     },
-    apply(floorOffset = 0, gesture?: WorkerGesture) {
+    apply(floorOffset = 0, gesture?: WorkerGesture, seatRise = 0) {
       const footHeight =
         (0.03 + Math.max(0, Number.isFinite(floorOffset) ? floorOffset : 0)) / scale;
       capture();
@@ -2618,7 +2952,9 @@ export function createSeatedWorkerPose(
           calf && foot ? modelPosition(calf, from).distanceTo(modelPosition(foot, to)) : 0.43;
       }
       modelPosition(hips, p);
-      const lift = pelvisHeight - p.y;
+      // The coach cushion sits 6 cm higher than the benches; soles
+      // still land on the deck. Raise the pelvis, never the root.
+      const lift = pelvisHeight + seatRise / scale - p.y;
       const centre = -p.z;
       modelPosition(body, p);
       p.y += lift;
@@ -2645,7 +2981,12 @@ export function createSeatedWorkerPose(
       // Breath expands the torso above the fixed pelvis, never the seat or boots.
       // Working if both delivered bodies retain exact hip/foot contact and restore.
       const abdomen = bones.get('Abdomen');
-      if (abdomen) abdomen.scale.z *= 1 + ((gesture?.breath ?? 0.5) - 0.5) * 0.012;
+      if (abdomen && gesture) {
+        abdomen.scale.z *= 1 + (gesture.breath - 0.5) * 0.012;
+        if (gesture.lean) turnBone(abdomen, xAxis, gesture.lean);
+        if (gesture.twist) turnBone(abdomen, spine.set(0, 1, 0), gesture.twist);
+        if (gesture.sway) turnBone(abdomen, spine.set(0, 0, 1), gesture.sway);
+      }
       // Forearms rest forward on the lap, rather than a neutral standing arm pose.
       for (const side of sides) {
         const upper = bones.get(`UpperArm${side}`);
@@ -2695,6 +3036,23 @@ export function createSeatedWorkerPose(
     }
     model.updateWorldMatrix(true, true);
     inverse.copy(model.matrixWorld).invert();
+    const standingBody = bones.get('Body');
+    if (standingBody) modelPosition(standingBody, neutralBody);
+    for (let i = 0; i < 2; i++) {
+      const s = sides[i],
+        ankle = bones.get(`Foot${s}`);
+      if (ankle)
+        footMatrix
+          .copy(inverse)
+          .multiply(ankle.matrixWorld)
+          .decompose(flatFeet[i].position, flatFeet[i].rotation, footScale);
+      const arm = bones.get(`UpperArm${s}`),
+        elbow = bones.get(`LowerArm${s}`);
+      if (arm && elbow) {
+        relaxedArms[i][0].copy(arm.quaternion);
+        relaxedArms[i][1].copy(elbow.quaternion);
+      }
+    }
     if (bones.get('Hips')) standingHeight = modelPosition(bones.get('Hips')!, p).y;
     for (let i = 0; i < sides.length; i++) {
       const thigh = bones.get(`UpperLeg${sides[i]}`),

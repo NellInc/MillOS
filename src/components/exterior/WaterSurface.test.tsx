@@ -32,6 +32,12 @@ import {
   waterNightSheen,
 } from '../../utils/waterAppearance';
 import { CANAL_OUTLET, CANAL_WEIR_IMPACT } from './canalOutletGeometry';
+import {
+  CANAL_CROSSING_LAMPS,
+  CANAL_CROSSING_LIGHT,
+  EXTERIOR_LAMP_LEVEL,
+} from './ExteriorLighting';
+import { BOAT_INTERIOR_STRENGTH } from '../models/GeneratedBoatModel';
 import { WATER_CRAFT_GAIN } from '../../utils/waterOptics';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
@@ -107,7 +113,7 @@ describe('authored exterior water material and atmosphere driver', () => {
     expect(water.fragmentShader).toContain('float surfaceAlpha = 1.0');
     expect(water.uniforms.uTransmission.value).toBe(0);
     expect(water.fragmentShader).toContain('#include <fog_fragment>');
-    expect(water.customProgramCacheKey()).toBe('millos-unified-water-v44');
+    expect(water.customProgramCacheKey()).toBe('millos-unified-water-v45');
     const dispose = vi.spyOn(water, 'dispose');
     for (const cleanup of driver.cleanups.splice(0)) cleanup();
     expect(dispose).toHaveBeenCalledOnce();
@@ -424,7 +430,7 @@ it('keeps a deep-water read on Low, where no metre-scale ripple breaks the refle
   expect(water.fragmentShader).toContain(
     `mix(${WATER_FRESNEL_EXPONENT_FLAT.toFixed(1)}, ${WATER_FRESNEL_EXPONENT.toFixed(1)}, uRippleDetail)`
   );
-  expect(water.customProgramCacheKey()).toBe('millos-unified-water-v44');
+  expect(water.customProgramCacheKey()).toBe('millos-unified-water-v45');
 });
 
 // final4-med-12 rubric: the pond is a saturated cyan and reflects nothing of
@@ -498,7 +504,7 @@ it('gives still water a natural body and a soft far-bank darkening on Medium onl
   const rise = (camera.y - target.y) / Math.hypot(camera.x - target.x, camera.z - target.z);
   expect(WATER_BANK_PROFILE.bankMetres / rise).toBeGreaterThan(1.5);
   expect(WATER_BANK_DETAIL.value).toBe(1);
-  expect(water.customProgramCacheKey()).toBe('millos-unified-water-v44');
+  expect(water.customProgramCacheKey()).toBe('millos-unified-water-v45');
 });
 
 // final5-med-22 water: a near-black centre. Steep views reflect the zenith,
@@ -520,6 +526,46 @@ it('keeps a faint night-sky sheen on still water after dark', () => {
   ).props.object;
   expect(lake.fragmentShader).toContain('float nightSheen');
   expect(lake.fragmentShader).toContain('reflectance = max(reflectance, nightSheen)');
+});
+
+it('reflects the actual canal lamps on their shared clock, only on the main water', () => {
+  const make = (canalMouth: boolean) =>
+    (
+      UnifiedWaterSurfaceMaterial({
+        kind: 'canal',
+        crossOnly: true,
+        canalMouth,
+        outletApron: !canalMouth,
+        bankRadii: canalMouth ? [5.5, 109] : undefined,
+      }) as ReactElement<{ object: THREE.ShaderMaterial }>
+    ).props.object;
+
+  const canal = make(true);
+  const apron = make(false);
+  expect(canal.uniforms.uCanalLamps).toBe(EXTERIOR_LAMP_LEVEL);
+  expect(canal.uniforms.uCanalCabin).toBe(BOAT_INTERIOR_STRENGTH);
+  const lamps = canal.uniforms.uCanalLights.value as THREE.Vector3[];
+  expect(lamps).toHaveLength(8);
+  CANAL_CROSSING_LAMPS.forEach(({ position: [x, y, z] }, i) => {
+    expect(lamps[i].toArray()).toEqual([x, y + CANAL_CROSSING_LIGHT.height, z]);
+  });
+  expect(lamps.slice(2, 4).map((lamp) => lamp.toArray())).toEqual([
+    [-151, 2.13, -48.25],
+    [-139, 2.13, -48.25],
+  ]);
+  expect(lamps.slice(4).map((lamp) => lamp.z)).toEqual([80, 40, 0, -80]);
+  expect(canal.fragmentShader).toContain('millosCanalScene(colour,');
+  expect(canal.fragmentShader).toContain('millosCanalGlint(p,');
+  for (const water of [canal, apron, material(true)]) {
+    expect(water.customProgramCacheKey()).toBe('millos-unified-water-v45');
+    expect(water.fragmentShader).not.toContain('lampSpacing');
+    expect(water.uniforms.uSceneReflection).toBeUndefined();
+    expect(water.fragmentShader).not.toContain('float lampOn = 1.0 - smoothstep');
+    if (water !== canal) {
+      expect(water.fragmentShader).not.toContain('millosCanalScene');
+      expect(water.uniforms.uCanalLamps).toBeUndefined();
+    }
+  }
 });
 
 // final5-med-12 village: the canal is a flat deep-blue gradient. Its body kept
@@ -649,7 +695,7 @@ it('mirrors a cloud deck and gust patches across the lake on Medium, exact on Lo
   sky.dispose();
   dome.geometry.dispose();
   expect(WATER_SKY_DETAIL.value).toBe(1);
-  expect(water.customProgramCacheKey()).toBe('millos-unified-water-v44');
+  expect(water.customProgramCacheKey()).toBe('millos-unified-water-v45');
 });
 
 // final6-med-12 water: a white glare band along the lake's far bank and a dark
@@ -694,7 +740,7 @@ it('keeps mirrored cloud off the far bank and soft across a lake, the canal unch
     make({ kind: 'canal', crossOnly: true, bankRadii: [5.5, 110] }).uniforms.uRadial.value
   ).toBe(0);
   expect(lake.uniforms.uRadial.value).toBe(1);
-  expect(lake.customProgramCacheKey()).toBe('millos-unified-water-v44');
+  expect(lake.customProgramCacheKey()).toBe('millos-unified-water-v45');
 });
 
 // land7-med-12 water: with the glare softened, the lake centre still reads as a
@@ -745,7 +791,7 @@ it('lifts the still-water deep body toward the shallows on Medium, keeping its h
   expect(hue(after)).toBeGreaterThan(hue(rim));
   expect(deepLift).toBeGreaterThan(0);
   expect(deepLift).toBeLessThanOrEqual(0.3);
-  expect(lake.customProgramCacheKey()).toBe('millos-unified-water-v44');
+  expect(lake.customProgramCacheKey()).toBe('millos-unified-water-v45');
 });
 
 it('opts only the receiving river into the shared weir landing and local hydraulic finish', () => {

@@ -122,6 +122,34 @@ describe('a saved stop, restart and drill record', () => {
     expect(millStatus()).toBe('running');
   });
 
+  it.each(['current', 'legacy'])(
+    'preserves a pending restart through an orphaned %s fire save',
+    (version) => {
+      const game = useGameSimulationStore.getState();
+      game.triggerEmergency('E-STOP');
+      game.resolveEmergency();
+      game.triggerCrisis('fire', 'high', { source: 'chronicle' });
+      if (version === 'legacy') {
+        const crisisState = { ...useGameSimulationStore.getState().crisisState };
+        delete crisisState.restartPendingOnEntry;
+        useGameSimulationStore.setState({ crisisState });
+      }
+      restoreSaved();
+      expect(useGameSimulationStore.getState().crisisState.active).toBe(false);
+      expect(millStatus()).toBe('idle');
+      expect(selectRestartPending(useGameSimulationStore.getState())).toBe(true);
+      useGameSimulationStore.getState().restartLine();
+      expect(millStatus()).toBe('running');
+    }
+  );
+
+  it('restores ordinary production after a saved fire that stopped a running line', () => {
+    useGameSimulationStore.getState().triggerCrisis('fire', 'high', { source: 'chronicle' });
+    restoreSaved();
+    expect(millStatus()).toBe('running');
+    expect(selectRestartPending(useGameSimulationStore.getState())).toBe(false);
+  });
+
   it('keeps a drill record through encode and decode', () => {
     const game = useGameSimulationStore.getState();
     game.startEmergencyDrill();

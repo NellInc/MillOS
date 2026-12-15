@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/renderLayers';
-import { CANAL_FOOTBRIDGE_ACCESS } from '../../constants/publicRealmLayout';
+import { CANAL_VERGE } from '../../constants/publicRealmLayout';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { getRuntimeMode } from '../../runtime/runtimeMode';
 import { getStartupSnapshot, startupDrawsOffscreen } from '../../utils/startupReadiness';
@@ -25,20 +25,20 @@ export const WEST_FACTORY_PATH_LAMPS: [number, number, number][] = [
   -48, -32, -16, 0, 16, 32, 48,
 ].map((z) => [-66.6, 0, z]);
 
+export const CANAL_TOWPATH_LAMPS = [80, 40, 0, -80].map<[number, number, number]>((z) => [
+  -156.7,
+  0,
+  z,
+]);
+
 /** Bank-mounted lanterns beside the real bridge approaches, clear of the walking strip.
  * Working if both feet touch dry ground and the pools stop before the canal water.
  */
-export const CANAL_CROSSING_LAMPS = [-1, 1].map((side) => {
-  const bridge = CANAL_FOOTBRIDGE_ACCESS;
-  const edge = side < 0 ? bridge.minX : bridge.maxX;
-  return {
-    id: side < 0 ? 'west' : 'east',
-    position: [
-      edge + side * (bridge.steps * bridge.going + 1.5),
-      EXTERIOR_LAYERS.ground,
-      bridge.z + bridge.halfWidth + 0.75,
-    ] as [number, number, number],
-  };
+// A shortening of the stair flight used to drag both posts into the walk.
+// The west lamp also has to stand outside the clipped hedge.
+export const CANAL_CROSSING_LAMPS = (['west', 'east'] as const).map((id) => {
+  const { x, z } = id === 'west' ? CANAL_VERGE.westCrossing : CANAL_VERGE.eastCrossing;
+  return { id, position: [x, EXTERIOR_LAYERS.ground, z] as [number, number, number] };
 });
 export const CANAL_CROSSING_LIGHT = {
   // Midpoint of the delivered Victorian optic's 3.935-4.245 m aperture.
@@ -567,10 +567,11 @@ export const ExteriorLampDriver: React.FC = () => {
       if (prewarmed) lampVariantsPrewarmed = true;
       release();
     };
-    // A benchmark page keeps D-030's one task. Nobody is playing it, and its
-    // frame sample has always begun after that task: with slices the sample
-    // fell inside them (18 FPS where the scene holds 60, D-145).
-    const oneTask = getRuntimeMode().benchmark;
+    // Only unattended benchmarks sample frames after D-030's single compile.
+    // A fixed camera can still host the interactive dock (App.showOperationalUI).
+    // Give those controls the same bounded slices as play, even during a resize.
+    const runtime = getRuntimeMode();
+    const oneTask = runtime.benchmark && !runtime.operationalCapture;
     const run = () => {
       if (cancelled || lampVariantsPrewarmed || pointLights.size === 0) return;
       const shown = lampsShown;

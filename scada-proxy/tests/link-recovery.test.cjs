@@ -36,6 +36,50 @@ function fakeAdapter({ up = true, failConnects = 0, readThrows = false } = {}) {
   return adapter;
 }
 
+test('one pending first connection does not stall another link or overlap itself', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const registry = await registryWithDefaults();
+  const slow = fakeAdapter({ up: false });
+  const healthy = fakeAdapter();
+  let release;
+  slow.connect = () => {
+    slow.connects++;
+    return new Promise((resolve) => { release = resolve; });
+  };
+  const a = new LinkPoller('opcua', slow, registry, () => {}, 1000, 30000, () => 0);
+  const b = new LinkPoller('modbus', healthy, registry, () => {}, 1000, 30000, () => 0);
+  a.start();
+  b.start();
+  for (let i = 0; i < 3; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(1000);
+  }
+  release();
+  await Promise.all([a.stop(), b.stop()]);
+  t.mock.timers.tick(1000);
+  assert.equal(slow.connects, 1);
+  assert.equal(healthy.reads, 4);
+});
+
+test('an open Modbus link returning only failed samples stays degraded', async () => {
+  const registry = await registryWithDefaults();
+  const adapter = fakeAdapter();
+  adapter.readValues = async (ids) =>
+    ids.map((tagId) => ({ tagId, value: 0, quality: 'BAD', timestamp: 0 }));
+  const link = new LinkPoller('modbus', adapter, registry, () => {}, 1000, 30000);
+  await link.poll();
+  assert.equal(link.isUp(), false);
+});
+
+test('a lost OPC-UA session is no longer eligible for the next read', async () => {
+  const { OPCUAAdapter } = require('../dist/adapters/OPCUAAdapter');
+  const adapter = new OPCUAAdapter('opc.tcp://127.0.0.1:4840');
+  adapter.connected = true;
+  adapter.session = { read: async () => { throw new Error('session closed'); } };
+  await assert.rejects(adapter.readValues(['RM101.ST001.PV']), /session closed/);
+  assert.equal(adapter.isConnected(), false);
+});
+
 test('a dropped link is reconnected with backoff, and its tags read BAD meanwhile', async () => {
   const registry = await registryWithDefaults();
   const adapter = fakeAdapter({ up: true, failConnects: 1 });

@@ -27,9 +27,12 @@ import {
 } from './ExteriorVegetation';
 import {
   buildPerimeterKerbRuns,
+  inPerimeterKerbFootprint,
+  PERIMETER_KERB_CROSSINGS,
   PERIMETER_KERB_RECT,
   PERIMETER_KERB_SECTION,
 } from './perimeterKerbLayout';
+import { inRealmPath } from '../../constants/publicRealmLayout';
 import { FARM_CLUTTER } from '../FarmArea';
 import { clutterPlacements } from '../scenery/InstancedFoliage';
 import { getTerrainGridSegments } from '../terrain/terrainTypes';
@@ -456,6 +459,30 @@ describe('ground cover', () => {
       expect(onRailwayRoad(x, z, 0.3), at).toBe(false);
       expect(covered(tris, [x, z]), at).toBe(false);
       expect(covered(aprons, [x, z]), at).toBe(false);
+      expect(inPerimeterKerbFootprint(x, z, 0.65), `perimeter kerb ${at}`).toBe(false);
+      for (const crossingPath of PERIMETER_KERB_CROSSINGS) {
+        expect(inRealmPath(x, z, crossingPath, 0.6), `crossing path ${at}`).toBe(false);
+      }
+    }
+    // Regression check for the south-east concrete kerb / Riverside Station
+    // walkway apron corner (x ~ 97..100.56, z ~ 88..90.56) where FARM_CLUTTER
+    // previously placed grass tufts directly on top of the precast kerb.
+    const kerbSamples: readonly [number, number][] = [
+      [98.0, 90.35],
+      [99.5, 90.45],
+      [100.4, 89.2],
+      [100.35, 90.4],
+      [99.8, 88.8],
+      [100.8, 86.6], // beside LAKE_APPROACH_PATH brick walkway
+    ];
+    for (const [wx, wz] of kerbSamples) {
+      const lx = farm[0] - wx;
+      const lz = farm[2] - wz;
+      expect(FARM_CLUTTER.accepts!(lx, lz), `farm clutter at (${wx},${wz})`).toBe(false);
+      expect(
+        landscapeGrassSpec(getTerrainGridSegments('medium'), 1).accepts!(wx, wz),
+        `landscape grass at (${wx},${wz})`
+      ).toBe(false);
     }
   });
 });

@@ -14,6 +14,7 @@ import {
   WET_PUDDLE_REFLECTION_GLSL,
 } from '../../shaders/surfaceWetness';
 import { visualTerm } from '../../runtime/visualTerms';
+import { injectCloudShadow } from '../../shaders/skyClouds';
 import { SHELTER_GLSL } from '../../simulation/rainShelters';
 import {
   CONCRETE_SLAB_GLSL,
@@ -83,6 +84,7 @@ const surfaces = evaluate(
     SURFACE_WETNESS,
     WET_GROUND_GLSL,
     WET_PUDDLE_REFLECTION_GLSL,
+    injectCloudShadow,
     SHELTER_GLSL,
     CONCRETE_SLAB_GLSL,
     // worldSurface.ts imports these two as well; the evaluation binds every import.

@@ -17,6 +17,9 @@ import * as hairShapes from './SharedWorkerGeometries';
 import * as workerPoses from './workerPose';
 import { COMMUNITY_ROSTER } from '../../simulation/communityLife';
 import { createWorkerBodyLod, WORKER_BODY_LOD } from './workerBodyLod';
+import { headFrame } from './workerPortrait';
+import { tailorWorkerShirt } from './workerOverShirt';
+import { WORKER_HAIR_FIT } from './workerHeadClosure';
 import {
   createWorkerWrenchHead,
   createWorkerTrowelBlade,
@@ -707,6 +710,26 @@ describe('distant worker body draws', () => {
     expect(disposeFar).toHaveBeenCalledTimes(1);
     expect(disposeSource).not.toHaveBeenCalled();
     expect(disposeSkin).not.toHaveBeenCalled();
+  });
+
+  it('restores portrait finishes on the same frame as a close face, even on a paused cut', () => {
+    const { model, sources } = bodyFixture();
+    const lod = createWorkerBodyLod(model)!;
+    const camera = new THREE.PerspectiveCamera();
+    const cut = (distance: number, zoom = 1) => {
+      camera.position.z = distance;
+      camera.zoom = zoom;
+      lod.update(camera, distance * distance);
+      return sources[0].visible;
+    };
+    expect(cut(120)).toBe(false);
+    expect(cut(1.4)).toBe(true);
+    expect(cut(75)).toBe(true);
+    expect(cut(100)).toBe(false);
+    expect(cut(75)).toBe(false);
+    expect(cut(100, 2)).toBe(true);
+    expect(lod.meshes.every((part) => !part.visible)).toBe(true);
+    lod.dispose();
   });
 
   it('switches paused workers with hysteresis and camera zoom, without affecting another rig', () => {
@@ -2113,6 +2136,28 @@ it('admits bounded walking attention, holds it exactly when paused and releases 
   expect(head.quaternion.toArray().every(Number.isFinite)).toBe(true);
 });
 
+it('keeps every unsupported engineer panel intact when there is no sleeve binding', () => {
+  const skeleton = new THREE.Skeleton([]);
+  const parts = [1, 2, 3].map((scale) => {
+    const geometry = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    geometry.setAttribute(
+      'color',
+      new THREE.Float32BufferAttribute(
+        new Float32Array(3 * geometry.attributes.position.count).fill(scale * 0.3),
+        3
+      )
+    );
+    const panel = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial());
+    panel.skeleton = skeleton;
+    return panel;
+  });
+  const sample = () =>
+    parts.map(({ geometry: g }) => [...g.attributes.normal.array, ...g.attributes.color.array]);
+  const before = sample();
+  expect(tailorWorkerShirt(parts[0], parts, 'masculine', true)).toBeNull();
+  expect(sample()).toEqual(before);
+});
+
 it('mounts civilian tailoring in existing body draws, preserves PPE and disposes only private trim', () => {
   const shared = new THREE.BoxGeometry(0.2, 0.3, 0.1).translate(0, 1.35, 0),
     count = shared.attributes.position.count;
@@ -2903,6 +2948,193 @@ describe('startup softening of the borrowed worker bodies', () => {
     return new GLTFLoader().parseAsync(bytes.buffer as ArrayBuffer, '');
   };
 
+  it.each([
+    ['mill-west-round', 'masculine', false],
+    ['mill-west-relief', 'feminine', false],
+    ['mill-east-relief', 'feminine', true],
+  ] as const)("keeps %s's buckle just outside the moving uniform", async (id, body, chair) => {
+    const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
+      'three/addons/utils/SkeletonUtils.js'
+    );
+    harness.asset = await loadWorker(body);
+    let model!: THREE.Group;
+    harness.clone = (source) => (model = clone(source) as THREE.Group);
+    const motion: WorkerMotionState = {
+      activity: 'walking',
+      groundSpeed: 1.32,
+      seated: chair,
+      mobility: chair ? 'wheelchair' : undefined,
+      cycling: chair,
+      phase: 0,
+      enabled: true,
+    };
+    const view = render(
+      <WorkerModel appearance={getWorkerAppearance('Engineer', '#53637c', id)} motion={motion} />
+    );
+    // The test portal returns a DOM element, without Three's transform.
+    Object.assign(view.container.querySelector('[name="worker-held-tool"]')!, {
+      position: new THREE.Vector3(),
+      rotation: new THREE.Euler(),
+    });
+    const mount = view.container.querySelector('[name="worker-tool-belt"]')!;
+    const hips = model.getObjectByName('Hips')!;
+    const belt = new THREE.Mesh(
+      SHARED_WORKER_GEOMETRY.toolBelt,
+      SHARED_WORKER_ACCESSORY_MATERIALS.belt
+    );
+    belt.position.fromArray(mount.getAttribute('position')!.split(',').map(Number));
+    belt.scale.fromArray(mount.getAttribute('scale')!.split(',').map(Number));
+    belt.updateMatrix();
+    const uniform = [model.getObjectByName('Worker_Body')!, model.getObjectByName('Worker_Legs')!];
+    for (const activity of ['walking', 'idle', 'break', 'working'] as const) {
+      motion.activity = activity;
+      motion.groundSpeed = activity === 'walking' ? 1.27 : 0;
+      motion.seated = chair || activity === 'break';
+      motion.wheelReach = chair && activity === 'working' ? 1 : 0;
+      for (let k = 0; k < 12; k++) harness.frame?.({}, 1 / 24);
+      model.updateMatrixWorld(true);
+      belt.matrixWorld.multiplyMatrices(hips.matrixWorld, belt.matrix);
+      const ray = new THREE.Raycaster(
+        new THREE.Vector3(0, belt.position.y + 0.012, 0.25).applyMatrix4(hips.matrixWorld),
+        new THREE.Vector3(0, 0, -1).transformDirection(hips.matrixWorld)
+      );
+      // A clasp just beyond the fabric, rather than buried in the trousers.
+      const reveal =
+        ray.intersectObjects(uniform, true)[0].distance - ray.intersectObject(belt)[0].distance;
+      expect(reveal).toBeGreaterThan(0.003);
+      expect(reveal).toBeLessThan(0.034);
+    }
+    view.unmount();
+  });
+
+  it.each(['masculine', 'feminine'] as const)(
+    'lets the %s walker turn to company, hold and return to the path',
+    async (body) => {
+      const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
+        'three/addons/utils/SkeletonUtils.js'
+      );
+      harness.asset = await loadWorker(body);
+      let model!: THREE.Group;
+      harness.clone = (source) => (model = clone(source) as THREE.Group);
+      const id = body === 'masculine' ? 'mill-west-round' : 'mill-west-relief';
+      const mate = body === 'masculine' ? 'mill-west-relief' : 'mill-west-round';
+      const sign = body === 'masculine' ? -1 : 1;
+      const motion: WorkerMotionState = {
+        activity: 'walking',
+        groundSpeed: 1.32,
+        seated: false,
+        phase: 0,
+        enabled: true,
+        encounterId: mate,
+        attentionYaw: sign * 0.58,
+      };
+      const view = render(
+        <WorkerModel appearance={getWorkerAppearance('Engineer', '#53637c', id)} motion={motion} />
+      );
+      // The test portal returns a DOM element, without Three's transform.
+      Object.assign(view.container.querySelector('[name="worker-held-tool"]')!, {
+        position: new THREE.Vector3(),
+        rotation: new THREE.Euler(),
+      });
+      const head = model.getObjectByName('Head')!,
+        forward = new THREE.Vector3();
+      let peak = 0;
+      for (let k = 0; k < 27; k++) {
+        harness.frame?.({}, 1 / 30);
+        head.getWorldDirection(forward);
+        peak = Math.max(peak, sign * Math.atan2(forward.x, forward.z));
+      }
+      expect(peak).toBeGreaterThan(0.56);
+      expect(peak).toBeLessThan(1.02);
+      const hold = head.quaternion.clone();
+      motion.enabled = false;
+      harness.frame?.({}, 70);
+      expect(head.quaternion.equals(hold)).toBe(true);
+      motion.enabled = true;
+      // Still side by side: one reply, no looping nods or permanent stare.
+      for (let k = 0; k < 60; k++) harness.frame?.({}, 1 / 30);
+      head.getWorldDirection(forward);
+      expect(Math.abs(Math.atan2(forward.x, forward.z))).toBeLessThan(0.23);
+      view.unmount();
+    }
+  );
+
+  it.each(['masculine', 'feminine'] as const)(
+    'adds a single unbroken hand beat to the %s walker only in company and leaves both feet alone',
+    async (body) => {
+      const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
+        'three/addons/utils/SkeletonUtils.js'
+      );
+      harness.asset = await loadWorker(body);
+      let model!: THREE.Group;
+      harness.clone = (source) => (model = clone(source) as THREE.Group);
+      const speaker = body === 'masculine',
+        id = speaker ? 'mill-west-round' : 'mill-west-relief';
+      const wrist = speaker ? 'WristR' : 'WristL';
+      const sample = (engaged: boolean) => {
+        const motion: WorkerMotionState = {
+          activity: 'walking',
+          groundSpeed: 1.32,
+          seated: false,
+          phase: 0,
+          enabled: true,
+        };
+        const view = render(
+          <WorkerModel
+            appearance={getWorkerAppearance('Engineer', '#53637c', id)}
+            motion={motion}
+          />
+        );
+        Object.assign(view.container.querySelector('[name="worker-held-tool"]')!, {
+          position: new THREE.Vector3(),
+          rotation: new THREE.Euler(),
+        });
+        const hands = model.getObjectByName(wrist)!,
+          left = model.getObjectByName('FootL')!,
+          right = model.getObjectByName('FootR')!;
+        const frames = [];
+        for (let i = 0; i < 96; i++) {
+          if (i === 24) {
+            motion.encounterId = speaker ? 'mill-west-relief' : 'mill-west-round';
+            motion.attentionYaw = speaker ? -0.58 : 0.58;
+            if (engaged) motion.walkingAside = speaker ? 'tell' : 'reply';
+          }
+          harness.frame?.({}, 1 / 30);
+          model.updateMatrixWorld(true);
+          frames.push({
+            p: hands.getWorldPosition(new THREE.Vector3()),
+            left: left.matrixWorld.clone(),
+            right: right.matrixWorld.clone(),
+          });
+          if (i === 45) {
+            const hold = hands.quaternion.clone();
+            motion.enabled = false;
+            harness.frame?.({}, 2);
+            expect(hands.quaternion.equals(hold)).toBe(true);
+            motion.enabled = true;
+          }
+        }
+        view.unmount();
+        return frames;
+      };
+      const plain = sample(false),
+        live = sample(true);
+      let peak = 0,
+        loose = 0,
+        step = 0;
+      live.forEach((f, i) => {
+        expect(f.left.equals(plain[i].left) && f.right.equals(plain[i].right)).toBe(true);
+        const gap = f.p.distanceTo(plain[i].p);
+        peak = Math.max(peak, gap);
+        if (i < 24 || i > 75) loose = Math.max(loose, gap);
+        if (i > 24) step = Math.max(step, f.p.distanceTo(live[i - 1].p));
+      });
+      expect(peak).toBeGreaterThan(0.17);
+      expect(loose).toBeLessThan(0.00001);
+      expect(step).toBeLessThan(0.103);
+    }
+  );
+
   const digest = async (array: ArrayBufferView) => {
     const { createHash } = await import('node:crypto');
     return createHash('sha256')
@@ -2927,6 +3159,220 @@ describe('startup softening of the borrowed worker bodies', () => {
     box: geometry.boundingBox?.min.toArray().concat(geometry.boundingBox.max.toArray()) ?? null,
     name: geometry.name,
   });
+
+  it.each(['masculine', 'feminine'] as const)(
+    'keeps both reflective bands skinned and the badge pinned outside the %s jacket',
+    async (bodyType) => {
+      const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
+        'three/addons/utils/SkeletonUtils.js'
+      );
+      const asset = await loadWorker(bodyType);
+      harness.asset = asset;
+      let model!: THREE.Group;
+      harness.clone = (s) => (model = clone(s) as THREE.Group);
+      const appearance = {
+        ...getWorkerAppearance('Operator', '#53637c', 'mill-operator-east'),
+        bodyType,
+      };
+      const view = render(
+        <WorkerModel
+          appearance={appearance}
+          motion={{ activity: 'idle', groundSpeed: 0, seated: false, phase: 0, enabled: false }}
+        />
+      );
+      const chest = model.getObjectByName('Chest')!;
+      const badge = view.container.querySelector('[name="worker-identity-badge"]')!;
+      const local = new THREE.Object3D();
+      local.position.fromArray(badge.getAttribute('position')!.split(',').map(Number));
+      local.rotation.fromArray(
+        badge.getAttribute('rotation')!.split(',').map(Number) as THREE.EulerTuple
+      );
+      local.updateMatrix();
+      const parts = (
+        model.getObjectByName('Worker_Body')!.children as THREE.SkinnedMesh<
+          THREE.BufferGeometry,
+          THREE.MeshStandardMaterial
+        >[]
+      ).filter((m) => /^(Worker_Vest|Worker_Yellow)-/.test(m.material.name));
+      const ray = new THREE.Raycaster(),
+        point = new THREE.Vector3(),
+        dir = new THREE.Vector3();
+      const mixer = new THREE.AnimationMixer(model);
+      let clearance = Infinity,
+        gap = -Infinity;
+      for (const clip of asset.animations) {
+        mixer.stopAllAction();
+        mixer.clipAction(clip).reset().play();
+        mixer.setTime(clip.duration * 0.38);
+        model.updateMatrixWorld(true);
+        dir.set(0, 0, -1).transformDirection(chest.matrixWorld);
+        for (const x of [-0.027, 0, 0.027])
+          for (const y of [-0.037, 0, 0.037]) {
+            point.set(x, y, 0.0045).applyMatrix4(local.matrix).applyMatrix4(chest.matrixWorld);
+            ray.set(point.addScaledVector(dir, -0.1), dir);
+            const hit = ray.intersectObjects(parts, false)[0];
+            expect(hit, clip.name).toBeDefined();
+            clearance = Math.min(clearance, hit.distance - 0.1);
+            if (!x && y > 0) gap = Math.max(gap, hit.distance - 0.1);
+          }
+      }
+      expect(clearance).toBeGreaterThan(0.004);
+      expect(gap).toBeLessThan(0.028);
+      expect(parts).toHaveLength(2);
+      for (const { material } of parts)
+        expect(material.customProgramCacheKey()).toContain('millos-bound-webbing');
+      expect(view.container.querySelector('[name^="worker-reflective-vest-"]')).toBeNull();
+      view.unmount();
+    },
+    120_000
+  );
+
+  it.each(['feminine', 'masculine'] as const)(
+    'matches dye and normals over the three %s engineer panels and folds the sleeves into the same draw',
+    async (bodyType) => {
+      const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
+        'three/addons/utils/SkeletonUtils.js'
+      );
+      const asset = await loadWorker(bodyType);
+      harness.asset = asset;
+      let model!: THREE.Group;
+      harness.clone = (s) => (model = clone(s) as THREE.Group);
+      const appearance = {
+        ...getWorkerAppearance('Engineer', '#667742', 'mill-west-round'),
+        bodyType,
+      };
+      const view = render(
+        <WorkerModel
+          appearance={appearance}
+          motion={{ activity: 'idle', groundSpeed: 0, seated: false, phase: 0, enabled: false }}
+        />
+      );
+      const parts = (
+        model.getObjectByName('Worker_Body')!.children as THREE.SkinnedMesh<
+          THREE.BufferGeometry,
+          THREE.MeshStandardMaterial
+        >[]
+      ).filter((m) => /^(White|LightBrown|Worker_Vest|Worker_Yellow)-/.test(m.material.name));
+      expect(parts).toHaveLength(3);
+      const samples = new Map<
+        string,
+        { source: THREE.Mesh; normal: THREE.Vector3; dye: THREE.Color }
+      >();
+      let edges = 0,
+        split = 0;
+      for (const mesh of parts) {
+        const g = mesh.geometry,
+          a = g.attributes;
+        for (let i = 0; i < (g.userData.workerOverShirt?.baseVertices ?? a.position.count); i++) {
+          const key = new THREE.Vector3()
+            .fromBufferAttribute(a.position, i)
+            .toArray()
+            .map((v) => Math.round(v * 1000))
+            .join('/');
+          const normal = new THREE.Vector3().fromBufferAttribute(a.normal, i);
+          const dye = new THREE.Color(a.color.getX(i), a.color.getY(i), a.color.getZ(i)).multiply(
+            mesh.material.color
+          );
+          const other = samples.get(key);
+          if (!other) samples.set(key, { source: mesh, normal, dye });
+          else if (mesh !== other.source) {
+            edges++;
+            if (normal.angleTo(other.normal) > 0.001 || Math.abs(dye.g - other.dye.g) > 0.001)
+              split++;
+          }
+        }
+      }
+      expect(edges).toBeGreaterThan(80);
+      expect(split).toBe(0);
+      const shirt = parts.find((m) => m.geometry.userData.workerOverShirt)!;
+      const cut = shirt.geometry,
+        { baseIndices, baseVertices } = cut.userData.workerOverShirt;
+      expect(cut.index!.count - baseIndices).toBeGreaterThan(0);
+      expect(cut.index!.count - baseIndices).toBeLessThanOrEqual(320 * 3);
+      expect(shirt.material.customProgramCacheKey()).toContain('millos-cut-cloth-v2');
+      const aim = new THREE.Vector3();
+      for (let i = baseVertices; i < cut.attributes.position.count; i++) {
+        expect(aim.fromBufferAttribute(cut.attributes.normal, i).length()).toBeCloseTo(1, 4);
+      }
+      const dispose = vi.spyOn(cut, 'dispose');
+      view.unmount();
+      expect(dispose).toHaveBeenCalledOnce();
+    },
+    120_000
+  );
+
+  it('anchors individual trims to the actual upper lip and omits a clean shave in both body draws', async () => {
+    const asset = await loadWorker('masculine');
+    harness.asset = asset;
+    const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
+      'three/addons/utils/SkeletonUtils.js'
+    );
+    let model!: THREE.Group;
+    harness.clone = (s) => (model = clone(s) as THREE.Group);
+    const borrowed = asset.scene
+      .getObjectByName('Worker_Head')!
+      .children.find(
+        (m) => ((m as THREE.Mesh).material as THREE.Material).name === 'Moustache'
+      ) as THREE.SkinnedMesh;
+    const before = await bytesOf(borrowed.geometry),
+      cuts = new Set();
+    let shaven = 0,
+      full = 0;
+    for (const id of [
+      'mill-operator-west',
+      'mill-operator-east',
+      'village-shopkeeper',
+      'village-gardener',
+    ]) {
+      const appearance = getWorkerAppearance(
+        id.startsWith('mill') ? 'Operator' : 'Resident',
+        '#597665',
+        id
+      );
+      cuts.add(appearance.moustache);
+      const view = render(
+        <WorkerModel
+          appearance={appearance}
+          motion={{ activity: 'idle', groundSpeed: 0, seated: false, phase: 0, enabled: false }}
+        />
+      );
+      model.updateMatrixWorld(true);
+      const brush = model.getObjectByName(borrowed.name) as THREE.SkinnedMesh<
+        THREE.BufferGeometry,
+        THREE.MeshStandardMaterial
+      >;
+      const far = (model.getObjectByName('worker-distant-body') as THREE.Mesh).geometry.index!
+        .count;
+      expect(brush.material.visible).toBe(appearance.moustache !== 'clean');
+      if (appearance.moustache === 'clean') shaven = far;
+      else {
+        if (appearance.hasHardHat) full = far;
+        const skin = model
+          .getObjectByName('Worker_Head')!
+          .children.find((o) => o.userData.workerSoftFace) as THREE.SkinnedMesh;
+        const head = model.getObjectByName('Head')!,
+          ray = new THREE.Raycaster();
+        let tested = 0,
+          gap = -Infinity;
+        for (let mm = -38; mm <= 38; mm += 2)
+          for (let y = 30; y <= 51; y += 2) {
+            ray.ray.origin.set(mm * 0.001, y * 0.001, 0.23).applyMatrix4(head.matrixWorld);
+            ray.ray.direction.set(0, 0, -1).transformDirection(head.matrixWorld);
+            const hits = ray.intersectObject(brush, false);
+            if (hits.length < 2) continue;
+            const lip = ray.intersectObject(skin, false)[0];
+            gap = Math.max(gap, lip.distance - hits[hits.length - 1].distance);
+            tested++;
+          }
+        expect(tested).toBeGreaterThan(60);
+        expect(gap, id).toBeLessThan(0.0001);
+      }
+      view.unmount();
+    }
+    expect(cuts.size).toBe(4);
+    expect(full - shaven).toBe(borrowed.geometry.index!.count);
+    expect(await bytesOf(borrowed.geometry)).toEqual(before);
+  }, 120_000);
 
   it('hands each worker a private copy of one softening per borrowed geometry', async () => {
     for (const bodyType of ['masculine', 'feminine'] as const) {
@@ -2979,6 +3425,348 @@ describe('startup softening of the borrowed worker bodies', () => {
       expect(await bytesOf(after)).not.toEqual(await bytesOf(before));
     }
   }, 120_000);
+
+  it.each(['masculine', 'feminine'] as const)(
+    'seats the %s glasses on their pads with no temple passing through the head',
+    async (bodyType) => {
+      const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
+        'three/addons/utils/SkeletonUtils.js'
+      );
+      harness.asset = await loadWorker(bodyType);
+      let model!: THREE.Group;
+      harness.clone = (s) => (model = clone(s) as THREE.Group);
+      const pairs = vi.spyOn(THREE.InstancedMesh.prototype, 'setMatrixAt');
+      const appearance = {
+        ...getWorkerAppearance('Engineer', '#176557', 'mill-east-relief'),
+        bodyType,
+      };
+      const view = render(
+        <WorkerModel
+          appearance={appearance}
+          motion={{ activity: 'idle', groundSpeed: 0, seated: false, phase: 0, enabled: false }}
+        />
+      );
+      model.updateMatrixWorld(true);
+      const arms = pairs.mock.contexts.find(
+        (m) => m instanceof THREE.InstancedMesh && m.name === 'worker-paired-glasses-temples'
+      ) as THREE.InstancedMesh;
+      const skin = model
+        .getObjectByName('Worker_Head')!
+        .children.find((o) => o.userData.workerSoftFace) as THREE.SkinnedMesh;
+      const geometry = skin.geometry
+        .clone()
+        .applyMatrix4(headFrame(skin, model.getObjectByName('Head'))!);
+      const face = new THREE.Mesh(
+        geometry,
+        new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+      );
+      const mount = view.container.querySelector('[name="worker-safety-glasses"]')!;
+      const centre = new THREE.Vector3().fromArray(
+        mount.getAttribute('position')!.split(',').map(Number)
+      );
+      const ray = new THREE.Raycaster(),
+        point = new THREE.Vector3(),
+        mat = new THREE.Matrix4();
+      const positions = arms.geometry.attributes.position;
+      let crossings = 0;
+      for (let side = 0; side < 2; side++) {
+        arms.getMatrixAt(side, mat);
+        for (let i = 0; i < positions.count; i++) {
+          point.fromBufferAttribute(positions, i).applyMatrix4(mat).add(centre);
+          ray.ray.origin.copy(point);
+          ray.ray.direction.set(Math.sign(point.x), 0, 0);
+          if (ray.intersectObject(face, false).length) crossings++;
+        }
+      }
+      const frame = SHARED_WORKER_GEOMETRY.glassesBridge.attributes.position;
+      let clearance = Infinity;
+      ray.ray.direction.set(0, 0, -1);
+      for (let i = 0; i < frame.count; i++) {
+        point.fromBufferAttribute(frame, i);
+        if (Math.abs(point.x) > 0.02 || point.z > -0.005) continue;
+        point.add(centre);
+        ray.ray.origin.set(point.x, point.y, 0.25);
+        const nose = ray.intersectObject(face, false)[0];
+        clearance = Math.min(clearance, point.z - nose.point.z);
+      }
+      geometry.dispose();
+      face.material.dispose();
+      view.unmount();
+      expect(crossings).toBe(0);
+      expect(clearance).toBeGreaterThanOrEqual(0);
+      expect(clearance).toBeLessThan(0.0005);
+    },
+    120_000
+  );
+
+  it.each(['masculine', 'feminine'] as const)(
+    'has one continuous %s skin from cheek to nose on the mounted worker',
+    async (bodyType) => {
+      const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
+        'three/addons/utils/SkeletonUtils.js'
+      );
+      harness.asset = await loadWorker(bodyType);
+      let model!: THREE.Group;
+      harness.clone = (s) => (model = clone(s) as THREE.Group);
+      const appearance = {
+        ...getWorkerAppearance('Engineer', '#176557', 'mill-east-relief'),
+        bodyType,
+      };
+      const view = render(
+        <WorkerModel
+          appearance={appearance}
+          motion={{ activity: 'idle', groundSpeed: 0, seated: false, phase: 0, enabled: false }}
+        />
+      );
+      model.updateMatrixWorld(true);
+      // Distinct depths at a single sample expose the old detached nose.
+      // Sample away from the centre seam. Shared-edge hits can be coincident.
+      const skin = model
+        .getObjectByName('Worker_Head')!
+        .children.find((o) => o.userData.workerSoftFace) as THREE.SkinnedMesh;
+      const geo = skin.geometry
+        .clone()
+        .applyMatrix4(headFrame(skin, model.getObjectByName('Head'))!);
+      const face = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+      const ray = new THREE.Raycaster();
+      ray.ray.direction.set(0, 0, -1);
+      let overlap = 0,
+        holes = 0,
+        jump = 0,
+        relief = 0;
+      const base = bodyType === 'masculine' ? 0.063 : 0.055;
+      for (let dy = -0.008; dy < 0.048; dy += 0.0036) {
+        let previous: number | undefined, edge: number | undefined;
+        for (let x = -0.022851; x < 0.023; x += 0.0009) {
+          ray.ray.origin.set(x, base + dy, 0.23);
+          const hits = ray.intersectObject(face, false).filter((hit) => hit.point.z > 0.091);
+          if (!hits.length) {
+            holes++;
+            continue;
+          }
+          const z = hits[0].point.z;
+          if (hits.some((h) => h.point.z < z - 0.0001)) overlap++;
+          if (previous !== undefined) jump = Math.max(jump, Math.abs(z - previous));
+          edge ??= z;
+          relief = Math.max(relief, z - edge);
+          previous = z;
+        }
+      }
+      geo.dispose();
+      face.material.dispose();
+      view.unmount();
+      expect(holes).toBe(0);
+      expect(overlap).toBe(0);
+      expect(jump).toBeLessThan(0.002);
+      expect(relief).toBeGreaterThan(0.012);
+    },
+    120_000
+  );
+
+  it.each(['masculine', 'feminine'] as const)(
+    'keeps the %s ear against the temple, with a full turned-under bob',
+    async (bodyType) => {
+      const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
+        'three/addons/utils/SkeletonUtils.js'
+      );
+      const asset = await loadWorker(bodyType);
+      harness.asset = asset;
+      let model!: THREE.Group;
+      harness.clone = (s) => (model = clone(s) as THREE.Group);
+      const appearance = {
+        ...getWorkerAppearance('Passenger', '#a75637', 'meadow-post'),
+        bodyType,
+      };
+      const view = render(
+        <WorkerModel
+          appearance={appearance}
+          motion={{ activity: 'break', groundSpeed: 0, seated: true, phase: 0, enabled: false }}
+        />
+      );
+      model.updateMatrixWorld(true);
+      const skin = model
+        .getObjectByName('Worker_Head')!
+        .children.find(
+          (o) => (o as THREE.Mesh).geometry?.name === 'worker-closed-head-skin'
+        ) as THREE.SkinnedMesh;
+      const inverse = model
+        .getObjectByName('Head')!
+        .matrixWorld.clone()
+        .invert()
+        .multiply(skin.matrixWorld);
+      const g = skin.geometry;
+      const p = g.attributes.position;
+      const fitted = new THREE.BufferGeometry().setIndex(g.index!.clone());
+      const points = new THREE.Float32BufferAttribute(new Float32Array(3 * p.count), 3);
+      const v = new THREE.Vector3();
+      let reach = 0;
+      for (let i = 0; i < p.count; i++) {
+        skin.getVertexPosition(i, v).applyMatrix4(inverse);
+        if (v.y < 0.122 && v.y > 0.05) reach = Math.max(reach, Math.abs(v.x));
+        points.setXYZ(i, v.x, v.y, v.z);
+      }
+      expect(reach).toBeGreaterThan(bodyType === 'feminine' ? 0.103 : 0.11);
+      expect(reach).toBeLessThan(bodyType === 'feminine' ? 0.111 : 0.117);
+      fitted.setAttribute('position', points);
+      const material = new THREE.MeshBasicMaterial();
+      const skull = new THREE.Mesh(fitted, material);
+      const ray = new THREE.Raycaster();
+      for (const style of ['medium', 'short', 'curly', 'ponytail'] as const) {
+        const hair = new THREE.Mesh(WORKER_HAIR_GEOMETRIES[style], material);
+        const scale = WORKER_HAIR_FIT[bodyType][style];
+        hair.scale.set(scale * (bodyType === 'feminine' ? 0.92 : 1), scale, scale);
+        hair.position.y = WORKER_HAIR_FIT.offsetY;
+        hair.updateMatrixWorld(true);
+        for (const side of [-1, 1])
+          for (const yaw of [-0.18, 0, 0.18]) {
+            const eye = new THREE.Vector3(Math.sin(yaw), 0.138, Math.cos(yaw));
+            // Look in the gap between the temple lock and skin, then through
+            // the space the rear locks should fill under the medium cut.
+            for (const y of [0.115, 0.125, 0.135, 0.15]) {
+              ray.set(
+                eye,
+                v
+                  .set(side * 0.096, y, 0)
+                  .sub(eye)
+                  .normalize()
+              );
+              const first = ray.intersectObjects([skull, hair], false)[0];
+              expect(first, style).toBeDefined();
+              expect(first.point.x * side).toBeGreaterThan(0.055);
+            }
+            if (style === 'medium')
+              for (const y of [0.02, 0.035, 0.05])
+                for (const width of [0.074, 0.087, 0.098]) {
+                  ray.set(
+                    eye,
+                    v
+                      .set(side * width, y, 0)
+                      .sub(eye)
+                      .normalize()
+                  );
+                  const first = ray.intersectObject(hair, false)[0];
+                  expect(first).toBeDefined();
+                  expect(first.point.x * side).toBeGreaterThan(0.045);
+                }
+          }
+      }
+      material.dispose();
+      fitted.dispose();
+      view.unmount();
+    },
+    120_000
+  );
+
+  // The centreline of the band clears the factory export. Its slider corners
+  // and the tops of both shells used to go straight through the sides.
+  function crossedEdges(helmet: THREE.Mesh, piece: THREE.BufferGeometry, basis: THREE.Matrix4) {
+    const pos = piece.getAttribute('position'),
+      index = piece.index;
+    const p = Array.from({ length: pos.count }, (_, i) =>
+      new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(basis)
+    );
+    const at = (i: number) => p[index ? index.getX(i) : i];
+    const ray = new THREE.Raycaster(),
+      dir = new THREE.Vector3();
+    let hits = 0;
+    for (let i = 0; i < (index?.count ?? pos.count); i += 3) {
+      for (let k = 0; k < 3; k++) {
+        const start = at(i + k),
+          end = at(i + ((k + 1) % 3));
+        ray.far = dir.subVectors(end, start).length();
+        if (!ray.far) continue;
+        ray.set(start, dir.normalize());
+        if (ray.intersectObject(helmet, false).length) hits++;
+      }
+    }
+    return hits;
+  }
+
+  it.each(['feminine', 'masculine'] as const)(
+    'rolls the %s brim and clears the entire defenders in both body draws',
+    async (bodyType) => {
+      const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
+        'three/addons/utils/SkeletonUtils.js'
+      );
+      const asset = await loadWorker(bodyType);
+      const shell = (root: THREE.Group) =>
+        root.getObjectByName('Worker_Head')!.children.find((o) => {
+          const mat = (o as THREE.Mesh).material;
+          return mat && !Array.isArray(mat) && mat.name.startsWith('Worker_Yellow');
+        }) as THREE.SkinnedMesh;
+      const borrowed = shell(asset.scene).geometry;
+      const before = await bytesOf(borrowed);
+      harness.asset = asset;
+      let model!: THREE.Group;
+      harness.clone = (s) => (model = clone(s) as THREE.Group);
+      const appearance = { ...getWorkerAppearance('Operator', '', 'mill-operator-west'), bodyType };
+      expect(appearance.hasHearingProtection).toBe(true);
+      const view = render(
+        <WorkerModel
+          appearance={appearance}
+          motion={{ activity: 'working', groundSpeed: 0, seated: false, phase: 0, enabled: false }}
+        />
+      );
+      model.updateMatrixWorld(true);
+      const hat = shell(model);
+      const toHead = headFrame(hat, model.getObjectByName('Head'))!;
+      const near = hat.geometry;
+      const dispose = vi.spyOn(near, 'dispose');
+      expect(near.index!.count / 3).toBe(968);
+      expect(Array.from(near.attributes.normal.array).every(Number.isFinite)).toBe(true);
+
+      // The distant body merges tranches of unchanged topology. Recover this
+      // helmet's exact triangles independent of which other parts precede it.
+      const body = (model.getObjectByName('worker-distant-body') as THREE.Mesh).geometry;
+      const source = borrowed.index!.array,
+        merged = body.index!.array;
+      let start = -1;
+      for (let i = 0; i <= merged.length - source.length; i += 3) {
+        const offset = merged[i] - source[0];
+        let j = 1;
+        while (j < source.length && merged[i + j] - source[j] === offset) j++;
+        if (j === source.length) {
+          start = i;
+          break;
+        }
+      }
+      expect(start).toBeGreaterThanOrEqual(0);
+      const far = new THREE.BufferGeometry().setIndex(
+        Array.from(merged.slice(start, start + source.length))
+      );
+      far.setAttribute('position', body.attributes.position.clone());
+      const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+      const cups = createWorkerAccessoryPair('hearing-cups', material, undefined, bodyType);
+      const fit = WORKER_HEARING_FIT[bodyType],
+        [x, y, z] = fit.centre;
+      for (const geometry of [near, far]) {
+        const mesh = new THREE.Mesh(geometry.clone().applyMatrix4(toHead), material);
+        const band = new THREE.Matrix4()
+          .makeScale(1, fit.bandScaleY, 1)
+          .setPosition(x, y + 0.002, z);
+        expect(crossedEdges(mesh, SHARED_WORKER_GEOMETRY.hearingBand, band)).toBe(0);
+        for (let i = 0; i < 2; i++) {
+          const local = new THREE.Matrix4();
+          cups.getMatrixAt(i, local);
+          expect(
+            crossedEdges(
+              mesh,
+              cups.geometry,
+              new THREE.Matrix4().makeTranslation(x, y, z).multiply(local)
+            )
+          ).toBe(0);
+        }
+        mesh.geometry.dispose();
+      }
+      far.dispose();
+      cups.dispose();
+      material.dispose();
+      view.unmount();
+      expect(dispose).toHaveBeenCalledTimes(1);
+      expect(await bytesOf(borrowed)).toEqual(before);
+    },
+    120_000
+  );
 
   it('builds a second identical worker without re-reading the borrowed normals', async () => {
     const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
@@ -3066,6 +3854,29 @@ it('keeps an unexcited ponytail neutral and restores exact rest after locomotion
     hair.dispose();
   }
 });
+
+it.each(['masculine', 'feminine'] as const)(
+  'tapers close cuts at the %s temples while keeping the fitted width of the crown',
+  (bodyType) => {
+    for (const style of ['short', 'curly', 'ponytail'] as const) {
+      const scale = WORKER_HAIR_FIT[bodyType][style];
+      const geometry = WORKER_HAIR_GEOMETRIES[style];
+      const p = geometry.getAttribute('position');
+      let widest = 0;
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i) * scale + WORKER_HAIR_FIT.offsetY;
+        if (y < 0.095 || y > 0.152) continue;
+        widest = Math.max(
+          widest,
+          Math.abs(p.getX(i)) * scale * (bodyType === 'feminine' ? 0.92 : 1)
+        );
+      }
+      // The widest close cut can stand a finger's width beyond the ear.
+      expect(widest, style).toBeGreaterThan(0.095);
+      expect(widest, style).toBeLessThan(bodyType === 'feminine' ? 0.124 : 0.135);
+    }
+  }
+);
 
 it.each(['short', 'medium', 'curly', 'ponytail'] as const)(
   '%s civilian hair has a real crown, finite sculpt normals and a continuous seam within its original budget',

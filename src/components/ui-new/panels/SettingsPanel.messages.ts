@@ -84,6 +84,8 @@ export const settingsPanelMessages = defineMessages({
 
     interfaceAccessibility: 'Interface accessibility',
     interfaceScale: 'Interface scale',
+    wheelchairLocked: 'Leave first person to change this setting.',
+    wheelchair: 'Use a wheelchair in first person',
     // The label names what it holds still; vehicles and belts are the process
     // and keep moving (the help line that said so was cut, D14).
     reduceMotion: 'Reduce motion: people, machines, scenery, camera',
@@ -180,6 +182,8 @@ export const settingsPanelMessages = defineMessages({
 
     interfaceAccessibility: 'Acessibilidade da interface',
     interfaceScale: 'Escala da interface',
+    wheelchairLocked: 'Saia da primeira pessoa para mudar esta opção.',
+    wheelchair: 'Usar cadeira de rodas em primeira pessoa',
     reduceMotion: 'Reduzir movimento: pessoas, máquinas, cenário, câmera',
     reduceMotionSystem: 'Seguir o sistema',
     reduceMotionOn: 'Ligado',

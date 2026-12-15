@@ -11,8 +11,9 @@ import {
   COMMUNITY_OPENING_HOURS,
   getCommunityHours,
 } from '../constants/communityLayout';
-import { SOUTH_ROAD_LANES, type Vec3Tuple } from '../constants/siteLayout';
-import { BUS_STOP, BUS_TURNAROUND } from '../constants/publicRealmLayout';
+import { SITE_LAYOUT, SOUTH_ROAD_LANES, type Vec3Tuple } from '../constants/siteLayout';
+import { BUS_STOP, BUS_PORTAL, BUS_TURNAROUND, LIFT_SILL } from '../constants/publicRealmLayout';
+import { SHELTER_STEP, shelterStepMetres } from '../constants/stepFreePaths';
 import type { BusRoadUse } from './vehicles/southRoadTraffic';
 import { FORKLIFT_CREW_SITES } from '../constants/forkliftCrewLayout';
 import type { WorkplaceState } from '../types/workplace';
@@ -22,12 +23,14 @@ import { FACILITY_DOOR_APPROACHES } from '../components/facilities/facilityLayou
 import { translate } from '../i18n';
 import { communityAgreementMessages } from './communityLife.messages';
 import { STANDARD_GAME_SPEED } from './pace';
+import { millCommuters, walkingLegMetres, walkTogether } from './millCommute';
 import type { MobilityAid } from './agreedAdjustments';
 import { QUIET_ROOM_BOOKINGS } from './agreedAdjustments';
 import {
   QC_BENCH,
   QC_BREAK_TABLE,
   QUIET_ROOM,
+  TOWN_HALL_CHAIR_ROUTE,
   TOWN_HALL_DOOR_LOCAL,
   TOWN_HALL_STEP_FREE_ROUTE,
   townHallToWorld,
@@ -40,19 +43,23 @@ export interface CommunityStop {
   hours: number;
   activity: CommunityActivity;
   task: string;
+  /** What the walker is doing on the way here, when different from the dwell. */
+  approachTask?: string;
   seated?: boolean;
 }
 export interface CommunityPerson {
   id: string;
   role: string;
-  district: 'mill' | 'village' | 'bus';
+  district: 'mill' | 'village' | 'bus' | 'commute';
+  /** Route 42 workers share the vehicle clock, including truck holds. */
+  shuttle?: boolean;
   phase: number;
   /** A mobility aid the person uses (agreedAdjustments.ts); absent for most people. */
   mobility?: MobilityAid;
   machineId?: string;
   stops: readonly CommunityStop[];
-  /** A village day: out of `door` at `open`, along `approach` to stops[0], whole
-   * loops of the routine, then back in at `close`. Nobody appears mid-street. */
+  /** Out of `door` at `open`, back in at `close`. Village days repeat the
+   * routine between approaches; a commute has one complete door-to-door run. */
   day?: {
     readonly open: number;
     readonly close: number;
@@ -67,10 +74,110 @@ export interface CommunityPose {
   task: string;
   seated: boolean;
   visible: boolean;
+  /** Lift and saloon poses are off the street, even with the doors open. */
+  aboard?: boolean;
   /** Cosmetic release only; operational observations still describe the duty. */
   departingDuty?: boolean;
   /** Cosmetic support cue; route positions and dwell times are unchanged. */
   seat?: { amount: number; support: number; position: Vec3Tuple; rotation: number };
+}
+
+/** The west relief and the colleague who caught up. The catch-up point is
+ * staggered, so the first look is answered about half a second later. */
+export function walkingAside(
+  person: CommunityPerson,
+  pose: CommunityPose,
+  other: { person: CommunityPerson; pose: CommunityPose }
+): 'tell' | 'reply' | undefined {
+  const tell = person.id === 'mill-west-round' && other.person.id === 'mill-west-relief';
+  if (!tell && !(person.id === 'mill-west-relief' && other.person.id === 'mill-west-round')) return;
+  const p = other.pose;
+  if (
+    !pose.visible ||
+    !p.visible ||
+    pose.aboard ||
+    p.aboard ||
+    pose.seated ||
+    p.seated ||
+    pose.seat ||
+    p.seat
+  )
+    return;
+  const dx = p.position[0] - pose.position[0],
+    dz = Math.abs(p.position[2] - pose.position[2]);
+  if (
+    pose.task === 'Heading home' &&
+    p.task === pose.task &&
+    pose.activity === 'walking' &&
+    p.activity === 'walking' &&
+    dz > 1 &&
+    dz < 1.4 &&
+    Math.abs(dx) < 0.45 &&
+    Math.sin(pose.rotation) < -0.99 &&
+    Math.sin(p.rotation) < -0.99 &&
+    Math.max(pose.position[0], p.position[0]) < SITE_LAYOUT.perimeter.minX - (dx < 0 ? 0.4 : 1.04)
+  )
+    return tell ? 'tell' : 'reply';
+}
+
+/** A passing glance, distinct from the shopkeeper's full wave. Use the
+ * completed placement pass, never the camera. Only acknowledge faces that
+ * could see one another and at the same street or hall level. */
+export function passingNeighbour(
+  person: CommunityPerson,
+  pose: CommunityPose,
+  actors: readonly { person: CommunityPerson; pose: CommunityPose }[],
+  previous?: string | null
+) {
+  if (
+    !pose.visible ||
+    pose.aboard ||
+    (pose.activity !== 'walking' && pose.activity !== 'idle') ||
+    person.role === 'Cyclist' ||
+    pose.seat ||
+    (pose.seated && person.mobility !== 'wheelchair')
+  )
+    return;
+  let best: (typeof actors)[number] | undefined;
+  let nearest = Infinity;
+  const sin = Math.sin(pose.rotation),
+    cos = Math.cos(pose.rotation);
+  for (const other of actors) {
+    const p = other.pose;
+    if (
+      person === other.person ||
+      !p.visible ||
+      p.aboard ||
+      p.seat ||
+      p.activity === 'working' ||
+      other.person.role === 'Cyclist' ||
+      (p.seated && other.person.mobility !== 'wheelchair')
+    )
+      continue;
+    const dx = p.position[0] - pose.position[0],
+      dz = p.position[2] - pose.position[2];
+    const distance = dx * dx + dz * dz;
+    const retained = other.person.id === previous;
+    if (
+      distance < 0.49 ||
+      distance > (retained ? 12.25 : 9) ||
+      Math.abs(p.position[1] - pose.position[1]) > 0.18
+    )
+      continue;
+    const beside = walkingAside(person, pose, other);
+    if (
+      !beside &&
+      (dx * sin + dz * cos < Math.sqrt(distance) * (retained ? 0.25 : 0.42) ||
+        dx * Math.sin(p.rotation) + dz * Math.cos(p.rotation) > -0.25)
+    )
+      continue;
+    const rank = retained ? distance * 0.6 : distance;
+    if (rank < nearest) {
+      best = other;
+      nearest = rank;
+    }
+  }
+  return best;
 }
 
 export const createCommunityGreeting = () => ({ targetId: null as string | null, yaw: 0 });
@@ -100,7 +207,7 @@ export function sampleCommunityGreeting(
     heldDistance = Infinity,
     heldYaw = 0;
   for (const actor of actors) {
-    if (actor.person.id === person.id || !actor.pose.visible) continue;
+    if (actor.person.id === person.id || !actor.pose.visible || actor.pose.aboard) continue;
     const dx = actor.pose.position[0] - pose.position[0],
       dz = actor.pose.position[2] - pose.position[2];
     const distance = dx * dx + dz * dz;
@@ -137,10 +244,11 @@ export function communityPassengerAttention(
   bus: { x: number; z: number; phase: number; visible: boolean }
 ) {
   if (
-    person.district !== 'bus' ||
-    person.role !== 'Passenger' ||
+    (!(person.district === 'bus' && person.role === 'Passenger') &&
+      !(person.shuttle && pose.task === 'Waiting for Route 42')) ||
     !pose.visible ||
-    pose.seated ||
+    pose.aboard ||
+    (pose.seated && person.mobility !== 'wheelchair') ||
     pose.activity !== 'idle' ||
     !bus.visible ||
     bus.phase >= 1.9
@@ -747,26 +855,14 @@ const QUIET_ROOM_PHASE = (() => {
 const villagePoint = (x: number, y: number, z: number): Vec3Tuple => [-190 + x, y, z];
 const hallStreet = (z: number) => villagePoint(10.5, 0, z);
 const HALL_DOOR = townHallToWorld(...TOWN_HALL_DOOR_LOCAL);
-// A wheelchair is about a metre long: centred on the door plane it stood half
-// through the closed leaf as the clerk came and went. Its front meets the door
-// 0.55 m out on the landing (town hall local +z is out of the door).
-const HALL_DOOR_WHEELCHAIR = townHallToWorld(
-  TOWN_HALL_DOOR_LOCAL[0],
-  TOWN_HALL_DOOR_LOCAL[1],
-  TOWN_HALL_DOOR_LOCAL[2] + 0.55
-);
-// Round the front of the east column on the ramp's apron: the column base
-// stands 0.12 m off the wall, so the way along the landing behind it was
-// through the column (TOWN_HALL_STEP_FREE_ROUTE, 2026-11-07). The street is
-// joined straight across from the end of the route, past the foot landing
-// (2026-11-13: the ramp's foot moved 4 m back to meet Approved Document M).
-const HALL_RAMP_STEPS: readonly Vec3Tuple[] = TOWN_HALL_STEP_FREE_ROUTE.map(([x, y, z]) =>
-  townHallToWorld(x, y, z)
-);
-const HALL_RAMP_APPROACH: readonly Vec3Tuple[] = [
-  ...HALL_RAMP_STEPS,
-  hallStreet(HALL_RAMP_STEPS[HALL_RAMP_STEPS.length - 1][2]),
-];
+function hallApproach(route: readonly Vec3Tuple[]) {
+  const path = route.map(([x, y, z]) => townHallToWorld(x, y, z));
+  path.push(hallStreet(path[path.length - 1][2]), hallStreet(12));
+  return path;
+}
+// The chair starts at the deeper left landing. Approaching the central
+// sill and reversing there used to leave the casters over the top step.
+const [HALL_DOOR_WHEELCHAIR, ...HALL_CHAIR_APPROACH] = hallApproach(TOWN_HALL_CHAIR_ROUTE);
 const HALL_POSTBOX_STOP = villagePoint(10.6, 0, 25);
 const HALL_OFFICER_TO_FOUNTAIN: readonly Vec3Tuple[] = [
   villagePoint(9.45, 0, 11.9),
@@ -774,6 +870,8 @@ const HALL_OFFICER_TO_FOUNTAIN: readonly Vec3Tuple[] = [
   villagePoint(6.6, 0, 11.2),
   villagePoint(2.4, 0, 11.2),
 ];
+/** The front doorway (COMMUNITY_BUS_LAYOUT.doorway, 1.1 m to its right, 2.4 m ahead) at the stop. */
+const PASSENGER_DOOR: Vec3Tuple = [SHELTER_STEP.x, 0, SHELTER_STEP.z];
 export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
   {
     id: 'mill-operator-west',
@@ -970,7 +1068,7 @@ export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
       open: 12,
       close: 13.5,
       door: HALL_DOOR_WHEELCHAIR,
-      approach: [...HALL_RAMP_APPROACH, hallStreet(12)],
+      approach: HALL_CHAIR_APPROACH,
     },
   },
   {
@@ -991,9 +1089,11 @@ export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
       open: 13.75,
       close: 15.25,
       door: HALL_DOOR,
-      approach: [...HALL_RAMP_APPROACH, hallStreet(12)],
+      approach: hallApproach(TOWN_HALL_STEP_FREE_ROUTE),
     },
   },
+  // Append only: older recordings restore every existing resident by index.
+  ...millCommuters(PASSENGER_DOOR, WALK_HOURS_PER_METRE),
 ];
 
 export const communityHour = (hour: number): number =>
@@ -1004,7 +1104,7 @@ export function routineDuration(person: CommunityPerson): number {
     (duration, node, i) =>
       duration +
       node.hours +
-      distance(node.position, person.stops[(i + 1) % person.stops.length].position) *
+      walkingLegMetres(node.position, person.stops[(i + 1) % person.stops.length].position) *
         WALK_HOURS_PER_METRE,
     0
   );
@@ -1020,12 +1120,12 @@ export function createCommunityPose(): CommunityPose {
   };
 }
 
-const BUS_DOORS_OPEN = 1.1;
-const BUS_DOORS_CLOSE = 1.9;
+export const BUS_DOORS_OPEN = 1.1;
+export const BUS_DOORS_CLOSE = 1.9;
 /** Out of service hours there is no bus on the road; see `visible` below. */
 const busInService = (h: number) => h >= 6 && h < 22;
 /** 115 m out of the tunnel, braking evenly from about 12 m/s to the stop. */
-const BUS_APPROACH_HOURS = standardSeconds(19);
+export const BUS_APPROACH_HOURS = standardSeconds(19);
 const BUS_APPROACH_START = BUS_DOORS_OPEN - BUS_APPROACH_HOURS;
 /**
  * The bus keeps right: down the middle of the southbound lane, then it eases
@@ -1057,10 +1157,10 @@ const BUS_TURN_LEGS = [
   BUS_TURNAROUND.radius * PI,
   Math.hypot(BUS_REJOIN_X - BUS_TURN_WEST, BUS_REJOIN_Z - BUS_TURN_Z),
 ] as const;
-const BUS_TURN_METRES = BUS_TURN_LEGS[0] + BUS_TURN_LEGS[1] + BUS_TURN_LEGS[2];
-const BUS_DEPARTURE_METRES = BUS_TURN_METRES + (255 - BUS_REJOIN_Z);
+export const BUS_TURN_METRES = BUS_TURN_LEGS[0] + BUS_TURN_LEGS[1] + BUS_TURN_LEGS[2];
+export const BUS_DEPARTURE_METRES = BUS_TURN_METRES + (255 - BUS_REJOIN_Z);
 /** Turnaround and return, accelerating evenly from the stop into the tunnel. */
-const BUS_DEPARTURE_HOURS = standardSeconds(40);
+export const BUS_DEPARTURE_HOURS = standardSeconds(40);
 const BUS_DEPARTURE_END = BUS_DOORS_CLOSE + BUS_DEPARTURE_HOURS;
 const BUS_TURN_END =
   BUS_DOORS_CLOSE + BUS_DEPARTURE_HOURS * Math.sqrt(BUS_TURN_METRES / BUS_DEPARTURE_METRES);
@@ -1107,9 +1207,13 @@ export function sampleCommunityBus(hour: number) {
       rotation = PI - angle;
     } else if ((s -= BUS_TURN_LEGS[1]) < BUS_TURN_LEGS[2]) {
       const t = s / BUS_TURN_LEGS[2];
-      x = BUS_TURN_WEST + (BUS_REJOIN_X - BUS_TURN_WEST) * t;
+      // Tangent to the semicircle and the lane at both ends. A straight
+      // diagonal snapped the coach around its centre, throwing anyone at
+      // the door sideways by more than half a metre in one frame.
+      const dx = BUS_REJOIN_X - BUS_TURN_WEST;
+      x = BUS_TURN_WEST + dx * smoothSeat(t);
       z = BUS_TURN_Z + (BUS_REJOIN_Z - BUS_TURN_Z) * t;
-      rotation = Math.atan2(BUS_REJOIN_X - BUS_TURN_WEST, BUS_REJOIN_Z - BUS_TURN_Z);
+      rotation = Math.atan2(6 * t * (1 - t) * dx, BUS_REJOIN_Z - BUS_TURN_Z);
     } else {
       x = BUS_REJOIN_X;
       z = BUS_REJOIN_Z + Math.min(255 - BUS_REJOIN_Z, s - BUS_TURN_LEGS[2]);
@@ -1132,17 +1236,69 @@ export function sampleCommunityBus(hour: number) {
     rotation,
     phase,
     doorsOpen: phase >= BUS_DOORS_OPEN && phase < BUS_DOORS_CLOSE,
+    // Resolve the leaves on the same service clock as the passengers. A
+    // seek to the boarding step must not start with the door shut.
+    // Interlock the platform with fully open leaves. It is flush with the
+    // road for every crossing, and locked at floor height before departure.
+    liftHeight:
+      BUS_PORTAL.floor *
+      (1 -
+        smoothSeat(
+          (Math.min(phase - BUS_DOORS_OPEN, BUS_DOORS_CLOSE - phase) - standardSeconds(1.2)) /
+            standardSeconds(2.4)
+        )),
+    doorProgress: smoothSeat(
+      Math.min(phase - BUS_DOORS_OPEN, BUS_DOORS_CLOSE - phase) / standardSeconds(1.2)
+    ),
     serviceOpen: busInService(h),
     visible,
     /** Which part of the south road it is using, for the trucks (southRoadTraffic). */
     road,
   };
 }
-/** The front doorway (COMMUNITY_BUS_LAYOUT.doorway, 1.1 m to its right, 2.4 m ahead) at the stop. */
-const PASSENGER_DOOR: Vec3Tuple = [BUS_STOP.x + 1.1, 0.36, BUS_STOP.z - 2.4];
+/** The street sampler stops at the threshold. Continue the same body in
+ * coach space, on the service clock (including traffic holds). A borrowed
+ * player trip uses the empty middle of the dwell and has its own lift cue. */
+export function placeShuttleRider(
+  person: CommunityPerson,
+  hour: number,
+  bus: ReturnType<typeof sampleCommunityBus>,
+  pose: CommunityPose,
+  reducedMotion = false
+) {
+  if (!bus.visible || (!person.shuttle && person.district !== 'bus')) return false;
+  const h = communityHour(hour);
+  const trip = shuttleBays[Math.floor((h - 6) / 4)]?.get(person.id);
+  if (!trip) return false;
+  const elapsed = trip.arriving ? trip.hour - h : h - trip.hour;
+  // The phase and wall-hour subtractions can differ by a few ulps.
+  if (elapsed < -1e-10) return false;
+  const travel = reducedMotion
+    ? trip.depth
+    : Math.min(trip.depth, Math.max(0, elapsed) / WALK_HOURS_PER_METRE);
+  const x = BUS_PORTAL.x + travel;
+  const c = Math.cos(bus.rotation),
+    s = Math.sin(bus.rotation);
+  pose.position[0] = bus.x + c * x + s * BUS_PORTAL.z;
+  pose.position[1] = bus.liftHeight;
+  pose.position[2] = bus.z - s * x + c * BUS_PORTAL.z;
+  // Match the real approach angle at the kerb. Both turn straight across
+  // before their boots or wheels reach the inside end of the platform.
+  pose.rotation =
+    bus.rotation + (trip.arriving ? -PI / 2 : PI / 2) + trip.turn * (1 - smoothSeat(travel / 0.51));
+  pose.visible = true;
+  pose.aboard = true;
+  pose.seat = undefined;
+  pose.seated = person.mobility === 'wheelchair';
+  const parked = travel === trip.depth;
+  pose.activity = parked || pose.seated ? 'idle' : 'walking';
+  pose.task = parked ? 'Riding Route 42' : trip.arriving ? 'Leaving the bus' : 'Boarding the bus';
+  return true;
+}
+
 /** Root height of a commuter seated on the shelter bench. */
 const BENCH_ROOT_Y = A.busSeat.seatHeight! - 0.46;
-const PLATFORM_Y = 0.11;
+const PLATFORM_Y = SHELTER_STEP.top;
 /** Each commuter's own place on the shelter bench, and the kerb spot in front of it. */
 const COMMUTERS: Readonly<Record<string, { seat: CommunityStop; kerb: Vec3Tuple }>> = {
   'bus-arriving': {
@@ -1194,6 +1350,43 @@ function commuterRole(id: string, hour: number): 'alight' | 'board' | 'away' {
   if (run >= 1 && (run - 1) % 2 === index) return 'board';
   return 'away';
 }
+// At seven the shelter passenger is first off; at eleven it is the
+// engineer in the chair. The first to board and the last to alight use
+// the inner place. Resolve once from the actual rota, not from a skin or ID.
+const shuttleBays = Array.from({ length: 4 }, (_, run) => {
+  const start = 6 + run * 4;
+  const bays = new Map<string, { arriving: boolean; hour: number; turn: number; depth: number }>();
+  for (const arriving of [true, false]) {
+    const riders = [];
+    for (const person of COMMUNITY_ROSTER) {
+      let hour: number, next: Vec3Tuple;
+      if (person.shuttle && person.day) {
+        hour = arriving ? person.day.open : person.day.close;
+        if (hour < start || hour >= start + 4) continue;
+        next = person.stops[arriving ? 1 : person.stops.length - 2].position;
+      } else if (
+        person.district === 'bus' &&
+        commuterRole(person.id, start) === (arriving ? 'alight' : 'board')
+      ) {
+        hour =
+          start +
+          (arriving ? ALIGHT_AT : BOARD_AT + communityPassengerWalkHours(person.id, 'board'));
+        const stop = COMMUTERS[person.id];
+        next = arriving ? stop.seat.position : stop.kerb;
+      } else continue;
+      const turn = Math.atan2(next[0] - PASSENGER_DOOR[0], next[2] - PASSENGER_DOOR[2]) - PI / 2;
+      riders.push({ id: person.id, hour, turn });
+    }
+    riders.sort((a, b) => (arriving ? a.hour - b.hour : b.hour - a.hour));
+    for (const [i, { id, hour, turn }] of riders.entries()) {
+      // A moving boot can extend 56 cm either side of the root.
+      const depth =
+        riders.length === 1 ? BUS_PORTAL.bayTravel : i === 0 ? 0.64 : BUS_PORTAL.liftWidth - 0.63;
+      bays.set(id, { arriving, hour, turn, depth });
+    }
+  }
+  return bays;
+});
 /** Two commuters: each steps off one run, sits on the bench with the same seat
  * ramps as the mill rests, and boards the next. Working if they only appear or
  * disappear in the open bus doorway and never pop between standing and seated. */
@@ -1257,11 +1450,11 @@ function samplePassenger(
   else if (p < riseEnd) seated(1 - smoothSeat((p - STAND_AT) / COMMUNITY_SEAT_RAMP.up));
   else if (p < BOARD_AT) {
     walk(seat.position, kerb, riseEnd);
-    out.task = 'Waiting for Route 42';
     if (t >= 1) {
       out.activity = 'idle';
       out.rotation = seat.rotation;
     } else {
+      out.task = 'Walking to the kerb';
       const segment = distance(from, to),
         window = Math.min(0.55, segment * 0.45),
         travelled = segment * easePassenger(t);
@@ -1282,12 +1475,13 @@ function samplePassenger(
   }
   const eased = easePassenger(t);
   for (let i = 0; i < 3; i++) out.position[i] = from[i] + (to[i] - from[i]) * eased;
-  const x = out.position[0];
-  const busStep = 0.36 * Math.max(0, Math.min(1, (24.7 - x) / 0.6));
-  const platform = PLATFORM_Y * Math.max(0, Math.min(1, (x - 27.25) / 0.2));
+  const rise = shelterStepMetres(out.position[0], out.position[2]);
+  // Off the lift the two shelter passengers already walk at world height.
+  const platform =
+    LIFT_SILL + (PLATFORM_Y - LIFT_SILL) * smoothSeat(0.5 + rise / SHELTER_STEP.going);
   // Seat support settles the root onto the bench height (WorkerModel adds the
   // bus floor offset back to the soles).
-  out.position[1] = Math.max(busStep, platform) - (PLATFORM_Y - BENCH_ROOT_Y) * support;
+  out.position[1] = platform - (PLATFORM_Y - BENCH_ROOT_Y) * support;
 }
 
 function smoothSeat(value: number) {
@@ -1322,6 +1516,7 @@ export function sampleCommunityPerson(
   const previousSeat = out.seat;
   out.seat = undefined;
   out.departingDuty = undefined;
+  out.aboard = undefined;
   if (person.role === 'Cyclist') {
     const cycle = sampleCommunityCyclist(hour);
     out.position[0] = cycle.x;
@@ -1363,16 +1558,18 @@ export function sampleCommunityPerson(
     const { open, close } = person.day;
     out.visible = h >= open && h < close;
     sampleRoute(
-      villageDay(person),
+      person.district === 'commute' ? person.stops : villageDay(person),
       Math.max(0, Math.min(close - open, h - open)),
       false,
       out,
-      previousSeat
+      previousSeat,
+      person.district === 'commute'
     );
     if (!out.visible) {
       out.activity = 'idle';
       out.task = 'At home';
     }
+    if (out.visible && person.district === 'commute' && !person.shuttle) walkTogether(person, out);
     if (person.mobility === 'wheelchair') seatInOwnChair(out);
     return out;
   }
@@ -1503,7 +1700,7 @@ function sampleRoute(
           ? Math.min(standardSeconds(4), node.hours * 0.3)
           : 0;
     }
-    const travel = distance(node.position, next.position) * WALK_HOURS_PER_METRE;
+    const travel = walkingLegMetres(node.position, next.position) * WALK_HOURS_PER_METRE;
     if (elapsed < travel) {
       routeTrip.into = trip + elapsed;
       routeTrip.afterDwell = afterDwell;
@@ -1516,7 +1713,7 @@ function sampleRoute(
         next.position[2] - node.position[2]
       );
       out.activity = 'walking';
-      out.task = next.task;
+      out.task = next.approachTask ?? next.task;
       out.seated = false;
       // Keep the original centreline and clock. Support is acquired/released
       // through visible steps around the seat, never a delayed seated slide.
@@ -1580,6 +1777,8 @@ export function communityStillHour(person: CommunityPerson, hour: number): numbe
   // Working if reduced motion cuts once at arrival, never swivels in place.
   if (pose.departingDuty) return hour - routeTrip.departureInto - STILL_EPSILON;
   if (pose.activity !== 'walking') return hour;
+  // A reduced-motion passenger cannot stand at a vanished bus's threshold.
+  if (person.shuttle && !routeTrip.afterDwell) return hour - routeTrip.into - STILL_EPSILON;
   if (person.id === 'village-courier') {
     const s = COMMUNITY_COURIER_SCHEDULE;
     const [start, fromDwell] =

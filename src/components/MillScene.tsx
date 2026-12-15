@@ -10,7 +10,7 @@ import { formatFixed } from '../i18n';
 import warehouseHdrUrl from '/hdri/warehouse.hdr?url';
 import { CompactMachinesContainer as MachinesContainer } from './machines/CompactMachines';
 import { MachineSimulationController } from './machines/MachineSimulationController';
-import { DustParticles, GrainFlow, MachineSteamVents, DustAnimationManager } from './DustParticles';
+import { DustParticles, MachineSteamVents, DustAnimationManager } from './DustParticles';
 import { OptimizedFactoryInfrastructure } from './infrastructure/OptimizedFactoryInfrastructure';
 import { HallDressing } from './infrastructure/HallDressing';
 import { StaffFacilities } from './facilities/StaffFacilities';
@@ -1055,15 +1055,8 @@ export const MillScene: React.FC<MillSceneProps> = ({
           <DustParticles
             count={graphicsQuality === 'ultra' ? 150 : graphicsQuality === 'high' ? 80 : 30}
           />
-          {/* Both now mount wherever this block does, i.e. above 'low'. They
-              were gated to high/ultra a second time inside a branch that has
-              already excluded 'low', which left medium with pipes carrying no
-              grain and machines venting nothing. Each component does its own
-              tier scaling from here: GrainFlow is one `<points>` draw of 200
-              particles and defers to `graphics.enableGrainFlow`, and
-              MachineSteamVents already halves its source list on medium and
-              culls at 40 units, so medium mounts 6 vents rather than 11. */}
-          <GrainFlow />
+          {/* Product is shown at the ports inside SpoutingSystem, under the
+              same distance, quality and machine gates as its steel. */}
           <MachineSteamVents />
         </DustAnimationManager>
       )}

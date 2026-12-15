@@ -1,5 +1,11 @@
 // @vitest-environment node
-import { COMMUNITY_ROSTER } from '../../simulation/communityLife';
+import {
+  COMMUNITY_ROSTER,
+  communityPassengerWalkHours,
+  sampleCommunityPerson,
+} from '../../simulation/communityLife';
+import { shelterStepMetres } from '../../constants/stepFreePaths';
+import { sampleWalkingGroundHeight } from '../../utils/stepFreeNavigation';
 import { buildProcessPads } from '../infrastructure/OptimizedFactoryInfrastructure';
 import { createWorkerFootwear } from './workerFootwear';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -23,6 +29,7 @@ import {
   createWorkerGesture,
   easeWorkerGesture,
   sampleWorkerGesture,
+  sampleRecognition,
   createWorkerEyeBlink,
   createWorkerFaceExpression,
   sampleWorkerBlink,
@@ -31,7 +38,15 @@ import {
   workerHeldToolGrip,
 } from './workerPose';
 import { COMMUNITY_ANCHORS } from '../../constants/communityLayout';
-import { getWorkerAppearance } from './workerTypes';
+import { getWorkerAppearance, type WorkerMotionState } from './workerTypes';
+import { workerContacts } from './workerContacts';
+import { taperBrows } from './workerPortrait';
+import { WHEELCHAIR } from '../../constants/accessibilityLayout';
+import {
+  CANAL_FOOTBRIDGE_ACCESS,
+  MILL_GATE_SOLIDS,
+  canalBridgeWalkingHeight,
+} from '../../constants/publicRealmLayout';
 import { createWorkerHandheldMount, WORKER_TOOL_GEOMETRIES } from './WorkerTools';
 import { createWorkerBodyLod } from './workerBodyLod';
 import { createWorkerHeadClosure, WORKER_HAIR_FIT } from './workerHeadClosure';
@@ -104,6 +119,95 @@ beforeAll(async () => {
 
 describe('authored worker assets and actual seated deformation', () => {
   for (const body of ['masculine', 'feminine']) {
+    it(`${body} places contacts at the planted boots and actual chair wheels on supported ground`, () => {
+      const { scene, animations } = bodies.get(body)!;
+      const root = new THREE.Group(),
+        holder = new THREE.Group();
+      holder.name = 'authored-worker';
+      holder.add(clone(scene));
+      root.add(holder);
+      root.rotation.y = 1.2;
+      const batch = workerContacts(1);
+      const p = batch.geometry.getAttribute('position'),
+        colours = batch.geometry.getAttribute('color');
+      const motion: WorkerMotionState = {
+        seated: false,
+        activity: 'walking',
+        enabled: true,
+        groundSpeed: 1.6,
+        phase: 0,
+      };
+      const eye = new THREE.Vector3(0, 1, 4);
+      const draw = () => batch.update([root], [{ motion }], eye, 64, 1);
+      const centre = (i: number) => {
+        const a = new THREE.Vector3();
+        for (let j = i; j < i + 6; j++) a.add(new THREE.Vector3().fromBufferAttribute(p, j));
+        return a.multiplyScalar(1 / 6);
+      };
+      expect(draw()).toBe(30);
+      const foot = root.getObjectByName('FootL')!,
+        start = foot.position.clone();
+      const heel = foot.localToWorld(new THREE.Vector3(0, 0.004, 0.023));
+      const baseline = centre(6);
+      expect(baseline.x).toBeCloseTo(heel.x, 5);
+      expect(baseline.z).toBeCloseTo(heel.z, 5);
+      const raised = foot.getWorldPosition(new THREE.Vector3());
+      raised.y += 0.31;
+      foot.position.copy(foot.parent!.worldToLocal(raised));
+      expect(draw()).toBe(18);
+      foot.position.copy(start);
+      const mixer = new THREE.AnimationMixer(holder.children[0]);
+      const walk = THREE.AnimationClip.findByName(animations, 'worker-walk')!;
+      mixer.clipAction(walk).play();
+      let min = 30,
+        max = 0,
+        travel = 0;
+      for (let i = 0; i < 48; i++) {
+        mixer.setTime((walk.duration * i) / 48);
+        const count = draw();
+        min = Math.min(min, count);
+        max = Math.max(max, count);
+        travel = Math.max(travel, baseline.distanceTo(centre(6)));
+      }
+      expect(travel).toBeGreaterThan(0.15);
+      expect(min).toBeLessThan(max);
+      expect(max).toBe(30);
+      root.position.set(-145, CANAL_FOOTBRIDGE_ACCESS.deckY, CANAL_FOOTBRIDGE_ACCESS.z);
+      eye.copy(root.position);
+      expect(draw()).toBeGreaterThan(0);
+      expect(p.getY(0)).toBeCloseTo(CANAL_FOOTBRIDGE_ACCESS.deckY + 0.01, 5);
+      root.position.y += 0.2;
+      expect(draw()).toBe(0);
+      root.position.set(0, 0, 0);
+      eye.set(0, 1, 4);
+      motion.seated = true;
+      expect(draw()).toBe(0);
+      motion.mobility = 'wheelchair';
+      motion.cycling = true;
+      expect(draw()).toBe(30);
+      for (const [index, x, z] of [
+        [6, -WHEELCHAIR.wheelX, WHEELCHAIR.axleZ],
+        [12, -WHEELCHAIR.casterX, WHEELCHAIR.casterAxleZ],
+        [18, WHEELCHAIR.wheelX, WHEELCHAIR.axleZ],
+        [24, WHEELCHAIR.casterX, WHEELCHAIR.casterAxleZ],
+      ]) {
+        const contact = root.localToWorld(new THREE.Vector3(x, 0, z));
+        expect(centre(index).x).toBeCloseTo(contact.x, 5);
+        expect(centre(index).z).toBeCloseTo(contact.z, 5);
+        expect(colours.getW(index)).toBeGreaterThan(colours.getW(0));
+      }
+      root.userData.aboard = true;
+      expect(draw()).toBe(0);
+      root.userData.aboard = false;
+      eye.set(0, 1, 50);
+      expect(draw()).toBe(0);
+      eye.set(0, 1, 4);
+      root.visible = false;
+      expect(draw()).toBe(0);
+      expect(batch.geometry.drawRange.count).toBe(0);
+      batch.geometry.dispose();
+    });
+
     it(`${body} has all semantic clips and grounded skin`, () => {
       const gltf = bodies.get(body)!;
       expect(gltf.animations.map((clip) => clip.name)).toEqual(
@@ -428,6 +532,19 @@ it('cart grips preserve both authored walking foot trajectories', () => {
         pose.restore();
       }
     }
+});
+
+it('answers a neighbour once with a dip and recovery, leaving the hands free', () => {
+  const g = createWorkerGesture();
+  sampleWorkerGesture('idle', 0, g);
+  const baseline = { ...g };
+  expect(sampleRecognition(0.36, 0.9, -0.1, g)).toBeGreaterThan(0.7);
+  expect(g.lookYaw).toBe(0.58);
+  expect(g.lookPitch).toBeGreaterThan(0);
+  expect(g.greetingLift).toBe(0);
+  sampleWorkerGesture('idle', 0, g);
+  expect(sampleRecognition(2, 0.9, -0.1, g)).toBe(0);
+  expect(g).toEqual(baseline);
 });
 
 describe('living gestures on actual authored bodies', () => {
@@ -3003,6 +3120,84 @@ describe('fitted pupil contact and quiet directional attention', () => {
   });
 });
 
+it.each(['feminine', 'masculine'] as const)(
+  '%s keeps the brow strokes seated on the actual brow ridge with and without PPE',
+  (body) => {
+    for (const helmet of [false, true]) {
+      const scene = clone(bodies.get(body)!.scene);
+      scene.updateMatrixWorld(true);
+      const head = scene.getObjectByName('Head')!;
+      const children = scene.getObjectByName('Worker_Head')!.children as THREE.SkinnedMesh[];
+      const skin = children.find((m) => (m.material as THREE.Material).name === 'Skin')!;
+      const brow = children.find((m) =>
+        /^(DarkBrown|Eyebrows)$/.test((m.material as THREE.Material).name)
+      )!;
+      const source = brow.geometry;
+      brow.geometry = retainWorkerBrows(brow, head, helmet)!;
+      const prepared = brow.geometry;
+      const count = prepared.index!.count;
+      const islands = prepared.userData.workerBrowIslands as number[][];
+      const ids = new Set(islands.flat());
+      const outside = Array.from(prepared.index!.array).filter((i) => !ids.has(i));
+      taperBrows(brow, head, body, skin);
+      expect(prepared.index!.count).toBe(count);
+      expectSameArray(
+        Array.from(prepared.index!.array).filter((i) => !ids.has(i)),
+        outside
+      );
+      const face = createWorkerFaceExpression(scene, body, '#ad7163');
+      const toHead = head.matrixWorld.clone().invert();
+      const point = (m: THREE.SkinnedMesh, i: number) =>
+        m
+          .getVertexPosition(m.geometry.index!.getX(i), new THREE.Vector3())
+          .applyMatrix4(m.matrixWorld)
+          .applyMatrix4(toHead);
+      const triangles: THREE.Triangle[] = [];
+      for (let i = 0; i < skin.geometry.index!.count; i += 3)
+        triangles.push(new THREE.Triangle(point(skin, i), point(skin, i + 1), point(skin, i + 2)));
+      const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, 0, -1)),
+        hit = new THREE.Vector3();
+      for (const amount of [0, 0.5, 1]) {
+        face.apply(amount);
+        let low = Infinity,
+          high = -Infinity;
+        for (let i = 0; i < count; i += 3) {
+          if (!ids.has(brow.geometry.index!.getX(i))) continue;
+          const tri = new THREE.Triangle(point(brow, i), point(brow, i + 1), point(brow, i + 2));
+          expect(tri.getNormal(hit).z).toBeGreaterThan(0.5);
+          for (const p of [tri.a, tri.b, tri.c, tri.getMidpoint(new THREE.Vector3())]) {
+            ray.origin.set(p.x, p.y, 0.3);
+            let front = -Infinity;
+            for (const t of triangles)
+              if (ray.intersectTriangle(t.a, t.b, t.c, false, hit)) front = Math.max(front, hit.z);
+            low = Math.min(low, p.z - front);
+            high = Math.max(high, p.z - front);
+          }
+        }
+        expect(low).toBeGreaterThan(0.00015);
+        expect(high).toBeLessThan(0.003);
+      }
+      face.dispose();
+      expect(brow.geometry).toBe(prepared);
+      for (const name of ['skinIndex', 'skinWeight']) {
+        // GLB interleaves skinning with positions and normals. Compare every
+        // component of the skin channel, independent of stride and offset.
+        const a = prepared.getAttribute(name);
+        const b = source.getAttribute(name);
+        expect(a.count).toBe(b.count);
+        expect(a.itemSize).toBe(b.itemSize);
+        expect(a.normalized).toBe(b.normalized);
+        expect(a.array.constructor).toBe(b.array.constructor);
+        for (let i = 0; i < b.count; i++)
+          for (let j = 0; j < b.itemSize; j++)
+            if (!Object.is(a.getComponent(i, j), b.getComponent(i, j)))
+              expect(a.getComponent(i, j), name + '/' + i + '/' + j).toBe(b.getComponent(i, j));
+      }
+      prepared.dispose();
+    }
+  }
+);
+
 describe('authored closed mouth and greeting brow contact', () => {
   for (const body of ['masculine', 'feminine'] as const) {
     for (const preserveScalp of [false, true]) {
@@ -4864,6 +5059,170 @@ it.each([
     }
   }
 );
+
+describe('canal flights with the delivered skeletons', () => {
+  for (const body of ['masculine', 'feminine']) {
+    it(`${body} plants every tread on both banks, even when seeking down the flight`, () => {
+      const asset = bodies.get(body)!,
+        scene = clone(asset.scene),
+        actor = new THREE.Group();
+      const { heightScale: h, bodyScale: w } = getWorkerAppearance(
+        'Engineer',
+        '',
+        body === 'masculine' ? 'mill-west-round' : 'mill-west-relief'
+      );
+      actor.add(scene);
+      actor.scale.set(w, h, w);
+      actor.updateMatrixWorld(true);
+      const neutral = asset.animations.find((c) => c.name === 'worker-break')!;
+      const pose = createSeatedWorkerPose(scene, h, w, neutral);
+      const mixer = new THREE.AnimationMixer(scene);
+      const walk = asset.animations.find((c) => c.name === 'worker-walk')!;
+      mixer.clipAction(walk).play();
+      const boots: THREE.SkinnedMesh[] = [];
+      scene.traverse((o) => {
+        const m = o as THREE.SkinnedMesh;
+        if (m.isSkinnedMesh && m.parent?.name.includes('Worker_Feet')) boots.push(m);
+      });
+      expect(boots.length).toBeGreaterThan(0);
+      const b = CANAL_FOOTBRIDGE_ACCESS,
+        p = new THREE.Vector3();
+      let maxSlip = 0,
+        lowest = Infinity,
+        highest = -Infinity;
+      for (const bank of [-1, 1])
+        for (const dir of [-1, 1]) {
+          const edge = bank < 0 ? b.minX : b.maxX;
+          const mark = new THREE.Vector3();
+          for (let j = 0; j < 8 * b.steps; j++) {
+            const r = dir === bank ? b.steps - (j + 0.5) / 8 : (j + 0.5) / 8;
+            const x = edge + bank * (b.steps - r) * b.going;
+            actor.position.set(x, THREE.MathUtils.lerp(-0.02, b.deckY, r / b.steps), b.z);
+            actor.rotation.y = (dir * Math.PI) / 2;
+            mixer.setTime((walk.duration * ((j * 17) % 41)) / 41);
+            actor.updateMatrixWorld(true);
+            const foot = scene.getObjectByName(Math.floor(r) % 2 ? 'FootR' : 'FootL')!;
+            expect(pose.stairPosition()).toBeCloseTo(x, 9);
+            expect(pose.applyGroundContact(x)).toBe(true);
+            actor.updateMatrixWorld(true);
+            if (j % 8 === 0) foot.getWorldPosition(mark);
+            else maxSlip = Math.max(maxSlip, foot.getWorldPosition(p).distanceTo(mark));
+            let sole = Infinity;
+            for (const m of boots)
+              for (let k = 0; k < m.geometry.attributes.position.count; k++) {
+                m.getVertexPosition(k, p).applyMatrix4(m.matrixWorld);
+                sole = Math.min(sole, p.y - (canalBridgeWalkingHeight(p.x, p.z) ?? -0.02));
+              }
+            lowest = Math.min(lowest, sole);
+            highest = Math.max(highest, sole);
+            pose.restore();
+          }
+        }
+      expect(lowest).toBeGreaterThan(-0.0005);
+      expect(highest).toBeLessThan(0.004);
+      expect(maxSlip).toBeLessThan(0.0001);
+      actor.position.set((b.minX + b.maxX) / 2, b.deckY, b.z);
+      actor.updateMatrixWorld(true);
+      expect(pose.stairPosition()).toBeUndefined();
+      mixer.stopAllAction();
+      mixer.uncacheRoot(scene);
+    });
+    it(`${body} breathes through the chest and gives its exact pose back`, () => {
+      const scene = clone(bodies.get(body)!.scene),
+        pose = createSeatedWorkerPose(scene),
+        chest = scene.getObjectByName('Chest')!;
+      const initial = chest.quaternion.clone(),
+        gesture = createWorkerGesture();
+      gesture.breath = 1;
+      pose.applyIdle(gesture);
+      expect(
+        chest.quaternion.clone().normalize().angleTo(initial.clone().normalize())
+      ).toBeGreaterThan(0.01);
+      pose.restore();
+      expect(chest.quaternion.toArray()).toEqual(initial.toArray());
+    });
+  }
+});
+
+it('plants both oblique Route 42 crossings clear of the screen post, on and off the bus', () => {
+  const post = MILL_GATE_SOLIDS.find((s) => s.id === 'bus-shelter-post--1-1')!;
+  const point = new THREE.Vector3();
+  for (const [id, start, leg] of [
+    ['bus-arriving', 7.16, 'alight'],
+    ['bus-arriving', 11.52, 'board'],
+    ['bus-departing', 11.16, 'alight'],
+    ['bus-departing', 15.52, 'board'],
+  ] as const) {
+    const person = COMMUNITY_ROSTER.find((p) => p.id === id)!;
+    const duration = communityPassengerWalkHours(id, leg);
+    const { heightScale: h, bodyScale: w, bodyType } = getWorkerAppearance(person.role, '', id);
+    const asset = bodies.get(bodyType)!,
+      scene = clone(asset.scene),
+      actor = new THREE.Group();
+    actor.add(scene);
+    actor.scale.set(w, h, w);
+    actor.updateMatrixWorld(true);
+    const pose = createSeatedWorkerPose(
+      scene,
+      h,
+      w,
+      asset.animations.find((c) => c.name === 'worker-break'),
+      'none',
+      true
+    );
+    const mixer = new THREE.AnimationMixer(scene);
+    mixer.clipAction(asset.animations.find((c) => c.name === 'worker-walk')!).play();
+    const meshes: THREE.SkinnedMesh[] = [];
+    scene.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (m.isSkinnedMesh) meshes.push(m);
+    });
+    let contacts = 0,
+      gap = Infinity,
+      lowest = Infinity,
+      highest = -Infinity;
+    for (let i = 0; i < 60; i++) {
+      const walk = sampleCommunityPerson(person, start + (duration * i) / 60);
+      const [x, , z] = walk.position;
+      if (Math.abs(shelterStepMetres(x, z)) > 0.37) continue;
+      mixer.setTime(i / 60);
+      actor.position.set(...walk.position);
+      actor.rotation.y = walk.rotation;
+      actor.updateMatrixWorld(true);
+      expect(pose.applyGroundContact(pose.stairPosition())).toBe(true);
+      actor.updateMatrixWorld(true);
+      let bottom = Infinity;
+      for (const m of meshes) {
+        const boot = m.parent?.name.includes('Worker_Feet');
+        for (let k = 0; k < m.geometry.attributes.position.count; k++) {
+          m.getVertexPosition(k, point).applyMatrix4(m.matrixWorld);
+          if (point.y >= post.minY && point.y <= post.maxY)
+            gap = Math.min(
+              gap,
+              Math.max(
+                post.minX - point.x,
+                point.x - post.maxX,
+                post.minZ - point.z,
+                point.z - post.maxZ
+              )
+            );
+          if (boot)
+            bottom = Math.min(bottom, point.y - sampleWalkingGroundHeight(point.x, point.z, 128));
+        }
+      }
+      contacts++;
+      lowest = Math.min(lowest, bottom);
+      highest = Math.max(highest, bottom);
+      pose.restore();
+    }
+    expect(contacts).toBeGreaterThan(7);
+    expect(lowest).toBeGreaterThan(-0.001);
+    expect(highest).toBeLessThan(0.006);
+    expect(gap).toBeGreaterThan(0.015);
+    mixer.stopAllAction();
+    mixer.uncacheRoot(scene);
+  }
+});
 
 describe('ordinary level-ground sole contact', () => {
   for (const body of ['masculine', 'feminine'])

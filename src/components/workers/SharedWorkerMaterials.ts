@@ -1,11 +1,50 @@
 import * as THREE from 'three';
 
+// A soft, high window reflection carried by the two existing convex
+// pupils. It follows the iris, attenuates with the room and blinks with it.
+const pupil = new THREE.MeshStandardMaterial({ color: '#101a22', roughness: 0.16 });
+pupil.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+varying vec3 vPupil;`
+    )
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+vPupil=position;`
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+varying vec3 vPupil;`
+    )
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+vec2 pupilUV = vPupil.xy*vec2(1.,1.6);
+float reflection = length(pupilUV-vec2(-.35,.54));
+float blur = clamp(.55*fwidth(reflection),.07,.48);
+float flash = (1.-smoothstep(.32-blur,.32+blur,reflection)) *
+    (1.-smoothstep(.3,.48,blur))*smoothstep(.12,.49,vPupil.z);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.91,.97,1.),flash);`
+    )
+    .replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+reflectedLight.indirectDiffuse *= 1.+3.6*flash;`
+    );
+};
+pupil.customProgramCacheKey = () => 'millos-window-in-pupil-v1';
+
 // Shared, texture-free tool materials. Their lifetime is the application.
 export const SHARED_WORKER_MATERIALS = {
   // Face features
   eyeWhite: new THREE.MeshStandardMaterial({ color: '#fefefe', roughness: 0.12 }),
   iris: new THREE.MeshStandardMaterial({ color: '#4a3728', roughness: 0.22 }),
-  pupil: new THREE.MeshStandardMaterial({ color: '#0a0a0a', roughness: 0.1 }),
+  pupil,
   lips: new THREE.MeshStandardMaterial({ color: '#a0524a', roughness: 0.64 }),
 
   // Generic colors
@@ -113,6 +152,7 @@ export const SHARED_WORKER_ACCESSORY_MATERIALS = {
     opacity: 0.16,
     depthWrite: false,
   }),
+  belt: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.11 }),
   dark: new THREE.MeshStandardMaterial({
     color: '#20272d',
     roughness: 0.48,

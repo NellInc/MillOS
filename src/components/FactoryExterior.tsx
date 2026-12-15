@@ -30,6 +30,9 @@ import { Bicycle as CanalBicycle, Trolley as CanalTrolley } from './scenery/Cana
 import { EXTERIOR_LAMP_LEVEL, getExteriorLampLevel } from './exterior/ExteriorLighting';
 import { WorldPublicRealm } from './scenery/WorldPublicRealm';
 import { BusinessBrandMark, HeritagePoster, TransitServiceBoard } from './scenery/HeritageSignage';
+import { waysideFlowers } from './scenery/waysideFlowers';
+import { bridgeBaskets, towpathBed, towpathLantern, towpathSeat } from './scenery/canalGardens';
+import { RIVER_ENAMEL, QUAY_ENAMEL } from './scenery/riverEnamel';
 import React, { useMemo, useRef, useEffect, useLayoutEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { SceneText as Text } from './shared/SceneText';
@@ -101,6 +104,7 @@ import {
   SITE_LAYOUT,
   STATION_ROAD_EDGE_SEGMENTS,
 } from '../constants/siteLayout';
+import { RIVER_LOOKOUT, RIVER_WALK } from '../constants/stepFreePaths';
 import {
   createStationAccessMarkings,
   createStationAccessSurface,
@@ -187,6 +191,7 @@ import {
   sampleCelestial,
 } from '../simulation/atmosphere';
 import { positionRegistry } from '../utils/positionRegistry';
+import { createLinearDataTexture } from '../utils/textureGenerator';
 import { PROCEDURAL_TEXTURES, TREE_MATERIALS } from '../utils/sharedMaterials';
 import { generateConcrete } from '../textures/concrete';
 import {
@@ -214,6 +219,7 @@ import {
   BUS_SHELTER_SITE,
   BUS_SHELTER_LIGHT,
   CAFE_COURT_LANTERN,
+  CANAL_VERGE,
   FARMHOUSE_NORTH_WALK,
   FRONT_POND_APPROACH,
   FRONT_POND_RING,
@@ -231,6 +237,7 @@ import {
   PICNIC_SHELTER_LIGHT,
   picnicShelterLightLayout,
   CANAL_CROSSING_LAMPS,
+  CANAL_TOWPATH_LAMPS,
   CANAL_CROSSING_LIGHT,
   CANAL_BOAT_LANTERN,
   WEST_FACTORY_PATH,
@@ -243,7 +250,8 @@ import { GeneratedBoundary, GeneratedModel } from './models/GeneratedModel';
 import { GeneratedLampModel } from './models/GeneratedLampModel';
 import { GeneratedPaintedModel } from './models/GeneratedPaintedModel';
 import { GeneratedOfficeModel } from './models/GeneratedOfficeModel';
-import { GeneratedBoatModel } from './models/GeneratedBoatModel';
+import { BOAT_INTERIOR_STRENGTH, GeneratedBoatModel } from './models/GeneratedBoatModel';
+import { canalMirrorGLSL } from '../shaders/canalMirror';
 import {
   GeneratedBoxSurface,
   GeneratedGeometrySurface,
@@ -254,8 +262,8 @@ import {
   createVictorianTunnelSideGeometry,
   ROAD_TUNNEL_EARTH_MATERIAL,
   ROAD_TUNNEL_HILL,
-  ROAD_TUNNEL_TREES,
   RoadTunnel,
+  RAIL_TUNNEL_TREES,
 } from './scenery/Tunnel';
 import { InstancedTreeField } from './scenery/InstancedFoliage';
 import {
@@ -314,6 +322,7 @@ import {
 } from './exterior/canalOutletGeometry';
 import { createLakeShoreDetails } from './exterior/lakeShoreDetails';
 import { LakeAquaticLife } from './exterior/LakeAquaticLife';
+import { Waterfowl } from './exterior/Waterfowl';
 import { LakeDragonflies } from './exterior/LakeDragonflies';
 import { MineralFinish } from './scenery/MineralFinish';
 import { PondFrogModel } from './scenery/PondFrogModel';
@@ -2685,7 +2694,7 @@ function createMillSiteMapTexture(): THREE.CanvasTexture | null {
 
 const MILL_SITE_MAP_TEXTURE = createMillSiteMapTexture();
 const MILL_SITE_MAP_MATERIAL = new THREE.MeshStandardMaterial({
-  map: MILL_SITE_MAP_TEXTURE ?? undefined,
+  map: MILL_SITE_MAP_TEXTURE,
   color: '#ffffff',
   roughness: 0.6,
   metalness: 0,
@@ -2759,7 +2768,7 @@ function createPondsideCafeMenuTexture(): THREE.CanvasTexture | null {
 
 const PONDSIDE_CAFE_MENU_TEXTURE = createPondsideCafeMenuTexture();
 const PONDSIDE_CAFE_MENU_MATERIAL = new THREE.MeshStandardMaterial({
-  map: PONDSIDE_CAFE_MENU_TEXTURE ?? undefined,
+  map: PONDSIDE_CAFE_MENU_TEXTURE,
   color: '#ffffff',
   roughness: 0.68,
   metalness: 0,
@@ -2769,7 +2778,7 @@ const PONDSIDE_WALL_MENU_GEOMETRY = new THREE.PlaneGeometry(0.62, 0.78);
 
 const RESIDENT_DIRECTORY_TEXTURE = createResidentDirectoryTexture();
 const RESIDENT_DIRECTORY_MATERIAL = new THREE.MeshStandardMaterial({
-  map: RESIDENT_DIRECTORY_TEXTURE ?? undefined,
+  map: RESIDENT_DIRECTORY_TEXTURE,
   color: '#ffffff',
   roughness: 0.58,
   metalness: 0,
@@ -4611,6 +4620,33 @@ const FenceSection: React.FC<{
   );
 });
 
+// The canal and the fixtures share one placement. West then east in each pair.
+const CANAL_COPING_LAMPS = [-151, -139].map<[number, number, number]>((x) => [x, 2.13, -48.25]);
+const CANAL_OPTICS = [
+  ...CANAL_CROSSING_LAMPS.map(
+    ({ position: [x, y, z] }) => new THREE.Vector3(x, y + CANAL_CROSSING_LIGHT.height, z)
+  ),
+  ...CANAL_COPING_LAMPS.map((position) => new THREE.Vector3(...position)),
+  ...CANAL_TOWPATH_LAMPS.map(
+    ([x, y, z]) => new THREE.Vector3(x, y + CANAL_CROSSING_LIGHT.height, z)
+  ),
+];
+
+// One stationary boat, two mutually exclusive mounts. The hull alone sinks
+// to its keel mark. Read the active glass at attachment, never per frame.
+const CANAL_BOW_POSITION = new THREE.Vector4(0, 0, 0, 0);
+const registerCanalGlass = (hasCabinLight: boolean) => (lens: THREE.Mesh | null) => {
+  if (!lens) {
+    CANAL_BOW_POSITION.set(0, 0, 0, 0);
+    return;
+  }
+  lens.updateWorldMatrix(true, false);
+  CANAL_BOW_POSITION.fromArray(lens.matrixWorld.elements, 12);
+  CANAL_BOW_POSITION.w = Number(hasCabinLight);
+};
+const trackCanalBow = registerCanalGlass(true);
+const trackCanalRoof = registerCanalGlass(false);
+
 // Water body colours live in WATER_BODY (utils/waterAppearance.ts).
 
 // The former `WATER_DEPTH_MATERIALS` pair is gone. Every consumer painted a
@@ -4928,6 +4964,14 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
         ...(canalMouth ? { MILLOS_CANAL_MOUTH: 1 } : {}),
       },
       uniforms: {
+        ...(canalMouth
+          ? {
+              uCanalLamps: EXTERIOR_LAMP_LEVEL,
+              uCanalLights: { value: CANAL_OPTICS },
+              uCanalBow: { value: CANAL_BOW_POSITION },
+              uCanalCabin: BOAT_INTERIOR_STRENGTH,
+            }
+          : {}),
         uWaterFinish: WATER_POLISH_GAIN,
         uWaterCraft: WATER_CRAFT_GAIN,
         uBedDepth: { value: actualBedDepth },
@@ -4988,6 +5032,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
         uWatBankEcho: WATER_BANK_ECHO_STRENGTH,
         uWatLanes: WATER_LANES_STRENGTH,
         uWatLowSun: WATER_LOW_SUN_STRENGTH,
+        uMillLampLevel: EXTERIOR_LAMP_LEVEL,
         uWatLampStreak: WATER_LAMP_STREAK_STRENGTH,
         uWatShelf: WATER_SHELF_STRENGTH,
         uWatNightMirror: WATER_NIGHT_MIRROR_STRENGTH,
@@ -5135,6 +5180,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
         uniform float uWatBankEcho;
         uniform float uWatLanes;
         uniform float uWatLowSun;
+        uniform float uMillLampLevel;
         uniform float uWatLampStreak;
         uniform float uWatShelf;
         uniform float uWatNightMirror;
@@ -5143,6 +5189,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
         varying float vWave;
         varying vec3 vWorldPosition;
         varying vec3 vWorldNormal;
+        ${canalMouth ? canalMirrorGLSL(CANAL_COPING_TOP) : ''}
         float millosWaterHash(vec2 p) {
           vec3 q = fract(vec3(p.xyx) * 0.1031);
           q += dot(q, q.yzx + 33.33);
@@ -5806,7 +5853,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             // towpaths and round the lake is a point the rippled mirror catches,
             // so it streaks toward the viewer. Replaces a 14 m ribbon across the
             // whole canal that lit pale bands no lamp stood over.
-            float lampOn = (1.0 - smoothstep(0.12, 0.45, uDaylight)) * min(max(uWatGlint, 0.0), 1.0);
+            float lampOn = uMillLampLevel * min(max(uWatGlint, 0.0), 1.0);
             if (lampOn > 0.001 && uWatLampStreak > 0.5) {
               vec3 watFlat = reflect(-viewDirection, normalize(vWorldNormal));
               float watLamps = 0.0${WATER_GLINT.lamps
@@ -5862,8 +5909,10 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           reflectance *= mix(1.0, mix(mix(${WATER_SKY_MIRROR.channelFloor.toFixed(2)}, ${WATER_SKY_MIRROR.mirrorFloor.toFixed(2)}, uRadial), 1.0,
             1.0 - smoothstep(${WATER_SKY_MIRROR.grazing[0].toFixed(2)}, ${WATER_SKY_MIRROR.grazing[1].toFixed(2)},
               abs(dot(normalize(vWorldNormal), viewDirection)))), watLowSun * watDome);
+          #ifdef MILLOS_CANAL_MOUTH
+          vec3 canalBody = colour;
+          #endif
           colour = mix(colour, reflectionColour * bankShade, reflectance);
-          colour += canalLanternGlow;
 
           // Specular sun: a tight glitter lobe plus a broad sheen. Both are
           // tone-mapped with the rest of the frame (this shader runs
@@ -5878,6 +5927,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           float lowSunBoost = 1.0 + (1.0 - smoothstep(0.08, 0.42, uSunDirection.y)) * 1.78;
           float glitter = (pow(sunAlignment, sunPower) * 1.55 + pow(sunAlignment, 22.0) * 0.098) * lowSunBoost;
           colour += uSunColour * glitter * uDaylight;
+          ${canalMouth ? 'colour = millosCanalScene(colour, canalBody, reflected, viewDirection, reflectance, bodyLight);' : 'colour += canalLanternGlow;'}
           // The glitter path (WATER_GLINT): facets inside the sun's (the
           // moon's) path lobe twinkle as points; where a pixel covers a sparkle
           // cell they relax to their mean, a soft sheen. The derivative is
@@ -5998,7 +6048,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
     // MANUALLY VERSIONED, never derived from time or randomness - see the
     // documented `Date.now()` cache-key bug. Bump this whenever the shader
     // source above changes or a stale cached program will be reused.
-    value.customProgramCacheKey = () => 'millos-unified-water-v44';
+    value.customProgramCacheKey = () => 'millos-unified-water-v45';
     value.userData.actualWaterBed = actualBed;
     if (weirImpact)
       value.onBeforeRender = (renderer, scene, camera) =>
@@ -7403,6 +7453,7 @@ const CanalBoat: React.FC<{
                     geometry={CANAL_BOAT_GEOS.box}
                   />
                   <mesh
+                    ref={trackCanalRoof}
                     position={[0, 0, 0]}
                     material={EXTERIOR_LAMP_LENS_MATERIAL}
                     scale={[0.15, 0.25, 0.15]}
@@ -7501,6 +7552,7 @@ const CanalBoat: React.FC<{
               receiveShadow
             />
             <mesh
+              ref={trackCanalBow}
               position={[0, -0.01, 0]}
               material={EXTERIOR_LAMP_LENS_MATERIAL}
               scale={[0.16, 0.235, 0.16]}
@@ -8261,9 +8313,8 @@ function createRiverFootbridgeCraftGeometry(): {
   const mossDeep = '#476538';
   const mossBright = '#577741';
 
-  // 1. Cotswold-limestone waterside perennial border beds with faceted foliage, violet lavender
-  // spikes & meadow wildflowers over proud dark soil (twin beds flanking the south riverbank
-  // viewing terrace plus twin beds flanking the south stair landing at |x| = 5.15, z = +41.2).
+  // 1. Planted Cotswold troughs by the riverside gallery and bridgehead.
+  const flowers = waysideFlowers();
   const addCotswoldRiverBed = (
     cx: number,
     cz: number,
@@ -8290,114 +8341,105 @@ function createRiverFootbridgeCraftGeometry(): {
     }
     const wallBot = minY - 0.34;
     const wallTop = maxY + 0.34;
+    // Two bonded courses with a recessed mortar bed and a shadow line
+    // under the coping. Each stone spans the trough, including its end.
     const wallH = wallTop - wallBot;
-    g.box([lenX, wallH, lenZ], [cx, wallBot + wallH / 2, cz], cotswoldWall, yaw);
-    // Overhanging dressed limestone coping casting a crisp reveal shadow
-    g.box([lenX + 0.09, 0.056, lenZ + 0.09], [cx, wallTop + 0.028, cz], cotswoldCap, yaw);
-    // Proud dark loam soil mound above coping
-    const soilTop = wallTop + 0.115;
-    g.box([lenX - 0.14, 0.072, lenZ - 0.14], [cx, soilTop - 0.036, cz], soilDark, yaw);
-    const alongX = lenX >= lenZ;
-    const span = (alongX ? lenX : lenZ) - 0.42;
-    const steps = 6;
-    for (let i = 0; i < steps; i += 1) {
-      const u = -span / 2 + (i / (steps - 1)) * span;
-      for (const side of [-1, 1] as const) {
-        const v = side * 0.18 + ((i + seed) % 2 === 0 ? 0.02 : -0.02);
-        const lx = alongX ? u : v;
-        const lz = alongX ? v : u;
-        const [fx, fy, fz] = pt(lx, soilTop + 0.09 + ((i + (side > 0 ? 1 : 0)) % 2) * 0.04, lz);
-        const rad = 0.175 + ((i + seed + (side > 0 ? 1 : 0)) % 3) * 0.028;
-        g.add(
-          new THREE.DodecahedronGeometry(rad, 0)
-            .scale(1.14, 0.78, 1.08)
-            .rotateY(i * 0.75 + seed + side)
-            .translate(fx, fy, fz),
-          bedGreens[(i + seed + (side > 0 ? 2 : 0)) % bedGreens.length]
+    g.box([lenX - 0.035, wallH, lenZ - 0.035], [cx, wallBot + wallH / 2, cz], mortarDark, yaw);
+    const count = Math.ceil(lenX / 0.62);
+    for (const row of [0, 1]) {
+      const blocks = count + row;
+      const width = lenX / blocks;
+      for (let i = 0; i < blocks; i++) {
+        const stone = [cotswoldWall, flagA, cotswoldWall, flagC][(i + seed + row) % 4];
+        const low = row ? wallTop - 0.215 : wallBot;
+        const high = row ? wallTop - 0.036 : wallTop - 0.215;
+        g.box(
+          [width - 0.009, high - low - 0.008, lenZ],
+          pt((i + 0.5) * width - lenX / 2, (low + high) / 2, 0),
+          stone,
+          yaw
         );
       }
-      if (i % 2 === 0) {
-        for (const [ou, ov, hOff] of [
-          [-0.08, 0.06, 0.27],
-          [0.09, -0.05, 0.24],
-          [0.0, 0.12, 0.22],
-        ] as const) {
-          const [sx, sy, sz] = pt(alongX ? u + ou : ov, soilTop + 0.24, alongX ? ov : u + ou);
-          g.add(
-            new THREE.ConeGeometry(0.036, hOff, 5).rotateZ(ou * 1.1).translate(sx, sy, sz),
-            i % 4 === 0 ? lavenderCol : lavenderLight
-          );
-        }
-      } else {
-        const [bx1, by1, bz1] = pt(
-          alongX ? u - 0.06 : -0.07,
-          soilTop + 0.22,
-          alongX ? 0.07 : u - 0.06
-        );
-        const [bx2, by2, bz2] = pt(
-          alongX ? u + 0.08 : 0.07,
-          soilTop + 0.24,
-          alongX ? -0.07 : u + 0.08
-        );
-        g.add(
-          new THREE.DodecahedronGeometry(0.062, 0).translate(bx1, by1, bz1),
-          wildBlooms[(i + seed) % wildBlooms.length]
-        );
-        g.add(
-          new THREE.DodecahedronGeometry(0.056, 0).translate(bx2, by2, bz2),
-          wildBlooms[(i + seed + 1) % wildBlooms.length]
-        );
-      }
+    }
+    g.box([lenX + 0.035, 0.024, lenZ + 0.035], pt(0, wallTop - 0.014, 0), cotswoldWall, yaw);
+    g.box([lenX + 0.09, 0.056, lenZ + 0.09], pt(0, wallTop + 0.028, 0), cotswoldCap, yaw);
+    const soilTop = wallTop + 0.071;
+    g.box([lenX - 0.14, 0.05, lenZ - 0.14], pt(0, soilTop - 0.025, 0), soilDark, yaw);
+
+    // Tall racemes to the water side and a lower, staggered drift of
+    // open flowers. All roots land on the same sloping-bank foundation.
+    for (let i = 0; i < count; i++) {
+      const x = ((i + 0.5) * lenX) / count - lenX / 2;
+      const phase = seed * 7 + i;
+      const [fx, fy, fz] = pt(x, soilTop + 0.048, 0);
+      g.round(
+        [fx, fy, fz],
+        [(lenX / count) * 0.64, 0.135, lenZ * 0.37],
+        bedGreens[phase % bedGreens.length]
+      );
+      flowers.plant(
+        ...pt(x - 0.07, soilTop, -0.15),
+        1.47 + 0.23 * Math.sin(phase * 2.46),
+        phase,
+        i % 2 ? lavenderCol : lavenderLight,
+        true
+      );
+      flowers.plant(
+        ...pt(x + 0.08, soilTop, 0.19),
+        1.18 + 0.19 * Math.cos(phase),
+        phase + 4,
+        wildBlooms[phase % wildBlooms.length]
+      );
     }
   };
   // Twin Cotswold perennial border beds flanking the visible south riverbank viewing terrace
   addCotswoldRiverBed(5.55, 24.4, 2.38, 0.94, 0.08, 1);
   addCotswoldRiverBed(13.95, 23.85, 2.48, 0.94, -0.1, 4);
-  // Twin Cotswold perennial border beds flanking the south stair landing outside the pilasters
-  addCotswoldRiverBed(-5.15, 41.2, 1.68, 0.88, 0.05, 2);
+  // The timber ramp runs alongside the stairs. Plant outside its western
+  // handrail, leaving room for the rotated coping and overhanging leaves.
+  const westBed = RIVER_WALK[0].x - RIVER_WALK[0].halfWidth - 1.15 - baseX;
+  addCotswoldRiverBed(westBed, 41.2, 1.68, 0.88, 0.05, 2);
   addCotswoldRiverBed(5.15, 41.2, 1.68, 0.88, -0.05, 5);
+  flowers.finish(g);
 
-  // 2. Dressed Cotswold flagstone river-viewing terrace & slatted oak viewing bench (`[9.75, y, 24.35]`)
-  const tx = 9.75;
-  const tz = 24.35;
-  const tHalfX = 1.98;
-  const tHalfZ = 1.12;
+  // 2. A level flagstone terrace, flush with the oak gallery. The footbridge
+  // craft uses bridge-local coordinates; navigation and Rapier are in world metres.
+  const { west, east, north, threshold, top: terraceTop, bench, board } = RIVER_LOOKOUT;
+  const tx = (west + east) / 2 - baseX,
+    tz = (north + threshold) / 2 - baseZ;
+  const tHalfX = (east - west) / 2,
+    tHalfZ = (threshold - north) / 2;
   let tMinY = Infinity;
-  let tMaxY = -Infinity;
-  for (const sx of [-tHalfX, tHalfX] as const) {
-    for (const sz of [-tHalfZ, tHalfZ] as const) {
+  for (const sx of [-tHalfX, tHalfX] as const)
+    for (const sz of [-tHalfZ, tHalfZ] as const)
       tMinY = Math.min(tMinY, bankMinY(tx + sx, tz + sz));
-      tMaxY = Math.max(tMaxY, bankMaxY(tx + sx, tz + sz));
-    }
-  }
   const terraceBot = tMinY - 0.36;
-  const terraceTop = tMaxY + 0.09;
   const terraceSubH = terraceTop - 0.036 - terraceBot;
-  // Solid Cotswold retaining apron & dark mortar sub-bed
   g.box(
-    [tHalfX * 2 + 0.14, terraceSubH, tHalfZ * 2 + 0.14],
+    [tHalfX * 2, terraceSubH, tHalfZ * 2],
     [tx, terraceBot + terraceSubH / 2, tz],
     cotswoldWall
   );
-  g.box([tHalfX * 2 + 0.02, 0.024, tHalfZ * 2 + 0.02], [tx, terraceTop - 0.028, tz], mortarDark);
-  // 12 individual staggered dressed Cotswold flagstones with crisp dark mortar joints
+  g.box([tHalfX * 2, 0.034, tHalfZ * 2], [tx, terraceTop - 0.019, tz], mortarDark);
   const flagCols = [flagA, flagB, flagC] as const;
-  for (let row = 0; row < 3; row += 1) {
-    const fz = tz - 0.72 + row * 0.72;
-    const stagger = row % 2 === 0 ? 0 : 0.14;
-    for (let col = 0; col < 4; col += 1) {
-      const fx = tx - 1.44 + col * 0.96 + stagger * (col === 3 ? -0.5 : 0.35);
-      const fw = col === 3 && row % 2 === 1 ? 0.78 : 0.91;
+  const course = (tHalfZ * 2) / 3,
+    pitch = tHalfX / 2;
+  for (let row = 0; row < 3; row++) {
+    const fz = tz + (row - 1) * course;
+    const offset = row === 1 ? 0.5 : 0;
+    for (let col = 0; col < 4 + offset; col++) {
+      const a = Math.max(0, col - offset),
+        b = Math.min(4, col + 1 - offset);
       g.box(
-        [fw, 0.034, 0.67],
-        [fx, terraceTop - 0.017, fz],
+        [(b - a) * pitch - 0.006, 0.034, course - 0.006],
+        [tx - tHalfX + ((a + b) * pitch) / 2, terraceTop - 0.017, fz],
         flagCols[(row * 4 + col) % flagCols.length]
       );
     }
   }
   // Slatted oak & forged cast-iron river-viewing bench seated cleanly on flagstones (faces north -Z)
-  const bnx = 9.05;
-  const bnz = 24.75;
+  const bnx = bench.x - baseX;
+  const bnz = bench.z - baseZ;
   for (const dx of [-0.84, 0, 0.84] as const) {
     g.box([0.075, 0.04, 0.56], [bnx + dx, terraceTop + 0.02, bnz], ironDark);
     g.box([0.065, 0.43, 0.07], [bnx + dx, terraceTop + 0.24, bnz - 0.21], ironDark);
@@ -8424,11 +8466,11 @@ function createRiverFootbridgeCraftGeometry(): {
     );
   }
 
-  // 3. Illustrated slanted oak river-heritage wildlife lectern with navy header & watercolor panels
-  // (`[11.08, terraceTop, 24.08]`, angled gently toward camera/approaching walkers)
-  const lcx = 11.08;
-  const lcz = 24.08;
-  const lcYaw = -0.34;
+  // 3. Oak river-heritage lectern with a navy header and three inlaid enamels.
+  // Leave a companion bay beside the bench with a clear approach to the sign.
+  const lcx = board.x - baseX;
+  const lcz = board.z - baseZ;
+  const lcYaw = board.yaw;
   const cL = Math.cos(lcYaw);
   const sL = Math.sin(lcYaw);
   const lcPt = (lx: number, ly: number, lz: number): [number, number, number] => [
@@ -8443,7 +8485,12 @@ function createRiverFootbridgeCraftGeometry(): {
     g.beam(lcPt(dx, 0.62, 0), lcPt(dx, 0.94, 0.24), 0.036, oakDark);
   }
   g.box([0.78, 0.075, 0.065], lcPt(0, 0.36, 0), oakWarm, lcYaw);
-  // Slanted oak lectern frame + cream enamel panel + navy header + 3 watercolor wildlife tiles
+  const mountEnamel = (geom: THREE.BufferGeometry, colour: string) => {
+    geom.rotateX(0.48);
+    geom.rotateY(lcYaw);
+    geom.translate(lcx, terraceTop + 1.04, lcz);
+    g.add(geom, colour);
+  };
   const addLecternPart = (
     size: [number, number, number],
     lx: number,
@@ -8452,25 +8499,13 @@ function createRiverFootbridgeCraftGeometry(): {
     colour: string
   ) => {
     const geom = new THREE.BoxGeometry(size[0], size[1], size[2]);
-    geom.translate(lx, ly, lz);
-    geom.rotateX(0.48);
-    geom.rotateY(lcYaw);
-    geom.translate(lcx, terraceTop + 1.04, lcz);
-    g.add(geom, colour);
+    mountEnamel(geom.translate(lx, ly, lz), colour);
   };
   addLecternPart([1.08, 0.065, 0.64], 0, 0, 0, oakDark);
   addLecternPart([0.96, 0.024, 0.52], 0, 0.042, 0, creamBoard);
   // Heritage navy header band
   addLecternPart([0.96, 0.026, 0.115], 0, 0.046, -0.2, gaugeNavy);
-  // Three watercolor wildlife & botanical illustration panels (Kingfisher, Otter, Yellow-Flag Iris)
-  addLecternPart([0.26, 0.016, 0.19], -0.31, 0.056, -0.02, '#4a8ea6');
-  addLecternPart([0.08, 0.018, 0.07], -0.31, 0.062, -0.01, '#d16b2d');
-  addLecternPart([0.26, 0.016, 0.19], 0.0, 0.056, -0.02, '#628056');
-  addLecternPart([0.11, 0.018, 0.07], 0.0, 0.062, -0.01, '#6e4e34');
-  addLecternPart([0.26, 0.016, 0.19], 0.31, 0.056, -0.02, '#5c8252');
-  addLecternPart([0.09, 0.018, 0.08], 0.31, 0.062, -0.03, irisGold);
-  // Lower river-corridor watercolor ribbon
-  addLecternPart([0.84, 0.016, 0.045], 0, 0.056, 0.125, '#3b7d8a');
+  addLecternPart([0.84, 0.012, 0.01], 0, 0.052, 0.123, brass);
 
   // 4. Forged Victorian bridgehead approach dusk lantern posts (`[4.25, 26.25]`, `[12.55, 25.35]`,
   // and `[-4.25, 38.8]` balancing the west stair approach) with paired ExteriorLampPools in JSX.
@@ -8625,7 +8660,7 @@ function createRiverFootbridgeCraftGeometry(): {
   return { body, lens: lensGeometry, lecternY: terraceTop + 1.04 };
 }
 
-const RIVER_FOOTBRIDGE_CRAFT = createRiverFootbridgeCraftGeometry();
+export const RIVER_FOOTBRIDGE_CRAFT = createRiverFootbridgeCraftGeometry();
 const RIVER_FOOTBRIDGE_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -8658,8 +8693,23 @@ const RiverFootbridgeCraft: React.FC = () => {
         userData={{ noStaticBatch: true }}
         dispose={null}
       />
-      <group position={[11.08, RIVER_FOOTBRIDGE_CRAFT.lecternY, 24.08]} rotation={[0, -0.34, 0]}>
+      <group
+        position={[
+          RIVER_LOOKOUT.board.x - RIVER_FOOTBRIDGE_DECK.centre[0],
+          RIVER_FOOTBRIDGE_CRAFT.lecternY,
+          RIVER_LOOKOUT.board.z - RIVER_FOOTBRIDGE_DECK.centre[2],
+        ]}
+        rotation={[0, RIVER_LOOKOUT.board.yaw, 0]}
+      >
         <group rotation={[0.48, 0, 0]}>
+          <mesh
+            name="river-species-enamel"
+            {...RIVER_ENAMEL}
+            position={[0, 0.057, -0.023]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            receiveShadow
+            dispose={null}
+          />
           <Text
             position={[0, 0.066, -0.2]}
             rotation={[-Math.PI / 2, 0, 0]}
@@ -16926,8 +16976,38 @@ const WasteBin: React.FC<{
   </group>
 );
 
-// Industrial grain silo - typical flour mill storage
-// Matte printed ink has no glossy white highlight under the nearby roof lamp.
+// At the north end of the apron, clear of the path between the lamp and shelter.
+const TIMETABLE_POST_X = -3.92;
+function addShelterMetalwork(g: PlotGeometry, green: string, ochre: string, cream: string) {
+  // Fine relief on the existing cornice and poster cabinets. The openings
+  // stay at their full measured width; the fittings face outward.
+  for (const side of [-1, 1]) {
+    const x = side * 2.012;
+    g.box([0.043, 0.062, 1.8], [x, 2.79, 0], green);
+    g.box([0.018, 0.141, 2.268], [side * 2.203, 2.895, 0], green);
+    for (const y of [2.841, 2.947]) {
+      g.box([0.012, 0.02, 2.284], [side * 2.218, y, 0], ochre);
+      g.box([4.38, 0.02, 0.015], [0, y, side * 1.151], ochre);
+    }
+    for (const z of [-0.872, 0.872]) {
+      for (const y of [0.291, 2.436, 2.73]) {
+        g.box([0.098, 0.044, 0.114], [side * 1.98, y, z], ochre);
+      }
+      g.box([0.021, 1.981, 0.032], [x + side * 0.014, 1.394, z], cream);
+      g.beam([x, 2.48, z], [x, 2.815, z * 0.53], 0.061, green);
+    }
+    g.box([0.043, 0.089, 1.8], [x, 2.486, 0], green);
+    for (let i = 0; i < 5; i++) {
+      g.add(
+        new THREE.TorusGeometry(0.117, 0.013, 4, 12)
+          .rotateY(Math.PI / 2)
+          .translate(x, 2.659, (i - 2) * 0.244),
+        i === 2 ? ochre : green
+      );
+    }
+  }
+}
+
 function createBusStopCivicCraftGeometry(): THREE.BufferGeometry {
   const g = new PlotGeometry();
   const concrete = '#989a94';
@@ -16939,22 +17019,27 @@ function createBusStopCivicCraftGeometry(): THREE.BufferGeometry {
   const timetableCream = '#ebe3d0';
   const enamelWhite = '#e8e4d8';
 
-  // Stepped precast concrete waiting apron bridging shelter platform to road edge (z <= 1.95 clears bus lane).
-  g.box([6.7, 0.044, 3.2], [0, 0.022, 0.35], concrete);
-  // Light-granite bullnose roadside kerb blocks along front edge (+Z = 1.95).
-  g.box([6.76, 0.075, 0.18], [0, 0.0375, 1.9], kerbStone);
-  // Ochre tactile blister paving strip along boarding threshold (clear of shelter platform z = 1.15).
+  // The lift rolls out at local x=-2.4. End the raised apron and kerb at
+  // the shelter itself, leaving the north approach flush with the road.
+  g.box([5.55, 0.044, 3.2], [0.575, 0.022, 0.35], concrete);
+  g.box([5.58, 0.075, 0.18], [0.59, 0.0375, 1.9], kerbStone);
   g.box([4.2, 0.012, 0.34], [0, 0.05, 1.56], tactileOchre);
+  g.box([1.16, 0.032, 3.24], [-2.8, -0.016, 0.345], concrete);
+  // Raised studs flank the route; the chair crosses a flush ochre band.
+  g.box([1.16, 0.003, 0.31], [-2.8, 0.0015, 1.56], tactileOchre);
+  g.box([0.52, 0.05, 0.48], [TIMETABLE_POST_X, 0.015, 1.35], kerbStone);
 
-  // Classic heritage-green & cast-iron BUS STOP flagpole at (-2.75, 0, +1.35) on mill-approach end.
-  const fx = -2.75;
+  const fx = TIMETABLE_POST_X;
   const fz = 1.35;
   g.add(new THREE.CylinderGeometry(0.11, 0.135, 0.56, 12).translate(fx, 0.32, fz), iron);
   g.add(new THREE.CylinderGeometry(0.042, 0.046, 2.72, 10).translate(fx, 1.94, fz), heritageGreen);
   g.add(new THREE.SphereGeometry(0.072, 10, 8).translate(fx, 3.34, fz), brass);
-  // Double-sided round/pill enamel BUS STOP flag sign mounted at y = 2.95.
-  g.box([0.56, 0.44, 0.05], [fx, 2.95, fz], enamelWhite);
-  g.box([0.5, 0.38, 0.06], [fx, 2.95, fz], heritageGreen);
+  // Seat the pole inside the enamel: a 46 mm radius used to obscure
+  // the middle of the lettering on both sides of the 30 mm half-shell.
+  g.rolled([0.626, 0.459, 0.116], [fx, 2.95, fz], enamelWhite, 0.041);
+  g.rolled([0.571, 0.399, 0.135], [fx, 2.95, fz], heritageGreen, 0.024);
+  g.add(new THREE.CylinderGeometry(0.078, 0.078, 0.042, 12).translate(fx, 2.71, fz), brass);
+  addShelterMetalwork(g, heritageGreen, brass, enamelWhite);
   // Eye-level glazed timetable case at y = 1.48 with slim rain hood.
   g.box([0.42, 0.54, 0.075], [fx, 1.48, fz + 0.055], heritageGreen);
   g.box([0.34, 0.44, 0.02], [fx, 1.48, fz + 0.095], timetableCream);
@@ -16969,8 +17054,9 @@ function createBusStopCivicCraftGeometry(): THREE.BufferGeometry {
   g.add(new THREE.CylinderGeometry(0.21, 0.27, 0.16, 10).translate(bx, 0.98, bz), iron);
   g.add(new THREE.CylinderGeometry(0.04, 0.05, 0.05, 8).translate(bx, 1.08, bz), brass);
 
-  // Twin cast-iron kerb corner guard bollards at (+-3.15, 0, +1.68).
-  for (const cx of [-3.15, 3.15]) {
+  // Keep the bollard at the south corner, outside the lift approach.
+  {
+    const cx = 3.15;
     g.add(new THREE.CylinderGeometry(0.095, 0.115, 0.08, 10).translate(cx, 0.08, 1.68), iron);
     g.add(new THREE.CylinderGeometry(0.062, 0.072, 0.78, 10).translate(cx, 0.51, 1.68), iron);
     g.add(
@@ -17005,39 +17091,30 @@ function createBusTimetableTexture(): THREE.CanvasTexture | null {
   ctx.font = 'bold 18px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('ROUTE 14 BUS TIMES', 128, 28);
+  ctx.fillText('ROUTE 42 BUS TIMES', 128, 28);
   ctx.font = 'bold 12px monospace';
   ctx.fillStyle = '#e5cb85';
-  ctx.fillText('MILLBROOK - RIVERSIDE', 128, 49);
+  ctx.fillText('MILL GATE - STATION', 128, 49);
 
-  const times = [
-    '07:15  MILLBROOK SQ',
-    '07:45  RIVERSIDE STN',
-    '08:15  MILLBROOK SQ',
-    '08:45  RIVERSIDE STN',
-    '09:30  VALLEY LOOP',
-    '10:30  RIVERSIDE STN',
-    '12:00  MILLBROOK SQ',
-    '14:00  RIVERSIDE STN',
-    '16:30  MILLBROOK SQ',
-    '18:15  RIVERSIDE STN',
-  ];
-  ctx.textAlign = 'left';
-  ctx.font = 'bold 12px monospace';
-  times.forEach((row, idx) => {
-    const y = 84 + idx * 21;
+  // Planned times only: freight can hold the bus. The LED board reads
+  // live service. Route 42 stands at the kerb from phase 1.1 to 1.9.
+  ctx.fillStyle = '#1b4735';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.fillText('ARRIVES      LEAVES', 128, 92);
+  ctx.font = 'bold 23px monospace';
+  ['07', '11', '15', '19'].forEach((hour, idx) => {
+    const y = 126 + idx * 40;
     if (idx % 2 === 1) {
       ctx.fillStyle = '#e6dec9';
-      ctx.fillRect(14, y - 9, 228, 19);
+      ctx.fillRect(14, y - 18, 228, 36);
     }
     ctx.fillStyle = '#1c2a24';
-    ctx.fillText(row, 22, y);
+    ctx.fillText(`${hour}:06   ${hour}:54`, 128, y);
   });
 
   ctx.fillStyle = '#1b4735';
-  ctx.font = 'bold 10px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('MON - SAT EVERY 30 MINS', 128, 298);
+  ctx.font = 'bold 14px sans-serif';
+  ctx.fillText('DAILY · TIMES APPROXIMATE', 128, 291);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -17048,7 +17125,7 @@ function createBusTimetableTexture(): THREE.CanvasTexture | null {
 
 const BUS_TIMETABLE_TEXTURE = createBusTimetableTexture();
 const BUS_TIMETABLE_MATERIAL = new THREE.MeshStandardMaterial({
-  map: BUS_TIMETABLE_TEXTURE ?? undefined,
+  map: BUS_TIMETABLE_TEXTURE,
   color: '#ffffff',
   roughness: 0.72,
   metalness: 0,
@@ -17314,14 +17391,14 @@ const BusStop: React.FC<{
         dispose={null}
       />
       <mesh
-        position={[-2.75, 1.48, 1.461]}
+        position={[TIMETABLE_POST_X, 1.48, 1.461]}
         geometry={BUS_TIMETABLE_GEOMETRY}
         material={BUS_TIMETABLE_MATERIAL}
         receiveShadow
         dispose={null}
       />
       <Text
-        position={[-2.75, 2.95, 1.388]}
+        position={[TIMETABLE_POST_X, 2.95, 1.425]}
         fontSize={0.078}
         color="#f2ede0"
         anchorX="center"
@@ -17332,7 +17409,7 @@ const BusStop: React.FC<{
         {'BUS STOP\nMILL GATE'}
       </Text>
       <Text
-        position={[-2.75, 2.95, 1.312]}
+        position={[TIMETABLE_POST_X, 2.95, 1.275]}
         rotation={[0, Math.PI, 0]}
         fontSize={0.078}
         color="#f2ede0"
@@ -20674,8 +20751,7 @@ function createCanalHeritageCraftGeometry(): THREE.BufferGeometry {
   }
 
   // Twin wrought-iron coping approach bollard lanterns flanking the south side of the bridge
-  for (const ax of [-139.0, -151.0]) {
-    const az = -48.25;
+  for (const [ax, , az] of CANAL_COPING_LAMPS) {
     g.add(new THREE.CylinderGeometry(0.14, 0.18, 0.08, 10).translate(ax, wallY + 0.04, az), iron);
     g.add(new THREE.CylinderGeometry(0.055, 0.075, 0.88, 10).translate(ax, wallY + 0.52, az), iron);
     g.add(new THREE.ConeGeometry(0.18, 0.14, 6).translate(ax, wallY + 1.24, az), iron);
@@ -20693,95 +20769,21 @@ function createCanalHeritageCraftGeometry(): THREE.BufferGeometry {
   );
   g.box([0.02, 0.56, 0.28], [mx + 0.082, 0.66, mz], buoyWhite);
 
-  // 5. East-Bank Footbridge Approach Craft (x in [-138.4, -133.6], z in [-48.2, -42.2]):
-  // Raised Cotswold-stone flowerbed softening the bare brown south stair cheek, coiled hemp
-  // mooring ropes on foreground bollards, canal-view slatted oak bench & hooded bin on flagstone
-  // pad, east-bank bridgehead dusk Victorian lantern post, and 3 sculpted mallard ducks on canal.
+  const ground = SITE_LAYOUT.datum.terrain;
   const oakWarm = '#7e5a37';
   const oakDark = '#4e351e';
-  const flagstone = '#a39c8d';
-  const flagDark = '#878173';
   const hemp = '#b89f6d';
-  const soil = '#3b2e24';
   const leafGreen = '#3a6835';
-  const leafHi = '#528546';
-  const geranium = '#c63b36';
   const marigold = '#e3a628';
-  const lavender = '#7a6ba8';
   const binGreen = '#1f4d3d';
-  const mallardGreen = '#1f5a3e';
-  const mallardBrown = '#6c523b';
-  const beakOrange = '#d97626';
   const canalWaterY = 0.12;
 
-  // 5a. Raised Cotswold-stone & oak-strapped flowerbed hugging the south cheek of the footbridge stairs
-  // Organically staggered botanical clusters & upright lavender spikes replacing uniform spheres.
   const leafDeep = '#274d2a';
-  const creamBloom = '#ece4d2';
-  g.box([2.72, 0.42, 0.78], [-136.35, 0.21, -48.18], stone);
-  g.box([2.8, 0.06, 0.86], [-136.35, 0.45, -48.18], flagstone);
-  g.box([2.54, 0.05, 0.64], [-136.35, 0.44, -48.18], soil);
-  const stepBedClusters: readonly [number, number, number, number, string, string][] = [
-    [-1.12, -0.1, 0.17, 0.58, leafDeep, geranium],
-    [-0.86, 0.12, 0.15, 0.56, leafGreen, lavender],
-    [-0.56, -0.08, 0.19, 0.6, leafHi, creamBloom],
-    [-0.26, 0.1, 0.16, 0.57, leafDeep, marigold],
-    [0.04, -0.1, 0.18, 0.59, leafGreen, geranium],
-    [0.34, 0.12, 0.15, 0.56, leafHi, lavender],
-    [0.64, -0.08, 0.19, 0.6, leafDeep, marigold],
-    [0.92, 0.1, 0.16, 0.57, leafGreen, creamBloom],
-    [1.14, -0.08, 0.16, 0.58, leafHi, geranium],
-  ];
-  for (const [ox, oz, rad, fy, fCol, bCol] of stepBedClusters) {
-    const fx = -136.35 + ox;
-    const fz = -48.18 + oz;
-    g.add(
-      new THREE.DodecahedronGeometry(rad, 0).scale(1.12, 0.82, 1.04).translate(fx, fy, fz),
-      fCol
-    );
-    if (bCol === lavender) {
-      for (const sx of [-0.04, 0.04] as const) {
-        g.add(
-          new THREE.CylinderGeometry(0.016, 0.024, 0.22, 6).translate(fx + sx, fy + rad * 0.92, fz),
-          lavender
-        );
-      }
-    } else {
-      g.add(
-        new THREE.DodecahedronGeometry(0.056, 0).translate(fx + 0.04, fy + rad * 0.78, fz + 0.04),
-        bCol
-      );
-      g.add(
-        new THREE.DodecahedronGeometry(0.044, 0).translate(fx - 0.05, fy + rad * 0.66, fz - 0.04),
-        bCol === geranium ? creamBloom : bCol
-      );
-    }
-  }
-
-  // 5f. Three cedar-and-iron geranium hanging flower troughs hooked along the south outer white bridge rail
-  for (const bx2 of [-147.6, -145.0, -142.4] as const) {
-    const bz2 = -48.56;
-    const by2 = 2.02;
-    g.box([1.14, 0.2, 0.24], [bx2, by2, bz2], oakWarm);
-    g.box([1.2, 0.04, 0.28], [bx2, by2 + 0.11, bz2], oakDark);
-    g.box([1.04, 0.04, 0.18], [bx2, by2 + 0.1, bz2], soil);
-    for (const hx of [-0.42, 0.42] as const) {
-      g.box([0.036, 0.24, 0.18], [bx2 + hx, by2 + 0.16, bz2 - 0.08], iron);
-    }
-    for (let f = -2; f <= 2; f += 1) {
-      const fx = bx2 + f * 0.2;
-      g.add(
-        new THREE.DodecahedronGeometry(0.11, 0)
-          .scale(1.12, 0.85, 1.0)
-          .translate(fx, by2 + 0.17, bz2 + 0.03),
-        f % 2 === 0 ? leafDeep : leafHi
-      );
-      g.add(
-        new THREE.DodecahedronGeometry(0.058, 0).translate(fx, by2 + 0.24, bz2 + 0.06),
-        (f + 2) % 2 === 0 ? geranium : marigold
-      );
-    }
-  }
+  const flowers = waysideFlowers();
+  towpathBed(g, flowers, CANAL_VERGE.stepBed, 3);
+  towpathBed(g, flowers, CANAL_VERGE.shoulderBed, 7);
+  bridgeBaskets(g, flowers);
+  flowers.finish(g);
 
   // 5g. Natural Waterline Reed & Yellow-Flag Iris Tufts along east & west canal walls (clear of ducks)
   for (const [wx, wzs] of [
@@ -20805,19 +20807,17 @@ function createCanalHeritageCraftGeometry(): THREE.BufferGeometry {
     }
   }
 
-  // 5h. Heritage Cast-Iron Canal Footbridge Fingerpost at east stair landing ([-134.05, 0, -49.15])
-  const fpx = -134.05;
-  const fpz = -49.15;
+  const { x: fpx, z: fpz } = CANAL_VERGE.finger;
   const fingerpostCream = '#c8c0ac';
-  g.add(new THREE.CylinderGeometry(0.1, 0.14, 0.18, 8).translate(fpx, 0.09, fpz), iron);
-  g.add(new THREE.CylinderGeometry(0.042, 0.058, 2.15, 8).translate(fpx, 1.24, fpz), iron);
-  g.add(new THREE.SphereGeometry(0.065, 8, 6).translate(fpx, 2.38, fpz), iron);
-  g.box([0.72, 0.16, 0.04], [fpx - 0.36, 2.08, fpz], fingerpostCream);
-  g.box([0.74, 0.035, 0.05], [fpx - 0.36, 2.16, fpz], navy);
-  g.box([0.74, 0.024, 0.048], [fpx - 0.36, 2.0, fpz], navy);
-  g.box([0.04, 0.16, 0.68], [fpx, 1.88, fpz + 0.34], fingerpostCream);
-  g.box([0.05, 0.035, 0.7], [fpx, 1.96, fpz + 0.34], navy);
-  g.box([0.048, 0.024, 0.7], [fpx, 1.8, fpz + 0.34], navy);
+  g.add(new THREE.CylinderGeometry(0.1, 0.14, 0.18, 8).translate(fpx, ground + 0.09, fpz), iron);
+  g.add(new THREE.CylinderGeometry(0.042, 0.058, 2.15, 8).translate(fpx, ground + 1.24, fpz), iron);
+  g.add(new THREE.SphereGeometry(0.065, 8, 6).translate(fpx, ground + 2.38, fpz), iron);
+  g.box([0.72, 0.16, 0.04], [fpx - 0.36, ground + 2.08, fpz], fingerpostCream);
+  g.box([0.74, 0.035, 0.05], [fpx - 0.36, ground + 2.16, fpz], navy);
+  g.box([0.74, 0.024, 0.048], [fpx - 0.36, ground + 2.0, fpz], navy);
+  g.box([0.04, 0.16, 0.68], [fpx, ground + 1.88, fpz + 0.34], fingerpostCream);
+  g.box([0.05, 0.035, 0.7], [fpx, ground + 1.96, fpz + 0.34], navy);
+  g.box([0.048, 0.024, 0.7], [fpx, ground + 1.8, fpz + 0.34], navy);
 
   // 5b. Coiled hemp mooring lines around both foreground cast-iron bollards (z = -44.2)
   for (const bx of [-139.0, -151.0] as const) {
@@ -20835,112 +20835,21 @@ function createCanalHeritageCraftGeometry(): THREE.BufferGeometry {
     );
   }
 
-  // 5c. Dressed flagstone Canal-View Seating Bay, Slatted Oak Bench & Hooded Bin ([-137.45, 0, -43.55])
-  g.box([2.15, 0.036, 3.05], [-137.35, 0.018, -43.45], flagDark);
-  const bnx = -137.25;
-  const bnz = -44.05;
-  for (const dz of [-0.72, 0.72] as const) {
-    g.box([0.48, 0.44, 0.07], [bnx, 0.24, bnz + dz], iron);
-    g.box([0.07, 0.46, 0.07], [bnx + 0.2, 0.66, bnz + dz], iron);
-    g.box([0.4, 0.055, 0.055], [bnx + 0.02, 0.6, bnz + dz], iron);
-  }
-  for (const dx of [-0.14, 0, 0.14] as const) {
-    g.box([0.11, 0.044, 1.66], [bnx + dx, 0.47, bnz], oakWarm);
-  }
-  for (const by of [0.64, 0.8] as const) {
-    g.box([0.042, 0.11, 1.66], [bnx + 0.2, by, bnz], oakWarm);
-  }
-  // Hooded bottle-green towpath litter bin beside bench ([-137.25, 0, -42.55])
+  towpathSeat(g, CANAL_VERGE.daySeat);
+  towpathSeat(g, CANAL_VERGE.upperSeat);
+  const { x: bx, z: bz } = CANAL_VERGE.bin;
   g.add(
-    new THREE.CylinderGeometry(0.21, 0.19, 0.74, 12).translate(-137.25, 0.39, -42.55),
+    new THREE.CylinderGeometry(0.21, 0.19, 0.76, 12).translate(bx, ground + 0.38, bz),
     binGreen
   );
-  g.add(new THREE.CylinderGeometry(0.23, 0.22, 0.07, 12).translate(-137.25, 0.78, -42.55), iron);
-  g.add(new THREE.CylinderGeometry(0.16, 0.22, 0.14, 12).translate(-137.25, 0.88, -42.55), iron);
+  g.add(new THREE.CylinderGeometry(0.23, 0.22, 0.07, 12).translate(bx, ground + 0.78, bz), iron);
+  g.add(new THREE.CylinderGeometry(0.16, 0.22, 0.14, 12).translate(bx, ground + 0.88, bz), iron);
 
-  // 5d. Forged Wrought-Iron East-Bank Bridgehead Victorian Lantern Post ([-134.15, 0, -46.25])
-  const flx = -134.15;
-  const flz = -46.25;
-  g.add(new THREE.CylinderGeometry(0.15, 0.2, 0.26, 10).translate(flx, 0.13, flz), iron);
-  g.add(new THREE.CylinderGeometry(0.055, 0.085, 2.34, 10).translate(flx, 1.42, flz), iron);
-  g.box([0.32, 0.045, 0.32], [flx, 2.61, flz], iron);
-  for (const dx of [-0.13, 0.13] as const) {
-    for (const dz of [-0.13, 0.13] as const) {
-      g.box([0.024, 0.32, 0.024], [flx + dx, 2.79, flz + dz], iron);
-    }
-  }
-  g.add(new THREE.ConeGeometry(0.24, 0.19, 4).rotateY(Math.PI / 4).translate(flx, 3.05, flz), iron);
-  g.add(new THREE.SphereGeometry(0.045, 8, 6).translate(flx, 3.17, flz), oakDark);
+  towpathLantern(g, CANAL_VERGE.gardenLamp);
+  towpathLantern(g, CANAL_VERGE.lantern);
 
-  // 5e. Trio of sculpted mallard ducks paddling calmly in the foreground canal water
-  const addCanalDuck = (dx: number, dz: number, yawD: number, drake: boolean) => {
-    const addD = (geom: THREE.BufferGeometry, col: string) => {
-      geom.rotateY(yawD);
-      geom.translate(dx, canalWaterY, dz);
-      g.add(geom, col);
-    };
-    addD(
-      new THREE.SphereGeometry(0.2, 8, 6).scale(0.85, 0.68, 1.38).translate(0, 0.09, 0),
-      drake ? '#8b8378' : mallardBrown
-    );
-    addD(
-      new THREE.SphereGeometry(0.105, 8, 6).translate(0, 0.23, 0.2),
-      drake ? mallardGreen : mallardBrown
-    );
-    addD(new THREE.BoxGeometry(0.075, 0.036, 0.11).translate(0, 0.21, 0.31), beakOrange);
-  };
-  addCanalDuck(-142.8, -45.2, 1.25, true);
-  addCanalDuck(-144.2, -46.0, 0.88, false);
-  addCanalDuck(-145.3, -44.6, 1.52, false);
-
-  // 6. Wave CJ North Footbridge East Towpath Perennial Bed, North Viewing Bench,
-  // Canal Depth-Gauge Board, Heritage Lectern & Second Towpath Victorian Dusk Lantern Post:
-  const stoneC = '#c4bdb0';
-  const stoneCDark = '#958e80';
+  // The gauge faces the water. The sloping wildlife plate faces the path.
   const brassC = '#c49a3a';
-
-  // 6a. Second Cotswold-Limestone Waterside Perennial Border Bed hugging east canal wall (`[-138.22, 0, -45.85]`)
-  const cbX = -138.22;
-  const cbZ = -45.85;
-  g.box([0.68, 0.24, 1.82], [cbX, 0.12, cbZ], stoneCDark);
-  g.box([0.74, 0.06, 1.88], [cbX, 0.27, cbZ], stoneC);
-  g.box([0.54, 0.07, 1.66], [cbX, 0.29, cbZ], soil);
-  for (let i = 0; i < 5; i += 1) {
-    const fz = cbZ - 0.68 + i * 0.34;
-    const fx = cbX + (i % 2 === 0 ? -0.07 : 0.07);
-    g.add(
-      new THREE.DodecahedronGeometry(0.16 + (i % 2) * 0.02, 0)
-        .scale(1.06, 0.82, 1.12)
-        .translate(fx, 0.42, fz),
-      i % 2 === 0 ? leafDeep : leafGreen
-    );
-    if (i % 2 === 0) {
-      g.add(new THREE.ConeGeometry(0.034, 0.26, 5).translate(fx, 0.63, fz), lavender);
-    } else {
-      g.add(
-        new THREE.DodecahedronGeometry(0.056, 0).translate(fx, 0.57, fz),
-        i === 1 ? geranium : marigold
-      );
-    }
-  }
-
-  // 6b. North Bridgehead Slatted Oak Canal-Viewing Bench on Flagstones (`[-136.45, 0, -53.9]`, facing `-X`)
-  const nbX = -136.45;
-  const nbZ = -53.9;
-  g.box([1.28, 0.036, 2.15], [nbX, 0.018, nbZ], flagDark);
-  for (const dz of [-0.72, 0.72] as const) {
-    g.box([0.46, 0.44, 0.07], [nbX, 0.24, nbZ + dz], iron);
-    g.box([0.07, 0.44, 0.07], [nbX + 0.19, 0.66, nbZ + dz], iron);
-  }
-  for (const dx of [-0.14, 0, 0.14] as const) {
-    g.box([0.11, 0.042, 1.66], [nbX + dx, 0.47, nbZ], oakWarm);
-  }
-  for (const by of [0.64, 0.8] as const) {
-    g.box([0.042, 0.11, 1.66], [nbX + 0.19, by, nbZ], oakWarm);
-  }
-
-  // 6c. Traditional Canal-Wall Vertical Depth-Gauge Board (`[-139.46, canalWaterY + 0.56, -45.2]`) &
-  // Slanted Oak Canal Wildlife Lectern beside foreground bench (`[-137.85, 0, -41.45]`)
   g.box([0.05, 1.24, 0.24], [-139.46, canalWaterY + 0.54, -45.2], navy);
   for (let gi = 0; gi < 6; gi += 1) {
     g.box(
@@ -20950,48 +20859,20 @@ function createCanalHeritageCraftGeometry(): THREE.BufferGeometry {
     );
   }
   g.box([0.08, 0.05, 0.28], [-139.46, canalWaterY + 1.18, -45.2], brassC);
-  const lcX = -137.85;
-  const lcZ = -41.45;
-  for (const dz of [-0.32, 0.32] as const) {
-    g.box([0.075, 0.94, 0.075], [lcX, 0.47, lcZ + dz], oakDark);
-  }
-  const addLecternPart = (geom: THREE.BufferGeometry, col: string) => {
-    geom.rotateZ(-0.52);
-    geom.translate(lcX, 0.97, lcZ);
-    g.add(geom, col);
-  };
+  const { x: lcX, z: lcZ } = CANAL_VERGE.reading;
+  for (const dz of [-0.32, 0.32])
+    g.box([0.075, 0.96, 0.075], [lcX, ground + 0.48, lcZ + dz], oakDark);
+  const addLecternPart = (geom: THREE.BufferGeometry, col: string) =>
+    g.add(geom.rotateZ(0.52).translate(lcX, ground + 0.97, lcZ), col);
   addLecternPart(new THREE.BoxGeometry(0.56, 0.055, 0.88), oakWarm);
   addLecternPart(new THREE.BoxGeometry(0.46, 0.025, 0.76).translate(0, 0.03, 0), buoyWhite);
-  // Navy Canal & River heritage header bar + illustrated canal-map & wildlife panels
-  addLecternPart(new THREE.BoxGeometry(0.09, 0.012, 0.7).translate(-0.16, 0.044, 0), navy);
-  addLecternPart(new THREE.BoxGeometry(0.24, 0.012, 0.3).translate(0.04, 0.044, -0.18), '#4d8294');
-  addLecternPart(new THREE.BoxGeometry(0.24, 0.012, 0.3).translate(0.04, 0.044, 0.18), leafGreen);
-  addLecternPart(new THREE.BoxGeometry(0.04, 0.014, 0.24).translate(0.18, 0.044, -0.18), oakDark);
-  addLecternPart(new THREE.BoxGeometry(0.04, 0.014, 0.24).translate(0.18, 0.044, 0.18), brassC);
-
-  // 6d. Second Symmetrical East-Bank Towpath Victorian Dusk Lantern Post (`[-135.75, 0, -40.75]`)
-  const fl2x = -135.75;
-  const fl2z = -40.75;
-  g.add(new THREE.CylinderGeometry(0.15, 0.2, 0.26, 10).translate(fl2x, 0.13, fl2z), iron);
-  g.add(new THREE.CylinderGeometry(0.055, 0.085, 2.34, 10).translate(fl2x, 1.42, fl2z), iron);
-  g.box([0.32, 0.045, 0.32], [fl2x, 2.61, fl2z], iron);
-  for (const dx of [-0.13, 0.13] as const) {
-    for (const dz of [-0.13, 0.13] as const) {
-      g.box([0.024, 0.32, 0.024], [fl2x + dx, 2.79, fl2z + dz], iron);
-    }
-  }
-  g.add(
-    new THREE.ConeGeometry(0.24, 0.19, 4).rotateY(Math.PI / 4).translate(fl2x, 3.05, fl2z),
-    iron
-  );
-  g.add(new THREE.SphereGeometry(0.045, 8, 6).translate(fl2x, 3.17, fl2z), brassC);
 
   const geometry = g.finish();
   geometry.name = 'canal-heritage-craft';
   return geometry;
 }
 
-const CANAL_HERITAGE_CRAFT_GEOMETRY = createCanalHeritageCraftGeometry();
+export const CANAL_HERITAGE_CRAFT_GEOMETRY = createCanalHeritageCraftGeometry();
 
 const CANAL_FOOTBRIDGE_CRAFT_GEOS = {
   cylinder: new THREE.CylinderGeometry(0.1, 0.085, 0.2, 6),
@@ -21000,6 +20881,21 @@ const CANAL_FOOTBRIDGE_CRAFT_GEOS = {
 
 const CanalFootbridgeCraft: React.FC = React.memo(() => (
   <group name="canal-heritage-craft">
+    <Waterfowl reach="bridge" />
+    <group
+      position={[CANAL_VERGE.reading.x, SITE_LAYOUT.datum.terrain + 0.97, CANAL_VERGE.reading.z]}
+      rotation={[0, 0, 0.52]}
+    >
+      <mesh
+        name="towpath-species-enamel"
+        {...RIVER_ENAMEL}
+        position={[0, 0.045, 0]}
+        rotation={[-Math.PI / 2, -Math.PI / 2, 0, 'YXZ']}
+        scale={[0.816, 1.9, 1]}
+        receiveShadow
+        dispose={null}
+      />
+    </group>
     <mesh
       geometry={CANAL_HERITAGE_CRAFT_GEOMETRY}
       material={EXTERIOR_BUILDING_CRAFT_MATERIAL}
@@ -21007,10 +20903,10 @@ const CanalFootbridgeCraft: React.FC = React.memo(() => (
       receiveShadow
       dispose={null}
     />
-    {[-139.0, -151.0].map((ax) => (
+    {CANAL_COPING_LAMPS.map((position) => (
       <mesh
-        key={`canal-bridge-lantern-${ax}`}
-        position={[ax, 2.13, -48.25]}
+        key={`canal-bridge-lantern-${position[0]}`}
+        position={position}
         material={EXTERIOR_LAMP_LENS_MATERIAL}
         geometry={CANAL_FOOTBRIDGE_CRAFT_GEOS.cylinder}
         dispose={null}
@@ -21018,26 +20914,30 @@ const CanalFootbridgeCraft: React.FC = React.memo(() => (
     ))}
     <mesh
       name="canal-bridgehead-lantern-lens"
-      position={[-134.15, 2.79, -46.25]}
+      position={[
+        CANAL_VERGE.gardenLamp.x,
+        SITE_LAYOUT.datum.terrain + 2.79,
+        CANAL_VERGE.gardenLamp.z,
+      ]}
       material={EXTERIOR_LAMP_LENS_MATERIAL}
       userData={{ noStaticBatch: true }}
       scale={[0.2, 0.28, 0.2]}
       geometry={CANAL_FOOTBRIDGE_CRAFT_GEOS.box}
       dispose={null}
     />
-    <group position={[-134.15, 0.03, -46.25]}>
+    <group position={[CANAL_VERGE.gardenLamp.x, 0.03, CANAL_VERGE.gardenLamp.z]}>
       <ExteriorLampPool radius={4.4} />
     </group>
     <mesh
       name="canal-bridgehead-south-lantern-lens"
-      position={[-135.75, 2.79, -40.75]}
+      position={[CANAL_VERGE.lantern.x, SITE_LAYOUT.datum.terrain + 2.79, CANAL_VERGE.lantern.z]}
       material={EXTERIOR_LAMP_LENS_MATERIAL}
       userData={{ noStaticBatch: true }}
       scale={[0.2, 0.28, 0.2]}
       geometry={CANAL_FOOTBRIDGE_CRAFT_GEOS.box}
       dispose={null}
     />
-    <group position={[-135.75, 0.03, -40.75]}>
+    <group position={[CANAL_VERGE.lantern.x, 0.03, CANAL_VERGE.lantern.z]}>
       <ExteriorLampPool radius={4.4} />
     </group>
     <Text
@@ -21067,7 +20967,11 @@ const CanalFootbridgeCraft: React.FC = React.memo(() => (
     {([1, -1] as const).map((side) => (
       <Text
         key={`canal-fp-west-${side}`}
-        position={[-134.41, 2.08, -49.15 + side * 0.028]}
+        position={[
+          CANAL_VERGE.finger.x - 0.36,
+          SITE_LAYOUT.datum.terrain + 2.08,
+          CANAL_VERGE.finger.z + side * 0.028,
+        ]}
         rotation={[0, side > 0 ? 0 : Math.PI, 0]}
         fontSize={0.062}
         color="#1d364d"
@@ -21082,7 +20986,11 @@ const CanalFootbridgeCraft: React.FC = React.memo(() => (
     {([1, -1] as const).map((side) => (
       <Text
         key={`canal-fp-south-${side}`}
-        position={[-134.05 + side * 0.028, 1.88, -48.81]}
+        position={[
+          CANAL_VERGE.finger.x + side * 0.028,
+          SITE_LAYOUT.datum.terrain + 1.88,
+          CANAL_VERGE.finger.z + 0.34,
+        ]}
         rotation={[0, side > 0 ? Math.PI / 2 : -Math.PI / 2, 0]}
         fontSize={0.062}
         color="#1d364d"
@@ -21864,7 +21772,7 @@ function createCanalWharfBerthCraftGeometry(): {
     );
   }
   // Secondary paved-quay flour-cargo waiting pallet behind FLOURISH's open bow deck (`[-153.55, 0, 19.75]`,
-  // cleanly clear of timber gangplank at `x in [-152.83, -152.27]` & lantern post at `z = 21.4`)
+  // clear of the quay gangplank and lantern at the end of the wharf)
   const qpx = -153.55;
   const qpz = 19.75;
   g.box([1.12, 0.12, 1.18], [qpx, groundY + 0.06, qpz], oakWeathered);
@@ -23947,10 +23855,10 @@ function createWeighbridgeApproachCraftGeometry(): {
   addCotswoldPlanter(32.25, 116.95, 3.7, 1.48, 6);
   // North verge bed (`x in [30.8..33.9], z in [104.58..105.92]`, clear of pole at `[30, 105]`)
   addCotswoldPlanter(32.35, 105.25, 3.1, 1.34, 5);
-  // Two matching east roadside verge beds lining the bare dirt verge bordering the curved east service road
-  // (`x in [34.20..35.04]`, strictly clear of island kerb `34.1`, road edge `35.25` & floodlight `[33.48, 107.35]`)
-  addCotswoldPlanter(34.62, 113.1, 0.84, 3.2, 5);
-  addCotswoldPlanter(34.62, 109.2, 0.84, 2.8, 4);
+  // Continue the planting north of the island. Beside it the beds left just
+  // 21 cm before the road; keep the full 1.15 m for the walk to Route 42.
+  addCotswoldPlanter(32.35, 102.3, 0.84, 3.2, 5);
+  addCotswoldPlanter(32.35, 98.6, 0.84, 2.8, 4);
 
   // 7. Recessed Yellow-and-Charcoal Weighbridge Approach Pavement Arrows & "WEIGH / STOP" Curb Strip
   // centered in the inbound weighbridge lane (`x = 23.5`, `y = 0.005` charcoal base, `+4 mm` yellow stagger,
@@ -25035,50 +24943,11 @@ function createCanalLocksideCraftGeometry(): {
   const lavenderL = '#8068ad';
   const depthNavy = '#1d3247';
 
-  // 7a. Two long Cotswold-limestone waterside perennial border beds lining the visible east promenade verge
-  // (`x = -135.45`, `z = 47.6` & `z = 40.6`, length `3.0 m`, stepped coping, proud loam & layered perennials)
-  for (const [bz2, seed] of [
-    [47.6, 1],
-    [40.6, 4],
-  ] as const) {
-    const bx2 = -135.45;
-    g.box([0.88, 0.24, 3.0], [bx2, 0.14, bz2], stoneBedDark);
-    g.box([0.96, 0.06, 3.08], [bx2, 0.29, bz2], stoneBed);
-    g.box([0.7, 0.06, 2.8], [bx2, 0.3, bz2], soilDark);
-    for (let i = 0; i < 6; i += 1) {
-      const fz = bz2 - 1.1 + i * 0.44;
-      const fx = bx2 + ((i + seed) % 2 === 0 ? -0.09 : 0.09);
-      g.add(
-        new THREE.DodecahedronGeometry(0.18 + (i % 2) * 0.03, 0)
-          .scale(1.06, 0.84, 1.15)
-          .translate(fx, 0.44, fz),
-        i % 2 === 0 ? leafDeep : leafGreen
-      );
-      if (i % 2 === 0) {
-        g.add(new THREE.ConeGeometry(0.036, 0.28, 5).translate(fx, 0.66, fz), lavenderL);
-      } else {
-        g.add(
-          new THREE.DodecahedronGeometry(0.062, 0).translate(fx, 0.6, fz),
-          (i + seed) % 3 === 0 ? geranium : marigold
-        );
-      }
-    }
-  }
-
-  // 7b. Second Slatted Oak & Cast-Iron Canal-Viewing Bench on dressed Cotswold flagstone pad (`[-135.85, 0.04, 44.1]`, facing `-X`)
-  const ubx = -135.85;
-  const ubz = 44.1;
-  g.box([1.28, 0.04, 2.24], [ubx, 0.04, ubz], stoneBed);
-  for (const dz of [-0.76, 0.76] as const) {
-    g.box([0.46, 0.44, 0.07], [ubx, 0.26, ubz + dz], ironDark);
-    g.box([0.07, 0.44, 0.07], [ubx + 0.19, 0.68, ubz + dz], ironDark);
-  }
-  for (const dx of [-0.14, 0, 0.14] as const) {
-    g.box([0.11, 0.042, 1.72], [ubx + dx, 0.49, ubz], oakWarm);
-  }
-  for (const by of [0.67, 0.83] as const) {
-    g.box([0.042, 0.11, 1.72], [ubx + 0.19, by, ubz], oakWarm);
-  }
+  const border = waysideFlowers();
+  towpathBed(g, border, CANAL_VERGE.lockBedA, 5);
+  towpathBed(g, border, CANAL_VERGE.lockBedB, 2);
+  border.finish(g);
+  towpathSeat(g, CANAL_VERGE.lockSeat);
 
   // 7c. Traditional Canal Lock-Chamber Vertical Depth-Gauge Board mounted flush on inner east lock wall (`x = -139.46, z = 56.6`)
   g.box([0.05, 1.28, 0.24], [-139.46, canalWaterY + 0.56, 56.6], depthNavy);
@@ -25117,21 +24986,11 @@ function createCanalLocksideCraftGeometry(): {
     );
   }
 
-  // 7e. Second Symmetrical Upper East-Bank Victorian Promenade Dusk Lantern Post (`[-135.55, 0.04, 45.7]`)
-  const elx2 = -135.55;
-  const elz2 = 45.7;
-  g.add(new THREE.CylinderGeometry(0.15, 0.2, 0.26, 10).translate(elx2, 0.17, elz2), ironDark);
-  g.add(new THREE.CylinderGeometry(0.055, 0.085, 2.34, 10).translate(elx2, 1.46, elz2), ironDark);
-  g.box([0.32, 0.045, 0.32], [elx2, 2.65, elz2], ironDark);
-  for (const dx of [-0.13, 0.13] as const) {
-    for (const dz of [-0.13, 0.13] as const) {
-      g.box([0.024, 0.32, 0.024], [elx2 + dx, 2.83, elz2 + dz], ironDark);
-    }
-  }
-  lens.box([0.2, 0.28, 0.2], [elx2, 2.83, elz2], '#ffe6ba');
-  g.add(
-    new THREE.ConeGeometry(0.24, 0.19, 4).rotateY(Math.PI / 4).translate(elx2, 3.09, elz2),
-    ironDark
+  towpathLantern(g, CANAL_VERGE.lockLamp);
+  lens.box(
+    [0.2, 0.28, 0.2],
+    [CANAL_VERGE.lockLamp.x, SITE_LAYOUT.datum.terrain + 2.79, CANAL_VERGE.lockLamp.z],
+    '#ffe6ba'
   );
 
   // 8. Wave CS Canal Lock Gate East Bank Promenade Craft:
@@ -25575,7 +25434,7 @@ const GooseHonkTargets = React.memo<{ geese: readonly GoosePlacement[]; name: st
 );
 GooseHonkTargets.displayName = 'GooseHonkTargets';
 
-const CANAL_LOCKSIDE_CRAFT = createCanalLocksideCraftGeometry();
+export const CANAL_LOCKSIDE_CRAFT = createCanalLocksideCraftGeometry();
 const CANAL_LOCKSIDE_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -25588,6 +25447,7 @@ const CANAL_LOCKSIDE_CRAFT_MATERIAL = applyWorldSurface(
 
 const CanalLocksideCraft: React.FC = React.memo(() => (
   <group name="canal-lockside-craft">
+    <Waterfowl reach="lock" />
     <mesh
       geometry={CANAL_LOCKSIDE_CRAFT.body}
       material={CANAL_LOCKSIDE_CRAFT_MATERIAL}
@@ -25674,7 +25534,7 @@ const CanalLocksideCraft: React.FC = React.memo(() => (
     <group position={[-135.45, 0.05, 58.65]}>
       <ExteriorLampPool radius={4.2} />
     </group>
-    <group position={[-135.55, 0.05, 45.7]}>
+    <group position={[CANAL_VERGE.lockLamp.x, 0.05, CANAL_VERGE.lockLamp.z]}>
       <ExteriorLampPool radius={4.4} />
     </group>
     {SHOW_EXTENDED_WAYSIDES && (
@@ -26105,9 +25965,6 @@ function createParklandLakePierCraftGeometry(): {
   const irisGold = '#e0b324';
   const lilyGreen = '#2d6338';
   const lilyPink = '#d98899';
-  const beakOrange = '#d97626';
-  const mallardGreen = '#1f5a3e';
-  const mallardBrown = '#6c523b';
   const binGreen = '#214a37';
 
   // 8a. Weathered oak SE Angler's Viewing Deck anchored at deg=-48 ([133.9, 0, 131.8]) facing NW
@@ -26471,26 +26328,6 @@ function createParklandLakePierCraftGeometry(): {
   // 8g. Pair of white domestic geese & three mallard ducks on the foreground lake water
   // (gooseGeometry.ts; clicked, the geese honk through <GooseHonkTargets>)
   for (const goose of LAKE_GEESE) addWhiteGoose(goose, (geom, col) => g.add(geom, col));
-
-  const addDuck = (dx: number, dz: number, yawD: number, drake: boolean) => {
-    const addD = (geom: THREE.BufferGeometry, col: string) => {
-      geom.rotateY(yawD);
-      geom.translate(dx, waterY, dz);
-      g.add(geom, col);
-    };
-    addD(
-      new THREE.SphereGeometry(0.18, 8, 6).scale(0.85, 0.68, 1.35).translate(0, 0.08, 0),
-      drake ? '#8b8378' : mallardBrown
-    );
-    addD(
-      new THREE.SphereGeometry(0.095, 8, 6).translate(0, 0.21, 0.18),
-      drake ? mallardGreen : mallardBrown
-    );
-    addD(new THREE.BoxGeometry(0.07, 0.035, 0.1).translate(0, 0.19, 0.28), beakOrange);
-  };
-  addDuck(123.2, 127.4, 0.65, true);
-  addDuck(124.3, 128.1, 0.92, false);
-  addDuck(133.5, 121.8, -1.4, true);
 
   // 9. Wave CJ North-West Pierhead Approach, Lakeside Viewing Bench, Shoreline Wetland Cattails
   // & Forged Victorian Pierhead Dusk Lantern Post (strictly clear of gravel path, pier planks & bin `[100.4, 113.4]`):
@@ -26994,6 +26831,7 @@ const PARKLAND_ANGLER_LECTERN_YAW = Math.atan2(120 - 132.0, 120 - 134.3);
 
 const ParklandLakePierCraft: React.FC = React.memo(() => (
   <group name="parkland-lake-pier-craft">
+    <Waterfowl reach="lake" />
     <mesh
       geometry={PARKLAND_LAKE_PIER_CRAFT.body}
       material={PARKLAND_LAKE_PIER_MATERIAL}
@@ -30372,7 +30210,7 @@ const SOUTH_ACCESS_SIGN_TEXTURE = createWaveDgSignTexture({
 });
 
 const SOUTH_ACCESS_SIGN_MATERIAL = new THREE.MeshStandardMaterial({
-  map: SOUTH_ACCESS_SIGN_TEXTURE ?? undefined,
+  map: SOUTH_ACCESS_SIGN_TEXTURE,
   color: SOUTH_ACCESS_SIGN_TEXTURE ? '#ffffff' : '#18444b',
   roughness: 0.56,
   metalness: 0,
@@ -30392,7 +30230,7 @@ const WEST_YARD_SIGN_TEXTURE = createWaveDgSignTexture({
 });
 
 const WEST_YARD_SIGN_MATERIAL = new THREE.MeshStandardMaterial({
-  map: WEST_YARD_SIGN_TEXTURE ?? undefined,
+  map: WEST_YARD_SIGN_TEXTURE,
   color: WEST_YARD_SIGN_TEXTURE ? '#ffffff' : '#222d35',
   roughness: 0.56,
   metalness: 0,
@@ -32040,7 +31878,7 @@ const TANK_FARM_NORTH_SIGN_TEXTURE = createWaveDgSignTexture({
 });
 
 const TANK_FARM_NORTH_SIGN_MATERIAL = new THREE.MeshStandardMaterial({
-  map: TANK_FARM_NORTH_SIGN_TEXTURE ?? undefined,
+  map: TANK_FARM_NORTH_SIGN_TEXTURE,
   color: TANK_FARM_NORTH_SIGN_TEXTURE ? '#ffffff' : '#1d2d35',
   roughness: 0.56,
   metalness: 0,
@@ -32060,7 +31898,7 @@ const TRAILER_YARD_NORTH_SIGN_TEXTURE = createWaveDgSignTexture({
 });
 
 const TRAILER_YARD_NORTH_SIGN_MATERIAL = new THREE.MeshStandardMaterial({
-  map: TRAILER_YARD_NORTH_SIGN_TEXTURE ?? undefined,
+  map: TRAILER_YARD_NORTH_SIGN_TEXTURE,
   color: TRAILER_YARD_NORTH_SIGN_TEXTURE ? '#ffffff' : '#1b3854',
   roughness: 0.56,
   metalness: 0,
@@ -32080,7 +31918,7 @@ const NORTH_CANAL_JUNCTION_SIGN_TEXTURE = createWaveDgSignTexture({
 });
 
 const NORTH_CANAL_JUNCTION_SIGN_MATERIAL = new THREE.MeshStandardMaterial({
-  map: NORTH_CANAL_JUNCTION_SIGN_TEXTURE ?? undefined,
+  map: NORTH_CANAL_JUNCTION_SIGN_TEXTURE,
   color: NORTH_CANAL_JUNCTION_SIGN_TEXTURE ? '#ffffff' : '#1c4438',
   roughness: 0.56,
   metalness: 0,
@@ -33926,7 +33764,7 @@ const CANAL_SOUTH_BASIN_SIGN_TEXTURE = createWaveDgSignTexture({
 });
 
 const CANAL_SOUTH_BASIN_SIGN_MATERIAL = new THREE.MeshStandardMaterial({
-  map: CANAL_SOUTH_BASIN_SIGN_TEXTURE ?? undefined,
+  map: CANAL_SOUTH_BASIN_SIGN_TEXTURE,
   color: CANAL_SOUTH_BASIN_SIGN_TEXTURE ? '#ffffff' : '#1c4438',
   roughness: 0.56,
   metalness: 0,
@@ -33946,7 +33784,7 @@ const PARKLAND_LAKE_SW_LECTERN_TEXTURE = createWaveDgSignTexture({
 });
 
 const PARKLAND_LAKE_SW_LECTERN_MATERIAL = new THREE.MeshStandardMaterial({
-  map: PARKLAND_LAKE_SW_LECTERN_TEXTURE ?? undefined,
+  map: PARKLAND_LAKE_SW_LECTERN_TEXTURE,
   color: PARKLAND_LAKE_SW_LECTERN_TEXTURE ? '#ffffff' : '#1e4240',
   roughness: 0.56,
   metalness: 0,
@@ -35913,7 +35751,7 @@ ParklandLakeSouthWestRimCraft.displayName = 'ParklandLakeSouthWestRimCraft';
 
 /**
  * Riverside Railway Station Forecourt heritage craft: classic crimson British K6
- * telephone kiosk (`[134.4, 0, 68.5]`, dusk-lit interior), covered commuter
+ * telephone kiosk (dusk-lit interior), covered commuter
  * bicycle shelter with Sheffield hoops & two parked bicycles (`[134.8, 0, 74.8]`),
  * and an ornamental brick-and-limestone `RIVERSIDE STATION` welcome flowerbed &
  * framed signboard on the south-west approach verge (`[117.5, 0, 79.5]`).
@@ -35941,10 +35779,9 @@ function createStationForecourtCraftGeometry(): {
   const creamSign = '#efeadd';
 
   // 1. Iconic classic British K6 red telephone kiosk on the open paved station
-  // forecourt beside the brick platform plinth ([139.2, 0, 69.2]), clear of verge trees.
-  const kx = 139.2;
-  const kz = 69.2;
-  g.box([1.02, 0.14, 1.02], [kx, 0.07, kz], charcoal);
+  // forecourt beside the bicycle shelter, clear of the booking hall ramp.
+  const { x: kx, z: kz, half } = RAILWAY_STATION.kiosk;
+  g.box([half * 2, 0.14, half * 2], [kx, 0.07, kz], charcoal);
   // Four crimson corner pilasters
   for (const cx of [-0.42, 0.42] as const) {
     for (const cz of [-0.42, 0.42] as const) {
@@ -36564,7 +36401,7 @@ function createStationTimetableCaseTexture(): THREE.CanvasTexture | null {
 
 const STATION_TIMETABLE_CASE_TEXTURE = createStationTimetableCaseTexture();
 const STATION_TIMETABLE_CASE_MATERIAL = new THREE.MeshStandardMaterial({
-  map: STATION_TIMETABLE_CASE_TEXTURE ?? undefined,
+  map: STATION_TIMETABLE_CASE_TEXTURE,
   color: '#ffffff',
   roughness: 0.72,
   metalness: 0,
@@ -36734,7 +36571,7 @@ const StationForecourtCraft: React.FC = React.memo(() => (
     >
       TIMETABLES & FARES
     </Text>
-    <group position={[139.2, 0.04, 69.2]}>
+    <group position={[RAILWAY_STATION.kiosk.x, 0.04, RAILWAY_STATION.kiosk.z]}>
       <ExteriorLampPool radius={2.2} />
     </group>
     <group position={[139.4, 0.04, 52.35]}>
@@ -41286,9 +41123,6 @@ function createEastPondParklandCraftGeometry(): {
   const irisYellow = '#d8b22c';
   const lilyGreen = '#2e5c31';
   const lotusPink = '#d88fa4';
-  const duckGreen = '#1f4f38';
-  const duckBrown = '#6c5644';
-  const duckBeak = '#d49d2a';
 
   for (const bx of [-0.95, 0, 0.95] as const) {
     g.box([0.13, 0.13, 1.96], pierPt(bx, 0.27, 0), oakDark, pierYaw);
@@ -41407,31 +41241,6 @@ function createEastPondParklandCraftGeometry(): {
         );
       }
     }
-  }
-
-  // 9. Pair of sculpted mallard ducks gliding across the East Pond water
-  for (const [da, dr, yaw, isDrake] of [
-    [0.72, 3.65, 2.2, true],
-    [1.36, 3.35, 1.1, false],
-  ] as const) {
-    const dx = Math.cos(da) * dr;
-    const dz = Math.sin(da) * dr;
-    const cY = Math.cos(yaw);
-    const sY = Math.sin(yaw);
-    const dPt = (lx: number, ly: number, lz: number): [number, number, number] => [
-      dx + lx * cY + lz * sY,
-      ly,
-      dz - lx * sY + lz * cY,
-    ];
-    g.add(
-      new THREE.SphereGeometry(0.16, 8, 6).scale(0.82, 0.62, 1.42).translate(...dPt(0, 0.22, 0)),
-      isDrake ? '#7f786d' : duckBrown
-    );
-    g.add(
-      new THREE.SphereGeometry(0.088, 7, 6).translate(...dPt(0, 0.35, 0.18)),
-      isDrake ? duckGreen : duckBrown
-    );
-    g.box([0.05, 0.03, 0.09], dPt(0, 0.34, 0.28), duckBeak, yaw);
   }
 
   // 10. Curved Cotswold-limestone stepping-stone promenade linking the pier, benches & fountain
@@ -41685,6 +41494,7 @@ const EastPondParklandCraft: React.FC = React.memo(() => {
   const [px, py, pz] = SITE_LAYOUT.exteriorFeatures.ponds[1].position;
   return (
     <group position={[px, py, pz]} name="east-pond-parkland-craft">
+      <Waterfowl reach="pond" />
       <mesh
         geometry={EAST_POND_PARKLAND_CRAFT.body}
         material={EAST_POND_PARKLAND_MATERIAL}
@@ -45657,13 +45467,11 @@ WestNissenYardCraft.displayName = 'WestNissenYardCraft';
  * Heritage waterside promenade & canal-wharf craft along the Cotswold flagstone
  * quay overlooking `CANAL_BOAT_BERTH` (`[-149.4, 0.1, 15.0]`, canal wall at
  * `x = -151.1`, promenade `x in [-159.5, -153.2]`, clear of existing bench & tree):
- * - Timber & cast-iron Canal Wharf Information Lectern (`[-153.8, 0, 17.8]`)
- * - Two forged wrought-iron Canal Wharf Victorian Lantern Posts (`[-153.5, 0, 12.8]`
- *   & `[-153.5, 0, 21.4]`) with `EXTERIOR_LAMP_LENS_MATERIAL` & `<ExteriorLampPool>`s
- * - Twin fluted cast-stone waterside planter urns (`[-154.6, 0, 14.5]` & `[-154.6, 0, 21.6]`)
- * - Bottle-green cast-iron park litter bin (`[-155.8, 0, 21.0]`)
+ * - Heritage lectern, three lanterns and two cast-stone urns on the water
+ *   side of the quay. The lettering and the light pools share the same feet.
  * - Heritage painted boater water-tap standpipe, coiled manila mooring rope, & timber gangplank.
  */
+const QUAY_LANTERNS = [CANAL_VERGE.quayGate, CANAL_VERGE.quayMiddle, CANAL_VERGE.quayEnd];
 function createCanalQuayPromenadeCraftGeometry(): {
   body: THREE.BufferGeometry;
   lens: THREE.BufferGeometry;
@@ -45676,60 +45484,37 @@ function createCanalQuayPromenadeCraftGeometry(): {
   const stone = '#b6b0a0';
   const stoneShade = '#8f8a7b';
   const soil = '#3b2c22';
-  const boxwood = '#2a5630';
-  const boxwoodHi = '#3e7240';
-  const bloomRed = '#b8353f';
-  const bloomGold = '#e0af3d';
   const binGreen = '#214c37';
   const waterBlue = '#285d87';
   const brass = '#c29a42';
   const rope = '#a88c5c';
   const plaqueFace = '#e8e0cc';
 
-  // 1. Heritage Canal Wharf Notice Lectern (`[-153.8, 0, 17.8]`, angled east toward the canal & narrowboat)
-  // with navy enamel title header, illustrated canal-heritage map/narrowboat panels & flush <Text>
-  const lcx = -153.8;
-  const lcz = 17.8;
+  const ground = SITE_LAYOUT.datum.terrain;
+  const { x: lcx, z: lcz } = CANAL_VERGE.quayReading;
+  // Angle the face toward the open path, away from the cargo.
   const lcTilt = 0.44;
   const navyHeader = '#1b3146';
-  const canalRibbon = '#3a7a8a';
-  const boatRed = '#8b2323';
-  g.box([0.62, 0.05, 1.24], [lcx, 0.02, lcz], stoneShade);
+  g.box([0.62, 0.05, 1.24], [lcx, 0.025, lcz], stoneShade);
   for (const dz of [-0.42, 0.42] as const) {
     g.box([0.14, 0.04, 0.14], [lcx, 0.06, lcz + dz], iron);
     g.box([0.075, 0.96, 0.075], [lcx, 0.54, lcz + dz], oakDark);
   }
   g.box([0.06, 0.07, 0.84], [lcx, 0.44, lcz], oakDark);
-  const addQuayLecternLayer = (
-    size: [number, number, number],
-    localOffset: [number, number, number],
-    col: string
-  ) => {
+  const mount = (panel: THREE.BufferGeometry, colour: string) => {
     g.add(
-      new THREE.BoxGeometry(...size)
-        .translate(...localOffset)
+      panel
         .rotateX(lcTilt)
-        .rotateY(Math.PI / 2)
+        .rotateY(-Math.PI / 2)
         .translate(lcx, 1.02, lcz),
-      col
+      colour
     );
   };
-  addQuayLecternLayer([1.22, 0.075, 0.72], [0, 0, 0], oak);
-  addQuayLecternLayer([1.1, 0.022, 0.62], [0, 0.04, 0], plaqueFace);
-  // Navy enamel title header along upper edge of slanted board
-  addQuayLecternLayer([1.06, 0.018, 0.14], [0, 0.052, -0.21], navyHeader);
-  // Illustrated canal map & narrowboat watercolor panels
-  addQuayLecternLayer([0.56, 0.014, 0.3], [-0.22, 0.05, 0.07], canalRibbon);
-  addQuayLecternLayer([0.32, 0.016, 0.08], [-0.22, 0.052, 0.07], boatRed);
-  addQuayLecternLayer([0.56, 0.015, 0.05], [-0.22, 0.051, -0.05], boxwood);
-  addQuayLecternLayer([0.38, 0.014, 0.3], [0.3, 0.05, 0.07], '#dfd6c0');
-  addQuayLecternLayer([0.3, 0.015, 0.04], [0.3, 0.052, -0.01], navyHeader);
-  addQuayLecternLayer([0.28, 0.015, 0.03], [0.3, 0.052, 0.07], oakDark);
-  addQuayLecternLayer([0.24, 0.015, 0.03], [0.3, 0.052, 0.14], brass);
+  mount(new THREE.BoxGeometry(1.22, 0.075, 0.72), oak);
+  mount(new THREE.BoxGeometry(1.1, 0.022, 0.62).translate(0, 0.04, 0), plaqueFace);
+  mount(new THREE.BoxGeometry(1.06, 0.018, 0.14).translate(0, 0.052, -0.21), navyHeader);
 
-  // 2. Three Symmetrical Forged Wrought-Iron Canal Wharf Victorian Lantern Posts (`z = 7.2, 12.8, 21.4`)
-  for (const lz of [7.2, 12.8, 21.4] as const) {
-    const lx = -153.5;
+  for (const { x: lx, z: lz } of QUAY_LANTERNS) {
     g.add(new THREE.CylinderGeometry(0.14, 0.19, 0.24, 8).translate(lx, 0.12, lz), iron);
     g.add(new THREE.CylinderGeometry(0.055, 0.085, 2.38, 8).translate(lx, 1.42, lz), iron);
     g.box([0.38, 0.035, 0.035], [lx, 2.34, lz], iron);
@@ -45744,76 +45529,53 @@ function createCanalQuayPromenadeCraftGeometry(): {
     lens.box([0.2, 0.3, 0.2], [lx, 2.81, lz], '#ffe6ba');
   }
 
-  // 3. Twin Fluted Cast-Stone Waterside Planter Urns (`[-154.6, 0, 14.5]` & `[-154.6, 0, 21.6]`)
-  const lavender = '#6f579d';
-  const lavenderHi = '#8d75bc';
-  for (const uz of [14.5, 21.6] as const) {
-    const ux = -154.6;
+  const urns = waysideFlowers();
+  for (const { x: ux, z: uz } of [CANAL_VERGE.quayNorth, CANAL_VERGE.quaySouth]) {
     g.box([0.56, 0.14, 0.56], [ux, 0.07, uz], stoneShade);
     g.add(new THREE.CylinderGeometry(0.16, 0.22, 0.26, 12).translate(ux, 0.27, uz), stone);
     g.add(new THREE.CylinderGeometry(0.3, 0.18, 0.32, 12).translate(ux, 0.55, uz), stone);
     g.add(new THREE.CylinderGeometry(0.33, 0.3, 0.07, 12).translate(ux, 0.72, uz), stoneShade);
     g.add(new THREE.CylinderGeometry(0.27, 0.27, 0.04, 12).translate(ux, 0.75, uz), soil);
-    // Multi-layered faceted boxwood, lavender spikes & geranium/marigold blossoms replacing smooth spheres
-    for (let k = 0; k < 5; k += 1) {
-      const a = (k * Math.PI * 2) / 5 + 0.2;
-      g.add(
-        new THREE.DodecahedronGeometry(0.155, 0)
-          .scale(1.06, 0.9, 1.06)
-          .translate(ux + Math.cos(a) * 0.14, 0.87, uz + Math.sin(a) * 0.14),
-        k % 2 === 0 ? boxwood : boxwoodHi
-      );
-      g.add(
-        new THREE.DodecahedronGeometry(0.07, 0).translate(
-          ux + Math.cos(a) * 0.17,
-          0.99,
-          uz + Math.sin(a) * 0.17
-        ),
-        k % 2 === 0 ? bloomRed : bloomGold
-      );
-    }
-    g.add(new THREE.DodecahedronGeometry(0.145, 0).translate(ux, 1.01, uz), boxwoodHi);
-    for (const [ox, oz] of [
-      [-0.07, 0.05],
-      [0.06, -0.06],
-      [0, 0.08],
-    ] as const) {
-      g.add(
-        new THREE.ConeGeometry(0.044, 0.23, 5).translate(ux + ox, 1.16, uz + oz),
-        ox < 0 ? lavender : lavenderHi
+    for (let i = 0; i < 5; i++) {
+      const a = i * Math.PI * 0.5;
+      const r = i === 4 ? 0 : 0.163;
+      urns.plant(
+        ux + Math.cos(a) * r,
+        0.768,
+        uz + Math.sin(a) * r,
+        i === 4 ? 1.27 : 0.93,
+        i + uz,
+        i === 4 ? '#8651bb' : i % 2 ? '#ffe29a' : '#e03747',
+        i === 4
       );
     }
   }
+  urns.finish(g);
 
-  // 4. Bottle-Green Cast-Iron Park Litter Bin beside the existing quay bench (`[-155.8, 0, 21.0]`)
-  g.add(new THREE.CylinderGeometry(0.22, 0.24, 0.78, 12).translate(-155.8, 0.39, 21.0), binGreen);
-  g.add(new THREE.CylinderGeometry(0.25, 0.23, 0.08, 12).translate(-155.8, 0.82, 21.0), iron);
+  const { x: binX, z: binZ } = CANAL_VERGE.quayBin;
+  g.add(new THREE.CylinderGeometry(0.22, 0.24, 0.78, 12).translate(binX, 0.39, binZ), binGreen);
+  g.add(new THREE.CylinderGeometry(0.25, 0.23, 0.08, 12).translate(binX, 0.82, binZ), iron);
 
-  // 5. Heritage Boater Water-Tap Standpipe (`[-152.45, 0, 16.5]`), Coiled Rope & Timber Gangplank (`[-152.55, 0, 19.3]`)
-  g.box([0.36, 0.08, 0.36], [-152.45, 0.04, 16.5], stoneShade);
-  g.add(
-    new THREE.CylinderGeometry(0.065, 0.08, 0.94, 10).translate(-152.45, 0.54, 16.5),
-    waterBlue
-  );
-  g.add(new THREE.SphereGeometry(0.075, 8, 6).translate(-152.45, 1.04, 16.5), waterBlue);
-  g.box([0.14, 0.04, 0.04], [-152.34, 0.84, 16.5], brass);
-  // Coiled manila mooring rope & timber boat gangplank resting on chocks
-  for (let r = 0; r < 3; r += 1) {
+  // The hose post and the timber gangplank sit between the loaded pallets.
+  const { x: tapX, z: tapZ } = CANAL_VERGE.quayTap;
+  g.box([0.36, 0.08, 0.36], [tapX, 0.04, tapZ], stoneShade);
+  g.add(new THREE.CylinderGeometry(0.065, 0.08, 0.94, 10).translate(tapX, 0.54, tapZ), waterBlue);
+  g.add(new THREE.SphereGeometry(0.075, 8, 6).translate(tapX, 1.04, tapZ), waterBlue);
+  g.box([0.14, 0.04, 0.04], [tapX + 0.11, 0.84, tapZ], brass);
+  const { x: ropeX, z: ropeZ } = CANAL_VERGE.quayLine;
+  for (let r = 0; r < 3; r++)
     g.add(
-      new THREE.TorusGeometry(0.24 - r * 0.03, 0.028, 6, 14)
+      new THREE.TorusGeometry(0.24 - r * 0.03, 0.028, 8, 14)
         .rotateX(Math.PI / 2)
-        .translate(-152.45, 0.03 + r * 0.045, 15.55),
+        .translate(ropeX, 0.028 + r * 0.045, ropeZ),
       rope
     );
-  }
-  for (const dz of [-0.72, 0.72] as const) {
-    g.box([0.52, 0.08, 0.1], [-152.55, 0.04, 19.3 + dz], oakDark);
-  }
-  g.box([0.56, 0.06, 2.05], [-152.55, 0.11, 19.3], oak);
-  for (let i = -3; i <= 3; i += 1) {
-    g.box([0.54, 0.025, 0.04], [-152.55, 0.15, 19.3 + i * 0.28], oakDark);
-  }
-
+  const { x: boardX, z: boardZ } = CANAL_VERGE.quayBoards;
+  for (const dz of [-0.72, 0.72]) g.box([0.52, 0.08, 0.1], [boardX, 0.04, boardZ + dz], oakDark);
+  g.box([0.56, 0.06, 2.05], [boardX, 0.11, boardZ], oak);
+  for (let i = -3; i <= 3; i++)
+    g.box([0.54, 0.025, 0.04], [boardX, 0.15, boardZ + i * 0.28], oakDark);
+  for (const part of [...g.parts, ...lens.parts]) part.translate(0, ground, 0);
   const body = g.finish();
   body.name = 'canal-quay-promenade-craft';
   const lensGeometry = lens.finish();
@@ -45821,7 +45583,7 @@ function createCanalQuayPromenadeCraftGeometry(): {
   return { body, lens: lensGeometry };
 }
 
-const CANAL_QUAY_PROMENADE_CRAFT = createCanalQuayPromenadeCraftGeometry();
+export const CANAL_QUAY_PROMENADE_CRAFT = createCanalQuayPromenadeCraftGeometry();
 
 const CanalQuayPromenadeCraft: React.FC = React.memo(() => (
   <group name="canal-quay-promenade-craft">
@@ -45838,17 +45600,27 @@ const CanalQuayPromenadeCraft: React.FC = React.memo(() => (
       userData={{ noStaticBatch: true }}
       dispose={null}
     />
-    <group position={[-153.5, 0.04, 7.2]}>
-      <ExteriorLampPool radius={3.6} />
-    </group>
-    <group position={[-153.5, 0.04, 12.8]}>
-      <ExteriorLampPool radius={3.6} />
-    </group>
-    <group position={[-153.5, 0.04, 21.4]}>
-      <ExteriorLampPool radius={3.6} />
-    </group>
-    <group position={[-153.8, 1.02, 17.8]} rotation={[0, Math.PI / 2, 0]}>
+    {QUAY_LANTERNS.map(({ x, z }) => (
+      <group key={z} position={[x, 0.04, z]}>
+        <ExteriorLampPool radius={3.6} />
+      </group>
+    ))}
+    <group
+      position={[
+        CANAL_VERGE.quayReading.x,
+        SITE_LAYOUT.datum.terrain + 1.02,
+        CANAL_VERGE.quayReading.z,
+      ]}
+      rotation={[0, -Math.PI / 2, 0]}
+    >
       <group rotation={[0.44 - Math.PI / 2, 0, 0]}>
+        <mesh
+          name="flourish-wharf-enamel"
+          {...QUAY_ENAMEL}
+          position={[0, -0.077, 0.054]}
+          receiveShadow
+          dispose={null}
+        />
         <Text
           position={[0, 0.21, 0.066]}
           fontSize={0.07}
@@ -47599,7 +47371,8 @@ function createBusStopVergeCraftGeometry(): {
 
   // 1. Overflowing Cotswold-stone commuter garden beds north & south of the bus shelter pad
   // (strictly on the median x in [27.9..29.9], clear of both roads and the [137.8..142.2] pad).
-  const geraniumVerge = '#cc3632';
+  const geraniumVerge = '#e04335';
+  const flowers = waysideFlowers();
   for (const [zStart, count, bedIndex] of [
     [132.6, 3, 0],
     [144.8, 5, 1],
@@ -47613,23 +47386,23 @@ function createBusStopVergeCraftGeometry(): {
       for (const ox of [-0.26, 0.26] as const) {
         for (const oz of [-0.34, 0.0, 0.34] as const) {
           const idx = bedIndex + s + (ox > 0 ? 1 : 0) + (oz > 0 ? 2 : oz < 0 ? 0 : 1);
-          g.add(
-            new THREE.DodecahedronGeometry(0.175, 0)
-              .scale(1.08, 0.86, 1.08)
-              .translate(bx + ox, 0.39, bz + oz),
-            idx % 2 === 0 ? hedgeDark : hedgeLight
+          const spike = idx % 3 === 0;
+          const tint = spike
+            ? '#a091dc'
+            : idx % 3 === 1
+              ? '#ffb333'
+              : s % 2 === 0
+                ? geraniumVerge
+                : hydrangea;
+          flowers.plant(
+            bx + ox,
+            0.297,
+            bz + oz,
+            1.23 + 0.19 * Math.sin(idx * 7.9),
+            idx + (s + 1) * 3.147,
+            tint,
+            spike
           );
-          if (idx % 3 === 0) {
-            g.add(
-              new THREE.ConeGeometry(0.052, 0.25, 5).translate(bx + ox, 0.56, bz + oz),
-              lavender
-            );
-          } else {
-            g.add(
-              new THREE.DodecahedronGeometry(0.074, 0).translate(bx + ox, 0.51, bz + oz),
-              idx % 3 === 1 ? marigold : s % 2 === 0 ? geraniumVerge : hydrangea
-            );
-          }
         }
       }
     }
@@ -47674,11 +47447,34 @@ function createBusStopVergeCraftGeometry(): {
     g.box([0.52, 0.035, 0.054], [fx + ox * cY, py, fz - ox * sY], oak, yaw);
   }
 
-  // 4. Twin Victorian Cast-Iron Bus-Stop Lantern Posts flanking the shelter ([28.35, 0, 136.95 / 144.05])
-  for (const lz of [136.95, 144.05] as const) {
+  // 4. Twin Victorian Cast-Iron Bus-Stop Lantern Posts flanking the shelter ([28.35, 0, 136.18 / 144.05])
+  for (const lz of [136.18, 144.05] as const) {
     const lx = 28.35;
     g.add(new THREE.CylinderGeometry(0.16, 0.21, 0.16, 10).translate(lx, 0.08, lz), stoneDark);
     g.add(new THREE.CylinderGeometry(0.062, 0.092, 2.48, 10).translate(lx, 1.38, lz), iron);
+    for (const [y, radius, height] of [
+      [0.22, 0.137, 0.142],
+      [0.342, 0.108, 0.092],
+      [0.874, 0.098, 0.046],
+      [2.493, 0.081, 0.043],
+      [2.755, 0.172, 0.034],
+      [3.056, 0.193, 0.04],
+      [3.271, 0.043, 0.116],
+    ]) {
+      g.add(
+        new THREE.CylinderGeometry(radius, radius, height, 12).translate(lx, y, lz),
+        y === 0.874 || y > 3.24 ? '#ca9d44' : heritageGreen
+      );
+    }
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3;
+      g.beam(
+        [lx + Math.cos(a) * 0.118, 2.742, lz + Math.sin(a) * 0.118],
+        [lx + Math.cos(a) * 0.148, 3.056, lz + Math.sin(a) * 0.148],
+        0.016,
+        iron
+      );
+    }
     g.add(new THREE.CylinderGeometry(0.17, 0.11, 0.14, 8).translate(lx, 2.68, lz), iron);
     g.add(new THREE.CylinderGeometry(0.03, 0.21, 0.18, 8).translate(lx, 3.16, lz), iron);
     lens.add(new THREE.CylinderGeometry(0.13, 0.1, 0.32, 8).translate(lx, 2.91, lz), '#fff2cf');
@@ -47691,7 +47487,6 @@ function createBusStopVergeCraftGeometry(): {
   const mailRed = '#b81d24';
   const bikeSage = '#3c6e59';
   const bikeOchre = '#c9822b';
-  const amberLed = '#f59e0b';
   const wicker = '#a87d48';
   const geranium = '#cc3632';
 
@@ -47705,6 +47500,23 @@ function createBusStopVergeCraftGeometry(): {
   g.add(new THREE.SphereGeometry(0.24, 12, 8).scale(1, 0.55, 1).translate(pbx, 1.37, pbz), mailRed);
   g.box([0.04, 0.06, 0.22], [pbx - 0.215, 1.16, pbz], iron); // front mail aperture facing road (-X)
   g.box([0.03, 0.22, 0.16], [pbx - 0.218, 0.94, pbz], cream); // collection times plate
+
+  // Cast crown and a hinged rear collection door inset in the curved pillar.
+  for (const [y, radius, shade] of [
+    [0.274, 0.244, iron],
+    [1.256, 0.235, '#861522'],
+    [1.36, 0.26, '#e14039'],
+  ] as const)
+    g.add(new THREE.CylinderGeometry(radius, radius, 0.038, 20).translate(pbx, y, pbz), shade);
+  g.rolled([0.076, 0.042, 0.293], [pbx - 0.224, 1.212, pbz], mailRed, 0.012);
+  g.rolled([0.073, 0.636, 0.243], [pbx + 0.197, 0.725, pbz], '#7d141c', 0.02);
+  g.rolled([0.06, 0.601, 0.219], [pbx + 0.216, 0.725, pbz], mailRed, 0.015);
+  for (const y of [0.508, 0.933])
+    g.add(
+      new THREE.CylinderGeometry(0.019, 0.019, 0.112, 8).translate(pbx + 0.23, y, pbz - 0.118),
+      iron
+    );
+  g.round([pbx + 0.25, 0.728, pbz + 0.076], [0.022, 0.024, 0.02], '#dbb04a');
 
   // 5b. Two parked commuter bicycles inside the 3-hoop Sheffield cycle rack (`[28.95, 0, 143.35]`)
   for (const [dx, col, hasBasket] of [
@@ -47734,8 +47546,11 @@ function createBusStopVergeCraftGeometry(): {
   // 5c. Slim Dark-Slate & Amber-LED Real-Time Bus Arrival Display suspended cleanly under front shelter fascia
   g.box([0.14, 0.26, 1.32], [27.88, 2.34, 140.0], iron);
   g.box([0.025, 0.18, 1.2], [27.805, 2.34, 140.0], '#111618');
-  g.box([0.03, 0.038, 0.96], [27.8, 2.38, 140.0], amberLed);
-  g.box([0.03, 0.034, 0.74], [27.8, 2.3, 140.0], amberLed);
+  // The actual service notice sits on the dark face (TransitServiceBoard).
+  for (const z of [139.5, 140.5]) {
+    g.box([0.038, 0.328, 0.042], [27.896, 2.631, z], heritageGreen);
+    g.box([0.21, 0.045, 0.064], [27.983, 2.78, z], heritageGreen);
+  }
 
   // 5d. Heritage bottle-green cast-iron rear pedestrian guard rail along back shelter curb (`x = 30.18, z in [137.9..142.1]`)
   for (const gz of [137.95, 139.32, 140.68, 142.05] as const) {
@@ -47747,7 +47562,7 @@ function createBusStopVergeCraftGeometry(): {
 
   // 5e. Twin hanging wicker floral baskets suspended from the Victorian lamppost scroll arms
   for (const [lz, dir] of [
-    [136.95, 1],
+    [136.18, 1],
     [144.05, -1],
   ] as const) {
     const lx = 28.35;
@@ -47755,26 +47570,17 @@ function createBusStopVergeCraftGeometry(): {
     g.beam([lx, 2.26, lz], [lx, 2.26, bz], 0.026, iron);
     g.add(new THREE.CylinderGeometry(0.012, 0.012, 0.18, 6).translate(lx, 2.15, bz), iron);
     g.add(new THREE.CylinderGeometry(0.18, 0.12, 0.15, 10).translate(lx, 1.98, bz), wicker);
-    for (let k = 0; k < 4; k += 1) {
+    g.beam([lx, 2.47, lz], [lx, 2.26, bz], 0.023, iron);
+    for (let k = 0; k < 4; k++) {
       const a = (k * Math.PI) / 2;
-      g.add(
-        new THREE.DodecahedronGeometry(0.11, 0).translate(
-          lx + Math.cos(a) * 0.1,
-          2.1,
-          bz + Math.sin(a) * 0.1
-        ),
-        k % 2 === 0 ? hedgeDark : hedgeLight
-      );
-      g.add(
-        new THREE.DodecahedronGeometry(0.056, 0).translate(
-          lx + Math.cos(a) * 0.13,
-          2.18,
-          bz + Math.sin(a) * 0.13
-        ),
-        k % 2 === 0 ? geranium : marigold
-      );
+      const x = lx + Math.cos(a) * 0.108;
+      const z = bz + Math.sin(a) * 0.108;
+      flowers.plant(x, 2.046, z, 0.86, lz + k * 2, k % 2 ? marigold : geranium);
+      g.beam([lx, 2.25, bz], [x, 2.053, z], 0.009, iron);
     }
   }
+
+  flowers.finish(g);
 
   // 5f. Third Victorian verge dusk lantern bollard south of the commuter flowerbeds ([28.35, 0, 151.1])
   // and slatted oak commuter waiting bench on dressed flagstones north of fingerpost ([29.05, 0, 129.6])
@@ -47853,8 +47659,8 @@ function createBusStopVergeCraftGeometry(): {
 
   // 6b. Crisp cream/buff ribbed tactile blister-paving strip along the boarding kerb edge in front of the shelter
   // Seated cleanly at y = 0.057..0.069 (proud of shelter apron 0.044 & flat ochre band 0.056 -> zero z-fighting)
-  g.box([0.36, 0.008, 5.4], [27.44, 0.061, 140.0], tactileCream);
-  for (let i = 0; i < 24; i += 1) {
+  g.box([0.36, 0.008, 4.8], [27.44, 0.061, 140.3], tactileCream);
+  for (let i = 3; i < 24; i += 1) {
     const sz = 137.45 + i * 0.222;
     for (const sx of [27.36, 27.52] as const) {
       g.box([0.064, 0.008, 0.064], [sx, 0.067, sz], tactileStud);
@@ -48072,7 +47878,7 @@ const BusStopVergeCraft: React.FC = React.memo(() => (
           anchorY="middle"
           surface="painted"
         >
-          EVERY 20 MINS
+          EVERY 4 HOURS
         </Text>
       </group>
     </group>
@@ -48093,7 +47899,7 @@ const BusStopVergeCraft: React.FC = React.memo(() => (
     <group position={[28.4, 0.04, 140.0]}>
       <ExteriorLampPool radius={3.6} />
     </group>
-    <group position={[28.35, 0.04, 136.95]}>
+    <group position={[28.35, 0.04, 136.18]}>
       <ExteriorLampPool radius={3.6} />
     </group>
     <group position={[28.35, 0.04, 144.05]}>
@@ -48829,23 +48635,22 @@ export const CuteCar: React.FC<{
   );
 });
 
-// Shared soft radial-gradient shadow blob for parked cars (created once at module load)
-const createCarShadowTexture = (): THREE.CanvasTexture => {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const grad = ctx.createRadialGradient(32, 32, 6, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(0,0,0,0.55)');
-    grad.addColorStop(0.6, 'rgba(0,0,0,0.3)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 64, 64);
+// Shared by parked cars and ground contacts. A null 2D context used to
+// produce a completely transparent canvas, and a DOM-free import threw.
+// Sample the original 6-32 px radial mask at pixel centres; black RGB,
+// with alpha stops of 0.55, 0.30 and 0 at 0%, 60% and 100% respectively.
+const createCarShadowTexture = (): THREE.DataTexture => {
+  const pixels = new Uint8Array(64 * 64 * 4);
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 64; x++) {
+      const radius = Math.hypot(x - 31.5, y - 31.5);
+      const t = THREE.MathUtils.clamp((radius - 6) / 26, 0, 1);
+      const alpha = t < 0.6 ? 0.55 - (0.25 * t) / 0.6 : 0.75 * (1 - t);
+      pixels[4 * (y * 64 + x) + 3] = Math.round(255 * alpha);
+    }
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  const tex = createLinearDataTexture(pixels, 64, 64);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
 };
 const CAR_SHADOW_TEXTURE = createCarShadowTexture();
@@ -49921,7 +49726,7 @@ const RailwayTunnelMouth: React.FC<{
         receiveShadow
       />
       <group name="railway-tunnel-oaks">
-        <InstancedTreeField trees={ROAD_TUNNEL_TREES} />
+        <InstancedTreeField trees={RAIL_TUNNEL_TREES} />
       </group>
 
       {/* ===== BORE ===== */}
@@ -54052,10 +53857,9 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
 
       {/* ========== PATH AMENITIES & FURNITURE ========== */}
 
-      {/* Victorian lamps along the towpath's outer edge, in line with the
-          crossing lamp at x -156.7; at x -155 they stood in its paving. */}
-      {[80, 40, 0, -80].map((z) => (
-        <PathLamp key={z} position={[-156.7, 0, z]} style="victorian" />
+      {/* Victorian lamps along the towpath's outer edge. */}
+      {CANAL_TOWPATH_LAMPS.map((position) => (
+        <PathLamp key={position[2]} position={position} style="victorian" />
       ))}
       {/* Real light reaches the raised timber; Low keeps the shared glass and ground pools.
           Working if the two dry-bank fixtures leave both approach flights clear. */}

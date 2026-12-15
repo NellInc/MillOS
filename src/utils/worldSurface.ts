@@ -140,6 +140,7 @@
  */
 
 import * as THREE from 'three';
+import { injectCloudShadow } from '../shaders/skyClouds';
 import {
   SURFACE_WETNESS,
   WET_GROUND_GLSL,
@@ -156,7 +157,7 @@ import {
 import { AGEING_BODY_GLSL, AGEING_PARS_GLSL } from './surfaceAgeing';
 
 /** Bump BY HAND whenever the injected GLSL below changes. Never derive this. */
-const WORLD_SURFACE_PROGRAM_VERSION = 'v24';
+const WORLD_SURFACE_PROGRAM_VERSION = 'v25';
 
 /** Where a rib's crown sits within its pitch, 0-1 (the trapezoid in FRAGMENT_BODY). */
 export const RIB_CROWN_PHASE = 0.4;
@@ -399,6 +400,8 @@ export interface WorldSurfaceProfile {
   readonly ribPeriod?: number;
   /** Metres from rib crown to trough. */
   readonly ribDepth?: number;
+  /** Damp earth and clod colour in the troughs of planted rows. */
+  readonly tilled?: boolean;
   /** The world axis the rib profile varies along: 0 = X, 1 = Z. */
   readonly ribAxis?: 0 | 1;
   /**
@@ -1122,6 +1125,8 @@ interface WorldSurfaceUniforms {
   readonly uSurfMask: { value: THREE.Vector4 };
   /** x meso amplitude, y meso frequency (1/m), z relief, w meso fade metres. */
   readonly uSurfDetail: { value: THREE.Vector4 };
+  /** Cloth, skin, tilled ground. Uniform selectors keep the shared program. */
+  readonly uSurfFibre: { value: THREE.Vector3 };
   /** x datum Y, y grime height, z macro frequency (1/m), w object-space select. */
   readonly uSurfSpan: { value: THREE.Vector4 };
   readonly uSurfGrime: { value: THREE.Color };
@@ -1293,6 +1298,7 @@ const FRAGMENT_PARS = /* glsl */ `
 uniform float uSurfStrength;
 uniform vec4 uSurfMask;
 uniform vec4 uSurfDetail;
+uniform vec3 uSurfFibre;
 uniform vec4 uSurfSpan;
 uniform vec3 uSurfGrime;
 uniform vec3 uSurfDust;
@@ -1502,7 +1508,21 @@ ${SHEEN_CLASS_GLSL}
   float surfMacro = surfNoise( surfField * uSurfSpan.z ) - 0.5;
   float surfNear = 1.0 - smoothstep( uSurfDetail.w * 0.45, uSurfDetail.w, surfViewDist );
   float surfMesoRaw = surfFbm( surfField * uSurfDetail.y );
+  // A grazing road or a distant roof can cover several noise cells per
+  // pixel even while the camera is inside the distance fade.
+  vec3 surfFoot = fwidth( surfField ) * uSurfDetail.y;
+  surfNear *= 1.0 - smoothstep( 0.16, 0.54, max( surfFoot.x, max( surfFoot.y, surfFoot.z ) ) );
   float surfMeso = ( surfMesoRaw - 0.5 ) * surfNear;
+  vec2 surfWeaveSlope = vec2( 0.0 );
+  if ( uSurfFibre.x > 0.0 ) {
+    // Workwear twill on the rest pose. Fade the diagonal before the
+    // threads become a pixel wide, including on foreshortened sleeves.
+    float yarn = dot( vSurfObject, vec3( 64.0, 83.0, -58.0 ) ) + surfMesoRaw;
+    float resolved = 1.0 - smoothstep( 0.13, 0.36, fwidth( yarn ) );
+    float fibre = cos( yarn * 6.2831853 );
+    surfWeaveSlope = vec2( dFdx( fibre ), dFdy( fibre ) ) * resolved * surfNear;
+    surfMeso += 0.14 * fibre * resolved * surfNear;
+  }
 
   // How much this fragment faces the sky, and how much it faces sideways. The
   // two soiling terms are geometric OPPOSITES and were originally allowed to
@@ -1615,6 +1635,11 @@ ${SHEEN_CLASS_GLSL}
     float surfRibT = fract( surfRibCoord / uSurfDeck.x );
     float surfRib = smoothstep( 0.1, 0.24, surfRibT ) - smoothstep( 0.56, 0.7, surfRibT );
     float surfRibFade = 1.0 - smoothstep( uSurfDeck.x * 0.12, uSurfDeck.x * 0.35, fwidth( surfRibCoord ) );
+    if ( uSurfFibre.z > 0.0 ) {
+      // Colour the clods without rounding off the steep sides of each rut.
+      diffuseColor.rgb *= 1.0 + ( vec3( 0.16, 0.115, 0.075 ) * ( surfRib - 0.5 )
+        + vec3( 0.42, 0.38, 0.30 ) * surfMeso ) * surfRibFade * surfKill;
+    }
     surfRibHeight = surfRib * uSurfDeck.y * surfRibFade * surfKill;
     diffuseColor.rgb *= 1.0 - ( 1.0 - surfRib ) * 0.14 * surfRibFade * surfKill;
   }
@@ -1629,8 +1654,11 @@ ${SHEEN_CLASS_GLSL}
     1.0
   );
   roughnessFactor = mix( roughnessFactor, 0.95, surfSoiled );
-  roughnessFactor = clamp( mix( roughnessFactor, 0.32, surfEdge * surfClsRim ), 0.04, 1.0 );
-  metalnessFactor = clamp( mix( metalnessFactor, 1.0, surfEdge * 0.5 * surfClsRimMetal ), 0.0, 1.0 );
+  // Only hard substrates expose polished edges. The previous shared
+  // Fresnel path was turning wool and skin into conductors at grazing angles.
+  float surfHardEdge = surfEdge * ( 1.0 - uSurfFibre.x - uSurfFibre.y - uSurfRib.w );
+  roughnessFactor = clamp( mix( roughnessFactor, 0.32, surfHardEdge * surfClsRim ), 0.04, 1.0 );
+  metalnessFactor = clamp( mix( metalnessFactor, 1.0, surfHardEdge * 0.5 * surfClsRimMetal ), 0.0, 1.0 );
 ${AGEING_BODY_GLSL}
   float surfRoughPre = roughnessFactor;
 
@@ -1699,6 +1727,8 @@ ${EDGE_BODY_GLSL}
     + vec2( dFdx( surfRibHeight ), dFdy( surfRibHeight ) )
     + vec2( dFdx( surfHardHeight ), dFdy( surfHardHeight ) )
     + vec2( dFdx( surfEdgeHeight ), dFdy( surfEdgeHeight ) );
+
+  surfDh += surfWeaveSlope * ( 0.00014 * surfKill );
   normal = surfPerturbNormal( -vViewPosition, normal, surfDh );
   // Independent of the static finish kill switch and evaluated in world space.
   float surfPuddleMask = 0.0;
@@ -1779,7 +1809,30 @@ const BOUNCE_BODY = /* glsl */ `
     float surfLeafRim = pow( 1.0 - clamp( dot( normal, geometryViewDir ), 0.0, 1.0 ), 2.2 );
     reflectedLight.directDiffuse += material.diffuseContribution * vec3( 0.44, 0.50, 0.08 )
       * surfSunLit * ( 0.32 * surfCrownUp + 0.38 * surfLeafRim ) * surfFoliage;
-    reflectedLight.indirectDiffuse *= mix( 1.0, mix( 0.74, 1.08, surfCrownUp ), surfFoliage );
+    // The thin edges of bent leaves admit sky even on the unlit face.
+    // Preserve the incoming light level: no glow in dark fields.
+    vec3 leafScatter = vec3( 0.55, 0.56, 0.23 ) * surfLeafRim * (1.0 - surfSunLit);
+    reflectedLight.indirectDiffuse *= 1.0 + surfFoliage
+      * (mix( -0.22, 0.13, surfCrownUp ) + leafScatter);
+  }
+  if ( uSurfFibre.y > 0.0 ) {
+    // Diffuse sky return at the terminator. Modulate incident fill, so
+    // unlit faces stay dark and the specular eye catches stay crisp.
+    float wrap = 1.0 - smoothstep( 0.0, 0.32, dot( reflectedLight.directDiffuse, vec3( 0.2126, 0.7152, 0.0722 ) ) );
+    // Diffusion favours the cheek planes; a narrower warm return catches
+    // ears and the profile of the nose. The underside stays in shadow.
+    float plane = smoothstep( -0.86, 0.36, vSurfNormalW.y );
+    float profile = 1.0 - clamp( surfFacing, 0.0, 1.0 );
+    vec3 warmth = mix( vec3(0.27, 0.10, 0.06), vec3(0.93, 0.79, 0.71), plane );
+    warmth += vec3(0.68, 0.22, 0.13) * profile * profile;
+    reflectedLight.indirectDiffuse *= 1.0 + warmth * wrap * surfKill;
+  } else if ( uSurfFibre.x > 0.0 ) {
+    // Soft fibre sheen from grazing sky, kept separate from the metallic
+    // edge wear of railings and from the weave's near-field relief.
+    float nap = 1.0 - clamp( surfFacing, 0.0, 1.0 );
+    float hem = smoothstep( -0.64, 0.60, vSurfNormalW.y );
+    reflectedLight.indirectDiffuse *= 1.0 + surfKill *
+      (vec3(0.34,0.41,0.50) * nap * nap + vec3(0.27) * hem);
   }
   if ( surfWetFilm > 0.0 || surfPuddleMask > 0.0 ) {
     #ifdef USE_FOG
@@ -1855,6 +1908,13 @@ function buildWorldSurfaceUniforms(
     uSurfStrength: WORLD_SURFACE_STRENGTH,
     uSurfMask: {
       value: new THREE.Vector4(settings.grime, settings.dust, settings.edge, settings.macro),
+    },
+    uSurfFibre: {
+      value: new THREE.Vector3(
+        profile === 'fabric' ? 1 : 0,
+        profile === 'skin' ? 1 : 0,
+        settings.tilled ? 1 : 0
+      ),
     },
     uSurfDetail: {
       value: new THREE.Vector4(
@@ -1962,6 +2022,7 @@ function injectWorldSurface(
   worldRest: boolean
 ): void {
   Object.assign(shader.uniforms, uniforms);
+  injectCloudShadow(shader);
   const body = worldRest ? VERTEX_BODY_REST : VERTEX_BODY;
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\n${VERTEX_PARS}`)

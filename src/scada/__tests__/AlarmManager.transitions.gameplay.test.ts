@@ -46,6 +46,19 @@ describe('AlarmManager alarm-type transitions', () => {
     vi.useRealTimers();
   });
 
+  it('cannot alarm or recover on stale data, or retain a contradictory alarm after a signal failure', () => {
+    const manager = new AlarmManager([levelTag]);
+    vi.advanceTimersByTime(5001);
+    sample(manager, 97, 'STALE');
+    expect(activeKeys(manager)).toEqual([]);
+    sample(manager, 97);
+    sample(manager, 50, 'STALE');
+    expect(activeKeys(manager)).toEqual(['HIHI:UNACK']);
+    sample(manager, 0, 'BAD');
+    sample(manager, 8);
+    expect(activeKeys(manager)).toEqual(['BAD_QUALITY:RTN_UNACK', 'HIHI:RTN_UNACK', 'LO:UNACK']);
+  });
+
   it('retires the bad-quality alarm when the signal recovers into a high band', () => {
     const manager = new AlarmManager([levelTag]);
     vi.advanceTimersByTime(5_001);

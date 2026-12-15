@@ -57,27 +57,35 @@ interface SetpointService {
   writeSetpoint(tagId: string, value: number): Promise<boolean>;
   getValue?(tagId: string): { value: unknown } | undefined;
   getMode?(): string;
+  claimRollDemand?(): () => boolean;
+}
+
+/** Also called on return from a live link: the slider may not have moved since Apply. */
+export function syncRollSpeedSetpoints(service: SetpointService): void {
+  if (isBenchmarkRuntime() || (service.getMode && service.getMode() !== 'simulation')) return;
+  const rate = useProductionStore.getState().productionSpeed;
+  if (!Number.isFinite(rate)) return;
+  const rpm = rollSpeedForLineRate(Math.min(LINE_RATE_MAX, Math.max(LINE_RATE_MIN, rate)));
+  const current = service.claimRollDemand?.();
+  for (const tagId of ROLL_SPEED_SETPOINT_TAG_IDS) {
+    // A subscriber can change the rate during the preceding synchronous
+    // adapter notification. Do not overwrite its newer demand on return.
+    if (current && !current()) return;
+    const held = service.getValue?.(tagId)?.value;
+    if (typeof held === 'number' && Math.abs(held - rpm) < 1e-6) continue;
+    void service.writeSetpoint(tagId, rpm).catch(() => undefined);
+  }
 }
 
 /** Keep the four setpoints at the line rate; returns the unsubscribe. Inert in benchmarks. */
 export function bindRollSpeedSetpoints(service: SetpointService): () => void {
   if (isBenchmarkRuntime()) return () => undefined;
-  const push = (rate: number) => {
-    // A live or hybrid plant's setpoints belong to its PLC: never written from here.
-    if (!Number.isFinite(rate) || (service.getMode && service.getMode() !== 'simulation')) return;
-    const rpm = rollSpeedForLineRate(Math.min(LINE_RATE_MAX, Math.max(LINE_RATE_MIN, rate)));
-    for (const tagId of ROLL_SPEED_SETPOINT_TAG_IDS) {
-      const held = service.getValue?.(tagId)?.value;
-      if (typeof held === 'number' && Math.abs(held - rpm) < 1e-6) continue;
-      void service.writeSetpoint(tagId, rpm).catch(() => undefined);
-    }
-  };
-  push(useProductionStore.getState().productionSpeed);
+  syncRollSpeedSetpoints(service);
   let last = useProductionStore.getState().productionSpeed;
   return useProductionStore.subscribe((state) => {
     if (state.productionSpeed === last) return;
     last = state.productionSpeed;
-    push(last);
+    syncRollSpeedSetpoints(service);
   });
 }
 

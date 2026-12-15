@@ -1,5 +1,10 @@
+import { useEffect } from 'react';
+import { mountRidgeLight } from '../../shaders/ridgeLight';
+import { useGraphicsStore } from '../../stores/graphicsStore';
+import { getTerrainGridSegments } from '../terrain/terrainTypes';
+import { sampleSceneryGroundHeight } from './foothillGround';
 import { InteriorLightRig } from './InteriorLightRig';
-import { OptimizedSkySystem } from './OptimizedSkySystem';
+import { MOUNTAIN_RIDGE_GEOMETRIES, OptimizedSkySystem } from './OptimizedSkySystem';
 import { SceneEnvironmentIBL } from './SceneEnvironmentIBL';
 import { SunShadowRig } from './SunShadowRig';
 import { NearHorizonCity } from './NearHorizonCity';
@@ -31,6 +36,18 @@ import { Precipitation } from './Precipitation';
  * directions, with the sky's own colours.
  */
 export function OptimizedFactoryEnvironment() {
+  const shaded = useGraphicsStore((state) => state.graphics.quality !== 'low');
+  useEffect(() => {
+    if (shaded) {
+      // One canonical height field. A quality change must not move a shadow.
+      const segments = getTerrainGridSegments('high');
+      return mountRidgeLight(
+        (x, z) => sampleSceneryGroundHeight(x, z, segments),
+        MOUNTAIN_RIDGE_GEOMETRIES[0]
+      );
+    }
+  }, [shaded]);
+
   return (
     <group name="optimized-factory-environment">
       <OptimizedSkySystem />

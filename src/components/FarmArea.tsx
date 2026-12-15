@@ -1,19 +1,36 @@
 import { FarmFenceRun } from './scenery/FarmFenceRun';
 import type { FarmFenceEnd } from './scenery/farmFenceGeometry';
 import {
+  BUS_SHELTER_SITE,
+  BUS_TURNAROUND,
   FARM_FURROW_PITCH,
   FARM_REALM_PATHS,
+  FRONT_POND_APPROACH,
+  inRealmPatch,
   inRealmPath,
   LAKE_APPROACH_PATH,
+  WORLD_REALM_PATCHES,
+  WORLD_REALM_PATHS,
   type RealmPath,
 } from '../constants/publicRealmLayout';
-import { FarmPublicRealm } from './scenery/WorldPublicRealm';
+import { inPerimeterKerbFootprint, PERIMETER_KERB_CROSSINGS } from './exterior/perimeterKerbLayout';
+import { FarmPublicRealm, SOUTH_FIELD_OFFSET_Z } from './scenery/WorldPublicRealm';
 import {
   generateSleeperWoodNormal,
   generateSleeperWoodRoughness,
 } from '../textures/railwayBallast';
 import { generateGravelPathNormal } from '../textures/gravelPath';
 import { generatePavedPathNormal, generatePavedPathRoughness } from '../textures/pavedPath';
+import { FarmHarvester } from './scenery/FarmHarvester';
+import { receiveHarvestLight } from './scenery/harvestLights';
+import {
+  FEED_REACH,
+  GRAIN_FEED,
+  GRAIN_SHOOTS,
+  placeStool,
+  tillerReach,
+} from './scenery/harvestStraw';
+import { HARVEST_LANES, HALF_CROP, FIELD_CENTRE_Z } from '../simulation/farmHarvest';
 import { ScarecrowCraft } from './scenery/ScarecrowCraft';
 import { ServiceEntranceLighting } from './exterior/ServiceEntranceLighting';
 import {
@@ -33,6 +50,7 @@ import { HeartParticle } from './effects/HeartParticle';
 import { playCritterSound } from '../utils/critterAudio';
 import { shouldRunThisFrame } from '../utils/frameThrottle';
 import { applyWorldSurface } from '../utils/worldSurface';
+import { createColorDataTexture } from '../utils/textureGenerator';
 import { Cat } from './scenery/Cat';
 import { AuthoredPropTrim } from './scenery/AuthoredPropTrim';
 import { useReducedMotion } from '../hooks/useReducedMotion';
@@ -499,13 +517,9 @@ farmPathCobbleNormal.needsUpdate = true;
 // Shared Geometries - created once at module load
 type GrainPoint = [number, number, number];
 
-/** One stool's three shoots: root x, root z, height, tip lean x, tip lean z. */
-const GRAIN_SHOOTS = [
-  [0, 0, 1.5, 0.035, 0.02],
-  [-0.08, 0.06, 1.36, -0.03, 0.025],
-  [0.09, -0.06, 1.25, 0.04, -0.025],
-] as const;
-const GRAIN_STEM_COLOURS = ['#84935a', '#909e63', '#7b8f57'] as const;
+// Ripe straw under the ears, a little green still in the lower leaves.
+// The same straw and splay feed the near and distant silhouettes.
+const GRAIN_STEM_COLOURS = ['#dabb6e', '#c4ac60', '#aa9f52'] as const;
 
 /** Stands a culm on its root and leans it quadratically toward its tip. */
 function bendCulm(
@@ -524,14 +538,128 @@ function bendCulm(
     p.setZ(i, p.getZ(i) + z + leanZ * t * t);
   }
   stem.computeVertexNormals();
+  // A split cylinder seam should not draw a black line down the straw.
+  const n = stem.getAttribute('normal');
+  const radial = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    if (Math.abs(n.getY(i)) > 0.95) continue; // end caps
+    const t = p.getY(i) / height;
+    const dx = p.getX(i) - x - leanX * t * t;
+    const dz = p.getZ(i) - z - leanZ * t * t;
+    radial.set(dx, (-2 * t * (dx * leanX + dz * leanZ)) / height, dz).normalize();
+    n.setXYZ(i, radial.x, radial.y, radial.z);
+  }
   return stem;
+}
+
+// The two LODs share the same occlusion gradient up the straw.
+function shadeCulm(stem: THREE.BufferGeometry, height: number) {
+  const stalk = stem.getAttribute('color');
+  for (let k = 0; k < stalk.count; k++) {
+    const t = stem.getAttribute('position').getY(k) / height;
+    stalk.setXYZ(
+      k,
+      stalk.getX(k) * (0.28 + 0.72 * t),
+      stalk.getY(k) * (0.31 + 0.69 * t),
+      stalk.getZ(k) * (0.27 + 0.73 * t)
+    );
+  }
+}
+
+// The ear bends outward under its own weight. Deform the rachis, husks,
+// beards and distant spindle together, holding the attachment point fixed.
+function dressGrainEar(g: THREE.BufferGeometry, shoot: number) {
+  const [x, z, height, leanX, leanZ] = GRAIN_SHOOTS[shoot];
+  const radius = Math.hypot(leanX, leanZ);
+  const dx = leanX / radius,
+    dz = leanZ / radius;
+  const start = Math.atan2(2 * radius, height);
+  // A short upright leader and two heavier ears at the sides. Travel along
+  // the curve in metres, carrying thickness and normals around its axis.
+  const curl = shoot === 0 ? 1.53 : shoot === 1 ? 3.85 : 3.07;
+  const cos0 = Math.cos(start),
+    sin0 = Math.sin(start);
+  const p = g.getAttribute('position'),
+    n = g.getAttribute('normal');
+  const c = g.getAttribute('color');
+  const normal = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const t = Math.max(0, p.getY(i) - height);
+    const angle = start + curl * t;
+    const along = Math.cos(angle),
+      down = Math.sin(angle);
+    const across = (p.getX(i) - x - leanX) * dx + (p.getZ(i) - z - leanZ) * dz;
+    const bend = (cos0 - along) / curl + across * (along - 1);
+    p.setXYZ(
+      i,
+      p.getX(i) + bend * dx,
+      p.getY(i) + (down - sin0) / curl - t - across * down,
+      p.getZ(i) + bend * dz
+    );
+    normal.fromBufferAttribute(n, i);
+    const face = normal.x * dx + normal.z * dz,
+      rise = normal.y / (1 - curl * across);
+    const turn = face * (along - 1) + rise * down;
+    normal.set(normal.x + turn * dx, rise * along - face * down, normal.z + turn * dz);
+    normal.normalize();
+    n.setXYZ(i, normal.x, normal.y, normal.z);
+    const sun = THREE.MathUtils.smoothstep(t, 0, 0.21);
+    const crease = 0.7 + 0.3 * THREE.MathUtils.smoothstep(normal.y, -0.85, 0.15);
+    c.setXYZ(
+      i,
+      c.getX(i) * crease,
+      c.getY(i) * crease * (0.81 + 0.19 * sun),
+      c.getZ(i) * crease * (0.68 + 0.32 * sun)
+    );
+  }
+}
+
+// With the same eight triangles, let the glume swell below its midpoint
+// and taper into the awn. Smooth normals meet across the duplicated poles.
+function grainHusk() {
+  const husk = new THREE.OctahedronGeometry(1, 0);
+  const p = husk.getAttribute('position'),
+    n = husk.getAttribute('normal');
+  for (let i = 0; i < p.count; i++) {
+    n.setXYZ(i, p.getX(i), p.getY(i), p.getZ(i));
+    p.setY(i, p.getY(i) === 0 ? -0.24 : p.getY(i));
+  }
+  return husk.scale(0.023, 0.039, 0.019);
+}
+
+// PlotGeometry preserves one record per triangle corner. Keep that layout for
+// root and seam sampling, but let the GPU reuse the same lit corner across
+// neighbouring triangles. Compare the actual bits (UV seams and signed zeros
+// included); this is the last operation after dressing normals and colours.
+function indexGrainCorners(g: THREE.BufferGeometry) {
+  const count = g.attributes.position.count;
+  if (g.index || count >= 65535) return;
+  const attributes = Object.values(g.attributes);
+  if (attributes.some((a) => !(a.array instanceof Float32Array))) return;
+  const streams = attributes.map(({ array, itemSize }) => ({
+    bits: new Uint32Array(array.buffer, array.byteOffset, array.length),
+    itemSize,
+  }));
+  const first = new Map<string, number>();
+  const indices = new Uint16Array(count);
+  for (let i = 0; i < count; i++) {
+    let key = '';
+    for (const { bits, itemSize } of streams) {
+      for (let j = 0; j < itemSize; j++) key += bits[i * itemSize + j] + ',';
+    }
+    const found = first.get(key);
+    if (found === undefined) first.set(key, i);
+    indices[i] = found ?? i;
+  }
+  if (first.size < count * 0.95) g.setIndex(new THREE.BufferAttribute(indices, 1));
 }
 
 /** A whole cereal stool in shared ground-root metres, never separate leaf origins.
  * Working if leaf anchors are actual culm vertices and every tip shares the
  * unchanged wind/shadow field. Three instanced surfaces, no texture or CPU sway.
  */
-export function createGrainPlantGeometries() {
+export function createGrainPlantGeometries(redWinter = false) {
+  const hue = redWinter ? ['#e2a761', '#bf7546', '#efb969'] : ['#ffda89', '#edc172', '#ffe7ab'];
   const stems = new PlotGeometry(),
     leaves = new PlotGeometry(),
     ears = new PlotGeometry();
@@ -561,27 +689,36 @@ export function createGrainPlantGeometries() {
     );
     g.setIndex([0, 2, 1, 1, 2, 4, 1, 4, 3, 3, 4, 5]);
     g.computeVertexNormals();
+    // Give the two sides of the blade different pitches without adding a
+    // longitudinal seam. The root remains exactly on its culm vertex.
+    const normals = g.getAttribute('normal');
+    const blade = new THREE.Vector3();
+    for (let i = 1; i <= 4; i++) {
+      const bank = (i % 2 ? -1 : 1) * 0.46;
+      blade.fromBufferAttribute(normals, i);
+      blade.x += sx * bank;
+      blade.z += sz * bank;
+      blade.normalize();
+      normals.setXYZ(i, blade.x, blade.y, blade.z);
+    }
     return g;
   }
   function awn(a: GrainPoint, b: GrainPoint, acrossZ = true) {
-    const w = 0.0017,
+    const w = 0.0022,
       offset = acrossZ ? [0, 0, w] : [w, 0, 0];
-    const points = [
-      a.map((v, i) => v - offset[i]),
-      a.map((v, i) => v + offset[i]),
-      b.map((v, i) => v + offset[i] * 0.2),
-      b.map((v, i) => v - offset[i] * 0.2),
-    ];
+    const points = [a.map((v, i) => v - offset[i]), a.map((v, i) => v + offset[i]), b];
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2));
+    g.setIndex([0, 1, 2]);
     g.computeVertexNormals();
     return g;
   }
   GRAIN_SHOOTS.forEach(([x, z, height, leanX, leanZ], shoot) => {
+    // Four sides free the triangles for another pair of kernels.
+    // Every leaf still starts on a real quarter-height ring vertex.
     const stem = bendCulm(
-      new THREE.CylinderGeometry(0.0115, 0.021, height, 5, 4),
+      new THREE.CylinderGeometry(0.0115, 0.021, height, 4, 4),
       x,
       z,
       height,
@@ -589,48 +726,102 @@ export function createGrainPlantGeometries() {
       leanZ
     );
     stems.add(stem, GRAIN_STEM_COLOURS[shoot]);
+    shadeCulm(stem, height);
     for (let i = 0; i < 3; i++) {
       const t = (i + 1) / 4,
-        theta = ((i * 2 + shoot) * Math.PI * 2) / 5,
+        theta = ((i * 3 + shoot) * Math.PI) / 2,
         radius = 0.021 + (0.0115 - 0.021) * t;
       const anchor: GrainPoint = [
         x + leanX * t * t + Math.sin(theta) * radius,
         height * t,
         z + leanZ * t * t + Math.cos(theta) * radius,
       ];
-      leaves.add(leaf(anchor, theta, 0.3 - i * 0.02), ['#97a76c', '#a6b175', '#8fa365'][i]);
-    }
-    const tipX = x + leanX,
-      tipZ = z + leanZ;
-    ears.add(
-      new THREE.CylinderGeometry(0.004, 0.008, 0.22, 3).translate(tipX, height + 0.11, tipZ),
-      '#bea468'
-    );
-    for (let row = 0; row < 4; row++)
-      for (const side of [-1, 1]) {
-        const y = height + 0.032 + row * 0.045;
-        ears.add(
-          new THREE.OctahedronGeometry(1, 0)
-            .scale(0.024, 0.03, 0.012)
-            .rotateZ(-side * 0.42)
-            .translate(tipX + side * 0.018, y, tipZ),
-          row % 2 ? '#dfc287' : '#d3b476'
-        );
-        ears.add(
-          awn([tipX + side * 0.03, y + 0.026, tipZ], [tipX + side * 0.06, y + 0.091, tipZ]),
-          '#dcca92'
+      leaves.add(leaf(anchor, theta, 0.3 - i * 0.02), ['#92a05d', '#c4af58', '#e4c677'][i]);
+      const pigment = leaves.parts[leaves.parts.length - 1].getAttribute('color');
+      const gradation = [0.44, 0.73, 0.94, 0.9, 1, 1];
+      for (let j = 0; j < pigment.count; j++) {
+        const light = gradation[j];
+        pigment.setXYZ(
+          j,
+          pigment.getX(j) * light,
+          pigment.getY(j) * light,
+          pigment.getZ(j) * light
         );
       }
+    }
+    const first = ears.parts.length;
+    const tipX = x + leanX,
+      tipZ = z + leanZ;
+    // One tapered rachis carries five staggered pairs. The less exposed
+    // kernels at each end are slimmer and stand closer to the axis.
     ears.add(
-      awn([tipX, height + 0.22, tipZ], [tipX + 0.015, height + 0.295, tipZ], false),
-      '#dcca92'
+      new THREE.ConeGeometry(0.0113, 0.22, 3, 2).translate(tipX, height + 0.11, tipZ),
+      '#af8140'
     );
+    for (let row = 0; row < 5; row++) {
+      const weight = 1 - 0.055 * (row - 1.8) ** 2;
+      for (const side of [-1, 1]) {
+        const y = height + 0.029 + row * 0.037 + side * 0.008;
+        const yaw = (row - 2) * 0.31 + shoot * 0.29 + side * 0.31;
+        const dx = side * Math.cos(yaw),
+          dz = -side * Math.sin(yaw);
+        const pitch = (redWinter ? 0.29 : 0.39) + 0.26 * weight - row * 0.048;
+        const r = 0.0065 + 0.007 * weight;
+        const husk = grainHusk()
+          .scale(weight, 0.93, 0.885 * weight)
+          .rotateZ(-side * pitch)
+          .rotateY(yaw)
+          .translate(tipX + dx * r, y, tipZ + dz * r);
+        ears.add(husk, hue[(row + side + 1 + shoot) % 3]);
+        const glume = husk.getAttribute('color'),
+          face = husk.getAttribute('normal');
+        for (let i = 0; i < glume.count; i++) {
+          const tip = 0.5 + 0.5 * face.getY(i);
+          const rib = Math.max(0, face.getX(i) * dx + face.getZ(i) * dz);
+          const lit = 0.72 + 0.3 * tip + 0.18 * rib;
+          glume.setXYZ(
+            i,
+            Math.min(1, glume.getX(i) * lit),
+            glume.getY(i) * lit * (0.81 + 0.2 * tip),
+            glume.getZ(i) * lit * (0.75 + 0.26 * tip)
+          );
+        }
+        // Start each beard inside its own husk so both still meet at full bend.
+        const base = r + Math.sin(pitch) * 0.019;
+        const length =
+          (redWinter ? 0.167 : 0.092) * (1 + 0.135 * Math.cos(3.49 * row + side + shoot));
+        const whisker = base + length * (0.28 + 0.09 * (4 - row));
+        ears.add(
+          awn(
+            [tipX + dx * base, y + Math.cos(pitch) * 0.019, tipZ + dz * base],
+            [tipX + dx * whisker, y + length, tipZ + dz * whisker],
+            Math.abs(dx) > Math.abs(dz)
+          ),
+          redWinter ? '#f3bd78' : '#fee4a9'
+        );
+      }
+    }
+    ears.add(
+      awn([tipX, height + 0.11, tipZ], [tipX + 0.015, height + 0.295, tipZ], false),
+      '#f4e1ac'
+    );
+    for (let i = first; i < ears.parts.length; i++) dressGrainEar(ears.parts[i], shoot);
   });
   const result = { stems: stems.finish(), leaves: leaves.finish(), ears: ears.finish() };
-  for (const [name, g] of Object.entries(result)) g.name = `rooted-cereal-${name}`;
+  for (const [name, g] of Object.entries(result)) {
+    g.name = `rooted-cereal-${name}`;
+    indexGrainCorners(g);
+  }
   return result;
 }
 export const GRAIN_PLANT_GEOMETRY = createGrainPlantGeometries();
+// The south field grows a shorter, bearded red winter wheat. Both plots
+// contribute to one farm consignment, never a second inventory credit.
+const winterPlant = createGrainPlantGeometries(true);
+winterPlant.stems.dispose();
+winterPlant.leaves.dispose();
+const winterEars = winterPlant.ears;
+winterEars.name = 'red-winter-wheat-ears';
 
 /** Open fallback basin in the original box envelope, merged into one draw.
  * Working if a centre ray reaches water and rim/base rays still hit timber.
@@ -656,15 +847,32 @@ export const FARM_TROUGH_GEOMETRIES = {
 };
 /** The distant stool: the same shoots on the same root datum, so the wind
  * field, instance matrices and shadows carry over unchanged. Each ear is one
- * straw spindle covering the spikelets' silhouette (the 8 spikelets and 9
+ * straw spindle covering the spikelets' silhouette (the 10 spikelets and 11
  * awns are 3 cm and 2 mm, under a pixel beyond ~25 m), and each culm is an open
  * triangular tube widened 15% to keep its apparent width. Leaves are shared by
  * both levels. Working if the far stool costs about a seventh of the near stems and
  * ears and the field does not change tone when it swaps.
  */
+function grainSpindles(colour: string) {
+  const ears = new PlotGeometry();
+  GRAIN_SHOOTS.forEach(([x, z, height, leanX, leanZ], shoot) => {
+    ears.add(
+      new THREE.OctahedronGeometry(1, 0)
+        .scale(0.05, 0.11, 0.019)
+        .translate(x + leanX, height + 0.11, z + leanZ),
+      colour
+    );
+    dressGrainEar(ears.parts[shoot], shoot);
+  });
+  return ears.finish();
+}
+
+// The red plot used to turn back to pale wheat at the far switch.
+export const GRAIN_WINTER_EARS = { near: winterEars, far: grainSpindles('#d39557') };
+GRAIN_WINTER_EARS.far.name = 'red-winter-wheat-far-ears';
+
 export function createGrainPlantFarGeometries() {
-  const stems = new PlotGeometry(),
-    ears = new PlotGeometry();
+  const stems = new PlotGeometry();
   GRAIN_SHOOTS.forEach(([x, z, height, leanX, leanZ], shoot) => {
     stems.add(
       bendCulm(
@@ -677,15 +885,13 @@ export function createGrainPlantFarGeometries() {
       ),
       GRAIN_STEM_COLOURS[shoot]
     );
-    ears.add(
-      new THREE.OctahedronGeometry(1, 0)
-        .scale(0.05, 0.11, 0.012)
-        .translate(x + leanX, height + 0.11, z + leanZ),
-      '#d9bc7e'
-    );
+    shadeCulm(stems.parts[shoot], height);
   });
-  const result = { stems: stems.finish(), ears: ears.finish() };
-  for (const [name, g] of Object.entries(result)) g.name = `rooted-cereal-far-${name}`;
+  const result = { stems: stems.finish(), ears: grainSpindles('#e7c181') };
+  for (const [name, g] of Object.entries(result)) {
+    g.name = `rooted-cereal-far-${name}`;
+    indexGrainCorners(g);
+  }
   return result;
 }
 export const GRAIN_PLANT_FAR_GEOMETRY = createGrainPlantFarGeometries();
@@ -695,6 +901,228 @@ export const GRAIN_PLANT_FAR_GEOMETRY = createGrainPlantFarGeometries();
  * about a pixel at 720p. */
 export const GRAIN_FIELD_LOD_DISTANCE = 45;
 export const GRAIN_FIELD_LOD_HYSTERESIS = 0.1;
+
+// The secondary ears use one 128 x 256 cutout drawn from overlapping pointed
+// kernels. Bake a lit crease and awns into each husk. The left margin stays
+// opaque white so the SAME draw carries untextured stems and curved leaves.
+function tillerAtlas() {
+  const w = 128,
+    h = 256,
+    rgba = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const p = (x + y * w) * 4,
+        X = x - 71;
+      let light = 0;
+      if (Math.abs(X) < 3 && y < 203) light = 0.74;
+      for (let row = 0; row < 6; row++) {
+        for (const side of [-1, 1]) {
+          const lift = y - (row * 28 + 11 + side * 5),
+            across = side * X;
+          if (lift < 0 || lift > 95) continue;
+          const t = lift / 55,
+            tip = 22 - row * 0.86;
+          const axis = 1 + t * tip;
+          if (
+            t > 0.77 &&
+            Math.abs(across - (tip * 0.77 + (lift - 42) * (0.38 - 0.012 * row))) <
+              1.17 * (1 - (lift - 42) / 68)
+          )
+            light = 0.96;
+          if (t >= 1) continue;
+          const radius = 1 - Math.abs(t - 0.398) * (t < 0.398 ? 2.49 : 1.66);
+          const u = (across - axis) / (Math.sqrt(radius) * 13 + 0.01);
+          if (Math.abs(u) < 1) {
+            const rim = 0.225 * (1 - u * u),
+              keel = 0.093 * (1 - Math.min(1, Math.abs(u + 0.255) * 6));
+            light = 0.58 + 0.138 * t + rim + keel + 0.045 * side;
+          }
+        }
+      }
+      rgba[p] = x < 10 ? 255 : Math.min(255, light * 293);
+      rgba[p + 1] = x < 10 ? 255 : Math.min(255, light * 232);
+      rgba[p + 2] = x < 10 ? 255 : Math.min(255, light * 137);
+      rgba[p + 3] = light > 0 || x < 10 ? 255 : 0;
+    }
+  const map = createColorDataTexture(rgba, w, h);
+  map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+  map.anisotropy = 2;
+  return map;
+}
+
+// Bowed tillers fan out from the same planting crown as the three modelled
+// ears. The panel folds down the spine to keep two kernel faces in the sun.
+function grainTillers(far: boolean) {
+  const positions: number[] = [],
+    colours: number[] = [],
+    indices: number[] = [],
+    uv: number[] = [];
+  const pigment = new THREE.Color();
+  for (let j = 0; j < (far ? 6 : 11); j++) {
+    const angle = j * 2.39996,
+      dx = Math.sin(angle),
+      dz = Math.cos(angle);
+    const distance = tillerReach(j);
+    const h = 1.198 + 0.161 * Math.cos(2.735 * j + 0.36),
+      wide = far ? 1.48 : 1;
+    const vertex = (y: number, r: number, w: number, colour: string, u = 0.032, v = 0.42) => {
+      positions.push(dx * r + dz * w, y, dz * r - dx * w);
+      pigment.set(colour);
+      colours.push(pigment.r, pigment.g, pigment.b);
+      uv.push(u, v);
+      return positions.length / 3 - 1;
+    };
+    const root = vertex(0, distance * 0.435, -0.015 * wide, '#785e33');
+    vertex(0, distance * 0.435, 0.015 * wide, '#806332');
+    vertex(0.59 * h, distance * 0.66, -0.012 * wide, '#d5a54a');
+    vertex(0.59 * h, distance * 0.66, 0.012 * wide, '#ddc069');
+    vertex(h, distance, -0.008 * wide, '#f4da94');
+    vertex(h, distance, 0.008 * wide, '#f4cc65');
+    const tris = [0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4];
+    if (far) {
+      vertex(h + 0.081, distance + 0.012, -0.046 * wide, '#e7b552');
+      vertex(h + 0.105, distance + 0.022, 0.042 * wide, '#fada82');
+      vertex(h + 0.246, distance + 0.069, 0.008, '#ffe5a5');
+      tris.push(4, 5, 7, 4, 7, 6, 6, 7, 8);
+    } else {
+      for (const t of [0, 1])
+        for (const s of [-1, 0, 1]) {
+          const r = distance + t * (0.066 + 0.023 * Math.cos(j)) - 0.034 * Math.abs(s);
+          vertex(
+            h - 0.014 + t * 0.323,
+            r,
+            s * 0.074,
+            t ? '#fffbe5' : '#f8deac',
+            0.555 + s * 0.415,
+            t
+          );
+        }
+      vertex(h * 0.69, distance + 0.032, 0.103, '#e4bc6b');
+      vertex(h * 0.664, distance + 0.014, 0.088, '#b18635');
+      vertex(h * 0.62, distance + 0.169, 0.256, '#ecc984');
+      vertex(h * 0.511, distance * 0.8, -0.126, '#ad973f');
+      vertex(h * 0.482, distance * 0.81, -0.138, '#a1883a');
+      vertex(h * 0.332, distance * 0.89, -0.252, '#bfab43');
+      tris.push(
+        6,
+        7,
+        10,
+        6,
+        10,
+        9,
+        7,
+        8,
+        11,
+        7,
+        11,
+        10,
+        3,
+        12,
+        13,
+        12,
+        14,
+        13,
+        2,
+        15,
+        16,
+        16,
+        15,
+        17
+      );
+    }
+    for (const i of tris) indices.push(root + i);
+  }
+  const g = new THREE.BufferGeometry().setIndex(indices);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  g.name = far ? 'cereal-distant-tillers' : 'cereal-tillers';
+  return g;
+}
+// The farm can be scaled down to a millimetre of regrowth. Use its actual
+// Y basis as the lever, so the young blade cannot travel a whole mature
+// ear's width. Keep this identical in the atlas, solid and both depth draws.
+function grainWind(material: THREE.Material, cacheKey: string) {
+  const heightRef = 1.8,
+    strengthScale = 1.4;
+  applyWindShader(material, { heightRef, strengthScale, cacheKey });
+  // Three includes material defines in the program key, including on the
+  // shared depth host. Both crops use the same variant.
+  material.defines = { ...material.defines, MILL_GRAIN_FLEX: 1, MILL_GRAIN_FEED: 1 };
+  const sway = material.onBeforeCompile;
+  const relight =
+    material instanceof THREE.MeshDepthMaterial
+      ? ''
+      : `
+  #if MILL_GRAIN_FLEX && defined( USE_INSTANCING ) && ! defined( FLAT_SHADED )
+    // Inverse transpose of the local shear. WindDriver's tip offset is
+    // quadratic, hence 2t / height. Pull the slope back through the actual
+    // stool height: red winter wheat is shorter, but bends in the same gust.
+    float bladeSlope = ${((2 * strengthScale) / heightRef).toFixed(6)} * millosGust * uWindStrength
+      * clamp( position.y / ${heightRef.toFixed(4)}, 0., 1. )
+      * sqrt( grainLever / max( dot( millosCol1, millosCol1 ), 1e-5 ) );
+    vec3 bladeWind = viewMatrix[ 0 ].xyz * uWindDir.x + viewMatrix[ 2 ].xyz * uWindDir.y;
+    vec3 up = viewMatrix[ 1 ].xyz;
+    transformedNormal -= up * ( bladeSlope * (1. - gathering) * dot( transformedNormal, bladeWind ) );
+    // Inverse transpose of the downward compression and feed shear.
+    if (gathering > 0.) {
+      vec3 along = mat3(viewMatrix) * normalize(millosM2);
+      float drop = 0.78 * gathering;
+      transformedNormal += up * (drop * dot(transformedNormal, up)
+        - lean * dot(transformedNormal, along)) / (1. - drop);
+    }
+    vNormal = normalize( transformedNormal );
+  #endif`;
+  material.onBeforeCompile = (shader, renderer) => {
+    sway.call(material, shader, renderer);
+    shader.uniforms.uFeedNorth = GRAIN_FEED.north;
+    shader.uniforms.uFeedSouth = GRAIN_FEED.south;
+    shader.vertexShader =
+      'uniform vec4 uFeedNorth, uFeedSouth;\n' +
+      shader.vertexShader.replace(
+        '  transformed += millosOffset;',
+        `  #if MILL_GRAIN_FLEX
+  float grainLever = min( dot( millosM1, millosM1 ), 1.0 );
+  millosOffset *= grainLever;
+  #endif
+  #if MILL_GRAIN_FEED && defined( USE_INSTANCING )
+  // All seven draws share the root ordering. Only the leading edge
+  // needs the pullback to the stool's yaw and non-uniform scale.
+  vec4 feed = abs(modelMatrix[3].z - uFeedNorth.w) < 0.01 ? uFeedNorth : uFeedSouth;
+  float gathering = 0.;
+  float lean = 0.;
+  if (float(gl_InstanceID) >= feed.x && feed.z != 0.) {
+    float reach = abs(instanceMatrix[3].z - feed.y);
+    float pull = feed.z * (1. - smoothstep(0., ${FEED_REACH.toFixed(4)}, reach));
+    gathering = abs(pull);
+    lean = -0.19 * pull;
+    millosOffset *= 1. - gathering;
+    float height = position.y * length(millosCol1);
+    millosOffset.xz += lean * height * vec2(millosCol0.z, millosCol2.z) / millosScaleSq;
+    transformed.y *= 1. - 0.78 * gathering;
+  }
+  #endif
+  transformed += millosOffset;
+${relight}`
+      );
+  };
+  if (
+    material instanceof THREE.MeshStandardMaterial ||
+    material instanceof THREE.MeshLambertMaterial
+  )
+    receiveHarvestLight(material, cacheKey);
+}
+
+const tillers = grainTillers(false),
+  distantTillers = grainTillers(true);
+const tillerMaterial = new THREE.MeshLambertMaterial({
+  vertexColors: true,
+  side: THREE.DoubleSide,
+  map: tillerAtlas(),
+  alphaTest: 0.38,
+});
+grainWind(tillerMaterial, 'millos_wheat_tillers_v3');
 
 const SG = {
   fencePost: new THREE.CylinderGeometry(0.08, 0.1, 1, 6),
@@ -1020,15 +1448,11 @@ const SM = {
   crowBlack: new THREE.MeshStandardMaterial({ color: '#212121', roughness: 0.6 }),
 };
 
-// The crop sways. `SM.cornGreen` is consumed ONLY by the five InstancedMeshes
+// The crop sways. `SM.cornGreen` is consumed ONLY by the grain InstancedMeshes
 // inside `InstancedGrainField` (grep), and InstancedMesh is already excluded
 // from StaticMeshBatch merging, so the `onBeforeCompile` this adds costs no
 // batching. Do NOT do this to a building material.
-applyWindShader(SM.cornGreen, {
-  heightRef: 1.8,
-  strengthScale: 1.4,
-  cacheKey: 'millos_corn_v1',
-});
+grainWind(SM.cornGreen, 'millos_corn_v1_flex1_lamps1');
 // ...and then carries the vegetation finish on top of the sway. Composed, not
 // applied: the wind injection owns the material's single `onBeforeCompile`
 // slot, so `applyWorldSurface` declines it outright. `worldRest` samples the
@@ -1036,7 +1460,7 @@ applyWindShader(SM.cornGreen, {
 // travels most of a 0.3 m noise cell and the break-up would crawl up the crop
 // on every gust. See `utils/worldSurface.composeWorldSurface`.
 composeWorldSurface(SM.cornGreen, 'vegetation', {
-  cacheKey: 'millos_corn_v1',
+  cacheKey: 'millos_corn_v1_flex1_lamps1',
   worldRest: true,
 });
 
@@ -1045,11 +1469,17 @@ const cornDepthMaterial = new THREE.MeshDepthMaterial({
   depthPacking: THREE.RGBADepthPacking,
   side: THREE.DoubleSide,
 });
-applyWindShader(cornDepthMaterial, {
-  heightRef: 1.8,
-  strengthScale: 1.4,
-  cacheKey: 'millos_corn_v1_depth',
+// Three copies each source's alpha test and map onto its custom depth
+// host. Crossing zero changes the material version. Keep the atlas draw
+// separate so the two plots never invalidate each other's solid shadows.
+const tillerDepthMaterial = new THREE.MeshDepthMaterial({
+  depthPacking: THREE.RGBADepthPacking,
+  side: THREE.DoubleSide,
+  alphaTest: tillerMaterial.alphaTest,
+  map: tillerMaterial.map,
 });
+for (const depth of [cornDepthMaterial, tillerDepthMaterial])
+  grainWind(depth, 'millos_corn_v1_depth');
 
 interface StaticPartTransform {
   position: [number, number, number];
@@ -2447,80 +2877,69 @@ export const Scarecrow = React.memo<{ position: [number, number, number]; rotati
 Scarecrow.displayName = 'Scarecrow';
 
 export const GRAIN_FIELD_MATERIAL = SM.cornGreen;
+export const GRAIN_TILLER_MATERIAL = tillerMaterial;
 export const GRAIN_FIELD_DEPTH_MATERIAL = cornDepthMaterial;
-/** Field-local planting envelope: the original 1.5 m grid's extent. */
-const GRAIN_FIELD_X = [-15, 13.5] as const;
-const GRAIN_FIELD_Z = [-10.5, 10.5] as const;
-/** Metres between stools along a drill row. */
-const GRAIN_ROW_STEP = 1.2;
-/** The scarecrow stands at the field origin; nothing is drilled through it. */
-const GRAIN_SCARECROW_CLEAR = 0.7;
-
-/**
- * DRILLED ROWS ON THE FURROW RIDGES. The crop stood on a jittered 1.5 m square
- * grid, 300 stools at ~0.44 a square metre with no row direction, and the
- * judge read the field as sparse planting on flat brown. Rows now run along
- * the drills one furrow pitch apart, every stool on a ridge crown: the farm's
- * half turn maps field-local x to world X reversed, and the soil's furrows are
- * world-space (`FARM_SOIL_MATERIAL`), so each row's local x is solved from the
- * world crown position. Twice and a bit the stools of the old grid, which is
- * what the medium budget allows at 468 triangles a stool (three draws).
- */
-function grainFieldRoots(): readonly { x: number; z: number; seed: number }[] {
+// Leave the two turning aprons clear, with an unplanted refuge for the
+// scarecrow between the inner strips. Four drills fit each cutter bar.
+// Reverse cutting order makes harvesting a count change on all grain draws:
+// no instance buffer uploads, and the exact same cut in shadows and both LODs.
+function grainFieldRoots() {
   const farm = SITE_LAYOUT.landmarks.farm;
   const cosine = Math.cos(farm.rotation[1]);
   if (Math.abs(Math.sin(farm.rotation[1])) > 1e-9 || farm.scale !== 1) {
     throw new Error('grain field rows assume the farm turned a multiple of a half turn');
   }
-  const roots: { x: number; z: number; seed: number }[] = [];
-  const worldX = (local: number) => farm.position[0] + local * cosine;
-  const crowns = [worldX(GRAIN_FIELD_X[0]), worldX(GRAIN_FIELD_X[1])].sort((a, b) => a - b);
-  const first = Math.ceil(crowns[0] / FARM_FURROW_PITCH - RIB_CROWN_PHASE);
-  const last = Math.floor(crowns[1] / FARM_FURROW_PITCH - RIB_CROWN_PHASE);
-  for (let row = first; row <= last; row++) {
-    const x = ((row + RIB_CROWN_PHASE) * FARM_FURROW_PITCH - farm.position[0]) / cosine;
-    // Stagger alternate rows by half a step, as a drill does across passes.
-    const offset = (Math.abs(row) % 2) * GRAIN_ROW_STEP * 0.5;
-    for (let z = GRAIN_FIELD_Z[0] + offset; z <= GRAIN_FIELD_Z[1] + 1e-6; z += GRAIN_ROW_STEP) {
-      const seed = Math.sin(row * 37.1 + z * 11.3) * 1000;
-      const jitterZ = Math.cos(seed) * 0.25;
-      if (Math.hypot(x, z + jitterZ) < GRAIN_SCARECROW_CLEAR) continue;
-      roots.push({ x, z: z + jitterZ, seed });
+  const roots: { x: number; z: number; seed: number; cut: number }[] = [];
+  const step = 0.6;
+  for (const [lane, centre] of HARVEST_LANES.entries()) {
+    const first = Math.round(
+      (farm.position[0] + centre * cosine) / FARM_FURROW_PITCH - RIB_CROWN_PHASE - 1.5
+    );
+    for (let row = first; row < first + 4; row++) {
+      const x = ((row + RIB_CROWN_PHASE) * FARM_FURROW_PITCH - farm.position[0]) / cosine;
+      const offset = (row % 2 ? 0.7 : 0.3) * step;
+      for (let d = offset; d < HALF_CROP * 2; d += step) {
+        const seed = Math.sin(row * 37.1 + d * 11.3) * 1000;
+        const along = d - HALF_CROP + Math.cos(seed) * 0.14;
+        const cut =
+          (lane + 0.5 + (lane % 2 ? -along : along) / (2 * HALF_CROP)) / HARVEST_LANES.length;
+        roots.push({ x, z: FIELD_CENTRE_Z + along, seed, cut });
+      }
     }
   }
-  return roots;
+  return roots.sort((a, b) => b.cut - a.cut);
 }
 const GRAIN_FIELD_ROOTS = grainFieldRoots();
 
 export const GRAIN_FIELD_COUNT = GRAIN_FIELD_ROOTS.length;
-export const GRAIN_WIND_PADDING = 0.5; // maximum world sway < .16*(.7+1.5)*1.4
+// Wind (< .16*(.7+1.5)*1.4) blends into the feed (< 2.16*.19), never adds to it.
+export const GRAIN_WIND_PADDING = 0.5;
 
 /** Planting roots on the furrow crowns, yaw and uniform scale, shared by every
  * plant part. Working if all three matrix/colour buffers agree and bounds
  * cover storm sway.
  */
-export function populateGrainField(meshes: readonly THREE.InstancedMesh[]) {
+export function populateGrainField(meshes: readonly THREE.InstancedMesh[], redWinter = false) {
   const parent = new THREE.Object3D(),
     tint = new THREE.Color();
-  const young = new THREE.Color('#edf0d8'),
-    mature = new THREE.Color('#fff1d1');
+  // A cool, late patch through the sunny straw. Break up the wave
+  // with metre-scale variation once at planting, never on the frame clock.
+  const young = new THREE.Color(redWinter ? '#b1b580' : '#a8c682'),
+    mature = new THREE.Color(redWinter ? '#ffcc94' : '#fffde8');
   let index = 0;
   for (const root of GRAIN_FIELD_ROOTS) {
-    const rnd = root.seed,
-      scale = 0.8 + (Math.abs(rnd) % 0.4);
-    const x = root.x,
-      z = root.z;
-    parent.position.set(x, 0, z);
-    parent.rotation.set(0, Math.abs(rnd) % Math.PI, 0);
-    parent.scale.setScalar(scale);
+    const { seed: rnd, x, z } = root;
+    placeStool(parent, root);
+    if (redWinter) parent.scale.y *= 0.81 + 0.035 * Math.sin(x * 0.4 + z * 0.27);
     parent.updateMatrix();
-    const ripeness = THREE.MathUtils.clamp(
-      0.5 +
-        Math.sin(x * 0.14 + z * 0.11) * 0.25 +
-        Math.sin(z * 0.28 - x * 0.06) * 0.15 +
+    const roll = redWinter ? z * 0.17 - x * 0.22 : x * 0.19 + z * 0.13;
+    const ripeness = THREE.MathUtils.smoothstep(
+      0.59 +
+        Math.sin(roll + 0.51 * Math.sin(z * 0.56 - x * 0.38)) * 0.28 +
+        Math.sin(z * 0.41 - x * 0.13) * 0.12 +
         Math.sin(rnd) * 0.1,
-      0,
-      1
+      0.06,
+      0.94
     );
     tint.copy(young).lerp(mature, ripeness);
     for (const mesh of meshes) {
@@ -2530,7 +2949,11 @@ export function populateGrainField(meshes: readonly THREE.InstancedMesh[]) {
     index++;
   }
   for (const mesh of meshes) {
-    mesh.customDepthMaterial = GRAIN_FIELD_DEPTH_MATERIAL;
+    // Grow from the surface of the bed. A Y offset in the instance matrix
+    // would also scale down when the new crop emerges.
+    mesh.position.y = EXTERIOR_LAYERS.ground;
+    mesh.customDepthMaterial =
+      mesh.material === tillerMaterial ? tillerDepthMaterial : GRAIN_FIELD_DEPTH_MATERIAL;
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingBox();
@@ -2552,7 +2975,11 @@ const GrainFieldPart = React.forwardRef<
     receiveShadow
   >
     <primitive object={geometry} attach="geometry" />
-    <primitive object={GRAIN_FIELD_MATERIAL} attach="material" dispose={null} />
+    <primitive
+      object={geometry === tillers ? tillerMaterial : GRAIN_FIELD_MATERIAL}
+      attach="material"
+      dispose={null}
+    />
   </instancedMesh>
 ));
 GrainFieldPart.displayName = 'GrainFieldPart';
@@ -2560,18 +2987,26 @@ GrainFieldPart.displayName = 'GrainFieldPart';
 /** Leaves are shared; stems and ears swap to the far stool for the whole field
  * at once (it is 28 x 21 m, and every wide camera sees it from 60 m or more).
  */
-const InstancedGrainField = React.memo(() => {
+const InstancedGrainField = React.memo(({ redWinter = false }: { redWinter?: boolean }) => {
   const stalksRef = useRef<THREE.InstancedMesh>(null);
   const leavesRef = useRef<THREE.InstancedMesh>(null);
   const earsRef = useRef<THREE.InstancedMesh>(null);
   const farStalksRef = useRef<THREE.InstancedMesh>(null);
   const farEarsRef = useRef<THREE.InstancedMesh>(null);
+  const tillerRef = useRef<THREE.InstancedMesh>(null);
+  const farTillerRef = useRef<THREE.InstancedMesh>(null);
+  const parts = useMemo(
+    () => [stalksRef, leavesRef, earsRef, farStalksRef, farEarsRef, tillerRef, farTillerRef],
+    []
+  );
   useLayoutEffect(() => {
-    const meshes = [stalksRef, leavesRef, earsRef, farStalksRef, farEarsRef].map((r) => r.current);
-    if (meshes.every((m): m is THREE.InstancedMesh => m !== null)) populateGrainField(meshes);
-  }, []);
+    const meshes = parts.map((r) => r.current);
+    if (meshes.every((m): m is THREE.InstancedMesh => m !== null))
+      populateGrainField(meshes, redWinter);
+  }, [parts, redWinter]);
   return (
-    <group name="rooted-cereal-field">
+    <group name={redWinter ? 'south-red-winter-wheat' : 'rooted-cereal-field'}>
+      <FarmHarvester roots={GRAIN_FIELD_ROOTS} parts={parts} leadHours={redWinter ? 0.65 : 0} />
       <GrainFieldPart name="grain-field-leaves" ref={leavesRef} geometry={SG.cornLeaf} />
       <DistanceLod
         name="grain-field-lod"
@@ -2579,10 +3014,16 @@ const InstancedGrainField = React.memo(() => {
         hysteresis={GRAIN_FIELD_LOD_HYSTERESIS}
       >
         <group name="grain-field-near">
+          <GrainFieldPart name="grain-tillers" ref={tillerRef} geometry={tillers} />
           <GrainFieldPart name="grain-field-stems" ref={stalksRef} geometry={SG.cornStalk} />
-          <GrainFieldPart name="grain-field-ears" ref={earsRef} geometry={SG.cornEar} />
+          <GrainFieldPart
+            name="grain-field-ears"
+            ref={earsRef}
+            geometry={redWinter ? GRAIN_WINTER_EARS.near : SG.cornEar}
+          />
         </group>
         <group name="grain-field-far">
+          <GrainFieldPart name="grain-far-tillers" ref={farTillerRef} geometry={distantTillers} />
           <GrainFieldPart
             name="grain-field-far-stems"
             ref={farStalksRef}
@@ -2591,7 +3032,7 @@ const InstancedGrainField = React.memo(() => {
           <GrainFieldPart
             name="grain-field-far-ears"
             ref={farEarsRef}
-            geometry={GRAIN_PLANT_FAR_GEOMETRY.ears}
+            geometry={redWinter ? GRAIN_WINTER_EARS.far : GRAIN_PLANT_FAR_GEOMETRY.ears}
           />
         </group>
       </DistanceLod>
@@ -2777,16 +3218,41 @@ const LAKE_WALK: RealmPath = {
   width: LAKE_APPROACH_PATH.width,
 };
 
+const FRONT_POND_PATHS: readonly RealmPath[] = FRONT_POND_APPROACH.map((p) => ({
+  start: [p.start[0], p.start[2]],
+  end: [p.end[0], p.end[2]],
+  width: p.width,
+}));
+
 export const FARM_CLUTTER: ClutterSpec = {
   // Farm-local; the farm is a half turn, so world is (75 - x, 120 - z). The
   // clutter bounds reach the railway road (D-047) along the farm's north and
-  // west sides, and its tufts stood on the tarmac and the zebra. The lake walk
-  // (and the road crossing's aprons, which lie in its band) and the lake basin
-  // plus shoreline bank are kept clear too so no grass tufts sprout in water.
+  // west sides, and its tufts stood on the tarmac, zebra, and concrete
+  // perimeter kerbs. The lake walk, public-realm paths/patches, bus turnaround,
+  // perimeter kerbs/crossings, and lake basin + shoreline bank are kept clear.
   accepts: (x, z) => {
-    if (FARM_REALM_PATHS.some((p) => inRealmPath(x, z, p, 0.45))) return false;
+    if (FARM_REALM_PATHS.some((p) => inRealmPath(x, z, p, 0.55))) return false;
     const wx = SITE_LAYOUT.landmarks.farm.position[0] - x;
     const wz = SITE_LAYOUT.landmarks.farm.position[2] - z;
+    // Keep grass tufts strictly clear of concrete perimeter kerbs, crossings,
+    // paved public-realm paths/patches, and bus turnaround/shelter aprons.
+    if (inPerimeterKerbFootprint(wx, wz, 0.75)) return false;
+    if (
+      PERIMETER_KERB_CROSSINGS.some((p) => inRealmPath(wx, wz, p, 0.65)) ||
+      WORLD_REALM_PATHS.some((p) => inRealmPath(wx, wz, p, 0.65)) ||
+      WORLD_REALM_PATCHES.some((p) => inRealmPatch(wx, wz, p, 0.65)) ||
+      FRONT_POND_PATHS.some((p) => inRealmPath(wx, wz, p, 0.65))
+    ) {
+      return false;
+    }
+    if (
+      Math.hypot(wx - BUS_TURNAROUND.centre[0], wz - BUS_TURNAROUND.centre[1]) <=
+        BUS_TURNAROUND.apronRadius + 0.75 ||
+      (Math.abs(wx - BUS_SHELTER_SITE.position[0]) <= 2.95 &&
+        Math.abs(wz - BUS_SHELTER_SITE.position[2]) <= 2.95)
+    ) {
+      return false;
+    }
     // Keep grass cards completely clear of the lake water basin and wet bank.
     const lakeRx = LAKE_BASIN.radiusX + 3.0;
     const lakeRz = LAKE_BASIN.radiusZ + 3.0;
@@ -2797,7 +3263,7 @@ export const FARM_CLUTTER: ClutterSpec = {
       return false;
     }
     // A tuft card spreads its blades about half a metre; keep its root 0.9 m off.
-    return !onRailwayRoad(wx, wz, 0.9) && !inRealmPath(wx, wz, LAKE_WALK, 0.45);
+    return !onRailwayRoad(wx, wz, 0.9) && !inRealmPath(wx, wz, LAKE_WALK, 0.65);
   },
   count: 700,
   bounds: { minX: -38, maxX: 36, minZ: -30, maxZ: 32 },
@@ -11595,7 +12061,7 @@ const MILLBROOK_HEADER_TEX = createFarmFingerpostPlaqueTexture({
   line2: 'DAIRY | MILL | ORCHARD',
 });
 const MILLBROOK_HEADER_MAT = new THREE.MeshStandardMaterial({
-  map: MILLBROOK_HEADER_TEX ?? undefined,
+  map: MILLBROOK_HEADER_TEX,
   color: MILLBROOK_HEADER_TEX ? '#ffffff' : '#1f4534',
   roughness: 0.62,
   metalness: 0,
@@ -11612,7 +12078,7 @@ const MILLBROOK_BLADE_DAIRY_FRONT_TEX = createFarmFingerpostPlaqueTexture({
   arrow: 'left',
 });
 const MILLBROOK_BLADE_DAIRY_FRONT_MAT = new THREE.MeshStandardMaterial({
-  map: MILLBROOK_BLADE_DAIRY_FRONT_TEX ?? undefined,
+  map: MILLBROOK_BLADE_DAIRY_FRONT_TEX,
   color: MILLBROOK_BLADE_DAIRY_FRONT_TEX ? '#ffffff' : '#1f4534',
   roughness: 0.62,
   metalness: 0,
@@ -11628,7 +12094,7 @@ const MILLBROOK_BLADE_DAIRY_BACK_TEX = createFarmFingerpostPlaqueTexture({
   arrow: 'right',
 });
 const MILLBROOK_BLADE_DAIRY_BACK_MAT = new THREE.MeshStandardMaterial({
-  map: MILLBROOK_BLADE_DAIRY_BACK_TEX ?? undefined,
+  map: MILLBROOK_BLADE_DAIRY_BACK_TEX,
   color: MILLBROOK_BLADE_DAIRY_BACK_TEX ? '#ffffff' : '#1f4534',
   roughness: 0.62,
   metalness: 0,
@@ -11645,7 +12111,7 @@ const MILLBROOK_BLADE_WINDMILL_FRONT_TEX = createFarmFingerpostPlaqueTexture({
   arrow: 'right',
 });
 const MILLBROOK_BLADE_WINDMILL_FRONT_MAT = new THREE.MeshStandardMaterial({
-  map: MILLBROOK_BLADE_WINDMILL_FRONT_TEX ?? undefined,
+  map: MILLBROOK_BLADE_WINDMILL_FRONT_TEX,
   color: MILLBROOK_BLADE_WINDMILL_FRONT_TEX ? '#ffffff' : '#ece3cd',
   roughness: 0.62,
   metalness: 0,
@@ -11661,7 +12127,7 @@ const MILLBROOK_BLADE_WINDMILL_BACK_TEX = createFarmFingerpostPlaqueTexture({
   arrow: 'left',
 });
 const MILLBROOK_BLADE_WINDMILL_BACK_MAT = new THREE.MeshStandardMaterial({
-  map: MILLBROOK_BLADE_WINDMILL_BACK_TEX ?? undefined,
+  map: MILLBROOK_BLADE_WINDMILL_BACK_TEX,
   color: MILLBROOK_BLADE_WINDMILL_BACK_TEX ? '#ffffff' : '#ece3cd',
   roughness: 0.62,
   metalness: 0,
@@ -13417,9 +13883,14 @@ export const FarmArea: React.FC = () => {
 
       {/* Grain Field Background */}
       <group position={[0, 0, -42]}>
-        {/* Root-coherent cereal stools, one shared wind field, three draws at either LOD. */}
+        {/* Root-coherent cereal stools, one shared wind field, four draws at either LOD. */}
         <InstancedGrainField />
         <Scarecrow position={[0, 0, 0]} rotation={0.2} />
+      </group>
+
+      {/* Beyond the hedgerow and apple orchard, clear of both turning circles. */}
+      <group position={[0, 0, SOUTH_FIELD_OFFSET_Z - 42]} dispose={null}>
+        <InstancedGrainField redWinter />
       </group>
 
       {/* Paint Horse next to hay bales */}

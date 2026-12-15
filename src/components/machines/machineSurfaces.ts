@@ -233,7 +233,7 @@ const PLATE_ORM = band(HOUSING_ORM, 4, 2);
  * the program key alongside this string (`WebGLPrograms.getProgramCacheKey`),
  * so permutations still split properly.
  */
-export const MACHINE_WEAR_CACHE_KEY = 'machineWear_v12';
+export const MACHINE_WEAR_CACHE_KEY = 'machineWear_v12_film1';
 
 /** Share of the silo drum's 180 streak columns that carry run-off, per ring. */
 export const SILO_STREAK_LIVE_FRACTION = 0.16;
@@ -1291,10 +1291,13 @@ const WEAR_FRAGMENT_BODY = /* glsl */ `
 float machineGround = 1.0 - smoothstep( 0.0, uMachineWear.w, vMachineWorldPos.y - uMachineDeck );
 float machineUp = clamp( vMachineWorldNormal.y, 0.0, 1.0 );
 machineUp *= machineUp;
-float machineFacing = min( abs( dot( normalize( vViewPosition ), normal ) ), 1.0 );
-float machineEdge = pow( 1.0 - machineFacing, 4.0 );
-float machineGrimeMask = machineGround * uMachineWear.x;
-float machineDustMask = machineUp * uMachineWear.y;
+float machineFacing = abs( dot( normalize( vViewPosition ), normal ) );
+float machineEdge = pow( max( 0.0, 1.0 - machineFacing ), 4.0 );
+// Use the existing finish map as the deposit key. Smooth enamel sheds
+// flour; rough castings retain it. Keep the grain of the underlying normal.
+float machineTooth = smoothstep( 0.22, 0.78, roughnessFactor );
+float machineGrimeMask = machineGround * uMachineWear.x * ( 1.0 - machineUp );
+float machineDustMask = machineUp * uMachineWear.y * mix( 0.58, 1.0, machineTooth );
 float machineWearMask = machineEdge * uMachineWear.z;
 diffuseColor.rgb = mix( diffuseColor.rgb, uMachineGrime, machineGrimeMask );
 diffuseColor.rgb = mix( diffuseColor.rgb, uMachineDust, machineDustMask );
@@ -1338,6 +1341,23 @@ metalnessFactor = clamp( mix( metalnessFactor, 1.0, machineWearMask * 0.6 ), 0.0
   metalnessFactor = mix( metalnessFactor, 0.0, mchFadeS );
 #endif
 }
+#endif
+`;
+
+// The slab occludes the bottom of the reflected sky. Preserve direct
+// work lights and emissive readouts; galvanised bins have their own horizon.
+const MACHINE_RETURN = /* glsl */ `
+#ifndef MACHINE_GALVANISED
+  float machineOcclusion = machineGround * ( 1.0 - machineUp );
+  reflectedLight.indirectDiffuse *= 1.0 - machineOcclusion * 0.38;
+  reflectedLight.indirectSpecular *= 1.0 - machineOcclusion * 0.24;
+  // A band of cooler window light above the warmer slab return. Preserve
+  // the original colour of the casting, the map and direct task lighting.
+  float machineSky = smoothstep( -0.48, 0.18, vMachineWorldNormal.y );
+  float machineSide = (1.0 - machineUp) * (1.0 - machineGround * 0.75);
+  vec3 enamelReturn = mix( vec3(0.23,0.11,0.045), vec3(0.26,0.49,0.66), machineSky );
+  reflectedLight.indirectDiffuse *= 1.0 + enamelReturn * (1.0 - 0.65 * machineTooth) * machineSide;
+  reflectedLight.indirectSpecular *= 1.0 + 0.38 * machineSide * machineSky;
 #endif
 `;
 
@@ -1605,7 +1625,7 @@ function withWear<T extends THREE.MeshStandardMaterial>(
       )
       .replace(
         '#include <lights_fragment_end>',
-        `#include <lights_fragment_end>\n${GALVANISED_LIGHT_BODY}`
+        `#include <lights_fragment_end>\n${GALVANISED_LIGHT_BODY}\n${MACHINE_RETURN}`
       );
   };
   material.customProgramCacheKey = () => MACHINE_WEAR_CACHE_KEY;
@@ -2252,18 +2272,10 @@ export const MACHINE_MATERIALS = {
   ),
 
   /**
-   * Status beacon. Per-instance colour, unlit by design.
-   *
-   * NOT `vertexColors: true`. This is drawn by the `<instancedMesh>` in
-   * `CompactMachines.tsx`, which tints through `setColorAt` - and three defines
-   * `USE_INSTANCING_COLOR` from `instanceColor` alone, which is all a per-
-   * instance tint needs. `vertexColors` additionally makes the VERTEX shader
-   * multiply by a `color` attribute that `BEACON` does not carry; an unbound
-   * attribute reads as the WebGL generic default `(0, 0, 0, 1)`, so every
-   * beacon rendered black rather than in its status colour. Same defect, and
-   * the same fix, as the instanced path in `StaticMeshBatch.tsx`.
+   * The lens carries neutral vertex gains, multiplied by the status held in
+   * instanceColor. The base and housing stay on the lit hardware material.
    */
-  beacon: new THREE.MeshBasicMaterial({ name: 'machine-beacon' }),
+  beacon: new THREE.MeshBasicMaterial({ name: 'machine-beacon', vertexColors: true }),
 } as const;
 
 /** The skirt follows the drum's zinc (`SILO_ZINC.colour`), so their seam stays unseen. */

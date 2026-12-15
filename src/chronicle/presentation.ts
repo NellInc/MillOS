@@ -126,7 +126,10 @@ const staticRules: Array<[NoticeKind, Key, Key]> = [
   ['event', 't8', 'b8'],
   ['event', 't7', 'restartMinutesBody'],
   ['event', 't8', 'restartMinutesBody'],
+  ['event', 't7', 'releaseMinutesBody'],
+  ['event', 't8', 'releaseMinutesBody'],
   ['event', 't9', 'b9'],
+  ['event', 't9', 'ductCleanedBody'],
   ['event', 't10', 'b10'],
   ['event', 't11', 'b11'],
   ['event', 't12', 'b12'],
@@ -609,8 +612,9 @@ function localizedCurrentNotice(notice: ChronicleNotice): ChronicleNotice {
   };
   const template = (titleKey: Key, bodyKey: Key, raw: Params = {}, translated: Params = raw) => {
     const titleValues = capture(notice.title, messages.en[titleKey], raw);
+    if (!titleValues) return;
     const bodyValues = capture(notice.body, messages.en[bodyKey], raw);
-    if (titleValues && bodyValues)
+    if (bodyValues)
       candidates.push({
         title: render(titleKey, translated, titleValues),
         body: render(bodyKey, translated, bodyValues),
@@ -646,8 +650,18 @@ function localizedCurrentNotice(notice: ChronicleNotice): ChronicleNotice {
     if (raw && local) add(raw.title, raw.brief, local.title, local.brief);
   }
   if (notice.kind === 'event') {
-    const localDeck = getEventDeck();
+    let localDeck: ReturnType<typeof getEventDeck> | undefined;
     for (const event of EVENT_DECK) {
+      // Every current and legacy event ruling below starts with its own
+      // title. Keep all matching events for the ambiguity check, but avoid
+      // expanding unrelated variants, change forms and translations.
+      if (
+        notice.relatedId === null
+          ? notice.title !== `${event.title} (ruled by the AI partner)`
+          : notice.title !== event.title && !notice.title.startsWith(`${event.title}: `)
+      )
+        continue;
+      localDeck ??= getEventDeck();
       const local = localDeck.find((item) => item.id === event.id);
       if (!local) continue;
       if (notice.relatedId !== null && /^event-\d+$/.test(notice.relatedId)) {

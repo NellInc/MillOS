@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { getLocale, setLocale } from '../../i18n';
+import { localizedNotice } from '../presentation';
 import { DEFAULT_CHARTER } from '../charter';
 import {
   acceptTraining,
@@ -88,6 +90,48 @@ describe('the AI partner keeps to its grant', () => {
     const entry = next.initiatives.at(-1);
     expect(entry?.summary).not.toMatch(/Funded/);
     expect(entry?.reason).not.toMatch(/fund could cover/);
+  });
+
+  it.each([0, 1000])('counts down to interlock release with a fund of %i', (fund) => {
+    const state = tickMinute(burning(fund), 1000).state;
+    const minutes = state.fire.resolveAtMinute! - 1000;
+    const notice = state.notices.find(
+      (n) => n.title === (fund ? 'Suppression under way' : 'Cleaning the duct by hand')
+    )!;
+    expect(notice.body).toBe(`Interlock release in about ${minutes} minutes.`);
+    const previous = getLocale();
+    try {
+      setLocale('pt-BR');
+      expect(localizedNotice(notice).body).toBe(
+        `Intertravamento liberado em cerca de ${minutes} minutos.`
+      );
+      expect(
+        localizedNotice({ ...notice, body: `Restart in about ${minutes} minutes.` }).body
+      ).toBe(`Retomada em cerca de ${minutes} minutos.`);
+    } finally {
+      setLocale(previous);
+    }
+  });
+
+  it('reports the interlock release without promising a restart and still translates old records', () => {
+    const state = burning(1000);
+    const step = tickMinute(
+      { ...state, fire: { active: true, suppressing: true, resolveAtMinute: 1000 } },
+      1000
+    );
+    const notice = step.state.notices.find((n) => n.title === 'Duct cleaned')!;
+    expect(notice.body).toBe('The extraction duct is clean and the interlock has released.');
+    const previous = getLocale();
+    try {
+      setLocale('pt-BR');
+      const body = 'O duto de extração está limpo e o intertravamento foi liberado.';
+      expect(localizedNotice(notice).body).toBe(body);
+      expect(localizedNotice({ ...notice, body: notice.body + ' Production restarts.' }).body).toBe(
+        body + ' A produção recomeça.'
+      );
+    } finally {
+      setLocale(previous);
+    }
   });
 
   it('pays for suppression within its budget and counts the spend', () => {

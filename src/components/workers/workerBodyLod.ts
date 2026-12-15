@@ -130,15 +130,21 @@ export function createWorkerBodyLod(model: THREE.Object3D) {
   return {
     sources,
     meshes,
-    update(camera: THREE.Camera) {
-      if (frame++ % WORKER_BODY_LOD.sampleEveryFrames !== 0) return;
-      model.getWorldPosition(position);
-      camera.getWorldPosition(cameraPosition);
+    update(camera: THREE.Camera, measuredDistanceSq?: number) {
+      // Reuse the face sample on this very frame. After a camera cut the
+      // distant batch has no eye UVs and must never appear under a near face.
+      let distanceSq = measuredDistanceSq;
+      if (distanceSq === undefined) {
+        if (frame++ % WORKER_BODY_LOD.sampleEveryFrames !== 0) return;
+        model.getWorldPosition(position);
+        camera.getWorldPosition(cameraPosition);
+        distanceSq = position.distanceToSquared(cameraPosition);
+      }
       const zoom = (camera as THREE.PerspectiveCamera).zoom;
-      const distance =
-        position.distanceTo(cameraPosition) / (Number.isFinite(zoom) && zoom > 0 ? zoom : 1);
-      const next =
-        distance > (distant ? WORKER_BODY_LOD.nearDistance : WORKER_BODY_LOD.farDistance);
+      const reach =
+        (distant ? WORKER_BODY_LOD.nearDistance : WORKER_BODY_LOD.farDistance) *
+        (Number.isFinite(zoom) && zoom > 0 ? zoom : 1);
+      const next = distanceSq > reach * reach;
       if (next === distant) return;
       distant = next;
       sources.forEach((mesh) => {

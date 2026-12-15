@@ -6,8 +6,12 @@ import { readFileSync } from 'node:fs';
 import {
   VILLAGE_REALM_GEOMETRY,
   FARM_REALM_GEOMETRY,
+  SOUTH_FIELD_OFFSET_Z,
   createFarmCultivationGeometry,
+  createFarmSoil,
+  FARM_SOIL_MATERIAL,
   createWorldRealm,
+  canalIronwork,
   realmPavingColour,
   finishRealmSurface,
   REALM_PAVING_MATERIAL,
@@ -15,6 +19,8 @@ import {
   canalMooringCurve,
   canalMooringGeometry,
 } from './WorldPublicRealm';
+import { aimHarvestLights } from './harvestLights';
+import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import {
   CANAL_FOOTBRIDGE_ACCESS as BRIDGE,
   CANAL_BRIDGE_STEPS,
@@ -30,6 +36,11 @@ import {
 import { VILLAGE_STREET_CORRIDORS, villageRealmClear } from '../VillageArea';
 import {
   GRAIN_FIELD_COUNT,
+  GRAIN_FIELD_DEPTH_MATERIAL,
+  GRAIN_FIELD_MATERIAL,
+  GRAIN_PLANT_FAR_GEOMETRY,
+  GRAIN_TILLER_MATERIAL,
+  GRAIN_WINTER_EARS,
   GRAIN_PLANT_GEOMETRY,
   PADDOCK_LONG_RUNS,
   PADDOCK_SIDE_RUNS,
@@ -49,6 +60,11 @@ import { CANAL_BOAT_LANTERN } from '../exterior/ExteriorLighting';
 import { CANAL_BOAT_LANTERN_HOUSING } from './AuthoredPropTrim';
 import { CIVIC_WORLD_LIGHTS } from '../../constants/civicSquareLighting';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
+import { applyBatchWorldSurface } from '../../utils/worldSurface';
+import {
+  collectStaticBatchCandidates,
+  createStaticMeshBatches,
+} from '../performance/StaticMeshBatch';
 import { sampleTerrainGroundHeight } from '../terrain/splatMapGenerator';
 import { moveWalkingPosition, sampleWalkingGroundHeight } from '../../utils/castleNavigation';
 vi.mock('../../utils/critterAudio', () => ({ playCritterSound: vi.fn() }));
@@ -126,8 +142,11 @@ describe('world public realm', () => {
       expect(c.count).toBe(p.count);
       expect(Array.from(p.array).every(Number.isFinite)).toBe(true);
       expect(Array.from(c.array).every((v) => v >= 0 && v <= 1)).toBe(true);
+      // One matcher per mesh, still testing the worst of every vertex.
+      let maxError = 0;
       for (let i = 0; i < n.count; i++)
-        expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeCloseTo(1, 4);
+        maxError = Math.max(maxError, Math.abs(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) - 1));
+      expect(maxError).toBeCloseTo(0, 4);
     }
     // The authored bridge adds 1,232 triangles to the same six merged meshes.
     // The squares and courts laid as flagstone courses, two triangles a stone
@@ -629,6 +648,36 @@ describe('world public realm', () => {
     );
     expect(new Set(hashes).size).toBe(5);
   });
+  it.each([64, 128])('takes the canal bypass on wheels, without a step, on grid %i', (segments) => {
+    const canal = canalIronwork();
+    const p = new THREE.Vector3(-153, 1.68, -88);
+    for (const [x, z] of [
+      [-153, -54],
+      [-137, -54],
+      [-137, -88],
+    ]) {
+      const steps = Math.round(Math.hypot(x - p.x, z - p.z) / 0.25);
+      const dx = (x - p.x) / steps,
+        dz = (z - p.z) / steps;
+      for (let i = 0; i < steps; i++) {
+        const y = p.y;
+        moveWalkingPosition(p, dx, dz, segments, true, 1.7, () => false);
+        expect(Math.abs(p.y - y)).toBeLessThanOrEqual(0.25 / 20 + 1e-8);
+        if (i % 16 === 8 && p.z > -86.6)
+          expect(
+            new THREE.Raycaster(
+              new THREE.Vector3(p.x, 3, p.z),
+              new THREE.Vector3(0, -1, 0)
+            ).intersectObject(canal)[0]?.point.y
+          ).toBeCloseTo(p.y - 1.7, 4);
+      }
+      expect(p.x).toBeCloseTo(x);
+      expect(p.z).toBeCloseTo(z);
+    }
+    canal.dispose();
+    canal.geometry.dispose();
+    canal.material.dispose();
+  });
   it('connects both stair flights to the actual delivered bridge deck', async () => {
     const doc = await new NodeIO().read('public/models/world/wooden-footbridge.glb');
     const meshes: THREE.Mesh[] = [];
@@ -856,6 +905,130 @@ it('seats the cereal roots in cultivated soil at the unchanged ground datum', ()
   expect(hits[0].point.y).toBeCloseTo(-0.02, 6);
 });
 
+it('keeps stem occlusion and winter colour when the ears change silhouette at distance', () => {
+  const mean = (geometry: THREE.BufferGeometry) => {
+    const { position, color } = geometry.attributes;
+    const triangle = new THREE.Triangle(),
+      sum = new THREE.Vector3(),
+      tint = new THREE.Vector3();
+    const at = (i: number) => geometry.index?.getX(i) ?? i;
+    let area = 0;
+    for (let i = 0; i < (geometry.index?.count ?? position.count); i += 3) {
+      triangle.setFromAttributeAndIndices(position, at(i), at(i + 1), at(i + 2));
+      const size = triangle.getArea();
+      for (let j = 0; j < 3; j++)
+        sum.addScaledVector(tint.fromBufferAttribute(color, at(i + j)), size / 3);
+      area += size;
+    }
+    return sum.divideScalar(area);
+  };
+  for (const [near, far] of [
+    [GRAIN_PLANT_GEOMETRY.stems, GRAIN_PLANT_FAR_GEOMETRY.stems],
+    [GRAIN_PLANT_GEOMETRY.ears, GRAIN_PLANT_FAR_GEOMETRY.ears],
+    [GRAIN_WINTER_EARS.near, GRAIN_WINTER_EARS.far],
+  ])
+    expect(mean(near).distanceTo(mean(far)), near.name).toBeLessThan(0.025);
+  expect(mean(GRAIN_WINTER_EARS.far).y).toBeLessThan(mean(GRAIN_PLANT_FAR_GEOMETRY.ears).y * 0.8);
+});
+
+it('reuses complete grain vertices without dropping or reordering any face corners', () => {
+  for (const parts of [GRAIN_PLANT_GEOMETRY, GRAIN_PLANT_FAR_GEOMETRY]) {
+    let vertices = 0,
+      addressed = 0;
+    for (const geometry of Object.values(parts)) {
+      const count = geometry.attributes.position.count;
+      vertices += count;
+      const index = geometry.index;
+      addressed += index ? new Set(index.array).size : count;
+      if (!index) continue;
+      expect(index.count).toBe(count);
+      for (const attribute of Object.values(geometry.attributes)) {
+        const { array, itemSize } = attribute;
+        const words = new Uint32Array(array.buffer, array.byteOffset, array.length);
+        const corners = words.map(
+          (_, i) => words[index.getX(Math.floor(i / itemSize)) * itemSize + (i % itemSize)]
+        );
+        expect(corners).toEqual(words);
+      }
+    }
+    expect(addressed).toBeLessThan(vertices * 0.7);
+  }
+});
+
+it('keeps the cut-out tillers and solid grain on stable, synchronised shadow materials', () => {
+  const plant = (material: THREE.Material) =>
+    new THREE.InstancedMesh(GRAIN_PLANT_GEOMETRY.stems, material, GRAIN_FIELD_COUNT);
+  const solid = plant(GRAIN_FIELD_MATERIAL);
+  const fringe = plant(GRAIN_TILLER_MATERIAL);
+  const other = plant(GRAIN_TILLER_MATERIAL);
+  populateGrainField([solid, fringe]);
+  populateGrainField([other], true);
+  const hard = solid.customDepthMaterial as THREE.MeshDepthMaterial;
+  const soft = fringe.customDepthMaterial as THREE.MeshDepthMaterial;
+  expect(soft).toBe(other.customDepthMaterial);
+  expect(soft).not.toBe(hard);
+  expect(soft.alphaTest).toBeGreaterThan(0);
+  expect(soft.map).toBe(GRAIN_TILLER_MATERIAL.map);
+  expect(hard.map).toBeNull();
+  expect(soft.alphaTest).toBe(GRAIN_TILLER_MATERIAL.alphaTest);
+  expect(hard.alphaTest).toBe(0);
+  const shader = (m: THREE.MeshDepthMaterial) => {
+    const compiled = { ...THREE.ShaderLib.depth, uniforms: {} as Record<string, THREE.IUniform> };
+    (m.onBeforeCompile as (s: typeof compiled) => void)(compiled);
+    return compiled;
+  };
+  const a = shader(soft);
+  const b = shader(hard);
+  expect(a.vertexShader).toContain('millosWindLocal');
+  expect(a.vertexShader).toBe(b.vertexShader);
+  expect(a.uniforms.uWindTime).toBe(b.uniforms.uWindTime);
+  expect(a.vertexShader).toContain('millosOffset *= grainLever;');
+  expect(a.vertexShader).not.toContain('bladeSlope');
+  const bend = (source: string) =>
+    source.slice(
+      source.indexOf('vec4 millosWindLocal'),
+      source.indexOf('transformed += millosOffset;')
+    );
+  for (const material of [GRAIN_FIELD_MATERIAL, GRAIN_TILLER_MATERIAL]) {
+    const lib =
+      material === GRAIN_FIELD_MATERIAL ? THREE.ShaderLib.standard : THREE.ShaderLib.lambert;
+    const lit = { ...lib, uniforms: {} as Record<string, THREE.IUniform> };
+    (material.onBeforeCompile as (s: typeof lit) => void)(lit);
+    expect(material.defines?.MILL_GRAIN_FLEX).toBe(1);
+    expect(bend(lit.vertexShader)).toBe(bend(a.vertexShader));
+    expect(lit.vertexShader).toContain('bladeSlope');
+    expect(lit.vertexShader).toContain('vNormal = normalize( transformedNormal )');
+    expect(lit.uniforms.uWindStrength).toBe(a.uniforms.uWindStrength);
+  }
+});
+
+it('keeps the standing and regrowing wheat rooted on the soil throughout both harvests', () => {
+  const soil = FARM_REALM_GEOMETRY.soil;
+  soil.computeBoundingBox();
+  const material = new THREE.MeshLambertMaterial();
+  const crop = new THREE.InstancedMesh(GRAIN_PLANT_GEOMETRY.stems, material, GRAIN_FIELD_COUNT);
+  const root = new THREE.Matrix4();
+  try {
+    for (const winter of [false, true]) {
+      populateGrainField([crop], winter);
+      for (const growth of [0.001, 0.5, 1]) {
+        crop.scale.y = growth;
+        crop.updateMatrixWorld();
+        let gap = 0;
+        for (let i = 0; i < crop.count; i++) {
+          crop.getMatrixAt(i, root);
+          root.premultiply(crop.matrixWorld);
+          gap = Math.max(gap, Math.abs(root.elements[13] - soil.boundingBox!.max.y));
+        }
+        expect(gap).toBeLessThan(1e-6);
+      }
+    }
+  } finally {
+    crop.dispose();
+    material.dispose();
+  }
+});
+
 it('grounds every actual retained crop matrix in one soil sheet clear of the headland bank', () => {
   const material = new THREE.MeshBasicMaterial();
   const meshes = Object.values(GRAIN_PLANT_GEOMETRY).map(
@@ -973,6 +1146,27 @@ it('uses softened, metre-scale drill bands without new textures or raised crop r
   g.dispose();
 });
 
+it('preserves the furrow shader on both soil beds after the farm is batched', () => {
+  const root = new THREE.Group();
+  const beds = createFarmSoil();
+  root.add(beds);
+  try {
+    const candidates = collectStaticBatchCandidates(root, true);
+    createStaticMeshBatches(root, candidates, 'authored-farm', 2, applyBatchWorldSurface);
+    expect(root.children).toHaveLength(1);
+    expect(root.children[0]).toBe(beds);
+    expect(beds.material).toBe(FARM_SOIL_MATERIAL);
+    expect(beds.count).toBe(2);
+    const matrix = new THREE.Matrix4();
+    for (const [i, z] of [0, -52].entries()) {
+      beds.getMatrixAt(i, matrix);
+      expect(matrix.equals(new THREE.Matrix4().makeTranslation(0, 0, z))).toBe(true);
+    }
+  } finally {
+    beds.dispose();
+  }
+});
+
 /**
  * The judge read the field as a flat brown plane with sparse stalks and no row
  * direction. A drilled field is furrowed along its drills and planted on the
@@ -980,7 +1174,6 @@ it('uses softened, metre-scale drill bands without new textures or raised crop r
  * the roots stay on the datum), and every plant stands on a ridge crown.
  */
 it('furrows the field along its drills and plants the crop on the ridges', async () => {
-  const { FARM_SOIL_MATERIAL } = await import('./WorldPublicRealm');
   const { RIB_CROWN_PHASE } = await import('../../utils/worldSurface');
   const soil = FARM_SOIL_MATERIAL as THREE.MeshStandardMaterial;
   const deck = (soil.userData.millosWorldSurface as { uSurfDeck: { value: THREE.Vector4 } })
@@ -1013,4 +1206,87 @@ it('furrows the field along its drills and plants the crop on the ridges', async
   expect(rows.size).toBeGreaterThan(30);
   meshes.forEach((m) => m.dispose());
   material.dispose();
+});
+
+it('lights both standing crops and ploughed beds from the two independent presented rigs', () => {
+  const compile = (material: THREE.Material) => {
+    const lib =
+      material === GRAIN_TILLER_MATERIAL ? THREE.ShaderLib.lambert : THREE.ShaderLib.standard;
+    const shader = { ...lib, uniforms: {} as Record<string, THREE.IUniform> };
+    (material.onBeforeCompile as (s: typeof shader) => void)(shader);
+    return shader;
+  };
+  const bed = compile(FARM_SOIL_MATERIAL);
+  expect(bed.fragmentShader).toContain('harvestBeam(vSurfWorld, normal * mat3(viewMatrix))');
+  for (const m of [GRAIN_FIELD_MATERIAL, GRAIN_TILLER_MATERIAL]) {
+    const crop = compile(m);
+    expect(crop.vertexShader).toContain('harvestBeam(cameraPosition + mvPosition.xyz');
+    expect(crop.fragmentShader).toContain('* vHarvestLight;');
+    expect(crop.uniforms.uHarvestNight).toBe(EXTERIOR_LAMP_LEVEL);
+    for (const key of ['uHarvestNorth', 'uHarvestSouth'])
+      expect(crop.uniforms[key]).toBe(bed.uniforms[key]);
+  }
+  const rig = new THREE.Group(),
+    field = new THREE.Group();
+  field.position.set(75, 0, 162);
+  field.rotation.y = Math.PI;
+  field.add(rig);
+  const north = bed.uniforms.uHarvestNorth.value as THREE.Vector4;
+  const south = bed.uniforms.uHarvestSouth.value as THREE.Vector4;
+  try {
+    rig.position.set(5, 0, -3);
+    aimHarvestLights(false, rig);
+    field.position.z -= SOUTH_FIELD_OFFSET_Z;
+    rig.rotation.y = Math.PI / 2;
+    aimHarvestLights(true, rig);
+    expect(
+      north
+        .clone()
+        .sub(new THREE.Vector4(70, 165, 0, -1))
+        .length()
+    ).toBeLessThan(1e-6);
+    expect(
+      south
+        .clone()
+        .sub(new THREE.Vector4(70, 165 - SOUTH_FIELD_OFFSET_Z, -1, 0))
+        .length()
+    ).toBeLessThan(1e-6);
+    aimHarvestLights(true, null);
+    expect(south.length()).toBe(0);
+    expect(north.w).toBeCloseTo(-1);
+  } finally {
+    aimHarvestLights(true, null);
+    aimHarvestLights(false, null);
+  }
+});
+
+it('feeds standing ears into the reel in both colour and shadow draws', () => {
+  const crop = new THREE.InstancedMesh(
+    GRAIN_PLANT_GEOMETRY.stems,
+    GRAIN_TILLER_MATERIAL,
+    GRAIN_FIELD_COUNT
+  );
+  try {
+    populateGrainField([crop]);
+    const compile = (m: THREE.Material, lib: typeof THREE.ShaderLib.standard) => {
+      const shader = { ...lib, uniforms: {} as Record<string, THREE.IUniform> };
+      (m.onBeforeCompile as (s: typeof shader) => void)(shader);
+      expect(shader.vertexShader).toContain('float(gl_InstanceID) >= feed.x');
+      expect(shader.vertexShader).toContain('transformed.y *= 1. - 0.78 * gathering;');
+      return shader.uniforms;
+    };
+    const solid = compile(GRAIN_FIELD_MATERIAL, THREE.ShaderLib.standard);
+    for (const host of [
+      compile(GRAIN_TILLER_MATERIAL, THREE.ShaderLib.lambert),
+      compile(GRAIN_FIELD_DEPTH_MATERIAL, THREE.ShaderLib.depth),
+      compile(crop.customDepthMaterial!, THREE.ShaderLib.depth),
+    ]) {
+      expect(host.uFeedNorth.value).toBeInstanceOf(THREE.Vector4);
+      expect(host.uFeedSouth.value).not.toBe(host.uFeedNorth.value);
+      expect(host.uFeedNorth).toBe(solid.uFeedNorth);
+      expect(host.uFeedSouth).toBe(solid.uFeedSouth);
+    }
+  } finally {
+    crop.dispose();
+  }
 });

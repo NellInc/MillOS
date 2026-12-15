@@ -33,8 +33,15 @@ export interface WorkerMotionState {
   greetingYaw?: number;
   /** Optional live attention cue; older motion/replay shapes remain neutral. */
   attentionYaw?: number;
+  /** A nod belongs to a real encounter. No new work state or memory of a person. */
+  encounterId?: string | null;
+  encounterPitch?: number;
+  /** Empty-hand beat shared on the canal walk. Absent on older replays. */
+  walkingAside?: 'tell' | 'reply';
   cartGrip?: 'push' | 'pull';
   seatFloorOffset?: number;
+  /** Passenger cues, independent of named schedules and driving controls. */
+  passenger?: { bend: number; brake: number; door: number; side: number };
   /** Missing old motion/replay shapes retain the original seated pose. */
   seat?: WorkerSeatCue;
   /** Parent-owned crank angle in radians; no independent pedalling clock. */
@@ -111,6 +118,7 @@ export interface WorkerAppearance {
   pantsColor: string;
   hairColor: string;
   hairStyle: HairStyle;
+  moustache?: 'natural' | 'neat' | 'swept' | 'clean';
   tool: ToolType;
   eyeColor: string;
   accentColor: string;
@@ -432,6 +440,10 @@ export function getWorkerAppearance(role: string, color: string, id: string): Wo
     ...profile,
     uniformColor: color || base.uniformColor,
   };
+  // Use separate identity bits from the body, scalp and palette. Named staff
+  // and old appearances keep the original full cut.
+  if (appearance.bodyType === 'masculine' && !NAMED_PERSONNEL_PROFILES[id])
+    appearance.moustache = (['neat', 'natural', 'swept', 'clean'] as const)[(hash >>> 27) & 3];
   // The courier wears the operator's kit but has her own work: checking the
   // handcart. Assigned by role, so the mill operators keep their inspect clip.
   if (role === 'Logistics') appearance.workAction = 'cartcheck';
