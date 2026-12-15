@@ -52,22 +52,33 @@ describe('keyboard control ownership', () => {
     useUIStore.setState({ fpsMode: false });
   });
 
-  it('leaves F to the forklift beside or under the first-person player, else fullscreen', () => {
+  it('keeps F for fullscreen beside a forklift, in the cab and on foot (D-053)', () => {
     const requestFullscreen = vi.fn(() => Promise.resolve());
     Object.defineProperty(document.documentElement, 'requestFullscreen', {
       configurable: true,
       value: requestFullscreen,
     });
+    const drive = useForkliftDriveStore.getState();
+    useUIStore.getState().setFpsMode(true);
     renderHook(() => useKeyboardShortcuts(config));
-    useForkliftDriveStore.setState({ drivenId: null, inReachId: 'forklift-1' });
-    fireEvent.keyDown(window, { key: 'f' });
-    useForkliftDriveStore.setState({ drivenId: 'forklift-1', inReachId: null });
-    fireEvent.keyDown(window, { key: 'f' });
-    expect(requestFullscreen).not.toHaveBeenCalled();
-    useForkliftDriveStore.setState({ drivenId: null, inReachId: null });
-    fireEvent.keyDown(window, { key: 'f' });
-    expect(requestFullscreen).toHaveBeenCalledTimes(1);
-    Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
+    try {
+      const positions = [
+        { drivenId: null, inReachId: 'forklift-1' },
+        { drivenId: 'forklift-1', inReachId: null },
+        { drivenId: null, inReachId: null },
+      ];
+      positions.forEach((position, index) => {
+        useForkliftDriveStore.setState(position);
+        fireEvent.keyDown(window, { key: 'f', code: 'KeyF' });
+        expect(requestFullscreen).toHaveBeenCalledTimes(index + 1);
+        expect(useForkliftDriveStore.getState()).toMatchObject(position);
+        expect(useUIStore.getState().fpsMode).toBe(true);
+      });
+    } finally {
+      useForkliftDriveStore.setState(drive, true);
+      useUIStore.getState().setFpsMode(false);
+      Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
+    }
   });
 
   it('keeps native select and editable typing out of production controls', () => {
