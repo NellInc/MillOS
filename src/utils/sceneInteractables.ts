@@ -16,6 +16,10 @@ import { registerWorldInteractable } from './worldInteractables';
 import { useWorldCardStore } from '../components/worldCard/worldCardStore';
 import { useWindmillLearningStore } from '../stores/windmillLearningStore';
 import { useProcessInspectionStore } from '../stores/processInspectionStore';
+import { useUIStore } from '../stores/uiStore';
+import { route42 } from '../stores/route42Ride';
+import { galleryLift } from '../stores/galleryLift';
+import { useForkliftDriveStore } from '../stores/forkliftDriveStore';
 import type { MachineData } from '../types';
 import { getMachineAssemblyScale } from '../constants/siteLayout';
 import type { MachineInspectionCameraKind } from '../components/machines/machineInspectionCamera';
@@ -123,19 +127,29 @@ function linkFarmModel(
   return registerWorldInteractable({ id, prompt, centre, radius, reach: radius + 6, activate });
 }
 
-/** The windmill cutaway lesson, as a click on the model starts it (FarmArea). */
+// A tap on the model and E at the crosshair must use the same lens.
+// The coach, lift and driven cab have their own camera writers.
+const canInspectHere = () =>
+  !route42.riding && !galleryLift.moving && !useForkliftDriveStore.getState().drivenId;
+
 export function startWindmillLesson(): boolean {
-  if (!useWindmillLearningStore.getState().ready) return false;
+  const windmill = useWindmillLearningStore.getState();
+  if (!windmill.ready) return false;
+  if (useUIStore.getState().fpsMode)
+    return (
+      canInspectHere() && !useProcessInspectionStore.getState().active && windmill.start('walk')
+    );
   openWorkspace();
   useProcessInspectionStore.getState().close();
-  return useWindmillLearningStore.getState().start();
+  return windmill.start();
 }
 
-/** The henhouse inspection, as a click on the coop starts it (FarmArea). */
 export function startHenhouseInspection(): boolean {
-  if (!useProcessInspectionStore.getState().available.henhouse) return false;
+  const lessons = useProcessInspectionStore.getState();
+  if (!lessons.available.henhouse) return false;
+  if (useUIStore.getState().fpsMode) return canInspectHere() && lessons.start('henhouse', 'walk');
   openWorkspace();
-  return useProcessInspectionStore.getState().start('henhouse');
+  return lessons.start('henhouse');
 }
 
 const live = (link: Link | null) => link !== null && link.object.parent !== null;

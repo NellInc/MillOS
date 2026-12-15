@@ -85,6 +85,7 @@ type Parts = THREE.BufferGeometry[];
 type Point = THREE.Vector3Tuple;
 const CX = -0.03;
 const CZ = 0.006;
+export const WINDMILL_KERNEL_RADIUS = 0.0017;
 
 /** Each geometry is built in real component metres before surface treatment. */
 export function createWindmillInteriorGeometry(scale: number) {
@@ -102,7 +103,8 @@ export function createWindmillInteriorGeometry(scale: number) {
     parts: Parts,
     geometry: THREE.BufferGeometry,
     p: Point,
-    rotation: Point = [0, 0, 0]
+    rotation: Point = [0, 0, 0],
+    tint = 0xffffff
   ) => {
     geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rotation)));
     geometry.translate(...p);
@@ -110,10 +112,35 @@ export function createWindmillInteriorGeometry(scale: number) {
     // All primitive types merge through the same non-indexed attribute contract.
     const plain = geometry.index ? geometry.toNonIndexed() : geometry;
     if (plain !== geometry) geometry.dispose();
+    if (
+      parts === wood ||
+      parts === crown ||
+      parts === upright ||
+      parts === stone ||
+      parts === runner ||
+      parts === cloth
+    ) {
+      const pos = plain.getAttribute('position');
+      const color = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+      const c = new THREE.Color(tint);
+      const timber = parts === wood || parts === crown || parts === upright;
+      const piece = timber ? 0.8 + 0.2 * Math.cos(parts.length * 2.4) : 1;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i) / scale;
+        const shade =
+          parts === cloth
+            ? 0.44 + 0.56 * THREE.MathUtils.smoothstep(y, -0.424, -0.393)
+            : timber
+              ? piece * (0.85 + 0.15 * plain.getAttribute('normal').getY(i))
+              : 1;
+        color.setXYZ(i, c.r * shade, c.g * shade, c.b * shade);
+      }
+      plain.setAttribute('color', color);
+    }
     parts.push(plain);
   };
-  const box = (parts: Parts, p: Point, size: Point, rotation?: Point) =>
-    transform(parts, new THREE.BoxGeometry(...size), p, rotation);
+  const box = (parts: Parts, p: Point, size: Point, rotation?: Point, tint?: number) =>
+    transform(parts, new THREE.BoxGeometry(...size), p, rotation, tint);
   const cylinder = (
     parts: Parts,
     p: Point,
@@ -129,7 +156,8 @@ export function createWindmillInteriorGeometry(scale: number) {
     inner: number,
     outer: number,
     h: number,
-    arc = Math.PI * 2
+    arc = Math.PI * 2,
+    tint?: number
   ) =>
     transform(
       parts,
@@ -145,7 +173,9 @@ export function createWindmillInteriorGeometry(scale: number) {
         arc === Math.PI ? Math.PI / 2 : 0,
         arc
       ),
-      p
+      p,
+      undefined,
+      tint
     );
   const beam = (parts: Parts, a: Point, b: Point, width: number) => {
     const start = new THREE.Vector3(...a),
@@ -182,7 +212,31 @@ export function createWindmillInteriorGeometry(scale: number) {
   for (const y of [-0.428, -0.22]) {
     // Full circular galleries surround the machinery opening, supported below.
     if (y < -0.3) cylinder(wood, [CX, y, CZ], 0.211, 0.009);
-    else ring(wood, [CX, y, CZ], 0.115, 0.187, 0.009);
+    else {
+      // The meal trunk passes through the stone floor. Keep the complete
+      // gallery, with an actual mortise instead of a chute through solid oak.
+      const gallery = new THREE.Shape();
+      gallery.absarc(CX, -CZ, 0.187, 0, Math.PI * 2, false);
+      const machinery = new THREE.Path();
+      machinery.absarc(CX, -CZ, 0.115, 0, Math.PI * 2, true);
+      const trunk = new THREE.Path();
+      trunk.moveTo(0.071, -0.084);
+      trunk.lineTo(0.103, -0.084);
+      trunk.lineTo(0.103, -0.11);
+      trunk.lineTo(0.071, -0.11);
+      trunk.closePath();
+      gallery.holes.push(machinery, trunk);
+      transform(
+        wood,
+        new THREE.ExtrudeGeometry(gallery, {
+          depth: 0.009,
+          bevelEnabled: false,
+          curveSegments: 16,
+        }),
+        [0, y - 0.0045, 0],
+        [-Math.PI / 2, 0, 0]
+      );
+    }
     for (const z of [-0.13, 0.115]) box(wood, [CX, y - 0.014, z], [0.3, 0.02, 0.018]);
   }
   for (const x of [-0.16, 0.12]) {
@@ -253,8 +307,22 @@ export function createWindmillInteriorGeometry(scale: number) {
   // Bed-stone bearers bridge the upper gallery and meet the actual underside.
   for (const z of [-0.018, 0.08]) box(wood, [0.02, -0.224, z], [0.29, 0.016, 0.018]);
   // Two separate annular stones, an open eye, a visible inter-stone gap.
-  ring(stone, [0.02, -0.207, 0.031], 0.009, 0.072, 0.018);
+  ring(stone, [0.02, -0.207, 0.031], 0.009, 0.072, 0.018, Math.PI * 2, 0xb3b4b4);
   ring(runner, [0, 0, 0], 0.009, 0.071, 0.012);
+  // A dark hoop with one broad ochre mark makes a turn countable against
+  // the fixed bed. Attach it to the runner's rigid batch, never the casing.
+  ring(runner, [0, 0, 0], 0.0708, 0.0717, 0.0048, Math.PI * 2, 0x534639);
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6;
+    const mark = i === 0;
+    box(
+      runner,
+      [0.0719 * Math.sin(a), 0, 0.0719 * Math.cos(a)],
+      [mark ? 0.008 : 0.002, mark ? 0.008 : 0.002, 0.001],
+      [0, a, 0],
+      mark ? 0xffad3c : 0xe6d9b8
+    );
+  }
   // Separated face sectors leave real radial furrows down to the basal stone.
   for (let i = 0; i < 12; i++) {
     const a = (i * Math.PI) / 6 + 0.018;
@@ -280,10 +348,39 @@ export function createWindmillInteriorGeometry(scale: number) {
     );
   }
   ring(wood, [0.02, -0.195, 0.031], 0.074, 0.079, 0.032, Math.PI);
-  // Four tapered hopper panels, rather than a solid cone hiding its contents.
-  for (const side of [-1, 1]) {
-    box(wood, [0.02 + side * 0.025, -0.102, 0.031], [0.004, 0.052, 0.056], [0, 0, side * -0.45]);
-    box(wood, [0.02, -0.102, 0.031 + side * 0.025], [0.056, 0.052, 0.004], [side * 0.45, 0, 0]);
+  // Match the panel ends to the flare: no gaps at the corners or crossing
+  // boards at the throat. The lip and its pegs share the existing batches.
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const panel = new THREE.BoxGeometry(0.05, 0.052, 0.004);
+    const pos = panel.getAttribute('position');
+    for (let v = 0; v < pos.count; v++)
+      pos.setX(v, Math.sign(pos.getX(v)) * (0.025 + Math.sin(0.45) * pos.getY(v)));
+    panel.computeVertexNormals();
+    transform(
+      wood,
+      panel.rotateX(0.45),
+      [0.042 + 0.025 * Math.sin(a), -0.102, 0.031 + 0.025 * Math.cos(a)],
+      [0, a, 0],
+      0xffcc8d
+    );
+    box(
+      wood,
+      [0.042 + 0.036 * Math.sin(a), -0.078, 0.031 + 0.036 * Math.cos(a)],
+      [0.072, 0.005, 0.006],
+      [0, a, 0]
+    );
+    for (const side of [-1, 1])
+      box(
+        iron,
+        [
+          0.042 + 0.0325 * Math.sin(a) + side * 0.03 * Math.cos(a),
+          -0.084,
+          0.031 + 0.0325 * Math.cos(a) - side * 0.03 * Math.sin(a),
+        ],
+        [0.005, 0.016, 0.004],
+        [0, a, 0]
+      );
   }
   // The hopper seats in cantilever arms from the existing frame, and the
   // feeding shoe hangs from its lower rim instead of floating in the cutaway.
@@ -291,10 +388,10 @@ export function createWindmillInteriorGeometry(scale: number) {
     [-0.1, -0.003],
     [0.09, 0.063],
   ] as const) {
-    beam(wood, [0.12, -0.075, postZ], [0.056, -0.079, rimZ], 0.008);
-    beam(wood, [-0.16, -0.075, postZ], [-0.016, -0.079, rimZ], 0.008);
+    beam(wood, [0.12, -0.075, postZ], [0.078, -0.079, rimZ], 0.008);
+    beam(wood, [-0.16, -0.075, postZ], [0.006, -0.079, rimZ], 0.008);
   }
-  for (const z of [0.02, 0.042]) beam(iron, [0.034, -0.125, z], [0.036, -0.14, z], 0.0015);
+  for (const z of [0.02, 0.042]) beam(iron, [0.056, -0.125, z], [0.053, -0.14, z], 0.0015);
   // A bracketed, enclosed task lamp makes night-time inspection legible.
   // Its one bounded source shares the existing dimmer and has no shadow map.
   beam(iron, [0.12, -0.037, 0.09], [0.09, -0.037, 0.11], 0.002);
@@ -302,13 +399,44 @@ export function createWindmillInteriorGeometry(scale: number) {
   cylinder(iron, [0.09, -0.061, 0.11], 0.009, 0.004, undefined, 0.009, 12);
   cylinder(lens, [0.09, -0.05, 0.11], 0.0075, 0.018, undefined, 0.0075, 12);
   for (const x of [0.082, 0.098]) box(iron, [x, -0.05, 0.11], [0.0015, 0.02, 0.002]);
-  box(wood, [0.025, -0.145, 0.031], [0.035, 0.004, 0.018], [0, 0, -0.22]);
-  for (const z of [0.02, 0.042]) box(wood, [0.025, -0.14, z], [0.035, 0.01, 0.003], [0, 0, -0.22]);
+  box(wood, [0.04, -0.1425, 0.031], [0.035, 0.004, 0.018], [0, 0, 0.22]);
+  for (const z of [0.02, 0.042]) box(wood, [0.04, -0.138, z], [0.035, 0.009, 0.004], [0, 0, 0.22]);
   // Meal chute has a rear panel and two sides; its front is genuinely open.
+  box(wood, [0.049, -0.206, 0.1055], [0.061, 0.004, 0.016], [0, 0.191, -0.202]);
+  box(wood, [0.0625, -0.204, 0.0945], [0.03, 0.011, 0.002], [0, 0.191, -0.202]);
   box(wood, [0.087, -0.285, 0.088], [0.022, 0.14, 0.004]);
   for (const x of [0.075, 0.099]) box(wood, [x, -0.285, 0.096], [0.004, 0.14, 0.02]);
-  cylinder(cloth, [0.087, -0.3915, 0.098], 0.029, 0.064, undefined, 0.021, 16);
-  ring(cloth, [0.087, -0.3585, 0.098], 0.014, 0.022, 0.005);
+  // Turned-over cuff and open throat. The last particles disappear inside
+  // the bag, below the rim, rather than through a solid cylindrical lid.
+  const sack = [
+    [0, -0.4235],
+    [0.026, -0.4235],
+    [0.03, -0.418],
+    [0.028, -0.398],
+    [0.023, -0.376],
+    [0.02, -0.362],
+    [0.023, -0.361],
+    [0.022, -0.356],
+    [0.017, -0.356],
+    [0.016, -0.362],
+    [0.02, -0.377],
+    [0, -0.377],
+  ];
+  const bag = new THREE.LatheGeometry(
+    sack.map(([r, y]) => new THREE.Vector2(r, y)),
+    32
+  );
+  const fabric = bag.getAttribute('position');
+  for (let i = 0; i < fabric.count; i++) {
+    const x = fabric.getX(i),
+      y = fabric.getY(i),
+      z = fabric.getZ(i);
+    const a = Math.atan2(x, z);
+    const fold = 1 + 0.07 * Math.sin(7 * a + 36 * y) + 0.035 * Math.cos(4 * a - 45 * y);
+    fabric.setXYZ(i, x * fold, y, z * fold);
+  }
+  bag.computeVertexNormals();
+  transform(cloth, bag, [0.087, 0, 0.098]);
   const lists = { wood, stone, iron, cream, cloth, lens, crown, upright, nut, runner };
   return Object.fromEntries(
     Object.entries(lists).map(([name, parts]) => {
@@ -356,17 +484,21 @@ export function WindmillInterior({ angle, stage, modelScale, modelOrigin }: Wind
       metalness = 0,
       overrides?: WorldSurfaceOverrides
     ) => taskLitMaterial(color, profile, light, metalness, overrides);
+    const wood = make('#b58052', 'painted');
+    const stone = make('#d0c5ab', 'masonry', 0, { lichen: 0 });
+    const cloth = make('#c7b889', 'fabric');
+    wood.vertexColors = stone.vertexColors = cloth.vertexColors = true;
     return {
-      wood: make('#8b613b', 'painted'),
-      stone: make('#8b8980', 'masonry', 0, { lichen: 0 }),
+      wood,
+      stone,
       iron: make('#45484a', 'metal', 0.65),
       cream: make('#c1b7a1', 'masonry', 0, { lichen: 0 }),
-      cloth: make('#c7b889', 'fabric'),
+      cloth,
       grain: make('#d6ae5e', 'painted'),
     };
   }, [light]);
   const kernelGeometry = useMemo(
-    () => new THREE.SphereGeometry(0.0017 * modelScale, 5, 3).scale(1, 0.65, 0.65),
+    () => new THREE.SphereGeometry(WINDMILL_KERNEL_RADIUS * modelScale, 5, 3).scale(1, 0.65, 0.65),
     [modelScale]
   );
   const scratch = useMemo(

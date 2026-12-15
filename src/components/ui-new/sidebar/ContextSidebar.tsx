@@ -1,4 +1,4 @@
-import { useProcessInspectionStore } from '../../../stores/processInspectionStore';
+import { closePanelLessons } from '../../../stores/processInspectionStore';
 import React, { Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -23,7 +23,6 @@ import { CURRENT_RELEASE_VERSION, SELECTABLE_RELEASES } from '../../../config/re
 import { capitalizeIn, useLocale, useT } from '../../../i18n';
 import { contextSidebarMessages } from './ContextSidebar.messages';
 import { useUIStore } from '../../../stores/uiStore';
-import { useWindmillLearningStore } from '../../../stores/windmillLearningStore';
 import { useReducedMotion } from '../../../hooks/useReducedMotion';
 
 // Lazy load the heavy panels
@@ -71,20 +70,9 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
   // rather than leaving a cutaway alive until the spring finally unmounts it.
   // Working if the exterior returns while the sidebar is still exiting.
   React.useEffect(() => {
-    if (!isVisible) {
-      useWindmillLearningStore.getState().close();
-      const lesson = useProcessInspectionStore.getState();
-      if (!lesson.fromWalk) lesson.close();
-    }
+    if (!isVisible) closePanelLessons();
   }, [isVisible]);
-  React.useEffect(
-    () => () => {
-      useWindmillLearningStore.getState().close();
-      const lesson = useProcessInspectionStore.getState();
-      if (!lesson.fromWalk) lesson.close();
-    },
-    []
-  );
+  React.useEffect(() => closePanelLessons, []);
   const t = useT(contextSidebarMessages);
   const locale = useLocale();
   const reducedMotion = useReducedMotion();

@@ -3,7 +3,25 @@ import { useWindmillLearningStore } from '../stores/windmillLearningStore';
 import { useProcessInspectionStore } from '../stores/processInspectionStore';
 import { useUIStore } from '../stores/uiStore';
 
-export const inspectingOnFoot = () => useProcessInspectionStore.getState().fromWalk;
+export const inspectingOnFoot = () =>
+  useProcessInspectionStore.getState().fromWalk || useWindmillLearningStore.getState().fromWalk;
+
+export function useWalkSubject() {
+  const windmill = useWindmillLearningStore((s) => s.fromWalk);
+  const subject = useProcessInspectionStore((s) => (s.fromWalk ? s.active : null));
+  return windmill ? ('windmill' as const) : subject;
+}
+
+export function closeWalkSubject(subject: NonNullable<ReturnType<typeof useWalkSubject>>) {
+  if (subject === 'windmill') {
+    const windmill = useWindmillLearningStore.getState();
+    if (windmill.fromWalk) windmill.close();
+  } else {
+    const lesson = useProcessInspectionStore.getState();
+    if (lesson.fromWalk && lesson.active === subject) lesson.close();
+  }
+}
+
 export const lessonOpen = () =>
   useWindmillLearningStore.getState().open || useProcessInspectionStore.getState().active !== null;
 

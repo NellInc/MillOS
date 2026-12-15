@@ -7,6 +7,9 @@ export const windmillLearningMessages = defineMessages({
     follow: 'Follow grain',
     close: 'Close cutaway',
     powerTitle: 'Wind power',
+    turnSails: 'Turn the sails',
+    angles: 'Sails {sails}°, runner stone {runner}°',
+    release: 'Return to wind power',
     power:
       'The sails turn the windshaft. The brake wheel drives the wallower, passing the turn down the upright shaft to the stones. The gearing makes the runner stone turn faster than the sails.',
     powerQuestion: 'Which turns faster?',
@@ -39,6 +42,9 @@ export const windmillLearningMessages = defineMessages({
     follow: 'Siga o grão',
     close: 'Fechar corte',
     powerTitle: 'Força do vento',
+    turnSails: 'Girar as velas',
+    angles: 'Velas {sails}°, mó móvel {runner}°',
+    release: 'Voltar à força do vento',
     power:
       'As velas giram o eixo horizontal. A roda de freio aciona a engrenagem do eixo vertical, transmitindo o movimento às mós. As engrenagens fazem a mó móvel girar mais rápido que as velas.',
     powerQuestion: 'O que gira mais rápido?',

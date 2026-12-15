@@ -59,6 +59,34 @@ export async function checkWalk(page, layoutSource, output) {
       count
     );
   const press = (key) => page.keyboard.press(key);
+  const checkMap = async (level) => {
+    await press('g');
+    const marker = page.locator(`[data-walk-map="${level}"] [data-testid="mini-map-player"]`);
+    await marker.waitFor();
+    await nextFrames(3);
+    assert.equal(await button('Show production target tracker').count(), 0);
+    assert.equal(await page.getByRole('region', { name: 'Production target tracker' }).count(), 0);
+    assert.ok(
+      await marker.evaluate((arrow) => {
+        const player = arrow.getBoundingClientRect();
+        const chart = arrow.ownerSVGElement.getBoundingClientRect();
+        return (
+          player.left >= chart.left &&
+          player.right <= chart.right &&
+          player.top >= chart.top &&
+          player.bottom <= chart.bottom &&
+          chart.left >= 0 &&
+          chart.right <= innerWidth &&
+          chart.top >= 0 &&
+          chart.bottom <= innerHeight
+        );
+      }),
+      'The player and heading must be visible on the ' + level + ' map'
+    );
+    await shot('walk-map-' + level);
+    await press('g');
+    await marker.waitFor({ state: 'detached' });
+  };
   const button = (name) => page.getByRole('button', { name, exact: true });
   const look = page.getByText(/^Look inside /);
   const preferences = () =>
@@ -101,6 +129,7 @@ export async function checkWalk(page, layoutSource, output) {
   assert.equal(walked.near, 0.24, 'Keep the close guard in front of the lens');
   await look.waitFor();
   await shot('walk-mill');
+  await checkMap('hall');
   const eye = await lens();
   await press('e');
   await button('Grind middlings into flour').click();
@@ -193,6 +222,9 @@ export async function checkWalk(page, layoutSource, output) {
     return JSON.parse(line.match(/position:\s*(\[[^\]]+\])/)[1]);
   };
   const failures = [];
+  await place([27.36, 1.68, 137.6], [30, 1.68, 110]);
+  await nextFrames(3);
+  await checkMap('yard');
   const readGlass = async (kind, id, title, depth, unit, height = 1.7) => {
     const [x, , z] = installed(id);
     const position = [x, height, z + depth];
@@ -327,6 +359,123 @@ export async function checkWalk(page, layoutSource, output) {
   await button('Close').click();
   await nextFrames(3);
 
+  // Look from the two mapped approaches, not from an orbit camera already
+  // facing the section. The nests are behind a solid wall from the west.
+  const inspectFarm = async (name, position, target, prompt, answer) => {
+    await place(position, target);
+    await page.getByText(prompt, { exact: true }).waitFor();
+    await nextFrames(3);
+    if (name === 'windmill') await checkMap('farm');
+    const before = await camera();
+    const view = await lens();
+    await press('e');
+    await button(answer).waitFor();
+    await nextFrames(3);
+    assert.notDeepEqual(
+      (await camera()).position,
+      before.position,
+      name + ' must face the section'
+    );
+    await shot('walk-' + name);
+    if (name === 'windmill') {
+      await page.setViewportSize({ width: 568, height: 320 });
+      await nextFrames(6);
+      const slider = page.getByRole('slider', { name: 'Turn the sails' });
+      await slider.scrollIntoViewIfNeeded();
+      assert.ok(
+        await slider.evaluate((control) => {
+          const panel = control.closest('[role="dialog"]').firstElementChild;
+          const area = control.closest('.walk-reading').getBoundingClientRect();
+          const label = control.parentElement.getBoundingClientRect();
+          const r = control.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return (
+            panel.scrollHeight === panel.clientHeight &&
+            panel.scrollWidth === panel.clientWidth &&
+            label.top >= area.top &&
+            r.bottom <= area.bottom &&
+            r.height >= 44 &&
+            hit === control
+          );
+        }),
+        'A short screen must fit the sail control and its label without scrolling the footer'
+      );
+      await shot('walk-windmill-landscape');
+    }
+    await button(answer).click();
+    await button('Next').click();
+    if (name === 'windmill') {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await nextFrames(6);
+      const sails = page.getByRole('slider', { name: 'Turn the sails' });
+      const transmission = () =>
+        page.evaluate(() => {
+          const scene = window.jevObservedThree.find(
+            (s) => s.isScene && s.getObjectByName('windmill-interior')
+          );
+          const part = (name) => scene.getObjectByName('windmill-' + name);
+          return {
+            crown: part('crown').rotation.x,
+            shaft: part('upright').rotation.y,
+            runner: part('runner').rotation.y,
+            nut: part('stone-nut').rotation.y,
+            kernel: Array.from(part('grain').instanceMatrix.array.slice(12, 15)),
+          };
+        });
+      const natural = await transmission();
+      await sails.press('End');
+      await nextFrames(3);
+      const turned = await transmission();
+      assert.equal(turned.crown, -Math.PI / 2);
+      assert.equal(turned.shaft, 1.5 * Math.PI);
+      assert.equal(turned.runner, -6 * Math.PI);
+      assert.equal(turned.nut, turned.runner);
+      await sails.press('ArrowLeft');
+      await nextFrames(3);
+      assert.notDeepEqual((await transmission()).kernel, turned.kernel);
+      await shot('walk-windmill-feed');
+      await button('Return to wind power').click();
+      await nextFrames(3);
+      assert.deepEqual(await transmission(), natural);
+      await button('Next').click();
+      await button('Bed stone').waitFor();
+      await sails.press('ArrowRight');
+      await nextFrames(3);
+      assert.ok(Math.abs((await transmission()).runner + Math.PI / 15) < 1e-8);
+      await shot('walk-windmill-stones');
+      await page.setViewportSize({ width, height });
+      await nextFrames(6);
+      await button('Bed stone').click();
+      await button('Next').click();
+      await nextFrames(3);
+      assert.equal((await transmission()).runner, natural.runner);
+      await shot('walk-windmill-sack');
+      await button('Finish').click();
+    } else {
+      await nextFrames(3);
+      await shot('walk-henhouse-feed');
+      await press('Escape');
+    }
+    await page.getByText(prompt, { exact: true }).waitFor();
+    await nextFrames(3);
+    assert.deepEqual(await camera(), before, name + ' changed the walking position');
+    assert.deepEqual(await lens(), view, name + ' changed the heading or lens');
+  };
+  await inspectFarm(
+    'windmill',
+    [54.2, 1.68, 134],
+    [60, 5.76, 134.68],
+    'Inside the windmill',
+    'Runner stone'
+  );
+  await inspectFarm(
+    'henhouse',
+    [59.5, 1.68, 125],
+    [63, 1.31, 125],
+    'Inspect the henhouse',
+    'Laying eggs'
+  );
+
   // Ride the real lift from the lower landing; never set an upstairs flag.
   await place([16, 1.7, 9.9], [16, 1.7, 20]);
   await page.getByRole('button', { name: /Lift to the sifting gallery/ }).waitFor();
@@ -335,6 +484,7 @@ export async function checkWalk(page, layoutSource, output) {
   const upper = await camera();
   assert.ok(upper.position[1] > 10);
   assert.equal(upper.near, 0.16, 'The lift must keep close focus throughout the ride');
+  await checkMap('gallery');
   const sifterReading = await checkGlass(
     'sifter',
     'sifter-b',

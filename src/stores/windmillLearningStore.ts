@@ -3,9 +3,20 @@ import { chronicleChance } from '../chronicle/rng';
 
 export type WindmillLearningStage = 'power' | 'feed' | 'grind' | 'collect';
 type Answer = 'runner' | 'sails' | 'bed';
-const stages: WindmillLearningStage[] = ['power', 'feed', 'grind', 'collect'];
+export const windmillStages: readonly WindmillLearningStage[] = [
+  'power',
+  'feed',
+  'grind',
+  'collect',
+];
 const models = new Set<symbol>();
-const closed = { open: false, stage: 'power' as const, feedback: 'none' as const };
+const closed = {
+  open: false,
+  fromWalk: false,
+  stage: 'power' as const,
+  feedback: 'none' as const,
+  sailDegrees: null,
+};
 
 /** Default seed for windmill choice order; tests and captures may set their own. */
 export const WINDMILL_LEARNING_SEED = 0x77696e64;
@@ -29,13 +40,16 @@ export function windmillChoiceOrder(
 interface WindmillLearningState {
   ready: boolean;
   open: boolean;
+  fromWalk: boolean;
   stage: WindmillLearningStage;
+  sailDegrees: number | null;
+  turnSails: (degrees: number | null) => void;
   feedback: 'none' | 'retry' | 'correct';
   seed: number;
   runs: number;
   run: number;
   completed: boolean;
-  start: () => boolean;
+  start: (origin?: 'walk') => boolean;
   close: () => void;
   answer: (answer: Answer) => void;
   next: () => void;
@@ -52,15 +66,18 @@ export const useWindmillLearningStore = create<WindmillLearningState>()((set, ge
   runs: 0,
   run: 0,
   completed: false,
-  start: () => {
-    if (!get().ready) return false;
-    if (!get().open) {
-      const run = get().runs;
-      set({ ...closed, open: true, run, runs: run + 1 });
-    }
+  start: (origin) => {
+    const { ready, open, fromWalk, runs: run } = get();
+    if (!ready) return false;
+    if (open) return !fromWalk && origin !== 'walk';
+    set({ ...closed, open: true, fromWalk: origin === 'walk', run, runs: run + 1 });
     return true;
   },
   close: () => set(closed),
+  turnSails: (degrees) => {
+    if (!get().open || (degrees !== null && !Number.isFinite(degrees))) return;
+    set({ sailDegrees: degrees === null ? null : Math.max(0, Math.min(90, Math.round(degrees))) });
+  },
   answer: (answer) => {
     const { open, stage } = get();
     if (!open || (stage !== 'power' && stage !== 'grind')) return;
@@ -71,15 +88,20 @@ export const useWindmillLearningStore = create<WindmillLearningState>()((set, ge
     if (!open || ((stage === 'power' || stage === 'grind') && feedback !== 'correct')) return;
     if (stage === 'collect') set({ ...closed, completed: true });
     else {
-      const index = stages.indexOf(stage);
-      if (index >= 0 && index + 1 < stages.length) {
-        set({ stage: stages[index + 1], feedback: 'none' });
+      const index = windmillStages.indexOf(stage);
+      if (index >= 0 && index + 1 < windmillStages.length) {
+        set({ stage: windmillStages[index + 1], feedback: 'none', sailDegrees: null });
       }
     }
   },
   back: () => {
     const { open, stage } = get();
-    if (open) set({ stage: stages[Math.max(0, stages.indexOf(stage) - 1)], feedback: 'none' });
+    if (open)
+      set({
+        stage: windmillStages[Math.max(0, windmillStages.indexOf(stage) - 1)],
+        feedback: 'none',
+        sailDegrees: null,
+      });
   },
   registerModel: () => {
     const owner = Symbol('windmill model');

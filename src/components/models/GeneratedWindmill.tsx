@@ -35,7 +35,7 @@ import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { createAtmosphereState, sampleAtmosphere } from '../../simulation/atmosphere';
 import { getWindmillAngularSpeed } from '../../simulation/ambientWorld';
 import { useWindmillLearningStore } from '../../stores/windmillLearningStore';
-import { useCameraStore } from '../CameraController';
+import { InspectionLens } from '../machines/InspectionLens';
 import { createWindmillCutawayGeometry } from './windmillCutaway';
 import { WindmillInterior } from './WindmillInterior';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
@@ -440,9 +440,11 @@ const WindmillSailDressing: React.FC<{
 export const GeneratedWindmillModel: React.FC = () => {
   const { scene } = useDracoGLTF(GENERATED_ASSET_PATHS.windmill);
   const angleRef = useRef<THREE.IUniform<number>>({ value: 0 });
+  const windAngle = useRef(0);
   const atmosphereRef = useRef(createAtmosphereState());
   const reducedMotion = useReducedMotion();
   const open = useWindmillLearningStore((state) => state.open);
+  const fromWalk = useWindmillLearningStore((state) => state.fromWalk);
   const stage = useWindmillLearningStore((state) => state.stage);
   const prepared = useMemo(() => prepareWindmillModel(scene, angleRef.current), [scene]);
   const { frame } = prepared;
@@ -477,30 +479,34 @@ export const GeneratedWindmillModel: React.FC = () => {
       section.dispose();
     };
   }, [frame, section]);
-  useEffect(() => {
-    if (!open || !frame) return;
+  const framing = React.useCallback(() => {
+    if (!frame) return null;
     const mesh = frame.part.mesh;
     mesh.updateWorldMatrix(true, false);
     const targets = {
       power: [-0.03, 0.015, 0.006],
-      feed: [0.02, -0.12, 0.031],
-      grind: [0.02, -0.195, 0.031],
-      collect: [0.087, -0.285, 0.098],
+      feed: [0.035, -0.127, 0.031],
+      grind: [0.02, -0.188, 0.031],
+      collect: [0.069, -0.306, 0.098],
     } as const;
     // Detail framing uses the lens, never a bypass of the ordinary 15m orbit limit.
-    const eye = mesh.localToWorld(
-      stage === 'power' ? new THREE.Vector3(0.75, 0.12, 1.65) : new THREE.Vector3(0.45, -0.02, 1.65)
-    );
-    const target = mesh.localToWorld(new THREE.Vector3(...targets[stage]));
-    useCameraStore.getState().focusOn(eye.toArray(), target.toArray());
-    useCameraStore.setState({ targetFov: stage === 'power' ? 45 : 20 });
-    const ownedTarget = useCameraStore.getState().targetPosition;
-    return () => {
-      // Closing never fights a newer player/preset flight, and hands the
-      // narrow detail lens back to the ordinary one.
-      useCameraStore.getState().releaseFocus(ownedTarget);
+    // Sight down the shoe, across the gap between the stones, then into the
+    // receiving sack. The front timber otherwise obscures the discharge.
+    const views = {
+      power: [0.75, 0.12, 45],
+      feed: [-0.24, 0.31, 7.5],
+      grind: [-0.31, -0.127, 7.6],
+      collect: [-0.16, -0.138, 10.5],
     };
-  }, [frame, open, stage]);
+    const [x, y, detail] = views[stage];
+    const eye = mesh.localToWorld(new THREE.Vector3(x, y, 1.65));
+    const target = mesh.localToWorld(new THREE.Vector3(...targets[stage]));
+    return {
+      eye: eye.toArray(),
+      target: target.toArray(),
+      fov: fromWalk ? detail : Math.max(detail, 20),
+    };
+  }, [frame, stage, fromWalk]);
 
   // Integrate active time, shared with the primitive's atmospheric speed.
   // Pausing or resuming never jumps to a later wall-clock sail angle.
@@ -509,16 +515,23 @@ export const GeneratedWindmillModel: React.FC = () => {
   useFrame((_state, delta) => {
     const { gameDay, gameTime, gameSpeed, weather, isTabVisible } =
       useGameSimulationStore.getState();
-    if (reducedMotion || !isTabVisible || gameSpeed <= 0) return;
-    const atmosphere = sampleAtmosphere(gameDay, gameTime, weather, atmosphereRef.current);
+    if (!reducedMotion && isTabVisible && gameSpeed > 0) {
+      const atmosphere = sampleAtmosphere(gameDay, gameTime, weather, atmosphereRef.current);
+      windAngle.current =
+        (windAngle.current - Math.min(delta, 0.1) * getWindmillAngularSpeed(atmosphere.wind)) %
+        (Math.PI * 2);
+    }
+    // Every moving part, including the sail shadow, reads this one uniform.
+    // Hand positioning works on pause and never overwrites the natural angle.
+    const degrees = open ? useWindmillLearningStore.getState().sailDegrees : null;
     angleRef.current.value =
-      (angleRef.current.value - Math.min(delta, 0.1) * getWindmillAngularSpeed(atmosphere.wind)) %
-      (Math.PI * 2);
+      degrees === null ? windAngle.current : -THREE.MathUtils.degToRad(degrees);
   }, -1);
 
   return (
     <>
       <primitive object={prepared.model} />
+      {open && frame && <InspectionLens fromWalk={fromWalk} pose={framing} />}
       {frame && (
         <WindmillHub angle={angleRef.current} modelScale={frame.scale} modelOrigin={frame.origin} />
       )}

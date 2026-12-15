@@ -77,8 +77,7 @@ import {
 } from './models/GeneratedModel';
 import { GeneratedWindmillBody } from './models/GeneratedWindmill';
 import { HenhouseInspection } from './models/HenhouseInspection';
-import { useProcessInspectionStore } from '../stores/processInspectionStore';
-import { useWindmillLearningStore } from '../stores/windmillLearningStore';
+import { startHenhouseInspection, startWindmillLesson } from '../utils/sceneInteractables';
 import {
   InstancedTreeField,
   InstancedGrassClutter,
@@ -1720,12 +1719,9 @@ const ChickenCoop = React.memo<{ position: [number, number, number] }>(({ positi
     position={position}
     userData={{ noStaticBatch: true }}
     onClick={(event) => {
-      if (event.delta > 4 || !useProcessInspectionStore.getState().available.henhouse) return;
+      if (event.delta > 4 || document.pointerLockElement) return;
       event.stopPropagation();
-      window.dispatchEvent(
-        new CustomEvent('millos:open-operations-workspace', { detail: 'overview' })
-      );
-      useProcessInspectionStore.getState().start('henhouse');
+      startHenhouseInspection();
     }}
   >
     <HenhouseInspection fallback={<ChickenCoopPrimitiveBody />} />
@@ -2452,14 +2448,9 @@ export const WindmillComp: React.FC<{
     scale={scale}
     userData={{ noStaticBatch: true }}
     onClick={(event) => {
-      if (event.delta > 4) return;
+      if (event.delta > 4 || document.pointerLockElement) return;
       event.stopPropagation();
-      if (!useWindmillLearningStore.getState().ready) return;
-      window.dispatchEvent(
-        new CustomEvent('millos:open-operations-workspace', { detail: 'overview' })
-      );
-      useProcessInspectionStore.getState().close();
-      useWindmillLearningStore.getState().start();
+      startWindmillLesson();
     }}
   >
     <GeneratedWindmillBody fallback={<WindmillPrimitiveBody bladesRef={bladesRef} />} />

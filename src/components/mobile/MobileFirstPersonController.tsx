@@ -8,11 +8,7 @@ import { Forklift, Hand, Move } from 'lucide-react';
 import { useMobileControlStore } from '../../stores/mobileControlStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { clampWalkingSpawn } from '../../utils/castleNavigation';
-import {
-  chairSpawnClear,
-  sampleWalkingGroundHeight,
-  moveWalkingPosition,
-} from '../../utils/stepFreeNavigation';
+import { sampleWalkingGroundHeight, moveWalkingPosition } from '../../utils/stepFreeNavigation';
 import { findFreeWalkingSpawn, walkingCollides } from '../../utils/firstPersonSpawn';
 import { getTerrainGridSegments } from '../terrain/terrainTypes';
 import { FIRST_PERSON_EYE_HEIGHT, clampNavigationDelta } from '../../utils/cameraNavigation';
@@ -43,11 +39,13 @@ const PLAYER_RADIUS = 0.4;
 const FPS_FOV = 75; // Reduced FOV for mobile to reduce fish-eye effect
 const LOOK_SENSITIVITY = 0.006; // Fine-tuned for smooth mobile experience
 const LOOK_SMOOTHING = 0.15; // Lerp factor per 60 Hz frame for smooth camera movement
+const limitPitch = (pitch: number) =>
+  THREE.MathUtils.clamp(pitch, -Math.PI / 2 + 0.1, Math.PI / 2 - 0.1);
 
 // Module-level reusable vectors to avoid per-frame allocation (GC pressure on mobile)
 const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
-const _cameraYaw = new THREE.Euler(0, 0, 0, 'YXZ');
+const _cameraLook = new THREE.Euler(0, 0, 0, 'YXZ');
 const _aimDirection = new THREE.Vector3();
 
 /**
@@ -86,7 +84,7 @@ const findFreeSpawn = (x: number, z: number): [number, number] =>
     x,
     z,
     getTerrainGridSegments(useGraphicsStore.getState().graphics.quality),
-    useWheelchairMode.getState().enabled ? chairSpawnClear : undefined
+    useWheelchairMode.getState().enabled
   );
 
 /**
@@ -107,6 +105,9 @@ export const MobileFirstPersonController: React.FC = () => {
   // The yaw this controller last gave the camera, and the forklift being driven.
   const writtenYawRef = useRef<number | null>(null);
   const drivenRef = useRef<string | null>(null);
+  const previousSegments = useRef(
+    getTerrainGridSegments(useGraphicsStore.getState().graphics.quality)
+  );
   // Eye height while on a silo ladder, held between frames (null on the ground),
   // and the silo whose ladder top the body is on.
   const climbHeight = useRef<number | null>(null);
@@ -204,13 +205,7 @@ export const MobileFirstPersonController: React.FC = () => {
 
       // Apply rotation with smoothing for better feel
       targetEuler.current.y -= deltaX * LOOK_SENSITIVITY;
-      targetEuler.current.x -= deltaY * LOOK_SENSITIVITY;
-
-      // Clamp pitch to prevent flipping
-      targetEuler.current.x = Math.max(
-        -Math.PI / 2 + 0.1,
-        Math.min(Math.PI / 2 - 0.1, targetEuler.current.x)
-      );
+      targetEuler.current.x = limitPitch(targetEuler.current.x - deltaY * LOOK_SENSITIVITY);
 
       touchStartRef.current = {
         x: e.targetTouches[0].clientX,
@@ -272,15 +267,22 @@ export const MobileFirstPersonController: React.FC = () => {
       // In a seat the forklift carries the camera and turns it with the cab
       // (ForkliftSystem). Fold that turn into the look, or the write below
       // would undo it and the view would stay fixed while the truck turns.
-      const turn = _cameraYaw.setFromQuaternion(camera.quaternion).y - writtenYawRef.current;
+      const turn = _cameraLook.setFromQuaternion(camera.quaternion).y - writtenYawRef.current;
       const wrapped = Math.atan2(Math.sin(turn), Math.cos(turn));
       euler.current.y += wrapped;
       targetEuler.current.y += wrapped;
+      // Route 42 levels the view during boarding. Carry that change through
+      // both ends of the touch smoothing, preserving any drag still in flight.
+      if (route42.riding) {
+        const pitch = _cameraLook.x - euler.current.x;
+        euler.current.x = _cameraLook.x;
+        targetEuler.current.x = limitPitch(targetEuler.current.x + pitch);
+      }
     }
     euler.current.x += (targetEuler.current.x - euler.current.x) * lookBlend;
     euler.current.y += (targetEuler.current.y - euler.current.y) * lookBlend;
     camera.quaternion.setFromEuler(euler.current);
-    writtenYawRef.current = _cameraYaw.setFromQuaternion(camera.quaternion).y;
+    writtenYawRef.current = _cameraLook.setFromQuaternion(camera.quaternion).y;
     linkSceneInteractables(scene);
     writeFirstPersonPose(camera.position.x, camera.position.z, writtenYawRef.current);
 
@@ -310,10 +312,10 @@ export const MobileFirstPersonController: React.FC = () => {
 
     // Touch navigation follows the same quality-tier triangles as the trees.
     const segments = getTerrainGridSegments(useGraphicsStore.getState().graphics.quality);
-    if (drivenRef.current) {
-      // Just stepped down: onto the driver's side, on free ground, or onto free
-      // ground beneath the eye if the forklift is gone (as on desktop).
-      const point = forkliftStepDownPoint(drivenRef.current);
+    if (drivenRef.current || (chair && segments !== previousSegments.current)) {
+      // Step down on the driver's side. If the cab went away or a change
+      // of mesh cut off the chair, look for free ground around the camera.
+      const point = drivenRef.current ? forkliftStepDownPoint(drivenRef.current) : null;
       drivenRef.current = null;
       const [x, z] = findFreeSpawn(
         point ? point[0] : camera.position.x,
@@ -322,6 +324,7 @@ export const MobileFirstPersonController: React.FC = () => {
       camera.position.x = x;
       camera.position.z = z;
     }
+    previousSegments.current = segments;
     const groundEye =
       PLAYER_HEIGHT + sampleWalkingGroundHeight(camera.position.x, camera.position.z, segments);
     // On a silo ladder the D-pad climbs, as W and S do on desktop: forward up,
