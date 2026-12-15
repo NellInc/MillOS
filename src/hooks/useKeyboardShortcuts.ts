@@ -595,14 +595,14 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
       if (key === 'g') {
         e.preventDefault();
         audioManager.playClick();
-        const current = useUIStore.getState().showMiniMap;
-        useUIStore.getState().setShowMiniMap(!current);
-        // The compact layout mounts no mini-map (GameInterface); the choice is
-        // kept for a wider window. Working if G never announces a map not shown.
+        const { showMiniMap: current, fpsMode, setShowMiniMap } = useUIStore.getState();
+        setShowMiniMap(!current);
+        // On compact screens the walk has a map; orbit keeps the preference
+        // for a wider window. Announce only what the player can see.
         setQualityNotification(
           current
             ? msg('gpsOff')
-            : getMobileDetection().isCompactLayout
+            : !fpsMode && getMobileDetection().isCompactLayout
               ? msg('gpsOnWide')
               : msg('gpsOn')
         );

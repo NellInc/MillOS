@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { AlertTriangle, Map, X } from 'lucide-react';
+import { AlertTriangle, Map, Truck, X } from 'lucide-react';
 import { useUIStore } from '../../stores/uiStore';
 import { useProductionStore } from '../../stores/productionStore';
-import { useShallow } from 'zustand/react/shallow';
 import { positionRegistry, type EntityPosition } from '../../utils/positionRegistry';
 import { FACTORY_ZONE_Z, SITE_LAYOUT } from '../../constants/siteLayout';
 import { SERVICE_EGRESS_POINTS } from '../../stores/gameSimulationStore';
@@ -11,6 +10,7 @@ import { firstPersonPose } from '../../utils/firstPersonPose';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { formatFixed, useT } from '../../i18n';
 import { miniMapMessages } from './MiniMap.messages';
+import { WalkMap } from './WalkMap';
 import { focusDockItem } from '../ui-new/dock/focusDockItem';
 import { dispatchFocusMachine } from '../../utils/millosNavigation';
 
@@ -67,16 +67,21 @@ const {
   maxZ: HALL_MAX_Z,
 } = SITE_LAYOUT.factory.bounds;
 
-export const MiniMap: React.FC = () => {
+export const MiniMap: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+  const show = useUIStore((s) => s.showMiniMap);
+  const fpsMode = useUIStore((s) => s.fpsMode);
+  // Every new walk starts on the route sheet, even after checking the fleet.
+  if (!show) return null;
+  return <MapPanel key={fpsMode ? 'walk' : 'orbit'} fpsMode={fpsMode} compact={compact} />;
+};
+
+function MapPanel({ fpsMode, compact }: { fpsMode: boolean; compact: boolean }) {
   const t = useT(miniMapMessages);
   const reducedMotion = useReducedMotion();
-  const { showMiniMap, setShowMiniMap } = useUIStore(
-    useShallow((state) => ({
-      showMiniMap: state.showMiniMap,
-      setShowMiniMap: state.setShowMiniMap,
-    }))
-  );
-  const machines = useProductionStore((state) => state.machines);
+  const setShowMiniMap = useUIStore((state) => state.setShowMiniMap);
+  const [fleet, setFleet] = useState(false);
+  const walking = fpsMode && (compact || !fleet);
+  const machines = useProductionStore((state) => (walking ? null : state.machines)) ?? [];
   const [positions, setPositions] = useState<MapPositions>(EMPTY);
 
   // Close unmounts the map with focus on its button. Hand focus back to the
@@ -85,24 +90,26 @@ export const MiniMap: React.FC = () => {
   // not Space, since D-050.)
   const openerRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (!showMiniMap) return;
     const active = document.activeElement;
     openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
-  }, [showMiniMap]);
+  }, []);
   // The toggle goes with the Overview panel when the sidebar closes, and the
-  // M shortcut opens the map with none: focus on the close button then lands
+  // G shortcut opens the map with none: focus on the close button then lands
   // on the dock instead.
   const handleClose = (event: React.MouseEvent<HTMLButtonElement>) => {
     const opener = openerRef.current;
     const focusOnClose = event.currentTarget === document.activeElement;
     openerRef.current = null;
     setShowMiniMap(false);
-    if (opener?.isConnected) opener.focus();
+    const canvas =
+      fpsMode && document.querySelector<HTMLCanvasElement>('canvas[data-millos-fps-entry="true"]');
+    if (canvas) canvas.focus({ preventScroll: true });
+    else if (opener?.isConnected) opener.focus();
     else if (focusOnClose) focusDockItem('overview');
   };
 
   useEffect(() => {
-    if (!showMiniMap) return;
+    if (walking) return;
 
     // PERFORMANCE FIX: Reduced from 100ms (10Hz) to 500ms (2Hz)
     // 10Hz was excessive for a mini map - 2Hz is sufficient
@@ -110,9 +117,7 @@ export const MiniMap: React.FC = () => {
     const interval = setInterval(() => setPositions(readPositions()), 500);
 
     return () => clearInterval(interval);
-  }, [showMiniMap]);
-
-  if (!showMiniMap) return null;
+  }, [walking]);
 
   const { width: mapWidth, height: mapHeight } = MINI_MAP;
   const hallTopLeft = toMap(HALL_MIN_X, HALL_MIN_Z);
@@ -157,25 +162,52 @@ export const MiniMap: React.FC = () => {
   // the camera preset readout and the context sidebar's footer, which the map
   // used to cover at z-[100]. z-30 keeps it below the sidebar (z-40) and the
   // emergency and PA overlays (z-[60]). It stays draggable.
-  return (
+  const title = t(walking ? 'stepFree' : 'title');
+  const switchTo = t(walking ? 'title' : 'stepFree');
+  if (walking && compact)
+    return (
+      <section
+        aria-label={title}
+        className="pointer-events-none fixed left-3 top-[max(4.75rem,env(safe-area-inset-top))] z-30 w-[clamp(8rem,min(54vw,50dvh-6rem,100dvh-22rem),17rem)] overflow-hidden rounded-xl border border-cyan-200/25 shadow-xl landscape:left-[11.5rem] landscape:w-[clamp(5.5rem,min(50vw-12.25rem,100dvh-11rem),17rem)]"
+      >
+        <WalkMap />
+        {/* Touch has the map toggle by the walk control. Keyboard users
+            can close with G or Tab to this button without losing the D-pad. */}
+        <button
+          type="button"
+          onClick={handleClose}
+          className="pointer-events-auto sr-only focus:not-sr-only focus:absolute focus:right-0 focus:top-0 focus:size-11 focus:bg-slate-900 focus:text-white"
+          aria-label={t('close')}
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      </section>
+    );
+  const frame = (contents: React.ReactNode) => (
     <motion.div
       role="region"
-      aria-label={t('title')}
-      initial={reducedMotion ? false : { opacity: 0, scale: 0.9 }}
+      aria-label={title}
+      initial={reducedMotion || fpsMode ? false : { opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={reducedMotion ? { duration: 0 } : undefined}
-      drag
+      drag={!fpsMode}
       dragMomentum={false}
       dragElastic={0}
-      className="fixed bottom-[17.5rem] left-4 z-30 pointer-events-auto cursor-move"
+      className={`fixed z-30 pointer-events-auto ${
+        !fpsMode
+          ? 'bottom-[17.5rem] left-4 cursor-move'
+          : walking
+            ? 'left-4 bottom-24 w-[clamp(11rem,100dvh-14rem,min(18rem,38vw))]'
+            : 'left-4 bottom-24'
+      }`}
     >
       <div className="millos-glass rounded-2xl border-cyan-300/25 overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-3 py-2 border-b border-cyan-200/12 bg-gradient-to-b from-cyan-400/[0.08] to-transparent">
           <div className="flex items-center gap-2 min-w-0">
-            <Map className="w-4 h-4 text-cyan-400 shrink-0" aria-hidden="true" />
-            <span className="text-xs font-medium text-white truncate">{t('title')}</span>
-            {topAlertMachine && (
+            {!fpsMode && <Map className="w-4 h-4 text-cyan-400 shrink-0" aria-hidden="true" />}
+            <span className="text-xs font-medium text-white truncate">{title}</span>
+            {!walking && topAlertMachine && (
               <button
                 type="button"
                 data-testid="mini-map-alert-pill"
@@ -197,6 +229,21 @@ export const MiniMap: React.FC = () => {
               </button>
             )}
           </div>
+          {fpsMode && (
+            <button
+              type="button"
+              onClick={() => setFleet(!fleet)}
+              aria-label={switchTo}
+              title={switchTo}
+              className="ml-auto -my-2 grid size-11 shrink-0 place-items-center rounded text-slate-200 hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
+              {walking ? (
+                <Truck size={17} aria-hidden="true" />
+              ) : (
+                <Map size={17} aria-hidden="true" />
+              )}
+            </button>
+          )}
           <button
             type="button"
             onPointerDownCapture={(e) => e.stopPropagation()}
@@ -208,6 +255,14 @@ export const MiniMap: React.FC = () => {
           </button>
         </div>
 
+        {contents}
+      </div>
+    </motion.div>
+  );
+  if (walking) return frame(<WalkMap />);
+  return frame(
+    <div style={{ width: mapWidth }}>
+      <>
         {/* Map area */}
         <div
           className="relative bg-[#040e17] shadow-[inset_0_2px_10px_rgba(0,0,0,0.65)]"
@@ -400,7 +455,7 @@ export const MiniMap: React.FC = () => {
             <span className="text-[10px] text-slate-300">{t('you')}</span>
           </div>
         </div>
-      </div>
-    </motion.div>
+      </>
+    </div>
   );
-};
+}

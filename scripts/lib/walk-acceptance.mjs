@@ -59,6 +59,32 @@ export async function checkWalk(page, layoutSource, output) {
       count
     );
   const press = (key) => page.keyboard.press(key);
+  const checkMap = async (level) => {
+    await press('g');
+    const marker = page.locator(`[data-walk-map="${level}"] [data-testid="mini-map-player"]`);
+    await marker.waitFor();
+    await nextFrames(3);
+    assert.ok(
+      await marker.evaluate((arrow) => {
+        const player = arrow.getBoundingClientRect();
+        const chart = arrow.ownerSVGElement.getBoundingClientRect();
+        return (
+          player.left >= chart.left &&
+          player.right <= chart.right &&
+          player.top >= chart.top &&
+          player.bottom <= chart.bottom &&
+          chart.left >= 0 &&
+          chart.right <= innerWidth &&
+          chart.top >= 0 &&
+          chart.bottom <= innerHeight
+        );
+      }),
+      'The player and heading must be visible on the ' + level + ' map'
+    );
+    await shot('walk-map-' + level);
+    await press('g');
+    await marker.waitFor({ state: 'detached' });
+  };
   const button = (name) => page.getByRole('button', { name, exact: true });
   const look = page.getByText(/^Look inside /);
   const preferences = () =>
@@ -101,6 +127,7 @@ export async function checkWalk(page, layoutSource, output) {
   assert.equal(walked.near, 0.24, 'Keep the close guard in front of the lens');
   await look.waitFor();
   await shot('walk-mill');
+  await checkMap('hall');
   const eye = await lens();
   await press('e');
   await button('Grind middlings into flour').click();
@@ -193,6 +220,9 @@ export async function checkWalk(page, layoutSource, output) {
     return JSON.parse(line.match(/position:\s*(\[[^\]]+\])/)[1]);
   };
   const failures = [];
+  await place([27.36, 1.68, 137.6], [30, 1.68, 110]);
+  await nextFrames(3);
+  await checkMap('yard');
   const readGlass = async (kind, id, title, depth, unit, height = 1.7) => {
     const [x, , z] = installed(id);
     const position = [x, height, z + depth];
@@ -335,6 +365,7 @@ export async function checkWalk(page, layoutSource, output) {
   const upper = await camera();
   assert.ok(upper.position[1] > 10);
   assert.equal(upper.near, 0.16, 'The lift must keep close focus throughout the ride');
+  await checkMap('gallery');
   const sifterReading = await checkGlass(
     'sifter',
     'sifter-b',

@@ -11,6 +11,7 @@ import {
   Forklift,
   Hand,
   LogOut,
+  Map as MapIcon,
   ScanSearch,
   Wind,
   Zap,
@@ -28,6 +29,7 @@ import {
 } from '../../stores/forkliftDriveStore';
 import { useT } from '../../i18n';
 import { mobileControlsOverlayMessages } from './MobileControlsOverlay.messages';
+import { miniMapMessages } from '../game/MiniMap.messages';
 import { forkliftWorkMessages } from '../../stores/forkliftDriveStore.messages';
 import { forkliftPromptMessages, interactPromptMessages } from '../FirstPersonController.messages';
 import {
@@ -357,6 +359,8 @@ export const MobileControlsOverlay: React.FC<MobileControlsOverlayProps> = ({
     }))
   );
   const fpsMode = useUIStore((s) => s.fpsMode);
+  const showMap = useUIStore((s) => s.showMiniMap);
+  const map = useT(miniMapMessages);
   const driving = useForkliftDriveStore((s) => s.drivenId !== null);
 
   return (
@@ -370,11 +374,23 @@ export const MobileControlsOverlay: React.FC<MobileControlsOverlayProps> = ({
         {showTouchControls && (
           <div className="absolute top-4 right-4 flex items-start gap-2">
             <div
+              className="flex gap-2"
               style={{
                 marginTop: 'max(8px, env(safe-area-inset-top))',
                 marginRight: fpsMode ? 'max(8px, env(safe-area-inset-right))' : undefined,
               }}
             >
+              {fpsMode && (
+                <button
+                  type="button"
+                  aria-label={map('stepFree')}
+                  aria-pressed={showMap}
+                  className="pointer-events-auto grid size-11 place-items-center rounded-full millos-glass text-cyan-300 aria-pressed:border-cyan-400 aria-pressed:text-white focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  onClick={() => useUIStore.getState().setShowMiniMap(!showMap)}
+                >
+                  <MapIcon size={20} aria-hidden="true" />
+                </button>
+              )}
               <ViewModeToggle fpsMode={fpsMode} />
             </div>
             {!fpsMode && <CameraPresetMenu />}

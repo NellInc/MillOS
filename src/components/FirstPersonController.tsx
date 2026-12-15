@@ -1,6 +1,7 @@
 import { carryPassenger, leaveRoute, requestRoute, useRoutePrompt } from '../stores/route42Ride';
 import { galleryLift, requestGallery, useLiftPrompt } from '../stores/galleryLift';
 import { routeMessages } from './FirstPersonController.messages';
+import { miniMapMessages } from './game/MiniMap.messages';
 import { SEATED_EYE, useWheelchairMode } from '../stores/wheelchairMode';
 import React, { useRef, useEffect, useCallback } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
@@ -11,14 +12,12 @@ import { Hand, Mouse, X } from 'lucide-react';
 import * as THREE from 'three';
 import { clampShelterVerticalMovement } from '../constants/publicRealmLayout';
 import { clampWalkingSpawn } from '../utils/castleNavigation';
-import {
-  chairSpawnClear,
-  sampleWalkingGroundHeight,
-  moveWalkingPosition,
-} from '../utils/stepFreeNavigation';
+import { sampleWalkingGroundHeight, moveWalkingPosition } from '../utils/stepFreeNavigation';
 import { findFreeWalkingSpawn, walkingCollides } from '../utils/firstPersonSpawn';
 import { getTerrainGridSegments } from './terrain/terrainTypes';
 import { useGraphicsStore } from '../stores/graphicsStore';
+import { selectClockHolder, useGameSimulationStore } from '../stores/gameSimulationStore';
+import { paceMessages } from '../simulation/pace.messages';
 import { useUIStore } from '../stores/uiStore';
 import { useMobileControlStore } from '../stores/mobileControlStore';
 import { useT } from '../i18n';
@@ -88,17 +87,17 @@ const findFreeSpawn = (x: number, z: number): [number, number] =>
     x,
     z,
     getTerrainGridSegments(useGraphicsStore.getState().graphics.quality),
-    useWheelchairMode.getState().enabled ? chairSpawnClear : undefined
+    useWheelchairMode.getState().enabled
   );
 
 // Track pressed keys
 const pressedKeys = new Set<string>();
 
 /** Step down on the driver's (left) side of the forklift, on the nearest free ground. */
-const exitForklift = (camera: THREE.Camera, id: string): number | null => {
+const exitForklift = (camera: THREE.Camera, id: string): number => {
   const point = forkliftStepDownPoint(id);
-  if (!point) return null;
-  const [x, z] = findFreeSpawn(point[0], point[1]);
+  // The registry can lose the cab before the driver's E or click arrives.
+  const [x, z] = findFreeSpawn(point?.[0] ?? camera.position.x, point?.[1] ?? camera.position.z);
   const height =
     (useWheelchairMode.getState().enabled ? SEATED_EYE : FIRST_PERSON_EYE_HEIGHT) +
     sampleWalkingGroundHeight(
@@ -226,8 +225,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     if (drive.drivenId) {
       // At a station, E picks or drops (the store says when it used the press).
       if (drive.requestWork()) return true;
-      const height = exitForklift(camera, drive.drivenId);
-      if (height !== null) currentHeight.current = height;
+      currentHeight.current = exitForklift(camera, drive.drivenId);
       verticalSpeed.current = 0;
       seatedInRef.current = null;
       drive.exit();
@@ -409,18 +407,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     if (seatedInRef.current) {
       // Out of the seat without E (a save restored, the forklift gone): onto
       // the ground beside it, or beneath the eye where it no longer stands.
-      const height = exitForklift(camera, seatedInRef.current);
-      if (height === null) {
-        const [x, z] = findFreeSpawn(camera.position.x, camera.position.z);
-        currentHeight.current =
-          PLAYER_HEIGHT +
-          sampleWalkingGroundHeight(
-            x,
-            z,
-            getTerrainGridSegments(useGraphicsStore.getState().graphics.quality)
-          );
-        camera.position.set(x, currentHeight.current, z);
-      } else currentHeight.current = height;
+      currentHeight.current = exitForklift(camera, seatedInRef.current);
       seatedInRef.current = null;
     }
     useForkliftDriveStore
@@ -525,6 +512,12 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
         sampleWalkingGroundHeight(camera.position.x, camera.position.z, previousSegments.current);
       const walkingOnGround = currentHeight.current <= previousFloor + 0.05;
       if (walkingOnGround && terrainSegments !== previousSegments.current) {
+        // A different terrain mesh can close the only gentle slope off a bank.
+        if (chair) {
+          const [x, z] = findFreeSpawn(camera.position.x, camera.position.z);
+          camera.position.x = x;
+          camera.position.z = z;
+        }
         currentHeight.current =
           PLAYER_HEIGHT +
           sampleWalkingGroundHeight(camera.position.x, camera.position.z, terrainSegments);
@@ -629,6 +622,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
 // Crosshair overlay for FPS mode
 export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) => {
   const fpsMode = useUIStore((state) => state.fpsMode);
+  const mapOpen = useUIStore((state) => state.showMiniMap);
   const drivenId = useForkliftDriveStore((state) => state.drivenId);
   const inReachId = useForkliftDriveStore((state) => state.inReachId);
   const aimedPrompt = useAimedInteractableStore((state) => state.prompt);
@@ -641,6 +635,22 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
   const lift = useLiftPrompt((s) => s.label);
   const route = lift ?? bus;
   const tRoute = useT(routeMessages);
+  const pace = useT(paceMessages);
+  // Route 42 follows the shift clock. The gallery lift runs on navigation
+  // time, so a paused shift must never mask its controls.
+  const busHold = useGameSimulationStore((s) => {
+    if (!bus || lift) return null;
+    if (s.emergencyDrillMode) return 'busDrill';
+    if (s.emergencyActive) return 'busStopped';
+    if (s.timeOfDayHeld) return 'busClockHeld';
+    return selectClockHolder(s);
+  });
+  const holdText =
+    busHold === 'busDrill' || busHold === 'busStopped' || busHold === 'busClockHeld'
+      ? tRoute(busHold)
+      : touch && (busHold === 'player' || busHold === 'shortcut')
+        ? tRoute('busPausedTouch')
+        : busHold && pace(`heldBy_${busHold}`);
   const tWork = useT(forkliftWorkMessages);
   const tInteract = useT(interactPromptMessages);
   // A phone sheet is read, not walked through: the dot drew over its tabs.
@@ -671,8 +681,13 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
       {route && (
         <div
           role="status"
-          className="absolute top-[25%] max-w-[92vw] rounded-2xl bg-emerald-950/95 text-white shadow-lg ring-1 ring-amber-200/50"
+          className={`absolute rounded-2xl bg-emerald-950/95 text-white shadow-lg ring-1 ring-amber-200/50 ${
+            mapOpen
+              ? 'right-3 top-[max(4.75rem,env(safe-area-inset-top))] max-w-[min(24rem,46vw-2rem)] landscape:left-[calc(50%+0.75rem)] landscape:right-auto landscape:max-w-[min(24rem,50vw-8rem)]'
+              : 'top-[25%] max-w-[92vw]'
+          }`}
         >
+          {holdText && <p className="max-w-sm px-4 py-3 text-sm text-amber-200">{holdText}</p>}
           {route === 'waiting' ||
           route === 'callMill' ||
           route === 'callMeadow' ||
@@ -686,9 +701,9 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
               {!touch && (
                 <kbd className="rounded bg-amber-200 px-2 py-1 font-mono text-emerald-950">E</kbd>
               )}
-              {tRoute(route)}
+              {route === 'waiting' && holdText ? tRoute('cancel') : tRoute(route)}
             </button>
-          ) : (
+          ) : holdText ? null : (
             <p className="px-4 py-3 text-sm">{tRoute(route)}</p>
           )}
         </div>
@@ -724,6 +739,7 @@ const leaveWalk = () => useUIStore.getState().setFpsMode(false);
 
 export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: requested }) => {
   const t = useT(fpsInstructionsMessages);
+  const map = useT(miniMapMessages);
   const chair = useWheelchairMode((s) => s.enabled);
   const dragLook = useUIStore((s) => s.fpsDragLook);
   const visible = requested && !dragLook;
@@ -905,6 +921,7 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
           {row(['Shift'], t(chair ? 'faster' : 'sprint'))}
           {row([t(chair ? 'chair' : 'keySpace')], t(chair ? 'chairSiloAction' : 'jump'))}
           {row(['E', t('keyClick')], t('forklift'))}
+          {row(['G'], map('stepFree'))}
           {row(['R', 'Q'], t('forks'), 'fps-help-forks')}
           {row(['X'], t('forkliftStop'), 'fps-help-forklift-stop')}
           {row(['Esc', 'V'], t('exitFirstPerson'))}

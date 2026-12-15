@@ -684,10 +684,11 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
 
       {/* 4. Immersion Overlays - PA announcements work on mobile, others are desktop only */}
       <PAAnnouncementSystem />
-      {/* Layout-independent: achievements must progress on compact and mobile
-        layouts too, where the MiniMap is not mounted. */}
+      {/* Achievements progress independently of the map and layout. */}
       <AchievementTracker />
-      {!isCompactLayout && <MiniMap />}
+      {(!isCompactLayout || (fpsMode && !mobilePanelVisible)) && (
+        <MiniMap compact={isCompactLayout} />
+      )}
       <IncidentReplayControls />
 
       {/* A compact sheet owns this space. Keep the player mounted so playback continues. */}
