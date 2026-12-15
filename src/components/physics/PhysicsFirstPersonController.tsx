@@ -10,6 +10,7 @@ import { carryPassenger, leaveRoute, requestRoute } from '../../stores/route42Ri
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import { PointerLockControls } from '@react-three/drei';
+import { stepArrowLook, useDragLook } from '../../hooks/useDragLook';
 import { RigidBody, CapsuleCollider } from '@react-three/rapier';
 import type { RapierRigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
@@ -33,6 +34,7 @@ import {
 import {
   clampNavigationDelta,
   getNavigationIntent,
+  releaseNavigationKey,
   shouldHandleNavigationKey,
   shouldPreventNavigationDefault,
 } from '../../utils/cameraNavigation';
@@ -41,6 +43,7 @@ import {
 const FPS_FOV = 105;
 const ORBIT_FOV = 65;
 const MOUSE_SENSITIVITY = 1.5;
+const interact = () => requestRoute() || requestGallery();
 const PLAYER_RADIUS = PHYSICS_CONFIG.player.capsuleRadius;
 const VERTICAL_SPEED = 8;
 const MIN_BODY_HEIGHT = 0.02;
@@ -52,6 +55,7 @@ const PHYSICS_SPRINT_MULTIPLIER =
 
 // Track pressed keys (module level to persist across renders)
 const pressedKeys = new Set<string>();
+const clearPressedKeys = () => pressedKeys.clear();
 
 interface PhysicsFirstPersonControllerProps {
   onLockChange?: (locked: boolean) => void;
@@ -74,6 +78,13 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
   const controlsRef = useRef<typeof PointerLockControls.prototype>(null);
   const rigidBodyRef = useRef<RapierRigidBody>(null);
   const isLocked = useRef(false);
+  const dragLook = useDragLook(
+    gl.domElement,
+    camera,
+    MOUSE_SENSITIVITY,
+    interact,
+    clearPressedKeys
+  );
 
   // Reusable vectors for calculations
   const directionRef = useRef(new THREE.Vector3());
@@ -163,49 +174,36 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
         camera.fov = ORBIT_FOV;
         camera.updateProjectionMatrix();
       }
-      if (document.pointerLockElement) {
+      if (document.pointerLockElement === gl.domElement) {
         document.exitPointerLock();
       }
     };
-  }, [camera, spawnPosition]);
+  }, [camera, spawnPosition, gl.domElement]);
 
   // Keyboard event handlers
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        isLocked.current &&
-        e.code === 'KeyE' &&
-        !e.repeat &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !e.metaKey &&
-        (requestRoute() || requestGallery())
-      ) {
+      if (!isLocked.current && !useUIStore.getState().fpsDragLook) return;
+      if (e.repeat && !pressedKeys.has(e.code)) return;
+      if (!shouldHandleNavigationKey(e)) return;
+      if (e.code === 'KeyE' && !e.repeat && interact()) {
         e.preventDefault();
         return;
       }
-      if (shouldHandleNavigationKey(e)) {
-        pressedKeys.add(e.code);
-        if (shouldPreventNavigationDefault(e.code)) e.preventDefault();
-      }
+      pressedKeys.add(e.code);
+      if (shouldPreventNavigationDefault(e.code)) e.preventDefault();
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      pressedKeys.delete(e.code);
+      releaseNavigationKey(pressedKeys, e);
     };
 
-    const clearPressedKeys = () => pressedKeys.clear();
     const handleVisibilityChange = () => {
       if (document.hidden) clearPressedKeys();
     };
 
     const click = (e: MouseEvent) => {
-      if (
-        isLocked.current &&
-        document.pointerLockElement &&
-        e.button === 0 &&
-        (requestRoute() || requestGallery())
-      )
+      if (isLocked.current && document.pointerLockElement && e.button === 0 && interact())
         e.preventDefault();
     };
     window.addEventListener('mousedown', click);
@@ -229,12 +227,13 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
   // Movement update
   useFrame((_state, delta) => {
     if (!rigidBodyRef.current) return;
+    if (dragLook) stepArrowLook(camera, pressedKeys, delta);
     const rb = rigidBodyRef.current;
     const passenger = carryPassenger(camera, PHYSICS_CONFIG.player.height);
     const riding = !passenger && galleryLift.carry(camera, PHYSICS_CONFIG.player.height, delta);
     if (passenger || riding || galleryLift.upstairs) {
-      if (!passenger && !riding && isLocked.current) {
-        const input = getNavigationIntent(pressedKeys);
+      if (!passenger && !riding && (isLocked.current || dragLook)) {
+        const input = getNavigationIntent(pressedKeys, !dragLook);
         galleryLift.walk(
           camera,
           input.strafe,
@@ -255,9 +254,9 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
       rb.setTranslation(p, true);
       return;
     }
-    if (!isLocked.current) return;
+    if (!isLocked.current && !dragLook) return;
     const cappedDelta = clampNavigationDelta(delta);
-    const keyboardIntent = getNavigationIntent(pressedKeys);
+    const keyboardIntent = getNavigationIntent(pressedKeys, !dragLook);
 
     // Get movement input
     const dir = directionRef.current.set(keyboardIntent.strafe, 0, -keyboardIntent.forward);
@@ -385,11 +384,13 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
 
   // Handle lock state changes
   const handleLock = useCallback(() => {
+    if (useUIStore.getState().fpsDragLook) return;
     isLocked.current = true;
     onLockChange?.(true);
   }, [onLockChange]);
 
   const handleUnlock = useCallback(() => {
+    if (useUIStore.getState().fpsDragLook) return;
     isLocked.current = false;
     pressedKeys.clear();
     onLockChange?.(false);
@@ -424,6 +425,7 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
       {/* Pointer lock controls for mouse look */}
       <PointerLockControls
         ref={controlsRef}
+        enabled={!dragLook}
         domElement={gl.domElement}
         // The instructions own handled native admission. Keep Drei's mouse
         // and lock listeners, with no automatic document/canvas requests.

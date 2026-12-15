@@ -5,6 +5,9 @@ import { SEATED_EYE, useWheelchairMode } from '../stores/wheelchairMode';
 import React, { useRef, useEffect, useCallback } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import { PointerLockControls } from '@react-three/drei';
+import { stepArrowLook, useDragLook } from '../hooks/useDragLook';
+import { useFocusTrap } from '../hooks/useFocusTrap';
+import { Hand, Mouse, X } from 'lucide-react';
 import * as THREE from 'three';
 import { clampShelterVerticalMovement } from '../constants/publicRealmLayout';
 import { clampWalkingSpawn } from '../utils/castleNavigation';
@@ -28,6 +31,8 @@ import {
   FIRST_PERSON_EYE_HEIGHT,
   clampNavigationDelta,
   getNavigationIntent,
+  isNavigationBlockedTarget,
+  releaseNavigationKey,
   shouldHandleNavigationKey,
   shouldPreventNavigationDefault,
 } from '../utils/cameraNavigation';
@@ -200,11 +205,11 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
         camera.updateProjectionMatrix();
       }
       // Release pointer lock when exiting FPS mode
-      if (document.pointerLockElement) {
+      if (document.pointerLockElement === gl.domElement) {
         document.exitPointerLock();
       }
     };
-  }, [camera, PLAYER_HEIGHT]);
+  }, [camera, PLAYER_HEIGHT, gl.domElement]);
 
   // Keyboard handlers
   //
@@ -241,9 +246,30 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     return activateAimedInteractable(camera.position, _aimDirection);
   }, [camera]);
 
+  const handleBlur = useCallback(() => {
+    pressedKeys.clear();
+    jumpRequested.current = false;
+    resetManualForkliftInput();
+  }, []);
+  const dragLook = useDragLook(
+    gl.domElement,
+    camera,
+    MOUSE_SENSITIVITY,
+    interact,
+    handleBlur,
+    lessonOpen
+  );
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      const plain = isLocked.current && !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (!isLocked.current && (!useUIStore.getState().fpsDragLook || lessonOpen())) return;
+      if (e.repeat && !pressedKeys.has(e.code)) return;
+      const plain =
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.defaultPrevented &&
+        !e.isComposing &&
+        !isNavigationBlockedTarget(e.target, e.code === 'Space' ? undefined : e.code);
       // E boards the forklift in reach, or leaves the one being driven. F is
       // left to the fullscreen shortcut (useKeyboardShortcuts) everywhere.
       if (plain && !e.repeat && e.code === 'KeyE') {
@@ -282,15 +308,12 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   }, [interact]);
 
   const handleKeyUp = useCallback((e: KeyboardEvent) => {
-    pressedKeys.delete(e.code);
+    releaseNavigationKey(pressedKeys, e);
   }, []);
 
-  const handleBlur = useCallback(() => {
-    pressedKeys.clear();
-  }, []);
   const handleVisibilityChange = useCallback(() => {
-    if (document.hidden) pressedKeys.clear();
-  }, []);
+    if (document.hidden) handleBlur();
+  }, [handleBlur]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);
@@ -340,7 +363,9 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       const opened = open && !wasOpen;
       const closed = !open && wasOpen;
       wasOpen = open;
-      if (opened && isLocked.current && document.pointerLockElement) {
+      if (opened && useUIStore.getState().fpsDragLook) {
+        handleBlur();
+      } else if (opened && isLocked.current && document.pointerLockElement) {
         releasedForLesson.current = true;
         document.exitPointerLock();
       } else if (closed && releasedForLesson.current && !isLocked.current) {
@@ -365,7 +390,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       offInspection();
       document.removeEventListener('pointerlockerror', onLockError);
     };
-  }, [gl]);
+  }, [gl, handleBlur]);
 
   // Collision detection
   const checkCollision = collides;
@@ -380,6 +405,8 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   // Movement update
   useFrame((_, delta) => {
     linkSceneInteractables(scene);
+    const freeLook = dragLook && !lessonOpen();
+    if (freeLook) stepArrowLook(camera, pressedKeys, delta);
     const riding =
       carryPassenger(camera, PLAYER_HEIGHT) ||
       galleryLift.carry(camera, PLAYER_HEIGHT, delta, !!useForkliftDriveStore.getState().drivenId);
@@ -389,8 +416,8 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       _yaw.setFromQuaternion(camera.quaternion).y
     );
     if (riding || galleryLift.upstairs) {
-      if (!riding && isLocked.current) {
-        const input = getNavigationIntent(pressedKeys);
+      if (!riding && (isLocked.current || freeLook)) {
+        const input = getNavigationIntent(pressedKeys, !dragLook);
         galleryLift.walk(
           camera,
           input.strafe,
@@ -407,9 +434,9 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       clearAimedInteractable();
       return;
     }
-    if (!isLocked.current) return;
+    if (!isLocked.current && !freeLook) return;
     const movementDelta = clampNavigationDelta(delta);
-    const keyboardIntent = getNavigationIntent(pressedKeys);
+    const keyboardIntent = getNavigationIntent(pressedKeys, !dragLook);
 
     // In a forklift's seat the keys are its controls and the forklift carries
     // the camera (ForkliftSystem): W/S drive, A/D steer, R/Q raise and lower.
@@ -607,15 +634,16 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
 
   // Handle lock state changes
   const handleLock = useCallback(() => {
+    if (useUIStore.getState().fpsDragLook) return;
     isLocked.current = true;
     releasedForLesson.current = false;
     onLockChange?.(true);
   }, [onLockChange]);
 
   const handleUnlock = useCallback(() => {
+    if (useUIStore.getState().fpsDragLook) return;
     isLocked.current = false;
-    pressedKeys.clear();
-    resetManualForkliftInput();
+    handleBlur();
     useForkliftDriveStore.getState().exit();
     clearAimedInteractable();
     onLockChange?.(false);
@@ -624,11 +652,12 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
 
     // Exit FPS mode when pointer lock is lost
     useUIStore.getState().setFpsMode(false);
-  }, [onLockChange]);
+  }, [handleBlur, onLockChange]);
 
   return (
     <PointerLockControls
       ref={controlsRef}
+      enabled={!dragLook}
       domElement={gl.domElement}
       // The instructions own handled native admission. Keep Drei's mouse
       // and lock listeners, with no automatic document/canvas requests.
@@ -726,19 +755,40 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
 };
 
 // FPS mode instructions overlay
-export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible }) => {
+const leaveWalk = () => useUIStore.getState().setFpsMode(false);
+
+export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: requested }) => {
   const t = useT(fpsInstructionsMessages);
   const chair = useWheelchairMode((s) => s.enabled);
+  const dragLook = useUIStore((s) => s.fpsDragLook);
+  const visible = requested && !dragLook;
   const [captureFailed, setCaptureFailed] = React.useState(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const pending = useRef(false);
   const attempt = useRef(0);
+  useFocusTrap(surfaceRef as React.RefObject<HTMLElement>, visible, leaveWalk);
 
   useEffect(() => {
     attempt.current += 1;
     pending.current = false;
     setCaptureFailed(false);
-    if (!visible) return;
+    if (!visible) {
+      // The focus trap restores the opener. A dock button would then take
+      // Space and arrow keys away from the walk it just started.
+      const canvas = document.querySelector<HTMLCanvasElement>(
+        'canvas[data-millos-fps-entry="true"]'
+      );
+      if (canvas && (dragLook || document.pointerLockElement === canvas)) {
+        const previous = canvas.getAttribute('tabindex');
+        canvas.tabIndex = -1;
+        canvas.focus({ preventScroll: true });
+        return () => {
+          if (previous === null) canvas.removeAttribute('tabindex');
+          else canvas.setAttribute('tabindex', previous);
+        };
+      }
+      return;
+    }
     const onError = () => {
       if (!pending.current || !surfaceRef.current?.isConnected) return;
       pending.current = false;
@@ -755,10 +805,9 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible }) => 
       document.removeEventListener('pointerlockerror', onError);
       document.removeEventListener('pointerlockchange', onChange);
     };
-  }, [visible]);
+  }, [visible, dragLook]);
 
-  const requestCapture = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.target instanceof Element && event.target.closest('button')) return;
+  const requestCapture = () => {
     if (pending.current) return;
     const canvas = document.querySelector<HTMLCanvasElement>(
       'canvas[data-millos-fps-entry="true"]'
@@ -771,127 +820,115 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible }) => 
       return;
     }
     const reportFailure = () => {
-      if (id === attempt.current && surfaceRef.current === surface && surface.isConnected)
-        setCaptureFailed(true);
+      if (id !== attempt.current || surfaceRef.current !== surface || !surface.isConnected) return;
+      pending.current = false;
+      setCaptureFailed(true);
     };
     pending.current = true;
     try {
       const request: Promise<void> | void = canvas.requestPointerLock();
-      // Native change/error ends the pending request. Keeping that ownership
-      // until the event prevents a late native error racing a second click.
+      // Some hosts reject the promise without delivering pointerlockerror.
+      // A stale promise must never settle a newer attempt.
       if (request)
         void request
           .then(() => {
-            if (!useUIStore.getState().fpsMode && document.pointerLockElement === canvas)
+            const { fpsMode, fpsDragLook } = useUIStore.getState();
+            if ((!fpsMode || fpsDragLook) && document.pointerLockElement === canvas)
               document.exitPointerLock();
           })
           .catch(reportFailure);
     } catch {
-      pending.current = false;
       reportFailure();
     }
   };
 
   if (!visible) return null;
 
+  const row = (keys: string[], label: string, testId?: string) => (
+    <div
+      data-testid={testId}
+      className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3 py-2"
+    >
+      <dt className="flex flex-wrap gap-1">
+        {keys.map((key) => (
+          <kbd
+            key={key}
+            className="rounded border border-slate-500/60 bg-slate-800 px-1.5 py-0.5 text-center font-mono text-xs text-white"
+          >
+            {key}
+          </kbd>
+        ))}
+      </dt>
+      <dd className="text-sm leading-snug text-slate-200">{label}</dd>
+    </div>
+  );
+
   return (
     <div
       ref={surfaceRef}
-      onClick={requestCapture}
-      className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center pointer-events-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="fps-entry-title"
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key.toLowerCase() === 'v' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) {
+          e.preventDefault();
+          leaveWalk();
+        }
+      }}
+      onClick={(e) => {
+        if (e.target instanceof Element && !e.target.closest('button')) requestCapture();
+      }}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-3 pointer-events-auto"
     >
-      <div className="millos-glass millos-glass-thick rounded-2xl p-8 max-w-md text-center">
-        <h2 className="text-2xl font-bold text-white mb-4">{t('heading')}</h2>
-        {captureFailed ? (
-          <p role="alert" className="text-amber-200 mb-6">
+      <div className="millos-glass millos-glass-thick relative max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl p-4 sm:p-6">
+        <h2
+          id="fps-entry-title"
+          className="flex min-h-11 items-center pr-12 text-xl font-bold text-white"
+        >
+          {t('heading')}
+        </h2>
+        {captureFailed && (
+          <p role="alert" className="my-2 text-sm text-amber-200">
             {t('captureFailed')}
           </p>
-        ) : (
-          <p className="text-slate-300 mb-6">{t('clickToEnter')}</p>
         )}
-
-        <div className="grid grid-cols-2 gap-4 mb-6 text-left">
-          <div className="bg-slate-800/50 rounded-lg p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">W</kbd>
-              <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">A</kbd>
-              <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">S</kbd>
-              <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">D</kbd>
-            </div>
-            <span className="text-slate-300 text-sm">{t('moveAround')}</span>
-          </div>
-
-          <div className="bg-slate-800/50 rounded-lg p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">
-                {chair ? t('chair') : t('keySpace')}
-              </kbd>
-            </div>
-            <span className="text-slate-300 text-sm">
-              {chair ? t('chairSiloAction') : t('jump')}
-            </span>
-          </div>
-
-          <div className="bg-slate-800/50 rounded-lg p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-slate-300 text-sm">{t('mouse')}</span>
-            </div>
-            <span className="text-slate-300 text-sm">{t('lookAround')}</span>
-          </div>
-
-          <div className="bg-slate-800/50 rounded-lg p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">
-                Shift
-              </kbd>
-            </div>
-            <span className="text-slate-300 text-sm">{chair ? t('faster') : t('sprint')}</span>
-          </div>
-
-          <div className="bg-slate-800/50 rounded-lg p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">E</kbd>
-              <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">
-                {t('keyClick')}
-              </kbd>
-            </div>
-            <span className="text-slate-300 text-sm">{t('forklift')}</span>
-          </div>
-
-          <div className="bg-slate-800/50 rounded-lg p-3" data-testid="fps-help-forks">
-            <div className="flex items-center gap-2 mb-2">
-              <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">R</kbd>
-              <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">Q</kbd>
-            </div>
-            <span className="text-slate-300 text-sm">{t('forks')}</span>
-          </div>
-
-          <div className="bg-slate-800/50 rounded-lg p-3" data-testid="fps-help-forklift-stop">
-            <div className="flex items-center gap-2 mb-2">
-              <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">X</kbd>
-            </div>
-            <span className="text-slate-300 text-sm">{t('forkliftStop')}</span>
-          </div>
-
-          <div className="bg-slate-800/50 rounded-lg p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <kbd className="px-2 py-1 bg-slate-700 rounded text-white text-sm font-mono">ESC</kbd>
-            </div>
-            <span className="text-slate-300 text-sm">{t('exitFirstPerson')}</span>
-          </div>
-        </div>
-
-        {captureFailed ? (
+        <div className="my-3 grid gap-2 sm:grid-cols-2">
           <button
             type="button"
-            onClick={() => useUIStore.getState().setFpsMode(false)}
-            className="min-h-11 rounded-lg border border-slate-600 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300"
+            onClick={() => useUIStore.setState({ fpsDragLook: true })}
+            className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-cyan-200 px-3 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
           >
-            {t('returnToOverview')}
+            <Hand size={18} className="shrink-0" aria-hidden="true" />
+            {t('drag')}
           </button>
-        ) : (
-          <p className="text-slate-300 text-sm">{t('pressEsc')}</p>
-        )}
+          <button
+            type="button"
+            onClick={requestCapture}
+            className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-slate-500 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
+          >
+            <Mouse size={18} className="shrink-0" aria-hidden="true" />
+            {t(captureFailed ? 'retryCapture' : 'capture')}
+          </button>
+        </div>
+        <button
+          type="button"
+          aria-label={t('returnToOverview')}
+          onClick={leaveWalk}
+          className="absolute right-4 top-4 grid size-11 place-items-center rounded-lg text-slate-200 hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-cyan-300 sm:right-6 sm:top-6"
+        >
+          <X size={20} aria-hidden="true" />
+        </button>
+        <dl className="divide-y divide-slate-500/25">
+          {row(['W', 'A', 'S', 'D'], t('moveAround'))}
+          {row([t('mouse')], t('lookAround'))}
+          {row(['Shift'], t(chair ? 'faster' : 'sprint'))}
+          {row([t(chair ? 'chair' : 'keySpace')], t(chair ? 'chairSiloAction' : 'jump'))}
+          {row(['E', t('keyClick')], t('forklift'))}
+          {row(['R', 'Q'], t('forks'), 'fps-help-forks')}
+          {row(['X'], t('forkliftStop'), 'fps-help-forklift-stop')}
+          {row(['Esc', 'V'], t('exitFirstPerson'))}
+        </dl>
       </div>
     </div>
   );
