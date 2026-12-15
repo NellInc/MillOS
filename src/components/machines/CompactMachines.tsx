@@ -72,6 +72,7 @@ import { MILL_FITTINGS, SIFTER_FITTINGS, PACKER_FITTINGS, LIVERY } from './machi
 import { SILO_IRONWORK, SILO_ENAMEL } from './siloIronwork';
 import { MachineContactShadows } from './MachineContactShadows';
 import { useProcessInspectionStore } from '../../stores/processInspectionStore';
+import { packingStroke } from '../../simulation/inspectionSample';
 import { registerInspectionTarget } from '../../utils/sceneInteractables';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { MachineInspectionInterior, type MachineInspectionPose } from './MachineInspectionInterior';
@@ -1242,7 +1243,7 @@ function CompactMachineSet({
       mi = select(subsets.mills),
       fi = select(subsets.sifters),
       pi = select(subsets.packers);
-    if (si >= 0)
+    if (si >= 0) {
       [
         siloBodyRef,
         siloRoofRef,
@@ -1253,6 +1254,14 @@ function CompactMachineSet({
         siloBaseAnchorRef,
         siloFrameRef,
       ].forEach((ref) => hide(ref, [si]));
+      // Section the steelwork too: complete hoops spanned empty space and
+      // the two +X legs stood unconnected in front of the discharge cone.
+      hide(
+        siloRingRef,
+        SILO_RING_HEIGHTS.map((_, i) => si * SILO_RING_HEIGHTS.length + i)
+      );
+      hide(siloLegRef, [si * 4 + 2, si * 4 + 3]);
+    }
     if (mi >= 0) {
       [
         millBodyRef,
@@ -2459,10 +2468,17 @@ function CompactMachineSet({
       for (let index = 0; index < subsets.packers.length; index += 1) {
         const machine = subsets.packers[index];
         const phase = packerPhases[index];
-        const cycle = phase === null ? 0 : (Math.sin(phase * 3.2 + index) + 1) * 0.5;
-        if (machine.id === inspectionId) {
+        const inspecting = machine.id === inspectionId;
+        const stroke = packingStroke(phase, index);
+        // The hand-driven gate has its own stroke. Seat this head only;
+        // other stations and the plant clock continue uninterrupted.
+        const cycle =
+          inspecting && useProcessInspectionStore.getState().modelProgress !== null
+            ? 0
+            : Math.max(0, stroke);
+        if (inspecting) {
           inspectionPose.current.phase = phase;
-          inspectionPose.current.cycle = cycle;
+          inspectionPose.current.cycle = Math.max(0, -stroke);
           inspectionPose.current.offset.fill(0);
         }
         setInstanceMatrix(

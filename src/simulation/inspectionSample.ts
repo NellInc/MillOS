@@ -31,6 +31,14 @@ export function siftedSample(progress: number) {
   return { through, over };
 }
 
+/** Positive travel raises the head and advances the sack; negative travel
+ * opens the gate over a stationary sack. Both come to rest at the changeover. */
+export function packingStroke(phase: number | null, index: number) {
+  if (phase === null) return 0;
+  const stroke = Math.sin(phase * 3.2 + index);
+  return stroke * Math.abs(stroke);
+}
+
 // Start and end shut. The 0.75 m plate must clear the entire 0.44 m throat.
 export const modelGateCycle = (progress: number) => (1 - Math.cos(progress * Math.PI * 2)) / 2;
 export const gateTravel = (cycle: number) => cycle * 0.67;

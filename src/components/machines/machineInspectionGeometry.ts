@@ -4,6 +4,7 @@ import { MachineType, type MachineData } from '../../types';
 import { getMachineAssemblyScale, type Vec3Tuple } from '../../constants/siteLayout';
 import type { ProcessInspectionKind } from '../../stores/processInspectionStore';
 import { BREAK_ROLL_DIFFERENTIAL } from '../../stores/millingSources';
+import { hash } from '../../utils/textureGenerator';
 import {
   endOfTravel,
   fineStock,
@@ -51,11 +52,13 @@ export function createMachineInspectionGeometry(machine: Pick<MachineData, 'type
     parts.push(g.translate(...p));
   };
   const funnel = (parts: Parts, bottom: number, top: number, low: number, high: number, z = 0) => {
+    // Wind the inner skin towards the stock. From inside, a ray must reach
+    // the bore first, not the outside of the 70 mm explanatory section.
     const points = [
       [bottom, low],
-      [top, high],
-      [top + 0.07, high],
       [bottom + 0.07, low],
+      [top + 0.07, high],
+      [top, high],
       [bottom, low],
     ];
     parts.push(
@@ -90,19 +93,18 @@ export function createMachineInspectionGeometry(machine: Pick<MachineData, 'type
     }
     box(shell, [0, cy - height / 2, -depth / 4], [width, 0.13, depth / 2]);
   };
+  // Cut the rolled edges on the same plane as each vessel.
+  const bead = (radius: number, y: number, parts: Parts) =>
+    parts.push(
+      new THREE.TorusGeometry(radius, 0.051, 6, 32, Math.PI)
+        .rotateX(-Math.PI / 2)
+        .translate(0, y, 0)
+    );
   const kind = machineInspectionKind(machine.type);
   if (kind === 'mill') {
     section(4.8, 4.7, 3.8, 2.7);
     funnel(shell, 0.22, 1.25, 4.4, 6.55);
     funnel(lining, 0.17, 0.95, 3.05, 4.35);
-    // The feed horn seats on the top crosshead. Keep the front half cut
-    // away, including each rolled edge, so the path stays open to the eye.
-    const bead = (radius: number, y: number, parts: Parts) =>
-      parts.push(
-        new THREE.TorusGeometry(radius, 0.051, 6, 32, Math.PI)
-          .rotateX(-Math.PI / 2)
-          .translate(0, y, 0)
-      );
     bead(1.285, 6.55, brass);
     bead(0.525, 4.96, metal);
     bead(0.985, 4.35, brass);
@@ -191,13 +193,29 @@ export function createMachineInspectionGeometry(machine: Pick<MachineData, 'type
     section(3.7, 4.75, 3.45, 2.65);
     funnel(shell, 0.24, 0.82, 4.85, 6.4);
     funnel(lining, 0.22, 1.12, 3.05, 4.55);
-    for (const x of [-1.36, 1.36]) {
-      box(metal, [x, 3.45, 0], [0.12, 1.85, 0.18]);
-      box(brass, [x, 3.9, 0], [0.32, 0.18, 0.36]);
+    funnel(metal, 0.24, 0.24, 4.48, 4.86);
+    bead(0.855, 6.4, brass);
+    bead(0.32, 5.02, metal);
+    bead(1.155, 4.55, brass);
+    bead(0.28, 3.13, metal);
+    // Tie the weigh hopper and the two slide guides back to the frame.
+    for (const sign of [-1, 1]) {
+      const x = sign * 1.42;
+      box(metal, [x, 3.84, -0.27], [0.12, 2.36, 0.16]);
+      box(metal, [sign * 1.04, 4.94, -0.16], [1.44, 0.16, 0.32]);
+      box(brass, [x, 4.56, -0.18], [0.68, 0.12, 0.36]);
+      box(metal, [x, 2.78, -0.06], [0.72, 0.14, 0.65]);
+      box(metal, [x, 3.79, -1.59], [0.13, 2.28, 0.12]);
+      for (const y of [4.63, 5.04]) cyl(brass, [x, y, -0.15], 0.07, 0.09);
     }
     box(gate, [0, 3, 0], [0.75, 0.09, 0.62]);
     box(gate, [0.4, 3, 0], [0.08, 0.16, 0.77]);
-    for (const z of [-0.34, 0.34]) box(brass, [0.32, 2.92, z], [1.62, 0.07, 0.07]);
+    // The piston retracts with the plate. Its two stops and casing sit
+    // outside the moving tongue even at the fully open end of the stroke.
+    cyl(gate, [0.785, 3, 0], 0.05, 0.71, true);
+    cyl(metal, [1.49, 3, 0], 0.15, 0.72, true);
+    for (const x of [1.17, 1.69]) cyl(brass, [x, 3, 0], 0.166, 0.07, true);
+    for (const z of [-0.34, 0.34]) box(brass, [0, 2.875, z], [3.1, 0.09, 0.08]);
     // The real-size head/sack are outside the .6 cabinet frame. Outlet routes
     // forward to that existing station; no duplicate sacks or filling authority.
     funnel(metal, 0.2, 0.22, 2.78, 2.93);
@@ -250,15 +268,45 @@ export function createMachineInspectionGeometry(machine: Pick<MachineData, 'type
     }
     funnel(shell, 0.25, 2.25, 0.08, 2.5);
     funnel(shell, 2.25, 0.16, 15, 16.45);
-    // Unit-height column later scaled by actual buffer fraction, never 2% min.
+    // The rear skirt and cut edge carry the bin down to the pad. Leave
+    // sight of the bore, including through the throat at the very bottom.
+    funnel(metal, 2.18, 2.18, 0.04, 2.5);
+    funnel(metal, 0.25, 0.25, 0, 0.08);
+    bead(0.34, 0.15, brass);
+    bead(2.22, 2.5, metal);
+    bead(2.22, 15, metal);
+    for (const x of [-2.21, 2.21]) {
+      box(brass, [x, 1.25, 0], [0.1, 2.5, 0.1]);
+      box(metal, [x, 0.065, 0], [0.32, 0.13, 0.34]);
+    }
+    // Keep the top planar for the gauge. Broken tonal strata and contact
+    // darkening along the walls cost no extra material, texture or draw.
     grain.push(
-      new THREE.CylinderGeometry(2.02, 2.02, 1, 32, 1, false, Math.PI / 2, Math.PI).translate(
+      new THREE.CylinderGeometry(2.16, 2.16, 1, 32, 1, false, Math.PI / 2, Math.PI).translate(
         0,
         0.5,
         0
       )
     );
-    grain.push(new THREE.PlaneGeometry(4.04, 1).translate(0, 0.5, 0.001));
+    const face = new THREE.PlaneGeometry(4.32, 1, 40, 36).translate(0, 0.5, 0.001);
+    grain.push(face);
+    for (const part of grain) {
+      const p = part.attributes.position;
+      const rgb = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i) / 2.16;
+        const y = p.getY(i);
+        const layer = Math.sin(44 * y + x * x * 2.7) * 0.075;
+        const value =
+          part === face
+            ? (0.85 + layer + hash(i, 8) * 0.29) *
+              (1 - 0.42 * x ** 12) *
+              (0.65 + 0.35 * Math.min(1, y * 12))
+            : 1.1 - 0.24 * Math.abs(x);
+        rgb.set([value, value * value, value * value * 0.87], i * 3);
+      }
+      part.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+    }
   }
   const scale = getMachineAssemblyScale(machine);
   const merge = (parts: Parts) => {
@@ -301,6 +349,10 @@ export function millBackRollAngle(phase: number): number {
 
 export { fineStock, STOCK_COUNT };
 
+// Feed the particles independently of the staggered fall times. Two linear
+// permutations produced diagonal rows, especially visible with the gate open.
+const feedLanes = Float32Array.from({ length: STOCK_COUNT }, (_, i) => hash(i, 1) * 2 - 1);
+
 /** Selected stage's illustrative route. No inventory is created or transferred. */
 export function sampleMachineInspectionGrain(
   kind: string,
@@ -311,7 +363,7 @@ export function sampleMachineInspectionGrain(
 ) {
   const u = THREE.MathUtils.clamp(t, 0, 1);
   const fall = u * (0.42 + 0.58 * u);
-  const x = sampleLane(lane);
+  const x = kind === 'sifter' ? sampleLane(lane) : feedLanes[lane % STOCK_COUNT];
   const z = ((lane * 19) % STOCK_COUNT) / (STOCK_COUNT / 2) - 1;
   if (kind === 'mill') {
     if (stage === 0) {

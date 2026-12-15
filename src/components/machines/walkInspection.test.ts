@@ -10,6 +10,11 @@ import { registerInspectionTarget } from '../../utils/sceneInteractables';
 import { activateAimedInteractable, findAimedInteractable } from '../../utils/worldInteractables';
 import { borrowInspectionLens, machineInspectionCamera } from './machineInspectionCamera';
 import {
+  getPackerHeadPosition,
+  getPackerSackPosition,
+  PACKER_STATION_SHIFT_Z,
+} from './machineFinishGeometry';
+import {
   STOCK_COUNT,
   fineStock,
   sampleMachineInspectionGrain,
@@ -19,6 +24,7 @@ import {
   gateClears,
   gateTravel,
   modelGateCycle,
+  packingStroke,
   sampleTravel,
   siftedSample,
 } from '../../simulation/inspectionSample';
@@ -193,4 +199,93 @@ it('allows a model charge only while the slide has fully cleared the hopper', ()
   }
   expect(open).toBeGreaterThan(0);
   expect(open).toBeLessThan(25);
+});
+
+it('seats the filling head and sack before the live gate moves on every line', () => {
+  machines.packers.forEach(({ position }, index) => {
+    const head = (lift: number) => getPackerHeadPosition(position, lift, PACKER_STATION_SHIFT_Z);
+    const sack = (lift: number) => getPackerSackPosition(position, lift, PACKER_STATION_SHIFT_Z);
+    expect(packingStroke(null, index)).toBe(0);
+    let seated = 0;
+    let advanced = 0;
+    for (let step = 0; step < 600; step++) {
+      const stroke = packingStroke((step * 2 * Math.PI) / (600 * 3.2), index);
+      const gate = Math.max(0, -stroke);
+      const lift = Math.max(0, stroke);
+      if (gateTravel(gate) > 0) {
+        expect(head(lift)).toEqual(head(0));
+        expect(sack(lift)).toEqual(sack(0));
+      }
+      if (gateClears(gate)) seated++;
+      if (sack(lift)[2] - sack(0)[2] > 0.23 && head(lift)[1] - head(0)[1] > 0.13) advanced++;
+    }
+    expect(seated).toBeGreaterThan(0);
+    expect(advanced).toBeGreaterThan(0);
+  });
+});
+
+it('shows the inside of the hopper before the outer skin, with an open throat', () => {
+  const machine = {
+    type: MachineType.PACKER,
+    size: [...machineDimensions.packer] as THREE.Vector3Tuple,
+  };
+  const parts = createMachineInspectionGeometry(machine);
+  const material = new THREE.MeshBasicMaterial();
+  const [scale] = getMachineAssemblyScale(machine);
+  const bowl = new THREE.Mesh(parts.lining!, material);
+  try {
+    const ray = new THREE.Raycaster(
+      new THREE.Vector3(0, 3.8 * scale, 0),
+      new THREE.Vector3(0, 0, -1)
+    );
+    const bore = ray.intersectObject(bowl)[0];
+    expect(bore.distance / scale).toBeCloseTo((1.12 + 0.22) / 2, 5);
+    expect(bore.face!.normal.z).toBeGreaterThan(0);
+    ray.ray.direction.set(0, -1, 0);
+    expect(ray.intersectObject(bowl)).toHaveLength(0);
+  } finally {
+    Object.values(parts).forEach((part) => part?.dispose());
+    material.dispose();
+  }
+});
+
+it('keeps both extremes of the silo gauge in view at every level, on both lesson pages', () => {
+  const machine = {
+    type: MachineType.SILO,
+    size: [...machineDimensions.silo] as THREE.Vector3Tuple,
+  };
+  const scale = getMachineAssemblyScale(machine);
+  const parts = createMachineInspectionGeometry(machine);
+  try {
+    parts.grain!.computeBoundingBox();
+    const span = parts.grain!.boundingBox!.max;
+    for (const [w, h] of [
+      [1440, 1000],
+      [390, 844],
+      [600, 340],
+    ]) {
+      const camera = new THREE.PerspectiveCamera(75, w / h, 0.24, 500);
+      for (const stage of [0, 1]) {
+        for (const { position } of machines.silos) {
+          const pose = machineInspectionCamera('silo', stage, position, scale);
+          const restore = borrowInspectionLens(camera, pose, w, h);
+          for (const level of [0, 1]) {
+            for (const side of [-1, 1]) {
+              const point = new THREE.Vector3(...position);
+              point.z += side * span.x;
+              point.y += 2.55 * scale[1] + level * 11.9 * span.y;
+              point.project(camera);
+              expect(point.y).toBeLessThan(1);
+              expect(point.y).toBeGreaterThan(w < 680 ? 0 : -1);
+              expect(point.x).toBeGreaterThan(-1);
+              expect(point.x).toBeLessThan(w < 680 ? 1 : 1 - 704 / w);
+            }
+          }
+          restore();
+        }
+      }
+    }
+  } finally {
+    Object.values(parts).forEach((part) => part?.dispose());
+  }
 });

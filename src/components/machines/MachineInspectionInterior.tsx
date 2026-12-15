@@ -97,7 +97,12 @@ export function MachineInspectionInterior({
         light
       ),
       lining: taskLitMaterial(kind === 'mill' ? '#749396' : '#b2c2c0', 'metal', light, 0.28),
-      metal: taskLitMaterial(kind === 'mill' ? '#384b52' : '#576967', 'metal', light, 0.55),
+      metal: taskLitMaterial(
+        kind === 'mill' ? '#384b52' : kind === 'silo' ? '#22625f' : '#354f55',
+        'metal',
+        light,
+        0.55
+      ),
       brass: Object.assign(taskLitMaterial('#d39b4a', 'metal', light, 0.52), { roughness: 0.43 }),
       screens: taskLitMaterial('#8b9c9a', 'metal', light, 0.45),
       roller: Object.assign(taskLitMaterial('#c3d5db', 'metal', light, 0.6), {
@@ -105,7 +110,12 @@ export function MachineInspectionInterior({
         vertexColors: true,
       }),
       gate: taskLitMaterial('#acbabb', 'metal', light, 0.5),
-      grain: taskLitMaterial(kind === 'silo' ? '#caaa65' : '#ffffff', 'fabric', light),
+      grain: Object.assign(
+        taskLitMaterial(kind === 'silo' ? '#d5a350' : '#ffffff', 'fabric', light),
+        {
+          vertexColors: kind === 'silo',
+        }
+      ),
     }),
     [kind, light]
   );

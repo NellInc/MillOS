@@ -96,7 +96,7 @@ export function machineInspectionCamera(
           : [
               [0, 5.5, 0],
               [0, 3.8, 0],
-              [0, 2.75, 0],
+              [0, 3.07, 0],
               [0, 1.6 / scale[1], 1.9 / scale[2]],
             ];
   const target = new THREE.Vector3(...targets[stage])
@@ -104,10 +104,12 @@ export function machineInspectionCamera(
     .add(new THREE.Vector3(...position));
   const size =
     kind === 'silo'
-      ? Math.max(5.4 * scale[0], (stage === 0 ? 17.5 : 5.5) * scale[1])
+      ? // The level can be anywhere on the graduated wall. Frame its full
+        // range without taking the camera back as grain enters or leaves.
+        Math.max(5.4 * scale[0], (stage === 0 ? 18.6 : stage === 1 ? 14.8 : 5.5) * scale[1])
       : kind === 'sifter'
         ? 3.9
-        : kind === 'mill' && stage === 2
+        : (kind === 'mill' || kind === 'packer') && stage === 2
           ? 2.45
           : 3;
   const distance = Math.max(15.5, size * 1.5);
@@ -119,11 +121,14 @@ export function machineInspectionCamera(
           ([0.74, 1.9, 0.63] as const)
         : kind === 'mill' && stage === 1
           ? ([0.6, 1.7, 1] as const)
-          : kind === 'silo'
-            ? // Square to the turned cut, edged towards +z so the nearest
-              // silo's eye clears the maintenance garage at z <= 6.15.
-              ([1, 0.14, 0.19] as const)
-            : ([0.19, 0.14, 1] as const))
+          : kind === 'packer' && stage === 2
+            ? // Look over the filling hose onto the slide and the throat.
+              ([0.36, 0.38, 1] as const)
+            : kind === 'silo'
+              ? // Square to the turned cut, edged towards +z so the nearest
+                // silo's eye clears the maintenance garage at z <= 6.15.
+                ([1, 0.14, 0.19] as const)
+              : ([0.19, 0.14, 1] as const))
     )
       .normalize()
       .multiplyScalar(distance)
