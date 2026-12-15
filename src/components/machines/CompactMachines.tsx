@@ -72,6 +72,7 @@ import { MILL_FITTINGS, SIFTER_FITTINGS, PACKER_FITTINGS, LIVERY } from './machi
 import { SILO_IRONWORK, SILO_ENAMEL } from './siloIronwork';
 import { MachineContactShadows } from './MachineContactShadows';
 import { useProcessInspectionStore } from '../../stores/processInspectionStore';
+import { registerInspectionTarget } from '../../utils/sceneInteractables';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { MachineInspectionInterior, type MachineInspectionPose } from './MachineInspectionInterior';
 import { machineInspectionKind } from './machineInspectionGeometry';
@@ -974,7 +975,12 @@ function InteractiveInstances({
   const selectInstance = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
       event.stopPropagation();
-      if (event.delta > MACHINE_SELECT_DRAG_PX) return;
+      if (
+        event.delta > MACHINE_SELECT_DRAG_PX ||
+        document.pointerLockElement ||
+        useProcessInspectionStore.getState().fromWalk
+      )
+        return;
       const machine = event.instanceId === undefined ? undefined : machines[event.instanceId];
       if (machine) onSelect(machine);
     },
@@ -1017,11 +1023,17 @@ function InteractiveInstances({
 }
 
 function InspectionSubject({ machine }: { machine: MachineData }) {
-  const { id, name, type } = machine;
+  const { id, name, type, position, size } = machine;
   useEffect(() => {
     const kind = machineInspectionKind(type);
-    if (kind) return useProcessInspectionStore.getState().register({ id, name, kind });
-  }, [id, name, type]);
+    if (!kind) return;
+    const release = useProcessInspectionStore.getState().register({ id, name, kind });
+    const unlink = registerInspectionTarget({ id, name, type, position, size }, kind);
+    return () => {
+      unlink();
+      release();
+    };
+  }, [id, name, type, position, size]);
   return null;
 }
 

@@ -23,6 +23,45 @@ export function machineInspectionYaw(kind: MachineInspectionCameraKind): number 
 }
 
 /**
+ * A cutaway temporarily borrows the eye. Frame the subject in the clear
+ * space next to WalkInspectionCard, keeping its proportions after resize.
+ * No orbit target, preset, lift position or player heading is rewritten.
+ */
+export function borrowInspectionLens(
+  camera: THREE.PerspectiveCamera,
+  pose: MachineInspectionCameraPose,
+  width: number,
+  height: number
+) {
+  const position = camera.position.clone();
+  const rotation = camera.quaternion.clone();
+  const { fov, zoom, aspect } = camera;
+  const view = camera.view && { ...camera.view };
+  const right = width >= 680 ? Math.min(352, width * 0.42) : 0;
+  const bottom = right ? 0 : height / 2;
+  const clearSpan = Math.max(1, Math.min(width - right, height - bottom));
+  camera.position.fromArray(pose.eye);
+  camera.lookAt(...pose.target);
+  camera.zoom = 1;
+  camera.fov = THREE.MathUtils.radToDeg(
+    2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(pose.fov / 2)) * height) / clearSpan)
+  );
+  camera.setViewOffset(width, height, right / 2, bottom / 2, width, height);
+  camera.updateMatrixWorld();
+  return () => {
+    camera.position.copy(position);
+    camera.quaternion.copy(rotation);
+    camera.fov = fov;
+    camera.zoom = zoom;
+    // R3F may already have applied the next viewport before the cleanup.
+    if (camera.aspect === width / height) camera.aspect = aspect;
+    camera.view = view;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  };
+}
+
+/**
  * Where a cutaway lesson puts the camera for one stage, in world metres.
  * Pure, so the framing can be checked against the site without a Canvas.
  */

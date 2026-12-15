@@ -34,6 +34,7 @@ export function inspectionChoiceOrder(
 const owners = new Map<string, Map<symbol, ProcessInspectionSubject>>();
 const closed = {
   active: null,
+  fromWalk: false,
   stage: 0 as const,
   feedback: 'none' as const,
   run: 0,
@@ -42,6 +43,8 @@ const closed = {
 interface ProcessInspectionState {
   available: Record<string, ProcessInspectionSubject>;
   active: ProcessInspectionSubject | null;
+  /** The cutaway has the walking lens on loan. No orbit flight or spawn. */
+  fromWalk: boolean;
   stage: ProcessInspectionStage;
   feedback: 'none' | 'retry' | 'correct';
   seed: number;
@@ -57,7 +60,7 @@ interface ProcessInspectionState {
   /** The open silo cutaway's grain level, to the nearest 10%, as it draws it. */
   liveFillPercent: number | null;
   register: (subject: ProcessInspectionSubject) => () => void;
-  start: (id: string) => boolean;
+  start: (id: string, origin?: 'walk') => boolean;
   close: () => void;
   answer: (answer: ProcessInspectionChoice) => void;
   next: () => void;
@@ -94,11 +97,12 @@ export const useProcessInspectionStore = create<ProcessInspectionState>()((set, 
       });
     };
   },
-  start: (id) => {
+  start: (id, origin) => {
     const available = get().available;
     if (!Object.prototype.hasOwnProperty.call(available, id)) return false;
     const subject = available[id];
     if (!subject) return false;
+    if (origin === 'walk' && (subject.kind === 'henhouse' || get().active)) return false;
     useWindmillLearningStore.getState().close();
     if (get().active?.id !== id) {
       const runs = get().runs;
@@ -106,6 +110,7 @@ export const useProcessInspectionStore = create<ProcessInspectionState>()((set, 
       set((state) => ({
         ...closed,
         active: subject,
+        fromWalk: origin === 'walk',
         run,
         runs: { ...state.runs, [id]: run + 1 },
       }));

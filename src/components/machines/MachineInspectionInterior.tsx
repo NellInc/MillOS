@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { MachineData } from '../../types';
 import type { MachineOperationalState } from '../../simulation/machineMotion';
@@ -11,13 +11,32 @@ import { taskLitMaterial, type WindmillTaskLight } from '../models/WindmillInter
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import {
   createMachineInspectionGeometry,
+  fineStock,
+  STOCK_COUNT,
   machineInspectionKind,
   sampleMachineInspectionGrain,
   machineInspectionLampPosition,
   millBackRollAngle,
   millFrontRollAngle,
 } from './machineInspectionGeometry';
-import { machineInspectionCamera, machineInspectionYaw } from './machineInspectionCamera';
+import {
+  borrowInspectionLens,
+  machineInspectionCamera,
+  machineInspectionYaw,
+  type MachineInspectionCameraPose,
+} from './machineInspectionCamera';
+
+function WalkInspectionLens({ pose }: { pose: MachineInspectionCameraPose }) {
+  const {
+    camera,
+    size: { width, height },
+  } = useThree();
+  useLayoutEffect(() => {
+    if (camera instanceof THREE.PerspectiveCamera && width > 0 && height > 0)
+      return borrowInspectionLens(camera, pose, width, height);
+  }, [camera, pose, width, height]);
+  return null;
+}
 
 /** Mutated by the incumbent assembly owner before this frame callback. */
 export interface MachineInspectionPose {
@@ -38,6 +57,7 @@ export function MachineInspectionInterior({
   onSelect: (machine: MachineData) => void;
 }) {
   const stage = useProcessInspectionStore((s) => s.stage);
+  const fromWalk = useProcessInspectionStore((s) => s.fromWalk);
   const kind = machineInspectionKind(machine.type)!;
   const root = useRef<THREE.Group>(null),
     mechanism = useRef<THREE.Group>(null);
@@ -47,8 +67,9 @@ export function MachineInspectionInterior({
     gate = useRef<THREE.Mesh>(null);
   const column = useRef<THREE.Mesh>(null),
     particles = useRef<THREE.InstancedMesh>(null);
-  const scale = useMemo(() => getMachineAssemblyScale(machine), [machine]);
-  const geometry = useMemo(() => createMachineInspectionGeometry(machine), [machine]);
+  const { type, size } = machine;
+  const scale = useMemo(() => getMachineAssemblyScale({ type, size }), [type, size]);
+  const geometry = useMemo(() => createMachineInspectionGeometry({ type, size }), [type, size]);
   const direct = useGraphicsStore(
     (s) =>
       !s.graphics.perfDebug.disablePunctualLights && !s.graphics.perfDebug.disableLightingPolish
@@ -73,9 +94,11 @@ export function MachineInspectionInterior({
       metal: taskLitMaterial('#576967', 'metal', light, 0.55),
       brass: taskLitMaterial('#c19a5a', 'metal', light, 0.4),
       screens: taskLitMaterial('#8b9c9a', 'metal', light, 0.45),
-      roller: taskLitMaterial('#8b9998', 'metal', light, 0.6),
+      roller: Object.assign(taskLitMaterial('#a1b2b3', 'metal', light, 0.6), {
+        vertexColors: true,
+      }),
       gate: taskLitMaterial('#acbabb', 'metal', light, 0.5),
-      grain: taskLitMaterial('#caaa65', 'fabric', light),
+      grain: taskLitMaterial(kind === 'silo' ? '#caaa65' : '#ffffff', 'fabric', light),
     }),
     [kind, light]
   );
@@ -88,11 +111,26 @@ export function MachineInspectionInterior({
     [scale]
   );
   const kernel = useMemo(() => new THREE.SphereGeometry(0.026, 6, 4).scale(1.5, 0.7, 0.7), []);
+  // Fixed grades, one instanced draw. The pale particles are the fraction
+  // that fits through the mesh, rather than a tint changing with time.
+  const grades = useMemo(() => {
+    const rgb = new Float32Array(3 * STOCK_COUNT);
+    const color = new THREE.Color();
+    for (let i = 0; i < STOCK_COUNT; i++) {
+      const fine = fineStock(kind, i);
+      color
+        .set(fine ? '#fff0ca' : '#edaf49')
+        .multiplyScalar(0.76 + (i % 5) * 0.06)
+        .toArray(rgb, i * 3);
+    }
+    return new THREE.InstancedBufferAttribute(rgb, 3);
+  }, [kind]);
   const scratch = useMemo(
     () => ({
       point: new THREE.Vector3(),
       scale: new THREE.Vector3(...scale),
       matrix: new THREE.Matrix4(),
+      particleSize: new THREE.Vector3(),
     }),
     [scale]
   );
@@ -115,8 +153,13 @@ export function MachineInspectionInterior({
   // who had orbited the cutaway back to the lesson framing.
   const [px, py, pz] = machine.position;
   const [sx, sy, sz] = scale;
+  const framing = useMemo(
+    () => machineInspectionCamera(kind, stage, [px, py, pz], [sx, sy, sz]),
+    [kind, stage, px, py, pz, sx, sy, sz]
+  );
   useEffect(() => {
-    const { eye, target, fov } = machineInspectionCamera(kind, stage, [px, py, pz], [sx, sy, sz]);
+    if (fromWalk) return;
+    const { eye, target, fov } = framing;
     useCameraStore.getState().focusOn(eye, target);
     useCameraStore.setState({ targetFov: fov });
     const owned = useCameraStore.getState().targetPosition;
@@ -125,7 +168,7 @@ export function MachineInspectionInterior({
       // narrow detail lens back to the ordinary one.
       useCameraStore.getState().releaseFocus(owned);
     };
-  }, [kind, stage, px, py, pz, sx, sy, sz]);
+  }, [fromWalk, framing]);
   // The key carries the mesh and the scale vector too: either can be rebuilt
   // while the clock is still.
   const lastParticleStateRef = useRef({
@@ -142,7 +185,8 @@ export function MachineInspectionInterior({
     if (mechanism.current) mechanism.current.position.set(...p.offset);
     if (rollA.current) rollA.current.rotation.x = millBackRollAngle(t);
     if (rollB.current) rollB.current.rotation.x = millFrontRollAngle(t);
-    if (gate.current) gate.current.position.x = p.cycle * 0.34 * scale[0];
+    // The 0.75 m plate has to clear the whole 0.44 m throat before filling.
+    if (gate.current) gate.current.position.x = p.cycle * 0.67 * scale[0];
     if (column.current) {
       column.current.visible = p.fill > 0;
       column.current.scale.y = p.fill * 11.9;
@@ -159,7 +203,10 @@ export function MachineInspectionInterior({
     root.current.userData.state = p.state;
     root.current.userData.fill = p.fill;
     if (particles.current) {
-      const showParticles = p.phase !== null && kind !== 'silo';
+      const showParticles =
+        p.phase !== null &&
+        kind !== 'silo' &&
+        (kind !== 'packer' || stage < 2 || p.cycle * 0.67 > 0.375 + 0.22);
       particles.current.visible = showParticles;
       const last = lastParticleStateRef.current;
       if (
@@ -175,15 +222,16 @@ export function MachineInspectionInterior({
         last.kind = kind;
         last.mesh = particles.current;
         last.scale = scratch.scale;
-        for (let i = 0; i < 18; i++) {
-          sampleMachineInspectionGrain(
-            kind,
-            stage,
-            (((t * 0.15 + i / 18) % 1) + 1) % 1,
-            scratch.point
-          );
+        for (let i = 0; i < STOCK_COUNT; i++) {
+          const progress = (t * (kind === 'sifter' ? 0.36 : 0.75) + i * 0.61803398875) % 1;
+          sampleMachineInspectionGrain(kind, stage, progress, scratch.point, i);
           scratch.point.multiply(scratch.scale);
-          scratch.matrix.makeTranslation(scratch.point);
+          const radius = (fineStock(kind, i) ? 0.53 : 1) * (0.88 + (i % 7) * 0.04);
+          scratch.particleSize.set(radius, radius, kind === 'mill' ? radius * 0.45 : radius);
+          scratch.matrix
+            .makeRotationZ(progress * (i % 2 ? 8 : -6) + i)
+            .scale(scratch.particleSize)
+            .setPosition(scratch.point);
           particles.current.setMatrixAt(i, scratch.matrix);
         }
         particles.current.instanceMatrix.needsUpdate = true;
@@ -192,7 +240,7 @@ export function MachineInspectionInterior({
   });
   const pick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation();
-    if (event.delta <= 4) onSelect(machine);
+    if (!fromWalk && event.delta <= 4) onSelect(machine);
   };
   const at = (x: number, y: number, z: number): THREE.Vector3Tuple => [
     x * scale[0],
@@ -209,6 +257,7 @@ export function MachineInspectionInterior({
       dispose={null}
       onClick={pick}
     >
+      {fromWalk && <WalkInspectionLens pose={framing} />}
       <group ref={mechanism}>
         {(['shell', 'lining', 'metal', 'brass', 'screens'] as const).map(
           (key) =>
@@ -254,7 +303,8 @@ export function MachineInspectionInterior({
         )}
         <instancedMesh
           ref={particles}
-          args={[kernel, materials.grain, 18]}
+          args={[kernel, materials.grain, STOCK_COUNT]}
+          instanceColor={grades}
           boundingSphere={particleBounds}
         />
       </group>

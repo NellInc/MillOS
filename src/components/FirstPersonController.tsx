@@ -57,17 +57,12 @@ import { linkSceneInteractables, unlinkSceneInteractables } from '../utils/scene
 import { WorldCard } from './worldCard/WorldCard';
 import { ProcessReadout } from './infrastructure/ProcessReadout';
 import { updateSiloCard } from './worldCard/worldCardStore';
-import { useWindmillLearningStore } from '../stores/windmillLearningStore';
-import { useProcessInspectionStore } from '../stores/processInspectionStore';
+import { inspectingOnFoot, lessonOpen, useWalkLesson } from '../hooks/useWalkLesson';
 
 /** View direction scratch for the activation's aim test (no per-frame allocation). */
 const _aimDirection = new THREE.Vector3();
 /** Yaw scratch for the published pose (the mini-map). */
 const _yaw = new THREE.Euler(0, 0, 0, 'YXZ');
-
-/** True while a farm lesson card (windmill or henhouse) is open. */
-const lessonOpen = (): boolean =>
-  useWindmillLearningStore.getState().open || useProcessInspectionStore.getState().active !== null;
 
 // Movement configuration: paces come from utils/walkingPace.ts (D16).
 
@@ -261,7 +256,11 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   );
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      if (!isLocked.current && (!useUIStore.getState().fpsDragLook || lessonOpen())) return;
+      if (
+        inspectingOnFoot() ||
+        (!isLocked.current && (!useUIStore.getState().fpsDragLook || lessonOpen()))
+      )
+        return;
       if (e.repeat && !pressedKeys.has(e.code)) return;
       const plain =
         !e.ctrlKey &&
@@ -300,7 +299,8 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   // A left click while the mouse is captured is the activation too.
   useEffect(() => {
     const onMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0 || !isLocked.current || !document.pointerLockElement) return;
+      if (inspectingOnFoot() || e.button !== 0 || !isLocked.current || !document.pointerLockElement)
+        return;
       if (interact()) e.preventDefault();
     };
     window.addEventListener('mousedown', onMouseDown);
@@ -343,54 +343,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     []
   );
 
-  /**
-   * A farm lesson is a card in the Overview panel, answered with the mouse.
-   * Opening one from first person releases the mouse without leaving first
-   * person; closing it takes the mouse back (inside the close click, which
-   * the browser requires), or leaves first person if that is refused.
-   */
-  const releasedForLesson = useRef(false);
-  useEffect(() => {
-    let wasOpen = lessonOpen();
-    // Taking the mouse back failed: leave first person rather than strand a dead view.
-    const leave = () => {
-      if (!releasedForLesson.current) return;
-      releasedForLesson.current = false;
-      useUIStore.getState().setFpsMode(false);
-    };
-    const onLessonChange = () => {
-      const open = lessonOpen();
-      const opened = open && !wasOpen;
-      const closed = !open && wasOpen;
-      wasOpen = open;
-      if (opened && useUIStore.getState().fpsDragLook) {
-        handleBlur();
-      } else if (opened && isLocked.current && document.pointerLockElement) {
-        releasedForLesson.current = true;
-        document.exitPointerLock();
-      } else if (closed && releasedForLesson.current && !isLocked.current) {
-        try {
-          const request: Promise<void> | void = gl.domElement.requestPointerLock?.();
-          if (request) void request.catch(leave);
-          else if (!gl.domElement.requestPointerLock) leave();
-        } catch {
-          leave();
-        }
-      }
-    };
-    // Browsers whose request returns nothing report a refusal as this event.
-    const onLockError = () => {
-      if (!lessonOpen()) leave();
-    };
-    const offWindmill = useWindmillLearningStore.subscribe(onLessonChange);
-    const offInspection = useProcessInspectionStore.subscribe(onLessonChange);
-    document.addEventListener('pointerlockerror', onLockError);
-    return () => {
-      offWindmill();
-      offInspection();
-      document.removeEventListener('pointerlockerror', onLockError);
-    };
-  }, [gl, handleBlur]);
+  const releasedForLesson = useWalkLesson(gl.domElement, isLocked, handleBlur);
 
   // Collision detection
   const checkCollision = collides;
@@ -404,6 +357,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
 
   // Movement update
   useFrame((_, delta) => {
+    if (inspectingOnFoot()) return;
     linkSceneInteractables(scene);
     const freeLook = dragLook && !lessonOpen();
     if (freeLook) stepArrowLook(camera, pressedKeys, delta);
@@ -431,7 +385,10 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       verticalSpeed.current = 0;
       velocity.current.setScalar(0);
       currentHeight.current = camera.position.y;
-      clearAimedInteractable();
+      if (!riding && (isLocked.current || freeLook)) {
+        camera.getWorldDirection(_aimDirection);
+        updateAimedInteractable(camera.position, _aimDirection);
+      } else clearAimedInteractable();
       return;
     }
     if (!isLocked.current && !freeLook) return;
@@ -636,9 +593,9 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   const handleLock = useCallback(() => {
     if (useUIStore.getState().fpsDragLook) return;
     isLocked.current = true;
-    releasedForLesson.current = false;
+    releasedForLesson.current = null;
     onLockChange?.(true);
-  }, [onLockChange]);
+  }, [onLockChange, releasedForLesson]);
 
   const handleUnlock = useCallback(() => {
     if (useUIStore.getState().fpsDragLook) return;
@@ -647,12 +604,12 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     useForkliftDriveStore.getState().exit();
     clearAimedInteractable();
     onLockChange?.(false);
-    // Released for a farm lesson: first person waits for the card to close.
+    // Released for a lesson: first person waits for the card to close.
     if (releasedForLesson.current) return;
 
     // Exit FPS mode when pointer lock is lost
     useUIStore.getState().setFpsMode(false);
-  }, [handleBlur, onLockChange]);
+  }, [handleBlur, onLockChange, releasedForLesson]);
 
   return (
     <PointerLockControls
@@ -675,6 +632,7 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
   const drivenId = useForkliftDriveStore((state) => state.drivenId);
   const inReachId = useForkliftDriveStore((state) => state.inReachId);
   const aimedPrompt = useAimedInteractableStore((state) => state.prompt);
+  const aimedName = useAimedInteractableStore((state) => state.name);
   const workOffer = useForkliftDriveStore((state) => state.workOffer);
   const workRefusal = useForkliftDriveStore((state) => state.workRefusal);
   const t = useT(forkliftPromptMessages);
@@ -698,7 +656,7 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
     : inReachId
       ? t('drive', { tag: FORKLIFT_FLEET_TAGS[inReachId] ?? inReachId })
       : aimedPrompt
-        ? tInteract(aimedPrompt)
+        ? tInteract(aimedPrompt, { name: aimedName })
         : null;
 
   return (

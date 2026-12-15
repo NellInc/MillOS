@@ -15,7 +15,12 @@ import * as THREE from 'three';
 import { create } from 'zustand';
 
 /** Prompt copy keys; the text lives in `FirstPersonController.messages.ts`. */
-export type WorldInteractPrompt = 'ringBell' | 'greet' | 'windmillLesson' | 'henhouseInspection';
+export type WorldInteractPrompt =
+  | 'ringBell'
+  | 'greet'
+  | 'windmillLesson'
+  | 'henhouseInspection'
+  | 'inspectMachine';
 
 export interface WorldInteractable {
   id: string;
@@ -26,6 +31,9 @@ export interface WorldInteractable {
   radius: number;
   /** Farthest eye-to-centre distance the activation works from, m. */
   reach: number;
+  /** Installed equipment uses its casing, rather than a sphere through two floors. */
+  casing?: THREE.Box3;
+  name?: string;
   /** Do the thing. True when it acted. */
   activate: () => boolean;
   /**
@@ -42,15 +50,18 @@ const registry = new Map<string, WorldInteractable>();
 interface AimedInteractableState {
   aimedId: string | null;
   prompt: WorldInteractPrompt | null;
+  name: string;
   setAimed: (target: WorldInteractable | null) => void;
 }
 
 export const useAimedInteractableStore = create<AimedInteractableState>()((set, get) => ({
   aimedId: null,
   prompt: null,
+  name: '',
   setAimed: (target) => {
     const id = target?.id ?? null;
-    if (get().aimedId !== id) set({ aimedId: id, prompt: target?.prompt ?? null });
+    if (get().aimedId !== id)
+      set({ aimedId: id, prompt: target?.prompt ?? null, name: target?.name ?? '' });
   },
 }));
 
@@ -66,6 +77,21 @@ export function registerWorldInteractable(target: WorldInteractable): () => void
 }
 
 const _toCentre = new THREE.Vector3();
+const ray = new THREE.Ray();
+const hit = new THREE.Vector3();
+
+function casingDistance(
+  origin: THREE.Vector3,
+  direction: THREE.Vector3,
+  casing: THREE.Box3,
+  reach: number
+) {
+  const eye = origin.y - casing.min.y;
+  if (eye < 0.65 || eye > 2.65 || casing.distanceToPoint(origin) > reach) return null;
+  if (!ray.set(origin, direction).intersectBox(casing, hit)) return null;
+  const distance = origin.distanceTo(hit);
+  return distance <= reach ? distance : null;
+}
 
 /**
  * Distance along a unit ray from `origin` to where it first meets the sphere,
@@ -105,7 +131,9 @@ export function findAimedInteractable(
       target.centre.copy(follow.position);
       target.centre.y += target.followHeight ?? 0;
     }
-    const distance = aimDistance(origin, direction, target.centre, target.radius, target.reach);
+    const distance = target.casing
+      ? casingDistance(origin, direction, target.casing, target.reach)
+      : aimDistance(origin, direction, target.centre, target.radius, target.reach);
     if (distance !== null && distance < bestDistance) {
       best = target;
       bestDistance = distance;

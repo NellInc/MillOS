@@ -73,13 +73,15 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
   React.useEffect(() => {
     if (!isVisible) {
       useWindmillLearningStore.getState().close();
-      useProcessInspectionStore.getState().close();
+      const lesson = useProcessInspectionStore.getState();
+      if (!lesson.fromWalk) lesson.close();
     }
   }, [isVisible]);
   React.useEffect(
     () => () => {
       useWindmillLearningStore.getState().close();
-      useProcessInspectionStore.getState().close();
+      const lesson = useProcessInspectionStore.getState();
+      if (!lesson.fromWalk) lesson.close();
     },
     []
   );

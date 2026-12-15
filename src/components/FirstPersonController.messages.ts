@@ -101,11 +101,13 @@ export const interactPromptMessages = defineMessages({
     greet: 'Say hello',
     windmillLesson: 'Inside the windmill',
     henhouseInspection: 'Inspect the henhouse',
+    inspectMachine: 'Look inside {name}',
   },
   'pt-BR': {
     ringBell: 'Tocar o sino da escola',
     greet: 'Cumprimentar',
     windmillLesson: 'Dentro do moinho',
     henhouseInspection: 'Inspecionar o galinheiro',
+    inspectMachine: 'Ver o interior de {name}',
   },
 });

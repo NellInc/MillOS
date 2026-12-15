@@ -16,6 +16,37 @@ import { registerWorldInteractable } from './worldInteractables';
 import { useWorldCardStore } from '../components/worldCard/worldCardStore';
 import { useWindmillLearningStore } from '../stores/windmillLearningStore';
 import { useProcessInspectionStore } from '../stores/processInspectionStore';
+import type { MachineData } from '../types';
+import { getMachineAssemblyScale } from '../constants/siteLayout';
+import type { MachineInspectionCameraKind } from '../components/machines/machineInspectionCamera';
+
+/** Only mounted subjects offer a lesson. Aim at the case, not distant pipework. */
+export function registerInspectionTarget(
+  machine: Pick<MachineData, 'id' | 'name' | 'type' | 'position' | 'size'>,
+  kind: MachineInspectionCameraKind
+) {
+  const [x, y, z] = machine.position;
+  const [sx, sy, sz] = getMachineAssemblyScale(machine);
+  const [width, height, depth] = {
+    mill: [4.8, 5.05, 3.8],
+    sifter: [6.5, 5.95, 5.65],
+    packer: [3.7, 5.025, 3.45],
+    silo: [4.5, 15, 4.5],
+  }[kind];
+  const centre = new THREE.Vector3(x, y + height * sy * 0.5, z);
+  const size = new THREE.Vector3(width * sx, height * sy, depth * sz);
+  const { id, name } = machine;
+  return registerWorldInteractable({
+    id: 'inspection-' + id,
+    name,
+    centre,
+    casing: new THREE.Box3().setFromCenterAndSize(centre, size),
+    radius: size.length() / 2,
+    reach: 4,
+    prompt: 'inspectMachine',
+    activate: () => useProcessInspectionStore.getState().start(id, 'walk'),
+  });
+}
 
 /** Chest height on a standing resident, and the aim sphere round it, m. */
 const RESIDENT_AIM_HEIGHT = 1.2;

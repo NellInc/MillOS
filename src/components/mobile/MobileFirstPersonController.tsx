@@ -34,6 +34,7 @@ import { LADDER_TOP_TOLERANCE, siloLadderAt } from '../../utils/siloLadders';
 import { clearFirstPersonPose, writeFirstPersonPose } from '../../utils/firstPersonPose';
 import { linkSceneInteractables, unlinkSceneInteractables } from '../../utils/sceneInteractables';
 import { updateSiloCard } from '../worldCard/worldCardStore';
+import { inspectingOnFoot } from '../../hooks/useWalkLesson';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 // Movement configuration: paces come from utils/walkingPace.ts (D16), as on desktop.
@@ -64,7 +65,7 @@ export function activateMobileAim(): boolean {
   if (
     route42.riding ||
     galleryLift.moving ||
-    galleryLift.upstairs ||
+    inspectingOnFoot() ||
     !aimCamera ||
     useForkliftDriveStore.getState().drivenId
   )
@@ -247,6 +248,11 @@ export const MobileFirstPersonController: React.FC = () => {
 
   // Per-frame update: camera look (touch-drag) and D-pad movement.
   useFrame((_, delta) => {
+    if (inspectingOnFoot()) {
+      touchStartRef.current = null;
+      targetEuler.current.copy(euler.current);
+      return;
+    }
     const { dpadDirection, isSprinting } = useMobileControlStore.getState();
     // Clamped like the desktop controllers: an unclamped hitch or tab resume
     // moved the player several metres in one step, straight through a conveyor.
@@ -282,7 +288,11 @@ export const MobileFirstPersonController: React.FC = () => {
       if (!riding && dpadDirection)
         galleryLift.walk(camera, dpadDirection.x, -dpadDirection.y, isSprinting, dt);
       drive.setInReach(null);
-      clearAimedInteractable();
+      if (riding) clearAimedInteractable();
+      else {
+        camera.getWorldDirection(_aimDirection);
+        updateAimedInteractable(camera.position, _aimDirection);
+      }
       return;
     }
     // Driving: the D-pad is throttle and steering (forks are their own buttons,

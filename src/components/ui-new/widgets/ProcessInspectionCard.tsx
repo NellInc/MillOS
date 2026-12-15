@@ -2,10 +2,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { CircleCheck } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { formatFixed, useT } from '../../../i18n';
+import { useFocusTrap } from '../../../hooks/useFocusTrap';
 import {
   inspectionChoiceOrder,
   useProcessInspectionStore,
   type ProcessInspectionKind,
+  type ProcessInspectionSubject,
 } from '../../../stores/processInspectionStore';
 import {
   BREAK_ROLL_DIFFERENTIAL,
@@ -31,12 +33,38 @@ const MILLING_ENTRY: Partial<Record<ProcessInspectionKind, string>> = {
   henhouse: 'farm-henhouse',
 };
 
-function closeSubject(id: string) {
+function closeSubject(id: string, fromWalk = false) {
   const state = useProcessInspectionStore.getState();
-  if (state.active?.id === id) state.close();
+  if (state.active?.id === id && state.fromWalk === fromWalk) state.close();
 }
 
-export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
+/** The other half of borrowInspectionLens. Never put a question over the mechanism. */
+export function WalkInspectionCard({ subject }: { subject: ProcessInspectionSubject }) {
+  const surface = useRef<HTMLDivElement>(null);
+  useFocusTrap(surface as React.RefObject<HTMLElement>, true, () => closeSubject(subject.id, true));
+  return (
+    <div
+      ref={surface}
+      role="dialog"
+      aria-modal="true"
+      aria-label={subject.name}
+      tabIndex={-1}
+      className="pointer-events-auto fixed inset-0 z-[100] select-none outline-none"
+    >
+      <div className="absolute bottom-0 right-0 flex h-[50dvh] w-full flex-col overflow-y-auto overscroll-contain border-t border-amber-200/35 bg-[#0b1923] text-slate-100 shadow-2xl min-[680px]:h-full min-[680px]:w-[min(352px,42vw)] min-[680px]:border-l min-[680px]:border-t-0">
+        <ProcessInspectionCard subjectId={subject.id} fromWalk />
+      </div>
+    </div>
+  );
+}
+
+export function ProcessInspectionCard({
+  subjectId,
+  fromWalk = false,
+}: {
+  subjectId?: string;
+  fromWalk?: boolean;
+}) {
   const {
     available,
     active,
@@ -53,7 +81,7 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
   } = useProcessInspectionStore(
     useShallow((state) => ({
       available: state.available,
-      active: state.active,
+      active: state.fromWalk === fromWalk ? state.active : null,
       stage: state.stage,
       feedback: state.feedback,
       seed: state.seed,
@@ -91,7 +119,9 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const viewButtonRef = useRef<HTMLButtonElement>(null);
   const returnFocusToView = useRef(false);
-  useEffect(() => () => closeSubject(id), [id]);
+  useEffect(() => {
+    if (!fromWalk) return () => closeSubject(id);
+  }, [id, fromWalk]);
   useEffect(() => {
     if (open) {
       heading.current?.focus();
@@ -121,7 +151,13 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
       : undefined;
 
   return (
-    <section className="rounded-xl border border-white/10 bg-slate-900/40 p-3 text-slate-200">
+    <section
+      className={
+        fromWalk
+          ? 'my-auto p-5 pb-[max(20px,env(safe-area-inset-bottom))] [&_button]:text-sm [&_legend]:mb-2 [&_legend]:text-base [&_p]:text-sm [&_fieldset_button]:w-full [&_fieldset_button]:text-left'
+          : 'rounded-xl border border-white/10 bg-slate-900/40 p-3 text-slate-200'
+      }
+    >
       <div className="flex flex-wrap items-center gap-2">
         {subjectId === undefined ? (
           <>
@@ -144,6 +180,23 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
                 </option>
               ))}
             </select>
+          </>
+        ) : fromWalk ? (
+          <>
+            <h3 className="font-mono text-sm font-semibold tracking-wide text-amber-200">
+              {subject?.name}
+            </h3>
+            <span className="ml-auto font-mono text-sm tabular-nums text-slate-300">
+              {formatFixed(stage + 1, 0)} / {formatFixed(4, 0)}
+            </span>
+            <div className="flex w-full gap-1" aria-hidden="true">
+              {[0, 1, 2, 3].map((step) => (
+                <span
+                  key={step}
+                  className={`h-1 flex-1 rounded-full ${step <= stage ? 'bg-amber-200' : 'bg-white/15'}`}
+                />
+              ))}
+            </div>
           </>
         ) : (
           <h3 className="text-sm font-semibold">{subject?.name ?? t('inspect')}</h3>
@@ -173,9 +226,10 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
             id={headingId}
             ref={heading}
             tabIndex={-1}
-            className="rounded text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className={`rounded font-semibold outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${fromWalk ? 'text-xl text-white' : 'text-sm'}`}
           >
-            {subject?.name}: {lesson(`title${stage}`)}
+            {!fromWalk && `${subject?.name}: `}
+            {lesson(`title${stage}`)}
           </h3>
           <p className="text-xs leading-relaxed tabular-nums">{lesson(`text${stage}`, params)}</p>
           {question && (
@@ -202,14 +256,20 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
                 ? lesson(`retry${stage}`)
                 : ''}
           </p>
-          {stage === 3 && millingEntry && <LearningNote entryId={millingEntry} />}
+          {stage === 3 && millingEntry && (
+            <LearningNote entryId={millingEntry} inlineOnly={fromWalk} />
+          )}
           <div className="flex flex-wrap gap-2">
             <button type="button" className={buttonClass} disabled={stage === 0} onClick={back}>
               {t('back')}
             </button>
             <button
               type="button"
-              className={buttonClass}
+              className={
+                fromWalk
+                  ? `${buttonClass} flex-1 enabled:bg-cyan-200 enabled:text-slate-950 enabled:hover:bg-cyan-100`
+                  : buttonClass
+              }
               disabled={question && feedback !== 'correct'}
               onClick={() => {
                 if (stage === 3) returnFocusToView.current = true;
@@ -223,7 +283,7 @@ export function ProcessInspectionCard({ subjectId }: { subjectId?: string }) {
               className={buttonClass}
               onClick={() => {
                 returnFocusToView.current = true;
-                closeSubject(id);
+                closeSubject(id, fromWalk);
               }}
             >
               {t('close')}
