@@ -205,11 +205,11 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
         camera.updateProjectionMatrix();
       }
       // Release pointer lock when exiting FPS mode
-      if (document.pointerLockElement) {
+      if (document.pointerLockElement === gl.domElement) {
         document.exitPointerLock();
       }
     };
-  }, [camera, PLAYER_HEIGHT]);
+  }, [camera, PLAYER_HEIGHT, gl.domElement]);
 
   // Keyboard handlers
   //
@@ -246,10 +246,23 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     return activateAimedInteractable(camera.position, _aimDirection);
   }, [camera]);
 
-  const dragLook = useDragLook(gl.domElement, camera, MOUSE_SENSITIVITY, interact, lessonOpen);
+  const handleBlur = useCallback(() => {
+    pressedKeys.clear();
+    jumpRequested.current = false;
+    resetManualForkliftInput();
+  }, []);
+  const dragLook = useDragLook(
+    gl.domElement,
+    camera,
+    MOUSE_SENSITIVITY,
+    interact,
+    handleBlur,
+    lessonOpen
+  );
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (!isLocked.current && (!useUIStore.getState().fpsDragLook || lessonOpen())) return;
+      if (e.repeat && !pressedKeys.has(e.code)) return;
       const plain =
         !e.ctrlKey &&
         !e.metaKey &&
@@ -298,11 +311,6 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     releaseNavigationKey(pressedKeys, e);
   }, []);
 
-  const handleBlur = useCallback(() => {
-    pressedKeys.clear();
-    jumpRequested.current = false;
-    resetManualForkliftInput();
-  }, []);
   const handleVisibilityChange = useCallback(() => {
     if (document.hidden) handleBlur();
   }, [handleBlur]);

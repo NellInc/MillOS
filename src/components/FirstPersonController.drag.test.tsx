@@ -4,8 +4,13 @@ import * as THREE from 'three';
 import { useUIStore } from '../stores/uiStore';
 import { SEATED_EYE, useWheelchairMode } from '../stores/wheelchairMode';
 import { useWindmillLearningStore } from '../stores/windmillLearningStore';
-import { forkliftBoardable, useForkliftDriveStore } from '../stores/forkliftDriveStore';
+import {
+  forkliftBoardable,
+  manualForkliftInput,
+  useForkliftDriveStore,
+} from '../stores/forkliftDriveStore';
 import { FirstPersonController, FPSInstructions } from './FirstPersonController';
+import { KeyboardShortcutsModal } from './ui/KeyboardShortcutsModal';
 
 const rig = vi.hoisted(() => ({
   camera: null as unknown as THREE.PerspectiveCamera,
@@ -124,12 +129,65 @@ it('takes the keyboard route while a request is pending and releases only a late
     expect(exit).toHaveBeenCalledTimes(1);
     expect(useUIStore.getState().fpsMode).toBe(true);
     expect(screen.queryByRole('alert')).toBeNull();
+    owner = document.body;
+    cleanup();
+    expect(exit).toHaveBeenCalledTimes(1);
   } finally {
     if (original) Object.defineProperty(document, 'pointerLockElement', original);
     else Reflect.deleteProperty(document, 'pointerLockElement');
     if (originalExit) Object.defineProperty(document, 'exitPointerLock', originalExit);
     else Reflect.deleteProperty(document, 'exitPointerLock');
   }
+});
+
+it('cancels a held step, turn, jump and click when keyboard help takes focus', () => {
+  render(
+    <>
+      <FirstPersonController />
+      <FPSInstructions visible />
+    </>
+  );
+  drag();
+  forkliftBoardable.set('forklift-1', true);
+  useForkliftDriveStore.getState().setInReach('forklift-1');
+  const start = rig.camera.position.clone();
+  const heading = rig.camera.quaternion.clone();
+  for (const code of ['KeyW', 'ArrowRight', 'Space']) fireEvent.keyDown(rig.canvas, { code });
+  pointer('pointerdown', 80);
+  const help = render(<KeyboardShortcutsModal isOpen onClose={vi.fn()} />);
+  expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+  pointer('pointerup', 80);
+  expect(useForkliftDriveStore.getState().drivenId).toBeNull();
+  step();
+  help.unmount();
+  fireEvent.keyDown(rig.canvas, { code: 'KeyW', repeat: true });
+  step();
+  expect(rig.camera.position.equals(start)).toBe(true);
+  expect(rig.camera.quaternion.equals(heading)).toBe(true);
+  fireEvent.keyUp(rig.canvas, { code: 'KeyW' });
+  fireEvent.keyDown(rig.canvas, { code: 'KeyW' });
+  step();
+  expect(rig.camera.position.distanceTo(start)).toBeGreaterThan(0.1);
+});
+
+it('drops the throttle and forks as soon as keyboard help takes focus', () => {
+  render(
+    <>
+      <FirstPersonController />
+      <FPSInstructions visible />
+    </>
+  );
+  drag();
+  forkliftBoardable.set('forklift-1', true);
+  useForkliftDriveStore.getState().board('forklift-1');
+  for (const code of ['KeyW', 'KeyR']) fireEvent.keyDown(rig.canvas, { code });
+  step();
+  expect(manualForkliftInput).toMatchObject({ throttle: 1, lift: 1 });
+  const help = render(<KeyboardShortcutsModal isOpen onClose={vi.fn()} />);
+  expect(manualForkliftInput).toEqual({ throttle: 0, lift: 0, steer: 0 });
+  help.unmount();
+  step();
+  expect(manualForkliftInput).toEqual({ throttle: 0, lift: 0, steer: 0 });
 });
 
 it('looks without acting, consumes the scene click, and acts once on a stationary press', () => {

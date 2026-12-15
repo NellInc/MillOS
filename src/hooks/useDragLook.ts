@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Euler, type Camera } from 'three';
 import { useUIStore } from '../stores/uiStore';
-import { clampNavigationDelta } from '../utils/cameraNavigation';
+import { clampNavigationDelta, isNavigationBlockedTarget } from '../utils/cameraNavigation';
 
 const look = new Euler(0, 0, 0, 'YXZ');
 const pitchLimit = Math.PI / 2 - 0.01;
@@ -29,9 +29,19 @@ export function useDragLook(
   camera: Camera,
   sensitivity: number,
   interact: () => boolean,
+  clearInput: () => void,
   suspended?: () => boolean
 ) {
   const enabled = useUIStore((s) => s.fpsDragLook);
+  // Help and text fields take focus inside the window. Neither pointer
+  // lock nor a held key guarantees a blur or keyup when they open.
+  useEffect(() => {
+    const onFocus = (event: FocusEvent) => {
+      if (isNavigationBlockedTarget(event.target)) clearInput();
+    };
+    document.addEventListener('focusin', onFocus);
+    return () => document.removeEventListener('focusin', onFocus);
+  }, [clearInput]);
   useEffect(() => {
     if (!enabled) return;
     let id: number | null = null;
@@ -89,6 +99,9 @@ export function useDragLook(
     const lost = (event: PointerEvent) => {
       if (event.pointerId === id) cancel();
     };
+    const onFocus = (event: FocusEvent) => {
+      if (id !== null && event.target !== canvas) cancel();
+    };
     // R3F also handles scene clicks. A drag must never ring the bell, nor
     // should a stationary click act twice through two different raycasts.
     const consume = (event: MouseEvent) => event.stopImmediatePropagation();
@@ -103,6 +116,7 @@ export function useDragLook(
     canvas.addEventListener('pointercancel', lost);
     canvas.addEventListener('lostpointercapture', lost);
     canvas.addEventListener('click', consume, true);
+    document.addEventListener('focusin', onFocus);
     window.addEventListener('blur', cancel);
     document.addEventListener('visibilitychange', cancel);
     return () => {
@@ -116,6 +130,7 @@ export function useDragLook(
       canvas.removeEventListener('pointercancel', lost);
       canvas.removeEventListener('lostpointercapture', lost);
       canvas.removeEventListener('click', consume, true);
+      document.removeEventListener('focusin', onFocus);
       window.removeEventListener('blur', cancel);
       document.removeEventListener('visibilitychange', cancel);
     };

@@ -55,6 +55,7 @@ const PHYSICS_SPRINT_MULTIPLIER =
 
 // Track pressed keys (module level to persist across renders)
 const pressedKeys = new Set<string>();
+const clearPressedKeys = () => pressedKeys.clear();
 
 interface PhysicsFirstPersonControllerProps {
   onLockChange?: (locked: boolean) => void;
@@ -77,7 +78,13 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
   const controlsRef = useRef<typeof PointerLockControls.prototype>(null);
   const rigidBodyRef = useRef<RapierRigidBody>(null);
   const isLocked = useRef(false);
-  const dragLook = useDragLook(gl.domElement, camera, MOUSE_SENSITIVITY, interact);
+  const dragLook = useDragLook(
+    gl.domElement,
+    camera,
+    MOUSE_SENSITIVITY,
+    interact,
+    clearPressedKeys
+  );
 
   // Reusable vectors for calculations
   const directionRef = useRef(new THREE.Vector3());
@@ -167,16 +174,17 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
         camera.fov = ORBIT_FOV;
         camera.updateProjectionMatrix();
       }
-      if (document.pointerLockElement) {
+      if (document.pointerLockElement === gl.domElement) {
         document.exitPointerLock();
       }
     };
-  }, [camera, spawnPosition]);
+  }, [camera, spawnPosition, gl.domElement]);
 
   // Keyboard event handlers
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!isLocked.current && !useUIStore.getState().fpsDragLook) return;
+      if (e.repeat && !pressedKeys.has(e.code)) return;
       if (!shouldHandleNavigationKey(e)) return;
       if (e.code === 'KeyE' && !e.repeat && interact()) {
         e.preventDefault();
@@ -190,7 +198,6 @@ export const PhysicsFirstPersonController: React.FC<PhysicsFirstPersonController
       releaseNavigationKey(pressedKeys, e);
     };
 
-    const clearPressedKeys = () => pressedKeys.clear();
     const handleVisibilityChange = () => {
       if (document.hidden) clearPressedKeys();
     };
