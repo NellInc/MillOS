@@ -31,6 +31,26 @@ export function machineInspectionKind(
 }
 
 type Parts = THREE.BufferGeometry[];
+
+// The drawing and the particles use the same cloth. A fine particle must
+// fit inside the gap between wires even at its widest angle of rotation.
+const weave = Array.from({ length: 7 }, (_, deck) => {
+  const nx = 76 - deck * 4;
+  const nz = 68 - deck * 4;
+  return { nx, nz, dx: 5.64 / nx, dz: 5.1 / nz };
+});
+const cellCentre = (value: number, start: number, pitch: number) =>
+  start + (Math.floor((value - start) / pitch) + 0.5) * pitch;
+
+export function inspectionKernel() {
+  return new THREE.SphereGeometry(0.026, 6, 4).scale(1.5, 0.7, 0.7);
+}
+
+export function kernelScale(kind: string, lane: number) {
+  const grade = fineStock(kind, lane) ? (kind === 'sifter' ? 0.33 : 0.53) : 1;
+  return grade * (0.88 + (lane % 7) * 0.04);
+}
+
 /** Authored metres, installed exactly once using the same component scale as the
  * live instance writer. These are explanatory internals, not OEM reconstructions.
  * Working if the section fits the retained body and the empty silo has no column.
@@ -174,15 +194,14 @@ export function createMachineInspectionGeometry(machine: Pick<MachineData, 'type
       for (const z of [-2.65, 2.65]) box(brass, [0, y, z], [6.26, 0.16, 0.15]);
       // Finer down the stack, with the warp and weft on opposite faces.
       // The total wire count stays fixed; the two faces never fight for depth.
-      const nx = 76 - k * 4,
-        nz = 68 - k * 4;
+      const { nx, nz, dx, dz } = weave[k];
       // A clear slot at the discharge end. The overs travel to x = +/-2.84;
       // a full-width weave ran straight through the falling stream.
       const outlet = k % 2 === 0 ? 1 : -1;
       for (let j = 0; j <= nx; j++)
-        box(screens, [outlet * (-2.94 + (j * 5.64) / nx), y + 0.008, 0], [0.012, 0.016, 5.16]);
+        box(screens, [outlet * (-2.94 + j * dx), y + 0.008, 0], [0.012, 0.016, 5.16]);
       for (let j = 0; j <= nz; j++)
-        box(screens, [-0.12 * outlet, y - 0.008, -2.55 + (j * 5.1) / nz], [5.66, 0.016, 0.012]);
+        box(screens, [-0.12 * outlet, y - 0.008, -2.55 + j * dz], [5.66, 0.016, 0.012]);
       box(lining, [outlet * 2.67, y - 0.17, 0], [0.08, 0.31, 5.16]);
     }
     for (const x of [-1.1, 1.1]) {
@@ -379,12 +398,16 @@ export function sampleMachineInspectionGrain(
     const fine = fineStock(kind, lane);
     if (stage === 3)
       return out.set(x * (0.28 - fall * 0.16), 0.62 - fall * 0.74, (fine ? -1.1 : 1.1) + z * 0.11);
-    const deck = stage === 2 ? 2 : lane % 7;
-    // Oversize stock travels to the end of the screen. Fine stock separates
-    // earlier, dropping one deck at a different point for each lane.
-    const travel = Math.min(u, endOfTravel(lane));
+    // Six transfers between seven decks. Start above the receiving deck,
+    // never drop a sample through the bottom of the cabinet.
+    const deck = stage === 2 ? 2 : 1 + (Math.floor(lane / 2) % 6);
+    const { dx, dz } = weave[deck];
+    const end = endOfTravel(lane);
+    const exit = fine ? cellCentre(end * 6.76 - 2.84, -2.94, dx) : 2.84;
+    const across = -2.84 + (exit + 2.84) * Math.min(u / end, 1);
+    const along = fine ? cellCentre(z * 2.05, -2.55, dz) : z * 2.05;
     const y = 0.62 + deck * 0.82 + heightOverScreen(u, lane);
-    return out.set((deck % 2 ? -1 : 1) * (travel * 6.76 - 2.84), y, z * 2.05);
+    return out.set(deck % 2 ? -across : across, y, along);
   }
   if (stage === 0) return out.set(x * (0.55 - fall * 0.42), 6.3 - fall * 1.75, z * 0.09);
   if (stage === 1) return out.set(x * (0.85 - fall * 0.72), 4.5 - fall * 1.43, z * 0.09);

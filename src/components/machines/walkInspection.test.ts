@@ -17,6 +17,8 @@ import {
 import {
   STOCK_COUNT,
   fineStock,
+  inspectionKernel,
+  kernelScale,
   sampleMachineInspectionGrain,
   createMachineInspectionGeometry,
 } from './machineInspectionGeometry';
@@ -199,6 +201,53 @@ it('allows a model charge only while the slide has fully cleared the hopper', ()
   }
   expect(open).toBeGreaterThan(0);
   expect(open).toBeLessThan(25);
+});
+
+it('passes whole particles between the real wires, including their full turning radius', () => {
+  const machine = {
+    type: MachineType.PLANSIFTER,
+    size: [...machineDimensions.sifter] as THREE.Vector3Tuple,
+  };
+  const parts = createMachineInspectionGeometry(machine);
+  const scale = new THREE.Vector3(...getMachineAssemblyScale(machine));
+  const stock = inspectionKernel();
+  const cloth = parts.screens!;
+  const vertices = cloth.attributes.position;
+  const indices = cloth.index!;
+  const face = new THREE.Triangle();
+  const path = new THREE.Box3();
+  const start = new THREE.Vector3();
+  const end = new THREE.Vector3();
+  const collisions: [number, number][] = [];
+  try {
+    stock.computeBoundingSphere();
+    for (const stage of [1, 2]) {
+      for (let i = 0; i < STOCK_COUNT; i++) {
+        sampleMachineInspectionGrain('sifter', stage, 0, start, i).multiply(scale);
+        sampleMachineInspectionGrain('sifter', stage, 1, end, i).multiply(scale);
+        expect(start.y - end.y).toBeGreaterThan(0.35);
+        const r = stock.boundingSphere!.radius * kernelScale('sifter', i);
+        path.min.set(end.x - r, end.y, end.z - r);
+        path.max.set(end.x + r, start.y, end.z + r);
+        for (let j = 0; j < indices.count; j += 3) {
+          face.setFromAttributeAndIndices(
+            vertices,
+            indices.getX(j),
+            indices.getX(j + 1),
+            indices.getX(j + 2)
+          );
+          if (path.intersectsTriangle(face)) {
+            collisions.push([stage, i]);
+            break;
+          }
+        }
+      }
+    }
+    expect(collisions).toEqual([]);
+  } finally {
+    Object.values(parts).forEach((part) => part?.dispose());
+    stock.dispose();
+  }
 });
 
 it('seats the filling head and sack before the live gate moves on every line', () => {

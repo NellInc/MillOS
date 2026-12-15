@@ -17,7 +17,9 @@ export const endOfTravel = (lane: number) =>
 export function heightOverScreen(progress: number, lane: number) {
   const end = endOfTravel(lane);
   const fall = Math.max(0, (progress - end) / (1 - end));
-  return 0.065 + Math.sin(Math.min(progress, end) * 74 + lane) * 0.017 - fall * fall * 0.82;
+  const bounce = Math.sin(Math.min(progress, end) * 74 + lane);
+  const above = fineStock('sifter', lane) ? 0.04 + bounce * 0.006 : 0.08 + bounce * 0.016;
+  return above - fall * fall * 0.82;
 }
 
 export function siftedSample(progress: number) {

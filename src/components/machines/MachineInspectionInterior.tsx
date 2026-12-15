@@ -18,6 +18,8 @@ import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import {
   createMachineInspectionGeometry,
   fineStock,
+  inspectionKernel,
+  kernelScale,
   STOCK_COUNT,
   machineInspectionKind,
   sampleMachineInspectionGrain,
@@ -127,7 +129,7 @@ export function MachineInspectionInterior({
       ),
     [scale]
   );
-  const kernel = useMemo(() => new THREE.SphereGeometry(0.026, 6, 4).scale(1.5, 0.7, 0.7), []);
+  const kernel = useMemo(inspectionKernel, []);
   // Fixed grades, one instanced draw. The pale particles are the fraction
   // that fits through the mesh, rather than a tint changing with time.
   const grades = useMemo(() => {
@@ -260,10 +262,15 @@ export function MachineInspectionInterior({
               : (t * (kind === 'sifter' ? 0.36 : 0.75) + i * 0.61803398875) % 1;
           sampleMachineInspectionGrain(kind, stage, progress, scratch.point, i);
           scratch.point.multiply(scratch.scale);
-          const radius = (fineStock(kind, i) ? 0.53 : 1) * (0.88 + (i % 7) * 0.04);
+          const radius = kernelScale(kind, i);
+          // Stock skims the cloth lengthwise rather than tumbling through it.
+          const angle =
+            kind === 'sifter'
+              ? 0.21 * Math.sin(progress * 16 + i)
+              : progress * (i % 2 ? 8 : -6) + i;
           scratch.particleSize.set(radius, radius, kind === 'mill' ? radius * 0.45 : radius);
           scratch.matrix
-            .makeRotationZ(progress * (i % 2 ? 8 : -6) + i)
+            .makeRotationZ(angle)
             .scale(scratch.particleSize)
             .setPosition(scratch.point);
           particles.current.setMatrixAt(i, scratch.matrix);
