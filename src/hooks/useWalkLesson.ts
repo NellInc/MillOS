@@ -7,13 +7,13 @@ export const inspectingOnFoot = () => useProcessInspectionStore.getState().fromW
 export const lessonOpen = () =>
   useWindmillLearningStore.getState().open || useProcessInspectionStore.getState().active !== null;
 
-/** Hand the mouse to a lesson without abandoning the floor or the gallery. */
+/** Hand the mouse to a lesson without abandoning the visitor's position. */
 export function useWalkLesson(
   canvas: HTMLCanvasElement,
   locked: RefObject<boolean>,
   clearInput: () => void
 ) {
-  const released = useRef<'machine' | 'farm' | null>(null);
+  const released = useRef<true | null>(null);
   useEffect(() => {
     let wasOpen = lessonOpen();
     let attempt = 0;
@@ -21,16 +21,12 @@ export function useWalkLesson(
     const refused = () => {
       if (lessonOpen() || !released.current) return;
       clearTimeout(pending);
-      const machine = released.current === 'machine';
       released.current = null;
-      const ui = useUIStore.getState();
-      if (!ui.fpsMode) return;
-      // The gallery has no orbit spawn. Finish the walk with ordinary input
-      // if the browser denies capture on the way back from a machine.
-      if (machine) {
-        locked.current = false;
-        useUIStore.setState({ fpsDragLook: true });
-      } else ui.setFpsMode(false);
+      if (!useUIStore.getState().fpsMode) return;
+      // The last answer or Escape might not grant another capture gesture.
+      // Keep the same controller, heading and ground height at every lesson.
+      locked.current = false;
+      useUIStore.setState({ fpsDragLook: true });
     };
     const onChange = () => {
       const open = lessonOpen();
@@ -41,7 +37,7 @@ export function useWalkLesson(
       if (open) {
         clearInput();
         if (locked.current && document.pointerLockElement === canvas) {
-          released.current = inspectingOnFoot() ? 'machine' : 'farm';
+          released.current = true;
           document.exitPointerLock();
         }
       } else if (released.current && useUIStore.getState().fpsMode) {

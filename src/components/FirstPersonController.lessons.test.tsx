@@ -174,40 +174,46 @@ describe('the farm lessons in first person', () => {
     release();
   });
 
-  it('leaves first person if the mouse cannot be taken back', () => {
+  it('resumes with drag controls at the windmill if the mouse cannot be taken back', () => {
     const release = useWindmillLearningStore.getState().registerModel();
     harness.canvas.requestPointerLock = vi.fn(() =>
       Promise.reject(new Error('no gesture'))
     ) as unknown as typeof harness.canvas.requestPointerLock;
     placeModel('farm-windmill');
     enterFacingModel();
+    const here = harness.camera.position.clone();
     pressE();
     expect(useUIStore.getState().fpsMode).toBe(true);
     return act(async () => {
       useWindmillLearningStore.getState().close();
       await Promise.resolve();
     }).then(() => {
-      expect(useUIStore.getState().fpsMode).toBe(false);
+      expect(useUIStore.getState()).toMatchObject({ fpsMode: true, fpsDragLook: true });
+      expect(harness.camera.position).toEqual(here);
+      expect(document.pointerLockElement).toBeNull();
       release();
     });
   });
 });
 
 describe('a refused lock where the request returns nothing', () => {
-  it('leaves first person on pointerlockerror after the lesson closes', () => {
+  it('resumes with drag controls on pointerlockerror after the lesson closes', () => {
     const release = useWindmillLearningStore.getState().registerModel();
     harness.canvas.requestPointerLock = vi.fn(
       () => undefined
     ) as unknown as typeof harness.canvas.requestPointerLock;
     placeModel('farm-windmill');
     enterFacingModel();
+    const here = harness.camera.position.clone();
     pressE();
     act(() => useWindmillLearningStore.getState().close());
     expect(useUIStore.getState().fpsMode).toBe(true);
     act(() => {
       document.dispatchEvent(new Event('pointerlockerror'));
     });
-    expect(useUIStore.getState().fpsMode).toBe(false);
+    expect(useUIStore.getState()).toMatchObject({ fpsMode: true, fpsDragLook: true });
+    expect(harness.camera.position).toEqual(here);
+    expect(document.pointerLockElement).toBeNull();
     release();
   });
 
