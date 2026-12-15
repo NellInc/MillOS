@@ -1,8 +1,9 @@
 import { useProcessInspectionStore } from '../../../stores/processInspectionStore';
 import { useEffect, useId, useRef } from 'react';
-import { CircleCheck } from 'lucide-react';
+import { CircleCheck, RotateCcw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
-import { useT } from '../../../i18n';
+import { formatFixed, useT } from '../../../i18n';
+import { angularRatios } from '../../models/windmillMechanism';
 import {
   useWindmillLearningStore,
   windmillChoiceOrder,
@@ -19,6 +20,54 @@ const buttonClass =
 function closePanelWindmill() {
   const state = useWindmillLearningStore.getState();
   if (state.open && !state.fromWalk) state.close();
+}
+
+function SailTrial() {
+  const t = useT(messages);
+  const slider = useRef<HTMLInputElement>(null);
+  const degrees = useWindmillLearningStore((s) => s.sailDegrees);
+  const turn = useWindmillLearningStore((s) => s.turnSails);
+  const reading =
+    degrees === null
+      ? null
+      : t('angles', {
+          sails: formatFixed(degrees, 0),
+          runner: formatFixed(degrees * angularRatios.runner, 0),
+        });
+  return (
+    <div className="flex items-end gap-2">
+      <label className="min-w-0 flex-1 text-sm font-medium tabular-nums text-amber-200">
+        <span aria-hidden="true">{reading ?? t('turnSails')}</span>
+        <input
+          type="range"
+          ref={slider}
+          min={0}
+          max={90}
+          step={1}
+          value={degrees ?? 0}
+          aria-label={t('turnSails')}
+          aria-valuetext={reading ?? undefined}
+          onKeyDown={(event) => {
+            if (event.key === 'Home' && degrees === null) turn(0);
+          }}
+          onChange={(event) => turn(event.currentTarget.valueAsNumber)}
+          className="block h-11 w-full cursor-ew-resize rounded-md accent-amber-200 focus-visible:outline-2 focus-visible:outline-cyan-300 [&::-moz-range-track]:bg-slate-500 [&::-webkit-slider-runnable-track]:bg-none [&::-webkit-slider-runnable-track]:bg-slate-500"
+        />
+      </label>
+      <button
+        type="button"
+        aria-label={t('release')}
+        disabled={degrees === null}
+        className="grid size-11 shrink-0 place-items-center rounded text-cyan-200 focus-visible:outline-2 disabled:text-slate-500"
+        onClick={() => {
+          slider.current?.focus({ preventScroll: true });
+          turn(null);
+        }}
+      >
+        <RotateCcw aria-hidden="true" size={17} />
+      </button>
+    </div>
+  );
 }
 
 export function WindmillLearningCard({ fromWalk = false }: { fromWalk?: boolean }) {
@@ -75,44 +124,56 @@ export function WindmillLearningCard({ fromWalk = false }: { fromWalk?: boolean 
   };
 
   const lesson = open && (
-    <section className="mt-3 space-y-3" aria-labelledby={headingId}>
-      <h3
-        id={headingId}
-        ref={heading}
-        tabIndex={-1}
-        className={`rounded font-semibold outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${fromWalk ? 'text-xl text-white' : 'text-sm'}`}
+    <section
+      className={fromWalk ? 'mt-2 flex min-h-0 flex-col gap-2' : 'mt-3 space-y-3'}
+      aria-labelledby={headingId}
+    >
+      <div className={fromWalk ? 'walk-reading space-y-1.5 min-[680px]:space-y-3' : 'space-y-3'}>
+        <h3
+          id={headingId}
+          ref={heading}
+          tabIndex={fromWalk ? 0 : -1}
+          className={`rounded font-semibold outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${fromWalk ? 'text-xl text-white' : 'text-sm'}`}
+        >
+          {!fromWalk && `${t('follow')}: `}
+          {t(`${stage}Title`)}
+        </h3>
+        <p className={fromWalk ? 'leading-5' : 'text-xs leading-relaxed'}>{t(stage)}</p>
+        {stage === 'feed' && <p className="text-xs text-cyan-200">{t('path')}</p>}
+        <SailTrial />
+        {question && (
+          <fieldset className="space-y-2">
+            <legend className="text-xs font-medium">{t(`${stage}Question`)}</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {windmillChoiceOrder(seed, run, stage).map((choice) => (
+                <button
+                  type="button"
+                  key={choice}
+                  className={buttonClass}
+                  onClick={() => answer(choice)}
+                >
+                  {t(choice)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        <p role="status" className="text-xs text-cyan-200 empty:sr-only">
+          {feedback === 'correct'
+            ? t('correct')
+            : feedback === 'retry' && question
+              ? t(`${stage}Retry`)
+              : ''}
+        </p>
+        {stage === 'collect' && <LearningNote entryId="history-windmills" inlineOnly={fromWalk} />}
+      </div>
+      <div
+        className={
+          fromWalk
+            ? 'walk-actions grid shrink-0 grid-cols-[auto_auto_1fr] gap-1.5 [&_button]:px-2'
+            : 'flex flex-wrap gap-2'
+        }
       >
-        {!fromWalk && `${t('follow')}: `}
-        {t(`${stage}Title`)}
-      </h3>
-      <p className="text-xs leading-relaxed">{t(stage)}</p>
-      {stage === 'feed' && <p className="text-xs text-cyan-200">{t('path')}</p>}
-      {question && (
-        <fieldset className="space-y-2">
-          <legend className="text-xs font-medium">{t(`${stage}Question`)}</legend>
-          <div className="flex flex-wrap gap-2">
-            {windmillChoiceOrder(seed, run, stage).map((choice) => (
-              <button
-                type="button"
-                key={choice}
-                className={buttonClass}
-                onClick={() => answer(choice)}
-              >
-                {t(choice)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      )}
-      <p role="status" className="text-xs text-cyan-200">
-        {feedback === 'correct'
-          ? t('correct')
-          : feedback === 'retry' && question
-            ? t(`${stage}Retry`)
-            : ''}
-      </p>
-      {stage === 'collect' && <LearningNote entryId="history-windmills" inlineOnly={fromWalk} />}
-      <div className="flex flex-wrap gap-2">
         <button type="button" className={buttonClass} disabled={stage === 'power'} onClick={back}>
           {t('back')}
         </button>

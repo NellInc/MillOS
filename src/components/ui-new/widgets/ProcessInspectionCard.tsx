@@ -144,8 +144,10 @@ function MechanismTrial({ kind }: { kind: ProcessInspectionKind }) {
   );
 }
 
+// Only the lesson scrolls. Keep the route back to the game in reach, even
+// when a short phone cannot fit the question and both answers at once.
 const walkStyle =
-  'my-auto p-5 pb-[max(20px,env(safe-area-inset-bottom))] [&_button]:text-sm [&_legend]:mb-2 [&_legend]:text-base [&_p]:text-sm [&_fieldset_button]:w-full [&_fieldset_button]:text-left';
+  'walk-lesson my-auto flex min-h-0 max-h-full flex-col px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] [&_button]:text-sm [&_legend]:mb-2 [&_legend]:text-base [&_p]:text-sm [&_fieldset_button]:w-full [&_fieldset_button]:text-left';
 
 function WalkHeading({ name, stage }: { name: string; stage: number }) {
   return (
@@ -279,8 +281,8 @@ export function ProcessInspectionCard({
   useEffect(() => {
     if (open) {
       // On first entry the parent trap must see the walking canvas as the
-      // opener. The trap focuses the first answer; later stages announce
-      // their own heading without losing the way back to the canvas.
+      // opener. Let it focus the heading so a low first answer cannot
+      // scroll the opening question out of view on a short screen.
       if (!fromWalk || previousStage.current !== stage) heading.current?.focus();
       previousStage.current = stage;
     } else if (returnFocusToView.current) {
@@ -371,49 +373,60 @@ export function ProcessInspectionCard({
         )}
       </div>
       {open && (
-        <section className="mt-3 space-y-3" aria-labelledby={headingId}>
-          <h3
-            id={headingId}
-            ref={heading}
-            tabIndex={awaitingColumn ? 0 : -1}
-            className={`rounded font-semibold outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${fromWalk ? 'text-xl text-white' : 'text-sm'}`}
+        <section
+          className={fromWalk ? 'mt-2 flex min-h-0 flex-col gap-2' : 'mt-3 space-y-3'}
+          aria-labelledby={headingId}
+        >
+          <div className={fromWalk ? 'walk-reading space-y-2' : 'space-y-3'}>
+            <h3
+              id={headingId}
+              ref={heading}
+              tabIndex={fromWalk ? 0 : -1}
+              className={`rounded font-semibold outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${fromWalk ? 'text-xl text-white' : 'text-sm'}`}
+            >
+              {!fromWalk && `${subject?.name}: `}
+              {lesson(`title${stage}`)}
+            </h3>
+            <p className="text-xs leading-relaxed tabular-nums">{lesson(`text${stage}`, params)}</p>
+            {subject && hasInspectionTrial(subject.kind, stage) && (
+              <MechanismTrial kind={subject.kind} />
+            )}
+            {question && (
+              <fieldset className="space-y-2" aria-busy={awaitingColumn}>
+                <legend className="text-xs font-medium">{lesson(`question${stage}`)}</legend>
+                <div className="flex flex-wrap gap-2">
+                  {!awaitingColumn &&
+                    choices.map((choice) => (
+                      <button
+                        type="button"
+                        key={choice}
+                        className={`${buttonClass} tabular-nums`}
+                        onClick={() => answer(choice)}
+                      >
+                        {lesson(`${choice}${stage}`, params)}
+                      </button>
+                    ))}
+                </div>
+              </fieldset>
+            )}
+            <p role="status" className="text-xs text-cyan-200">
+              {feedback === 'correct'
+                ? t('correct')
+                : feedback === 'retry' && question
+                  ? lesson(`retry${stage}`)
+                  : ''}
+            </p>
+            {stage === 3 && millingEntry && (
+              <LearningNote entryId={millingEntry} inlineOnly={fromWalk} />
+            )}
+          </div>
+          <div
+            className={
+              fromWalk
+                ? 'walk-actions flex shrink-0 flex-wrap gap-1.5 [&_button]:px-2'
+                : 'flex flex-wrap gap-2'
+            }
           >
-            {!fromWalk && `${subject?.name}: `}
-            {lesson(`title${stage}`)}
-          </h3>
-          <p className="text-xs leading-relaxed tabular-nums">{lesson(`text${stage}`, params)}</p>
-          {subject && hasInspectionTrial(subject.kind, stage) && (
-            <MechanismTrial kind={subject.kind} />
-          )}
-          {question && (
-            <fieldset className="space-y-2" aria-busy={awaitingColumn}>
-              <legend className="text-xs font-medium">{lesson(`question${stage}`)}</legend>
-              <div className="flex flex-wrap gap-2">
-                {!awaitingColumn &&
-                  choices.map((choice) => (
-                    <button
-                      type="button"
-                      key={choice}
-                      className={`${buttonClass} tabular-nums`}
-                      onClick={() => answer(choice)}
-                    >
-                      {lesson(`${choice}${stage}`, params)}
-                    </button>
-                  ))}
-              </div>
-            </fieldset>
-          )}
-          <p role="status" className="text-xs text-cyan-200">
-            {feedback === 'correct'
-              ? t('correct')
-              : feedback === 'retry' && question
-                ? lesson(`retry${stage}`)
-                : ''}
-          </p>
-          {stage === 3 && millingEntry && (
-            <LearningNote entryId={millingEntry} inlineOnly={fromWalk} />
-          )}
-          <div className="flex flex-wrap gap-2">
             <button type="button" className={buttonClass} disabled={stage === 0} onClick={back}>
               {t('back')}
             </button>

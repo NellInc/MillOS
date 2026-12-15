@@ -4,13 +4,17 @@ import { walkGallery } from '../../constants/galleryLayout';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { setLocale } from '../../i18n';
 import { meadowPad, millPad } from '../../simulation/route42';
+import { useAIConfigStore } from '../../stores/aiConfigStore';
 import { galleryLift } from '../../stores/galleryLift';
+import { useOperationsCampaignStore } from '../../stores/operationsCampaignStore';
 import { useUIStore } from '../../stores/uiStore';
 import { SEATED_EYE } from '../../stores/wheelchairMode';
 import { FIRST_PERSON_EYE_HEIGHT } from '../../utils/cameraNavigation';
 import { clearFirstPersonPose, writeFirstPersonPose } from '../../utils/firstPersonPose';
 import { walkingCollides } from '../../utils/firstPersonSpawn';
 import { moveWalkingPosition, sampleWalkingGroundHeight } from '../../utils/stepFreeNavigation';
+import { ProductionTargetWidget } from '../ProductionTargetWidget';
+import { targetSlotHeld } from '../productionTargetSlot';
 import { MiniMap } from './MiniMap';
 import { GALLERY_ROUTE, WALK_ROUTES } from './WalkMap';
 
@@ -73,6 +77,45 @@ it('keeps the fleet available and returns the keyboard to the walk on close', ()
   expect(document.querySelector('canvas')).toHaveFocus();
   expect(useUIStore.getState()).toMatchObject({ showMiniMap: false, fpsMode: true });
 });
+
+it.each([true, false])(
+  'clears the map and restores Target (expanded=%s) on close or exit',
+  (expanded) => {
+    useOperationsCampaignStore.getState().resetCampaign();
+    const { showProductionTarget, setShowProductionTarget } = useAIConfigStore.getState();
+    setShowProductionTarget(expanded);
+    useUIStore.setState({ fpsMode: true, showMiniMap: false });
+    const tracker = () =>
+      expanded
+        ? screen.queryByRole('region', { name: 'Production target tracker' })
+        : screen.queryByRole('button', { name: 'Show production target tracker' });
+    try {
+      render(
+        <>
+          <MiniMap />
+          <ProductionTargetWidget />
+        </>
+      );
+      expect(tracker()).toBeInTheDocument();
+      act(() => useUIStore.getState().setShowMiniMap(true));
+      expect(tracker()).toBeNull();
+      expect(targetSlotHeld()).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Fleet Map' }));
+      expect(tracker()).toBeNull();
+      expect(useAIConfigStore.getState().showProductionTarget).toBe(expanded);
+      fireEvent.click(screen.getByRole('button', { name: 'Close mini map' }));
+      expect(targetSlotHeld()).toBe(false);
+      expect(tracker()).toBeInTheDocument();
+      act(() => useUIStore.getState().setShowMiniMap(true));
+      expect(tracker()).toBeNull();
+      act(() => useUIStore.getState().setFpsMode(false));
+      expect(targetSlotHeld()).toBe(false);
+      expect(tracker()).toBeInTheDocument();
+    } finally {
+      act(() => setShowProductionTarget(showProductionTarget));
+    }
+  }
+);
 
 it.each([64, 128])(
   'traverses every mapped leg on foot and by chair, both ways, at %i',

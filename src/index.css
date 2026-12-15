@@ -412,6 +412,56 @@ html[data-motion='reduce']::view-transition-new(*) {
 }
 
 @layer utilities {
+  /* The navy covers scroll away to expose a rim only where there is more
+     of the lesson to read. No scroll listener and no layer over the controls. */
+  .walk-reading {
+    /* Contain the absolute screen-reader status. Otherwise its static
+       position extends the outer sheet and lets the footer scroll away. */
+    position: relative;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.25rem;
+    scroll-padding-block: 0.25rem;
+    background:
+      linear-gradient(#0b1923, transparent) top / 100% 24px local no-repeat,
+      linear-gradient(transparent, #0b1923) bottom / 100% 24px local no-repeat,
+      linear-gradient(rgb(103 232 249 / 0.25), transparent) top / 100% 7px scroll no-repeat,
+      linear-gradient(transparent, rgb(103 232 249 / 0.25)) bottom / 100% 7px scroll no-repeat;
+  }
+
+  /* The lens reserves the bottom half below 680px. In landscape, put the
+     three actions beside the question so even a 320px screen fits a full
+     control and its label, with the cutaway still clear. */
+  @media (480px <= width < 680px) and (max-height: 480px) {
+    .walk-lesson {
+      height: 100%;
+      padding-block: 0.375rem max(6px, env(safe-area-inset-bottom));
+    }
+
+    .walk-lesson > section {
+      flex: 1;
+      flex-direction: row;
+      margin-top: 0.25rem;
+    }
+
+    .walk-reading {
+      flex: 1;
+    }
+
+    .walk-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-self: center;
+      gap: 0.25rem;
+    }
+
+    .walk-actions > button:last-child {
+      grid-column: 1 / -1;
+    }
+  }
+
   /* Available workspace, rather than device width, decides whether labels fit.
      The button's accessible name and tooltip stay intact in the icon-only dock. */
   #navigation-dock[data-dock-layout='wide'] {

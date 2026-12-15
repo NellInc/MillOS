@@ -7,7 +7,7 @@ import { useAIConfigStore } from '../stores/aiConfigStore';
 import { selectClockHolder, useGameSimulationStore } from '../stores/gameSimulationStore';
 import { paceMessages } from '../simulation/pace.messages';
 import { STANDARD_GAME_SPEED } from '../simulation/pace';
-import { targetSlotHeld } from '../components/productionTargetSlot';
+import { targetSlotHeld, walkMapOwnsSlot } from '../components/productionTargetSlot';
 import { audioManager } from '../utils/audioManager';
 import { useCameraStore, CAMERA_PRESETS } from '../components/CameraController';
 import { useMobileControlStore } from '../stores/mobileControlStore';
@@ -442,13 +442,10 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
         audioManager.playClick();
         const current = useAIConfigStore.getState().showProductionTarget;
         useAIConfigStore.getState().setShowProductionTarget(!current);
-        // The tour, the guided delivery, a phone sheet and a working agreement
-        // hold the card's slot (the guidanceActive predicate in
-        // ProductionTargetWidget): the preference is kept, but nothing shows yet.
-        // Working if T never announces a card that did not appear.
-        const slotHeld = targetSlotHeld();
+        // Keep the preference without announcing a card hidden behind the map or guidance.
+        const held = walkMapOwnsSlot(useUIStore.getState()) ? 'targetOnMap' : 'targetOnHeld';
         setQualityNotification(
-          current ? msg('targetOff') : slotHeld ? msg('targetOnHeld') : msg('targetOn')
+          current ? msg('targetOff') : targetSlotHeld() ? msg(held) : msg('targetOn')
         );
         scheduleNotificationClear(1500);
         return;

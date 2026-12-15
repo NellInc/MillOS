@@ -10,7 +10,13 @@ export const windmillStages: readonly WindmillLearningStage[] = [
   'collect',
 ];
 const models = new Set<symbol>();
-const closed = { open: false, fromWalk: false, stage: 'power' as const, feedback: 'none' as const };
+const closed = {
+  open: false,
+  fromWalk: false,
+  stage: 'power' as const,
+  feedback: 'none' as const,
+  sailDegrees: null,
+};
 
 /** Default seed for windmill choice order; tests and captures may set their own. */
 export const WINDMILL_LEARNING_SEED = 0x77696e64;
@@ -36,6 +42,8 @@ interface WindmillLearningState {
   open: boolean;
   fromWalk: boolean;
   stage: WindmillLearningStage;
+  sailDegrees: number | null;
+  turnSails: (degrees: number | null) => void;
   feedback: 'none' | 'retry' | 'correct';
   seed: number;
   runs: number;
@@ -66,6 +74,10 @@ export const useWindmillLearningStore = create<WindmillLearningState>()((set, ge
     return true;
   },
   close: () => set(closed),
+  turnSails: (degrees) => {
+    if (!get().open || (degrees !== null && !Number.isFinite(degrees))) return;
+    set({ sailDegrees: degrees === null ? null : Math.max(0, Math.min(90, Math.round(degrees))) });
+  },
   answer: (answer) => {
     const { open, stage } = get();
     if (!open || (stage !== 'power' && stage !== 'grind')) return;
@@ -78,7 +90,7 @@ export const useWindmillLearningStore = create<WindmillLearningState>()((set, ge
     else {
       const index = windmillStages.indexOf(stage);
       if (index >= 0 && index + 1 < windmillStages.length) {
-        set({ stage: windmillStages[index + 1], feedback: 'none' });
+        set({ stage: windmillStages[index + 1], feedback: 'none', sailDegrees: null });
       }
     }
   },
@@ -88,6 +100,7 @@ export const useWindmillLearningStore = create<WindmillLearningState>()((set, ge
       set({
         stage: windmillStages[Math.max(0, windmillStages.indexOf(stage) - 1)],
         feedback: 'none',
+        sailDegrees: null,
       });
   },
   registerModel: () => {

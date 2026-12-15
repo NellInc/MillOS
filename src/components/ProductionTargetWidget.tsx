@@ -13,7 +13,7 @@ import { useUIStore } from '../stores/uiStore';
 import { useWorkplaceStore } from '../stores/workplaceStore';
 import { workplaceOwnsGuidance } from '../simulation/workplaceImprovement';
 import { useMobileControlStore } from '../stores/mobileControlStore';
-import { isTargetSlotHeld } from './productionTargetSlot';
+import { isTargetSlotHeld, walkMapOwnsSlot } from './productionTargetSlot';
 import { useProductionStore } from '../stores/productionStore';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { useOperationsCampaignStore } from '../stores/operationsCampaignStore';
@@ -40,6 +40,7 @@ export const ProductionTargetWidget: React.FC = () => {
   const reducedMotion = useReducedMotion();
   const onboarding = useAnnouncementsStore((state) => state.context.onboarding);
   const journeyVisible = useUIStore((state) => state.journeyVisible);
+  const walkMap = useUIStore(walkMapOwnsSlot);
   const mobilePanelVisible = useMobileControlStore((state) => state.mobilePanelVisible);
   const workingAgreement = useWorkplaceStore((state) => workplaceOwnsGuidance(state.workplace));
   // Working if the current agreement owns the guidance slot without changing the saved target preference.
@@ -48,6 +49,7 @@ export const ProductionTargetWidget: React.FC = () => {
     journeyVisible,
     mobilePanelVisible,
     workingAgreement,
+    walkMap,
   });
   const showProductionTarget = useAIConfigStore((state) => state.showProductionTarget);
   const setShowProductionTarget = useAIConfigStore((state) => state.setShowProductionTarget);
