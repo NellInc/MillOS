@@ -479,6 +479,9 @@ try {
     report.phase = `layout-${width}`;
     await writeFile(path.join(output, 'result.json'), `${JSON.stringify(report, null, 2)}\n`);
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    // The viewport can change before React switches the dock's click handler.
+    const layout = width === 390 ? '[data-compact-layout]' : ':not([data-compact-layout])';
+    await page.locator(`[data-testid="game-interface"]${layout}`).waitFor({ state: 'attached' });
     // AI Partner lives in the dock's More menu (Dock.tsx), as in master-refinement.spec.
     await page.getByRole('button', { name: 'More workspaces and view controls' }).click();
     await page.getByRole('menuitem', { name: 'AI Partner I', exact: true }).click();
@@ -537,7 +540,12 @@ try {
   assert.ok(overview, 'The authored overview pose must be readable');
   const pose = { position: JSON.parse(overview[1]), target: JSON.parse(overview[2]) };
   await page.setViewportSize({ width: 1440, height: 1000 });
+  // The compact dialog and desktop sidebar own separate Escapes. Wait for
+  // the desktop panel to return or the first walk can inherit an open sidebar.
+  const sidebar = page.locator('[data-context-sidebar]');
+  await sidebar.waitFor();
   await page.keyboard.press('Escape');
+  await sidebar.waitFor({ state: 'detached' });
   await checkpoint('world-presentation');
   // A newly visible overview can trigger cold rendering work absent from sun framing.
   // Spend only the remainder of the existing startup budget, never an extra window.
