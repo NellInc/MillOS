@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { decodeRGB } from '../refine-authored-png.mjs';
 import { observeCompletedWorldFrame } from './world-presentation.mjs';
+
+// The controls and the 3D model are painted separately. The slider can be
+// usable while the entire upper pane is blank. Count only the unobstructed
+// interior, well clear of the sheet's border, shadow and scroll area.
+export function inspectionCoverage(png) {
+  const { raw, width, height } = decodeRGB(png);
+  const margin = 16;
+  const bottom = Math.floor(height / 2) - margin;
+  const start = 3 * (margin * width + margin);
+  let varied = 0;
+  for (let y = margin; y < bottom; y++) {
+    for (let x = margin; x < width - margin; x++) {
+      const i = 3 * (y * width + x);
+      if (
+        Math.abs(raw[i] - raw[start]) > 6 ||
+        Math.abs(raw[i + 1] - raw[start + 1]) > 6 ||
+        Math.abs(raw[i + 2] - raw[start + 2]) > 6
+      )
+        varied++;
+    }
+  }
+  return varied / ((width - 2 * margin) * (bottom - margin));
+}
 
 // Use the already verified world, renderer and sandbox. Only placement uses
 // the existing capture rig. Admission, walking, aiming and the answers are
@@ -166,6 +191,7 @@ export async function checkWalk(page, layoutSource, output) {
     assert.ok(line, 'No installation for ' + id);
     return JSON.parse(line.match(/position:\s*(\[[^\]]+\])/)[1]);
   };
+  const failures = [];
   const readGlass = async (kind, id, title, depth, unit, height = 1.7) => {
     const [x, , z] = installed(id);
     const position = [x, height, z + depth];
@@ -192,7 +218,16 @@ export async function checkWalk(page, layoutSource, output) {
     await shot('walk-' + kind + '-instrument');
     return reading;
   };
-  const millReading = await readGlass('mill', anchor[1], 'RM101', 1.85, 't/h');
+  // Retain each view even if one of the other installations fails.
+  const checkGlass = async (...args) => {
+    try {
+      return await readGlass(...args);
+    } catch (error) {
+      await shot('walk-' + args[0] + '-instrument-failure');
+      failures.push(args[1] + ': ' + error.message);
+    }
+  };
+  const millReading = await checkGlass('mill', anchor[1], 'RM101', 1.85, 't/h');
   const visit = async (id, height = 1.7) => {
     const [x, , z] = installed(id);
     await place(id.startsWith('silo-') ? [x + 8, height, z] : [x, height, z + 3.8], [x, height, z]);
@@ -217,7 +252,7 @@ export async function checkWalk(page, layoutSource, output) {
   await button('Close').click();
   await nextFrames(3);
 
-  const packingReading = await readGlass('packer', 'packer-0', 'Line 1', 2.6, 'bar');
+  const packingReading = await checkGlass('packer', 'packer-0', 'Line 1', 2.6, 'bar');
   await visit('packer-0');
   await stageThree('The buffer hopper above the gate');
   const gate = page.getByRole('slider', { name: 'Cycle the model gate' });
@@ -228,6 +263,7 @@ export async function checkWalk(page, layoutSource, output) {
   await shot('walk-packer');
   await page.setViewportSize({ width: 390, height: 844 });
   await nextFrames(6);
+  const resized = inspectionCoverage(await shot('walk-packer-resized'));
   await gate.scrollIntoViewIfNeeded();
   assert.ok(
     await gate.evaluate((slider) => {
@@ -239,7 +275,25 @@ export async function checkWalk(page, layoutSource, output) {
     'The narrow lesson must keep its model and gate control in separate halves'
   );
   assert.equal(await gate.getAttribute('aria-valuetext'), 'Flour flowing');
-  await shot('walk-packer-narrow');
+  const narrow = inspectionCoverage(await shot('walk-packer-narrow'));
+  if (!(resized > 0.1 && narrow > 0.1)) {
+    failures.push('Packing model missing above the lesson: ' + JSON.stringify({ resized, narrow }));
+    const frame = await page.evaluate(observeCompletedWorldFrame, 12000);
+    const viewport = await page.evaluate(() => ({
+      size: [innerWidth, innerHeight],
+      scroll: [scrollX, scrollY],
+      stack: document.elementsFromPoint(195, 200).map((el) => ({
+        tag: el.tagName,
+        name: el.className,
+        rect: el.getBoundingClientRect().toJSON(),
+        scroll: [el.scrollLeft, el.scrollTop],
+        background: getComputedStyle(el).backgroundColor,
+      })),
+    }));
+    await writeFile(path.join(output, 'walk-resize.json'), JSON.stringify({ frame, viewport }));
+    await nextFrames(10);
+    await shot('walk-packer-late');
+  }
   await page.setViewportSize({ width, height });
   await nextFrames(6);
   await gate.press('End');
@@ -255,7 +309,7 @@ export async function checkWalk(page, layoutSource, output) {
   await page.getByRole('button', { name: /Lift to the mill floor/ }).waitFor({ timeout: 90000 });
   const upper = await camera();
   assert.ok(upper.position[1] > 10);
-  const sifterReading = await readGlass(
+  const sifterReading = await checkGlass(
     'sifter',
     'sifter-b',
     'Sifter B',
@@ -287,7 +341,10 @@ export async function checkWalk(page, layoutSource, output) {
     JSON.stringify(await preferences()) === JSON.stringify(stored),
     'Control changes must leave the stored plant, graphics and PA settings untouched'
   );
+  assert.deepEqual(failures, []);
   return {
+    resized,
+    narrow,
     machine: anchor[1],
     orbit,
     entered,
