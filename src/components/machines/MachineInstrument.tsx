@@ -63,6 +63,27 @@ export function instrumentMounts({ machines, mills, packers, sifters }: Panels) 
   };
 }
 
+// A seated visitor can be 0.53 m from the roll guard. Return close focus
+// before the lift or bus snapshots the lens, not in a later React commit.
+export function instrumentFocus(camera: THREE.Camera) {
+  let previous: number | null = null;
+  return (close: boolean) => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    if (close) {
+      if (camera.near <= 0.24) return;
+      previous = camera.near;
+      camera.near = 0.24;
+    } else {
+      if (previous === null) return;
+      const restore = previous;
+      previous = null;
+      if (camera.near !== 0.24) return;
+      camera.near = restore;
+    }
+    camera.updateProjectionMatrix();
+  };
+}
+
 function NearInstrument({ machines, mills, packers, sifters }: Panels) {
   const camera = useThree((s) => s.camera);
   const frame = useRef<THREE.Group>(null);
@@ -73,11 +94,14 @@ function NearInstrument({ machines, mills, packers, sifters }: Panels) {
   );
   const [device, setDevice] = useState<MachineDevice | null>(null);
   const pending = useRef<MachineDevice | null>(null);
+  const focus = useMemo(() => instrumentFocus(camera), [camera]);
+  useLayoutEffect(() => () => focus(false), [focus]);
   useFrame(() => {
     const mount = frame.current;
-    if (!mount?.parent) return;
+    if (!mount?.parent) return focus(false);
     mount.parent.worldToLocal(camera.getWorldPosition(eye));
     const next = locate(eye, pending.current, mount.matrix);
+    focus(next !== null);
     if (next !== pending.current) {
       pending.current = next;
       setDevice(next);
@@ -86,20 +110,6 @@ function NearInstrument({ machines, mills, packers, sifters }: Panels) {
     mount.visible = next !== null && device === next;
     if (mount.visible) mount.updateMatrixWorld(true);
   }, -0.5); // after the case (-1), before the console bank reads the glass (0)
-
-  const close = device !== null;
-  useLayoutEffect(() => {
-    if (!close || !(camera instanceof THREE.PerspectiveCamera) || camera.near <= 0.24) return;
-    // The roll guard is 0.53 m from a seated visitor at the collision stop.
-    // As in the gallery lift, borrow close focus only for this encounter.
-    const previous = camera.near;
-    camera.near = 0.24;
-    camera.updateProjectionMatrix();
-    return () => {
-      camera.near = previous;
-      camera.updateProjectionMatrix();
-    };
-  }, [camera, close]);
 
   return (
     <group ref={frame} matrixAutoUpdate={false}>

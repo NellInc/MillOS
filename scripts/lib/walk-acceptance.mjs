@@ -98,6 +98,7 @@ export async function checkWalk(page, layoutSource, output) {
   }
   const walked = await camera();
   assert.ok(start.position[2] > walked.position[2], 'W should approach the casing');
+  assert.equal(walked.near, 0.24, 'Keep the close guard in front of the lens');
   await look.waitFor();
   await shot('walk-mill');
   const eye = await lens();
@@ -276,6 +277,30 @@ export async function checkWalk(page, layoutSource, output) {
   );
   assert.equal(await gate.getAttribute('aria-valuetext'), 'Flour flowing');
   const narrow = inspectionCoverage(await shot('walk-packer-narrow'));
+  // Keep the untouched screenshots above authoritative. On the same frame
+  // layout, compare the old fully opaque sheet, then restore production CSS.
+  // A compositor that handles both correctly need not reproduce the defect.
+  const sheet = page.getByRole('dialog').filter({ has: gate }).locator(':scope > div');
+  const savedStyle = await sheet.getAttribute('style');
+  let opaque;
+  try {
+    await sheet.evaluate((el) => (el.style.backgroundColor = '#0b1923'));
+    await nextFrames(3);
+    opaque = inspectionCoverage(await shot('walk-packer-opaque-control'));
+    if (opaque <= 0.1) {
+      await sheet.evaluate((el) => (el.style.height = 'calc(50dvh - 80px)'));
+      await nextFrames(3);
+      await shot('walk-packer-height-control');
+    }
+  } finally {
+    await sheet.evaluate((el, style) => {
+      if (style === null) el.removeAttribute('style');
+      else el.setAttribute('style', style);
+    }, savedStyle);
+  }
+  await nextFrames(3);
+  const restored = inspectionCoverage(await shot('walk-packer-restored'));
+  if (!(restored > 0.1)) failures.push('Restoring the lesson left the model blank: ' + restored);
   if (!(resized > 0.1 && narrow > 0.1)) {
     failures.push('Packing model missing above the lesson: ' + JSON.stringify({ resized, narrow }));
     const frame = await page.evaluate(observeCompletedWorldFrame, 12000);
@@ -309,6 +334,7 @@ export async function checkWalk(page, layoutSource, output) {
   await page.getByRole('button', { name: /Lift to the mill floor/ }).waitFor({ timeout: 90000 });
   const upper = await camera();
   assert.ok(upper.position[1] > 10);
+  assert.equal(upper.near, 0.16, 'The lift must keep close focus throughout the ride');
   const sifterReading = await checkGlass(
     'sifter',
     'sifter-b',
@@ -345,6 +371,8 @@ export async function checkWalk(page, layoutSource, output) {
   return {
     resized,
     narrow,
+    opaque,
+    restored,
     machine: anchor[1],
     orbit,
     entered,

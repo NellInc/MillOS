@@ -6,11 +6,13 @@ import { SCADAService } from '../../scada/SCADAService';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { SEATED_EYE } from '../../stores/wheelchairMode';
+import { galleryLift } from '../../stores/galleryLift';
+import { LIFT_X, LIFT_Z } from '../../constants/galleryLayout';
 import { FIRST_PERSON_EYE_HEIGHT } from '../../utils/cameraNavigation';
 import { instrumentSight } from '../infrastructure/instrumentSight';
 import { readDisplay } from '../infrastructure/processDisplay';
 import { MACHINE_FINISH_GEOMETRY, MILL_CONTROL_FACE } from './machineFinishGeometry';
-import { instrumentMounts } from './MachineInstrument';
+import { instrumentFocus, instrumentMounts } from './MachineInstrument';
 
 function batch(count: number) {
   const current = new THREE.InstancedMesh(
@@ -22,6 +24,35 @@ function batch(count: number) {
 }
 
 describe('local instrument glass', () => {
+  it('returns the original near plane before the gallery takes the lens in the same frame', () => {
+    const camera = new THREE.PerspectiveCamera(75, 1, 0.8, 960);
+    const before = camera.projectionMatrix.clone();
+    const focus = instrumentFocus(camera);
+    const { installed, reduced } = galleryLift;
+    try {
+      galleryLift.installed = galleryLift.reduced = true;
+      focus(true);
+      focus(true);
+      expect(camera.near).toBe(0.24);
+      camera.position.set(LIFT_X, SEATED_EYE, LIFT_Z - 2.94);
+      focus(false);
+      galleryLift.carry(camera, SEATED_EYE, 0.1);
+      expect(galleryLift.request()).toBe(true);
+      galleryLift.carry(camera, SEATED_EYE, 0.1);
+      expect(galleryLift.upstairs).toBe(true);
+      focus(true);
+      focus(false);
+      expect(camera.near).toBe(0.16);
+      galleryLift.reset();
+      expect(camera.near).toBe(0.8);
+      expect(camera.projectionMatrix).toEqual(before);
+    } finally {
+      galleryLift.reset();
+      galleryLift.installed = installed;
+      galleryLift.reduced = reduced;
+    }
+  });
+
   it('keeps a moving screen on its own unit, drops hidden units and never shows a back face', () => {
     const sifters = batch(2);
     const machines = { mills: [], packers: [], sifters: [{ id: 'sifter-a' }, { id: 'sifter-b' }] };

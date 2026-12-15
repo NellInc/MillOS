@@ -152,7 +152,9 @@ export function WalkInspectionCard({ subject }: { subject: ProcessInspectionSubj
       tabIndex={-1}
       className="pointer-events-auto fixed inset-0 z-[100] select-none outline-none"
     >
-      <div className="absolute bottom-0 right-0 flex h-[50dvh] w-full flex-col overflow-y-auto overscroll-contain border-t border-amber-200/35 bg-[#0b1923] text-slate-100 shadow-2xl min-[680px]:h-full min-[680px]:w-[min(352px,42vw)] min-[680px]:border-l min-[680px]:border-t-0">
+      {/* Keep the canvas in the composite under the bottom sheet. An opaque
+          half-height layer can cull the visible half of a flipped GL surface. */}
+      <div className="absolute bottom-0 right-0 flex h-[50dvh] w-full flex-col overflow-y-auto overscroll-contain border-t border-amber-200/35 bg-[#0b1923]/98 text-slate-100 shadow-2xl min-[680px]:h-full min-[680px]:w-[min(352px,42vw)] min-[680px]:border-l min-[680px]:border-t-0 min-[680px]:bg-[#0b1923]">
         <ProcessInspectionCard subjectId={subject.id} fromWalk />
       </div>
     </div>
