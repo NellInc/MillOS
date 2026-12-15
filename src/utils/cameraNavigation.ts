@@ -152,13 +152,16 @@ export function shouldPreventNavigationDefault(code: string): boolean {
 }
 
 /** Resolve opposing keys and aliases into one deterministic movement intent. */
-export function getNavigationIntent(keys: ReadonlySet<string>): NavigationIntent {
+export function getNavigationIntent(
+  keys: ReadonlySet<string>,
+  arrowsMove = true
+): NavigationIntent {
   const forward =
-    Number(keys.has('KeyW') || keys.has('ArrowUp')) -
-    Number(keys.has('KeyS') || keys.has('ArrowDown'));
+    Number(keys.has('KeyW') || (arrowsMove && keys.has('ArrowUp'))) -
+    Number(keys.has('KeyS') || (arrowsMove && keys.has('ArrowDown')));
   const strafe =
-    Number(keys.has('KeyD') || keys.has('ArrowRight')) -
-    Number(keys.has('KeyA') || keys.has('ArrowLeft'));
+    Number(keys.has('KeyD') || (arrowsMove && keys.has('ArrowRight'))) -
+    Number(keys.has('KeyA') || (arrowsMove && keys.has('ArrowLeft')));
   const vertical = Number(keys.has('KeyE')) - Number(keys.has('KeyQ'));
 
   return {

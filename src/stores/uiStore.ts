@@ -175,6 +175,8 @@ interface UIStore {
 
   // First-person mode
   fpsMode: boolean;
+  /** Consent to uncaptured controls lasts for this walk only. */
+  fpsDragLook: boolean;
   setFpsMode: (enabled: boolean) => void;
   toggleFpsMode: () => void;
 
@@ -365,8 +367,10 @@ export const useUIStore = create<UIStore>()(
 
       // First-person mode
       fpsMode: false,
-      setFpsMode: (enabled: boolean) => set({ fpsMode: enabled }),
-      toggleFpsMode: () => set((state) => ({ fpsMode: !state.fpsMode })),
+      fpsDragLook: false,
+      setFpsMode: (enabled: boolean) =>
+        set((state) => ({ fpsMode: enabled, fpsDragLook: enabled && state.fpsDragLook })),
+      toggleFpsMode: () => set((state) => ({ fpsMode: !state.fpsMode, fpsDragLook: false })),
 
       // FPS Counter
       showFPSCounter: false,
