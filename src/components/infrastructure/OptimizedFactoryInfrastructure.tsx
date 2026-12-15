@@ -5,7 +5,7 @@ import { useFrame } from '@react-three/fiber';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import { GALLERY_DECK_TOP, LIFT_HALF_ENTRY, LIFT_X } from '../../constants/galleryLayout';
 import { GalleryLift } from './GalleryLift';
-import { ProcessConsoles, ProcessScreen } from './ProcessScreen';
+import { ProcessScreen } from './ProcessScreen';
 import { buildGalleryDeck, buildProcessPads } from './hallDressingLayout';
 import { MillFrontage, GalleryCastings } from './MillFrontage';
 import {
@@ -19620,27 +19620,25 @@ export function OptimizedFactoryInfrastructure({ showZones }: OptimizedFactoryIn
       <FloorWayfinding />
       <ElevatedProcessGallery />
       <GalleryLift />
-      <ProcessConsoles>
-        <SifterMezzanineCraft />
-        <RollerAisleFloorCraft />
-        {SHOW_EXTENDED_AISLE_CRAFT && <MachineryZoneCraft />}
-        <PackerPadCraft />
-        <ShippingStagingCraft />
-        <ConveyorAisleCraft />
-        <StagingHallFloorCraft />
-        {SHOW_EXTENDED_AISLE_CRAFT && (
-          <>
-            <ReceivingBayAndNorthAisleCraft />
-            <PackingStagingAndShippingApronCraft />
-            <RearGalleryAndReceivingDeckCraft />
-            <ShippingDeckAndSifterNorthGalleryCraft />
-            <FacilityCorridorApronCraft />
-            <EastSiloAisleAndWestLoungeCraft />
-            <ShippingWestAndReceivingEastDockCraft />
-            <PackingWallAndStagingFloorCraft />
-          </>
-        )}
-      </ProcessConsoles>
+      <SifterMezzanineCraft />
+      <RollerAisleFloorCraft />
+      {SHOW_EXTENDED_AISLE_CRAFT && <MachineryZoneCraft />}
+      <PackerPadCraft />
+      <ShippingStagingCraft />
+      <ConveyorAisleCraft />
+      <StagingHallFloorCraft />
+      {SHOW_EXTENDED_AISLE_CRAFT && (
+        <>
+          <ReceivingBayAndNorthAisleCraft />
+          <PackingStagingAndShippingApronCraft />
+          <RearGalleryAndReceivingDeckCraft />
+          <ShippingDeckAndSifterNorthGalleryCraft />
+          <FacilityCorridorApronCraft />
+          <EastSiloAisleAndWestLoungeCraft />
+          <ShippingWestAndReceivingEastDockCraft />
+          <PackingWallAndStagingFloorCraft />
+        </>
+      )}
       <WelfareRoofPlantGalleryCraft />
       <OfficeRoofPlantGalleryCraft />
       <SafetyFurniture />

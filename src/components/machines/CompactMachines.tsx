@@ -75,6 +75,7 @@ import { useProcessInspectionStore } from '../../stores/processInspectionStore';
 import { registerInspectionTarget } from '../../utils/sceneInteractables';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { MachineInspectionInterior, type MachineInspectionPose } from './MachineInspectionInterior';
+import { MachineInstrument } from './MachineInstrument';
 import { machineInspectionKind } from './machineInspectionGeometry';
 import { BREAK_ROLL_DIFFERENTIAL } from '../../stores/millingSources';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
@@ -2547,6 +2548,14 @@ function CompactMachineSet({
 
   return (
     <group name="compact-machines" dispose={null}>
+      {!inspected && (
+        <MachineInstrument
+          machines={subsets}
+          mills={millScreenRef}
+          sifters={sifterScreenRef}
+          packers={packerScreenRef}
+        />
+      )}
       {allMachines.map((machine) => (
         <InspectionSubject key={machine.id} machine={machine} />
       ))}

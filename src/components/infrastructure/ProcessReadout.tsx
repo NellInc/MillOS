@@ -15,7 +15,7 @@ export function ProcessReadout() {
   return (
     <section
       aria-label={display.title}
-      className="pointer-events-none absolute bottom-[calc(50%+1.25rem)] w-[min(21rem,94vw)] overflow-hidden rounded-lg border border-teal-200/40 bg-slate-950/95 text-sm leading-tight text-slate-100 shadow-lg md:bottom-auto md:left-[calc(50%+2rem)] md:w-[min(21rem,44vw)] [@media(max-height:500px)]:bottom-auto [@media(max-height:500px)]:left-1 [@media(max-height:500px)]:top-1 [@media(max-height:500px)]:w-[min(19rem,48vw)]"
+      className="pointer-events-none absolute bottom-[62%] w-[min(21rem,94vw)] overflow-hidden rounded-lg border border-teal-200/40 bg-slate-950/95 text-sm leading-tight text-slate-100 shadow-lg md:right-4 md:bottom-auto md:w-[min(21rem,36vw)] [@media(max-height:500px)]:bottom-auto [@media(max-height:500px)]:right-1 [@media(max-height:500px)]:top-1 [@media(max-height:500px)]:w-[min(19rem,42vw)]"
     >
       <header className="flex items-center justify-between gap-2 bg-teal-950 px-3 py-2">
         <strong>{display.title}</strong>

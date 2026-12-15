@@ -161,10 +161,40 @@ export async function checkWalk(page, layoutSource, output) {
   // lines and mechanisms. Check one installed example of each in this walk.
   const place = (position, target) =>
     page.evaluate(([p, t]) => window.__MILLOS_RUNTIME__.setCameraPose(p, t), [position, target]);
-  const visit = async (id, height = 1.7) => {
+  const installed = (id) => {
     const line = layoutSource.split('\n').find((s) => s.includes("id: '" + id + "', position:"));
     assert.ok(line, 'No installation for ' + id);
-    const [x, , z] = JSON.parse(line.match(/position:\s*(\[[^\]]+\])/)[1]);
+    return JSON.parse(line.match(/position:\s*(\[[^\]]+\])/)[1]);
+  };
+  const readGlass = async (kind, id, title, depth, unit, height = 1.7) => {
+    const [x, , z] = installed(id);
+    const position = [x, height, z + depth];
+    await place(position, [x, height, z]);
+    const key = 'local-' + kind + ':' + id;
+    const pane = await page.waitForFunction((key) => {
+      for (const scene of window.jevObservedThree) {
+        if (!scene.isScene) continue;
+        const face = scene.getObjectByName(key);
+        if (!face?.parent?.visible || !face.material.emissiveMap) continue;
+        face.geometry.computeBoundingSphere();
+        return face.localToWorld(face.geometry.boundingSphere.center.clone()).toArray();
+      }
+      return null;
+    }, key);
+    await place(position, await pane.jsonValue());
+    await pane.dispose();
+    const instrument = page.getByRole('region', { name: title, exact: true });
+    await instrument.waitFor();
+    const reading = await instrument.innerText();
+    assert.match(reading, /simulation/i);
+    assert.ok(reading.includes(unit), reading);
+    await look.waitFor();
+    await shot('walk-' + kind + '-instrument');
+    return reading;
+  };
+  const millReading = await readGlass('mill', anchor[1], 'RM101', 1.85, 't/h');
+  const visit = async (id, height = 1.7) => {
+    const [x, , z] = installed(id);
     await place(id.startsWith('silo-') ? [x + 8, height, z] : [x, height, z + 3.8], [x, height, z]);
     await nextFrames(3);
     await look.waitFor();
@@ -187,6 +217,7 @@ export async function checkWalk(page, layoutSource, output) {
   await button('Close').click();
   await nextFrames(3);
 
+  const packingReading = await readGlass('packer', 'packer-0', 'Line 1', 2.6, 'bar');
   await visit('packer-0');
   await stageThree('The buffer hopper above the gate');
   const gate = page.getByRole('slider', { name: 'Cycle the model gate' });
@@ -224,6 +255,14 @@ export async function checkWalk(page, layoutSource, output) {
   await page.getByRole('button', { name: /Lift to the mill floor/ }).waitFor({ timeout: 90000 });
   const upper = await camera();
   assert.ok(upper.position[1] > 10);
+  const sifterReading = await readGlass(
+    'sifter',
+    'sifter-b',
+    'Sifter B',
+    3.3,
+    'mm',
+    upper.position[1]
+  );
   await visit('sifter-b', upper.position[1]);
   await stageThree('Pieces too big for its openings');
   const screen = page.getByRole('slider', { name: 'Follow a sample' });
@@ -260,5 +299,6 @@ export async function checkWalk(page, layoutSource, output) {
     resumed,
     level,
     upper,
+    readings: [millReading, packingReading, sifterReading],
   };
 }

@@ -55,7 +55,7 @@ import { LADDER_TOP_TOLERANCE, siloLadderAt } from '../utils/siloLadders';
 import { clearFirstPersonPose, writeFirstPersonPose } from '../utils/firstPersonPose';
 import { linkSceneInteractables, unlinkSceneInteractables } from '../utils/sceneInteractables';
 import { WorldCard } from './worldCard/WorldCard';
-import { ProcessReadout } from './infrastructure/ProcessReadout';
+import { ProcessReadout, useProcessReadout } from './infrastructure/ProcessReadout';
 import { updateSiloCard } from './worldCard/worldCardStore';
 import { inspectingOnFoot, lessonOpen, useWalkLesson } from '../hooks/useWalkLesson';
 
@@ -633,6 +633,7 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
   const inReachId = useForkliftDriveStore((state) => state.inReachId);
   const aimedPrompt = useAimedInteractableStore((state) => state.prompt);
   const aimedName = useAimedInteractableStore((state) => state.name);
+  const reading = useProcessReadout((s) => s.display !== null);
   const workOffer = useForkliftDriveStore((state) => state.workOffer);
   const workRefusal = useForkliftDriveStore((state) => state.workRefusal);
   const t = useT(forkliftPromptMessages);
@@ -664,7 +665,9 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
       {/* Crosshair dot */}
       <div className="w-1.5 h-1.5 bg-white/80 rounded-full shadow-sm" />
       <WorldCard />
-      {!route && !drivenId && !inReachId && !aimedPrompt && <ProcessReadout />}
+      {!route && !drivenId && !inReachId && (!aimedPrompt || aimedPrompt === 'inspectMachine') && (
+        <ProcessReadout />
+      )}
       {route && (
         <div
           role="status"
@@ -693,7 +696,11 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
       {!route && promptId && prompt && (
         <div
           data-testid="forklift-drive-prompt"
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 translate-y-8 flex items-center gap-2 rounded-lg bg-slate-900/80 px-3 py-1.5 text-sm text-white"
+          className={`absolute top-1/2 left-1/2 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-lg bg-slate-900/80 px-3 py-1.5 text-sm text-white ${
+            reading && aimedPrompt === 'inspectMachine' && !drivenId && !inReachId
+              ? 'translate-y-[14vh]'
+              : 'translate-y-8'
+          }`}
         >
           <kbd className="px-2 py-0.5 bg-slate-700 rounded font-mono">E</kbd>
           <span>{prompt}</span>
