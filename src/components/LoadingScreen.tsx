@@ -46,6 +46,7 @@ const DeferredLoadingQuote = lazy(() =>
 );
 
 interface LoadingScreenProps {
+  webglUnavailable?: boolean;
   minimumLoadTimeMs?: number;
   recoveryDelayMs?: number;
   /** How long a complete world must stay slow before Low is offered early. */
@@ -93,6 +94,7 @@ function startVisibleTimer(delayMs: number, onElapsed: () => void): () => void {
 }
 
 export const LoadingScreen: React.FC<LoadingScreenProps> = ({
+  webglUnavailable = false,
   minimumLoadTimeMs = 700,
   recoveryDelayMs = 30000,
   slowWorldDelayMs = 5000,
@@ -365,7 +367,9 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
                   !slowWorldConfirmed &&
                   !hasStartupError &&
                   quality !== 'low' && <p>{t('slowLoad')}</p>}
-                {hasStartupError && <p>{t('resourcesFailed')}</p>}
+                {hasStartupError && (
+                  <p>{t(webglUnavailable ? 'webglUnavailable' : 'resourcesFailed')}</p>
+                )}
                 {showStall && <p>{t('stalledLoad')}</p>}
                 {/* Reload is the explicit recovery control the focus trap waits for.
                   The service worker serves what already arrived, so it retries

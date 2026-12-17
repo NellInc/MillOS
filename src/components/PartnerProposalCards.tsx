@@ -17,6 +17,7 @@ import {
   proposalSubject,
 } from '../simulation/partnerProposalText';
 import { partnerProposalMessages } from '../simulation/partnerProposals.messages';
+import { floorProposalMessages } from '../simulation/floorProposals.messages';
 import { formatFixed, useLocale, useT } from '../i18n';
 import {
   pendingProposalFocus,
@@ -36,6 +37,7 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
   show = 'all',
 }) => {
   const t = useT(partnerProposalMessages);
+  const floor = useT(floorProposalMessages);
   const locale = useLocale();
   const { proposals, delegation, setDelegation } = usePartnerProposalStore(
     useShallow((state) => ({
@@ -154,7 +156,7 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
               data-testid="partner-proposal-time-left"
             >
               <Clock3 className="h-3 w-3" aria-hidden="true" />
-              {t('timeLeft', {
+              {t(proposal.kind === 'intake' ? 'intakeSlot' : 'timeLeft', {
                 minutes: formatFixed(openMinutesLeft[openIndex] ?? 0, 0),
               })}
             </span>
@@ -163,12 +165,17 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
           <div className="mt-2 flex flex-wrap gap-1">
             {proposal.options.map((option) => {
               const isDefault = option.id === proposal.defaultOptionId;
+              const selected =
+                proposal.kind === 'intake'
+                  ? proposal.bookedIntake?.optionId === option.id
+                  : undefined;
               return (
                 <button
                   key={option.id}
                   type="button"
                   data-option={option.id}
                   data-default={isDefault ? 'true' : undefined}
+                  aria-pressed={selected}
                   onClick={() => answerPartnerProposal(proposal.id, option.id, 'operator')}
                   className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 py-1.5 text-left text-[10px] transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     isDefault
@@ -176,6 +183,12 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
                       : 'millos-well text-slate-200 hover:border-cyan-200/30 hover:bg-white/[0.06]'
                   }`}
                 >
+                  {selected && (
+                    <CheckCircle2
+                      aria-hidden="true"
+                      className="h-4 w-4 shrink-0 text-emerald-300"
+                    />
+                  )}
                   {isDefault && (
                     <>
                       <Bot className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -185,7 +198,9 @@ export const PartnerProposalCards: React.FC<{ show?: 'all' | 'cards' | 'delegati
                   {/* nowrap: beside a long price, "Take it now" broke over two
                       lines in a 384 px sidebar (seen in a capture). */}
                   <span className="shrink-0 whitespace-nowrap font-semibold">
-                    {proposalOptionLabel(option.id, locale)}
+                    {proposal.kind === 'intake' && option.id === 'accept'
+                      ? floor('accept')
+                      : proposalOptionLabel(option.id, locale)}
                   </span>
                   <span className="tabular-nums text-slate-300">
                     {formatProposalPrice(option.price, locale)}

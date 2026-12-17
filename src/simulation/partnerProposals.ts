@@ -348,9 +348,8 @@ export const DELEGATION_EVIDENCE: Record<
   // chooseDefault), and the record ranked another answer above its choice 3
   // times of 84 when left to it ('s-partner'), and its choice best 77 of 77
   // compared when the player accepted every lot ('s-accept'). So intake is
-  // asked. Asking has a cost: a lot waits out its 10-minute window, and over
-  // twenty shifts that cost 3,035 of net and 3 strong-white orders against
-  // the same choices pressed at once ('s-partner-pressed').
+  // asked. Each asked lot now settles at the end of its window, so pressing
+  // the same choice at once ('s-partner-pressed') cannot buy extra production.
   intake: { otherBetter: 'floor:s-partner', otherWorse: 'floor:s-accept' },
   // Read per incident kind (incidentProposal.ts INCIDENT_DELEGATION_EVIDENCE).
   incident: { otherBetter: null, otherWorse: null },
@@ -418,6 +417,8 @@ export interface PartnerProposal<K extends ProposalKind = ProposalKind> {
   /** The plant session it belongs to; another session's proposal is dropped. */
   sessionId: string;
   status: ProposalStatus;
+  /** A routing instruction for a waiting truck. Only the tick moves grain. */
+  bookedIntake?: { optionId: string; decidedBy: 'operator' | 'agent' };
   resolution?: ProposalResolution;
   comparison?: ProposalComparison;
 }
@@ -460,6 +461,8 @@ export interface PlantUnitFacts extends Omit<ServiceFacts, 'alertId'> {
 }
 
 export interface PlantWorld {
+  mandate?: import('./millTerms').Mandate;
+  peakTariff?: boolean;
   sessionId: string;
   /** Campaign game minutes elapsed. */
   minute: number;
@@ -975,6 +978,24 @@ export interface DockState {
   lineKgPerMinute?: number;
   lineProduct?: 'flour' | 'semolina' | null;
   forfeitAfterMinutes?: number;
+}
+
+/** Estimate departure from the truck's current phase in the yard. */
+export function nextDepartureInMinutes(
+  shipping: Pick<
+    import('../stores/truckScheduleStore').DockSchedule,
+    'truckActive' | 'lifecyclePhase' | 'nextArrivalMinutes'
+  >
+): number {
+  const P = DOCK_PROJECTION;
+  if (!shipping.truckActive || shipping.lifecyclePhase === 'scheduled')
+    return (
+      Math.max(0, Number.isFinite(shipping.nextArrivalMinutes) ? shipping.nextArrivalMinutes : 0) +
+      P.arrivalToDepartureMinutes
+    );
+  if (shipping.lifecyclePhase === 'approaching') return P.approachingToDepartureMinutes;
+  if (shipping.lifecyclePhase === 'departing') return P.leavingToDepartureMinutes;
+  return P.dockedToDepartureMinutes;
 }
 
 /**
@@ -1669,6 +1690,32 @@ export function settleProposal(
   );
 }
 
+/** New cards honour the standing instruction at issue. Open offers keep their quoted choice. */
+export function mandatedChoice(
+  mandate: PlantWorld['mandate'],
+  kind: ProposalKind,
+  options: readonly PricedOption[],
+  fallback: string,
+  peakTariff = false
+) {
+  if (kind === 'commitment') {
+    if (mandate === 'energy' && peakTariff) return 'wait';
+    if (mandate === 'reserve') return 'wait';
+    if (mandate === 'surplus' && (options.find((o) => o.id === 'take')?.price.net ?? 0) > 0)
+      return 'take';
+  }
+  if (kind === 'intake' && (mandate === 'quality' || mandate === 'growers')) {
+    // Growers keep the lot, even if only a less demanding buyer can take it.
+    // Quality favours the strongest mix without paying to reject sound grain.
+    if (mandate === 'quality' && fallback === 'refuse') return fallback;
+    const routes = options.filter((o) => o.id !== 'refuse');
+    return (
+      routes.sort((a, b) => (b.price.quality ?? 0) - (a.price.quality ?? 0))[0]?.id ?? fallback
+    );
+  }
+  return fallback;
+}
+
 /** New proposals the plant calls for now, given every proposal already raised. */
 export function raiseProposals(
   world: PlantWorld,
@@ -1695,7 +1742,13 @@ export function raiseProposals(
         raisedAtMinute: world.minute,
         windowMinutes: def.windowMinutes,
         options,
-        defaultOptionId: def.chooseDefault?.(options, facts) ?? def.defaultOptionId,
+        defaultOptionId: mandatedChoice(
+          world.mandate,
+          kind,
+          options,
+          def.chooseDefault?.(options, facts) ?? def.defaultOptionId,
+          world.peakTariff
+        ),
         facts,
         sessionId: world.sessionId,
         status: 'open',
@@ -1907,6 +1960,17 @@ export function sanitizeProposal(value: unknown): PartnerProposal | null {
     status: value.status as ProposalStatus,
   };
   const resolution = value.resolution;
+  const booking = value.bookedIntake;
+  if (
+    kind === 'intake' &&
+    proposal.status === 'open' &&
+    isRecord(booking) &&
+    typeof booking.optionId === 'string' &&
+    def.optionIds.includes(booking.optionId) &&
+    options.some((option) => option.id === booking.optionId) &&
+    (booking.decidedBy === 'operator' || booking.decidedBy === 'agent')
+  )
+    proposal.bookedIntake = { optionId: booking.optionId, decidedBy: booking.decidedBy };
   if (
     isRecord(resolution) &&
     typeof resolution.optionId === 'string' &&

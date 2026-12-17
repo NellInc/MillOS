@@ -62,6 +62,7 @@ import {
   type OperationalIncident,
   incidentHoldsMachineWarning,
 } from '../stores/operationsCampaignStore';
+import { meterFlow } from '../simulation/shiftMeter';
 import { getSiteDemandKw } from '../utils/energyCalculations';
 import { sanitizeGameSpeed } from '../stores/persistenceMigrations';
 import { bagsPerGameHour, plantSecondsForGameSeconds } from '../simulation/pace';
@@ -1585,6 +1586,9 @@ function unifiedGameTick(
       ? stockByProduct[linePlan.finishedMaterial].strandedKg
       : 0;
   const labBench = measure.labBench ?? !isBenchmarkRuntime();
+  const capacityWork = campaignStore.shiftMetrics.book?.active
+    ? { packed: 0, premium: 0 }
+    : undefined;
   flowStore.tickMaterialFlow(
     plantSeconds,
     effectiveProductionSpeed,
@@ -1602,6 +1606,12 @@ function unifiedGameTick(
     {
       labBench,
       planFeed: !isBenchmarkRuntime(),
+      onPacked: capacityWork
+        ? (kg, premium) => {
+            capacityWork.packed += kg;
+            if (premium) capacityWork.premium += kg;
+          }
+        : undefined,
       ...(stampContext
         ? { flourPenalty: (sources) => stampPenaltyFor(sources, stampContext) }
         : {}),
@@ -2019,6 +2029,8 @@ function unifiedGameTick(
     materialSessionId: latestFlow.sessionId,
     productionBatches: latestFlow.productionBatches,
     totalEnergyKw: totalEnergyKw * chronicleEffect.energyMultiplier,
+    capacityWork,
+    meterFlow: isBenchmarkRuntime() ? undefined : meterFlow(flowStore, latestFlow),
     averageQuality: latestProduction.metrics.quality,
     wasteKg: latestFlow.wasteKg,
     storageUtilization: getStorageUtilization(),

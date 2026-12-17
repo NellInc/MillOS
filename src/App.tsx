@@ -254,6 +254,11 @@ const App: React.FC = () => {
   const { isMobile, isCompactLayout, isLandscape } = device;
   const runtimeMode = getRuntimeMode();
   const showOperationalUI = !runtimeMode.benchmark || runtimeMode.operationalCapture;
+  // A browser may refuse the high-performance adapter. Retry once on its
+  // default adapter before filing a startup error. Never restart a running mill.
+  const [adapter, setAdapter] = useState<'high-performance' | 'default' | 'unavailable'>(
+    'high-performance'
+  );
   const [deferredUIReady, setDeferredUIReady] = useState(
     () => document.documentElement.dataset.sceneReady === 'true'
   );
@@ -734,7 +739,11 @@ const App: React.FC = () => {
 
   return (
     <div className="relative w-full h-full bg-slate-950">
-      <LoadingScreen minimumLoadTimeMs={runtimeMode.benchmark ? 0 : 700} recoveryDelayMs={30000} />
+      <LoadingScreen
+        webglUnavailable={adapter === 'unavailable'}
+        minimumLoadTimeMs={runtimeMode.benchmark ? 0 : 700}
+        recoveryDelayMs={30000}
+      />
 
       {/* Skip links for keyboard navigation - WCAG 2.1 AA */}
       <div className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:top-4 focus-within:left-4 focus-within:z-[100] focus-within:flex focus-within:flex-col focus-within:gap-2">
@@ -795,7 +804,20 @@ const App: React.FC = () => {
       {/* 3D Canvas with Error Boundary */}
       <main id="main-content" className="absolute inset-0 z-0" aria-label={t('mainLabel')}>
         <h1 className="sr-only">{t('pageHeading')}</h1>
-        <ErrorBoundary fallback={WebGLErrorFallback}>
+        <ErrorBoundary
+          key={adapter === 'high-performance' ? 'primary' : 'secondary'}
+          fallbackRender={({ error }) =>
+            adapter === 'high-performance' &&
+            !getStartupSnapshot().opened &&
+            /creating WebGL context/i.test(error?.message ?? '')
+              ? null
+              : WebGLErrorFallback
+          }
+          onError={(error) => {
+            if (!getStartupSnapshot().opened && /creating WebGL context/i.test(error.message))
+              setAdapter(adapter === 'high-performance' ? 'default' : 'unavailable');
+          }}
+        >
           <Canvas
             key={`canvas-depth-${enableLogarithmicDepth ? 'log' : 'linear'}`}
             // R3F routes its first ResizeObserver notification through the
@@ -841,7 +863,7 @@ const App: React.FC = () => {
               // which would reset the renderer's tone state while the composer
               // has deliberately set NoToneMapping - double tone mapping the
               // frame. They are set once in `onCreated` instead.
-              powerPreference: 'high-performance',
+              powerPreference: adapter === 'high-performance' ? 'high-performance' : 'default',
               preserveDrawingBuffer: false,
               failIfMajorPerformanceCaveat: false,
               // Logarithmic depth buffer - runtime fallback for persistent z-fighting

@@ -1,7 +1,7 @@
 /**
  * Intake and incidents on the real tick (plan items 3.1, 3.5): a review
- * instrument beside plantMeasure.playtest.test.ts, whose `runPolicy` it drives
- * (the same stores, the same mirrored component calls; read that file's
+ * instrument beside plantMeasure.playtest.test.ts, using the same plantDriver.ts
+ * (the same stores, the same mirrored component calls; read the driver's
  * header). Inert in the ordinary suite: each block runs only when its output
  * path is given (MILLOS_PLANT_INTAKE_OUT, MILLOS_PLANT_INCIDENT_OUT).
  *
@@ -20,7 +20,7 @@ import {
   runPolicy,
   type ArmResult,
   type Policy,
-} from './plantMeasure.playtest.test';
+} from './plantDriver';
 import { STANDARD_GAME_SPEED } from '../../simulation/pace';
 import { usePartnerProposalStore } from '../../stores/partnerProposalStore';
 import { useOperationsCampaignStore } from '../../stores/operationsCampaignStore';

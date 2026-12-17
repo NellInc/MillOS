@@ -1,3 +1,4 @@
+import { CapacityTicker, MillBook, Receipt } from './MillBook';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
@@ -704,6 +705,7 @@ export function FirstDeliveryJourney({
           </>
         )}
         <TeachingPace />
+        <CapacityTicker />
         {!completed && order && guide.view && <GrainRoute />}
         {compactWorkspace && (
           <button
@@ -767,6 +769,7 @@ export function FirstDeliveryJourney({
       {/* Pace sits with the deadline it is read against, above the fold, so it
           is visible at 1366x768 without scrolling the card. */}
       <TeachingPace />
+      <CapacityTicker />
       <h3
         ref={lessonRef}
         tabIndex={-1}
@@ -1387,6 +1390,7 @@ export function OperationsPlayCard() {
       </p>
       <DeliveryDeadline order={play.activeOrder} elapsedMinutes={snapshot.elapsedMinutes} />
       {play.activeOrder && <ActiveOrderSpecMargin order={play.activeOrder} />}
+      <MillBook held={reviewPending} />
       {leadConstraint && (
         <p className="mt-2 text-amber-200">
           {hardBlock ? t('blocked') : t('attention')}: {leadConstraint.label}.{' '}
@@ -1681,6 +1685,9 @@ function ShiftReportArticle({
             ? t(nothingDue ? 'reportHeadingNothingDue' : 'reportHeadingUngraded', { shift })
             : t('reportHeading', { shift, grade: report.grade })}
       </h4>
+      {report.metrics?.book?.closed.map((b) => (
+        <Receipt key={b.start} booking={b} />
+      ))}
       {showScorecard && (
         <dl
           data-testid="shift-scorecard"

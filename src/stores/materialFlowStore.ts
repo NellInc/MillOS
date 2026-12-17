@@ -361,6 +361,7 @@ export interface MaterialFlowState {
     options?: {
       labBench?: boolean;
       planFeed?: boolean;
+      onPacked?: (kg: number, premiumFlour: boolean) => void;
       flourPenalty?: (contributions: readonly SourceContribution[]) => number;
     }
   ) => void;
@@ -1775,6 +1776,14 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
               lineStamp !== undefined && materialType === 'flour' && options?.flourPenalty
                 ? Math.max(0, lineStamp - options.flourPenalty(portionSources))
                 : lineStamp;
+            if (disposition === 'released')
+              options?.onPacked?.(
+                portion,
+                materialType === 'flour' &&
+                  stamp !== undefined &&
+                  Number.isFinite(stamp) &&
+                  stamp >= 95
+              );
             if (stamp !== undefined && Number.isFinite(stamp)) {
               const previousKg = batch.producedKg;
               batch.qualityScore =

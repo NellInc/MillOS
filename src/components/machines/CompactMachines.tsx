@@ -34,6 +34,8 @@ import {
   createMotorFanGuardGeometry,
   createSiloHardwareGeometry,
   MACHINE_FINISH_GEOMETRY,
+  blendingFeeder,
+  splitSieveCassette,
   SILO_BASE_ANCHORS,
   MILL_PLINTH_HAZARD_GEOMETRY,
   SIFTER_INLET,
@@ -71,6 +73,8 @@ import { SIFTER_SUSPENSION } from './sifterSuspension';
 import { MILL_FITTINGS, SIFTER_FITTINGS, PACKER_FITTINGS, LIVERY } from './machineLivery';
 import { SILO_IRONWORK, SILO_ENAMEL } from './siloIronwork';
 import { MachineContactShadows } from './MachineContactShadows';
+import { useChronicleStore } from '../../stores/chronicleStore';
+import { isBenchmarkRuntime } from '../../runtime/runtimeMode';
 import { useProcessInspectionStore } from '../../stores/processInspectionStore';
 import { packingStroke } from '../../simulation/inspectionSample';
 import { registerInspectionTarget } from '../../utils/sceneInteractables';
@@ -89,6 +93,8 @@ import { createSifterClampGeometry } from './plantAnatomyGeometry';
 /** Stack clamps on the plansifter lids; they ride the gyration (`plantAnatomyGeometry`). */
 const SIFTER_CLAMP_GEOMETRY = createSifterClampGeometry();
 
+const TWIN_BINS = blendingFeeder();
+const SPLIT_SIEVE = splitSieveCassette();
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 /**
  * Thin plates, panels and plinths.
@@ -1046,6 +1052,18 @@ function CompactMachineSet({
   readonly machines: readonly MachineData[];
   readonly onSelect: (machine: MachineData) => void;
 }) {
+  const bins = useChronicleStore(
+    (s) =>
+      !isBenchmarkRuntime() &&
+      s.chronicle.status === 'active' &&
+      s.chronicle.improvements.some((p) => p.id === 'blending-bins' && p.phase === 'installed')
+  );
+  const retrofit = useChronicleStore(
+    (s) =>
+      !isBenchmarkRuntime() &&
+      s.chronicle.status === 'active' &&
+      s.chronicle.improvements.some((p) => p.id === 'sifter-retrofit' && p.phase === 'installed')
+  );
   const subsets = useMemo<MachineSubset>(() => {
     const result: MachineSubset = { silos: [], mills: [], sifters: [], packers: [] };
     machines.forEach((machine) => {
@@ -2682,6 +2700,7 @@ function CompactMachineSet({
       />
       <instancedMesh
         ref={millHopperRef}
+        geometry={bins ? TWIN_BINS : MILL_FEEDER}
         args={[MILL_FEEDER, MATERIALS.mill, subsets.mills.length]}
         castShadow
         receiveShadow
@@ -2776,6 +2795,7 @@ function CompactMachineSet({
       />
       <instancedMesh
         ref={sifterTrayRef}
+        geometry={retrofit ? SPLIT_SIEVE : UNIT_BOX}
         args={[UNIT_BOX, MATERIALS.sifterTray, subsets.sifters.length * SIFTER_LAYOUT.trayCount]}
         receiveShadow
       />

@@ -24,6 +24,30 @@ export function createMotorFanGuardGeometry(): THREE.BufferGeometry {
   return finish(parts, 'mill-motor-open-fan-guard');
 }
 
+// A twin metering bin seats on the original feeder foot and inlet. The
+// split sieve cassette rides the existing suspension and tray matrices.
+// Both variants share the old draw calls and leave the ports untouched.
+export function blendingFeeder() {
+  const parts: THREE.BufferGeometry[] = [];
+  box(parts, [0, -0.45, 0], [1, 0.1, 1]);
+  box(parts, [0, 0.35, 0], [1.28, 0.14, 0.44]);
+  box(parts, [0, 0.46, 0], [0.48, 0.08, 0.5]);
+  for (const x of [-0.39, 0.39]) {
+    parts.push(new THREE.CylinderGeometry(0.305, 0.305, 0.43, 24).translate(x, 0.095, 0));
+    parts.push(new THREE.CylinderGeometry(0.305, 0.1, 0.28, 24).translate(x, -0.26, 0));
+    for (const y of [-0.1, 0.27])
+      parts.push(new THREE.CylinderGeometry(0.33, 0.33, 0.05, 24).translate(x, y, 0));
+  }
+  return finish(parts, 'twin-blending-bins');
+}
+export function splitSieveCassette() {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const y of [-0.88, 0.88]) box(parts, [0, y, 0], [1, 0.72, 1]);
+  for (const x of [-0.39, 0.39])
+    for (const z of [-0.5, 0.5]) box(parts, [x, 0, z], [0.07, 2.9, 0.022]);
+  return finish(parts, 'double-sieve-cassette');
+}
+
 type Vec3 = readonly [number, number, number];
 /** Shared drive position keeps the motor, fan, cooling fins and support together. */
 export const MILL_DRIVE_Z = 1.8;

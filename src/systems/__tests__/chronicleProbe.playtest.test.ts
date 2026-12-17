@@ -1,8 +1,7 @@
 /**
  * The Chronicle probe with the tick in the loop (plan item 4c; review
  * instrument, inert in the ordinary suite). It signs a charter on the plant the
- * measurement harness drives (plantMeasure.playtest.test.ts, through
- * plantDriver.ts) and plays the whole chronicle: every close's evidence is the
+ * measurement harness drives (plantDriver.ts) and plays the whole chronicle: every close's evidence is the
  * report the real tick wrote, so trial medals, the fund and the score answer to
  * what the plant did, not to fixed inputs.
  *
@@ -58,7 +57,7 @@
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   extractDockPredicates,
   extractRoster,
@@ -107,6 +106,8 @@ import { chronicleShifts, cropYearAt, cropYearStart, trialsFor } from '../../chr
 import { RANKS } from '../../chronicle/scoring';
 import { standingOf } from '../../chronicle/certifier';
 import type { ChronicleEventChoice, ChronicleLength, FrontId } from '../../chronicle/types';
+
+vi.setConfig({ testTimeout: 3_600_000 });
 
 const OUT = process.env.MILLOS_CHRONICLE_PROBE_OUT;
 const GATES = process.env.MILLOS_CHRONICLE_PROBE_GATES;
