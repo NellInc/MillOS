@@ -2,6 +2,8 @@
 (() => {
   'use strict';
 
+  // The homepage and the versioned landing page share this script and its media.
+  const assetBase = document.currentScript.src;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // 1. Header surface separation on scroll
@@ -222,7 +224,7 @@
     if (zoneHeading) zoneHeading.textContent = data.heading;
     if (zoneDescription) zoneDescription.textContent = data.description;
     if (zoneImage instanceof HTMLImageElement) {
-      zoneImage.src = data.img;
+      zoneImage.src = new URL(data.img, assetBase).href;
       zoneImage.alt = data.alt;
     }
     if (zoneSpecs) {
@@ -371,7 +373,7 @@
         b.setAttribute('aria-selected', String(active));
       });
       if (galleryImg instanceof HTMLImageElement) {
-        galleryImg.src = shot.src;
+        galleryImg.src = new URL(shot.src, assetBase).href;
         galleryImg.alt = shot.alt;
       }
       if (galleryTitle) galleryTitle.textContent = shot.title;

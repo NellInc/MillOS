@@ -236,39 +236,20 @@ for (const archive of archives) {
   fs.writeFileSync(archiveIndexPath, injectedIndex);
 }
 
-const rootIndex = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="refresh" content="0;url=/${currentVersion}/">
-  <title>MillOS | 3D Grain Mill Operations Simulator</title>
-  <meta name="description" content="Explore MillOS, a browser-based autonomous 3D grain mill operations simulator with deterministic logistics, production metrics, and a simulated SCADA workspace." />
-  <link rel="canonical" href="${currentCanonicalUrl}" />
-  <link rel="describedby" href="/llms.txt" type="text/plain" />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://www.millos.net/" />
-  <meta property="og:title" content="MillOS | 3D Grain Mill Operations Simulator" />
-  <meta property="og:description" content="Explore an autonomous browser-based grain mill simulator with deterministic logistics, production metrics, and a simulated SCADA workspace." />
-  <meta property="og:image" content="https://www.millos.net/og-image.png" />
-  <meta property="og:image:alt" content="A staffed 3D grain mill: a glass-walled milling hall, grain silos and truck yard below green hills" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
-  <meta property="og:site_name" content="MillOS" />
-  <meta property="og:locale" content="en_GB" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:url" content="https://www.millos.net/" />
-  <meta name="twitter:title" content="MillOS | 3D Grain Mill Operations Simulator" />
-  <meta name="twitter:description" content="An autonomous browser-based 3D grain mill simulator with deterministic logistics, production metrics, and simulated SCADA." />
-  <meta name="twitter:image" content="https://www.millos.net/og-image.png" />
-  <meta name="twitter:image:alt" content="A staffed 3D grain mill: a glass-walled milling hall, grain silos and truck yard below green hills" />
-  <meta name="twitter:creator" content="@NellWatson" />
-</head>
-<body>
-  <p>Redirecting to <a href="/${currentVersion}/">MillOS ${currentVersion}</a>...</p>
-</body>
-</html>
-`;
+// Keep fragment links local to the homepage. A <base> would send them back
+// to the versioned landing page and reload the document on every section jump.
+const landingPath = path.join(outputDirectory, currentVersion, 'landing', 'index.html');
+const landing = fs
+  .readFileSync(landingPath, 'utf8')
+  .replaceAll(
+    /https:\/\/www\.millos\.net\/v\d+\.\d+\/landing\/media\//g,
+    `https://www.millos.net/${currentVersion}/landing/media/`
+  );
+fs.writeFileSync(landingPath, landing);
+const rootIndex = landing.replace(
+  /\b(href|src|poster)="(\.\.?\/)/g,
+  (_, attribute, prefix) => `${attribute}="/${currentVersion}/${prefix === './' ? 'landing/' : ''}`
+);
 fs.writeFileSync(path.join(outputDirectory, 'index.html'), rootIndex);
 const landingRedirectDir = path.join(outputDirectory, 'landing');
 fs.mkdirSync(landingRedirectDir, { recursive: true });
@@ -279,9 +260,9 @@ fs.writeFileSync(
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="refresh" content="0;url=/${currentVersion}/landing/">
+  <meta http-equiv="refresh" content="0;url=/">
   <title>MillOS | A Living 3D Grain Mill in Your Browser</title>
-  <link rel="canonical" href="https://www.millos.net/${currentVersion}/landing/" />
+  <link rel="canonical" href="https://www.millos.net/" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="MillOS | A Living 3D Grain Mill in Your Browser" />
   <meta property="og:description" content="Fifteen interactive machines across four production zones, 122 simulated SCADA tags, and a dual-brain AI in a sunlit valley." />
@@ -290,7 +271,7 @@ fs.writeFileSync(
   <meta name="twitter:image" content="https://www.millos.net/${currentVersion}/landing/media/millos-og-card.png" />
 </head>
 <body>
-  <p>Redirecting to <a href="/${currentVersion}/landing/">MillOS Landing</a>...</p>
+  <p>Redirecting to <a href="/">MillOS Landing</a>...</p>
 </body>
 </html>
 `
@@ -310,6 +291,7 @@ const robots = [
 ].join('\n');
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://www.millos.net/</loc></url>
   <url><loc>${currentCanonicalUrl}</loc></url>
 </urlset>
 `;

@@ -137,11 +137,16 @@ if (stagingDirectory) {
 
   if (fs.existsSync(rootIndexPath)) {
     const rootIndex = fs.readFileSync(rootIndexPath, 'utf8');
-    if (!rootIndex.includes(`url=/${releaseMatrix.currentVersion}/`)) {
-      failures.push('Staging root does not redirect to the current release.');
+    if (!rootIndex.includes('<h1') || /http-equiv=["']refresh/i.test(rootIndex)) {
+      failures.push('Staging root must serve the landing page directly.');
     }
-    if (!rootIndex.includes(currentCanonicalTag)) {
-      failures.push('Staging root canonical does not identify the current release.');
+    if (!rootIndex.includes('<link rel="canonical" href="https://www.millos.net/" />')) {
+      failures.push('Staging root must be self-canonical.');
+    }
+    if (
+      !rootIndex.includes(`class="btn btn-primary btn-lg" href="/${releaseMatrix.currentVersion}/"`)
+    ) {
+      failures.push('Homepage must launch the current simulator.');
     }
   }
 
@@ -163,8 +168,12 @@ if (stagingDirectory) {
     const locations = [
       ...fs.readFileSync(sitemapPath, 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g),
     ].map((match) => match[1]);
-    if (locations.length !== 1 || locations[0] !== currentCanonicalUrl) {
-      failures.push('Staged sitemap must identify only the indexable current release.');
+    if (
+      locations.length !== 2 ||
+      !locations.includes('https://www.millos.net/') ||
+      !locations.includes(currentCanonicalUrl)
+    ) {
+      failures.push('Staged sitemap must identify the homepage and current simulator only.');
     }
   }
 
@@ -208,7 +217,7 @@ if (stagingDirectory) {
     }
     const index = fs.readFileSync(indexPath, 'utf8');
     if (release.version === releaseMatrix.currentVersion && !index.includes(currentCanonicalTag)) {
-      failures.push('Current release canonical must not point back to the root redirect.');
+      failures.push('Current release canonical must identify the simulator.');
     }
     if (!index.includes(`/${release.version}/assets/`)) {
       failures.push(`${release.version} index does not reference its own asset base.`);
