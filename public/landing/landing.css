@@ -939,8 +939,8 @@ body.scrolled .site-header {
 
 .gallery-frame img {
   width: 100%;
-  aspect-ratio: 16 / 9.4;
-  object-fit: cover;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
   background: #050b14;
 }
 

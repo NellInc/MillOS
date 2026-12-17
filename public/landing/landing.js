@@ -111,8 +111,8 @@
         ['Telemetry', 'RPM, temperature, vibration & load tags'],
         ['Visual check', 'Direct inspection on the main hall floor'],
       ],
-      img: './media/roller.webp',
-      alt: 'A teal roller mill beneath the feed pipes on the milling floor.',
+      img: './media/roller.webp?v=8ee2705a',
+      alt: 'Cutaway showing grain passing between the two fluted rolls.',
     },
     sifters: {
       heading: 'What gets through the sieve?',
@@ -267,34 +267,34 @@
   // 8. Curated Gallery Switcher
   const SHOTS = {
     floor: {
-      src: './media/roller.webp',
-      alt: 'A teal roller mill beneath the feed pipes on the milling floor.',
+      src: './media/milling-floor.jpg?v=6adca953',
+      alt: 'The sifting gallery and its yellow railings above the roller mills and conveyors.',
       title: 'The roller floor',
-      caption: 'Look inside the casing to see how the rolls break open a grain of wheat.',
+      caption: 'From the gallery you can follow the pipes from the roller mills to the sifters above.',
     },
     control: {
-      src: './media/control-room.webp',
+      src: './media/control-room.webp?v=b7ff6a69',
       alt: 'Two operators at the control desk above the milling floor.',
       title: 'Above the line',
       caption:
         'From the glazed control room, the operators can see the machines behind the readings.',
     },
     delivery: {
-      src: './media/delivery-ops.jpg',
-      alt: 'MillOS live order-to-dispatch panel tracking Strong White Bread Flour beside the moving conveyor.',
+      src: './media/delivery-ops.jpg?v=1f10023b',
+      alt: 'A forklift operator beside the bag conveyor in the shipping lane.',
       title: 'Order-to-Dispatch Execution',
       caption:
         'Every commercial order tracks recipe routing, quality inspection release, and departed truck manifests.',
     },
     dusk: {
-      src: './media/hall-dusk.jpg',
-      alt: 'The MillOS glass milling hall illuminated from within at dusk beneath mountains and the hillside castle.',
+      src: './media/hall-dusk.jpg?v=27ea6b33',
+      alt: 'The illuminated clock tower and loading bays after sunset, with the silos to the right.',
       title: 'Dusk Operations Across the Valley',
       caption:
         'Dynamic time-of-day and weather lighting across the glazed hall, yard floodlights, silos, and surrounding hills.',
     },
     planner: {
-      src: './media/logistics-planner.jpg',
+      src: './media/logistics-planner.jpg?v=4e95ef40',
       alt: 'MillOS in-browser logistics layout planner comparing current and proposed forklift routes and buffer staging.',
       title: 'In-Browser Logistics Layout Planner',
       caption:
