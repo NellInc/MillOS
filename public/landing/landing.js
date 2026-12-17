@@ -30,87 +30,6 @@
     document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
   }
 
-  // 3. Procedural 3D perspective grain-wave canvas hero backdrop
-  const canvas = document.getElementById('grain-field');
-  if (canvas instanceof HTMLCanvasElement) {
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      const cols = 48;
-      const rows = 24;
-      let width = 0;
-      let height = 0;
-      let rafId = 0;
-
-      const resize = () => {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        width = canvas.clientWidth || window.innerWidth;
-        height = canvas.clientHeight || window.innerHeight;
-        canvas.width = Math.round(width * dpr);
-        canvas.height = Math.round(height * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      };
-
-      const renderWave = (timeSec) => {
-        ctx.clearRect(0, 0, width, height);
-        const cx = width * 0.5;
-        const horizon = height * 0.52;
-        const fov = Math.min(width, height) * 0.85;
-
-        for (let r = 0; r < rows; r++) {
-          const v = r / (rows - 1);
-          const z = 1.6 + v * 7.8;
-          const depthScale = fov / (z * 4.2);
-          const depthAlpha = Math.sin(v * Math.PI) * 0.65;
-
-          for (let c = 0; c < cols; c++) {
-            const u = (c / (cols - 1) - 0.5) * 2;
-            const xWorld = u * 9.5;
-            const wave =
-              Math.sin(xWorld * 0.65 + timeSec * 0.75 + v * 3.4) * 0.42 +
-              Math.cos(xWorld * 0.35 - timeSec * 0.48 + v * 2.2) * 0.3;
-            const yWorld = 1.55 + wave;
-
-            const px = cx + xWorld * depthScale;
-            const py = horizon + yWorld * depthScale * 0.58;
-            if (px < -10 || px > width + 10 || py < -10 || py > height + 10) continue;
-
-            const radius = Math.max(0.85, (1.0 - v * 0.65) * 2.2);
-            const isGold = (c * 7 + r * 13) % 11 === 0;
-            const alpha = Math.max(0.04, Math.min(0.82, depthAlpha * (isGold ? 0.95 : 0.72)));
-
-            ctx.fillStyle = isGold
-              ? `rgba(245, 185, 66, ${alpha.toFixed(3)})`
-              : `rgba(56, 219, 238, ${alpha.toFixed(3)})`;
-            ctx.beginPath();
-            ctx.arc(px, py, radius, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-      };
-
-      resize();
-      window.addEventListener('resize', resize, { passive: true });
-
-      if (reducedMotion) {
-        renderWave(4.2);
-      } else {
-        const start = performance.now();
-        const tick = (now) => {
-          renderWave((now - start) * 0.001);
-          rafId = window.requestAnimationFrame(tick);
-        };
-        rafId = window.requestAnimationFrame(tick);
-        document.addEventListener('visibilitychange', () => {
-          if (document.hidden) {
-            window.cancelAnimationFrame(rafId);
-          } else {
-            rafId = window.requestAnimationFrame(tick);
-          }
-        });
-      }
-    }
-  }
-
   // 4. Explainer Video overlay handoff & runtime display
   const video = document.getElementById('explainer-video');
   const overlay = document.getElementById('explainer-overlay');
@@ -118,6 +37,26 @@
   const errorEl = document.getElementById('explainer-error');
 
   if (video instanceof HTMLVideoElement && overlay instanceof HTMLButtonElement) {
+    const chapters = document.querySelector('.film-chapters');
+    const cues = [...chapters.querySelectorAll('button')];
+    chapters.hidden = false;
+    overlay.hidden = !video.paused;
+    function updateChapter() {
+      const active = cues.findLast((cue) => Number(cue.dataset.start) <= video.currentTime);
+      for (const cue of cues) {
+        if (cue === active) cue.setAttribute('aria-current', 'time');
+        else cue.removeAttribute('aria-current');
+      }
+    }
+    updateChapter();
+    video.addEventListener('timeupdate', updateChapter);
+    for (const cue of cues) {
+      cue.addEventListener('click', () => {
+        video.currentTime = Number(cue.dataset.start);
+        updateChapter();
+        overlay.click();
+      });
+    }
     const formatDuration = (sec) => {
       if (!Number.isFinite(sec) || sec <= 0) return '2:50';
       const total = Math.round(sec);
@@ -152,19 +91,19 @@
   // 5. Interactive 4-Zone Production Flow Explorer
   const ZONES = {
     silos: {
-      heading: 'Five grain silos feeding live production',
+      heading: 'Which silo feeds the line?',
       description:
         'Silos Alpha through Epsilon hold raw wheat and corn with real-time capacity tracking, feeding the milling floor according to the active customer commitment.',
       specs: [
         ['Equipment', '5 Silos (Alpha, Beta, Gamma, Delta, Epsilon)'],
-        ['Routing', 'Wheat to flour · Corn to semolina'],
-        ['Interlock', 'Conserved batch genealogy & mass balance'],
+        ['Routing', 'Wheat to flour · Corn to cornmeal'],
+        ['Interlock', 'Batch history and mass balance'],
       ],
-      img: './media/hall-exterior.jpg',
-      alt: 'Five silver grain silos standing beside the glass-walled milling hall.',
+      img: './media/silo.webp',
+      alt: 'A cutaway of Silo Alpha showing the grain level.',
     },
     mills: {
-      heading: 'Four roller mills grinding under live telemetry',
+      heading: 'What happens between the rolls?',
       description:
         'Roller Mills R.M. 101 through 104 reduce grain stock on the main floor while tracking shaft RPM, bearing temperature, vibration, and maintenance headroom.',
       specs: [
@@ -172,23 +111,23 @@
         ['Telemetry', 'RPM, temperature, vibration & load tags'],
         ['Visual check', 'Direct inspection on the main hall floor'],
       ],
-      img: './media/milling-floor.jpg',
-      alt: 'Four verdigris roller mills aligned along the main MillOS factory floor.',
+      img: './media/roller.webp',
+      alt: 'A teal roller mill beneath the feed pipes on the milling floor.',
     },
     sifters: {
-      heading: 'Three plansifters grading flour at elevation',
+      heading: 'What gets through the sieve?',
       description:
         'Mounted nine metres above the milling floor, Plansifters A, B, and C oscillate continuously to separate and grade flour streams before pneumatic spouting down to packing.',
       specs: [
-        ['Equipment', '3 Plansifters (A, B, C at y = 9m)'],
+        ['Equipment', '3 plansifters, nine metres above the floor'],
         ['Grade gate', 'Quality release controls outbound stock'],
-        ['Access', 'Reachable via catwalk and ladder in walk mode'],
+        ['Access', 'Take the lift or climb to the gallery'],
       ],
-      img: './media/milling-floor.jpg',
-      alt: 'Three elevated golden plansifters mounted above the milling floor.',
+      img: './media/sifter.webp',
+      alt: 'The separated sieve decks inside a plansifter.',
     },
     packers: {
-      heading: 'Packer lines, crewed forklifts, and docked trucks',
+      heading: 'When can the truck leave?',
       description:
         'Three high-speed packer lines bag flour at up to 42 bags a minute. Crewed forklifts move released pallets to docked trucks, crediting revenue only when the dispatch manifest departs.',
       specs: [
@@ -196,8 +135,8 @@
         ['Logistics', '2 crewed forklifts & scheduled bay trucks'],
         ['Revenue rule', 'Credited only on departed dispatch manifest'],
       ],
-      img: './media/delivery-ops.jpg',
-      alt: 'MillOS order-to-dispatch view showing active flour delivery tracking beside the conveyor.',
+      img: './media/packer.webp',
+      alt: 'Grain passing through a metering gate in the packer.',
     },
   };
 
@@ -328,11 +267,17 @@
   // 8. Curated Gallery Switcher
   const SHOTS = {
     floor: {
-      src: './media/milling-floor.jpg',
-      alt: 'Inside the MillOS milling hall showing four verdigris roller mills, elevated golden plansifters, conveyors, and the soundtrack dock.',
-      title: 'Milling Hall & Elevated Plansifters',
+      src: './media/roller.webp',
+      alt: 'A teal roller mill beneath the feed pipes on the milling floor.',
+      title: 'The roller floor',
+      caption: 'Look inside the casing to see how the rolls break open a grain of wheat.',
+    },
+    control: {
+      src: './media/control-room.webp',
+      alt: 'Two operators at the control desk above the milling floor.',
+      title: 'Above the line',
       caption:
-        'Real-time roller mills, oscillating sifters, conveyor streams, and the built-in eight-track soundtrack dock.',
+        'From the glazed control room, the operators can see the machines behind the readings.',
     },
     delivery: {
       src: './media/delivery-ops.jpg',

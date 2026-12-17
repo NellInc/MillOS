@@ -1,5 +1,5 @@
 {
-  "audio_analyzed": "/Users/nellwatson/.gemini/antigravity/brain/ba1644bf-e677-44de-96ba-99556dad50a9/scratch/millos-explainer/narration.wav",
+  "audio_analyzed": "narration.wav",
   "narration_wav_sha256": "ab59298695b3b91738d61e27d4218335b5fd2d4451ef58f1b74fca46aa44d074",
   "final_audio_wav_sha256": "6021b2bd7cc61dbac9c5a64c7a38ab61c9783fd9c55176b3ee87187bdf578a5b",
   "narration_offset_seconds": 2.0,
@@ -9,9 +9,9 @@
   "measured_word_count": 423,
   "wording_authority": "video/explainer-20261207/narration.txt",
   "timing_authority": "openai/whisper-1 measured word timings on narration.wav + 2.0s mix offset",
-  "cue_count": 47,
+  "cue_count": 48,
   "vtt_path": "public/video/millos-explainer.vtt",
-  "vtt_sha256": "fee54699c9e28aa79e01aac571f2b80e97f2c9dde9a0269e288f8cda0dae5407",
+  "vtt_sha256": "554d4d39306a9fde77eb06cd2dbdc6e48f8a74cb6f628a6e448d8b109fbbe4cc",
   "chapters": [
     {
       "id": "01-opening",
@@ -58,5 +58,8 @@
       "start": 162.63,
       "end": 169.9
     }
-  ]
+  ],
+  "video_sha256": "87bdf965d96a9fafb6b7f12880a6d03a068a809c604dade42383a84ad41706d7",
+  "aac_packets_sha256": "96d824da3f3f910185cb3e1e1651e215812c1a78640c9498401af2d279dd9e70",
+  "mapping": "Original AAC stream copied without edits. Cues 19 to 23 regrouped against the original narration word timings including the two-second offset."
 }

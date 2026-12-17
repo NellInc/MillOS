@@ -86,137 +86,142 @@ loading only released stock at docked bays and
 crediting revenue only when a dispatch manifest departs.
 
 19
-00:01:08.280 --> 00:01:20.780
-Beneath the factory floor sits a simulated SCADA
-workspace built to take industrial telemetry seriously.
+00:01:08.280 --> 00:01:11.160
+Beneath the factory floor sits
+a simulated SCADA workspace
 
 20
-00:01:20.800 --> 00:01:21.200
+00:01:11.180 --> 00:01:14.600
+built to take industrial
+telemetry seriously.
+
+21
+00:01:14.760 --> 00:01:18.480
 One hundred and twenty-two live tags stream
 into twenty-four-hour historian trends,
 
-21
-00:01:21.220 --> 00:01:22.600
+22
+00:01:18.600 --> 00:01:22.800
 paired with ISA-18.2-informed
 alarm lifecycles, fault injection,
 
-22
+23
 00:01:22.820 --> 00:01:24.540
 and six development protocol adapters.
 
-23
+24
 00:01:25.100 --> 00:01:26.880
 It makes no claim to
 control a physical plant,
 
-24
+25
 00:01:26.900 --> 00:01:29.620
 yet behaves with the discipline
 of a real control room.
 
-25
+26
 00:01:30.780 --> 00:01:32.620
 Working alongside you is a dual-brain AI.
 
-26
+27
 00:01:33.280 --> 00:01:34.180
 Every six seconds,
 
-27
+28
 00:01:34.200 --> 00:01:37.140
 a deterministic heuristic engine
 handles rapid tactical adjustments.
 
-28
+29
 00:01:38.080 --> 00:01:40.500
 Every forty-five seconds, an
 optional strategic model,
 
-29
+30
 00:01:40.520 --> 00:01:45.280
 running locally on WebGPU or with your own
 provider key held strictly in page memory,
 
-30
+31
 00:01:45.680 --> 00:01:50.380
 reasons across shifts, weather, and
 cascade risks to propose priced,
 
-31
+32
 00:01:50.400 --> 00:01:53.820
 multi-step floor decisions
 instead of silent overrides.
 
-32
+33
 00:01:53.840 --> 00:01:57.720
 MillOS also houses a local Workplace
 laboratory shaped by Semco, Mondragon,
 
-33
+34
 00:01:57.860 --> 00:01:59.700
 and Bilateral Alignment from Creed Space.
 
-34
+35
 00:02:00.320 --> 00:02:02.400
 Compare coordinator-led, team agreement,
 
-35
+36
 00:02:02.420 --> 00:02:05.200
 and member governance charters
 on the very same order plan.
 
-36
+37
 00:02:06.320 --> 00:02:08.860
 Test protected rest,
 revocable cover consent,
 
-37
+38
 00:02:09.080 --> 00:02:10.660
 and challengeable adviser decisions,
 
-38
+39
 00:02:10.680 --> 00:02:15.260
 with public relationship receipts and zero
 efficiency scores ever placed on people.
 
-39
+40
 00:02:16.140 --> 00:02:19.240
 At any moment, step out of orbit
 into first-person walk mode.
 
-40
+41
 00:02:19.900 --> 00:02:22.920
 Climb ladders across the milling
 hall, take the wheel of a forklift,
 
-41
+42
 00:02:23.320 --> 00:02:25.380
 run a four-exit emergency egress drill,
 
-42
+43
 00:02:25.540 --> 00:02:28.600
 or watch dusk settle over
 the town square and valley.
 
-43
+44
 00:02:29.580 --> 00:02:32.400
 Engineered with React,
 Three.js, Rapier physics,
 
-44
+45
 00:02:32.720 --> 00:02:34.480
 an interactive logistics layout planner,
 
-45
+46
 00:02:34.840 --> 00:02:37.280
 and an original eight-track soundtrack,
 
-46
+47
 00:02:37.300 --> 00:02:41.960
 MillOS is an open experiment in agentic
 simulation and genuine human-AI partnership.
 
-47
+48
 00:02:42.980 --> 00:02:46.200
 Step onto the milling floor
 and explore live at millos.net.
