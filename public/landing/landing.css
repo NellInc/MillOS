@@ -1171,6 +1171,18 @@ body.scrolled .site-header {
   .zone-tabs {
     grid-template-columns: 1fr;
   }
+  .brain-panel,
+  .scada-panel {
+    padding-inline: 0.875rem;
+  }
+  .alarm-rail {
+    gap: 0.125rem;
+    padding-inline: 0.25rem;
+  }
+  .alarm-pill,
+  .seg-btn {
+    padding-inline: 0.25rem;
+  }
   .scada-metrics {
     grid-template-columns: 1fr;
   }
