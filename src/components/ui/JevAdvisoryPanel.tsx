@@ -36,13 +36,15 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
   const local = provider === 'local';
   // Per-provider copy: Jev keeps the original keys; others add a suffix.
   const suffix =
-    provider === 'openai'
-      ? 'OpenAI'
-      : provider === 'haiku'
-        ? 'Anthropic'
-        : provider === 'local'
-          ? 'Local'
-          : '';
+    provider === 'gemini'
+      ? 'Gemini'
+      : provider === 'openai'
+        ? 'OpenAI'
+        : provider === 'haiku'
+          ? 'Anthropic'
+          : provider === 'local'
+            ? 'Local'
+            : '';
   const copy = (base: 'title' | 'apiKeyLabel' | 'consent' | 'send') =>
     t(`${base}${suffix}` as Parameters<typeof t>[0]);
   // Nothing leaves the device for the on-device model: no key, no consent.
@@ -176,13 +178,15 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
                 setConsent(false);
               }}
             >
-              {option === 'openai'
-                ? t('providerOpenAI')
-                : option === 'haiku'
-                  ? t('providerAnthropic')
-                  : option === 'local'
-                    ? t('providerLocal', { model: DEFAULT_WEBGPU_MODEL_LABEL })
-                    : t('providerJev')}
+              {option === 'gemini'
+                ? t('providerGemini')
+                : option === 'openai'
+                  ? t('providerOpenAI')
+                  : option === 'haiku'
+                    ? t('providerAnthropic')
+                    : option === 'local'
+                      ? t('providerLocal', { model: DEFAULT_WEBGPU_MODEL_LABEL })
+                      : t('providerJev')}
             </button>
           ))}
         </div>
