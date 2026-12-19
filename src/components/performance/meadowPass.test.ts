@@ -136,7 +136,7 @@ it('fixates across a line of print without drifting on pause', () => {
 });
 
 it('merges the hedge crowns into the bank with finite upward normals and matching vertex streams', async () => {
-  const { buildHillStreet } = await import('../environment/hillTown');
+  const { buildHillStreet } = await import('../environment/hillStreet');
   const g = buildHillStreet([], [], () => 0);
   try {
     const { position, normal, uv, color } = g.attributes;

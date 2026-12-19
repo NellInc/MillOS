@@ -1115,6 +1115,7 @@ describe('overhead spouting hangers', () => {
         // This is the Cartesian product of every rod and every sample. Keep
         // the strict comparison (including NaN), build diagnostics only on failure.
         const distance = near.distanceTo(point);
+        worstClearance = Math.min(worstClearance, distance - (radii[index] + rod.radius));
         if (!(distance > radii[index] + rod.radius))
           throw new Error(
             `rod ${rod.start} at ${point.toArray()}: ${distance} <= ${radii[index] + rod.radius}`

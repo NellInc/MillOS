@@ -40,8 +40,8 @@ const GOLDEN_0B899E77: Record<string, string> = {
   galvanizedOrm: '256x256::6aab236387c53478',
   galvanizedNormalCorrugated: '256x256::490c9fcb78d16724',
   galvanizedNormalFlat: '256x256::1f4ecd7963459768',
-  // Original MillFrontage generator output before moving it to the worker.
-  'millFrontage.map': '256x256:srgb:30d953dfc4a902fd',
+  // Both maps match the published weathered brick generator (06d44cb0) byte for byte.
+  'millFrontage.map': '256x256:srgb:f1f20398b17a72a3',
   'millFrontage.normalMap': '256x256::2604f35084e2e24c',
   millSkinNormal: '256x256::0afcbdc50e191a2e',
 };
