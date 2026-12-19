@@ -1,3 +1,4 @@
+import { InstancedTreeField } from './scenery/InstancedFoliage';
 import { tide, disturbance, updateTide, WeirSpray, sprayLight } from './exterior/WaterDisturbance';
 import { getRiverbankHedgePosition } from './exterior/riverbankHedgeGrounding';
 import {

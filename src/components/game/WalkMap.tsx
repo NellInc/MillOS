@@ -25,6 +25,7 @@ import { firstPersonPose } from '../../utils/firstPersonPose';
 import { WALKING_OBSTACLES } from '../../utils/walkingObstacles';
 import { ACCESSIBLE_WC, FACILITY_DOOR_APPROACHES } from '../facilities/facilityLayout';
 import { MILLOS_RIVER_CONFIG as river, getRiverCenterZ } from '../terrain/splatMapGenerator';
+import type { Direction } from './walkDirections';
 import { miniMapMessages } from './MiniMap.messages';
 
 const {

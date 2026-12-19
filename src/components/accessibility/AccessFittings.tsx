@@ -1180,7 +1180,7 @@ export function createLoopSign() {
 function TownHallAccess() {
   const ramp = useMemo(createTownHallRamp, []);
   const corduroy = useMemo(createCorduroy, []);
-  const sign = useMemo(createTownHallSigns, []);
+  const sign = useMemo(createLoopSign, []);
   const barsRef = useRef<THREE.Mesh>(null);
   useEffect(
     () => () => {

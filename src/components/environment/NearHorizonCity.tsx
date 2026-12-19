@@ -143,7 +143,11 @@ export const buildNearCitySpecs = (
         : Math.floor(deterministicNoise(index, 7) * 3);
     // Keep the inward corners of every plinth in its own angular plot.
     // Unbounded jitter merged seven pairs of houses, burying 70 windows.
-    const occupied = Math.atan2(width / 2 + 0.65, radius - depth / 2 - 0.65);
+    // Keep the plot centre fixed when the church replaces a wider terrace.
+    const reserved = index === NEAR_CITY_FORM.churchLot;
+    const lotWidth = reserved ? Math.max(width, 18) : width;
+    const lotDepth = reserved ? Math.max(depth, 9) : depth;
+    const occupied = Math.atan2(lotWidth / 2 + 0.65, radius - lotDepth / 2 - 0.65);
     const spread = Math.max(0, Math.min(0.0225, step / 2 - occupied));
     const angle =
       THREE.MathUtils.lerp(left, right, progress) + (2 * deterministicNoise(index, 6) - 1) * spread;
@@ -350,7 +354,6 @@ const CITY_BODY_COLOURS = [
 const CITY_TREE_MATERIAL = new THREE.MeshStandardMaterial({
   map: makeOrchardSpray(),
   alphaTest: 0.35,
-  vertexColors: true,
   roughness: 1,
   metalness: 0,
   // Both crowns carry a colour attribute (the sphere's is white), so the
@@ -977,7 +980,11 @@ export function buildNearCityWindows(
     const addFace = (yaw: number, span: number, reach: number, face: number) => {
       const normalX = Math.sin(yaw),
         normalZ = Math.cos(yaw);
-      const columns = building.spire ? 1 : face === 0 ? frontBays(span) : Math.max(2, Math.floor((span - 1) / 2.5));
+      const columns = building.spire
+        ? 1
+        : face === 0
+          ? frontBays(span)
+          : Math.max(2, Math.floor((span - 1) / 2.5));
       const firstOnFace = result.length;
       for (let floor = building.spire ? floors - 1 : 0; floor < floors; floor++) {
         for (let column = 0; column < columns; column++) {
@@ -1370,7 +1377,10 @@ export const NearHorizonCity: React.FC = () => {
       const texture = bakeTownLight(buildings, trees);
       townAtlas.value = texture;
       const street = buildHillStreet(buildings, windows, sampleFoothillGroundHeight);
-      const trim = buildHillTownTrim(buildings.map(b => ({ ...b, rise: nearCityRoofRise(b) })), nearCityChimneys(buildings));
+      const trim = buildHillTownTrim(
+        buildings.map((b) => ({ ...b, rise: nearCityRoofRise(b) })),
+        nearCityChimneys(buildings)
+      );
       const terrace = new THREE.Mesh(street, CITY_TRIM_MATERIAL);
       const gables = new THREE.Mesh(trim, CITY_TRIM_MATERIAL);
       terrace.name = 'hill-town-terrace';
@@ -1388,7 +1398,7 @@ export const NearHorizonCity: React.FC = () => {
     };
     const off = [onVisualTerm('atmCityForm', update), onVisualTerm('atmCityTown', update)];
     return () => {
-      off.forEach(unsubscribe => unsubscribe());
+      off.forEach((unsubscribe) => unsubscribe());
       clear?.();
     };
   }, [layouts, wood]);

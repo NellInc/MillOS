@@ -5,7 +5,7 @@ import { PERSONNEL_DOOR, PERSONNEL_DOORS } from '../../constants/accessibilityLa
 import { PROCESS_GALLERY_POST_X, SITE_LAYOUT } from '../../constants/siteLayout';
 import { getSpoutRiserX } from '../flow/spoutRoutes';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET } from '../../constants/renderLayers';
-import { FRONTAGE_TEXTURE_RECIPES } from '../../utils/startupTextureRecipes';
+import { millFrontageMaps } from '../../textures/brick';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { addRoofLanterns, type MillRoof } from './millLanterns';
 import { createLinearDataTexture } from '../../utils/textureGenerator';
@@ -671,8 +671,7 @@ const spill = new THREE.MeshBasicMaterial({
 });
 const wash = wallWash();
 const masonry = new THREE.MeshStandardMaterial({
-  map: FRONTAGE_TEXTURE_RECIPES.frontageBrick(),
-  normalMap: FRONTAGE_TEXTURE_RECIPES.frontageNormal(),
+  ...millFrontageMaps(),
   normalScale: new THREE.Vector2(0.79, 0.79),
   emissiveMap: wash,
   emissive: '#ffc083',
