@@ -927,12 +927,36 @@ function hedgeSolids(): WalkingSolid[] {
  */
 export const WALKING_OBSTACLES: readonly WalkingSolid[] = buildWalkingObstacles();
 
+// Expand static bounds once so an ordinary walker needs only the cell at
+// their centre. Keep source order and object identity (the lift gate moves).
+const cellSize = 16;
+const indexedRadius = 1;
+const cells = new Map<number, Map<number, WalkingSolid[]>>();
+for (const box of WALKING_OBSTACLES) {
+  const lastX = Math.floor((box.maxX + indexedRadius) / cellSize);
+  const lastZ = Math.floor((box.maxZ + indexedRadius) / cellSize);
+  for (let ix = Math.floor((box.minX - indexedRadius) / cellSize); ix <= lastX; ix++) {
+    let column = cells.get(ix);
+    if (!column) cells.set(ix, (column = new Map()));
+    for (let iz = Math.floor((box.minZ - indexedRadius) / cellSize); iz <= lastZ; iz++) {
+      let bucket = column.get(iz);
+      if (!bucket) column.set(iz, (bucket = []));
+      bucket.push(box);
+    }
+  }
+}
+
 /** The solid a body of `radius` standing at (x, z) would overlap, if any. */
 export function walkingObstacleAt(x: number, z: number, radius = 0.4): WalkingSolid | null {
   if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius < 0) {
     return null;
   }
-  for (const box of WALKING_OBSTACLES) {
+  const candidates =
+    radius > indexedRadius
+      ? WALKING_OBSTACLES
+      : cells.get(Math.floor(x / cellSize))?.get(Math.floor(z / cellSize));
+  if (!candidates) return null;
+  for (const box of candidates) {
     if (
       !(
         x + radius > box.minX &&

@@ -132,16 +132,17 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+const { imul, floor } = Math;
 const intHash = (x: number, y: number, salt: number): number => {
-  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(salt, 1442695041);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  let h = imul(x | 0, 374761393) ^ imul(y | 0, 668265263) ^ imul(salt, 1442695041);
+  h = imul(h ^ (h >>> 13), 1274126177);
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 };
 
 const valueNoise = (x: number, y: number, salt: number): number => {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
+  const ix = floor(x);
+  const iy = floor(y);
   const fx = x - ix;
   const fy = y - iy;
   const sx = fx * fx * (3 - 2 * fx);
@@ -504,14 +505,7 @@ const COARSE = 256;
 /** `getTerrainGridSegments('medium')`: the grid whose relief the crowns read. */
 const RELIEF_GRID_SEGMENTS = 64;
 
-function bilinear(field: Float32Array, n: number, gx: number, gy: number): number {
-  const x = Math.min(Math.max(gx, 0), n - 1);
-  const y = Math.min(Math.max(gy, 0), n - 1);
-  const ix = Math.min(Math.floor(x), n - 2);
-  const iy = Math.min(Math.floor(y), n - 2);
-  const fx = x - ix;
-  const fy = y - iy;
-  const i = iy * n + ix;
+function bilinear(field: Float32Array, n: number, i: number, fx: number, fy: number): number {
   const top = field[i] + (field[i + 1] - field[i]) * fx;
   const bottom = field[i + n] + (field[i + n + 1] - field[i + n]) * fx;
   return top + (bottom - top) * fy;
@@ -672,24 +666,41 @@ function bakeGroundCharacter(): THREE.DataTexture {
   const height = new Float32Array(n * n);
   const damp = new Float32Array(n * n);
   const data = new Uint8Array(n * n * 4);
+  // Every field shares the same square grid. Resolve its clamped footprint
+  // once per axis, preserving the original double precision at both edges.
   const coarseScale = c / n;
+  const cell = new Uint16Array(n);
+  const fraction = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    const u = Math.min(Math.max((k + 0.5) * coarseScale - 0.5, 0), c - 1);
+    cell[k] = Math.min(Math.floor(u), c - 2);
+    fraction[k] = u - cell[k];
+  }
+  const rowSpots: (typeof WEAR_SPOTS)[number][] = [];
   const border = 12 / texel; // texels of fade to neutral at the clamped edge
   for (let py = 0; py < n; py++) {
     const z = worldZ(py);
-    const gy = (py + 0.5) * coarseScale - 0.5;
+    const row = cell[py] * c;
+    const fy = fraction[py];
+    // Only test the pier and farm wear circles on scanlines they reach.
+    rowSpots.length = 0;
+    for (const spot of WEAR_SPOTS) {
+      if (Math.abs(z - spot[1]) < spot[2] * 1.6) rowSpots.push(spot);
+    }
     for (let px = 0; px < n; px++) {
       const x = worldX(px);
       const i = py * n + px;
-      const gx = (px + 0.5) * coarseScale - 0.5;
-      const relief = bilinear(reliefC, c, gx, gy);
-      const water = bilinear(waterC, c, gx, gy);
-      const formal = bilinear(lawnC, c, gx, gy);
+      const corner = row + cell[px];
+      const fx = fraction[px];
+      const relief = bilinear(reliefC, c, corner, fx, fy);
+      const water = bilinear(waterC, c, corner, fx, fy);
+      const formal = bilinear(lawnC, c, corner, fx, fy);
       const edge = Math.min(px, py, n - 1 - px, n - 1 - py);
       const fade = smoothstep(0, border, edge);
 
       const dHard = Math.min(dPaved[i], dFoot[i]);
       const rag = fbm(x, z, 3.1, 2, 11);
-      const patchy = bilinear(patchyC, c, gx, gy);
+      const patchy = bilinear(patchyC, c, corner, fx, fy);
 
       // Lush and dry. Water margins run lush for ~18 m; the meadow swells dry
       // out on their crowns and the shallow hollows hold damp; a 55 m and a
@@ -698,7 +709,7 @@ function bakeGroundCharacter(): THREE.DataTexture {
       const wet = 1 - smoothstep(1.5, 18, water);
       const crown = smoothstep(1.2, 6, relief);
       const hollow = smoothstep(-0.15, -0.7, relief);
-      const drift = bilinear(driftC, c, gx, gy);
+      const drift = bilinear(driftC, c, corner, fx, fy);
       let lush =
         0.5 + 0.42 * wet + 0.25 * hollow - 0.34 * crown + 0.42 * drift + 0.16 * (patchy - 0.5);
 
@@ -714,10 +725,10 @@ function bakeGroundCharacter(): THREE.DataTexture {
       const crownLush = lush;
       const open = (1 - formal) * smoothstep(2, 8, dHard);
       const margin =
-        (1 - smoothstep(1.0, 2.4 + 1.8 * rag, bilinear(parcelEdgeC, c, gx, gy))) * open;
-      kept = Math.max(kept, bilinear(parcelKeptC, c, gx, gy) * open);
-      const parcelWear = bilinear(parcelWearC, c, gx, gy);
-      lush += bilinear(parcelLushC, c, gx, gy) * open * (1 - margin);
+        (1 - smoothstep(1.0, 2.4 + 1.8 * rag, bilinear(parcelEdgeC, c, corner, fx, fy))) * open;
+      kept = Math.max(kept, bilinear(parcelKeptC, c, corner, fx, fy) * open);
+      const parcelWear = bilinear(parcelWearC, c, corner, fx, fy);
+      lush += bilinear(parcelLushC, c, corner, fx, fy) * open * (1 - margin);
       lush += 0.2 * margin;
       kept *= 1 - margin;
 
@@ -744,8 +755,8 @@ function bakeGroundCharacter(): THREE.DataTexture {
       wear = Math.max(wear, parcelWear * open);
       // Indexed and squared-first: this runs a million times, and iterator
       // destructuring plus Math.hypot here cost seconds.
-      for (let s = 0; s < WEAR_SPOTS.length; s++) {
-        const spot = WEAR_SPOTS[s];
+      for (let s = 0; s < rowSpots.length; s++) {
+        const spot = rowSpots[s];
         const ex = x - spot[0];
         const ez = z - spot[1];
         const reach = spot[2] * 1.6;
@@ -769,7 +780,7 @@ function bakeGroundCharacter(): THREE.DataTexture {
         wear = Math.max(wear, track * 0.7, poach);
         lush = Math.min(lush, 0.62);
       }
-      const scald = smoothstep(0.74, 0.86, bilinear(scaldC, c, gx, gy));
+      const scald = smoothstep(0.74, 0.86, bilinear(scaldC, c, corner, fx, fy));
       wear = Math.max(wear, scald * (1 - kept) * smoothstep(0.45, 0.2, crownLush) * 0.75);
 
       lush = 0.5 + (clamp01(lush) - 0.5) * fade;
