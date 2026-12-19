@@ -3,6 +3,8 @@ import { defineMessages } from '../../i18n';
 export const displayMessages = defineMessages({
   en: {
     simulation: 'Simulation',
+    alarm: 'Alarm · {tag} {type}',
+    acknowledged: 'Ack · {tag} {type}',
     live: 'Equipment',
     millAverage: 'Mill feed average',
     packingAverage: 'Packing average',
@@ -46,6 +48,8 @@ export const displayMessages = defineMessages({
   },
   'pt-BR': {
     simulation: 'Simulação',
+    alarm: 'Alarme · {tag} {type}',
+    acknowledged: 'Reconhecido · {tag} {type}',
     live: 'Equipamento',
     millAverage: 'Vazão média dos moinhos',
     packingAverage: 'Vazão média de ensaque',

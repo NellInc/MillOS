@@ -109,9 +109,10 @@ export function createWorkerFootwear(source: THREE.SkinnedMesh, kind: 'boot' | '
     }[] = [];
   const material = source.material as THREE.MeshStandardMaterial;
   if (!material.isMeshStandardMaterial || Array.isArray(source.material)) return null;
-  const lace = new THREE.Color('#a59c7c');
+  const lace = new THREE.Color(kind === 'boot' ? '#b38e59' : '#9caaad');
   lace.setRGB(lace.r / material.color.r, lace.g / material.color.g, lace.b / material.color.b);
   if (!lace.toArray().every(Number.isFinite)) return null;
+  const underLace = lace.clone().multiplyScalar(0.57);
   // Parallel lift preserves shared roof edges across faceted donor triangles.
   const lift = new THREE.Vector3(0, 1, 0);
   const clip = (polygon: Point[], distance: (p: THREE.Vector3) => number) => {
@@ -179,7 +180,15 @@ export function createWorkerFootwear(source: THREE.SkinnedMesh, kind: 'boot' | '
       positions.push(...p.toArray());
       uvs.push(...polygon[i % n].uv.toArray());
       skin.push(polygon[i % n].weights);
-      tones.push(feature === 'laces' ? lace : new THREE.Color(0.62, 0.62, 0.62));
+      tones.push(
+        feature === 'laces'
+          ? i < n || (cut === 1 && !over)
+            ? underLace
+            : lace
+          : cut === 4
+            ? new THREE.Color(1.95, 1.68, 1.31)
+            : new THREE.Color(0.43, 0.46, 0.52)
+      );
     });
     // Adjacent donor triangles meet along one fitted ribbon. Cancel their
     // internal side walls, retaining closed continuous outer construction.
@@ -213,6 +222,7 @@ export function createWorkerFootwear(source: THREE.SkinnedMesh, kind: 'boot' | '
     { feature: 'laces', row: 0.6, slope: -0.35 },
     { feature: 'laces', row: 0.6, slope: 0.35 },
     { feature: 'laces', row: 0.72, slope: 0 },
+    { feature: 'toe', row: 0.865, slope: 0 },
   ] as const;
   for (const { ids, side, points } of triangles) {
     const box = tops[side],
@@ -221,8 +231,8 @@ export function createWorkerFootwear(source: THREE.SkinnedMesh, kind: 'boot' | '
       centre = (box.min.x + box.max.x) / 2;
     for (const [cut, { feature, row, slope }] of cuts.entries()) {
       const z = box.min.z + length * row,
-        halfWidth = width * (feature === 'toe' ? 0.35 : 0.27),
-        thickness = feature === 'toe' ? 0.001 : 0.0015,
+        halfWidth = width * (feature === 'toe' ? (cut === 4 ? 0.3 : 0.35) : 0.27),
+        thickness = feature === 'toe' ? (cut === 4 ? 0.0011 : 0.0023) : 0.0019,
         line = (p: THREE.Vector3) => p.z - z + slope * (p.x - centre);
       let polygon = clip(points, (p) => p.x - centre + halfWidth);
       polygon = clip(polygon, (p) => centre + halfWidth - p.x);
@@ -287,10 +297,20 @@ export function createWorkerFootwear(source: THREE.SkinnedMesh, kind: 'boot' | '
   for (let i = 0; i < count; i++) {
     const y = i < a.position.count ? a.position.getY(i) : 1,
       tone = kind === 'shoe' && y < 0.022 ? 0.48 : kind === 'shoe' && y < 0.032 ? 1.3 : 1;
-    colours.set(
-      i < a.position.count ? [tone, tone, tone] : tones[i - a.position.count].toArray(),
-      i * 3
-    );
+    if (i < a.position.count) {
+      // Recess the rubber outsole and pick out a narrow leather welt.
+      // Shade only; the sensor box and original tread remain exact.
+      const welt =
+        kind === 'boot'
+          ? THREE.MathUtils.smoothstep(y, 0.014, 0.023) *
+            (1 - THREE.MathUtils.smoothstep(y, 0.028, 0.038))
+          : 0;
+      const gain =
+        tone * (kind === 'boot' ? 0.39 + 0.61 * THREE.MathUtils.smoothstep(y, 0.014, 0.039) : 1);
+      colours[3 * i] = gain + 1.52 * welt;
+      colours[3 * i + 1] = gain + 0.58 * welt;
+      colours[3 * i + 2] = gain + 0.12 * welt;
+    } else tones[i - a.position.count].toArray(colours, i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
   geometry.setIndex([

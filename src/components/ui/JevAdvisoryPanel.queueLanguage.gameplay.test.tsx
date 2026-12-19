@@ -52,6 +52,7 @@ describe('advisory queue names in Portuguese', () => {
       receivedAt: Date.now(),
     });
     render(<JevAdvisoryPanel />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Jev 1.14 · OpenRouter' }));
     fireEvent.change(screen.getByLabelText(/chave de API do OpenRouter/i), {
       target: { value: `sk-or-v1-${'test-only-'.repeat(5)}` },
     });

@@ -26,17 +26,29 @@ export const STARTUP_TEXTURE_RECIPES = {
 
 export type StartupTextureRecipeName = keyof typeof STARTUP_TEXTURE_RECIPES;
 
-/**
- * The shared bake's three longest jobs (grass, grass roughness, tarmac) still
- * start first so no worker ends alone on one of them; the scene recipes, also
- * slowest first, follow, then the rest of the shared set.
- */
-const LONGEST_SHARED = 3;
+// Across three full bakes these ten recipes accounted for over half the
+// generation time. Start the long jobs together instead of leaving terrain
+// behind the smaller scene maps. Also bounds the worker's reusable cache.
+export const EXPENSIVE_BAKES = new Set<StartupTextureRecipeName>([
+  'terrainGrass',
+  'grassColor',
+  'factoryFloorMacro',
+  'terrainSurfaceMaps',
+  'storageTankShell_3x10',
+  'gravelPathColor',
+  'gravelPathRoughness',
+  'gravelPathNormal',
+  'terrainDirtDetail',
+  'tarmacColor',
+]);
 
 export const STARTUP_TEXTURE_BAKE_ORDER: readonly StartupTextureRecipeName[] = [
-  ...SHARED_TEXTURE_BAKE_ORDER.slice(0, LONGEST_SHARED),
-  ...(Object.keys(SCENE_TEXTURE_RECIPES) as SceneTextureRecipeName[]),
-  ...SHARED_TEXTURE_BAKE_ORDER.slice(LONGEST_SHARED),
+  ...EXPENSIVE_BAKES,
+  ...SHARED_TEXTURE_BAKE_ORDER.slice(0, 3).filter((key) => !EXPENSIVE_BAKES.has(key)),
+  ...(Object.keys(SCENE_TEXTURE_RECIPES) as SceneTextureRecipeName[]).filter(
+    (key) => !EXPENSIVE_BAKES.has(key)
+  ),
+  ...SHARED_TEXTURE_BAKE_ORDER.slice(3).filter((key) => !EXPENSIVE_BAKES.has(key)),
   'frontageBrick',
   'frontageNormal',
 ];

@@ -141,6 +141,19 @@ class AudioManager {
     return this._initialized;
   }
 
+  /** Walk detail may borrow an existing live mix, never open an audio device.
+   * Master, tab visibility and the machinery slider keep one authority. */
+  get walkOutput(): GainNode | null {
+    return this._initialized &&
+      !this._muted &&
+      this._volume > 0 &&
+      this._machineVolume > 0 &&
+      this._isTabVisible &&
+      this.audioContext?.state === 'running'
+      ? this.machineBus
+      : null;
+  }
+
   // Ambient sound nodes
   private ambientNodes: {
     machineryHum?: { source: AudioBufferSourceNode; gain: GainNode };

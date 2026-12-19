@@ -12,6 +12,7 @@ import {
 } from '../constants/publicRealmLayout';
 import { RIVERBANK_HEDGE_TRANSLATION_XZ } from '../components/exterior/riverbankHedgeGrounding';
 import { LIFT_GATE, LIFT_JAMBS } from '../constants/galleryLayout';
+import { MEADOW_ROW_SOLIDS, MILL_STOP_FITTINGS, WAY_SOLIDS } from '../constants/meadowWay';
 import { galleryLift } from '../stores/galleryLift';
 import { facilityWalkingSolids } from '../components/facilities/facilityLayout';
 import { PERSONNEL_DOOR, PERSONNEL_DOORS } from '../constants/accessibilityLayout';
@@ -808,7 +809,21 @@ function buildWalkingObstacles(): WalkingSolid[] {
       toStation
     )
   );
-  solids.push(...villageCivicSolids(), ...hedgeSolids(), ...CANAL_VERGE_SOLIDS);
+  solids.push(
+    ...villageCivicSolids(),
+    ...hedgeSolids(),
+    ...CANAL_VERGE_SOLIDS,
+    ...WAY_SOLIDS,
+    ...MEADOW_ROW_SOLIDS
+  );
+  for (const [name, x, z, width, depth] of MILL_STOP_FITTINGS)
+    solids.push({
+      id: 'mill-stop-' + name,
+      minX: x - width,
+      maxX: x + width,
+      minZ: z - depth,
+      maxZ: z + depth,
+    });
   const {
     banks: [west, east],
     toe,

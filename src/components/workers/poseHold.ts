@@ -26,7 +26,10 @@ import type { WorkerMotionState } from './workerTypes';
  * physical save capture whole.
  */
 const settled = new WeakSet<WorkerMotionState>();
-const held = new WeakMap<WorkerMotionState, { root: THREE.Object3D; nodes: THREE.Object3D[] }>();
+const held = new WeakMap<
+  WorkerMotionState,
+  { root: THREE.Object3D; nodes: THREE.Object3D[]; releaseSkins: (() => void)[] }
+>();
 /** A held root's self-placed subtrees: all that the shield still updates. */
 const heldRoots = new WeakMap<THREE.Object3D, THREE.Object3D[]>();
 
@@ -52,6 +55,46 @@ export const isPoseHeld = (motion: WorkerMotionState): boolean => held.has(motio
  */
 export const SELF_PLACED = 'poseHoldSelfPlaced';
 
+// WebGLObjects updates each visible skeleton once per renderer frame, even
+// under a held root. Only skip a palette write if every input to Three's
+// Skeleton.update is unchanged. A moved parent, rebinding or a replacement
+// texture must reach the GPU before this draw, including the shadow pass.
+function holdPalette(skin: THREE.Skeleton): () => void {
+  const update = skin.update;
+  const count = skin.bones.length;
+  const inputs = new Float64Array(count * 32);
+  let texture: THREE.DataTexture | null = null;
+  let palette: Float32Array | null = null;
+  const refresh = () => {
+    if (skin.bones.length !== count || skin.boneInverses.length !== count) {
+      texture = null;
+      update.call(skin);
+      return;
+    }
+    let dirty = !texture || texture !== skin.boneTexture || palette !== skin.boneMatrices;
+    for (let i = 0; i < count; i++) {
+      const world = skin.bones[i].matrixWorld.elements;
+      const inverse = skin.boneInverses[i].elements;
+      const k = i * 32;
+      for (let j = 0; j < 16; j++) {
+        if (inputs[k + j] !== world[j] || inputs[k + 16 + j] !== inverse[j]) {
+          dirty = true;
+          inputs[k + j] = world[j];
+          inputs[k + 16 + j] = inverse[j];
+        }
+      }
+    }
+    if (!dirty) return;
+    update.call(skin);
+    texture = skin.boneTexture;
+    palette = skin.boneMatrices;
+  };
+  skin.update = refresh;
+  return () => {
+    if (skin.update === refresh) Reflect.deleteProperty(skin, 'update');
+  };
+}
+
 /**
  * Stop three recomposing this subtree. Objects that already manage their own
  * matrix (`matrixAutoUpdate` false) are left alone and stay that way, and so is
@@ -61,10 +104,21 @@ export function holdPose(motion: WorkerMotionState, root: THREE.Object3D): void 
   if (held.has(motion)) return;
   const nodes: THREE.Object3D[] = [];
   const selfPlaced: THREE.Object3D[] = [];
+  const releaseSkins: (() => void)[] = [];
   const visit = (node: THREE.Object3D): void => {
     if (node.userData[SELF_PLACED] === true) {
       selfPlaced.push(node);
       return;
+    }
+    if (node instanceof THREE.SkinnedMesh) {
+      const skin = node.skeleton;
+      if (
+        skin &&
+        !Object.hasOwn(skin, 'update') &&
+        skin.update === THREE.Skeleton.prototype.update &&
+        skin.bones.every(Boolean)
+      )
+        releaseSkins.push(holdPalette(skin));
     }
     if (node.matrixAutoUpdate) {
       node.matrixAutoUpdate = false;
@@ -73,7 +127,7 @@ export function holdPose(motion: WorkerMotionState, root: THREE.Object3D): void 
     for (const child of node.children) visit(child);
   };
   visit(root);
-  held.set(motion, { root, nodes });
+  held.set(motion, { root, nodes, releaseSkins });
   heldRoots.set(root, selfPlaced);
 }
 
@@ -155,5 +209,6 @@ export function releaseHeldPose(motion: WorkerMotionState): void {
   if (!entry) return;
   held.delete(motion);
   heldRoots.delete(entry.root);
+  for (const release of entry.releaseSkins) release();
   for (const node of entry.nodes) node.matrixAutoUpdate = true;
 }

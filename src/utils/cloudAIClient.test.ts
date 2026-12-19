@@ -443,12 +443,12 @@ describe('CloudAIClient browser BYOK contract', () => {
     expect(result).toMatchObject({ inputTokens: 90, outputTokens: 60 });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent'
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-helium:generateContent'
     );
     expect(url).not.toContain('private-key');
     expect(init.headers).toMatchObject({ 'x-goog-api-key': 'private-key' });
     expect(JSON.parse(init.body as string).generationConfig.thinkingConfig).toEqual({
-      thinkingLevel: 'high',
+      thinkingLevel: 'xhigh',
     });
   });
 
@@ -498,17 +498,25 @@ describe('CloudAIClient browser BYOK contract', () => {
       provider: { max_price: { prompt: 2, completion: 10 } },
     });
     expect(bodies[1]).toMatchObject({
-      model: 'google/gemini-3.8-flash',
-      provider: { max_price: { prompt: 0.825, completion: 4.125 } },
+      model: 'google/gemini-4-helium',
+      reasoning: { effort: 'xhigh' },
+      provider: { max_price: { prompt: 0.3, completion: 2.5 } },
     });
     expect(bodies[1].prompt_cache_options).toBeUndefined();
   });
 
-  it('recommends Haiku 5.5 and Luna 6, direct and through OpenRouter', () => {
+  it('recommends Gemini 4 Helium (xhigh backup), Haiku 5.5, and Luna 6, direct and through OpenRouter', () => {
     const recommended = (Object.keys(CLOUD_MODELS) as (keyof typeof CLOUD_MODELS)[]).filter(
       (backend) => CLOUD_MODELS[backend].recommended
     );
-    expect(recommended.sort()).toEqual(['haiku', 'luna', 'openrouter-haiku', 'openrouter-luna']);
+    expect(recommended.sort()).toEqual([
+      'gemini',
+      'haiku',
+      'luna',
+      'openrouter-gemini',
+      'openrouter-haiku',
+      'openrouter-luna',
+    ]);
   });
 
   it('aborts an in-flight OpenRouter key-limit check when requests are cancelled', async () => {

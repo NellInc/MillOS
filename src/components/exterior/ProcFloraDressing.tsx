@@ -10,6 +10,7 @@
  */
 import React, { Suspense, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
 import { nearRiverFootbridge, SITE_LAYOUT } from '../../constants/siteLayout';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import {
@@ -1254,6 +1255,40 @@ export function shadeFloraPart(source: THREE.BufferGeometry, height: number, fol
   return result.setAttribute('color', colors);
 }
 
+// Several Draco branch rings end in coincident vertices. They shade no
+// pixels, yet every tree submits the triangles to both colour and depth.
+// Keep even hairline faces, ordering, seams, source bounds and loader ownership.
+export function compactBranchIndex(source: THREE.BufferGeometry) {
+  const ix = source.index,
+    p = source.attributes.position;
+  if (
+    !ix ||
+    !p ||
+    ix.count % 3 ||
+    source.groups.length ||
+    source.drawRange.start !== 0 ||
+    source.drawRange.count !== Infinity
+  )
+    return ix;
+  const same = (a: number, b: number) =>
+    p.getX(a) === p.getX(b) && p.getY(a) === p.getY(b) && p.getZ(a) === p.getZ(b);
+  let keep: number[] | undefined;
+  for (let i = 0; i < ix.count; i += 3) {
+    const a = ix.getX(i),
+      b = ix.getX(i + 1),
+      c = ix.getX(i + 2);
+    if (same(a, b) || same(a, c) || same(b, c)) keep ??= Array.from(ix.array.subarray(0, i));
+    else keep?.push(a, b, c);
+  }
+  if (!keep?.length) return ix;
+  return ix.array instanceof Uint32Array
+    ? new THREE.Uint32BufferAttribute(keep, 1)
+    : new THREE.Uint16BufferAttribute(keep, 1);
+}
+const branches = visualTerm('journeyBranches');
+const subscribeBranches = (fn: () => void) => onVisualTerm('journeyBranches', fn);
+const readBranches = () => branches.value > 0;
+
 function collectGlbPrimitives(scene: THREE.Object3D): MeshPrimitiveEntry[] {
   const entries: MeshPrimitiveEntry[] = [];
   scene.updateMatrixWorld(true);
@@ -1330,10 +1365,13 @@ interface FloraDraw {
 const InstancedGlbPart: React.FC<FloraDraw & { readonly height: number }> = React.memo(
   ({ entry, height, placements, name, castShadow }) => {
     const reference = useGraphicsStore((state) => state.graphics.perfDebug.disableValleyLight);
-    const shaded = useMemo(
-      () => shadeFloraPart(entry.geometry, height, entry.isFoliage),
-      [entry, height]
-    );
+    const compact = React.useSyncExternalStore(subscribeBranches, readBranches, readBranches);
+    const shaded = useMemo(() => {
+      const g = shadeFloraPart(entry.geometry, height, entry.isFoliage);
+      if (compact && !entry.isFoliage && g !== entry.geometry)
+        g.setIndex(compactBranchIndex(entry.geometry));
+      return g;
+    }, [entry, height, compact]);
     React.useEffect(
       () => () => {
         if (shaded !== entry.geometry) shaded.dispose();
@@ -1341,14 +1379,15 @@ const InstancedGlbPart: React.FC<FloraDraw & { readonly height: number }> = Reac
       [shaded, entry]
     );
     const geometry = reference ? entry.geometry : shaded;
+    // Partition on the original count so culling bounds stay identical.
 
     const cells = useMemo(
       () =>
         floraPockets(
           placements,
-          (geometry.index?.count ?? geometry.getAttribute('position').count) / 3
+          (entry.geometry.index?.count ?? entry.geometry.getAttribute('position').count) / 3
         ),
-      [placements, geometry]
+      [placements, entry]
     );
     return (
       <>

@@ -321,6 +321,7 @@ describe('static batch partition', () => {
     const candidates = collectStaticBatchCandidates(root);
     const batches = createStaticMeshBatches(root, candidates, 'partition', 2);
     const digest = createHash('sha256');
+    let indexedMerges = 0;
     for (const batch of batches) {
       const mesh = batch.mesh;
       digest.update(
@@ -328,12 +329,28 @@ describe('static batch partition', () => {
       );
       if (mesh instanceof THREE.InstancedMesh)
         digest.update(new Uint8Array(mesh.instanceMatrix.array.buffer));
-      for (const [name, attribute] of Object.entries(mesh.geometry.attributes)) {
+      // Hash corners in submission order, keeping the original r186 golden.
+      // A shared corner must still point at exactly its source vertex.
+      let stream = mesh.geometry;
+      if (!(mesh instanceof THREE.InstancedMesh) && stream.index) {
+        indexedMerges++;
+        let offset = 0;
+        const indices = batch.originals.flatMap(({ mesh: source }) => {
+          const part = Array.from(source.geometry.index!.array, (i) => i + offset);
+          offset += source.geometry.getAttribute('position').count;
+          return part;
+        });
+        expect(stream.getAttribute('position').count).toBe(offset);
+        expect(Array.from(stream.index.array)).toEqual(indices);
+        stream = stream.toNonIndexed();
+      }
+      for (const [name, attribute] of Object.entries(stream.attributes)) {
         digest.update(name);
         const array = attribute.array as Float32Array;
         digest.update(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
       }
     }
+    expect(indexedMerges).toBe(1);
     expect(batches.length).toBeGreaterThan(5);
     // r186 sphere pole cleanup changes three buffer segments by <=1.23e-16.
     // All 17 batch kinds, memberships, indices and instance matrices remain exact.

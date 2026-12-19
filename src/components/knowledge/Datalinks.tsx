@@ -59,6 +59,8 @@ import { useChronicleStore } from '../../stores/chronicleStore';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { formatFixed, useT, useLocale } from '../../i18n';
+import { MillSchool } from './MillSchool';
+import { schoolCopy } from './MillSchool.messages';
 import { datalinksMessages } from './Datalinks.messages';
 import { MILLING_FIELD_CHECK_IDS } from './millingFieldChecks';
 
@@ -124,6 +126,8 @@ export function Datalinks({
   onRequestedEntryHandled,
 }: DatalinksProps) {
   const t = useT(datalinksMessages);
+  const schoolT = useT(schoolCopy);
+  const [school, setSchool] = useState(false);
   const locale = useLocale();
   const reducedMotion = useReducedMotion();
   const [audience, setAudience] = useState<'player' | 'developer'>('player');
@@ -158,7 +162,10 @@ export function Datalinks({
   // onClose (an unmemoized inline arrow from the parent) would re-run this on
   // every parent re-render and steal focus back to the search box mid-interaction.
   useEffect(() => {
-    if (!isOpen || requestedEntryId) return;
+    if (!isOpen || requestedEntryId) {
+      setSchool(false);
+      return;
+    }
     searchInputRef.current?.focus();
   }, [isOpen, requestedEntryId]);
 
@@ -412,13 +419,14 @@ export function Datalinks({
                 <button
                   key={section}
                   type="button"
-                  aria-pressed={audience === section}
+                  aria-pressed={!school && audience === section}
                   className={`min-h-11 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
-                    audience === section
+                    !school && audience === section
                       ? 'border border-cyan-300/35 bg-cyan-400/18 text-cyan-100'
                       : 'border border-transparent text-slate-300 hover:bg-white/[0.06] hover:text-white'
                   }`}
                   onClick={() => {
+                    setSchool(false);
                     setAudience(section);
                     setSelectedEntry(null);
                     setSelectedCategory('all');
@@ -427,9 +435,32 @@ export function Datalinks({
                   {section === 'player' ? t('operatingGuide') : t('developerReference')}
                 </button>
               ))}
+              <button
+                type="button"
+                aria-pressed={school}
+                onClick={() => setSchool(true)}
+                className="min-h-11 rounded-xl px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/10 focus-visible:ring-2 focus-visible:ring-cyan-400 aria-pressed:bg-cyan-400/20"
+              >
+                {schoolT('school')}
+              </button>
             </div>
-
-            <div className="flex min-h-0 flex-1">
+            {school && (
+              <MillSchool
+                openNote={(id) => {
+                  const entry = KNOWLEDGE_ENTRIES.find(
+                    (e) => e.id === id && e.unlockCondition.type === 'always'
+                  );
+                  if (!entry) return;
+                  setSchool(false);
+                  setAudience('player');
+                  setSelectedCategory('all');
+                  setSearchQuery('');
+                  handleEntryClick(entry);
+                  focusAfterSelection.current = { card: true };
+                }}
+              />
+            )}
+            <div className={school ? 'hidden' : 'flex min-h-0 flex-1'}>
               {/* Sidebar - Entry List. On a short screen (a landscape phone)
                   the whole column scrolls: the wrapped chips left the list no
                   room for a single entry. */}

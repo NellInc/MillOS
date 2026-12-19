@@ -8,8 +8,10 @@
  * `tacoTruckSignLayout.test.ts` holds the two in step.
  */
 
+import { TACO_SIGN_URL } from '../../constants/worldAssetUrls';
+
 export const TACO_SIGN_ATLAS = {
-  url: `${import.meta.env.BASE_URL}textures/signage/taco-truck-la-molinita-v1.webp`,
+  url: TACO_SIGN_URL,
   width: 2048,
   height: 1024,
   /** Pixel rectangles, image y down: [x, y, w, h]. */

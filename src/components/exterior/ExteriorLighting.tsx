@@ -171,6 +171,7 @@ const createLampPoolTexture = (footprint = true): THREE.DataTexture => {
 };
 
 export const EXTERIOR_LAMP_LENS_MATERIAL = new THREE.MeshStandardMaterial({
+  name: 'exterior-lamp-lens',
   color: '#fff2bd',
   emissive: '#ffb347',
   emissiveIntensity: 0.08,
@@ -716,7 +717,7 @@ export const ExteriorLampDriver: React.FC = () => {
     // Additive pools are deliberately restrained. At full night they should
     // reveal the road surface and fixture spacing without merging into a flat
     // amber carpet when several yard poles overlap.
-    LAMP_POOL_MATERIAL.opacity = level * 0.34;
+    LAMP_POOL_MATERIAL.opacity = level * 0.29;
     // Skip the additive draw entirely while it would add nothing (clear days).
     LAMP_POOL_MATERIAL.visible = LAMP_POOL_MATERIAL.opacity > 0.002;
     for (const entry of pointLights) {

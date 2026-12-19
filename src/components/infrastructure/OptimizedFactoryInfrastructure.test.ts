@@ -1112,10 +1112,13 @@ describe('overhead spouting hangers', () => {
       let worstClearance = Infinity;
       for (const { index, point } of samples) {
         line.closestPointToPoint(point, true, near);
-        worstClearance = Math.min(
-          worstClearance,
-          near.distanceTo(point) - (radii[index] + rod.radius)
-        );
+        // This is the Cartesian product of every rod and every sample. Keep
+        // the strict comparison (including NaN), build diagnostics only on failure.
+        const distance = near.distanceTo(point);
+        if (!(distance > radii[index] + rod.radius))
+          throw new Error(
+            `rod ${rod.start} at ${point.toArray()}: ${distance} <= ${radii[index] + rod.radius}`
+          );
       }
       expect(worstClearance, `rod ${rod.start}`).toBeGreaterThan(0);
     }

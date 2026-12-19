@@ -125,7 +125,7 @@ export function instrumentSight() {
     mesh.raycast(ray, hits);
     blocked = hits.length !== 0;
   }
-  return (camera: THREE.Camera, scene: THREE.Scene, face: THREE.Mesh) => {
+  return (camera: THREE.Camera, scene: THREE.Scene, face: THREE.Mesh, reach = 2.2) => {
     if (!camera.layers.test(face.layers)) return false;
     let parent: THREE.Object3D | null = face;
     while (parent && parent.visible && parent !== scene) parent = parent.parent;
@@ -134,7 +134,7 @@ export function instrumentSight() {
     ray.camera = camera;
     camera.getWorldPosition(ray.ray.origin);
     camera.getWorldDirection(ray.ray.direction);
-    ray.far = 2.2;
+    ray.far = reach;
     hits.length = 0;
     face.raycast(ray, hits);
     if (!hits.length || hits[0].distance <= 0.002) return false;

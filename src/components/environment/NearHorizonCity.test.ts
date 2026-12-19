@@ -9,8 +9,12 @@ import {
   NEAR_CITY_FORM,
   buildNearCityLayout,
   createNearCityCloudCrown,
+  NEAR_CITY_MASONRY,
+  UNIT_SASH,
   buildNearCitySpecs,
   buildNearCityTrees,
+  buildUplandWood,
+  UPLAND_FIR,
   buildNearCityWindows,
   nearCityChimneys,
   createNearCityPitchedRoof,
@@ -21,8 +25,123 @@ import {
   nearCityRoofRise,
 } from './NearHorizonCity';
 import { sampleFoothillGroundHeight } from './foothillGround';
+import { buildHillTownTrim, makeHillSash } from './hillTown';
+import { RIDGE_ANCHORED_AERIAL_SPAN } from './OptimizedSkySystem';
+import { WORLD_SURFACE_STRENGTH, WORLD_SURFACE_CACHE_KEY } from '../../utils/worldSurface';
 
 describe('near horizon city layout', () => {
+  it('keeps the full stepped rooflines apart and the trees clear of other houses', () => {
+    const city = buildNearCitySpecs(),
+      trees = buildNearCityTrees(city);
+    // The front coping and attic shutter project 60 cm from the walls.
+    const halfSpan = (b: (typeof city)[number], axis: number) =>
+      (b.width / 2 + 0.6) * Math.abs(Math.cos(b.yaw - axis)) +
+      (b.depth / 2 + 0.6) * Math.abs(Math.sin(b.yaw - axis));
+    for (const [i, b] of city.entries()) {
+      for (const q of city.slice(i + 1)) {
+        const axes = [b.yaw, b.yaw + Math.PI / 2, q.yaw, q.yaw + Math.PI / 2];
+        const separate = axes.some(
+          (axis) =>
+            Math.abs((b.x - q.x) * Math.cos(axis) - (b.z - q.z) * Math.sin(axis)) >
+            halfSpan(b, axis) + halfSpan(q, axis)
+        );
+        expect(separate, 'overlapping houses at plot ' + i).toBe(true);
+      }
+      for (const t of trees) {
+        const x = t.x - b.x,
+          z = t.z - b.z,
+          c = Math.cos(b.yaw),
+          s = Math.sin(b.yaw);
+        const u = Math.max(0, Math.abs(c * x - s * z) - b.width / 2 - 0.35);
+        const v = Math.max(0, Math.abs(s * x + c * z) - b.depth / 2 - 0.35);
+        expect(Math.hypot(u, v)).toBeGreaterThanOrEqual(t.radius);
+      }
+    }
+  });
+
+  it('keeps the stone treatment and the actual ridge air on all three substrates', () => {
+    for (const material of NEAR_CITY_MASONRY) {
+      const shader = { ...THREE.ShaderLib.standard, uniforms: {} } as Parameters<
+        typeof material.onBeforeCompile
+      >[0];
+      material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+      expect(shader.uniforms.uCityAerial).toBe(RIDGE_ANCHORED_AERIAL_SPAN);
+      expect(shader.uniforms.uSurfStrength).toBe(WORLD_SURFACE_STRENGTH);
+      expect(shader.fragmentShader).toContain('uSurfStrength');
+      expect(shader.fragmentShader).toContain('cityAerial');
+      const key = material.customProgramCacheKey();
+      expect(key).toContain(NEAR_CITY_AERIAL_CACHE_KEY);
+      expect(key).toContain(WORLD_SURFACE_CACHE_KEY);
+    }
+  });
+
+  it('pays for the gables from the former box windows and lights only the glass', () => {
+    const city = buildNearCitySpecs();
+    const trim = buildHillTownTrim(
+      city.map((b) => ({ ...b, rise: nearCityRoofRise(b) })),
+      nearCityChimneys(city)
+    );
+    const { map, emissiveMap } = makeHillSash();
+    try {
+      const panes = buildNearCityWindows(city);
+      const triangles = trim.attributes.position.count / 3;
+      expect(triangles).toBeGreaterThan(0);
+      expect(triangles + (panes.length * UNIT_SASH.index!.count) / 3).toBeLessThan(
+        12 * panes.length
+      );
+      const { width, height } = emissiveMap.image;
+      const data = emissiveMap.image.data as Uint8Array;
+      expect(emissiveMap.colorSpace).toBe(THREE.SRGBColorSpace);
+      expect([width, height]).toEqual([map.image.width, map.image.height]);
+      const level = (x: number, y: number) => data[4 * (y * width + x)];
+      expect(level(21, 24)).toBeGreaterThan(0);
+      for (const [x, y] of [
+        [8, 23],
+        [54, 40],
+        [32, 40],
+        [25, 35],
+        [19, 61],
+        [20, 2],
+      ])
+        expect(level(x, y)).toBe(0);
+    } finally {
+      trim.dispose();
+      map.dispose();
+      emissiveMap.dispose();
+    }
+  });
+
+  it('keeps the distant woods rooted on the visible hill mesh, clear of the town and castle', () => {
+    const lots = buildNearCitySpecs();
+    const wood = buildUplandWood(lots);
+    const castle = SITE_LAYOUT.landmarks.castle;
+    const radius = (Math.hypot(...castle.footprint) * castle.scale) / 2;
+    expect(wood.length).toBeGreaterThan(700);
+    expect((UPLAND_FIR.getIndex()!.count / 3) * wood.length).toBeLessThan(26000);
+    let clearance = Infinity,
+      castleGap = Infinity,
+      drift = 0,
+      edge = Infinity;
+    for (const fir of wood) {
+      const { x, y, z } = fir;
+      edge = Math.min(edge, Math.hypot(x, z) - fir.radius);
+      drift = Math.max(drift, Math.abs(sampleFoothillGroundHeight(x, z) - y));
+      castleGap = Math.min(
+        castleGap,
+        Math.hypot(x - castle.position[0], z - castle.position[2]) - radius - fir.radius
+      );
+      for (const lot of lots)
+        clearance = Math.min(
+          clearance,
+          Math.hypot(x - lot.x, z - lot.z) - Math.hypot(lot.width, lot.depth) / 2 - fir.radius
+        );
+    }
+    expect(edge).toBeGreaterThan(SITE_LAYOUT.world.radius + 16);
+    expect(drift).toBe(0);
+    expect(clearance).toBeGreaterThan(0);
+    expect(castleGap).toBeGreaterThan(0);
+  });
+
   it('seals the pitched roofs with eight outward-facing triangles', () => {
     const geometry = createNearCityPitchedRoof();
     expect(geometry.getAttribute('position').count).toBe(24);

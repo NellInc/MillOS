@@ -23,6 +23,14 @@ import {
 import { gateClears, modelGateCycle, siftedSample } from '../../../simulation/inspectionSample';
 import { LearningNote } from '../../knowledge/LearningNote';
 import { useKnowledgeStore } from '../../../stores/knowledgeStore';
+import { firstOrderOwed } from '../../../simulation/shipmentPlan';
+import { isWorkplaceReplayActive } from '../../../simulation/workplaceReplayRuntime';
+import { useMaterialFlowStore } from '../../../stores/materialFlowStore';
+import {
+  recordOperatorAction,
+  useOperationsCampaignStore,
+} from '../../../stores/operationsCampaignStore';
+import { BENCH_TEST_MINUTES, prioritiseBenchTest, useQCLabStore } from '../../../stores/qcLabStore';
 import {
   processInspectionLessons,
   processInspectionMessages,
@@ -43,6 +51,91 @@ const MILLING_ENTRY: Partial<Record<ProcessInspectionKind, string>> = {
 function closeSubject(id: string, fromWalk = false) {
   const state = useProcessInspectionStore.getState();
   if (state.active?.id === id && state.fromWalk === fromWalk) state.close();
+}
+
+/** The actual packer's stock, separate from the lesson's illustrative sack.
+ * Follow a requested sample through sealing and assay even as new sacks arrive. */
+function PackerSample({ id }: { id: string }) {
+  const t = useT(processInspectionMessages);
+  const [requested, setRequested] = useState<string | null>(null);
+  const receipt = useRef<HTMLParagraphElement>(null);
+  const lab = useQCLabStore((s) => s.qcLab);
+  const batches = useMaterialFlowStore((s) => s.productionBatches);
+  const batch =
+    batches.find((b) => b.id === requested && b.packerId === id) ??
+    batches.find(
+      (b) =>
+        b.packerId === id && b.awaitingTest && b.disposition === 'released' && b.availableKg > 0
+    );
+  const order = useOperationsCampaignStore((s) =>
+    batch ? firstOrderOwed(s.orders, batch.materialType) : null
+  );
+  if (!batch || isWorkplaceReplayActive()) return null;
+  const priority = lab.benchFirst;
+  const bench = lab.bench;
+  const result = batch.awaitingTest
+    ? undefined
+    : lab.testHistory.filter((test) => test.batchId === batch.id).at(-1);
+  const status =
+    batch.disposition === 'hold' || batch.disposition === 'recalled'
+      ? t('blocked')
+      : !batch.awaitingTest
+        ? result && result.orderId
+          ? t(result.passed ? 'met' : 'missed', { order: result.orderId })
+          : t('tested')
+        : bench?.batchId === batch.id
+          ? t('testing', {
+              minutes: formatFixed(Math.ceil((1 - bench.progress) * BENCH_TEST_MINUTES), 0),
+            })
+          : priority === batch.id
+            ? t('nextTest')
+            : null;
+  return (
+    <div className="space-y-1 border-l-2 border-cyan-300 pl-3 text-sm tabular-nums text-cyan-100">
+      <p>{t('stock', { batch: batch.id, kg: formatFixed(batch.availableKg, 1) })}</p>
+      {batch.awaitingTest &&
+        order &&
+        batch.qualityScore !== undefined &&
+        Number.isFinite(batch.qualityScore) && (
+          <p>
+            {t('stamp', {
+              score: formatFixed(batch.qualityScore, 1),
+              order: order.id,
+              minimum: formatFixed(order.recipe.minimumQuality, 1),
+            })}
+          </p>
+        )}
+      <p role="status" ref={receipt} tabIndex={-1}>
+        {status}
+      </p>
+      {!status && (
+        <button
+          type="button"
+          className={buttonClass}
+          onClick={() => {
+            const now = useQCLabStore.getState().qcLab;
+            if (
+              isWorkplaceReplayActive() ||
+              now.benchFirst !== priority ||
+              now.bench?.batchId === batch.id ||
+              !useMaterialFlowStore
+                .getState()
+                .productionBatches.some(
+                  (b) => b.id === batch.id && b.packerId === id && b.availableKg > 0
+                ) ||
+              !prioritiseBenchTest(batch.id)
+            )
+              return;
+            setRequested(batch.id);
+            recordOperatorAction({ kind: 'batchTest', batch: batch.id });
+            receipt.current?.focus();
+          }}
+        >
+          {priority ? t('replace', { batch: priority }) : t('queue')}
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** A hand-driven explanation, independent of the mill clock. */
@@ -387,6 +480,9 @@ export function ProcessInspectionCard({
               {!fromWalk && `${subject?.name}: `}
               {lesson(`title${stage}`)}
             </h3>
+            {fromWalk && subject?.kind === 'packer' && stage === 0 && (
+              <PackerSample key={id} id={id} />
+            )}
             <p className="text-xs leading-relaxed tabular-nums">{lesson(`text${stage}`, params)}</p>
             {subject && hasInspectionTrial(subject.kind, stage) && (
               <MechanismTrial kind={subject.kind} />

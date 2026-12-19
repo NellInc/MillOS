@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { AlertTriangle, Map, Truck, X } from 'lucide-react';
+import { useWalkShift, watchWalkShift, shiftGoals, endWalkShift } from '../../stores/walkShift';
+import { useRoutePrompt } from '../../stores/route42Ride';
 import { useUIStore } from '../../stores/uiStore';
 import { useProductionStore } from '../../stores/productionStore';
 import { positionRegistry, type EntityPosition } from '../../utils/positionRegistry';
@@ -10,7 +12,9 @@ import { firstPersonPose } from '../../utils/firstPersonPose';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { formatFixed, useT } from '../../i18n';
 import { miniMapMessages } from './MiniMap.messages';
-import { WalkMap } from './WalkMap';
+import { RouteSheet, WalkGuide, type ChoosePlace } from './WalkGuide';
+import { LoafPrompt } from './LoafPrompt';
+import type { Destination } from './walkDirections';
 import { focusDockItem } from '../ui-new/dock/focusDockItem';
 import { dispatchFocusMachine } from '../../utils/millosNavigation';
 
@@ -70,12 +74,54 @@ const {
 export const MiniMap: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const show = useUIStore((s) => s.showMiniMap);
   const fpsMode = useUIStore((s) => s.fpsMode);
-  // Every new walk starts on the route sheet, even after checking the fleet.
-  if (!show) return null;
-  return <MapPanel key={fpsMode ? 'walk' : 'orbit'} fpsMode={fpsMode} compact={compact} />;
+  if (fpsMode) return <WalkSession open={show} compact={compact} />;
+  return show ? <MapPanel fpsMode={false} compact={compact} /> : null;
 };
 
-function MapPanel({ fpsMode, compact }: { fpsMode: boolean; compact: boolean }) {
+function WalkSession({ open, compact }: { open: boolean; compact: boolean }) {
+  // An explicit destination (including End directions) always takes
+  // precedence over the usual walk to the mill floor after the 42.
+  const [chosen, choose] = useState<Destination | null>();
+  const [inbound, setInbound] = useState(false);
+  useEffect(
+    () =>
+      useRoutePrompt.subscribe(({ arrival, label }) => {
+        if (arrival || label === 'board') setInbound(arrival === 'mill');
+      }),
+    []
+  );
+  const stage = useWalkShift((s) => s.stage);
+  useEffect(watchWalkShift, []);
+  const goal = stage
+    ? shiftGoals[stage]
+    : chosen === undefined
+      ? inbound
+        ? 'hall'
+        : null
+      : chosen;
+  const select: ChoosePlace = (place) => {
+    if (stage) endWalkShift();
+    choose(place);
+  };
+  if (!open)
+    return (
+      <>
+        {goal && <WalkGuide goal={goal} clear={() => select(null)} compact={compact} />}
+        <LoafPrompt compact={compact} />
+      </>
+    );
+  return <MapPanel fpsMode compact={compact} route={{ goal, choose: select }} />;
+}
+
+function MapPanel({
+  fpsMode,
+  compact,
+  route,
+}: {
+  fpsMode: boolean;
+  compact: boolean;
+  route?: { goal: Destination | null; choose: ChoosePlace };
+}) {
   const t = useT(miniMapMessages);
   const reducedMotion = useReducedMotion();
   const setShowMiniMap = useUIStore((state) => state.setShowMiniMap);
@@ -168,9 +214,9 @@ function MapPanel({ fpsMode, compact }: { fpsMode: boolean; compact: boolean }) 
     return (
       <section
         aria-label={title}
-        className="pointer-events-none fixed left-3 top-[max(4.75rem,env(safe-area-inset-top))] z-30 w-[clamp(8rem,min(54vw,50dvh-6rem,100dvh-22rem),17rem)] overflow-hidden rounded-xl border border-cyan-200/25 shadow-xl landscape:left-[11.5rem] landscape:w-[clamp(5.5rem,min(50vw-12.25rem,100dvh-11rem),17rem)]"
+        className="pointer-events-none fixed left-3 top-[max(4.75rem,env(safe-area-inset-top))] z-30 w-[clamp(8rem,min(54vw,50dvh-7rem,100dvh-24rem),17rem)] overflow-hidden rounded-xl border border-cyan-200/25 shadow-xl landscape:left-[11.5rem] landscape:w-[clamp(5.5rem,min(50vw-12.25rem,100dvh-14rem),17rem)]"
       >
-        <WalkMap />
+        {route && <RouteSheet {...route} compact />}
         {/* Touch has the map toggle by the walk control. Keyboard users
             can close with G or Tab to this button without losing the D-pad. */}
         <button
@@ -197,7 +243,7 @@ function MapPanel({ fpsMode, compact }: { fpsMode: boolean; compact: boolean }) 
         !fpsMode
           ? 'bottom-[17.5rem] left-4 cursor-move'
           : walking
-            ? 'left-4 bottom-24 w-[clamp(11rem,100dvh-14rem,min(18rem,38vw))]'
+            ? 'left-4 bottom-24 w-[clamp(11rem,100dvh-17rem,min(18rem,38vw))]'
             : 'left-4 bottom-24'
       }`}
     >
@@ -258,7 +304,7 @@ function MapPanel({ fpsMode, compact }: { fpsMode: boolean; compact: boolean }) 
       </div>
     </motion.div>
   );
-  if (walking) return frame(<WalkMap />);
+  if (walking && route) return frame(<RouteSheet {...route} compact={false} />);
   return frame(
     <div style={{ width: mapWidth }}>
       <>

@@ -1,3 +1,4 @@
+import { spawnAtHome } from '../stores/walkShift';
 import { carryPassenger, leaveRoute, requestRoute, useRoutePrompt } from '../stores/route42Ride';
 import { galleryLift, requestGallery, useLiftPrompt } from '../stores/galleryLift';
 import { routeMessages } from './FirstPersonController.messages';
@@ -55,7 +56,7 @@ import { clearFirstPersonPose, writeFirstPersonPose } from '../utils/firstPerson
 import { linkSceneInteractables, unlinkSceneInteractables } from '../utils/sceneInteractables';
 import { WorldCard } from './worldCard/WorldCard';
 import { ProcessReadout, useProcessReadout } from './infrastructure/ProcessReadout';
-import { updateSiloCard } from './worldCard/worldCardStore';
+import { updateSiloCard, useWorldCardStore } from './worldCard/worldCardStore';
 import { inspectingOnFoot, lessonOpen, useWalkLesson } from '../hooks/useWalkLesson';
 
 /** View direction scratch for the activation's aim test (no per-frame allocation). */
@@ -356,6 +357,13 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   // Movement update
   useFrame((_, delta) => {
     if (inspectingOnFoot()) return;
+    if (spawnAtHome(camera, PLAYER_HEIGHT, previousSegments.current)) {
+      currentHeight.current = camera.position.y;
+      verticalSpeed.current = 0;
+      velocity.current.setScalar(0);
+      jumpRequested.current = false;
+      isClimbing.current = false;
+    }
     linkSceneInteractables(scene);
     const freeLook = dragLook && !lessonOpen();
     if (freeLook) stepArrowLook(camera, pressedKeys, delta);
@@ -627,6 +635,7 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
   const inReachId = useForkliftDriveStore((state) => state.inReachId);
   const aimedPrompt = useAimedInteractableStore((state) => state.prompt);
   const aimedName = useAimedInteractableStore((state) => state.name);
+  const greeting = useWorldCardStore((s) => s.card?.kind === 'resident');
   const reading = useProcessReadout((s) => s.display !== null);
   const workOffer = useForkliftDriveStore((state) => state.workOffer);
   const workRefusal = useForkliftDriveStore((state) => state.workRefusal);
@@ -672,12 +681,20 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
 
   return (
     <div className="fixed inset-0 pointer-events-none z-50 flex items-center justify-center">
-      {/* Crosshair dot */}
-      <div className="w-1.5 h-1.5 bg-white/80 rounded-full shadow-sm" />
-      <WorldCard />
-      {!route && !drivenId && !inReachId && (!aimedPrompt || aimedPrompt === 'inspectMachine') && (
-        <ProcessReadout />
+      {/* Keep the precision mark on instruments. Don't put it over someone's eyes. */}
+      {(route || drivenId || inReachId || aimedPrompt !== 'greet') && (
+        <div
+          aria-hidden="true"
+          className={`size-1.5 rounded-full bg-white/80 ring-1 ring-black/70 ${promptId || route ? 'outline outline-2 outline-offset-4 outline-amber-200' : ''}`}
+        />
       )}
+      <WorldCard />
+      {!route &&
+        !drivenId &&
+        !inReachId &&
+        (!aimedPrompt || aimedPrompt === 'inspectMachine' || aimedPrompt === 'controlRoom') && (
+          <ProcessReadout />
+        )}
       {route && (
         <div
           role="status"
@@ -708,16 +725,20 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
           )}
         </div>
       )}
-      {!route && promptId && prompt && (
+      {!route && promptId && prompt && !(greeting && promptId === 'greet') && (
         <div
           data-testid="forklift-drive-prompt"
           className={`absolute top-1/2 left-1/2 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-lg bg-slate-900/80 px-3 py-1.5 text-sm text-white ${
-            reading && aimedPrompt === 'inspectMachine' && !drivenId && !inReachId
+            reading &&
+            (aimedPrompt === 'inspectMachine' || aimedPrompt === 'controlRoom') &&
+            !drivenId &&
+            !inReachId
               ? 'translate-y-[14vh]'
-              : 'translate-y-8'
+              : 'translate-y-[min(24vh,13rem)]'
           }`}
         >
           <kbd className="px-2 py-0.5 bg-slate-700 rounded font-mono">E</kbd>
+          {promptId === 'greet' && <Hand size={16} className="text-amber-200" aria-hidden="true" />}
           <span>{prompt}</span>
         </div>
       )}

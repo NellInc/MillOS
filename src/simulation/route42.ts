@@ -51,11 +51,23 @@ export function nearbyStop(x: number, z: number): Stop | null {
   return null;
 }
 
+export const legSeconds = (from: Stop) => (from === 'mill' ? 27 : 25);
+
+// Integrate a raised-cosine velocity ramp. Zero acceleration at the doors
+// and at cruise, same peak speed (1.5 times average) as the old cubic.
+export function coachProgress(progress: number) {
+  const t = Math.min(1, Math.max(0, progress));
+  const end = Math.min(t, 1 - t);
+  if (end >= 1 / 3) return 1.5 * t - 0.25;
+  const travel = 0.75 * (end - Math.sin(3 * Math.PI * end) / (3 * Math.PI));
+  return t < 0.5 ? travel : 1 - travel;
+}
+
 // Use the actual scheduled swept turn at the mill. Both legs brake to rest;
 // the far arc stays on the 16 m carriageway (outer corner radius 7.89 m).
 export function routeLeg(bus: Coach, from: Stop, progress: number) {
   if (from === 'mill') {
-    const metres = outward * ease(progress);
+    const metres = outward * coachProgress(progress);
     const sample = sampleCommunityBus(
       6 + BUS_DOORS_CLOSE + BUS_DEPARTURE_HOURS * Math.sqrt(metres / BUS_DEPARTURE_METRES)
     );
@@ -69,7 +81,7 @@ export function routeLeg(bus: Coach, from: Stop, progress: number) {
       bus.rotation = Math.atan(((MEADOW.x - lane) * 6 * u * (1 - u)) / span);
     }
   } else {
-    const s = inward * ease(progress) - (turnZ - MEADOW.z);
+    const s = inward * coachProgress(progress) - (turnZ - MEADOW.z);
     const angle = Math.min(Math.PI, Math.max(0, s / radius));
     bus.rotation = angle;
     bus.x = MEADOW.x + radius * (1 - Math.cos(angle));
@@ -128,6 +140,9 @@ function planBoarding(stop: Stop, x: number, z: number) {
     x = X;
     z = Z;
   }
+  // From the back of the planters a straight line to the kerb clips the
+  // red pillar box. Roll past its south face before turning to the road.
+  if (mill && x > pad.x && z < 137) roll(x, 137.24);
   // Clear the raised corner at (27.85,137.8) before coming alongside
   // the lift. In the narrow strip by the corner, lead the outside rim away.
   if (mill && x > pad.x) roll(pad.x, z <= 137.24 ? 137.24 : z - 0.7 * (x - pad.x));
@@ -196,6 +211,17 @@ export class Route42 {
   }
   get active() {
     return this.phase !== 'idle';
+  }
+  /** The requested working shows where a boarding passenger will go.
+   * The berth changes at arrival, before the doors or the lift move. */
+  get destination(): Stop | null {
+    if (!this.active || this.phase === 'depart' || this.finishing) return null;
+    if (this.riding)
+      return this.phase === 'opening' || this.phase === 'exit' ? this.stop : opposite(this.stop);
+    // An empty bus called out from the mill still goes to Meadow first.
+    if (this.phase === 'travel') return opposite(this.stop);
+    if (this.request) return this.request === this.stop ? opposite(this.stop) : this.request;
+    return this.stop === 'meadow' ? 'mill' : null;
   }
   call(stop: Stop, x?: number, z?: number) {
     if (this.riding) return;
@@ -315,7 +341,7 @@ export class Route42 {
         }
         break;
       case 'travel': {
-        const u = Math.min(1, t / (this.stop === 'mill' ? 27 : 25));
+        const u = Math.min(1, t / legSeconds(this.stop));
         routeLeg(b, this.stop, u);
         if (u === 1) {
           this.stop = opposite(this.stop);

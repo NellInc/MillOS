@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import * as ts from 'typescript';
 import * as THREE from 'three';
+import { WebGLRenderLists } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it, vi } from 'vitest';
 import { reuseBeautyTransforms } from './transparencyTransforms';
 
@@ -182,3 +183,156 @@ describe('N8AO same-frame beauty transform reuse', () => {
     expect(() => reuseBeautyTransforms(null)()).not.toThrow();
   });
 });
+
+it('matches native High masks including nested and dual-pass glass with one visible traversal', () => {
+  const f = fixture();
+  Object.assign(f.renderer, { capabilities: { reversedDepthBuffer: false } });
+  f.pane.userData.cannotReceiveAO = true;
+  const child = f.overlay.clone();
+  child.name = 'behind opaque parent';
+  f.opaque.add(child);
+  const paint = f.overlay.clone();
+  paint.userData.treatAsOpaque = true;
+  paint.name = 'paint';
+  f.scene.add(paint);
+  f.pass.renderTransparency(f.renderer);
+  const expected = f.draws.splice(0);
+  const walk = vi.spyOn(f.scene, 'traverse');
+  reuseBeautyTransforms(f.pass);
+  f.pass.renderTransparency(f.renderer);
+  expect(walk).not.toHaveBeenCalled();
+  expect(f.draws).toEqual(expected);
+  expect(f.pass.depthCopyPass.render).toHaveBeenCalledTimes(4);
+  f.pass.depthCopyPass.render.mockImplementationOnce(() => {
+    throw Error('copy failed');
+  });
+  expect(() => f.pass.renderTransparency(f.renderer)).toThrow('copy failed');
+  expect(
+    f.opaque.visible && f.pane.visible && f.overlay.visible && paint.visible && child.visible
+  ).toBe(true);
+  expect(f.hidden.visible).toBe(false);
+  expect(f.renderer.autoClearDepth).toBe(true);
+});
+
+it('prunes whole opaque islands from High masks and reopens them for a moving pane', () => {
+  const f = fixture();
+  Object.assign(f.renderer, { capabilities: { reversedDepthBuffer: false } });
+  const island = new THREE.Group();
+  const room = new THREE.Group();
+  f.scene.add(island, room);
+  room.add(new THREE.PointLight());
+  for (let i = 0; i < 120; i++) island.add(f.opaque.clone());
+  const visited = vi.spyOn(island.children[0], 'traverseVisible');
+  const release = reuseBeautyTransforms(f.pass);
+  f.pass.renderTransparency(f.renderer);
+  expect(visited).not.toHaveBeenCalled();
+  expect(island.visible).toBe(true);
+  island.add(f.pane);
+  f.pass.renderTransparency(f.renderer);
+  expect(f.draws.map((d) => d.objects)).toEqual([['overlay'], ['pane'], ['overlay'], ['pane']]);
+  expect(island.children.every((o) => o.visible)).toBe(true);
+  release();
+});
+
+it('keeps opaque descendants masked when Three reopens a live LOD level', () => {
+  const f = fixture();
+  Object.assign(f.renderer, { capabilities: { reversedDepthBuffer: false } });
+  const lod = new THREE.LOD();
+  const near = new THREE.Group(),
+    far = new THREE.Group();
+  near.add(f.opaque.clone());
+  far.add(f.opaque.clone());
+  lod.addLevel(near, 0).addLevel(far, 12);
+  f.scene.add(lod);
+  lod.update(f.camera);
+  const draw = f.renderer.render;
+  f.renderer.render = (scene, camera) => {
+    lod.update(camera);
+    draw(scene, camera);
+  };
+  f.pass.renderTransparency(f.renderer);
+  const expected = f.draws.splice(0);
+  const release = reuseBeautyTransforms(f.pass);
+  f.pass.renderTransparency(f.renderer);
+  expect(f.draws).toEqual(expected);
+  expect(near.visible).toBe(true);
+  expect(far.visible).toBe(false);
+  release();
+});
+
+it('uses constant coverage only for plain panes and restores both material owners after a failed mask', () => {
+  const f = fixture();
+  Object.assign(f.renderer, { capabilities: { reversedDepthBuffer: false } });
+  const source = f.overlay.material;
+  source.opacity = 0.27;
+  const pane = f.pane.material;
+  pane.onBeforeCompile = () => {};
+  const release = reuseBeautyTransforms(f.pass);
+  let observed: THREE.Material | undefined;
+  f.renderer.render = () => {
+    observed = f.overlay.material;
+    expect(observed).toBeInstanceOf(THREE.MeshBasicMaterial);
+    expect(observed.opacity).toBe(0.27);
+    expect(observed.depthWrite).toBe(false);
+    expect(f.pane.material).toBe(pane);
+    throw new Error('mask interrupted');
+  };
+  expect(() => f.pass.renderTransparency(f.renderer)).toThrow('mask interrupted');
+  expect(f.overlay.material).toBe(source);
+  const dispose = vi.spyOn(observed!, 'dispose');
+  release();
+  expect(dispose).toHaveBeenCalledOnce();
+});
+
+it.each([false, true])(
+  'replays only the beauty-visible mask stream and restores the full world (throw=%s)',
+  (interrupt) => {
+    const f = fixture();
+    const sun = new THREE.DirectionalLight();
+    const masked = f.overlay.clone();
+    masked.name = 'under opaque parent';
+    f.opaque.add(masked);
+    const outside = f.overlay.clone();
+    outside.name = 'outside frustum';
+    f.scene.add(sun, outside);
+    const originalChildren = f.scene.children;
+    const shadowMap = { autoUpdate: true, needsUpdate: true };
+    // Exercise Three's real recycled render slots. Its r186 push takes a
+    // camera after the group for reversed depth, absent from the typings.
+    const renderLists = new WebGLRenderLists();
+    const list = renderLists.get(f.scene, 0);
+    const finish = list.finish;
+    const push = list.push as (...args: unknown[]) => void;
+    for (const mesh of [f.opaque, f.overlay, f.pane, masked])
+      push(mesh, mesh.geometry, mesh.material, 4, 0.73, null, f.camera);
+    list.finish();
+    const originalPane = f.pane.material;
+    const draws: string[][] = [];
+    Object.assign(f.renderer, {
+      capabilities: { reversedDepthBuffer: false },
+      renderLists,
+      shadowMap,
+      render() {
+        expect(f.scene.children).toEqual([sun]);
+        expect(shadowMap).toEqual({ autoUpdate: false, needsUpdate: false });
+        list.init();
+        list.finish();
+        expect(f.scene.children).toBe(originalChildren);
+        draws.push(list.transparent.map((item) => item.object.name));
+        expect(list.transparent[0].groupOrder).toBe(4);
+        expect(list.transparent[0].material).toBeInstanceOf(THREE.MeshBasicMaterial);
+        if (interrupt && draws.length === 2) throw new Error('mask interrupted');
+      },
+    });
+    const release = reuseBeautyTransforms(f.pass);
+    const draw = () => f.pass.renderTransparency(f.renderer);
+    if (interrupt) expect(draw).toThrow('mask interrupted');
+    else draw();
+    expect(draws).toEqual([['overlay'], ['pane']]);
+    expect(shadowMap).toEqual({ autoUpdate: true, needsUpdate: true });
+    expect(f.scene.children).toBe(originalChildren);
+    expect(f.pane.material).toBe(originalPane);
+    expect(list.finish).toBe(finish);
+    release();
+  }
+);

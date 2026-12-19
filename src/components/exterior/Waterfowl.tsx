@@ -13,28 +13,36 @@ type Site = readonly [
   radius: number,
   coat: 'drake' | 'hen' | 'swan',
 ];
-const flights = {
+export const flights = {
   bridge: [
     [-142.31, -44.61, 1.25, 0.53, 'drake'],
     [-144.77, -46.45, 0.88, 0.46, 'hen'],
     [-145.77, -44.86, 1.52, -0.53, 'hen'],
   ],
   lock: [
-    [-143.2, 61.5, 0.85, 0.81, 'swan'],
-    [-145.6, 63.1, 0.45, -0.78, 'swan'],
+    [-143.2, 57.5, 0.85, 0.81, 'swan'],
+    [-145.6, 59.1, 0.45, -0.78, 'swan'],
   ],
   lake: [
     [122.89, 127.54, 0.65, -0.53, 'drake'],
     [124.92, 128.28, 0.92, 0.46, 'hen'],
     [132.85, 121.8, -1.4, -0.55, 'drake'],
-    [127.68, 129.21, -0.85, -0.77, 'swan'],
-    [129.56, 126.08, -1.25, 0.72, 'swan'],
+    [127.68, 126.21, -0.85, -0.77, 'swan'],
+    [129.56, 122.08, -1.25, 0.72, 'swan'],
   ],
   pond: [
     [3.28, 1.87, 2.2, 0.4, 'drake'],
     [-0.65, 3.62, 1.1, 0.41, 'hen'],
   ],
 } as const satisfies Record<string, readonly Site[]>;
+export function birdTrack(x: number, z: number, tall: boolean, i: number) {
+  const phase = x * 0.74 + z * 1.3;
+  return {
+    phase,
+    rate: (tall ? 0.132 : 0.22) + i * 0.017,
+    atStart: phase - 0.88 * Math.sin(phase),
+  };
+}
 type Reach = keyof typeof flights;
 const ink = '#172638';
 
@@ -371,9 +379,7 @@ export function createWaterfowl(reach: Reach) {
     wake(j + 2, tall ? 2 : 1);
     head.position.set(0, tall ? 0.228 : 0.113, tall ? 0.271 : 0.114);
     foam.position.y = reach === 'lake' ? 0.0065 : reach === 'pond' ? 0.001 : 0.002;
-    const phase = x * 0.74 + z * 1.3;
-    const rate = (tall ? 0.132 : 0.22) + i * 0.017;
-    const atStart = phase - 0.88 * Math.sin(phase);
+    const { phase, rate, atStart } = birdTrack(x, z, tall, i);
     return { x, z, yaw, r, phase, rate, atStart, tall, root, body, head, foam };
   });
   const geometry = new THREE.BufferGeometry();

@@ -1,8 +1,7 @@
 /**
  * The Chronicle probe with the tick in the loop (plan item 4c; review
  * instrument, inert in the ordinary suite). It signs a charter on the plant the
- * measurement harness drives (plantMeasure.playtest.test.ts, through
- * plantDriver.ts) and plays the whole chronicle: every close's evidence is the
+ * measurement harness drives (plantDriver.ts) and plays the whole chronicle: every close's evidence is the
  * report the real tick wrote, so trial medals, the fund and the score answer to
  * what the plant did, not to fixed inputs.
  *
@@ -16,8 +15,8 @@
  *   MILLOS_CHRONICLE_PROBE_LENGTHS=short,full
  *   MILLOS_CHRONICLE_PROBE_SHARD=i/n   play every n-th run from the i-th, so n
  *                                      processes split one sweep
- *   MILLOS_CHRONICLE_PROBE_GATES=<dir> read every run in <dir>, print the
- *                                      table and assert the gates (no plant run)
+ *   MILLOS_CHRONICLE_PROBE_GATES=<dir> check all three styles at both lengths.
+ *   Use the sweep's SEEDS and FIRST_SEED when gating a non-default seed range.
  *
  * STYLES (the plant floor runs on the partner's defaults in every style: no
  * button but those named, every proposal left to its window unless named)
@@ -58,7 +57,7 @@
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   extractDockPredicates,
   extractRoster,
@@ -107,6 +106,8 @@ import { chronicleShifts, cropYearAt, cropYearStart, trialsFor } from '../../chr
 import { RANKS } from '../../chronicle/scoring';
 import { standingOf } from '../../chronicle/certifier';
 import type { ChronicleEventChoice, ChronicleLength, FrontId } from '../../chronicle/types';
+
+vi.setConfig({ testTimeout: 3_600_000 });
 
 const OUT = process.env.MILLOS_CHRONICLE_PROBE_OUT;
 const GATES = process.env.MILLOS_CHRONICLE_PROBE_GATES;
@@ -847,9 +848,36 @@ describe.skipIf(!CONTROL)('plans move booked costs (paired control)', () => {
 // ---------------------------------------------------------------------------
 
 function loadRuns(dir: string): ProbeRun[] {
-  return readdirSync(dir)
+  const runs = readdirSync(dir)
     .filter((file) => file.endsWith('.json'))
     .map((file) => JSON.parse(readFileSync(join(dir, file), 'utf8')) as ProbeRun);
+  // A missing shard can move the median and still leave enough installs to
+  // pass payback. Pair the same seeds using the receipts, not their filenames.
+  if (!Number.isSafeInteger(FIRST_SEED) || !Number.isSafeInteger(SEEDS) || SEEDS < 1)
+    throw new Error('Invalid Chronicle probe seed range');
+  const seen = new Set<string>();
+  for (const run of runs) {
+    const key = `${run.style}-${run.length}-${run.seed}`;
+    if (seen.has(key)) throw new Error(`Duplicate Chronicle run: ${key}`);
+    seen.add(key);
+    if (
+      run.status !== 'ended' ||
+      !Number.isSafeInteger(run.seed) ||
+      !Number.isFinite(run.score?.total) ||
+      run.shifts !== chronicleShifts({ length: run.length }) ||
+      run.rows.length !== run.shifts ||
+      run.rows.some((row, i) => row.shift !== i + 1)
+    )
+      throw new Error(`Incomplete Chronicle run: ${key}`);
+  }
+  for (const length of ['short', 'full'])
+    for (const style of ['idle', 'attentive', 'skilled'])
+      for (let i = 0; i < SEEDS; i++) {
+        const key = `${style}-${length}-${FIRST_SEED + i}`;
+        if (!seen.delete(key)) throw new Error(`Missing Chronicle run: ${key}`);
+      }
+  if (seen.size) throw new Error(`Unexpected Chronicle runs: ${[...seen].join(', ')}`);
+  return runs;
 }
 
 /**

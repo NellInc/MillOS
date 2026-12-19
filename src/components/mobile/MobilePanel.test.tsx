@@ -57,6 +57,7 @@ describe('Mobile AI advisory wiring', () => {
   it('keeps the credential and consent across tab changes, in page memory', () => {
     render(<MobilePanel isVisible content="ai" onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Advisory' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Jev 1.14 · OpenRouter' }));
     fireEvent.change(screen.getByLabelText('Your OpenRouter API key'), { target: { value: key } });
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('tab', { name: 'Decisions' }));
@@ -70,6 +71,7 @@ describe('Mobile AI advisory wiring', () => {
     const onClose = vi.fn();
     const { rerender } = render(<MobilePanel isVisible content="ai" onClose={onClose} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Advisory' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Jev 1.14 · OpenRouter' }));
     fireEvent.change(screen.getByLabelText('Your OpenRouter API key'), { target: { value: key } });
     fireEvent.change(screen.getByLabelText('Incident text'), {
       target: { value: 'Bearing fault.' },

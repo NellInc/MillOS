@@ -1,3 +1,4 @@
+import { isPeakTariffMinute } from '../utils/energyCalculations';
 /**
  * The partner's proposals on the live plant: reads the stores into plain facts
  * (simulation/partnerProposals.ts PlantWorld), raises, settles, expires and
@@ -21,6 +22,7 @@ import {
   settleProposal,
   withdrawProposal,
   commitmentLateMinutes,
+  nextDepartureInMinutes,
   DOCK_PROJECTION,
   type DockState,
   type PartName,
@@ -254,23 +256,6 @@ function programmeFacts(): PlantWorld['programme'] {
 }
 
 /**
- * The next truck's departure, read from where it is in the yard, and the
- * line's packing rate (plan wave 3d; DOCK_PROJECTION has the measurement).
- */
-function nextDepartureInMinutes(): number {
-  const shipping = useTruckScheduleStore.getState().truckSchedule.shipping;
-  const P = DOCK_PROJECTION;
-  if (!shipping.truckActive || shipping.lifecyclePhase === 'scheduled')
-    return (
-      Math.max(0, Number.isFinite(shipping.nextArrivalMinutes) ? shipping.nextArrivalMinutes : 0) +
-      P.arrivalToDepartureMinutes
-    );
-  if (shipping.lifecyclePhase === 'approaching') return P.approachingToDepartureMinutes;
-  if (shipping.lifecyclePhase === 'departing') return P.leavingToDepartureMinutes;
-  return P.dockedToDepartureMinutes;
-}
-
-/**
  * The dock as it stands (plan item 3.7, wave 3d): every open order with what
  * it still lacks, its late rate and whether the line can make it (the tick's
  * best reachable stamp); when the next truck leaves and what a truck carries;
@@ -311,7 +296,9 @@ export function dockState(bestReachable: PartnerTickInputs['bestReachable']): Do
         latePerKgHour: late,
       };
     }),
-    nextTruckInMinutes: nextDepartureInMinutes(),
+    nextTruckInMinutes: nextDepartureInMinutes(
+      useTruckScheduleStore.getState().truckSchedule.shipping
+    ),
     cycleMinutes: DOCK_PROJECTION.cycleMinutes,
     capacityKg: Number.isFinite(capacity) && capacity > 0 ? capacity : 5000,
     latestProgramme: open.length > 0 ? programmeOfOrder(open[open.length - 1].id) : null,
@@ -528,6 +515,8 @@ export function readPlantWorld(
   return {
     sessionId: useMaterialFlowStore.getState().sessionId,
     minute: campaign.elapsedMinutes,
+    mandate: campaign.shiftMetrics.book?.mandate,
+    peakTariff: isPeakTariffMinute(useGameSimulationStore.getState().gameTime * 60),
     programme: programmeFacts(),
     units: machines
       .filter((machine) => wanted.has(machine.id))
@@ -899,8 +888,8 @@ function writeRecord(proposal: PartnerProposal): void {
 // ---------------------------------------------------------------------------
 
 /**
- * Answer an open proposal: its option's effect runs now and the proposal
- * resolves with what ran. The card's buttons call this as the operator; an
+ * Intake books the route until the lot clears at the end of its window.
+ * Other answers run now. The card's buttons call this as the operator; an
  * agent command as the agent. False when there is no such open proposal.
  */
 export function answerPartnerProposal(
@@ -912,7 +901,25 @@ export function answerPartnerProposal(
   const proposal = store.proposals.find((candidate) => candidate.id === proposalId);
   if (!proposal || proposal.status !== 'open') return false;
   if (!proposal.options.some((option) => option.id === optionId)) return false;
-  const effect = proposalEffect(proposal.kind, optionId, proposal.facts);
+  if (proposal.kind === 'intake') {
+    // A human may revise the route, including an agent's booking. Repeated
+    // commands cannot claim it again or overwrite an operator's instruction.
+    const booked = proposal.bookedIntake;
+    if (
+      isExpired(proposal, useOperationsCampaignStore.getState().elapsedMinutes) ||
+      (booked &&
+        (decidedBy === 'agent' || (booked.decidedBy === decidedBy && booked.optionId === optionId)))
+    )
+      return false;
+    store.setProposals(
+      store.proposals.map((p) =>
+        p === proposal ? { ...p, bookedIntake: { optionId, decidedBy } } : p
+      )
+    );
+    useUIStore.getState().acknowledgeAlert(`partner-proposal-${proposalId}`);
+    return true;
+  }
+  const effect = proposalEffect<PartnerProposal['kind']>(proposal.kind, optionId, proposal.facts);
   const ran = runProposalEffect(effect, decidedBy);
   const minute = useOperationsCampaignStore.getState().elapsedMinutes;
   // Re-read: the effect's own store writes do not touch this store.
@@ -988,19 +995,19 @@ export function stepPartnerProposals(inputs: PartnerTickInputs): void {
       : resolveProposal(proposal, settled.optionId, settled.decidedBy, minute, true);
   });
 
-  // 2. Windows closed unanswered: the partner's choice runs.
+  // 2. At intake everyone gets the same unloading slot, even if delegation
+  // changed after arrival. Unanswered windows run the partner's choice.
   for (const proposal of proposals) {
     if (!isExpired(proposal, minute)) continue;
-    const effect = proposalEffect(proposal.kind, proposal.defaultOptionId, proposal.facts);
-    const ran = runProposalEffect(effect, 'partner');
+    const { bookedIntake, ...waiting } = proposal;
+    const optionId = bookedIntake?.optionId ?? proposal.defaultOptionId;
+    const decidedBy = bookedIntake?.decidedBy ?? 'partner';
+    const effect = proposalEffect(proposal.kind, optionId, proposal.facts);
+    const ran = runProposalEffect(effect, decidedBy);
     const at = closesAtMinute(proposal);
     proposals = proposals.map((candidate) =>
       candidate.id === proposal.id
-        ? withRefusal(
-            resolveProposal(candidate, proposal.defaultOptionId, 'partner', at, ran),
-            effect,
-            ran
-          )
+        ? withRefusal(resolveProposal(waiting, optionId, decidedBy, at, ran), effect, ran)
         : candidate
     );
     useUIStore.getState().acknowledgeAlert(`partner-proposal-${proposal.id}`);

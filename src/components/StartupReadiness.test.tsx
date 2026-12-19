@@ -153,6 +153,26 @@ describe('retained truck first-use preparation', () => {
   }
   const draw = () => drawStartupFrame(null, () => gl.render(scene, camera));
 
+  it('yields on expensive pending link queries without starving later ready programs', () => {
+    const { programs } = truckPrograms();
+    programs[0].isReady.mockImplementation(() => {
+      now += 16;
+      return false;
+    });
+    programs[1].isReady.mockReturnValue(true);
+    render(<StartupReadiness />);
+    draw();
+    vi.advanceTimersByTime(10);
+    expect(programs[1].isReady).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2);
+    expect(programs[1].getAttributes).toHaveBeenCalledTimes(1);
+    expect(probe.startup.pendingTasks).toBe(1);
+    programs[0].isReady.mockReturnValue(true);
+    vi.advanceTimersByTime(20);
+    expect(probe.startup.pendingTasks).toBe(0);
+    expect(programs[1].getAttributes).toHaveBeenCalledTimes(1);
+  });
+
   it('withholds world draws and compilation until assets and batching finish', () => {
     const { programs } = truckPrograms();
     probe.startup.pendingAssets = 1;
@@ -323,6 +343,28 @@ describe('retained truck first-use preparation', () => {
       expect(probe.markPrepared.mock.lastCall?.[0]).not.toBe(true);
     }
   );
+
+  it('reprepares a retired variant after replacement without certifying its stale frames', () => {
+    const { programs } = truckPrograms();
+    programs[1].isReady.mockReturnValue(true);
+    render(<StartupReadiness />);
+    draw();
+    vi.advanceTimersByTime(10);
+    frames(20);
+    const retired = programs[0];
+    programs[0] = { ...retired, program: {} as WebGLProgram, getUniforms: vi.fn() };
+    Reflect.deleteProperty(retired, 'program');
+    frames(1);
+    expect(probe.startup.errors).toBe(0);
+    expect(probe.markReady).not.toHaveBeenCalled();
+    draw();
+    vi.advanceTimersByTime(10);
+    expect(programs[0].getUniforms).toHaveBeenCalled();
+    frames(44);
+    expect(probe.markReady).not.toHaveBeenCalled();
+    frames();
+    expect(probe.markReady).toHaveBeenCalledOnce();
+  });
 
   it('counts a terminal disposal once during the final stable-frame window', () => {
     const { programs } = truckPrograms();

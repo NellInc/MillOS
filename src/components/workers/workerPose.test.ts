@@ -29,6 +29,8 @@ import {
   createWorkerGesture,
   easeWorkerGesture,
   sampleWorkerGesture,
+  passengerGesture,
+  sampleConsoleGesture,
   sampleRecognition,
   createWorkerEyeBlink,
   createWorkerFaceExpression,
@@ -532,6 +534,33 @@ it('cart grips preserve both authored walking foot trajectories', () => {
         pose.restore();
       }
     }
+});
+
+it('finds the album before lifting it and looks across the spread without shifting the grip', () => {
+  const at = (time: number, door = 0) => {
+    const g = createWorkerGesture();
+    passengerGesture(g, { side: -1, bend: 0, brake: 0, door }, time);
+    return g;
+  };
+  expect(at(7.08).lookPitch).toBeGreaterThan(0.2);
+  expect(at(7.08).toolY).toBe(at(6).toolY);
+  expect(at(8).lookYaw).toBeLessThan(-0.1);
+  expect(at(8.7).lookYaw).toBeGreaterThan(0.1);
+  expect(at(8).toolY).toBe(at(8.7).toolY);
+  expect(at(8.7, 1).lookYaw).toBeLessThan(0);
+});
+
+it('locates the customer and the sample before the hands move, then checks the result', () => {
+  const g = createWorkerGesture();
+  sampleWorkerGesture('serve', 1.42, g);
+  expect(g.lookYaw).toBeGreaterThan(0.1);
+  expect(g.toolYaw).toBe(0);
+  sampleWorkerGesture('sample', 0.29, g);
+  expect(g.lookYaw).toBeGreaterThan(0.15);
+  expect(g.workStroke).toBe(0);
+  sampleWorkerGesture('sample', 6.7, g);
+  expect(g.workCheck).toBe(0);
+  expect(g.lookPitch).toBeGreaterThan(0.3);
 });
 
 it('answers a neighbour once with a dip and recovery, leaving the hands free', () => {
@@ -2958,6 +2987,13 @@ describe('fitted pupil contact and quiet directional attention', () => {
       const neighbour = createWorkerAccessoryPair('eye-pupils', material, blink.surfaces, body);
       const original = Array.from(pair.instanceMatrix.array),
         other = Array.from(neighbour.instanceMatrix.array);
+      setWorkerPupilPose(pair, 0, 0, 0, 0.7);
+      for (let i = 0; i < original.length; i++) {
+        const col = (i % 16) >> 2;
+        expect(pair.instanceMatrix.array[i]).toBe(Math.fround(original[i] * (col < 2 ? 0.7 : 1)));
+      }
+      setWorkerPupilPose(pair, 0);
+      expect(Array.from(pair.instanceMatrix.array)).toEqual(original);
       const mount = new THREE.Group();
       mount.position.fromArray(WORKER_EYE_CENTRES[body]);
       head.add(mount);
@@ -3179,20 +3215,8 @@ it.each(['feminine', 'masculine'] as const)(
       }
       face.dispose();
       expect(brow.geometry).toBe(prepared);
-      for (const name of ['skinIndex', 'skinWeight']) {
-        // GLB interleaves skinning with positions and normals. Compare every
-        // component of the skin channel, independent of stride and offset.
-        const a = prepared.getAttribute(name);
-        const b = source.getAttribute(name);
-        expect(a.count).toBe(b.count);
-        expect(a.itemSize).toBe(b.itemSize);
-        expect(a.normalized).toBe(b.normalized);
-        expect(a.array.constructor).toBe(b.array.constructor);
-        for (let i = 0; i < b.count; i++)
-          for (let j = 0; j < b.itemSize; j++)
-            if (!Object.is(a.getComponent(i, j), b.getComponent(i, j)))
-              expect(a.getComponent(i, j), name + '/' + i + '/' + j).toBe(b.getComponent(i, j));
-      }
+      expectSameArray(prepared.attributes.skinIndex.array, source.attributes.skinIndex.array);
+      expectSameArray(prepared.attributes.skinWeight.array, source.attributes.skinWeight.array);
       prepared.dispose();
     }
   }
@@ -5331,3 +5355,231 @@ describe('ordinary level-ground sole contact', () => {
         for (const mesh of feet) if (mesh.geometry.userData.workerFootwear) mesh.geometry.dispose();
       });
 });
+
+it.each([-1, 1] as const)(
+  'gallery shift briefing: wing %s offers the report, the other takes the keys',
+  (lead) => {
+    const at = (wing: number, minute: number, age = 0) =>
+      sampleConsoleGesture(1, wing, createWorkerGesture(), {
+        state: 'ordinary',
+        age,
+        handoverLead: lead,
+        handoverMinute: minute,
+      });
+    expect(at(lead, 1)).toEqual(at(lead, 1, 200));
+    expect(at(lead, 1).holdY).toBe(1);
+    expect(at(-lead, 1).holdY).toBe(0);
+    expect(at(-lead, 1.24).lookPitch).toBeGreaterThan(0.15);
+    expect(at(lead, 2.2).lookYaw).toBeCloseTo(-at(-lead, 2.2).lookYaw);
+    expect(at(-lead, 3.3).holdY).toBe(1);
+    expect(at(lead, 4.45).workStroke).toBe(0);
+    expect(at(-lead, 4.45).workStroke).toBe(1);
+    expect(at(lead, 5)).toEqual(sampleConsoleGesture(1, lead, createWorkerGesture()));
+    for (const state of ['ordinary', 'stop', 'waiting'] as const) {
+      const cue = { state, reporter: lead, age: 2.2 };
+      expect(
+        sampleConsoleGesture(1, lead, createWorkerGesture(), {
+          ...cue,
+          handoverMinute: 1,
+          handoverLead: lead,
+        })
+      ).toEqual(sampleConsoleGesture(1, lead, createWorkerGesture(), cue));
+    }
+    const gltf = bodies.get(lead > 0 ? 'feminine' : 'masculine')!;
+    const { heightScale: h, bodyScale: w } = getWorkerAppearance('Operator', '', 'gallery-' + lead);
+    const scene = clone(gltf.scene);
+    const wrapper = new THREE.Group();
+    wrapper.scale.set(w, h, w);
+    wrapper.add(scene);
+    const clip = gltf.animations.find((c) => c.name === 'worker-break')!;
+    const mixer = new THREE.AnimationMixer(scene);
+    mixer.clipAction(clip).play();
+    const pose = createSeatedWorkerPose(scene, h, w, clip);
+    const pos = (name: string) =>
+      scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+    const side = lead > 0 ? 'R' : 'L';
+    for (let i = 0; i <= 50; i++) {
+      const gesture = at(lead, i / 10);
+      mixer.update(1 / 24);
+      wrapper.updateMatrixWorld(true);
+      pose.apply(0, gesture);
+      pose.applyConsole(1, lead, gesture);
+      const palm = pos('Middle1' + side);
+      expect(palm.y).toBeGreaterThan(0.89);
+      if (i === 10) {
+        expect(palm.y).toBeGreaterThan(1.05);
+        expect(-lead * palm.x).toBeGreaterThan(0.26);
+        expect(
+          new THREE.Vector3(0, 0, -1).transformDirection(
+            scene.getObjectByName('Wrist' + side)!.matrixWorld
+          ).y
+        ).toBeGreaterThan(0.35);
+      }
+      expect(pos('Foot' + side).y).toBeCloseTo(0.03, 4);
+      pose.restore();
+    }
+  }
+);
+
+it.each([-1, 1] as const)(
+  'gallery incident: wing %s points once and its colleague follows',
+  (reporter) => {
+    const at = (wing: number, age: number, state: 'ordinary' | 'stop' | 'waiting' = 'ordinary') =>
+      sampleConsoleGesture(1, wing, createWorkerGesture(), { state, age, reporter });
+    expect(at(reporter, 1).lookYaw * reporter).toBeLessThan(-0.7);
+    expect(at(-reporter, 1.6).lookYaw * reporter).toBeGreaterThan(0.7);
+    expect(at(-reporter, 2.5).lookPitch).toBeGreaterThan(0.17);
+    expect(at(-reporter, 2.5).point).toBe(0);
+    expect(at(-reporter, 4.5).lookPitch).toBeLessThan(-0.2);
+    expect(at(reporter, 4.5).lookPitch).toBeGreaterThan(0.2);
+    expect(at(reporter, 2.2, 'stop').point).toBe(0);
+    expect(at(reporter, 2.2, 'waiting').point).toBe(0);
+    expect(at(reporter, 14.2)).toEqual(sampleConsoleGesture(1, reporter, createWorkerGesture()));
+
+    const body = reporter > 0 ? 'feminine' : 'masculine';
+    const { heightScale: h, bodyScale: w } = getWorkerAppearance(
+      'Operator',
+      '',
+      'gallery-' + reporter
+    );
+    const gltf = bodies.get(body)!;
+    const scene = clone(gltf.scene);
+    const wrapper = new THREE.Group();
+    wrapper.scale.set(w, h, w);
+    wrapper.add(scene);
+    const mixer = new THREE.AnimationMixer(scene);
+    const clip = gltf.animations.find((c) => c.name === 'worker-break')!;
+    mixer.clipAction(clip).play();
+    const pose = createSeatedWorkerPose(scene, h, w, clip);
+    const pos = (name: string) =>
+      scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+    for (const age of [0.8, 1.55, 2.2, 3.1, 4.5]) {
+      mixer.update(1 / 24);
+      wrapper.updateMatrixWorld(true);
+      const gesture = at(reporter, age);
+      pose.apply(0, gesture);
+      pose.applyConsole(1, reporter, gesture);
+      const tip = pos('Index2R');
+      expect(tip.z).toBeLessThan(0.7);
+      expect(tip.y).toBeGreaterThan(age === 2.2 ? 1.1 : 0.88);
+      expect(pos('Middle1L').y).toBeLessThan(0.99);
+      expect(pos('FootR').y).toBeCloseTo(0.03, 4);
+      pose.restore();
+    }
+  }
+);
+
+it('gallery check: look up before the last keystroke, look down before resuming', () => {
+  const at = (seconds: number) => sampleConsoleGesture(seconds, 1, createWorkerGesture());
+  expect(at(1.56).lookPitch).toBeLessThan(0);
+  expect(at(1.56).workStroke).toBeGreaterThan(0.5);
+  expect(at(1.92).workStroke).toBe(0);
+  expect(at(2.29).lookPitch).toBeGreaterThan(0.25);
+  expect(at(2.29).workStroke).toBe(0);
+  expect(at(2.51).workStroke).toBe(1);
+});
+
+it('gallery stop: Levels leads, Packing answers once and keeps watch until restart', () => {
+  const at = (wing: number, age: number, state: 'ordinary' | 'stop' | 'waiting' = 'stop') =>
+    sampleConsoleGesture(1, wing, createWorkerGesture(), { state, age });
+  expect(at(1, 0.88).lookYaw).toBeLessThan(-0.6);
+  expect(Math.abs(at(-1, 0.88).lookYaw)).toBeLessThan(0.1);
+  expect(at(-1, 1.75).lookYaw).toBeGreaterThan(0.6);
+  expect(at(-1, 1.75).lookPitch).toBeGreaterThan(0.16);
+  expect(at(-1, 12.35).lookPitch).toBeLessThan(0);
+  expect(at(-1, 4).lookYaw).toBeLessThan(-0.65);
+  expect(at(1, 4).lookPitch).toBeGreaterThan(0);
+  expect(at(1, 0, 'waiting').workStroke).toBe(0);
+  expect(at(1, 0, 'ordinary').workStroke).toBe(1);
+});
+
+it.each([-1, 1])(
+  'gallery keyboard %s: both hands key over the desk without losing the seat',
+  (wing) => {
+    const body = wing > 0 ? 'feminine' : 'masculine';
+    const { heightScale: h, bodyScale: w } = getWorkerAppearance('Operator', '', 'gallery-' + wing);
+    const gltf = bodies.get(body)!;
+    const scene = clone(gltf.scene);
+    const wrapper = new THREE.Group();
+    wrapper.scale.set(w, h, w);
+    wrapper.add(scene);
+    const mixer = new THREE.AnimationMixer(scene);
+    const clip = gltf.animations.find((c) => c.name === 'worker-break')!;
+    mixer.clipAction(clip).play();
+    const pose = createSeatedWorkerPose(scene, h, w, clip);
+    const pos = (name: string) =>
+      scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+    const paths = [new THREE.Box3(), new THREE.Box3()];
+    for (let frame = 0; frame < 360; frame++) {
+      mixer.update(1 / 24);
+      wrapper.updateMatrixWorld(true);
+      pose.apply();
+      const seat = pos('Hips');
+      pose.applyConsole(frame / 24, wing);
+      expect(pos('Hips').distanceTo(seat)).toBeLessThan(0.00001);
+      for (const [i, side] of ['L', 'R'].entries()) {
+        paths[i].expandByPoint(pos('Middle1' + side).lerp(pos('Middle2' + side), 0.5));
+        const wrist = scene.getObjectByName('Wrist' + side)!;
+        expect(new THREE.Vector3(0, 0, -1).transformDirection(wrist.matrixWorld).y).toBeLessThan(
+          -0.88
+        );
+      }
+      pose.restore();
+    }
+    for (const path of paths) {
+      expect(path.min.y).toBeGreaterThan(0.891);
+      expect(path.max.y - path.min.y).toBeGreaterThan(0.02);
+      expect(path.min.z).toBeGreaterThan(0.31);
+      expect(path.max.z).toBeLessThan(0.515);
+      expect(Math.max(Math.abs(path.min.x), Math.abs(path.max.x))).toBeLessThan(0.345);
+    }
+  }
+);
+
+it.each([
+  [-1, 'ordinary'],
+  [1, 'ordinary'],
+  [-1, 'stop'],
+  [1, 'stop'],
+] as const)(
+  'gallery wing %s (%s): full torso turns carry the headset without dragging the hands or boots',
+  (wing, state) => {
+    const body = wing > 0 ? 'feminine' : 'masculine';
+    const { heightScale: h, bodyScale: w } = getWorkerAppearance('Operator', '', 'gallery-' + wing);
+    const gltf = bodies.get(body)!;
+    const scene = clone(gltf.scene);
+    const wrapper = new THREE.Group();
+    wrapper.scale.set(w, h, w);
+    wrapper.add(scene);
+    const mixer = new THREE.AnimationMixer(scene);
+    const clip = gltf.animations.find((c) => c.name === 'worker-break')!;
+    mixer.clipAction(clip).play();
+    const pose = createSeatedWorkerPose(scene, h, w, clip);
+    const pos = (name: string) =>
+      scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+    const target = createWorkerGesture(),
+      smooth = createWorkerGesture();
+    const sweep = new THREE.Box3();
+    for (let i = 0; i < 180; i++) {
+      const t = i / 12;
+      mixer.update(1 / 12);
+      wrapper.updateMatrixWorld(true);
+      sampleWorkerGesture('rest', t, target);
+      sampleConsoleGesture(t, wing, target, { state, age: t });
+      easeWorkerGesture(smooth, target, 1 / 12);
+      pose.apply(0, smooth);
+      pose.applyConsole(t, wing, smooth);
+      const head = scene.getObjectByName('Head')!;
+      sweep.expandByPoint(head.localToWorld(new THREE.Vector3(-wing * 0.039, 0.024, 0.152)));
+      for (const side of ['L', 'R']) {
+        const hand = pos('Middle1' + side).lerp(pos('Middle2' + side), 0.5);
+        expect(hand.y).toBeGreaterThan(0.891);
+        expect(hand.z).toBeGreaterThan(0.31);
+        expect(hand.z).toBeLessThan(0.515);
+        expect(pos('Foot' + side).y).toBeCloseTo(0.03, 4);
+      }
+      pose.restore();
+    }
+    expect(sweep.max.x - sweep.min.x).toBeGreaterThan(0.14);
+  }
+);

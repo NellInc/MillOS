@@ -62,6 +62,7 @@ import {
   createPigSpaceWorkspace,
   COW_SPACE,
   creatureCadence,
+  cowGrazeDepth,
   creatureForageWeight,
   creaturePerchLook,
   creaturePoseBlend,
@@ -13580,7 +13581,7 @@ export const FarmArea: React.FC = () => {
       const ref = cowHeadRefs[i];
       const idle = cowStates.current[i].isIdle;
       const target = idle
-        ? (0.85 + Math.sin(time * 0.5 * cowStates.current[i].cadence + cowOffsets[i]) * 0.15) *
+        ? cowGrazeDepth(time * cowStates.current[i].cadence + 2 * cowOffsets[i]) *
           creatureForageWeight(time, 300 + i)
         : 0;
       cowGraze.current[i] = THREE.MathUtils.lerp(cowGraze.current[i], target, blendCowGraze);

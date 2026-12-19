@@ -7,7 +7,7 @@ import { messages } from './ScoreTab.messages';
 import { useEffect, useRef, useState } from 'react';
 import { Medal as MedalIcon } from 'lucide-react';
 import { currentScore, type ChronicleState } from '../../chronicle/engine';
-import { RANKS } from '../../chronicle/scoring';
+import { gradeSetback, RANKS } from '../../chronicle/scoring';
 
 import type { Medal } from '../../chronicle/types';
 import { useChronicleStore } from '../../stores/chronicleStore';
@@ -46,11 +46,12 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
     setConfirming(next);
   };
   const score = state.finalScore ?? currentScore(state);
+  const recovery = state.finalScore ? 0 : gradeSetback(state.gradeHistory);
   const lines: Array<[string, number]> = [
     [t('m0'), score.trials],
     [t('m1'), score.challenges],
     [t('m2'), score.era],
-    [t('m3'), score.grades],
+    [recovery ? t('gradeRecovery', { count: recovery }) : t('m3'), score.grades],
     [t('m4'), score.charter],
     [t('m5'), score.standing ?? 0],
     [t('m6'), score.longNight ?? 0],

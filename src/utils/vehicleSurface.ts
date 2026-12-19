@@ -134,8 +134,10 @@ const GRIME_INJECTION = /* glsl */ `
     * max( uMatVehicleGrime, 0.0 ), 0.0, 1.0 );
   float millosRib = 0.0;
   if ( uMillosRib.x > 0.0 ) {
-    float millosCell = fract( vMillosObject.z / uMillosRib.x );
+    float millosPitch = vMillosObject.z / uMillosRib.x;
+    float millosCell = fract( millosPitch );
     millosRib = ( 1.0 - smoothstep( 0.0, 0.14, abs( millosCell - 0.5 ) ) ) * uMillosRib.y;
+    millosRib = mix( millosRib, 0.14 * uMillosRib.y, smoothstep( 0.08, 0.31, fwidth( millosPitch ) ) );
   }
   diffuseColor.rgb = mix( diffuseColor.rgb, uMillosGrimeColor, millosGrime * 0.82 );
   diffuseColor.rgb *= 1.0 - millosRib * 0.16;

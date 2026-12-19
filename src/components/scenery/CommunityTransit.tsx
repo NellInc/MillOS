@@ -1,12 +1,26 @@
 import { useEffect, useRef } from 'react';
+import { CoachBlind } from './CoachBlind';
+import { COACH_ROWS, coachSeat } from './coachSeats';
 import { SALOON_LENSES, lightInCoach, updateCoachFrame, clearCoachFrame } from './coachLighting';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {
+  BICYCLE_WHEELS,
+  COMMUNITY_BICYCLE_GEOMETRY,
+  communityBicyclePedals,
+} from './commuterBicycle';
+export {
+  COMMUNITY_BICYCLE_LAYOUT,
+  COMMUNITY_BICYCLE_GEOMETRY,
+  communityBicyclePedals,
+} from './commuterBicycle';
 import { EXTERIOR_LAYERS, RENDER_ORDER } from '../../constants/renderLayers';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { coachTransfers, transferPaint } from './coachLivery';
-import { vehicleOptics } from './vehicleOptics';
+import { updateCoachGlass, vehicleOptics } from './vehicleOptics';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useGameSimulationStore } from '../../stores/gameSimulationStore';
+import { STANDARD_HOURS_PER_REAL_SECOND } from '../../simulation/communityLife';
 import { footprint, tyreShade, roadLight } from './vehicleFootprint';
 import { BUS_PORTAL, liftSurfaceY } from '../../constants/publicRealmLayout';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
@@ -73,7 +87,7 @@ const GLASS = new THREE.MeshStandardMaterial({
   opacity: 0.295,
   depthWrite: false,
 });
-vehicleOptics(GLASS, 'panes');
+vehicleOptics(GLASS, 'coachPanes');
 const SIGN = new THREE.MeshStandardMaterial({
   color: '#ffe3a4',
   emissive: '#ffe3a4',
@@ -114,25 +128,79 @@ export function setCommunityBusLampLevel(level: number) {
 
 function busOptics(front: boolean) {
   const b = new PlotGeometry();
+  // Keep each optical centre on the part that generates it. The finished
+  // geometry is one draw even when the lenses face in different directions.
+  const optics: {
+    centre: number[];
+    axis: number[];
+    radius: number;
+    range: number;
+    tint: string;
+  }[] = [];
+  function add(
+    part: THREE.BufferGeometry,
+    tint: string,
+    axis: number[],
+    radius: number,
+    range: number
+  ) {
+    part.computeBoundingBox();
+    optics.push({
+      centre: part.boundingBox!.getCenter(new THREE.Vector3()).toArray(),
+      axis,
+      radius,
+      range,
+      tint,
+    });
+    b.add(part, tint);
+  }
   for (const side of [-1, 1]) {
     if (front) {
-      b.add(new THREE.CircleGeometry(0.099, 14).translate(side * 0.7, 0.97, 4.014), '#ffffff');
-      b.add(new THREE.CircleGeometry(0.029, 8).translate(side * 0.74, 2.737, 3.998), '#ffac38');
+      add(
+        new THREE.CircleGeometry(0.099, 14).translate(side * 0.7, 0.97, 4.014),
+        '#ffffff',
+        [0, 0, 1],
+        0.26,
+        4.4
+      );
+      add(
+        new THREE.CircleGeometry(0.029, 8).translate(side * 0.74, 2.737, 3.998),
+        '#ffac38',
+        [0, 0, 1],
+        0.055,
+        0.46
+      );
     } else
-      b.add(
+      add(
         new THREE.PlaneGeometry(0.115, 0.185).rotateY(Math.PI).translate(side * 0.85, 1.07, -4.012),
-        '#ffffff'
+        '#ffffff',
+        [0, 0, -1],
+        0.14,
+        1.25
       );
   }
-  // Flush downward ceiling lenses, part of the same existing optics draw.
   if (front) {
-    for (const z of SALOON_LENSES) b.box([0.16, 0.025, 0.5], [0, 2.69, z], '#ffffff');
-    b.add(
+    for (const z of SALOON_LENSES) {
+      b.box([0.16, 0.025, 0.5], [0, 2.69, z], '#ffffff');
+      optics.push({
+        centre: [0, 2.6775, z],
+        axis: [0, -1, 0],
+        radius: 0.19,
+        range: 1.18,
+        tint: '#ffffff',
+      });
+    }
+    add(
       new THREE.PlaneGeometry(1.02, 0.028).rotateY(-Math.PI / 2).translate(-1.102, 2.737, 2.4),
-      '#fff2bb'
+      '#fff2bb',
+      [-1, 0, 0],
+      0.19,
+      1.85
     );
   }
-  return b.finish();
+  const geometry = b.finish();
+  geometry.userData.lenses = optics;
+  return geometry;
 }
 
 function busLift() {
@@ -398,9 +466,6 @@ function coachEnds(b: PlotGeometry) {
     b.add(new THREE.RingGeometry(0.085, 0.108, 12).translate(x, 0.97, 3.999), COACH.rubber);
     b.add(new THREE.CircleGeometry(0.045, 10).translate(x, 1.242, 3.997), COACH.leaf);
     b.box([0.17, 0.285, 0.082], [s * 0.85, 1.078, -3.963], COACH.rubber);
-    // Rubber blades rest just beyond the raked windscreen.
-    b.beam([s * 0.703, 1.586, 3.998], [s * 0.39, 1.969, 3.974], 0.023, COACH.rubber);
-    b.beam([s * 0.609, 1.897, 3.988], [s * 0.13, 2.059, 3.977], 0.031, COACH.rubber);
   }
   b.rolled([0.904, 0.538, 0.089], [0, 0.974, 3.959], COACH.alloy, 0.043);
   b.add(new THREE.PlaneGeometry(0.807, 0.463).translate(0, 0.977, 4.006), COACH.shadow);
@@ -607,14 +672,19 @@ function busBody() {
   b.beam([-1.09, 1.298, 0.86], [-1.09, 1.298, 0.94], 0.02, CREAM);
   b.beam([-1.09, 1.298, 0.94], [-1.09, 1.223, 0.986], 0.02, CREAM);
   // Paired seats. Both the aisle and the lift well stay clear.
-  for (const z of [-2.6, -1.3, 0, 1.2])
+  for (const z of COACH_ROWS)
     for (const side of [-1, 1]) {
-      b.rolled([0.62, 0.14, 0.8], [side * 0.65, 1.03, z], '#3f6c5b', 0.046, 0.16);
-      upholster(b.parts[b.parts.length - 1], side * 0.65, 1.03, z);
+      const seat = coachSeat(side);
+      const top = z === seat.row ? seat.surface : 1.1;
+      const centre = (top + 0.96) / 2;
+      // A 391 mm usable pan from the back pad to the front roll, leaving
+      // both calves in the footwell instead of through the fabric.
+      b.rolled([0.62, top - 0.96, 0.53], [side * 0.65, centre, z - 0.135], '#3f6c5b', 0.046, 0.16);
+      upholster(b.parts[b.parts.length - 1], side * 0.65, centre, z - 0.135);
       b.rolled([0.64, 0.65, 0.14], [side * 0.65, 1.43, z - 0.333], CREAM, 0.041, 0.1);
       b.add(new THREE.PlaneGeometry(0.52, 0.45).translate(side * 0.65, 1.43, z - 0.261), '#486a59');
       upholster(b.parts[b.parts.length - 1], side * 0.65, 1.43);
-      seatTube(b, side * 0.65, 0.77, z, 0.46, 0.055, IRON);
+      seatTube(b, side * 0.65, 0.77, z - 0.135, 0.46, 0.055, IRON);
       // Three sides of a grab rail, behind each backrest and clear of the aisle.
       for (const edge of [-1, 1])
         seatTube(b, side * 0.65 + edge * 0.22, 1.7, z - 0.4, 0.19, 0.025, '#ceb37b');
@@ -624,7 +694,7 @@ function busBody() {
   // Keep every fitting behind the forward bulkhead and outside the lift.
   for (const side of [-1, 1]) {
     b.box([0.065, 0.046, 5.53], [side * 0.997, 1.52, -1.09], OAK);
-    for (const z of [-2.6, -1.3, 0, 1.2]) {
+    for (const z of COACH_ROWS) {
       b.add(new THREE.PlaneGeometry(0.48, 0.022).translate(side * 0.65, 1.6, z - 0.256), '#c5a46e');
       for (const x of [-0.19, 0.19])
         b.add(
@@ -678,7 +748,20 @@ function busBody() {
   }
   // The rain rail catches a brighter edge. The apron and underframe
   // see the darker reflection of the road, with a soft break at the waist.
+  // Keep both wipers contiguous at the tail of the existing coach draw.
+  // Local Y runs along the blade; local Z stands proud of the pane.
+  const blade = new PlotGeometry();
+  blade.box([0.021, 0.48, 0.019], [0, 0.224, 0.022], COACH.rubber);
+  blade.box([0.024, 0.62, 0.014], [0, 0.455, 0.007], '#182431');
+  const rest = blade.finish();
+  const bladePositions = rest.getAttribute('position');
+  const bladeNormals = rest.getAttribute('normal');
+  b.parts.push(rest, rest);
   const body = b.finish();
+  const sweep = windscreenDrive(body, bladePositions, bladeNormals);
+  sweep(0.46);
+  body.computeBoundingBox();
+  body.computeBoundingSphere();
   const p = body.getAttribute('position'),
     c = body.getAttribute('color');
   for (let i = 0; i < p.count; i++) {
@@ -693,7 +776,42 @@ function busBody() {
       (x > 0.99 && Math.abs(y - 1.365) < 0.015 ? 0.72 : 1);
     c.setXYZ(i, c.getX(i) * value, c.getY(i) * value, c.getZ(i) * value);
   }
-  return body;
+  return { body, sweep };
+}
+
+function windscreenDrive(
+  body: THREE.BufferGeometry,
+  points: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  normals: THREE.BufferAttribute | THREE.InterleavedBufferAttribute
+) {
+  const p = body.getAttribute('position') as THREE.BufferAttribute;
+  const n = body.getAttribute('normal') as THREE.BufferAttribute;
+  const first = p.count - points.count * 2;
+  const v = new THREE.Vector3();
+  const rake = new THREE.Matrix4().makeRotationX(-Math.atan(0.049 / 0.867));
+  const basis = new THREE.Matrix4();
+  let previous = NaN;
+  return (angle: number) => {
+    if (angle === previous) return;
+    previous = angle;
+    let cursor = first;
+    for (let side = -1; side <= 1; side += 2) {
+      basis.makeRotationZ(-side * angle).premultiply(rake);
+      for (let i = 0; i < points.count; i++, cursor++) {
+        v.fromBufferAttribute(points, i).applyMatrix4(basis);
+        p.setXYZ(cursor, side * 0.407 + v.x, 1.58 + v.y, 3.967 + v.z);
+        v.fromBufferAttribute(normals, i).applyMatrix4(basis);
+        n.setXYZ(cursor, v.x, v.y, v.z);
+      }
+    }
+    // Hidden coaches may run for minutes between draws. Keep one pending
+    // span, never a list of every frame since the last upload.
+    p.clearUpdateRanges();
+    n.clearUpdateRanges();
+    p.addUpdateRange(first * 3, points.count * 6);
+    n.addUpdateRange(first * 3, points.count * 6);
+    p.needsUpdate = n.needsUpdate = true;
+  };
 }
 function busWindows() {
   const b = new PlotGeometry();
@@ -849,8 +967,19 @@ function flourSacks() {
     }
   return b.finish();
 }
+const coach = busBody();
+export function setCoachWeather(
+  x: number,
+  z: number,
+  level: number,
+  weather: string,
+  seconds: number
+) {
+  coach.sweep(updateCoachGlass(x, z, level, weather, seconds));
+}
+
 export const COMMUNITY_TRANSIT_GEOMETRY = Object.freeze({
-  bus: busBody(),
+  bus: coach.body,
   transfers: coachTransfers(),
   contact: footprint(
     [0, -0.25, 1.95, 5.67, 0.89],
@@ -953,6 +1082,7 @@ function RollingWheels({
 }
 
 export function CommunityBus({ pose }: { pose: CommunityBusPose }) {
+  const reduced = useReducedMotion();
   useEffect(() => clearCoachFrame, []);
   const root = useRef<THREE.Group>(null);
   const lift = useRef<THREE.Mesh>(null);
@@ -989,6 +1119,14 @@ export function CommunityBus({ pose }: { pose: CommunityBusPose }) {
     root.current.position.set(pose.x, 0, pose.z);
     root.current.rotation.y = pose.rotation;
     setCommunityBusLampLevel(EXTERIOR_LAMP_LEVEL.value);
+    const game = useGameSimulationStore.getState();
+    setCoachWeather(
+      pose.x,
+      pose.z,
+      EXTERIOR_LAMP_LEVEL.value,
+      game.weather,
+      reduced ? 0 : (game.gameDay * 24 + game.gameTime) / STANDARD_HOURS_PER_REAL_SECOND
+    );
     updateCoachFrame(pose.x, pose.z, pose.rotation, EXTERIOR_LAMP_LEVEL.value);
     // Scheduled poses already include the whole opening stroke. Preserve
     // damped travel for a legacy pose that supplies only a door command.
@@ -1077,15 +1215,17 @@ export function CommunityBus({ pose }: { pose: CommunityBusPose }) {
         />
         <mesh geometry={COMMUNITY_TRANSIT_GEOMETRY.doorGlass} material={GLASS} />
       </group>
-      <SceneText
-        position={[0, 2.612, 4.01]}
-        fontSize={0.152}
-        anchorX="center"
-        anchorY="middle"
-        material={SIGN}
-      >
-        42 MILL &amp; VILLAGE
-      </SceneText>
+      <CoachBlind>
+        <SceneText
+          position={[0, 2.612, 4.01]}
+          fontSize={0.152}
+          anchorX="center"
+          anchorY="middle"
+          material={SIGN}
+        >
+          42 MILL &amp; VILLAGE
+        </SceneText>
+      </CoachBlind>
     </group>
   );
 }
@@ -1147,143 +1287,6 @@ export interface CommunityBicyclePose {
   /** Right pedal begins at top dead centre; radians about the local +X axle. */
   pedalPhase: number;
 }
-export const COMMUNITY_BICYCLE_LAYOUT = Object.freeze({
-  wheelRadius: 0.34,
-  saddle: Object.freeze([0, 0.86, -0.1] as const),
-  pedalAxle: Object.freeze([0, 0.36, 0.04] as const),
-  crankRadius: 0.15,
-  grips: Object.freeze([
-    Object.freeze([-0.23, 1.08, 0.57] as const),
-    Object.freeze([0.23, 1.08, 0.57] as const),
-  ]),
-});
-
-function bicycleFrame() {
-  const b = new PlotGeometry();
-  const axle = COMMUNITY_BICYCLE_LAYOUT.pedalAxle;
-  const seat: readonly [number, number, number] = [0, 0.78, -0.1];
-  const head: readonly [number, number, number] = [0, 0.77, 0.48];
-  b.beam(axle, seat, 0.034, GREEN);
-  b.beam(axle, head, 0.036, GREEN);
-  b.beam(seat, head, 0.03, GREEN);
-  for (const side of [-1, 1]) {
-    const rear: readonly [number, number, number] = [side * 0.065, 0.34, -0.58];
-    b.beam(rear, seat, 0.023, GREEN);
-    b.beam(rear, axle, 0.025, GREEN);
-    b.beam([side * 0.065, 0.34, 0.63], head, 0.026, GREEN);
-    b.beam([side * 0.065, 0.34, -0.58], [side * 0.1, 0.76, -0.46], 0.012, IRON);
-  }
-  b.beam(seat, [0, 0.85, -0.1], 0.024, '#aaa998');
-  // Sculpted touring leather saddle (exact top y = 0.86 at [0, -0.1]) with twin rear coil springs
-  b.add(new RoundedBoxGeometry(0.185, 0.044, 0.16, 1, 0.014).translate(0, 0.838, -0.12), '#714b34');
-  b.box([0.088, 0.036, 0.135], [0, 0.841, 0.005], '#714b34');
-  for (const side of [-1, 1])
-    b.add(
-      new THREE.CylinderGeometry(0.015, 0.017, 0.044, 6).translate(side * 0.052, 0.8, -0.17),
-      '#aaa998'
-    );
-  b.beam(head, [0, 1.04, 0.54], 0.025, '#aaa998');
-  for (const side of [-1, 1]) {
-    b.beam([0, 1.04, 0.54], [side * 0.23, 1.08, 0.57], 0.022, '#aaa998');
-    b.add(
-      new THREE.CylinderGeometry(0.02, 0.02, 0.12, 8)
-        .rotateZ(Math.PI / 2)
-        .translate(side * 0.23, 1.08, 0.57),
-      '#714b34'
-    );
-    // Swept chrome brake lever tucked neatly ahead of each grip
-    b.beam([side * 0.16, 1.055, 0.575], [side * 0.24, 1.042, 0.605], 0.009, '#b8bab0');
-  }
-  // Classic brass handlebar bell and chrome round front headlamp
-  b.add(new THREE.CylinderGeometry(0.022, 0.026, 0.02, 8).translate(-0.12, 1.095, 0.56), '#c9a64c');
-  b.add(
-    new THREE.CylinderGeometry(0.036, 0.028, 0.075, 10)
-      .rotateX(Math.PI / 2)
-      .translate(0, 0.84, 0.56),
-    '#b8bab0'
-  );
-  b.add(
-    new THREE.CylinderGeometry(0.033, 0.033, 0.012, 10)
-      .rotateX(Math.PI / 2)
-      .translate(0, 0.84, 0.6),
-    '#fff4d2'
-  );
-  // Woven wicker commuter front basket strapped to the handlebar stem (|x| <= 0.135)
-  b.box([0.26, 0.165, 0.18], [0, 0.96, 0.68], '#b88e56');
-  b.box([0.275, 0.024, 0.195], [0, 1.042, 0.68], '#9c7340');
-  b.box([0.22, 0.035, 0.14], [0, 1.03, 0.68], '#6e512e');
-  for (const side of [-1, 1]) {
-    b.box([0.022, 0.055, 0.04], [side * 0.085, 1.03, 0.575], '#5c3c28');
-    b.beam([side * 0.065, 0.34, 0.63], [side * 0.04, 0.67, 0.42], 0.008, '#aaa998');
-    b.beam([side * 0.065, 0.34, -0.58], [side * 0.04, 0.55, -0.88], 0.008, '#aaa998');
-  }
-  // Practical chain guard, mudguards and rear luggage rack distinguish the town bicycle.
-  b.beam([0.09, 0.36, 0.04], [0.09, 0.34, -0.58], 0.105, GREEN);
-  b.add(
-    new THREE.CylinderGeometry(0.105, 0.105, 0.035, 16)
-      .rotateZ(Math.PI / 2)
-      .translate(0.1, 0.36, 0.04),
-    GREEN
-  );
-  b.add(
-    new THREE.CylinderGeometry(0.025, 0.025, 0.34, 10).rotateZ(Math.PI / 2).translate(...axle),
-    IRON
-  );
-  for (const z of [-0.58, 0.63])
-    b.add(
-      new THREE.TorusGeometry(0.37, 0.016, 6, 20, Math.PI)
-        .rotateY(Math.PI / 2)
-        .translate(0, 0.34, z),
-      CREAM
-    );
-  for (const x of [-0.1, 0, 0.1]) b.box([0.016, 0.02, 0.36], [x, 0.765, -0.51], IRON);
-  for (const z of [-0.68, -0.34]) b.box([0.22, 0.02, 0.016], [0, 0.765, z], IRON);
-  // Seated rear tail reflector mounted directly onto the rear rack rail (fixes floating offset)
-  b.box([0.05, 0.042, 0.022], [0, 0.765, -0.698], '#c43b2b');
-  return b.finish();
-}
-function bicycleWheel() {
-  const b = new PlotGeometry();
-  b.add(new THREE.TorusGeometry(0.32, 0.02, 7, 28).rotateY(Math.PI / 2), '#262c29');
-  b.add(new THREE.TorusGeometry(0.299, 0.01, 5, 28).rotateY(Math.PI / 2), '#b3b5a9');
-  b.add(new THREE.CylinderGeometry(0.035, 0.035, 0.09, 10).rotateZ(Math.PI / 2), '#aaa998');
-  for (let i = 0; i < 16; i++) {
-    const angle = (i * Math.PI) / 8;
-    b.beam(
-      [i % 2 ? -0.028 : 0.028, 0, 0],
-      [0, Math.sin(angle) * 0.3, Math.cos(angle) * 0.3],
-      0.006,
-      '#bbbdb1'
-    );
-  }
-  return b.finish();
-}
-const crank = new PlotGeometry();
-crank.box([0.022, 0.15, 0.024], [0, 0.075, 0], '#a4a795');
-const pedal = new PlotGeometry();
-pedal.box([0.12, 0.025, 0.085], [0, 0, 0], '#3b433b');
-for (const z of [-0.035, 0.035]) pedal.box([0.105, 0.013, 0.008], [0, 0.018, z], '#8b8971');
-export const COMMUNITY_BICYCLE_GEOMETRY = Object.freeze({
-  frame: bicycleFrame(),
-  wheel: bicycleWheel(),
-  crank: crank.finish(),
-  pedal: pedal.finish(),
-});
-
-/** Same opposed, ground-referenced targets used by the separately posed cyclist. */
-export function communityBicyclePedals(phase: number) {
-  const finitePhase = Number.isFinite(phase) ? phase : 0;
-  const y = 0.15 * Math.cos(finitePhase);
-  const z = 0.15 * Math.sin(finitePhase);
-  return [
-    [0.16, 0.36 + y, 0.04 + z],
-    [-0.16, 0.36 - y, 0.04 - z],
-  ] as const;
-}
-const BICYCLE_WHEELS = [
-  [0, 0.34, -0.58],
-  [0, 0.34, 0.63],
-] as const;
 
 export function CommunityBicycle({ pose }: { pose: CommunityBicyclePose }) {
   const root = useRef<THREE.Group>(null);

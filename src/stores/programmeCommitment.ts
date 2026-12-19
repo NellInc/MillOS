@@ -93,7 +93,8 @@ export function openProgramme(
   }
   return {
     ...running,
-    shippedT: Math.floor(running.shippedKg / 100) / 10,
+    // Fractional batch sums can land a few ulps below a full truck (4,999.999999999998 kg).
+    shippedT: Math.floor(running.shippedKg / 100 + 1e-9) / 10,
     committedT: Math.round(running.committedKg / 100) / 10,
     // The epsilon keeps a ratio such as 0.29 (289.999... per mille) at 29.0.
     percent: Math.min(

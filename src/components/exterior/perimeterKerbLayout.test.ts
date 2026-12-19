@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import * as lighting from './ExteriorLighting';
+import * as factory from '../FactoryExterior';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { RAILWAY_ROAD_WAYS } from '../../constants/railwayRoadLayout';
 import { SPLAT_BOUNDS, TerrainChannel } from '../terrain/terrainTypes';
@@ -28,7 +30,7 @@ const EAST_POND_APPROACH = [eastPond.position[0] - eastPond.radius - 0.8, 0, eas
  * approach became `LAKE_APPROACH_PATH` when its hedge was laid along it). The
  * spreads resolve through the module's own exports, since some ends are computed.
  */
-async function factoryExteriorPaths() {
+function factoryExteriorPaths() {
   const source = readFileSync('src/components/FactoryExterior.tsx', 'utf8');
   const pattern =
     /<(?:GravelPath|ConnectingRoad)\s+start=\{\[(-?[\d.]+), [-\d.]+, (-?[\d.]+)\]\}\s+end=\{(?:\[(-?[\d.]+), [-\d.]+, (-?[\d.]+)\]|(EAST_POND_APPROACH))\}\s+width=\{([\d.]+)\}/g;
@@ -40,10 +42,7 @@ async function factoryExteriorPaths() {
     width: Number(m[6]),
   }));
   // FactoryExterior's own path constants, plus those it imports from the lighting module.
-  const exterior = {
-    ...((await import('./ExteriorLighting')) as unknown as Record<string, unknown>),
-    ...((await import('../FactoryExterior')) as unknown as Record<string, unknown>),
-  };
+  const exterior: Record<string, unknown> = { ...lighting, ...factory };
   const spread = [...source.matchAll(/<(?:GravelPath|ConnectingRoad)\s+\{\.\.\.([A-Z_]+)\}/g)].map(
     ([, name]) => {
       const path = exterior[name] as
@@ -121,9 +120,9 @@ describe('perimeter hardstanding edge', () => {
     expect(east.some((run) => run.from <= -60 && run.to >= 60)).toBe(true);
   });
 
-  it('never runs a kerb across a road or footpath', async () => {
+  it('never runs a kerb across a road or footpath', () => {
     const runs = buildPerimeterKerbRuns();
-    const fromSource = await factoryExteriorPaths();
+    const fromSource = factoryExteriorPaths();
     expect(fromSource.length).toBeGreaterThan(8);
     for (const path of fromSource) {
       for (const run of runs) {

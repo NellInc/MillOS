@@ -1,4 +1,62 @@
-import type { MeshStandardMaterial } from 'three';
+import { Vector4, type MeshStandardMaterial } from 'three';
+import { WAY_LAMPS, WAY_TREES } from '../../constants/meadowWay';
+import { visualTerm } from '../../runtime/visualTerms';
+
+const way = visualTerm('journeyWay');
+const lights = visualTerm('journeyLight');
+const rain = new Vector4();
+const wipe = new Vector4();
+// Same oak crown dimensions as InstancedFoliage. Centre and relative
+// scale suffice for the reflection; no second scene or cube capture.
+export const crownFade = new Vector4(0, 0, 0, 0);
+export const crowns = Array.from({ length: 4 }, () => new Vector4(0, 0, 0, 0));
+const lanterns = [new Vector4(), new Vector4()];
+
+// Only the two nearest lantern heads can fall inside the short reflection
+// radius along the avenue. Fade before exchanging them at a midpoint.
+export function updateCoachGlass(
+  x: number,
+  z: number,
+  level: number,
+  weather: string,
+  seconds: number
+) {
+  rain.set(weather === 'storm' ? 1 : weather === 'rain' ? 0.66 : 0, seconds, 0, 0);
+  // Park against the outside posts. The simulation clock stops both the
+  // actual blade and its track; reduced motion supplies zero seconds.
+  const phase = rain.x ? seconds * (weather === 'storm' ? 5.2 : 3.2) : 0;
+  const angle = 0.46 * Math.cos(phase);
+  wipe.set(Math.sin(angle), Math.cos(angle), -Math.sin(phase), angle);
+  lanterns[0].w = lanterns[1].w = 0;
+  let count = 0;
+  crownFade.set(0, 0, 0, 0);
+  if (way.value > 0)
+    for (const tree of WAY_TREES) {
+      const dx = x - tree[0],
+        dz = z - tree[1];
+      const distanceSq = dx * dx + dz * dz;
+      if (distanceSq >= 144) continue;
+      const t = Math.min(1, (144 - distanceSq) / 63);
+      crownFade.setComponent(count, t * t * (3 - 2 * t));
+      crowns[count++].set(tree[0], 3.3 * tree[2], tree[1], tree[2]);
+      if (count === crowns.length) break;
+    }
+  while (count < crowns.length) crowns[count++].w = 0;
+  const power = level * way.value * lights.value;
+  if (power > 0) {
+    for (const [post, along, sign] of WAY_LAMPS) {
+      const head = post + sign * 0.89;
+      const distance = (x - head) ** 2 + (z - along) ** 2;
+      if (distance >= 64) continue;
+      const weight = power * (1 - distance / 64) ** 2;
+      if (weight > lanterns[0].w) {
+        lanterns[1].copy(lanterns[0]);
+        lanterns[0].set(head, 3.48, along, weight);
+      } else if (weight > lanterns[1].w) lanterns[1].set(head, 3.48, along, weight);
+    }
+  }
+  return angle;
+}
 
 // The actual windows transmit the saloon. A thin coat reflects the sky above
 // the valley, with a stronger return at grazing incidence. Use the incoming
@@ -59,7 +117,91 @@ const wheels = /* glsl */ `
     0.052*dish*sheen+0.024*sheen*sheen)) * side;
 `;
 
-const finish = { panes, lenses, wheels };
+// Beads stay anchored to the sliding leaves. Each larger drop descends in
+// its own lane, accelerating out of a pinning point. Filter below a pixel.
+const coachPanes =
+  panes.replace(
+    '  float face =',
+    /* glsl */ `
+  // Trace only the outgoing reflection. Transmitted passengers and
+  // fields remain visible, including from the accessible bay.
+  if(gl_FrontFacing && mirror.y>-.25) {
+    float grove=0.;
+    for(int j=0;j<4;j++){
+      vec4 oak=uWayCrowns[j];
+      if(oak.w<=0.)break;
+      vec3 toTree=oak.xyz-vPaneWorld;
+      float run=dot(toTree,mirror);
+      vec3 miss=toTree-mirror*max(0.,run);
+      miss.y*=1.19355;
+      float radius=1.85*oak.w;
+      float fade=uCrownFade[j]*smoothstep(.2,1.2,run);
+      grove=max(grove,fade*(1.-smoothstep(.43,1.13,dot(miss,miss)/(radius*radius))));
+    }
+    landscape=mix(landscape,vec3(.063,.127,.066)+.06*horizon,grove);
+    glint*=1.-grove;
+  }
+  float face =`
+  ) +
+  /* glsl */ `
+  vec2 paneMetres = vec2(vVehicleRest.z + vVehicleRest.x, vVehicleRest.y);
+  float resolution = 1.0 - smoothstep(.002, .011, length(fwidth(paneMetres)));
+  float bead = 0., sparkle = 0.;
+  if (uCoachRain.x > 0. && resolution > 0.) {
+    vec2 grid = paneMetres * vec2(28., 14.);
+    vec2 cell = floor(grid);
+    vec3 seed = fract(cell.xyx * vec3(.1031,.103,.0973));
+    seed += dot(seed,seed.yzx + 33.33);
+    seed = fract((seed.xxy + seed.yzz) * seed.zyx);
+    float fall = fract(uCoachRain.y * (.29 + .41 * seed.z) + seed.x);
+    float drift = smoothstep(.38,1.,fall);
+    vec2 d = fract(grid) - vec2(.24 + .52*seed.y, .78 - .56*drift);
+    d.y *= 1.52 - .5*drift;
+    float r = length(d);
+    float body = .06 + .095*seed.z;
+    float wet = uCoachRain.x * resolution * smoothstep(0.,.09,fall)
+      * (1. - smoothstep(.85,1.,fall));
+    if(vVehicleRest.z > 3.9 && abs(vVehicleRest.x) < .81) {
+      // Same rake and spindle centres as the rubber edges. Clear only
+      // the sector each blade can physically reach, not the side windows.
+      vec2 arm = vec2(abs(vVehicleRest.x) - .407, (vVehicleRest.y - 1.58)*1.0016);
+      float radius = length(arm);
+      float sector = smoothstep(.145,.16,radius)*(1.-smoothstep(.752,.765,radius)) *
+        (1.-smoothstep(.49,.51,abs(arm.x)/max(.001,arm.y)));
+      float deltaBlade = arm.x*uCoachWipe.y - arm.y*uCoachWipe.x;
+      float recovery = smoothstep(.02,.4,abs(deltaBlade) + deltaBlade*uCoachWipe.z*.75);
+      wet *= 1.-sector*(.96-.54*recovery);
+    }
+    // A thinning wake behind the descending drop. Confine the run to
+    // the same wiped sector and soften before a thread becomes subpixel.
+    float wakeWidth = .026+.021*seed.z;
+    float thread = abs(d.x+.019*sin(19.*d.y+seed.x*6.28));
+    float trail = wet*drift*smoothstep(.01,.12,d.y)*
+      (1.-smoothstep(.15,.66,d.y))*(1.-smoothstep(wakeWidth,wakeWidth+.09,thread));
+    float meniscus = (1.-smoothstep(.012,.057,abs(r-body)))*wet;
+    bead = wet * (1. - smoothstep(body*.6,body+.045,r));
+    bead=max(bead,.61*trail);
+    reflectedLight.indirectSpecular+=vehicleFill*vec3(.72,.88,1.)*
+      (.43*meniscus*(.5-.5*clamp(d.y/body,-1.,1.))+.31*trail);
+    sparkle = bead * smoothstep(.0,.09,d.y-.45*d.x);
+    diffuseColor.a += (1. - diffuseColor.a) * .53 * bead;
+    reflectedLight.indirectSpecular += vehicleFill * (.11 * bead + 1.8 * sparkle);
+  }
+  for (int i=0; i<2; i++) {
+    vec4 head = uWayHeads[i];
+    if (head.w > 0.) {
+      vec3 toHead = head.xyz - vPaneWorld;
+      vec3 ray = gl_FrontFacing ? mirror : -geometryViewDir * mat3(viewMatrix);
+      vec3 offset = toHead - ray * max(0.,dot(ray,toHead));
+      float blur = dot(offset.xz,offset.xz) + offset.y*offset.y*.085;
+      float streak = head.w / (1. + 15.*blur);
+      reflectedLight.indirectSpecular += vec3(1.,.56,.19) * streak *
+        (.6 + 1.25*uCoachRain.x + 4.*bead);
+    }
+  }
+`;
+
+const finish = { panes, coachPanes, lenses, wheels };
 
 /** Apply to the dedicated optics and road wheel materials before first draw. */
 export function vehicleOptics(material: MeshStandardMaterial, style: keyof typeof finish) {
@@ -74,6 +216,23 @@ export function vehicleOptics(material: MeshStandardMaterial, style: keyof typeo
         '#include <common>\nvarying vec3 vVehicleRest;'
       );
     }
+    if (style === 'coachPanes') {
+      shader.uniforms.uCoachRain = { value: rain };
+      shader.uniforms.uCoachWipe = { value: wipe };
+      shader.uniforms.uCrownFade = { value: crownFade };
+      shader.uniforms.uWayCrowns = { value: crowns };
+      shader.uniforms.uWayHeads = { value: lanterns };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPaneWorld;')
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvPaneWorld = (modelMatrix * vec4(position,1.)).xyz;'
+        );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vPaneWorld;\nuniform vec4 uCrownFade, uCoachRain, uCoachWipe, uWayHeads[2], uWayCrowns[4];'
+      );
+    }
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>
@@ -83,6 +242,6 @@ export function vehicleOptics(material: MeshStandardMaterial, style: keyof typeo
 #endif`
     );
   };
-  material.customProgramCacheKey = () => `millos_vehicle_optics_v1_${style}`;
+  material.customProgramCacheKey = () => `millos_vehicle_optics_v5_${style}`;
   return material;
 }

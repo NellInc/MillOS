@@ -482,7 +482,7 @@ const Chart = memo(function Chart({ view }: { view: View }) {
   );
 });
 
-export function WalkMap() {
+export function WalkMap({ direction }: { direction?: Direction | null }) {
   const t = useT(miniMapMessages);
   const [pose, setPose] = useState(readChart);
   useEffect(() => {
@@ -521,6 +521,30 @@ export function WalkMap() {
       }
     >
       <Chart view={view} />
+      {direction && direction.path.length > 0 && (
+        <g strokeLinecap="round" strokeLinejoin="round">
+          <polyline
+            points={direction.path.join(' ')}
+            fill="none"
+            stroke="#172635"
+            strokeWidth={width / 43}
+          />
+          <polyline
+            points={direction.path.join(' ')}
+            fill="none"
+            stroke="#ffd36c"
+            strokeWidth={width / 81}
+          />
+          <circle
+            cx={direction.path[direction.path.length - 1][0]}
+            cy={direction.path[direction.path.length - 1][1]}
+            r={width / 49}
+            fill="#ffd36c"
+            stroke="#172635"
+            strokeWidth={width / 150}
+          />
+        </g>
+      )}
       {bx !== undefined && bz !== undefined && (
         <circle cx={bx} cy={bz} r="4.5" fill="#ffce72" stroke="#091925" strokeWidth="2" />
       )}

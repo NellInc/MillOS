@@ -177,6 +177,131 @@
         height: 56px;
         margin-bottom: 14px;
       }
+      /* Shared by the boot shell and the React cover. The moving parts are
+         small composited layers, independent of the busy WebGL thread. */
+      .meadow-dawn {
+        position: relative;
+        flex: none;
+        width: min(640px, 94vw, 96vh);
+        aspect-ratio: 8 / 3;
+        margin: 0 0 18px;
+        overflow: hidden;
+        pointer-events: none;
+        background: url('%BASE_URL%textures/signage/meadow-dawn.svg') center / contain no-repeat;
+        mask-image: linear-gradient(90deg, transparent, black 18%, black 82%, transparent);
+      }
+      .meadow-dawn::before,
+      .meadow-dawn::after {
+        content: '';
+        position: absolute;
+      }
+      .meadow-dawn::before {
+        width: 19.375%;
+        aspect-ratio: 1;
+        left: 17.5%;
+        top: 15.8333%;
+        background: url('%BASE_URL%textures/signage/meadow-sails.svg') center / contain no-repeat;
+        transform: rotate(32deg);
+        z-index: 1;
+      }
+      .meadow-dawn::after {
+        width: 17.5%;
+        aspect-ratio: 7 / 3;
+        left: 37.5%;
+        top: 65.8333%;
+        background: url('%BASE_URL%textures/signage/meadow-coach.svg') center / contain no-repeat;
+        transform-origin: 69% 86%;
+        z-index: 2;
+      }
+      .meadow-flock {
+        position: absolute;
+        inset: 0;
+        color: #132630;
+      }
+      .meadow-flock + .meadow-flock {
+        opacity: 0.67;
+        transform: translate(26%, -10%) scale(0.64);
+      }
+      .meadow-flock > i {
+        position: absolute;
+        width: 4.6%;
+        aspect-ratio: 4;
+        left: 45%;
+        top: 29%;
+        transform-origin: 50% 85%;
+        background: currentColor;
+        /* Swept tips, rounded shoulders and a short tail between the wings. */
+        clip-path: polygon(0 0, 19% 4%, 35% 18%, 50% 55%, 65% 18%, 81% 4%, 100% 0,
+          77% 28%, 62% 60%, 53% 100%, 47% 100%, 38% 60%, 23% 28%);
+      }
+      .meadow-flock > i:nth-child(2) {
+        left: 39%;
+        top: 24%;
+        width: 3.4%;
+        --beat: 3.4s;
+        --lead: -1.15s;
+      }
+      .meadow-flock > i:nth-child(3) {
+        left: 34%;
+        top: 31%;
+        width: 3.8%;
+        --beat: 2.8s;
+        --lead: -2.4s;
+      }
+      .meadow-flock + .meadow-flock > i {
+        --beat: 3.8s;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion='reduce']) .meadow-dawn::before {
+          animation: mill-turn 13s linear infinite;
+        }
+        html:not([data-motion='reduce']) .meadow-dawn::after {
+          animation: meadow-stop 16s -3s infinite;
+        }
+        html:not([data-motion='reduce']) .meadow-flock {
+          animation: meadow-flight 15s linear -6s infinite;
+        }
+        html:not([data-motion='reduce']) .meadow-flock + .meadow-flock {
+          animation: meadow-distant 23s linear -8s infinite;
+        }
+        html:not([data-motion='reduce']) .meadow-flock > i {
+          animation: meadow-wings var(--beat, 3.1s) ease-in-out var(--lead, -0.3s) infinite;
+        }
+      }
+      @keyframes meadow-wings {
+        0%, 100% { transform: translateY(0) scaleY(0.7); }
+        9%, 28% { transform: translateY(12%) scaleY(1.35); }
+        18%, 37% { transform: translateY(-15%) scaleY(-0.72); }
+        48% { transform: translateY(-22%) scaleY(0.95); }
+        76% { transform: translateY(5%) scaleY(0.56); }
+      }
+      @keyframes meadow-flight {
+        from { transform: translate(-52%, -10%) rotate(-5deg); }
+        25% { transform: translate(-22%, -8%) rotate(6deg); }
+        50% { transform: translate(8%, 11%) rotate(3deg); }
+        75% { transform: translate(38%, -3%) rotate(-6deg); }
+        to { transform: translate(68%, -8%) rotate(0deg); }
+      }
+      @keyframes meadow-distant {
+        from { transform: translate(65%, 3%) scale(0.64); }
+        50% { transform: translate(5%, -9%) scale(0.64); }
+        to { transform: translate(-55%, 7%) scale(0.64); }
+      }
+      @keyframes mill-turn {
+        to { transform: rotate(392deg); }
+      }
+      @keyframes meadow-stop {
+        0% { transform: translateX(-315%); animation-timing-function: cubic-bezier(.42,.5,.64,1); }
+        36% { transform: translateX(0) rotate(0.8deg); }
+        39%, 53% { transform: translateX(0); }
+        55% { transform: translateX(0.6%) rotate(-0.65deg); animation-timing-function: cubic-bezier(.34,.02,.6,.52); }
+        100% { transform: translateX(360%); }
+      }
+      @media (max-height: 480px) {
+        .meadow-dawn { width: min(88vw, 76vh); margin-bottom: 6px; }
+        .meadow-dawn ~ .loading-logo { display: none; }
+        .meadow-dawn[data-recovery] { display: none; }
+      }
       .loading-text {
         font-family:
           'Inter',
@@ -244,6 +369,10 @@
     </noscript>
     <div id="root">
       <div class="loading-screen" role="status" aria-label="Loading MillOS">
+        <div class="meadow-dawn" aria-hidden="true">
+          <span class="meadow-flock"><i></i><i></i><i></i></span>
+          <span class="meadow-flock"><i></i><i></i></span>
+        </div>
         <img
           class="loading-logo"
           src="%BASE_URL%textures/signage/millos-mark-v1.webp"

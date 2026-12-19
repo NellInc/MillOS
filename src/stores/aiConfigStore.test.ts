@@ -3,9 +3,9 @@ import { useAIConfigStore } from './aiConfigStore';
 import { webgpuClient, WebGPUClient, WEBGPU_MODEL_PROFILES } from '../utils/webgpuClient';
 
 describe('AI preferences migration', () => {
-  it('defaults new visitors to Haiku 5.5, the recommended model', () => {
+  it('defaults new visitors to Gemini 4 Helium (xhigh backup), the recommended model', () => {
     // jsdom serves from localhost, the local companion host.
-    expect(useAIConfigStore.getInitialState().llmBackend).toBe('haiku');
+    expect(useAIConfigStore.getInitialState().llmBackend).toBe('gemini');
   });
 
   it('removes a legacy Gemini key and falls back to heuristic on a cloud backend', () => {

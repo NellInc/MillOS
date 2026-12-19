@@ -24,6 +24,13 @@ import { loadingScreenMessages } from './LoadingScreen.messages';
 import { startupProgress, type StartupPhase } from '../utils/startupProgress';
 import { isBenchmarkRuntime } from '../runtime/runtimeMode';
 
+// Capture only the boot illustration's timeline origin before React replaces
+// the static shell. The CSS delays stagger the birds on that shared clock.
+const dawnStart =
+  typeof document === 'undefined'
+    ? null
+    : document.querySelector('.meadow-dawn')?.getAnimations?.({ subtree: true })[0]?.startTime;
+
 const PHASE_LABEL = {
   download: 'phaseDownload',
   build: 'phaseBuild',
@@ -46,6 +53,7 @@ const DeferredLoadingQuote = lazy(() =>
 );
 
 interface LoadingScreenProps {
+  webglUnavailable?: boolean;
   minimumLoadTimeMs?: number;
   recoveryDelayMs?: number;
   /** How long a complete world must stay slow before Low is offered early. */
@@ -93,6 +101,7 @@ function startVisibleTimer(delayMs: number, onElapsed: () => void): () => void {
 }
 
 export const LoadingScreen: React.FC<LoadingScreenProps> = ({
+  webglUnavailable = false,
   minimumLoadTimeMs = 700,
   recoveryDelayMs = 30000,
   slowWorldDelayMs = 5000,
@@ -107,6 +116,13 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
   const [isExiting, setIsExiting] = useState(false);
   const reducedMotion = useReducedMotion();
   const loadingRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (dawnStart == null) return;
+    const dawn = loadingRef.current?.querySelector('.meadow-dawn');
+    for (const animation of dawn?.getAnimations?.({ subtree: true }) ?? []) {
+      animation.startTime = dawnStart;
+    }
+  }, []);
   // Loading owns keyboard focus until readiness; Escape cannot skip preparation.
   // Working if Tab stays on the cover until an explicit recovery control is available.
   useFocusTrap(loadingRef as React.RefObject<HTMLElement>, showLoading, () =>
@@ -182,19 +198,26 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
   // Working if a loaded world on a slow device opens without a click.
   const loadErrors = startup.errors;
   const coverDone = startup.ready || startup.opened;
+  // A hitch can invalidate the last prepared frame between showing the
+  // button and handling the click. Keep consent only for this same load.
+  const [requestedRevision, setRequestedRevision] = useState<number | null>(null);
+  const retryClick = requestedRevision === startup.revision;
   useEffect(() => {
-    if (!slowWorldConfirmed || loadErrors !== 0 || coverDone || isBenchmarkRuntime()) return;
+    if (loadErrors !== 0 || coverDone) return;
+    if (!retryClick && (!slowWorldConfirmed || isBenchmarkRuntime())) return;
+    const revision = startup.revision;
     let retry: number | undefined;
     const attempt = (): void => {
+      if (getStartupSnapshot().revision !== revision) return;
       if (openPreparedStartup()) return;
       retry = window.setTimeout(attempt, AUTO_OPEN_RETRY_MS);
     };
-    const cancel = startVisibleTimer(autoOpenDelayMs, attempt);
+    const cancel = startVisibleTimer(retryClick ? AUTO_OPEN_RETRY_MS : autoOpenDelayMs, attempt);
     return () => {
       cancel();
       window.clearTimeout(retry);
     };
-  }, [slowWorldConfirmed, loadErrors, coverDone, autoOpenDelayMs]);
+  }, [slowWorldConfirmed, loadErrors, coverDone, autoOpenDelayMs, retryClick, startup.revision]);
 
   // A stall, not a slow device: neither progress nor any resource has moved for
   // STALL_MS (an asset fetch with no timeout can hang). A slow device keeps no
@@ -267,13 +290,28 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
             transition: reducedMotion ? 'none' : 'opacity 220ms ease-out',
           }}
         >
+          <div
+            className="meadow-dawn"
+            aria-hidden="true"
+            data-recovery={recoveryVisible || undefined}
+          >
+            <span className="meadow-flock">
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className="meadow-flock">
+              <i />
+              <i />
+            </span>
+          </div>
           <img
+            className="loading-logo"
             src={`${import.meta.env.BASE_URL}textures/signage/millos-mark-v1.webp`}
             alt=""
             aria-hidden="true"
             width={56}
             height={56}
-            style={{ display: 'block', marginBottom: '14px' }}
           />
 
           <div
@@ -365,7 +403,9 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
                   !slowWorldConfirmed &&
                   !hasStartupError &&
                   quality !== 'low' && <p>{t('slowLoad')}</p>}
-                {hasStartupError && <p>{t('resourcesFailed')}</p>}
+                {hasStartupError && (
+                  <p>{t(webglUnavailable ? 'webglUnavailable' : 'resourcesFailed')}</p>
+                )}
                 {showStall && <p>{t('stalledLoad')}</p>}
                 {/* Reload is the explicit recovery control the focus trap waits for.
                   The service worker serves what already arrived, so it retries
@@ -403,7 +443,9 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
                 {(startup.prepared || slowWorldConfirmed) && startup.errors === 0 && (
                   <button
                     type="button"
-                    onClick={openPreparedStartup}
+                    onClick={() => {
+                      if (!openPreparedStartup()) setRequestedRevision(startup.revision);
+                    }}
                     className="min-h-11 rounded-md border border-slate-500 px-4 py-2 text-slate-100 transition-colors motion-reduce:transition-none hover:border-amber-400 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
                   >
                     {t('openLoadedScene')}

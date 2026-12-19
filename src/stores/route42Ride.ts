@@ -1,7 +1,17 @@
 import { create } from 'zustand';
 import { Euler, type Camera, type PerspectiveCamera } from 'three';
-import { millPad, meadowPad, nearbyStop, Route42, type Stop } from '../simulation/route42';
+import { BUS_PORTAL } from '../constants/publicRealmLayout';
+import {
+  legSeconds,
+  millPad,
+  meadowPad,
+  nearbyStop,
+  Route42,
+  type Stop,
+} from '../simulation/route42';
+import { selectInAppReducedMotion, useMotionPreferenceStore } from './motionPreferenceStore';
 import { useForkliftDriveStore } from './forkliftDriveStore';
+import { writeFirstPersonPose } from '../utils/firstPersonPose';
 
 export const route42 = new Route42();
 type Prompt =
@@ -9,17 +19,25 @@ type Prompt =
   | 'callMeadow'
   | 'waiting'
   | 'board'
-  | 'exit'
+  | 'exitMill'
+  | 'exitMeadow'
   | 'traffic'
   | 'mill'
   | 'meadow'
   | null;
-export const useRoutePrompt = create<{ label: Prompt }>(() => ({ label: null }));
+export const useRoutePrompt = create<{ label: Prompt; arrival: Stop | null }>(() => ({
+  label: null,
+  arrival: null,
+}));
 let near: Stop | null = null;
 let available = false;
 let previousHeading: number | null = null;
 let nearX = 0,
   nearZ = 0;
+let framing = false;
+let motionQuery: MediaQueryList | undefined;
+let gaze = 0;
+let suspension = 0;
 let aimYaw = 0,
   aimPitch = 0,
   aligned = 0;
@@ -35,8 +53,10 @@ function restoreProjection() {
   cabinCamera = null;
 }
 
-function prompt(label: Prompt) {
-  if (useRoutePrompt.getState().label !== label) useRoutePrompt.setState({ label });
+function prompt(label: Prompt, arrival: Stop | null = null) {
+  const state = useRoutePrompt.getState();
+  if (state.label !== label || state.arrival !== arrival)
+    useRoutePrompt.setState({ label, arrival });
 }
 export function routeAvailable(value: boolean) {
   available = value;
@@ -80,9 +100,14 @@ export function carryPassenger(camera: Camera, eye: number) {
   if (r.released) {
     const pad = r.released === 'mill' ? millPad : meadowPad;
     p.set(pad.x, eye - 0.02, pad.z);
+    // A reset can also release the passenger. Only the completed lift
+    // crossing hands the next leg to walking directions.
+    const arrival = r.phase === 'dwell' ? r.released : null;
     r.released = null;
     previousHeading = null;
-    prompt(null);
+    // Arrival subscribers can read the walking pose before the next frame.
+    writeFirstPersonPose(p.x, p.z, camera.rotation.y);
+    prompt(null, arrival);
     return true;
   }
   if (!r.riding) {
@@ -103,20 +128,47 @@ export function carryPassenger(camera: Camera, eye: number) {
     const yaw = heading + Math.PI - look.y;
     aimYaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
     aimPitch = -0.14 - look.x;
+    motionQuery =
+      typeof window === 'undefined'
+        ? undefined
+        : window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    framing = true;
+    gaze = 0;
+    suspension = 0;
     aligned = 0;
     useForkliftDriveStore.getState().setInReach(null);
   }
-  const t = r.phase === 'board' ? Math.min(1, r.elapsed / 0.8) : 1;
+  // Spread a half-turn over the approach instead of whipping through it
+  // in the first 800 ms. Apply deltas only, so manual look remains additive.
+  const t = r.phase === 'board' ? Math.min(1, r.elapsed / 1.8) : 1;
   const aim = t * t * (3 - 2 * t);
-  look.y += heading - previousHeading + aimYaw * (aim - aligned);
-  look.x += aimPitch * (aim - aligned);
+  look.y += heading - previousHeading;
+  if (motionQuery?.matches || selectInAppReducedMotion(useMotionPreferenceStore.getState()))
+    framing = false;
+  if (framing) {
+    look.y += aimYaw * (aim - aligned);
+    // Raise the sightline from the hand rims to the path as the platform
+    // settles. The actuator already eases to rest and holds on pause.
+    const path =
+      r.phase === 'opening' || r.phase === 'exit' ? 1 - r.bus.liftHeight / BUS_PORTAL.floor : 0;
+    const pitch = aimPitch * aim + 0.08 * path;
+    look.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, look.x + pitch - gaze));
+    gaze = pitch;
+  }
   aligned = aim;
+  // A small fore/aft pitch as the springs take up drive, then settle
+  // under braking. Never lift the chair, roll the horizon or steer yaw.
+  const pitch = framing && r.phase === 'travel' ? ridePitch(r.stop, r.elapsed) : 0;
+  look.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, look.x + pitch - suspension));
+  suspension = pitch;
   previousHeading = heading;
   camera.quaternion.setFromEuler(look);
   r.rider(p, eye);
   prompt(
     r.phase === 'opening' || r.phase === 'exit'
-      ? 'exit'
+      ? r.stop === 'mill'
+        ? 'exitMill'
+        : 'exitMeadow'
       : r.phase === 'board' || r.phase === 'close'
         ? 'board'
         : r.phase === 'clearance'
@@ -126,4 +178,13 @@ export function carryPassenger(camera: Camera, eye: number) {
             : 'mill'
   );
   return true;
+}
+
+export function ridePitch(from: Stop, elapsed: number) {
+  const t = Math.max(0, Math.min(1, elapsed / legSeconds(from)));
+  // Follow longitudinal load, returning to level on the cruising section.
+  const end = Math.min(t, 1 - t);
+  if (end >= 1 / 3) return 0;
+  const load = Math.sin(3 * Math.PI * end);
+  return (t < 0.5 ? 1 : -1) * 0.0054 * load * load;
 }

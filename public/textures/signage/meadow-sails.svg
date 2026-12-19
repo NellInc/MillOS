@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-62 -62 124 124">
+  <g id="sail" stroke="#262c30" stroke-width="3">
+    <path d="M0 0V-60H12V-16H0" fill="#fff0bc"/>
+    <path stroke-width="1" d="M0-50H12M0-41H12M0-32H12M0-23H12M6-60V-16"/>
+  </g>
+  <use href="#sail" transform="rotate(90)"/><use href="#sail" transform="rotate(180)"/><use href="#sail" transform="rotate(270)"/>
+  <circle r="6" fill="#f9c576" stroke="#302b2b" stroke-width="3"/>
+</svg>

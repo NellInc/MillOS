@@ -1,19 +1,49 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { create } from 'zustand';
 import { useWindmillLearningStore } from '../stores/windmillLearningStore';
 import { useProcessInspectionStore } from '../stores/processInspectionStore';
 import { useUIStore } from '../stores/uiStore';
 
+export const WATCH_STATIONS = ['milling', 'sifting', 'packing', 'silos'] as const;
+export const useRoomConsole = create<{
+  open: boolean;
+  tagIds?: readonly string[];
+  instrumentOrigin?: 'mill' | 'room' | 'other';
+  shiftEvidence?: {
+    kind: 'sample' | 'investigate' | 'handover';
+    session: string;
+    tagId: string;
+    timestamp: number;
+  };
+  // One instrument reading travels with the operator between walk-up screens.
+  // It is session-local and never part of a saved game.
+  floorSample?: { session: string; tagId: string; unit: string; value: number; timestamp: number };
+  camera?: (typeof WATCH_STATIONS)[number];
+}>(() => ({
+  open: false,
+}));
 export const inspectingOnFoot = () =>
-  useProcessInspectionStore.getState().fromWalk || useWindmillLearningStore.getState().fromWalk;
+  useRoomConsole.getState().open ||
+  useProcessInspectionStore.getState().fromWalk ||
+  useWindmillLearningStore.getState().fromWalk;
 
 export function useWalkSubject() {
   const windmill = useWindmillLearningStore((s) => s.fromWalk);
   const subject = useProcessInspectionStore((s) => (s.fromWalk ? s.active : null));
+  const consoleOpen = useRoomConsole((s) => s.open);
+  if (consoleOpen) return 'controlRoom' as const;
   return windmill ? ('windmill' as const) : subject;
 }
 
 export function closeWalkSubject(subject: NonNullable<ReturnType<typeof useWalkSubject>>) {
-  if (subject === 'windmill') {
+  if (subject === 'controlRoom')
+    useRoomConsole.setState({
+      open: false,
+      tagIds: undefined,
+      camera: undefined,
+      instrumentOrigin: undefined,
+    });
+  else if (subject === 'windmill') {
     const windmill = useWindmillLearningStore.getState();
     if (windmill.fromWalk) windmill.close();
   } else {
@@ -23,7 +53,9 @@ export function closeWalkSubject(subject: NonNullable<ReturnType<typeof useWalkS
 }
 
 export const lessonOpen = () =>
-  useWindmillLearningStore.getState().open || useProcessInspectionStore.getState().active !== null;
+  useRoomConsole.getState().open ||
+  useWindmillLearningStore.getState().open ||
+  useProcessInspectionStore.getState().active !== null;
 
 /** Hand the mouse to a lesson without abandoning the visitor's position. */
 export function useWalkLesson(
@@ -88,6 +120,7 @@ export function useWalkLesson(
       }
     };
     const offWindmill = useWindmillLearningStore.subscribe(onChange);
+    const offConsole = useRoomConsole.subscribe(onChange);
     const offInspection = useProcessInspectionStore.subscribe(onChange);
     document.addEventListener('pointerlockerror', refused);
     return () => {
@@ -95,6 +128,7 @@ export function useWalkLesson(
       clearTimeout(pending);
       offWindmill();
       offInspection();
+      offConsole();
       document.removeEventListener('pointerlockerror', refused);
     };
   }, [canvas, clearInput, locked]);

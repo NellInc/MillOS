@@ -43,17 +43,18 @@ type Patch = readonly [
   opacity: number,
   paint?: string,
   taper?: number,
+  receiverY?: number,
 ];
 export function footprint(...patches: Patch[]) {
   const pos: number[] = [],
     uv: number[] = [],
     rgba: number[] = [];
-  for (const [x, z, rx, rz, opacity, paint = '#ffffff', taper = 0] of patches) {
+  for (const [x, z, rx, rz, opacity, paint = '#ffffff', taper = 0, y = 0] of patches) {
     const tint = new THREE.Color(paint);
     for (const corner of [0, 2, 1, 1, 2, 3]) {
       const u = corner & 1,
         v = corner >> 1;
-      pos.push(x + rx * (2 * u - 1) * (1 + (2 * v - 1) * taper), 0, z + rz * (2 * v - 1));
+      pos.push(x + rx * (2 * u - 1) * (1 + (2 * v - 1) * taper), y, z + rz * (2 * v - 1));
       uv.push(u, v);
       rgba.push(tint.r, tint.g, tint.b, opacity);
     }

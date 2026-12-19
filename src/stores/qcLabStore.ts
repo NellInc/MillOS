@@ -15,7 +15,7 @@ import {
   type ProductionBatch,
 } from './materialFlowStore';
 import { formatFixed, translate } from '../i18n';
-import { qcReadingsForLots } from '../chronicle/cropYears';
+import { DEFAULT_QC_READINGS, qcReadingsForLots } from '../chronicle/cropYears';
 import { compareDispatchOrder, type ShipmentOrder } from '../simulation/shipmentPlan';
 import { crewAtWork } from '../simulation/workplaceCrew';
 import { qcLabStoreMessages } from './qcLabStore.messages';
@@ -38,6 +38,8 @@ export interface QualityTestResult {
   proteinLevel: number;
   ashContent: number;
   particleSize: number;
+  /** Flour only. Absent on earlier records. */
+  damagedStarch?: number;
   /**
    * Falling number in seconds, from the stamped crop attributes of the lots
    * under test. Absent when no lot carried them (no signed Chronicle charter)
@@ -869,6 +871,33 @@ export function benchQueue(
   });
 }
 
+/** Both the operator and the bench record the same lot evidence. */
+export function batchReadings(batch: ProductionBatch) {
+  const lots = useMaterialFlowStore.getState().sourceLots;
+  const readings = qcReadingsForLots(
+    batch.sourceContributions.map((source) => ({
+      crop: lots.get(source.lotId)?.crop,
+      amountKg: source.amount,
+    })),
+    batch.materialType === 'flour' ? batch.processSample : undefined
+  );
+  return {
+    moistureContent: readings.moistureContent,
+    proteinLevel: readings.proteinLevel,
+    ...(batch.materialType === 'flour'
+      ? {
+          ashContent: readings.ashContent,
+          particleSize: readings.particleSize,
+          damagedStarch: readings.damagedStarch,
+        }
+      : {
+          ashContent: DEFAULT_QC_READINGS.ashContent,
+          particleSize: DEFAULT_QC_READINGS.particleSize,
+        }),
+    ...(readings.fallingNumber !== null ? { fallingNumber: readings.fallingNumber } : {}),
+  };
+}
+
 /**
  * The lab's tick (plan item 3.2): one test at a time, each BENCH_TEST_MINUTES
  * of game time, read against the minimum of the order the batch would serve.
@@ -929,13 +958,6 @@ export function stepLabBench(
   }
   const order = benchOrderFor(batch, orders);
   const { grade, passed } = readAgainstOrder(batch.qualityScore, order?.minimumQuality ?? null);
-  const lots = flow.sourceLots;
-  const readings = qcReadingsForLots(
-    batch.sourceContributions.map((source) => ({
-      crop: lots.get(source.lotId)?.crop,
-      amountKg: source.amount,
-    }))
-  );
   useQCLabStore.setState((state) => ({ qcLab: { ...state.qcLab, bench: null } }));
   useQCLabStore.getState().completeQCTest({
     machineId: batch.packerId,
@@ -945,11 +967,7 @@ export function stepLabBench(
     controlSource: BENCH_CONTROL_SOURCE,
     grade,
     passed,
-    moistureContent: readings.moistureContent,
-    proteinLevel: readings.proteinLevel,
-    ashContent: readings.ashContent,
-    particleSize: readings.particleSize,
-    ...(readings.fallingNumber !== null ? { fallingNumber: readings.fallingNumber } : {}),
+    ...batchReadings(batch),
     ...(order ? { orderId: order.id, minimumQuality: order.minimumQuality } : {}),
     ...(batch.qualityScore !== undefined && Number.isFinite(batch.qualityScore)
       ? { qualityScore: batch.qualityScore }

@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { installEmitterField } from './emitterField';
+import orbitCache from './hallOrbit.b64?raw';
+import hallCache from './hallLight.b64?raw';
+import { CONTROL_ROOM, GALLERY_DECK_TOP } from '../constants/galleryLayout';
 import { SITE_LAYOUT } from '../constants/siteLayout';
 
 /**
@@ -589,6 +593,28 @@ const f = (value: number) => value.toFixed(4);
 const PARS_MARKER = 'millosBankIncident';
 
 const PARS_GLSL = /* glsl */ `
+#if defined( MILLOS_HALL_CACHE ) && !defined( PHYSICAL ) && !defined( MILLOS_NO_HALL_CACHE )
+#ifdef MILLOS_ORBIT
+varying vec2 vHallLight;
+#else
+uniform highp sampler3D hallRadiance;
+#endif
+#endif
+#if defined(MILLOS_ORBIT) && !defined(PHYSICAL) && !defined(MILLOS_NO_HALL_CACHE)
+// Return the open fraction of the light. Match the two 9.4 m openings,
+// three subdivisions and five rows of a full structural bay. Filter the
+// ironwork in metres as the penumbra or the reflection cone grows.
+float millosGlassGrid(vec3 hit, bool side, float blur) {
+  float along = side ? hit.z : hit.x+10.;
+  float bay = abs(fract(along*.05+.5)-.5)*20.;
+  float sill = !side && abs(hit.x)<15. ? 14.25 : .85;
+  vec2 span = vec2(9.4/3.,sill>1.?2.975:3.87);
+  vec2 edge = abs(fract((vec2(bay,hit.y)-vec2(.15,sill))/span+.5)-.5)*span;
+  float frame = min(min(bay-.15,9.55-bay),min(hit.y-sill,20.2-hit.y));
+  float bars = 1.-smoothstep(0.,.055+blur,min(edge.x,edge.y));
+  return smoothstep(-blur,blur,frame)*(1.-bars*.085/(.095+blur));
+}
+#endif
 float millosRoofOcclusion( const in vec3 viewPosition ) {
   vec3 world = ( viewPosition - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );
   float inX = smoothstep( ${f(ROOF.maxX + 0.5)}, ${f(ROOF.maxX - 1)}, abs( world.x ) );
@@ -792,6 +818,23 @@ const ROOF_TERM = `
 		#ifndef USE_SHADOWMAP
 		directLight.color *= millosRoofOcclusion( geometryPosition );
 		#endif
+#if defined(MILLOS_ORBIT) && defined(USE_SHADOWMAP) && !defined(PHYSICAL) && !defined(MILLOS_NO_HALL_CACHE)
+    {
+      vec3 hp = (geometryPosition-viewMatrix[3].xyz)*mat3(viewMatrix);
+      vec2 extent = vec2(40.,50.) - abs(hp.xz);
+      if(min(extent.x,extent.y)>0. && hp.z>14. && hp.y<20.2) {
+        vec3 hd = directLight.direction*mat3(viewMatrix);
+        vec2 travel = (vec2(40.,50.)-sign(hd.xz)*hp.xz)/max(abs(hd.xz),vec2(.001));
+        float path = min(travel.x,travel.y);
+        vec3 glassHit = hp + hd * path;
+        if(glassHit.y<20.2) {
+          float clear = millosGlassGrid(glassHit,travel.x<travel.y,.04+.0046*path);
+          float zone = smoothstep(14.,18.,hp.z)*smoothstep(0.,1.,min(extent.x,extent.y));
+          directLight.color *= mix(vec3(1.),vec3(1.,.96,.88)*(.23+.77*clear),zone);
+        }
+      }
+    }
+#endif
 		#ifdef MILLOS_CLOUD_RECEIVER
 		directLight.color *= millosCloudSun( geometryPosition );
 		#ifdef USE_SHADOWMAP
@@ -1026,7 +1069,7 @@ vec3 litHallReflect = vec3( 0.0 );
 // room its own indirect field. Weight the sky and PMREM already present (zero
 // in, zero out). No second sun, unshadowed additive light or exposure change.
 // MILLOS_PLAIN_HALL isolates this term on a held frame. D-063 stays independent.
-#if defined( STANDARD ) && !defined( PHYSICAL ) && defined( RE_IndirectDiffuse ) && defined( RE_IndirectSpecular ) && NUM_DIR_LIGHTS > 0 && !defined( MILLOS_PLAIN_HALL ) && !defined( ${INDOOR_SKY_DEFINE} )
+#if defined( STANDARD ) && ( !defined( PHYSICAL ) || defined( MILLOS_PORTRAIT ) ) && defined( RE_IndirectDiffuse ) && defined( RE_IndirectSpecular ) && NUM_DIR_LIGHTS > 0 && !defined( MILLOS_PLAIN_HALL ) && !defined( ${INDOOR_SKY_DEFINE} )
 	{
 		vec3 p = ( geometryPosition - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );
 		vec2 wall = vec2( ${f(ROOF.maxX - INDOOR_SKY.inset)}, ${f(ROOF.maxZ - INDOOR_SKY.inset)} ) - abs( p.xz );
@@ -1036,6 +1079,7 @@ vec3 litHallReflect = vec3( 0.0 );
 			float room = smoothstep( 0.0, 1.6, inside );
 			vec3 n = geometryNormal * mat3( viewMatrix );
 			float day = smoothstep( 0.16, 1.8, directionalLights[ 0 ].color.g );
+#ifndef PHYSICAL
 			// Six roof lights. Broader penumbra at the slab than on the top deck.
 			vec2 sky = vec2( abs( abs( p.x ) - 15.0 ), min( abs( p.z ), abs( abs( p.z ) - 26.0 ) ) );
 			float blur = 1.0 + 0.24 * ( ceiling - p.y );
@@ -1063,9 +1107,137 @@ vec3 litHallReflect = vec3( 0.0 );
 				* ( apron * ( 1.0 - abs( n.y ) ) * ( 0.58 + 0.42 * window ) );
 			bounce *= mix( vec3( 1.0 ), vec3( 0.43, 0.54, 0.66 ), cover * up );
 			vec3 fill = mix( vec3( 1.0 ), bounce, room );
+#if defined( MILLOS_HALL_CACHE ) && !defined( MILLOS_NO_HALL_CACHE )
+#ifdef MILLOS_ORBIT
+            // Preserve the key spectrum, including lunar blue. Occlusion only
+            // intercepts sky fill, never direct lamps or the bounced key itself.
+            float shield = room * vHallLight.y;
+            fill *= mix(vec3(1.),vec3(.31,.43,.61),shield);
+            vec3 sourceLight = directionalLights[0].color;
+            float moon = smoothstep(.0,.20,sourceLight.b-sourceLight.r);
+            vec3 tint = mix(vec3(1.,.72,.40),vec3(.57,.79,1.),moon);
+            float facing = clamp(.67 - .49*n.y + .28*dot(n,directionalLights[0].direction*mat3(viewMatrix)),.12,1.);
+            vec3 orbitBounce = room * vHallLight.x * sourceLight * tint * facing * (4.6 + moon * 2.8);
+#else
+            // The bake is tied to the western glazing at 17:00. Fade into
+            // the analytic sky outside that solar arc, even if time jumps.
+            vec3 key = directionalLights[0].direction * mat3(viewMatrix);
+            float solar = smoothstep(0.94,0.997,dot(key, vec3(-0.838396,0.161119,0.520704)));
+            vec3 uvw = (p + vec3(40.,0.,16. - ${f(SITE_LAYOUT.factory.zones.milling)})) / vec3(80.,12.,32.);
+            float edge = min(12. - p.y,16. - abs(p.z - ${f(SITE_LAYOUT.factory.zones.milling)}));
+            float blend = room * solar * smoothstep(0.,3.,edge) * smoothstep(0.06,0.6,directionalLights[0].color.r);
+            if(blend>0.0){
+                // Offset towards open space to keep occupied voxels out of the gather.
+                vec4 gather = texture(hallRadiance,uvw + n * vec3(.009,.06,.022));
+                float skyBlock = smoothstep(.18,.85,gather.a);
+                fill *= mix(vec3(1.),vec3(.49,.61,.79),blend*skyBlock);
+                vec3 sunlit = gather.rgb * directionalLights[0].color * vec3(1.0,.79,.52);
+                float receive = clamp(.63 - .46*n.y - .24*n.x, .12, 1.);
+                irradiance += sunlit * (blend * receive * 2.65);
+            }
+#endif
+#endif
 			irradiance *= fill;
 			iblIrradiance *= fill;
-			#ifdef USE_ENVMAP
+#if defined(MILLOS_ORBIT) && !defined(MILLOS_NO_HALL_CACHE)
+            irradiance += orbitBounce;
+#endif
+#endif
+            // The enclosed gallery has its own ceiling below the roof lights.
+            // Fold both consoles onto one half-desk. These are diffuse area
+            // returns, evaluated only inside the glazing, including on skin.
+            vec3 booth = p - vec3(${f(CONTROL_ROOM.x)}, ${f(GALLERY_DECK_TOP)}, ${f(CONTROL_ROOM.z)});
+            if (all(lessThan(abs(booth-vec3(0.,1.51,2.30)), vec3(2.72,1.52,2.30)))) {
+                vec3 localNormal = vec3(booth.x < 0. ? -n.x : n.x, n.yz);
+                booth.x = abs(booth.x);
+                // Dark cabinet recess and a soft contact band below the desk.
+                float desk = (1.-smoothstep(2.35,2.58,booth.x)) *
+                    (1.-smoothstep(.43,.69,abs(booth.z-3.045)));
+                float shield = 1.-desk*(1.-smoothstep(.72,.855,booth.y));
+                float coverGain = mix(.24,.62,shield);
+                irradiance *= coverGain;
+                iblIrradiance *= coverGain;
+                // The side panes see the hall roof lanterns above the sill.
+                // Blend both sides at the aisle instead of flipping a hard
+                // directional light at x=0. The rear wall faces the mill.
+                float sideSky = .5*(abs(n.x)+localNormal.x*smoothstep(.0,2.55,booth.x));
+                float glassSky = smoothstep(.25,1.26,booth.y)*(.22+.78*day);
+                float glazing = max(0.,.19+.56*sideSky+.31*n.z+.33*n.y);
+                vec3 stripRay = vec3(booth.x<.8?0.:1.6,2.905,clamp(booth.z,.68,3.92))-booth;
+                float invRange = inversesqrt(1.+dot(stripRay,stripRay));
+                float batten = max(0.,dot(localNormal,stripRay))*max(0.,stripRay.y)
+                    * invRange*invRange*invRange;
+                vec3 field = vec3(4.35,4.07,3.78)*batten;
+                field += vec3(1.02,1.47,2.08)*glassSky*glazing;
+                field += vec3(.94,.86,.76)*day*max(0.,.48*sideSky+.33*n.y-.75*n.z);
+                // A screened panel emits forward, never through its back.
+                // Integrate over a broad source so the keys pick up the glass.
+                float col = booth.x < .76 ? 0. : ${f(CONTROL_ROOM.wing)};
+                vec3 panel = vec3(col, col==0.?1.21:1.39,col==0.?3.19:3.075)-booth;
+                float frontal = max(0.,dot(localNormal,panel))*smoothstep(0.,.18,panel.z);
+                float screenLight = frontal/(.24+dot(panel,panel));
+                field += vec3(.39,1.71,2.12)*screenLight;
+                // Upper moisture and scale glass sits above the wing
+                // stations. Its cool return reaches upward-facing cheeks,
+                // rims and sleeves. The lower monitor screens the desk.
+                vec3 upperPanel = vec3(${f(CONTROL_ROOM.wing)},1.766,3.213)-booth;
+                float upperFace = max(0.,dot(localNormal,upperPanel))
+                    *smoothstep(.0,.19,upperPanel.z)*smoothstep(.91,1.26,booth.y);
+                field += vec3(.48,1.47,2.06)*upperFace/(.28+dot(upperPanel,upperPanel));
+                // Oak return on wrists and the underside of the jaw. The
+                // receiver must face down towards the lit writing surface.
+                vec3 oakRay = vec3(0.,.85,clamp(booth.z,2.56,3.5))-booth*vec3(0.,1.,1.);
+                float oakReturn = max(0.,dot(localNormal,oakRay))*smoothstep(.0,.16,-oakRay.y)
+                    / (.24+dot(oakRay,oakRay));
+                field += vec3(.94,.59,.35)*oakReturn*(1.-smoothstep(2.2,2.54,booth.x));
+                // Project the specular ray onto the actual three diffusers.
+                // Their reflected widths broaden with roughness and distance.
+                #ifdef USE_ENVMAP
+                if (roughnessFactor < .83) {
+                    vec3 reflected = reflect(-geometryViewDir,geometryNormal)*mat3(viewMatrix);
+                    // The gallery glass starts at the sill and ends below
+                    // the pelmet. Resolve its transom on polished hardware,
+                    // averaging the thin line away on brushed finishes.
+                    if (metalnessFactor > .1) {
+                        vec2 origin = p.xz - vec2(${f(CONTROL_ROOM.x)},${f(CONTROL_ROOM.z + CONTROL_ROOM.depth * 0.5)});
+                        vec2 toPane = vec2(${f(CONTROL_ROOM.width * 0.5 - 0.07)},${f(CONTROL_ROOM.depth * 0.5 - 0.07)})-sign(reflected.xz)*origin;
+                        vec2 dist = toPane/max(abs(reflected.xz),vec2(.001));
+                        float path = max(.0,min(dist.x,dist.y));
+                        float h = booth.y+path*reflected.y;
+                        float width = .014+roughnessFactor*roughnessFactor*path;
+                        float opening = smoothstep(-width,width,min(h-.51,2.76-h));
+                        float rail = (1.-smoothstep(.0,.035+width,abs(h-2.38)))*.035/(.035+width);
+                        float gain = shield*metalnessFactor*(1.-smoothstep(.35,.83,roughnessFactor));
+                        radiance += vec3(.54,.79,1.07)*gain*opening*(1.-rail)*(.12+.88*day);
+                    }
+                    if (reflected.y > .025 && stripRay.y > .02) {
+                        float travel = stripRay.y/reflected.y;
+                        vec2 ceilingHit = abs(p.xz-vec2(${f(CONTROL_ROOM.x)},${f(CONTROL_ROOM.z + 2.3)})+reflected.xz*travel);
+                        float dx = min(ceilingHit.x,abs(ceilingHit.x-1.6));
+                        float blurWidth = .012+roughnessFactor*roughnessFactor*travel;
+                        float edge = max(dx-.1275,ceilingHit.y-1.62);
+                        float strip = (1.-smoothstep(-blurWidth,blurWidth,edge))/(1.+6.*blurWidth);
+                        // Thirteen brass dividers at 270 mm centres. Resolve
+                        // them in glass; blend to their coverage in enamel.
+                        float web = abs(fract(ceilingHit.y/.27+.5)-.5)*.27;
+                        float bar = 1.-smoothstep(.0,.015+blurWidth,web);
+                        strip *= 1.-mix(bar,.0556,smoothstep(.01,.12,blurWidth));
+                        radiance += vec3(3.8,3.15,2.29)*strip*shield*(1.-smoothstep(.55,.83,roughnessFactor));
+                    }
+                }
+                #endif
+                vec3 lamp = vec3(.672,1.314,2.95)-booth;
+                float cone = max(0.,dot(localNormal,lamp))*smoothstep(.04,.31,lamp.y);
+                field += vec3(2.6,1.57,.62)*cone/(.061+dot(lamp,lamp)*2.6);
+                #ifdef MILLOS_PORTRAIT
+                // Portrait diffusion and the world skin wrap both scatter
+                // this irradiance again. Keep the local return single-pass.
+                irradiance += field*(.32*shield);
+                #else
+                irradiance += field*shield;
+                #endif
+            }
+			#if defined(USE_ENVMAP) && !defined(PHYSICAL)
 				// Intersect the reflected ray with the first wall. The glazing is
 				// broken up by iron piers and diffuses as the finish roughens.
 				if ( roughnessFactor < 0.87 ) {
@@ -1087,6 +1259,19 @@ vec3 litHallReflect = vec3( 0.0 );
 					float gloss = ( 1.0 - smoothstep( 0.29, 0.87, roughnessFactor ) ) * ( 1.0 - 0.68 * metalnessFactor );
 					float weight = room * gloss * ( 0.93 - 0.67 * abs( n.y ) ) / ( 1.0 + peak );
 					radiance *= mix( vec3( 1.0 ), reflection, weight );
+#if defined(MILLOS_ORBIT) && !defined(MILLOS_NO_HALL_CACHE)
+                    // Glazing in the reflected view, including the warm/cool
+                    // split between key-facing windows and the opposite wall.
+                    float hall = room * gloss * smoothstep(14.,20.,p.z);
+                    float crossbar = millosGlassGrid(hit,t.x<t.y,.09+spread*2.4);
+                    float alignment = max(dot(ray,directionalLights[0].direction*mat3(viewMatrix)),0.);
+                    float streak = alignment*alignment;
+                    vec3 glint = mix(vec3(.11,.19,.36),vec3(.48,.72,1.14),day)
+                        + sourceLight * tint * (streak + 3.*streak*streak*streak);
+                    float steel = hall * (.22+.78*metalnessFactor);
+                    radiance *= 1.-.46*steel*glass*(1.-crossbar);
+                    radiance += steel*(crossbar*glint + orbitBounce*.26);
+#endif
 				}
 			#endif
 		}
@@ -1132,11 +1317,86 @@ export function patchDiffuseEnvironment(source: string): string {
   );
 }
 
+// UniformsUtils clones the built-in uniform set for every material. This
+// immutable volume is owned by the renderer, never by an individual machine.
+class HallVolume extends THREE.Data3DTexture {
+  override clone(): this {
+    return this;
+  }
+}
+
+// Project the key onto site east. Hour angle advances nonlinearly in
+// this coordinate; the baker spaces the seven directions uniformly in it.
+// Two trilinear vertex fetches, one interpolated pair, no per-pixel lookups.
+const ORBIT_PARS = /* glsl */ `
+#if defined(MILLOS_ORBIT) && !defined(PHYSICAL) && NUM_DIR_LIGHTS > 0 && !defined(MILLOS_NO_HALL_CACHE)
+struct DirectionalLight { vec3 direction; vec3 color; };
+uniform DirectionalLight directionalLights[ NUM_DIR_LIGHTS ];
+uniform highp sampler3D hallOrbit;
+varying vec2 vHallLight;
+#endif
+`;
+const ORBIT_GATHER = /* glsl */ `
+#if defined(MILLOS_ORBIT) && !defined(PHYSICAL) && NUM_DIR_LIGHTS > 0 && !defined(MILLOS_NO_HALL_CACHE)
+{
+  vHallLight = vec2(0.);
+  vec3 p = (mvPosition.xyz - viewMatrix[3].xyz) * mat3(viewMatrix);
+  p.z -= ${f(SITE_LAYOUT.factory.zones.milling)};
+  vec3 edge = vec3(40.,12.,16.) - abs(p);
+  if(min(min(edge.x,edge.y),edge.z)>0. && p.y>-.1){
+    vec3 n = normalize(transformedNormal)*mat3(viewMatrix);
+    vec3 uv = clamp(p + .72*n + vec3(40.,0.,16.),vec3(.5),vec3(79.5,11.5,31.5)) / vec3(80.,12.,64.);
+    vec4 a = textureLod(hallOrbit,uv,0.);
+    vec4 b = textureLod(hallOrbit,uv+vec3(0.,0.,.5),0.);
+    vec3 key = directionalLights[0].direction * mat3(viewMatrix);
+    float u = clamp(3. - dot(key.xz,vec2(.93969262,-.34202014))*3.10582854,0.,6.);
+    vec4 w = max(1.-abs(vec4(0.,1.,2.,3.)-u),0.);
+    vec3 v = max(1.-abs(vec3(4.,5.,6.)-u),0.);
+    float fade = smoothstep(0.,3.,min(edge.y,edge.z));
+    vHallLight = fade*vec2((dot(w,a)+dot(v,b.xyz))*smoothstep(.02,.14,key.y),smoothstep(.12,.72,b.w));
+  }
+}
+#endif
+`;
+
+function hallTexture(encoded: string, depth: number): HallVolume {
+  const data = Uint8Array.from(atob(encoded.trim()), (c) => c.charCodeAt(0));
+  const texture = new HallVolume(data, 80, 12, depth);
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function installHallVolume(mode: string): void {
+  const standard = THREE.ShaderLib.standard;
+  if (standard.uniforms.hallRadiance || standard.uniforms.hallOrbit) return;
+  const reference = mode === 'vertex' ? null : hallTexture(hallCache, 32);
+  const orbit = mode === '1' ? null : hallTexture(orbitCache, 64);
+  const define = orbit ? '#ifndef MILLOS_REFERENCE_HALL\n#define MILLOS_ORBIT\n#endif\n' : '';
+  // WebGLPrograms maps both material classes to physical in r186. Only
+  // MeshPhysicalMaterial defines PHYSICAL, so it compiles the gather out.
+  for (const lib of [standard, THREE.ShaderLib.physical]) {
+    if (reference) lib.uniforms.hallRadiance = { value: reference };
+    if (orbit) {
+      lib.uniforms.hallOrbit = { value: orbit };
+      const anchor = '#include <project_vertex>';
+      lib.vertexShader =
+        define + ORBIT_PARS + lib.vertexShader.replace(anchor, anchor + ORBIT_GATHER);
+    }
+    lib.fragmentShader = '#define MILLOS_HALL_CACHE\n' + define + lib.fragmentShader;
+  }
+}
+
 /** Install after `installPunctualLightCulling`, before any program compiles. */
 export function installInteriorLighting(): void {
   THREE.ShaderChunk.lights_fragment_maps = patchDiffuseEnvironment(
     THREE.ShaderChunk.lights_fragment_maps
   );
+  // Keep the golden-hour trial opt-in until paired frame timings are stable.
+  const mode = new URLSearchParams(globalThis.location?.search).get('hallGI');
+  if (mode === '1' || mode === 'vertex' || mode === 'compare') installHallVolume(mode);
+  if (new URLSearchParams(globalThis.location?.search).get('spill') === '1') installEmitterField();
   const begin = patchInteriorLightingBegin(THREE.ShaderChunk.lights_fragment_begin);
   THREE.ShaderChunk.lights_pars_begin = patchInteriorLightingPars(
     THREE.ShaderChunk.lights_pars_begin

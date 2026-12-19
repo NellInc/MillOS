@@ -42,6 +42,49 @@ describe('shop floor SCADA displays', () => {
     }
   });
 
+  it('annunciates standing alarms on their own screen without replacing a stop', async () => {
+    const service = new SCADAService({ mode: 'simulation', connection: { type: 'simulation' } });
+    const saved = game.getState();
+    const alarm = {
+      id: 'bearing',
+      tagId: 'RM101.TT001.PV',
+      tagName: 'Bearing',
+      type: 'HIHI',
+      state: 'UNACK',
+      priority: 'HIGH',
+      value: 90,
+      threshold: 80,
+      timestamp: 1,
+    } as const;
+    try {
+      await service.start();
+      game.setState({
+        gameSpeed: 1,
+        emergencyActive: false,
+        preEmergencyMachineStatuses: new Map(),
+      });
+      const display = readDisplay('mill:rm-101', service, [alarm]);
+      expect(display.state).toContain('Alarm · Bearing HIHI');
+      expect(display.tone).toBe('fault');
+      expect(display.rows[2].tone).toBe('fault');
+      expect(readDisplay('mill:rm-102', service, [alarm]).state).not.toContain('HIHI');
+      expect(readDisplay('mill:rm-101', service, [{ ...alarm, state: 'ACKED' }]).state).toContain(
+        'Ack · Bearing'
+      );
+      expect(
+        readDisplay('mill:rm-101', service, [{ ...alarm, state: 'RTN_UNACK' }]).state
+      ).not.toContain('HIHI');
+      expect(
+        readDisplay('mill:rm-101', service, [{ ...alarm, disposition: 'SHELVED' }]).state
+      ).not.toContain('HIHI');
+      game.setState({ emergencyActive: true });
+      expect(readDisplay('mill:rm-101', service, [alarm]).state).toBe('Line stopped');
+    } finally {
+      game.setState(saved, true);
+      await service.stop();
+    }
+  });
+
   it('cannot run a service or certify a weight with no readings', () => {
     expect(peekSCADAService()).toBeNull();
     for (const device of [

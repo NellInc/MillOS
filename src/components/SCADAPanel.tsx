@@ -73,6 +73,7 @@ import { useGraphicsStore } from '../stores/graphicsStore';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { processTrendHistory, TREND_QUALITY_SUFFIX, type TrendRow } from '../scada/trendProcessing';
+import { offlineSnapshot } from '../scada/offlineSnapshot';
 import { OPERATION_TAG_IDS } from '../scada/tagDatabase';
 import { useMaterialFlowStore } from '../stores/materialFlowStore';
 import { useBreakdownStore } from '../stores/breakdownStore';
@@ -84,7 +85,21 @@ import { useHistoricalPlaybackStore } from '../stores/historicalPlaybackStore';
 import { capitalizeIn, formatFixed, translate, useLocale, useT } from '../i18n';
 import { incidentTitle } from '../stores/incidentText';
 import { dispatchBlockText } from '../stores/dispatchBlockText';
+import { walkShiftMessages } from '../stores/walkShift.messages';
 import { scadaPanelMessages } from './SCADAPanel.messages';
+import { useRoomConsole } from '../hooks/useWalkLesson';
+import {
+  checkShiftReading,
+  pairedScans,
+  feedAdvice,
+  readingDirection,
+  predictReading,
+  predictions,
+  shiftOrderLine,
+  shiftProgress,
+  useWalkShift,
+} from '../stores/walkShift';
+import { WatchMonitor } from './infrastructure/WatchCamera';
 import { SCADASetpointControl } from './SCADASetpointControl';
 import { customerDisplayName } from '../stores/customerNames';
 import { LearningNote } from './knowledge/LearningNote';
@@ -93,6 +108,8 @@ interface SCADAPanelProps {
   isOpen: boolean;
   onClose: () => void;
   embedded?: boolean;
+  instrumentTags?: readonly string[];
+  walkConsole?: boolean;
   selectedMachineId?: string | null;
   onFocusMachine?: (machineId: string) => void;
 }
@@ -134,6 +151,17 @@ const QUALITY_COLORS: Record<Quality, string> = {
   BAD: 'bg-red-500',
   STALE: 'bg-gray-500',
 };
+
+// Desaturate routine workspace accents only. Priority chips (including
+// blue LOW), degraded readings, interlocks and trend colours stay distinct.
+const calmPalette = Object.fromEntries(
+  ['cyan', 'emerald', 'green', 'violet'].flatMap((hue) =>
+    [100, 200, 300, 400, 500, 600, 700, 900, 950].map((shade) => [
+      `--color-${hue}-${shade}`,
+      `var(--color-slate-${shade})`,
+    ])
+  )
+) as React.CSSProperties;
 
 // Alarm priority colors
 const ALARM_PRIORITY_COLORS: Record<AlarmPriority, string> = {
@@ -231,6 +259,8 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
   isOpen,
   onClose,
   embedded = false,
+  instrumentTags,
+  walkConsole = false,
   selectedMachineId,
   onFocusMachine,
 }) => {
@@ -243,6 +273,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
         if (!latestLot || lot.simulationTime >= latestLot.simulationTime) latestLot = lot;
       });
       return {
+        session: state.sessionId,
         latestBatch: state.productionBatches.at(-1) ?? null,
         latestManifest: state.manifests.at(-1) ?? null,
         latestLot,
@@ -293,7 +324,36 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
     getHistory,
   } = useSCADA();
 
+  const floor = useRoomConsole((state) =>
+    walkConsole && state.floorSample?.session === materialProvenance.session
+      ? state.floorSample
+      : undefined
+  );
+  const evidence = useRoomConsole((state) => (walkConsole ? state.shiftEvidence : undefined));
+  const brief = useWalkShift((s) => (walkConsole ? s.brief : undefined));
+  const assignment = useWalkShift((s) => (walkConsole ? s.sample : undefined));
+  const check = useWalkShift((s) => (walkConsole ? s.check : undefined));
+  const atMill = useRoomConsole(
+    (s) =>
+      walkConsole &&
+      s.open &&
+      s.instrumentOrigin === 'mill' &&
+      !!floor &&
+      !!s.tagIds?.includes(floor.tagId)
+  );
+  const atDesk = useRoomConsole(
+    (state) => walkConsole && state.open && (!instrumentTags || state.instrumentOrigin === 'room')
+  );
+  const floorDraft = useRef<{ sample: NonNullable<typeof floor>; baseline: string } | null>(null);
+  const [activeTab, setActiveTab] = useState<SCADATab>(() =>
+    embedded || instrumentTags?.length || floor || (walkConsole && useRoomConsole.getState().camera)
+      ? 'tags'
+      : 'overview'
+  );
+  const [calm, setCalm] = useState(false);
+  const [snapshotFailed, setSnapshotFailed] = useState(false);
   const {
+    review,
     alarms,
     summary,
     acknowledge,
@@ -304,16 +364,17 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
     suppressed,
     unsuppress,
     hasCritical,
-  } = useSCADAAlarms();
+  } = useSCADAAlarms(isOpen && !embedded && activeTab === 'alarms');
   const scadaEnabled = useGraphicsStore((state) => state.graphics.enableSCADA);
   const setSCADAEnabled = useGraphicsStore((state) => state.setSCADAEnabled);
   const reduceMotion = useReducedMotion();
   const t = useT(scadaPanelMessages);
+  const shiftText = useT(walkShiftMessages);
+  const prediction = useWalkShift((s) => (walkConsole ? s.prediction : undefined));
   const locale = useLocale();
   // English keeps the browser default (unchanged output); pt-BR dates and times follow pt-BR.
   const dateLocale = locale === 'en' ? undefined : locale;
 
-  const [activeTab, setActiveTab] = useState<SCADATab>(() => (embedded ? 'tags' : 'overview'));
   const [faultTag, setFaultTag] = useState('RM101.TT001.PV');
   const source = !linkUp
     ? 'disconnected'
@@ -322,14 +383,18 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
       : mode;
   const labEnabled = mode === 'simulation' && isConnected && linkUp;
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedGroup, setSelectedGroup] = useState<TagGroup | 'ALL'>('ALL');
+  const [selectedGroup, setSelectedGroup] = useState<TagGroup | 'ALL' | 'SCREEN'>(
+    instrumentTags?.length ? 'SCREEN' : 'ALL'
+  );
   const [expandedMachines, setExpandedMachines] = useState<Set<string>>(new Set());
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   // Trend chart state
-  const [selectedTrendTags, setSelectedTrendTags] = useState<string[]>([]);
+  const [selectedTrendTags, setSelectedTrendTags] = useState<string[]>(
+    () => instrumentTags?.slice(0, 6) ?? []
+  );
   const [trendDuration, setTrendDuration] = useState<number>(5 * 60 * 1000); // 5 minutes default
   const [trendData, setTrendData] = useState<TrendRow[]>([]);
   const [trendPaused, setTrendPaused] = useState(false);
@@ -569,11 +634,6 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
         .slice(0, 100),
     [alarms, eventHistory]
   );
-  const alarmFloodCount = useMemo(
-    () => eventTimeline.filter((alarm) => alarm.timestamp >= Date.now() - 60_000).length,
-    [eventTimeline]
-  );
-
   const selectedTagMachineId = useMemo(() => {
     if (!selectedMachineId) return null;
     const selectedKey = normalizeMachineId(selectedMachineId);
@@ -594,17 +654,43 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
     });
   }, [selectedTagMachineId]);
 
+  // Preserve the instrument's exact tag IDs, including across language changes.
+  // Only expose controls explicitly paired by the active SCADA definitions.
+  const screenIds = useMemo(() => {
+    const ids = new Set(instrumentTags);
+    if (instrumentTags) {
+      const machines = new Set(tags.filter((tag) => ids.has(tag.id)).map((tag) => tag.machineId));
+      for (const tag of tags) {
+        const control = tag.simulation?.setpointTagId;
+        if (machines.has(tag.machineId) && control) {
+          ids.add(tag.id);
+          ids.add(control);
+        }
+      }
+    }
+    return ids;
+  }, [instrumentTags, tags]);
+  useEffect(() => {
+    if (selectedGroup !== 'SCREEN') return;
+    setExpandedMachines(
+      new Set(tags.filter((tag) => screenIds.has(tag.id)).map((tag) => tag.machineId))
+    );
+  }, [selectedGroup, screenIds, tags]);
   // Filter tags based on search and group
   const filteredTags = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    const machine = Array.from(tagsByMachine.keys()).find((id) => id.toLowerCase() === query);
     return tags.filter((tag) => {
-      const matchesSearch =
-        searchTerm === '' ||
-        tag.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        tag.id.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesGroup = selectedGroup === 'ALL' || tag.group === selectedGroup;
+      const matchesSearch = machine
+        ? tag.machineId === machine
+        : !query || tag.name.toLowerCase().includes(query) || tag.id.toLowerCase().includes(query);
+      const matchesGroup =
+        selectedGroup === 'SCREEN'
+          ? screenIds.has(tag.id)
+          : selectedGroup === 'ALL' || tag.group === selectedGroup;
       return matchesSearch && matchesGroup;
     });
-  }, [tags, searchTerm, selectedGroup]);
+  }, [tags, tagsByMachine, searchTerm, selectedGroup, screenIds]);
 
   const filteredTagIds = useMemo(() => new Set(filteredTags.map((t) => t.id)), [filteredTags]);
 
@@ -670,6 +756,13 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
     };
   }, []);
 
+  const [trend, setTrendReview] = useState<{
+    sample: NonNullable<typeof floor>;
+    earliest: number;
+    latest: number;
+    low: number;
+    high: number;
+  }>();
   // Load trend data when selected tags or duration change
   const loadTrendData = useCallback(async () => {
     const seq = ++trendRequestSeqRef.current;
@@ -686,10 +779,41 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
       if (!mountedRef.current || seq !== trendRequestSeqRef.current) return;
 
       setTrendData(processed);
+      // Test the raw series: the chart may hold a reading across another
+      // transmitter's timestamps. Require two distinct measurements.
+      const matching = floor && historyResults[selectedTrendTags.indexOf(floor.tagId)];
+      // The chart coalesces timestamps to seconds. Two genuine samples
+      // in one bucket still yield a measured range in the desk readout.
+      if (floor && atDesk && matching && processed.length > 0) {
+        let low = Infinity;
+        let high = -Infinity;
+        let earliest = Infinity;
+        let latest = -Infinity;
+        const now = Date.now();
+        for (const point of matching) {
+          if (
+            point.quality !== 'GOOD' ||
+            !Number.isFinite(point.value) ||
+            !Number.isFinite(point.timestamp) ||
+            point.timestamp < floor.timestamp ||
+            point.timestamp > now
+          )
+            continue;
+          earliest = Math.min(earliest, point.timestamp);
+          latest = Math.max(latest, point.timestamp);
+          low = Math.min(low, point.value);
+          high = Math.max(high, point.value);
+        }
+        setTrendReview(
+          earliest < latest ? { sample: floor, earliest, latest, low, high } : undefined
+        );
+      } else setTrendReview(undefined);
     } catch {
-      // Failed to load history - ignore
+      if (!mountedRef.current || seq !== trendRequestSeqRef.current) return;
+      setTrendReview(undefined);
+      setTrendData([]);
     }
-  }, [selectedTrendTags, trendDuration, getHistory]);
+  }, [selectedTrendTags, trendDuration, getHistory, floor, atDesk]);
 
   // Load trend data periodically
   useEffect(() => {
@@ -698,7 +822,10 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
     void loadTrendData();
     const interval = setInterval(() => void loadTrendData(), 2000); // Update every 2 seconds
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      trendRequestSeqRef.current += 1;
+    };
   }, [activeTab, trendPaused, loadTrendData]);
 
   const loadEventHistory = useCallback(async () => {
@@ -780,6 +907,41 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
     []
   );
 
+  const openDetail = (tab: 'trends' | 'events' | 'alarms' | 'tags', alarmId?: string) => {
+    setActiveTab(tab);
+    if (tabFocusFrameRef.current !== null) cancelAnimationFrame(tabFocusFrameRef.current);
+    tabFocusFrameRef.current = requestAnimationFrame(() => {
+      tabFocusFrameRef.current = null;
+      const panel = document.getElementById('scada-tab-' + tab);
+      const target = alarmId
+        ? document.getElementById('scada-alarm-' + alarmId)
+        : tab === 'tags'
+          ? document.getElementById('scada-tag-search')
+          : tab === 'events'
+            ? document.getElementById('scada-operations-log-message')
+            : panel;
+      (target ?? panel)?.focus();
+    });
+  };
+
+  // Compare a control with its transmitter only when explicitly paired.
+  const inspectTrend = (tagId: string) => {
+    const tag = tags.find((candidate) => candidate.id === tagId);
+    if (!tag) return;
+    const pair =
+      tag.simulation?.setpointTagId ??
+      tags.find((candidate) => candidate.simulation?.setpointTagId === tag.id)?.id;
+    trendRequestSeqRef.current += 1;
+    setTrendReview(undefined);
+    setTrendData([]);
+    setTrendTagSearch('');
+    setSelectedTrendTags(
+      pair && tags.some((candidate) => candidate.id === pair) ? [tag.id, pair] : [tag.id]
+    );
+    setTrendPaused(false);
+    openDetail('trends');
+  };
+
   // Format time for X-axis
   const formatXAxis = (timestamp: number) => {
     if (!Number.isFinite(timestamp)) return '---';
@@ -834,6 +996,479 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
       ? ALARM_STATE_LABEL_KEYS[state]
       : undefined;
     return key ? t(key) : state;
+  };
+
+  // Use the same capture policy for instrument and alarm drafts. Alarm.value
+  // can change while an alarm stands, so never date it to the first excursion.
+  const canCapture = (
+    value: TagValue | undefined,
+    tagId: string
+  ): value is TagValue & { quality: 'GOOD'; value: number } =>
+    labEnabled &&
+    !historicalPlayback.isReplaying &&
+    value?.tagId === tagId &&
+    value.quality === 'GOOD' &&
+    typeof value.value === 'number' &&
+    Number.isFinite(value.value) &&
+    !!safeIsoString(value.timestamp);
+
+  // Match the compact readout's five-second freshness window. Check again at
+  // the click: the stream can stop while the console remains open.
+  const fresh = (timestamp: number) => {
+    const age = Date.now() - timestamp;
+    return age >= 0 && age <= 5000;
+  };
+  const floorPanel = useRef<HTMLElement>(null);
+  const sampleTime =
+    floor && activeTab === 'tags' && isOpen ? values.get(floor.tagId)?.timestamp : undefined;
+  const [, refreshSample] = useState(0);
+  useEffect(() => {
+    if (sampleTime === undefined || !Number.isFinite(sampleTime)) return;
+    const remaining = sampleTime + 5001 - Date.now();
+    if (remaining <= 0 || remaining > 5001) return;
+    const timer = setTimeout(() => refreshSample((revision) => revision + 1), remaining);
+    return () => clearTimeout(timer);
+  }, [sampleTime]);
+  const deskEvidence =
+    atDesk &&
+    labEnabled &&
+    scadaEnabled &&
+    !historicalPlayback.isReplaying &&
+    floor &&
+    evidence &&
+    evidence.tagId === floor.tagId &&
+    evidence.session === floor.session &&
+    evidence.timestamp === floor.timestamp
+      ? evidence
+      : undefined;
+
+  const reviewedFloor = trend?.sample;
+  const trendRange =
+    floor && trend && trend.sample === floor && atDesk && selectedTrendTags.includes(floor.tagId)
+      ? t('observedRange', {
+          start: formatSafeTime(trend.earliest),
+          end: formatSafeTime(trend.latest),
+          low: withUnit(trend.low, 2, floor.unit),
+          high: withUnit(trend.high, 2, floor.unit),
+        })
+      : undefined;
+
+  // Credit only a matching result shown on an open trend, never a late
+  // response after the operator has changed screens.
+  useEffect(() => {
+    if (
+      activeTab !== 'trends' ||
+      !floor ||
+      reviewedFloor !== floor ||
+      !selectedTrendTags.includes(floor.tagId) ||
+      deskEvidence?.kind !== 'sample'
+    )
+      return;
+    useRoomConsole.setState({ shiftEvidence: { ...deskEvidence, kind: 'investigate' } });
+  }, [activeTab, floor, reviewedFloor, deskEvidence, selectedTrendTags]);
+
+  const onShift =
+    assignment &&
+    floor &&
+    assignment.tagId === floor.tagId &&
+    assignment.timestamp === floor.timestamp &&
+    assignment.session === floor.session;
+  // Compare at the precision on the operator's screen. Two equal readings
+  // say nothing about excursions between them, which belong on the trend.
+  const displayedChange = check?.after
+    ? readingDirection(check.before.value, check.after.value)
+    : 'same';
+  const verification =
+    onShift && floor && check?.after
+      ? t('verification', {
+          site: t(check.site === 'mill' ? 'atMill' : 'atDesk'),
+          result: t(
+            displayedChange === 'higher' ? 'rise' : displayedChange === 'lower' ? 'fall' : 'steady'
+          ),
+          start: formatSafeTime(check.before.timestamp),
+          end: formatSafeTime(check.after.timestamp),
+          before: withUnit(check.before.value, 2, floor.unit),
+          after: withUnit(check.after.value, 2, floor.unit),
+        })
+      : undefined;
+  // Pair the two scans, never the nearest two values. A held, out-of-step
+  // or missing instrument leaves the primary observation intact.
+  const startPair = check?.before.companion;
+  const endPair = check?.after?.companion;
+  const pairLabel = (tag: string) => t(tag === 'RM101.IT001.PV' ? 'motorDraw' : 'grainFeed');
+  const pairedResult =
+    verification &&
+    startPair &&
+    endPair &&
+    startPair.tagId === endPair.tagId &&
+    startPair.unit === endPair.unit
+      ? t('pairedResult', {
+          metric: pairLabel(startPair.tagId),
+          tag: startPair.tagId,
+          start: withUnit(startPair.value, 2, startPair.unit),
+          end: withUnit(endPair.value, 2, endPair.unit),
+        })
+      : undefined;
+  // Only compare feed on the two accepted scans, never a live value
+  // that arrived after the follow-up was recorded.
+  const feedCue =
+    verification && floor && check?.after
+      ? feedAdvice(
+          floor.tagId,
+          check.before.value,
+          check.after.value,
+          pairedScans(check.before, check.after)
+        )
+      : undefined;
+  const progress = onShift && brief ? shiftProgress(brief, campaign.orders) : undefined;
+  const orderLine = brief && progress ? shiftOrderLine(brief, progress) : undefined;
+  const orderAtDraft = orderLine && t('orderAtDraft', { order: orderLine });
+  const needsCheck = onShift && !verification;
+  const floorBaseline = floor
+    ? t('readingNote', {
+        time: formatSafeDateTime(floor.timestamp),
+        tag: floor.tagId,
+        reading: withUnit(floor.value, 2, floor.unit),
+      })
+    : undefined;
+  const floorComparison = () => {
+    if (!floor || !floorBaseline || mode !== 'simulation' || historicalPlayback.isReplaying)
+      return null;
+    const tag = tags.find(
+      (candidate) => candidate.id === floor.tagId && candidate.engUnit === floor.unit
+    );
+    const current = values.get(floor.tagId);
+    const alarm = standing.find((entry) => entry.tagId === floor.tagId);
+    const baseline = floorBaseline;
+    const atCheckSite = check?.site === 'mill' ? atMill : atDesk;
+    const pairedId =
+      floor.tagId === 'RM101.FT001.PV'
+        ? 'RM101.IT001.PV'
+        : floor.tagId === 'RM101.IT001.PV' || floor.tagId === 'RM101.TT001.PV'
+          ? 'RM101.FT001.PV'
+          : undefined;
+    const readPair = () => {
+      if (!onShift || !pairedId || !tag || !current || !fresh(current.timestamp)) return;
+      const other = values.get(pairedId);
+      if (!canCapture(other, pairedId) || other.timestamp !== current.timestamp) return;
+      const instrument = tags.find((t) => t.id === pairedId && t.machineId === tag.machineId);
+      if (!instrument?.engUnit) return;
+      return { tagId: pairedId, value: other.value, unit: instrument.engUnit };
+    };
+    const submitCheck = (site: 'mill' | 'desk') => {
+      if (canCompare() && canCapture(current, floor.tagId))
+        checkShiftReading(site, { ...current, companion: readPair() });
+    };
+    const canCompare = () =>
+      tag &&
+      canCapture(current, floor.tagId) &&
+      fresh(current.timestamp) &&
+      current.timestamp > floor.timestamp;
+    const livePair = !verification && canCompare() ? readPair() : undefined;
+    const compare = () => {
+      if (!labEnabled) return t('telemetryDisconnected');
+      if (!tag || !current || current.tagId !== floor.tagId) return t('noReading');
+      if (current.quality !== 'GOOD') return t('quality', { quality: current.quality });
+      if (!canCapture(current, floor.tagId)) return t('noReading');
+      if (!fresh(current.timestamp)) return t('quality', { quality: 'STALE' });
+      if (current.timestamp <= floor.timestamp) return t('awaitSample');
+      const latest = t('sampleAt', {
+        time: formatSafeDateTime(current.timestamp),
+        reading: withUnit(current.value, 2, floor.unit),
+      });
+      if (deskEvidence?.kind === 'sample') return latest;
+      return [
+        latest,
+        t('sampleChange', { delta: withUnit(current.value - floor.value, 2, floor.unit) }),
+      ].join(' · ');
+    };
+    const actionClass =
+      'min-h-11 rounded border border-cyan-500/40 px-3 text-cyan-200 hover:bg-cyan-900/50 focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-40';
+    return (
+      <section
+        ref={floorPanel}
+        tabIndex={-1}
+        aria-label={t('floorSample')}
+        className="rounded-lg border border-cyan-500/30 bg-slate-900/60 p-3 text-xs text-slate-200"
+      >
+        <div className="break-words font-semibold">
+          {t('floorSample')} · {baseline}
+        </div>
+        <div className="mt-1 tabular-nums">{compare()}</div>
+        {livePair && (
+          <div className="mt-1 tabular-nums text-cyan-200">
+            {pairLabel(livePair.tagId)} · {livePair.tagId} ·{' '}
+            {withUnit(livePair.value, 2, livePair.unit)}
+          </div>
+        )}
+        {trendRange && <div className="mt-1 tabular-nums text-cyan-200">{trendRange}</div>}
+        {verification && (
+          <div role="status" className="mt-1 tabular-nums text-cyan-200">
+            {verification}
+            {pairedResult && <div>{pairedResult}</div>}
+            {prediction && (
+              <div>
+                {shiftText(prediction === displayedChange ? 'matched' : 'unexpected', {
+                  guess: shiftText(prediction),
+                  result: shiftText(displayedChange),
+                })}
+              </div>
+            )}
+            {feedCue && <div>{feedCue}</div>}
+          </div>
+        )}
+        {orderLine && (
+          <div className="mt-1 tabular-nums text-amber-100">
+            {orderLine}
+            {campaign.execution.orderId === brief?.id &&
+              progress &&
+              progress.status !== 'cancelled' &&
+              progress.status !== 'fulfilled' && (
+                <div>
+                  {t('dispatchStock', {
+                    kg: formatFixed(campaign.execution.releasedFinishedKg, 0),
+                  })}
+                </div>
+              )}
+          </div>
+        )}
+        {onShift && check && !atDesk && verification && <div>{t('returnDesk')}</div>}
+        {needsCheck && check?.site === 'mill' && !atMill && (
+          <div role="status">{t('returnFloor')}</div>
+        )}
+        {needsCheck && !check && deskEvidence?.kind === 'investigate' && (
+          <div className="mt-2">
+            {floor.tagId.endsWith('.FT001.PV')
+              ? t('checkFeed')
+              : floor.tagId.endsWith('.IT001.PV')
+                ? t('checkCurrent')
+                : floor.tagId.endsWith('.TT001.PV')
+                  ? t('checkBearing')
+                  : t('checkWhere')}
+          </div>
+        )}
+        <div className="mt-2 flex flex-wrap gap-1">
+          {needsCheck && !check && deskEvidence?.kind === 'investigate' && (
+            <>
+              <fieldset className="flex w-full flex-wrap gap-1">
+                <legend>{shiftText('forecast')}</legend>
+                {predictions.map((choice) => (
+                  <button
+                    type="button"
+                    key={choice}
+                    aria-pressed={choice === prediction}
+                    className={actionClass + ' aria-pressed:ring-2 aria-pressed:ring-cyan-300'}
+                    onClick={() => predictReading(choice)}
+                  >
+                    {shiftText(choice)}
+                  </button>
+                ))}
+              </fieldset>
+              <button
+                type="button"
+                className={actionClass}
+                disabled={!canCompare()}
+                onClick={() => submitCheck('desk')}
+              >
+                {t('monitorHere')}
+              </button>
+              {floor.tagId.startsWith('RM101.') && (
+                <button
+                  type="button"
+                  className={actionClass}
+                  disabled={!canCompare()}
+                  onClick={() => submitCheck('mill')}
+                >
+                  {t('revisitMill')}
+                </button>
+              )}
+            </>
+          )}
+          {needsCheck && check && atCheckSite && (
+            <button
+              type="button"
+              className={actionClass}
+              disabled={
+                !scadaEnabled ||
+                !canCompare() ||
+                !current ||
+                current.timestamp <= check.before.timestamp
+              }
+              onClick={() => submitCheck(check.site)}
+            >
+              {t('takeFollowUp')}
+            </button>
+          )}
+          {deskEvidence?.kind === 'sample' && (
+            <button
+              type="button"
+              className={actionClass}
+              disabled={!canCompare()}
+              onClick={() => {
+                if (!canCompare()) return;
+                useRoomConsole.setState({
+                  shiftEvidence: { ...deskEvidence, kind: 'investigate' },
+                });
+                floorPanel.current?.focus();
+              }}
+            >
+              {t('compareReadings')}
+            </button>
+          )}
+          {alarm && (
+            <button
+              type="button"
+              className={actionClass}
+              onClick={() => {
+                if (deskEvidence?.kind === 'sample')
+                  useRoomConsole.setState({
+                    shiftEvidence: { ...deskEvidence, kind: 'investigate' },
+                  });
+                openDetail('alarms', alarm.id);
+              }}
+            >
+              {t('checkAlarm', { condition: alarm.condition ?? alarm.type })}
+            </button>
+          )}
+          {tag && (
+            <button type="button" className={actionClass} onClick={() => inspectTrend(tag.id)}>
+              {t('checkTrend')}
+            </button>
+          )}
+          <button
+            type="button"
+            className={actionClass}
+            disabled={
+              !!operationsLogMessage.trim() || !labEnabled || !!needsCheck || (!!onShift && !atDesk)
+            }
+            onClick={() => {
+              const text = [
+                t('floorSample'),
+                baseline,
+                verification,
+                pairedResult,
+                orderAtDraft,
+                compare(),
+                trendRange,
+                alarm && (alarm.condition ?? alarm.type),
+                alarm && alarmStateLabel(alarm.state),
+                alarm && t('alarmPriority', { value: alarm.priority }),
+                alarm &&
+                  t('lastField', {
+                    time: formatSafeDateTime(alarm.lastOccurrenceAt ?? alarm.timestamp),
+                  }),
+              ]
+                .filter(Boolean)
+                .join(' · ');
+              floorDraft.current = {
+                sample: floor,
+                baseline: [baseline, verification].filter(Boolean).join(' · '),
+              };
+              setOperationsLogMessage(text.length > 500 ? text.slice(0, 499) + '…' : text);
+              openDetail('events');
+            }}
+          >
+            {t('handover')}
+          </button>
+          <button
+            type="button"
+            className={actionClass}
+            onClick={() => {
+              useRoomConsole.setState({ floorSample: undefined, shiftEvidence: undefined });
+              openDetail('tags');
+            }}
+          >
+            {t('releaseSample')}
+          </button>
+        </div>
+      </section>
+    );
+  };
+
+  const alarmActions = (alarm: Alarm) => {
+    const tag = tags.find((candidate) => candidate.id === alarm.tagId);
+    if (!tag) return null;
+    const sample = values.get(tag.id);
+    const actionClass =
+      'min-h-11 rounded border border-cyan-500/40 bg-cyan-950/40 px-3 text-xs font-medium text-cyan-200 hover:bg-cyan-900/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-40';
+    return (
+      <>
+        <button
+          type="button"
+          className={actionClass}
+          aria-label={t('inspectTag', { tag: tag.id })}
+          onClick={() => {
+            setSelectedGroup('ALL');
+            setSearchTerm(tag.id);
+            setExpandedMachines((previous) => new Set(previous).add(tag.machineId));
+            openDetail('tags');
+          }}
+        >
+          {tag.id}
+        </button>
+        <button
+          type="button"
+          onClick={() => inspectTrend(tag.id)}
+          aria-label={t('trendTag', { tag: tag.id })}
+          className={actionClass}
+        >
+          {t('tabTrends')}
+        </button>
+        {labEnabled && !historicalPlayback.isReplaying && (
+          <button
+            type="button"
+            className={actionClass}
+            aria-label={t('draftAlarm', { tag: tag.id, type: alarm.type })}
+            disabled={!!operationsLogMessage.trim() || (!!needsCheck && floor?.tagId === tag.id)}
+            onClick={() => {
+              // Keep the sampled instrument linked when the operator drafts
+              // on its alarm instead of navigating back to the Tags tab.
+              const linked =
+                floor &&
+                floorBaseline &&
+                deskEvidence?.kind === 'investigate' &&
+                floor.tagId === tag.id
+                  ? {
+                      sample: floor,
+                      baseline: [floorBaseline, verification].filter(Boolean).join(' · '),
+                    }
+                  : null;
+              const context = [
+                linked ? linked.baseline : tag.id,
+                linked && pairedResult,
+                linked && orderAtDraft,
+                alarm.condition ?? alarm.type,
+                t('alarmPriority', { value: alarm.priority }),
+                t('lastField', {
+                  time: formatSafeDateTime(alarm.lastOccurrenceAt ?? alarm.timestamp),
+                }),
+                alarm.acknowledgedBy
+                  ? t('acknowledgedBy', { who: alarm.acknowledgedBy })
+                  : alarmStateLabel(alarm.state),
+                !isInService(alarm) && alarm.disposition,
+                canCapture(sample, tag.id)
+                  ? t('sampleAt', {
+                      time: formatSafeDateTime(sample.timestamp),
+                      reading: formatValue(sample, tag),
+                    })
+                  : sample?.tagId === tag.id && sample.quality !== 'GOOD'
+                    ? t('quality', { quality: sample.quality })
+                    : t('noReading'),
+                linked && trendRange,
+                alarm.acknowledgementNote && t('noteField', { note: alarm.acknowledgementNote }),
+              ]
+                .filter(Boolean)
+                .join(' · ');
+              floorDraft.current = linked;
+              setOperationsLogMessage(context.length > 500 ? context.slice(0, 499) + '…' : context);
+              openDetail('events');
+            }}
+          >
+            {t('handover')}
+          </button>
+        )}
+      </>
+    );
   };
 
   if (!isOpen) return null;
@@ -1135,6 +1770,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
   const fullWorkspace = (
     <AnimatePresence>
       <div
+        style={calm ? calmPalette : undefined}
         className="pointer-events-auto fixed inset-0 z-[60] flex bg-slate-950/60 p-2 backdrop-blur-sm sm:p-5"
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose();
@@ -1158,7 +1794,9 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                 <div
                   className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${
                     linkUp
-                      ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.65)]'
+                      ? calm
+                        ? 'bg-slate-300'
+                        : 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.65)]'
                       : 'bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,0.65)]'
                   }`}
                   aria-hidden="true"
@@ -1186,6 +1824,14 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
               <span>
                 {t('tagsLabel')} <span className="text-cyan-400 tabular-nums">{coverage}</span>
               </span>
+              <button
+                type="button"
+                aria-pressed={calm}
+                onClick={() => setCalm(!calm)}
+                className="rounded border border-slate-600 px-3 py-2 text-slate-200 aria-pressed:bg-slate-200 aria-pressed:text-slate-950 focus-visible:ring-2 focus-visible:ring-white"
+              >
+                {t('calmPalette')}
+              </button>
               {hasCritical && (
                 <span className="flex items-center gap-1 text-red-400">
                   <AlertTriangle className="w-3 h-3" aria-hidden="true" />
@@ -1614,8 +2260,19 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                   <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     {(() => {
                       const activeOrder =
-                        campaign.orders.find((order) => order.id === campaign.activeOrderId) ??
-                        campaign.orders.find((order) => order.status !== 'fulfilled');
+                        campaign.orders.find(
+                          (order) =>
+                            order.id === campaign.activeOrderId &&
+                            order.status !== 'fulfilled' &&
+                            order.status !== 'cancelled'
+                        ) ??
+                        campaign.orders.find(
+                          (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
+                        );
+                      const allFilled =
+                        !activeOrder &&
+                        campaign.orders.length > 0 &&
+                        campaign.orders.every((order) => order.status === 'fulfilled');
                       const activeIncidents = campaign.incidents.filter(
                         (incident) => incident.phase !== 'resolved'
                       );
@@ -1633,11 +2290,13 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                             </div>
                             <div className="mt-1 truncate text-xs font-semibold text-cyan-200">
                               {(activeOrder ? customerDisplayName(activeOrder.customer) : null) ??
-                                t('allCommitmentsComplete')}
+                                t(allFilled ? 'allCommitmentsComplete' : 'noOpenOrder')}
                             </div>
-                            <div className="mt-1 font-mono text-[10px] tabular-nums text-slate-400">
-                              {t('percentDispatched', { percent: formatFixed(progress, 0) })}
-                            </div>
+                            {(activeOrder || allFilled) && (
+                              <div className="mt-1 font-mono text-[10px] tabular-nums text-slate-400">
+                                {t('percentDispatched', { percent: formatFixed(progress, 0) })}
+                              </div>
+                            )}
                           </div>
                           <div className="millos-well rounded-xl p-2.5">
                             <div className="text-[10px] uppercase text-slate-400">
@@ -1738,24 +2397,29 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
 
                 <div className="grid gap-3 lg:grid-cols-5">
                   {processStages.map((stage, stageIndex) => {
-                    const stageAlarms = standing.filter(
-                      (alarm) => alarm.machineId && stage.machineIds.includes(alarm.machineId)
-                    );
+                    const stageAlarms = standing.filter((alarm) => {
+                      const source =
+                        alarm.machineId ?? tags.find((tag) => tag.id === alarm.tagId)?.machineId;
+                      return source && stage.machineIds.includes(source);
+                    });
+                    const urgent =
+                      stageAlarms.find((alarm) => alarm.priority === 'CRITICAL') ?? stageAlarms[0];
                     const poorQualityCount = stage.machineIds.reduce((total, machineId) => {
                       const machineTags = tagsByMachine.get(machineId) ?? [];
                       return (
                         total +
                         machineTags.filter((tag) => {
                           const value = values.get(tag.id);
-                          return !linkUp || value?.quality !== 'GOOD';
+                          return !linkUp || value?.quality !== 'GOOD' || !fresh(value.timestamp);
                         }).length
                       );
                     }, 0);
-                    const stageState = stageAlarms.some((alarm) => alarm.priority === 'CRITICAL')
-                      ? 'critical'
-                      : stageAlarms.length > 0 || poorQualityCount > 0
-                        ? 'attention'
-                        : 'nominal';
+                    const stageState =
+                      urgent?.priority === 'CRITICAL'
+                        ? 'critical'
+                        : !stage.machineIds.length || stageAlarms.length > 0 || poorQualityCount > 0
+                          ? 'attention'
+                          : 'nominal';
 
                     return (
                       <section
@@ -1787,14 +2451,28 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                           </span>
                         </div>
                         <div className="space-y-1.5">
+                          {urgent && (
+                            <button
+                              type="button"
+                              className="min-h-11 w-full break-words rounded border border-current px-2 text-left text-xs text-amber-100 focus-visible:ring-2 focus-visible:ring-cyan-400"
+                              onClick={() => openDetail('alarms', urgent.id)}
+                            >
+                              {urgent.tagId} · {urgent.condition ?? urgent.type}
+                            </button>
+                          )}
                           {stage.machineIds.map((machineId) => {
                             const isSelected = machineId === selectedTagMachineId;
                             return (
                               <button
                                 type="button"
                                 key={machineId}
-                                onClick={() => onFocusMachine?.(machineId)}
-                                disabled={!onFocusMachine}
+                                onClick={() => {
+                                  if (onFocusMachine) return onFocusMachine(machineId);
+                                  setSelectedGroup('ALL');
+                                  setSearchTerm(machineId);
+                                  setExpandedMachines(new Set([machineId]));
+                                  openDetail('tags');
+                                }}
                                 aria-pressed={isSelected}
                                 className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                                   isSelected
@@ -1803,7 +2481,11 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                                 } disabled:cursor-default`}
                               >
                                 <span className="font-mono">{machineId}</span>
-                                <MapPin className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                                {onFocusMachine ? (
+                                  <MapPin className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                                ) : (
+                                  <Search className="h-3 w-3 text-cyan-300" aria-hidden="true" />
+                                )}
                               </button>
                             );
                           })}
@@ -1863,6 +2545,16 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                     >
                       {t('allGroups')}
                     </button>
+                    {instrumentTags?.length ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGroup('SCREEN')}
+                        aria-pressed={selectedGroup === 'SCREEN'}
+                        className="min-h-11 shrink-0 px-3 py-1.5 rounded text-xs whitespace-nowrap bg-slate-800/50 text-slate-300 aria-pressed:bg-cyan-500/20 aria-pressed:text-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      >
+                        {t('instrumentGroup')}
+                      </button>
+                    ) : null}
                     {presentGroups.map((group) => (
                       <button
                         type="button"
@@ -1884,6 +2576,8 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
 
                 {/* Tag list */}
                 <div className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2">
+                  {floorComparison()}
+                  {walkConsole ? <WatchMonitor /> : null}
                   {Array.from(tagsByMachine.entries()).map(([machineId, machineTags]) => {
                     const filteredMachineTags = machineTags.filter((t) => filteredTagIds.has(t.id));
                     if (filteredMachineTags.length === 0) return null;
@@ -1946,10 +2640,14 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                                   )
                                 : undefined;
 
+                              // Capture only a good numeric simulation sample. Leave any
+                              // existing draft and final submission with the operator.
+                              const canLog = canCapture(value, tag.id);
+
                               const row = (
                                 <div
                                   key={tag.id}
-                                  className={`px-2 py-1.5 rounded text-xs flex items-center justify-between ${
+                                  className={`px-2 py-1.5 rounded text-xs flex flex-wrap items-center justify-between ${
                                     rowAlarms.length > 0
                                       ? rowAlarms.some(
                                           (a) => a.type === 'HIHI' || a.type === 'LOLO'
@@ -1990,6 +2688,93 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                                       </>
                                     )}
                                   </div>
+                                  <div className="ml-auto flex flex-wrap items-center gap-1">
+                                    {rowAlarms.length > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openDetail('alarms', rowAlarms[0].id)}
+                                        aria-label={t('showAlarmsFor', { tag: tag.id })}
+                                        className="min-h-11 rounded px-2 text-amber-100 hover:bg-amber-700/30 focus-visible:ring-2 focus-visible:ring-cyan-400"
+                                      >
+                                        {rowAlarms[0].type}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => inspectTrend(tag.id)}
+                                      title={t('trendTag', { tag: tag.id })}
+                                      aria-label={t('trendTag', { tag: tag.id })}
+                                      className="grid size-11 place-items-center rounded text-cyan-200 hover:bg-cyan-700/30 focus-visible:ring-2 focus-visible:ring-cyan-400"
+                                    >
+                                      <TrendingUp className="size-4" aria-hidden="true" />
+                                    </button>
+                                    {walkConsole &&
+                                      !floor &&
+                                      instrumentTags?.includes(tag.id) &&
+                                      tag.accessMode === 'READ' &&
+                                      tag.dataType !== 'BOOL' &&
+                                      tag.dataType !== 'STRING' && (
+                                        <button
+                                          type="button"
+                                          aria-label={t('takeSample', { tag: tag.id })}
+                                          disabled={!canLog || !fresh(value.timestamp)}
+                                          className="min-h-11 rounded border border-cyan-500/40 px-2 text-cyan-200 hover:bg-cyan-900/50 focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-40"
+                                          onClick={() => {
+                                            if (!canLog || !fresh(value.timestamp)) return;
+                                            const room = useRoomConsole.getState();
+                                            useRoomConsole.setState({
+                                              shiftEvidence:
+                                                room.open &&
+                                                room.instrumentOrigin === 'mill' &&
+                                                scadaEnabled
+                                                  ? {
+                                                      kind: 'sample',
+                                                      session: materialProvenance.session,
+                                                      tagId: tag.id,
+                                                      timestamp: value.timestamp,
+                                                    }
+                                                  : undefined,
+                                              floorSample: {
+                                                session: materialProvenance.session,
+                                                tagId: tag.id,
+                                                unit: tag.engUnit,
+                                                value: value.value,
+                                                timestamp: value.timestamp,
+                                              },
+                                            });
+                                            if (tabFocusFrameRef.current !== null)
+                                              cancelAnimationFrame(tabFocusFrameRef.current);
+                                            tabFocusFrameRef.current = requestAnimationFrame(() => {
+                                              tabFocusFrameRef.current = null;
+                                              floorPanel.current?.focus();
+                                            });
+                                          }}
+                                        >
+                                          {t('sampleAction')}
+                                        </button>
+                                      )}
+                                    {canLog && (
+                                      <button
+                                        type="button"
+                                        disabled={!!operationsLogMessage.trim()}
+                                        title={t('logTag', { tag: tag.id })}
+                                        aria-label={t('logTag', { tag: tag.id })}
+                                        onClick={() => {
+                                          setOperationsLogMessage(
+                                            t('readingNote', {
+                                              time: formatSafeDateTime(value.timestamp),
+                                              tag: tag.id,
+                                              reading: formatValue(value, tag),
+                                            })
+                                          );
+                                          openDetail('events');
+                                        }}
+                                        className="grid size-11 place-items-center rounded text-cyan-200 hover:bg-cyan-700/30 focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-40"
+                                      >
+                                        <BookOpenText className="size-4" aria-hidden="true" />
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                               );
 
@@ -2017,7 +2802,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                 </div>
 
                 {/* Export buttons */}
-                <div className="p-3 border-t border-slate-700/50 flex gap-2">
+                <div className="p-3 border-t border-slate-700/50 grid grid-cols-2 gap-2 md:grid-cols-3">
                   <button
                     type="button"
                     onClick={() =>
@@ -2044,6 +2829,36 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                     <Download className="w-4 h-4" aria-hidden="true" />
                     {t('exportJson')}
                   </button>
+                  <button
+                    type="button"
+                    disabled={!linkUp || !mappedCount}
+                    onClick={() => {
+                      try {
+                        const service = getSCADAService();
+                        const snapshot = offlineSnapshot(
+                          service.getReadingSource(),
+                          service.getAllValues(),
+                          Date.now()
+                        );
+                        service.downloadExport(
+                          snapshot,
+                          `millos-snapshot-${snapshot.capturedAt}.json`
+                        );
+                        setSnapshotFailed(false);
+                      } catch {
+                        setSnapshotFailed(true);
+                      }
+                    }}
+                    className="col-span-2 flex min-h-11 items-center justify-center gap-2 rounded bg-slate-700/50 px-3 py-2 text-sm text-white hover:bg-slate-600/50 focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-50 md:col-span-1"
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    {t('exportSnapshot')}
+                  </button>
+                  {snapshotFailed && (
+                    <p className="col-span-full text-sm text-red-300" role="alert">
+                      {t('snapshotFailed')}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -2051,7 +2866,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
             {/* Alarms Tab */}
             {activeTab === 'alarms' && (
               <div
-                className="h-full flex flex-col"
+                className="h-full overflow-y-auto overscroll-contain"
                 role="tabpanel"
                 id="scada-tab-alarms"
                 aria-labelledby="scada-tab-button-alarms"
@@ -2085,20 +2900,63 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       <div className="text-xs text-yellow-300">{t('summaryUnack')}</div>
                     </div>
                   </div>
-                  <div
-                    className={`mt-2 rounded border px-3 py-2 text-xs tabular-nums ${
-                      alarmFloodCount >= 10
-                        ? 'border-red-500/60 bg-red-500/15 text-red-200'
-                        : 'border-slate-700 bg-slate-800/40 text-slate-300'
-                    }`}
-                    role={alarmFloodCount >= 10 ? 'alert' : 'status'}
-                  >
-                    {t('floodMonitor', {
-                      count: formatFixed(alarmFloodCount, 0),
-                      plural: alarmFloodCount !== 1,
-                      reached: alarmFloodCount >= 10,
-                    })}
-                  </div>
+                  {review && (
+                    <div className="mt-2 rounded border border-slate-700 bg-slate-800/40 px-3 py-2 text-xs tabular-nums text-slate-300">
+                      <div
+                        className="flex flex-wrap gap-x-4 gap-y-1"
+                        role={review.burst || review.flood ? 'alert' : 'status'}
+                      >
+                        <span className={review.burst ? 'font-semibold text-amber-300' : undefined}>
+                          {t('alarmMinute', { count: formatFixed(review.minute, 0) })}
+                          {review.burst && <strong> · {t('burst')}</strong>}
+                        </span>
+                        <span className={review.flood ? 'font-semibold text-red-300' : undefined}>
+                          {t('alarmTenMinutes', { count: formatFixed(review.tenMinutes, 0) })}
+                          {review.flood && <strong> · {t('flood')}</strong>}
+                        </span>
+                      </div>
+                      <details className="mt-1">
+                        <summary className="cursor-pointer py-1 font-medium text-white">
+                          {t('alarmReview', {
+                            total: formatFixed(review.sessionTotal, 0),
+                            standing: formatFixed(standing.length, 0),
+                            chatter: formatFixed(
+                              review.sources.filter((row) => row.chatter).length,
+                              0
+                            ),
+                          })}
+                        </summary>
+                        <h3 className="mt-2 font-semibold">{t('alarmSources')}</h3>
+                        <ol className="mt-1 divide-y divide-slate-700">
+                          {review.sources.map((row) => (
+                            <li key={row.id} className="flex flex-wrap items-baseline gap-x-3 py-1">
+                              <span className="break-all">
+                                {row.tagId} · {row.type}
+                              </span>
+                              <strong className="text-white">{formatFixed(row.count, 0)}</strong>
+                              {row.minute > 1 && (
+                                <span className={row.chatter ? 'text-amber-300' : undefined}>
+                                  {t(row.chatter ? 'alarmChatter' : 'alarmRepeat', {
+                                    count: formatFixed(row.minute, 0),
+                                  })}
+                                </span>
+                              )}
+                              {row.standingSince !== null && (
+                                <span>
+                                  {t('alarmStanding', {
+                                    minutes: formatFixed(
+                                      Math.max(0, review.now - row.standingSince) / 60_000,
+                                      1
+                                    ),
+                                  })}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    </div>
+                  )}
                   <div className="mt-3 grid gap-2 md:grid-cols-2">
                     <div>
                       <label
@@ -2133,7 +2991,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                 </div>
 
                 {/* Alarm list */}
-                <div className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2">
+                <div className="p-3 space-y-2">
                   {alarms.length === 0 ? (
                     <div className="text-center text-slate-400 py-8">
                       <Check
@@ -2146,7 +3004,9 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                     alarms.map((alarm) => (
                       <div
                         key={alarm.id}
-                        className={`p-3 rounded-lg border ${
+                        id={'scada-alarm-' + alarm.id}
+                        tabIndex={-1}
+                        className={`p-3 rounded-lg border focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           alarm.state === 'UNACK' || alarm.state === 'RTN_UNACK'
                             ? 'border-red-500/50 bg-red-500/10'
                             : 'border-slate-700/50 bg-slate-800/30'
@@ -2241,6 +3101,7 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                             >
                               {t('outOfService')}
                             </button>
+                            {alarmActions(alarm)}
                             {onFocusMachine && alarm.machineId && (
                               <button
                                 type="button"
@@ -2409,6 +3270,35 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                     </div>
                   </section>
                 )}
+                <div className="flex flex-wrap gap-1 px-3 empty:hidden">
+                  {trendRange && (
+                    <span className="self-center text-xs tabular-nums text-cyan-200">
+                      {trendRange}
+                    </span>
+                  )}
+                  {floor && selectedTrendTags.includes(floor.tagId) && (
+                    <button
+                      type="button"
+                      className="min-h-11 rounded border border-cyan-500/40 px-3 text-xs text-cyan-200 hover:bg-cyan-900/50 focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      onClick={() => openDetail('tags')}
+                    >
+                      {t('floorSample')} · {floor.tagId}
+                    </button>
+                  )}
+                  {alarms
+                    .filter((alarm) => selectedTrendTags.includes(alarm.tagId))
+                    .map((alarm) => (
+                      <button
+                        key={alarm.id}
+                        type="button"
+                        onClick={() => openDetail('alarms', alarm.id)}
+                        className="min-h-11 rounded border border-amber-500/30 px-2 text-xs text-amber-100 hover:bg-amber-500/10 focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      >
+                        {alarm.tagId} · {alarm.condition ?? alarm.type} ·{' '}
+                        {alarmStateLabel(alarm.state)}
+                      </button>
+                    ))}
+                </div>
                 {/* Trend Controls */}
                 <div className="p-3 border-b border-slate-700/50 space-y-3">
                   {/* Duration selector */}
@@ -2810,13 +3700,38 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                         event.preventDefault();
                         const message = operationsLogMessage.trim();
                         if (!message) return;
+                        const before = useOperationsCampaignStore.getState().logbook.at(-1);
+                        const draft = floorDraft.current;
+                        const relatedId =
+                          draft && draft.sample === floor && message.includes(draft.baseline)
+                            ? floor.tagId
+                            : null;
                         campaign.addLogEntry(
                           controlIdentity.trim() || defaultControlIdentity(),
                           'operation',
                           message,
-                          null,
+                          relatedId,
                           'operator'
                         );
+                        const saved = useOperationsCampaignStore.getState().logbook.at(-1);
+                        if (
+                          !saved ||
+                          saved.id === before?.id ||
+                          saved.message !== message ||
+                          saved.actor !== 'operator'
+                        )
+                          return;
+                        if (
+                          relatedId &&
+                          saved.relatedId === relatedId &&
+                          deskEvidence?.kind === 'investigate' &&
+                          !needsCheck
+                        ) {
+                          useRoomConsole.setState({
+                            shiftEvidence: { ...deskEvidence, kind: 'handover' },
+                          });
+                        }
+                        floorDraft.current = null;
                         setOperationsLogMessage('');
                       }}
                     >
@@ -2826,7 +3741,10 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                       <input
                         id="scada-operations-log-message"
                         value={operationsLogMessage}
-                        onChange={(event) => setOperationsLogMessage(event.target.value)}
+                        onChange={(event) => {
+                          if (!event.target.value.trim()) floorDraft.current = null;
+                          setOperationsLogMessage(event.target.value);
+                        }}
                         maxLength={500}
                         placeholder={t('operationsLogPlaceholder')}
                         className="min-h-11 min-w-0 flex-1 rounded border border-slate-600 bg-slate-900/60 px-3 text-xs text-white placeholder:text-slate-400 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
@@ -2890,7 +3808,10 @@ export const SCADAPanel: React.FC<SCADAPanelProps> = ({
                               {t('eventDetail', {
                                 machine: alarm.machineId ?? t('unassigned'),
                                 type: alarm.type,
-                                value: withUnit(alarm.value, 2, alarm.unit),
+                                value:
+                                  alarm.type === 'BAD_QUALITY'
+                                    ? t('noReading')
+                                    : withUnit(alarm.value, 2, alarm.unit),
                               })}
                             </div>
                             {alarm.acknowledgedBy && (

@@ -4,6 +4,10 @@
  * Working if a turning/moving root leaves fully supported boots at the seat.
  */
 export interface WorkerSeatCue {
+  coach?: boolean;
+  side?: number;
+  bellReach?: number;
+  lapel?: number;
   amount: number;
   support: number;
   x: number;
@@ -13,8 +17,13 @@ export interface WorkerSeatCue {
 
 /** Root advances this object before the renderer's frame callback. */
 export interface WorkerMotionState {
+  /** Entire vehicle is absent from all passes, including reflections and shadows. */
+  saloonHidden?: boolean;
   activity: 'working' | 'break' | 'idle' | 'walking';
   groundSpeed: number;
+  /** Alignment of measured ground travel to the facing, absent for clips
+   * played in place or old recordings without root displacements. */
+  forwardTransfer?: number;
   /** How many times faster than real time the root's clock runs (pace / standard
    * pace). Picks the gait from real-time speed; absent in older saves, read as 1. */
   gaitScale?: number;
@@ -28,6 +37,7 @@ export interface WorkerMotionState {
   greeting?: boolean;
   /** Paid briefing attention only; omitted legacy motion retains ordinary idle. */
   briefing?: boolean;
+  inspection?: import('../../stores/breakdownStore').MaintenanceWorkOrder['phase'];
   /** Actual anonymous recipient and bounded relative bearing, retained through holds. */
   greetingTargetId?: string | null;
   greetingYaw?: number;
@@ -41,7 +51,15 @@ export interface WorkerMotionState {
   cartGrip?: 'push' | 'pull';
   seatFloorOffset?: number;
   /** Passenger cues, independent of named schedules and driving controls. */
-  passenger?: { bend: number; brake: number; door: number; side: number };
+  passenger?: {
+    bend: number;
+    brake: number;
+    door: number;
+    side: number;
+    sails?: number;
+    crossing?: number;
+    arrival?: number;
+  };
   /** Missing old motion/replay shapes retain the original seated pose. */
   seat?: WorkerSeatCue;
   /** Parent-owned crank angle in radians; no independent pedalling clock. */
@@ -60,6 +78,24 @@ export interface WorkerMotionState {
   caneSweep?: number;
   /** Seated at a vehicle's controls: hands on its wheel, eyes on the way (forkliftCrew.ts). */
   drive?: WorkerDriveCue;
+  /** Staffed wing of the gallery desk. Sign points outwards. */
+  consoleSide?: -1 | 1;
+  /** Both wings time their exchange from the same plant transition, in render seconds. */
+  consoleWatch?: {
+    state: 'ordinary' | 'stop' | 'waiting';
+    age: number;
+    incidentId?: string;
+    service?: WorkerMotionState['inspection'];
+    serviceId?: string;
+    serviceWing?: -1 | 0 | 1;
+    serviceAge?: number;
+    alarm?: { id: string; wing: -1 | 0 | 1; upper: boolean };
+    alarmAge?: number;
+    reporter?: -1 | 1;
+    /** Plant minutes since the shift report closed, independent of render age. */
+    handoverMinute?: number;
+    handoverLead?: -1 | 1;
+  };
 }
 
 /**
@@ -110,6 +146,7 @@ export type WorkerWorkAction =
 export type WorkerWorkVariant = 'serve';
 
 export interface WorkerAppearance {
+  coachRole?: 'driver' | 'post' | 'reader';
   bodyType: WorkerBodyType;
   uniformColor: string;
   skinTone: string;
@@ -118,6 +155,8 @@ export interface WorkerAppearance {
   pantsColor: string;
   hairColor: string;
   hairStyle: HairStyle;
+  /** Head-space fit in mm, independent of stature, kit and colouring. */
+  likeness?: readonly [jaw: number, chin: number, cheek: number, tip: number];
   moustache?: 'natural' | 'neat' | 'swept' | 'clean';
   tool: ToolType;
   eyeColor: string;
@@ -413,6 +452,32 @@ const CIVILIAN_HAIR: Readonly<Record<string, HairStyle>> = {
   'bus-departing': 'bald',
 };
 
+const PORTRAITS = [
+  [9, -3, 7, -1.8],
+  [-6, 5, 5, 1.5],
+  [9, 7, 0, 1.4],
+  [-7, 3, -5, 1.2],
+  [6, -3, -3, -1.3],
+  [1, 6, 6, 1.5],
+  [10, 1, 5, 1],
+  [-8, -3, 8, 0],
+  [2, -4, -6, 1.2],
+] as const;
+
+// These people meet at eye level. Distinct outlines read through the
+// coach windows; the irises come into focus across a seat or a counter.
+const VALLEY_FACES: Readonly<Record<string, readonly [number, string]>> = {
+  'meadow-traveller': [0, '#426458'],
+  'meadow-post': [1, '#75401f'],
+  'village-shopkeeper': [2, '#435979'],
+  'village-neighbour': [3, '#352d21'],
+  'bus-arriving': [4, '#426c73'],
+  'bus-departing': [5, '#60331c'],
+  'village-gardener': [6, '#69472d'],
+  'village-cyclist': [7, '#68432c'],
+  'village-baker': [8, '#57672e'],
+};
+
 const COMMUNITY_ROLES = new Set([
   'Baker',
   'Gardener',
@@ -440,6 +505,23 @@ export function getWorkerAppearance(role: string, color: string, id: string): Wo
     ...profile,
     uniformColor: color || base.uniformColor,
   };
+  const local = Object.hasOwn(VALLEY_FACES, id) ? VALLEY_FACES[id] : undefined;
+  appearance.likeness = PORTRAITS[local?.[0] ?? (hash >>> 18) % PORTRAITS.length];
+  if (local) appearance.eyeColor = local[1];
+  if (role === 'Passenger') {
+    // Explicit sRGB undertones for the three faces seen across the aisle.
+    // The same swatch also dresses their lids, hands, neck and distant mesh.
+    if (id === 'route-42-driver') {
+      appearance.coachRole = 'driver';
+      appearance.skinTone = '#deaf97';
+    } else if (id === 'meadow-traveller') {
+      appearance.coachRole = 'reader';
+      appearance.skinTone = '#d9a184';
+    } else if (id === 'meadow-post') {
+      appearance.coachRole = 'post';
+      appearance.skinTone = '#bc846b';
+    }
+  }
   // Use separate identity bits from the body, scalp and palette. Named staff
   // and old appearances keep the original full cut.
   if (appearance.bodyType === 'masculine' && !NAMED_PERSONNEL_PROFILES[id])

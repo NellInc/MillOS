@@ -668,6 +668,24 @@ describe('LoadingScreen opens a confirmed slow world by itself', () => {
     expect(state.opened).toBe(true);
   });
 
+  it.each([false, true])(
+    'keeps a slow-open click only for the requested revision (revision changed: %s)',
+    async (changed) => {
+      runtime.benchmark = true;
+      state.prepared = true;
+      openPrepared.mockReturnValueOnce(false);
+      const view = render(<LoadingScreen recoveryDelayMs={1} />);
+      await act(async () => vi.advanceTimersByTimeAsync(2));
+      fireEvent.click(screen.getByRole('button', { name: 'Open loaded scene (slow)' }));
+      expect(state.opened).toBe(false);
+      if (changed) state.revision++;
+      view.rerender(<LoadingScreen recoveryDelayMs={1} />);
+      await act(async () => vi.advanceTimersByTimeAsync(2000));
+      expect(state.opened).toBe(!changed);
+      expect(state.ready).toBe(false);
+    }
+  );
+
   it('never opens a world that had a loading error, nor in a benchmark run', async () => {
     state.prepared = true;
     state.errors = 1;

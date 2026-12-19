@@ -19,7 +19,7 @@ import { useIncidentReplayStore } from '../stores/incidentReplayStore';
 import { useTruckScheduleStore } from '../stores/truckScheduleStore';
 import { useAnnouncementsStore } from '../stores/announcementsStore';
 import { getRuntimeMode, type BenchmarkScene, type RuntimeMode } from '../runtime/runtimeMode';
-import { setVisualTerm, visualTermSnapshot } from '../runtime/visualTerms';
+import { setVisualTerm } from '../runtime/visualTerms';
 import { SITE_LAYOUT, landmarkLocalToWorld, type Vec3Tuple } from '../constants/siteLayout';
 import { RAILWAY_STATION } from '../constants/railwayLayout';
 import { inspectWorldIntegrity, type WorldIntegrityReport } from '../constants/worldContract';
@@ -279,6 +279,7 @@ export interface MillOSRuntimeTelemetry {
    */
   showBenchmarkScene: (scene: string) => boolean;
   setPerfDebug: (patch: Partial<PerfDebugSettings>) => void;
+  setVisualTerm?: typeof setVisualTerm;
   /**
    * Diagnostic: set a named visual term's strength (0 off, 1 as authored), by
    * the one `{ value }` object its uniform or component shares
@@ -2181,6 +2182,7 @@ export const RuntimeController: React.FC<RuntimeControllerProps> = ({
     };
 
     window.__MILLOS_RUNTIME__ = {
+      setVisualTerm: mode.benchmark ? setVisualTerm : undefined,
       version: 1,
       mode,
       ready: firstFrameAtRef.current !== null,

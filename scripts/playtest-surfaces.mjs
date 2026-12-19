@@ -9,6 +9,9 @@
  *     [--out=test-results/playtest-surfaces] [--only=hud,dock] [--lang=en|pt-BR|all] \
  *     [--viewport=desktop|phone|all] [--gl=llvmpipe|swiftshader|native] [--full-scene]
  *
+ * --only=capacity --play-handover plays through the next shift's first trial.
+ * On Macs with agy-resource-status, wait for browser headroom before launch.
+ *
  * It takes the repository's capture lock (scripts/lib/capture-lock.mjs) for the
  * whole run, so it never renders beside another capture or benchmark.
  *
@@ -16,7 +19,7 @@
  * preview`): --base-url must point at the built app, including its version base.
  *
  * Headless only. Every browser is launched with `headless: true`; nothing here
- * can open a window. Software GL: `--gl=llvmpipe` (default) uses Mesa through
+ * can open a window. macOS uses Metal and the full scene. Elsewhere `--gl=llvmpipe` uses Mesa through
  * ANGLE's EGL backend (needs Mesa's libEGL, e.g. `libegl1 libgl1-mesa-dri`),
  * which on a 4 vCPU VM draws the low tier at about 3 FPS; SwiftShader manages
  * about 1 FPS, too slow for the startup cover's slow-device door.
@@ -52,6 +55,9 @@
  * carrying a `title` tooltip, and text cut by its box (scrollWidth past
  * clientWidth under overflow hidden or an ellipsis).
  */
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
@@ -78,8 +84,8 @@ const only = arg('only', '')
   .filter(Boolean);
 const langOpt = arg('lang', 'all');
 const viewportOpt = arg('viewport', 'all');
-const gl = arg('gl', 'llvmpipe');
-const fullScene = flag('full-scene');
+const gl = arg('gl', process.platform === 'darwin' ? 'native' : 'llvmpipe');
+const fullScene = gl === 'native' || flag('full-scene');
 const maxMinutes = Number(arg('max-minutes', '45'));
 const seedDir = arg('seed-dir', '');
 
@@ -105,6 +111,8 @@ const SURFACES = [
   'seasons',
   'chronicle-states',
   'rotate',
+  // Signing changes later economics: this run needs its own fresh plant.
+  ...(only.includes('capacity') ? ['capacity'] : []),
 ];
 /** The surfaces the final pass added; `--only=final` runs these. */
 const FINAL = SURFACES.slice(SURFACES.indexOf('cover'));
@@ -335,6 +343,7 @@ async function boot(page, variant, onSlowDoor) {
 }
 
 /** `onSlowDoor` runs (awaited) each time the slow-device door is about to be opened. */
+const crashedPages = new WeakSet();
 async function waitForInterface(page, onSlowDoor) {
   const deadline = Date.now() + 12 * 60_000;
   while (Date.now() < deadline) {
@@ -347,16 +356,18 @@ async function waitForInterface(page, onSlowDoor) {
         opened: !document.querySelector('[role="dialog"][aria-modal="true"] [role="progressbar"]'),
       }))
       .catch(() => null);
+    // The running delivery HUD has a progressbar of its own.
     const coverGone =
       state &&
-      (await page
-        .getByRole('progressbar')
-        .count()
-        .catch(() => 1)) === 0 &&
+      !state.cover &&
+      state.opened &&
       (await page
         .getByTestId('game-interface')
         .isVisible()
         .catch(() => false));
+    if (crashedPages.has(page)) throw new Error('Renderer crashed during startup');
+    if (!state && (page.isClosed() || !page.context().browser()?.isConnected()))
+      throw new Error('Browser closed during startup');
     if (coverGone) return;
     if (await visible(page.getByRole('button', { name: T.openLoaded }))) {
       if (onSlowDoor) await onSlowDoor();
@@ -424,7 +435,7 @@ async function runVariant(browser, variant, results) {
       localStorage.setItem(
         'millos-graphics',
         JSON.stringify({
-          state: { graphics: { quality: 'low', resolutionScale: 0.35 } },
+          state: { graphics: { quality: 'low', resolutionScale: light ? 0.35 : 1 } },
           version: 6,
         })
       );
@@ -479,6 +490,10 @@ async function runVariant(browser, variant, results) {
 
   const page = await context.newPage();
   const diagnostics = [];
+  page.on('crash', () => {
+    crashedPages.add(page);
+    diagnostics.push({ kind: 'page', text: 'Renderer crashed' });
+  });
   page.on('console', (message) => {
     if (message.type() === 'error')
       diagnostics.push({ kind: 'console', text: message.text().slice(0, 500) });
@@ -633,6 +648,10 @@ async function runVariant(browser, variant, results) {
       diagnostics: diagnostics.slice(bootFrom),
     });
     await dismissIntro(page);
+    if (only.includes('capacity')) {
+      await runStep('capacity', 'price, sign and track', s.capacity);
+      if (only.length === 1) return;
+    }
 
     // Phase A: the first order is open. Hold the clock (P) so the order stays
     // open while the static surfaces are taken.
@@ -697,6 +716,7 @@ async function runVariant(browser, variant, results) {
       variant: variant.id,
       surface: 'session',
       step: 'session',
+      diagnostics,
       ok: false,
       error: error.message,
     });
@@ -708,7 +728,10 @@ async function runVariant(browser, variant, results) {
       })
       .catch(() => {});
   } finally {
-    await context.close();
+    if (browser.isConnected())
+      await context.close().catch((error) => {
+        if (browser.isConnected()) throw error;
+      });
   }
 }
 
@@ -857,6 +880,142 @@ const SURFACES_IMPL = {
     await sleep(600);
     await shot('dock', 'dock-help-workspaces');
     await key(page, 'Escape', 800);
+  },
+
+  async capacity({ page, phone, shot }) {
+    if (phone) await openPhoneSheet(page, 'overview');
+    else await dock(page, 'overview');
+    const card = page
+      .locator('details')
+      .filter({
+        has: page
+          .locator('summary')
+          .filter({ hasText: name('Capacity contracts', 'Contratos de capacidade') }),
+      })
+      .filter({ visible: true })
+      .last();
+    await card.locator('summary').last().click({ timeout: 20000 });
+    await card.getByRole('combobox').first().selectOption('reserve');
+    await card.getByRole('combobox').last().selectOption('grid');
+    await card.scrollIntoViewIfNeeded();
+    await shot('capacity', 'terms');
+    await card.getByRole('button', { name: name('Sign for', 'Assinar por') }).click();
+    await card
+      .getByText(/kWh/)
+      .filter({ hasText: /\/.*610/ })
+      .first()
+      .waitFor({ timeout: 20000 });
+    if ((await card.getByRole('combobox').first().inputValue()) !== 'reserve')
+      throw new Error('Mandate lost');
+    if (await card.evaluate((el) => el.scrollWidth > el.clientWidth + 1))
+      throw new Error('Contract overflows');
+    await shot('capacity', 'signed');
+    if (flag('play-contract') || flag('play-handover')) {
+      await setPace(page, phone, T.pace120);
+      const bid = card.getByRole('button', { name: name('Raise the target', 'Aumentar a meta') });
+      await bid.waitFor({ timeout: 180000 });
+      await bid.scrollIntoViewIfNeeded();
+      await shot('capacity', 'bid');
+      await bid.click();
+      await card
+        .getByText(/510 kWh/)
+        .first()
+        .waitFor();
+      const rate = card.getByRole('slider');
+      for (let i = 0; i < 4; i++) await rate.press('ArrowLeft');
+      // Read the same budget and meter the player sees. Ease off further if
+      // the changeover has left too little headroom for the next hour.
+      const draw = card.getByText(/Drawing .* kW now|Consumo atual:/);
+      const budget = card.getByText(/Average power left:|Potência média disponível:/);
+      await draw.waitFor({ timeout: 15000 });
+      await sleep(1500);
+      const kw = async (el) => Number((await el.innerText()).match(/[0-9]+/)?.[0]);
+      if ((await kw(draw)) > (await kw(budget))) {
+        for (let i = 0; i < 3; i++) await rate.press('ArrowLeft');
+      }
+      await rate.scrollIntoViewIfNeeded();
+      await shot('capacity', 'adjusted');
+      const receipt = card
+        .getByText(
+          /Earned £|Missed deadline|Recebeu £|Prazo perdido|Power limit exceeded:|Limite de energia excedido:/
+        )
+        .first();
+      await receipt.waitFor({ timeout: 360000 });
+      await receipt.scrollIntoViewIfNeeded();
+      await shot('capacity', 'receipt');
+      console.log(await receipt.innerText());
+      if (await card.getByRole('checkbox').count()) {
+        await card.getByRole('checkbox').check();
+        await card.getByRole('button', { name: name('Sign for 60', 'Assinar por 60') }).click();
+        await card
+          .getByText(/285 kWh/)
+          .first()
+          .waitFor();
+        await shot('capacity', 'return');
+      }
+      if (flag('play-handover')) {
+        const trials = card.getByRole('button', {
+          name: name('One-hour trial', 'Teste de uma hora'),
+        });
+        await trials.first().waitFor({ timeout: 720000 });
+        await trials.first().scrollIntoViewIfNeeded();
+        await shot('capacity', 'handover');
+        const retry = await trials.first().innerText();
+        console.log('Opening:', retry);
+        const grid = /Grid operator|Operador/.test(retry);
+        // Wait for an opening on the live board rather than spending it on
+        // a packed book or a lorry projected to leave outside the hour.
+        const ready = grid
+          ? /(?:On the truck|No caminhão): (?:[4-9][,.]|3[,.][5-9])/
+          : /Still to pack: [1-9]|Falta embalar: [1-9]/;
+        await trials.first().click();
+        const sign = card.getByRole('button', { name: name('Sign for 60', 'Assinar por 60') });
+        await sign.waitFor({ timeout: 600000 });
+        await sign.scrollIntoViewIfNeeded();
+        await shot('capacity', 'trial-quote');
+        await trials.first().filter({ hasText: ready }).waitFor({ timeout: 480000 });
+        console.log('Signing:', await trials.first().innerText());
+        const shift = async () => {
+          const clock = await page
+            .locator('header time')
+            .first()
+            .textContent({ timeout: 3000 })
+            .catch(() => null);
+          const hour = Number(clock?.match(/(\d{1,2}):/)?.[1]);
+          return Number.isFinite(hour) ? Math.floor(((hour + 2) % 24) / 8) : null;
+        };
+        const signedShift = await shift();
+        await sign.click({ timeout: 5000 });
+        await card
+          .getByText(/min left|Restam .* min/)
+          .first()
+          .waitFor();
+        if (await trials.count()) throw new Error('Opening spent twice');
+        if (grid) {
+          for (let i = 0; i < 5 && Number(await rate.inputValue()) > 0.4; i++)
+            await rate.press('ArrowLeft');
+        } else {
+          for (let i = 0; i < 15 && Number(await rate.inputValue()) < 1.2; i++)
+            await rate.press('ArrowRight');
+        }
+        await rate.scrollIntoViewIfNeeded();
+        await shot('capacity', 'trial-live');
+        const paid = card
+          .locator('strong')
+          .filter({ hasText: /· (One-hour trial|Teste de uma hora) ·/ });
+        await paid.waitFor({ timeout: 300000 });
+        await paid.scrollIntoViewIfNeeded();
+        await shot('capacity', 'trial-receipt');
+        console.log(await paid.innerText());
+        if (await trials.count()) {
+          const closedShift = await shift();
+          if (signedShift === null || closedShift === null || signedShift === closedShift)
+            throw new Error('Trial renewed in the same shift');
+          console.log('New shift offers:', await trials.allInnerTexts());
+        }
+      }
+    }
+    await key(page, 'Escape');
   },
 
   async overview({ page, phone, shot }) {
@@ -1691,86 +1850,129 @@ if (seedDir)
       SEEDS[file.slice(0, -5)] = JSON.parse(await readFile(path.join(seedDir, file), 'utf8'));
 // Renders must not overlap (CLAUDE.md): a second headless Chromium on the same
 // GPU halves both, so the lock is held from launch until the browser closes.
-const captureLock = await acquireCaptureLock('playtest-surfaces', { root: process.cwd() });
-const startedAt = new Date().toISOString();
-const browser = await chromium.launch({
-  headless: true,
-  channel: gl === 'llvmpipe' ? 'chromium' : undefined,
-  args: [
-    '--mute-audio',
-    '--ignore-gpu-blocklist',
-    ...(arg('cdp-port') ? [`--remote-debugging-port=${arg('cdp-port')}`] : []),
-    ...(gl === 'llvmpipe'
-      ? ['--use-gl=angle', '--use-angle=gl-egl']
-      : gl === 'native'
-        ? process.platform === 'darwin'
-          ? ['--use-gl=angle', '--use-angle=metal']
-          : []
-        : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
-  ],
-});
-const renderer = await (async () => {
-  const page = await browser.newPage();
-  const value = await page.evaluate(() => {
-    const context = document.createElement('canvas').getContext('webgl2');
-    const info = context?.getExtension('WEBGL_debug_renderer_info');
-    return info ? context.getParameter(info.UNMASKED_RENDERER_WEBGL) : null;
-  });
-  await page.close();
-  return value;
-})();
-console.log(`Renderer: ${renderer}`);
-
-const results = [];
-const hardStop = setTimeout(
-  () => {
-    console.error(`Stopping after ${maxMinutes} min.`);
-    process.exit(3);
-  },
-  maxMinutes * 60_000 * Math.max(1, VARIANTS.length)
-);
-/** Written after every variant, so a stopped run keeps the record of what it took. */
-const writeManifest = () =>
-  writeFile(
-    path.join(outDir, 'manifest.json'),
-    `${JSON.stringify(
-      {
-        startedAt,
-        finishedAt: new Date().toISOString(),
-        baseUrl,
-        renderer,
-        gl,
-        fullScene,
-        only,
-        // Seeded steps are a returning player's saved game, not play (header).
-        seedDir: seedDir || null,
-        seeds: Object.fromEntries(
-          Object.entries(SEEDS).map(([seedName, data]) => [seedName, data.__seed ?? null])
-        ),
-        results,
-      },
-      null,
-      2
-    )}\n`
+// On guarded Macs the watchdog terminates a new browser (143) if the
+// shared suite crosses its budget. Queue *outside* the render lock. Check
+// again after lock contention, since the available headroom can change.
+const statusTool = path.join(homedir(), '.local/bin/agy-resource-status');
+const guarded = process.platform === 'darwin' && existsSync(statusTool);
+function hasRoom() {
+  if (!guarded) return true;
+  const status = execFileSync(statusTool, [], { encoding: 'utf8', timeout: 10000 });
+  const budget = status.match(/Codex=([\d.]+)\/([\d.]+)GB/);
+  const slots = status.match(/Automation Chrome\/Playwright slots: (\d+)\/(\d+)/);
+  if (!budget || !slots) throw new Error('Cannot read browser resource budget');
+  return (
+    Number(budget[2]) - Number(budget[1]) >= 5 &&
+    Number(slots[1]) < Number(slots[2]) &&
+    /\bheavy=OK/.test(status)
   );
-try {
-  for (const variant of VARIANTS) {
-    await runVariant(browser, variant, results);
-    await writeManifest();
-  }
-} finally {
-  clearTimeout(hardStop);
-  await browser.close();
-  await captureLock.release();
 }
+async function admit() {
+  const until = Date.now() + 15 * 60_000;
+  do {
+    if (hasRoom()) {
+      const lock = await acquireCaptureLock('playtest-surfaces', { root: process.cwd() });
+      let admitted = false;
+      try {
+        admitted = hasRoom();
+        if (admitted) return lock;
+      } finally {
+        if (!admitted) await lock.release();
+      }
+    }
+    console.log('Waiting for browser headroom (5 GB and a free automation slot)');
+    await sleep(20000);
+  } while (Date.now() < until);
+  throw new Error('Host still busy after 15 minutes; browser not launched');
+}
+const captureLock = await admit();
+let browser;
+try {
+  const startedAt = new Date().toISOString();
+  browser = await chromium.launch({
+    headless: true,
+    executablePath: arg('executable-path') || undefined,
+    channel: gl === 'llvmpipe' ? 'chromium' : undefined,
+    args: [
+      '--mute-audio',
+      '--ignore-gpu-blocklist',
+      ...(arg('cdp-port') ? [`--remote-debugging-port=${arg('cdp-port')}`] : []),
+      ...(gl === 'llvmpipe'
+        ? ['--use-gl=angle', '--use-angle=gl-egl']
+        : gl === 'native'
+          ? process.platform === 'darwin'
+            ? ['--use-gl=angle', '--use-angle=metal']
+            : []
+          : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
+    ],
+  });
+  const renderer = await (async () => {
+    const page = await browser.newPage();
+    const value = await page.evaluate(() => {
+      const context = document.createElement('canvas').getContext('webgl2');
+      const info = context?.getExtension('WEBGL_debug_renderer_info');
+      return info ? context.getParameter(info.UNMASKED_RENDERER_WEBGL) : null;
+    });
+    await page.close();
+    return value;
+  })();
+  console.log(`Renderer: ${renderer}`);
 
-const failed = results.filter((result) => !result.ok);
-await writeManifest();
-console.log(
-  `\n${results.length - failed.length} steps passed, ${failed.length} failed. Manifest: ${path.join(outDir, 'manifest.json')}`
-);
-for (const failure of failed)
-  console.log(
-    `  FAILED ${failure.variant} ${failure.surface} (${failure.step}): ${failure.error?.split('\n')[0]}`
+  const results = [];
+  const hardStop = setTimeout(
+    () => {
+      console.error(`Stopping after ${maxMinutes} min.`);
+      process.exit(3);
+    },
+    maxMinutes * 60_000 * Math.max(1, VARIANTS.length)
   );
-process.exitCode = failed.length ? 1 : 0;
+  /** Written after every variant, so a stopped run keeps the record of what it took. */
+  const writeManifest = () =>
+    writeFile(
+      path.join(outDir, 'manifest.json'),
+      `${JSON.stringify(
+        {
+          startedAt,
+          finishedAt: new Date().toISOString(),
+          baseUrl,
+          renderer,
+          gl,
+          fullScene,
+          only,
+          // Seeded steps are a returning player's saved game, not play (header).
+          seedDir: seedDir || null,
+          seeds: Object.fromEntries(
+            Object.entries(SEEDS).map(([seedName, data]) => [seedName, data.__seed ?? null])
+          ),
+          results,
+        },
+        null,
+        2
+      )}\n`
+    );
+  try {
+    for (const variant of VARIANTS) {
+      await runVariant(browser, variant, results);
+      await writeManifest();
+    }
+  } finally {
+    clearTimeout(hardStop);
+  }
+
+  const failed = results.filter((result) => !result.ok);
+  await writeManifest();
+  console.log(
+    `\n${results.length - failed.length} steps passed, ${failed.length} failed. Manifest: ${path.join(outDir, 'manifest.json')}`
+  );
+  for (const failure of failed)
+    console.log(
+      `  FAILED ${failure.variant} ${failure.surface} (${failure.step}): ${failure.error?.split('\n')[0]}`
+    );
+  process.exitCode = failed.length ? 1 : 0;
+} finally {
+  try {
+    await browser?.close();
+  } finally {
+    await captureLock.release();
+  }
+}

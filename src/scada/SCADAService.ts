@@ -676,6 +676,10 @@ export class SCADAService {
     return this.alarmManager.acknowledgeAll(controlSource, note);
   }
 
+  getAlarmReview() {
+    return this.alarmManager.getAlarmReview();
+  }
+
   /**
    * Get alarm summary
    */

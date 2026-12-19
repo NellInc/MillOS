@@ -1,3 +1,5 @@
+import type { ProcessSample } from '../stores/materialFlowStore';
+import { flourProfile } from '../simulation/flourProfile';
 import { copy } from './cropYears.messages';
 /**
  * Crop years: harvest variation stamped on every receiving lot.
@@ -152,6 +154,7 @@ export interface QCReadings {
   proteinLevel: number;
   ashContent: number;
   particleSize: number;
+  damagedStarch: number;
   fallingNumber: number | null;
 }
 
@@ -162,15 +165,17 @@ export const DEFAULT_QC_READINGS: QCReadings = {
   proteinLevel: 11.8,
   ashContent: 0.52,
   particleSize: 120,
+  damagedStarch: 5.5,
   fallingNumber: null,
 };
 
 /**
  * Laboratory readings for a batch from its stamped source lots, weighted by
- * mass. Lots without crop attributes (before a charter) give the old readings.
+ * mass. Unstamped grain keeps the reference moisture and protein.
  */
 export function qcReadingsForLots(
-  lots: ReadonlyArray<{ crop?: CropAttributes; amountKg: number }>
+  lots: ReadonlyArray<{ crop?: CropAttributes; amountKg: number }>,
+  processSample?: ProcessSample
 ): QCReadings {
   let mass = 0;
   let moisture = 0;
@@ -191,17 +196,28 @@ export function qcReadingsForLots(
     protein += lot.crop.proteinPct * lot.amountKg;
     falling += lot.crop.fallingNumberS * lot.amountKg;
   }
-  if (mass <= 0) return DEFAULT_QC_READINGS;
-  const moistureContent = Math.round((moisture / mass) * 10) / 10;
-  const fallingNumber = Math.round(falling / mass);
+  if (mass <= 0 && !processSample) return DEFAULT_QC_READINGS;
+  const moistureContent =
+    mass > 0 ? Math.round((moisture / mass) * 10) / 10 : DEFAULT_QC_READINGS.moistureContent;
+  const fallingNumber = mass > 0 ? Math.round(falling / mass) : null;
+  const proteinLevel =
+    mass > 0 ? Math.round((protein / mass) * 10) / 10 : DEFAULT_QC_READINGS.proteinLevel;
+  // A retest reads the packed batch, never today's controls. Older
+  // batches without a process sample use the reference settings.
+  const { ashContent, particleSize, damagedStarch } = flourProfile({
+    moisturePct: moistureContent,
+    proteinPct: proteinLevel,
+    ...(processSample ?? { rate: 1, sieveEfficiency: 95, restHours: 12 }),
+  });
   return {
     // Only far out-of-specification grain grades down; the crop-year penalty
     // carries the ordinary consequence, so one test never cliffs a recipe.
-    grade: moistureContent > 16.5 || fallingNumber < 150 ? 'B' : 'A',
+    grade: moistureContent > 16.5 || (fallingNumber !== null && fallingNumber < 150) ? 'B' : 'A',
     moistureContent,
-    proteinLevel: Math.round((protein / mass) * 10) / 10,
-    ashContent: 0.52,
-    particleSize: 120,
+    proteinLevel,
+    ashContent,
+    particleSize,
+    damagedStarch,
     fallingNumber,
   };
 }

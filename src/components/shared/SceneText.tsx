@@ -1,8 +1,9 @@
 import { Text } from '@react-three/drei';
-import { forwardRef, useCallback } from 'react';
+import { forwardRef, useCallback, useRef } from 'react';
 import type { ComponentProps, ComponentRef } from 'react';
 import * as THREE from 'three';
 import { POLYGON_OFFSET } from '../../constants/renderLayers';
+import { cullDistantPaint } from '../performance/DistanceLod';
 
 /**
  * Drop-in replacement for drei's <Text> that defaults to a SELF-HOSTED font.
@@ -192,13 +193,27 @@ export const SceneText = forwardRef<ComponentRef<typeof Text>, SceneTextProps>(f
   { font, surface = 'unlit', material, ...props },
   ref
 ) {
+  // Only the stock paint. Custom materials, glowing type, interaction
+  // targets and status readouts keep their own visibility contracts.
+  const fontSize =
+    surface !== 'unlit' &&
+    !material &&
+    !props.onClick &&
+    !props.onPointerDown &&
+    typeof props.fontSize === 'number'
+      ? props.fontSize
+      : 0;
+  const release = useRef<(() => void) | undefined>(undefined);
   const attachRef = useCallback(
     (mesh: ComponentRef<typeof Text> | null) => {
-      initialiseGlyphInstanceCount(mesh as THREE.Mesh | null);
+      const label = mesh as THREE.Mesh | null;
+      initialiseGlyphInstanceCount(label);
+      release.current?.();
+      release.current = label && fontSize > 0 ? cullDistantPaint(label, fontSize) : undefined;
       if (typeof ref === 'function') ref(mesh);
       else if (ref) ref.current = mesh;
     },
-    [ref]
+    [ref, fontSize]
   );
 
   return (

@@ -6,6 +6,7 @@
  * Uses showProductionTarget toggle from aiConfigStore (default ON).
  */
 
+import { CapacityTicker } from './ui-new/onboarding/MillBook';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAIConfigStore } from '../stores/aiConfigStore';
 import { useAnnouncementsStore } from '../stores/announcementsStore';
@@ -58,6 +59,7 @@ export const ProductionTargetWidget: React.FC = () => {
   const programme = useOperationsCampaignStore(useShallow((state) => openProgramme(state.orders)));
   const elapsedMinutes = useOperationsCampaignStore((state) => state.elapsedMinutes);
   const hasProgramme = programme !== null;
+  const onContract = useOperationsCampaignStore((s) => !!s.shiftMetrics.book?.active);
   const gameSpeed = useGameSimulationStore((state) => state.gameSpeed);
   // The order feed admits no grain once every open commitment's remainder is
   // packed (materialFlowStore), so the line stops until a truck takes it. Same
@@ -214,7 +216,13 @@ export const ProductionTargetWidget: React.FC = () => {
         className="fixed bottom-[min(11rem,30dvh)] [@media(max-height:480px)]:bottom-4 left-4 z-30 flex min-h-11 items-center gap-2 millos-glass rounded-lg px-3 py-2 text-slate-200 transition-colors motion-reduce:transition-none hover:bg-slate-800 pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         <Target className="w-4 h-4 text-green-400" aria-hidden="true" />
-        <span className="text-xs font-medium">{t('launcher')}</span>
+        {onContract ? (
+          <span className="max-w-52 text-left">
+            <CapacityTicker />
+          </span>
+        ) : (
+          <span className="text-xs font-medium">{t('launcher')}</span>
+        )}
       </button>
     );
   }
@@ -359,6 +367,7 @@ export const ProductionTargetWidget: React.FC = () => {
           </div>
         </div>
 
+        <CapacityTicker />
         {/* Status indicator */}
         <div className={`mt-3 flex items-center justify-center gap-2 py-1.5 rounded ${colors.bg}`}>
           <TrendIcon className={`w-4 h-4 ${colors.text}`} aria-hidden="true" />

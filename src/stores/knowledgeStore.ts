@@ -133,6 +133,9 @@ type KnowledgeEntryKey =
   | 'millingPurifiers'
   | 'millingExtractionAsh'
   | 'millingBakerNeeds'
+  | 'didion'
+  | 'bosley'
+  | 'automationBias'
   | 'millingDustExplosions';
 type KnowledgeEntryField = 'Title' | 'Tooltip' | 'Brief' | 'Article' | 'SeeInAction';
 type KnowledgeEntryData = Omit<
@@ -356,6 +359,30 @@ export const KNOWLEDGE_ENTRIES: KnowledgeEntry[] = [
     relatedEntries: ['environment-cycle', 'autonomous-evidence'],
     unlockCondition: always,
     audience: 'developer',
+  }),
+  localizedEntry('didion', {
+    id: 'milling-didion',
+    category: 'case-studies',
+    icon: 'flame',
+    relatedEntries: ['milling-dust-explosions', 'milling-bosley'],
+    unlockCondition: always,
+    sources: millingSources('milling-didion'),
+  }),
+  localizedEntry('bosley', {
+    id: 'milling-bosley',
+    category: 'case-studies',
+    icon: 'factory',
+    relatedEntries: ['milling-dust-explosions', 'milling-didion'],
+    unlockCondition: always,
+    sources: millingSources('milling-bosley'),
+  }),
+  localizedEntry('automationBias', {
+    id: 'milling-automation-bias',
+    category: 'case-studies',
+    icon: 'brain',
+    relatedEntries: ['autonomous-evidence', 'scada-alarm-lifecycle'],
+    unlockCondition: always,
+    sources: millingSources('milling-automation-bias'),
   }),
   localizedEntry('autonomousEvidence', {
     id: 'autonomous-evidence',

@@ -32,6 +32,22 @@ export const LIFT_GATE = {
   maxX: LIFT_X + LIFT_HALF_ENTRY,
 };
 
+// South observation bay. The opening, the desk and the step-free floor
+// share their coordinates with the rendered joinery and the aiming box.
+export const CONTROL_ROOM = {
+  x: 10.75,
+  z: 25.5,
+  width: 5.5,
+  depth: 4.6,
+  door: 9.42,
+  halfDoor: 0.9,
+  deskHalf: 2.4,
+  wing: 1.52,
+  seatZ: 2.34,
+  deskFront: 2.54,
+  deskRear: 3.55,
+};
+const room = CONTROL_ROOM;
 // Plan envelopes of the mounted craft. Include hoses, trolley handles and
 // each complete moving sifter bay (all three deck apertures are inside).
 // The perimeter limit follows the inside of the guardrail placards.
@@ -65,7 +81,16 @@ const fittings: [number, number, number, number][] = [
 ];
 
 export function clearGallery(x: number, z: number, r = 0.44) {
-  if (!(Math.abs(x) <= 21.28 - r && z >= 14.88 + r && z <= 25.2 - r)) return false;
+  if (z > 25.2 - r) {
+    if (z < room.z + 0.16 + r && Math.abs(x - room.door) > room.halfDoor - r) return false;
+    if (Math.abs(x - room.x) > room.width / 2 - 0.14 - r || z > room.z + room.depth - 0.14 - r)
+      return false;
+    if (Math.hypot(Math.abs(x - room.x) - room.wing, z - room.z - room.seatZ) < 0.435 + r)
+      return false;
+    const dx = Math.max(0, Math.abs(x - room.x) - room.deskHalf);
+    const dz = Math.max(0, room.z + room.deskFront - z, z - room.z - room.deskRear);
+    if (dx * dx + dz * dz < r * r) return false;
+  } else if (!(Math.abs(x) <= 21.28 - r && z >= 14.88 + r)) return false;
   for (const [left, right, north, south] of fittings) {
     const dx = Math.max(left - x, 0, x - right),
       dz = Math.max(north - z, 0, z - south);
@@ -78,7 +103,7 @@ export function clearGallery(x: number, z: number, r = 0.44) {
 // same XZ as the lift's upper landing, must never snap a visitor upstairs.
 export function walkGallery(p: { x: number; z: number }, dx: number, dz: number) {
   dx = Math.max(-43, Math.min(43, dx));
-  dz = Math.max(-11, Math.min(11, dz));
+  dz = Math.max(-16, Math.min(16, dz));
   const steps = Math.ceil(Math.hypot(dx, dz) / 0.12);
   if (!Number.isFinite(steps)) return;
   for (let i = 0; i < steps; i++) {

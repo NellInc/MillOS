@@ -34,6 +34,7 @@ import {
   generateGalvanizedORM,
   generateMachineORM,
 } from '../textures/brushedMetal';
+import { millFrontageMaps } from '../textures/brick';
 import { generateConcrete } from '../textures/concrete';
 import { getFloorMacroMaps } from '../textures/factoryFloorMacro';
 import { generateProceduralNormal } from '../textures/normalGenerator';
@@ -113,6 +114,7 @@ export const SCENE_TEXTURE_RECIPES = {
   galvanizedOrm: () => generateGalvanizedORM(),
   galvanizedNormalCorrugated: () => generateGalvanizedNormal(true),
   galvanizedNormalFlat: () => generateGalvanizedNormal(false),
+  millFrontage: millFrontageMaps,
   millSkinNormal: () => generateProceduralNormal(256, 0.18, 24),
   // Exterior chunks, slowest first.
   tankFarmPadColor: () => generateContainmentPad(TANK_FARM_PAD_LAYOUT),

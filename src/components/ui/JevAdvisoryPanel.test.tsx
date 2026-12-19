@@ -17,7 +17,11 @@ vi.mock('../../utils/jevClient', async (importOriginal) => ({
 }));
 const requestMock = vi.mocked(requestJevAdvice);
 const key = `sk-or-v1-${'test-only-'.repeat(5)}`;
+function selectJev() {
+  fireEvent.click(screen.getByRole('radio', { name: 'Jev 1.14 · OpenRouter' }));
+}
 function prepare() {
+  selectJev();
   fireEvent.change(screen.getByLabelText('Your OpenRouter API key'), { target: { value: key } });
   fireEvent.change(screen.getByLabelText('Incident text'), {
     target: { value: 'The pump is broken.' },
@@ -36,8 +40,20 @@ describe('Jev advisory consent and lifecycle', () => {
     vi.useRealTimers();
   });
 
+  it('defaults to Gemini Decision 2 without consent or an automatic request', () => {
+    render(<JevAdvisoryPanel />);
+    expect(screen.getByRole('radio', { name: /Gemini Decision 2/ })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: 'Send to Gemini Decision 2' })).toBeDisabled();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
   it('makes no requests by default, imports alerts for review only, and requires key, text and consent', () => {
     render(<JevAdvisoryPanel latestAlert="Review this alert" />);
+    selectJev();
     expect(screen.getByRole('button', { name: 'Send to Jev' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Review latest alert' }));
     expect(screen.getByLabelText('Incident text')).toHaveValue('Review this alert');
@@ -137,6 +153,9 @@ describe('Jev advisory consent and lifecycle', () => {
     expect(Object.values(sessionStorage).join('')).not.toContain(key);
     unmount();
     render(<JevAdvisoryPanel />);
+    expect(screen.getByLabelText('Your Gemini or OpenRouter API key')).toHaveValue('');
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    selectJev();
     expect(screen.getByLabelText('Your OpenRouter API key')).toHaveValue('');
     expect(screen.getByRole('checkbox')).not.toBeChecked();
   });
@@ -208,11 +227,13 @@ describe('on-device advisory', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Equipment maintenance');
   });
 
-  it('falls back to Jev when the local model unloads', () => {
+  it('falls back to Gemini when the local model unloads and still offers Jev', () => {
     useAIConfigStore.setState({ webgpuModelReady: true });
     render(<JevAdvisoryPanel />);
     fireEvent.click(screen.getByRole('radio', { name: /on this device/ }));
     act(() => useAIConfigStore.setState({ webgpuModelReady: false }));
+    expect(screen.getByRole('button', { name: 'Send to Gemini Decision 2' })).toBeDisabled();
+    selectJev();
     expect(screen.getByRole('button', { name: 'Send to Jev' })).toBeInTheDocument();
     expect(screen.getByLabelText('Your OpenRouter API key')).toBeInTheDocument();
   });
@@ -220,6 +241,7 @@ describe('on-device advisory', () => {
   // Forget key leaves with the key it forgets; focus fell to <body>.
   it('moves focus to the key field after Forget key', () => {
     render(<JevAdvisoryPanel />);
+    selectJev();
     const field = screen.getByLabelText('Your OpenRouter API key');
     fireEvent.change(field, { target: { value: key } });
     const forget = screen.getByRole('button', { name: 'Forget key' });

@@ -13,6 +13,7 @@ import { FLOOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/rend
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { DAYLIGHT_RIBBONS, RoofDaylight, beamTransmission } from '../infrastructure/roofDaylight';
 import { useGraphicsStore, type GraphicsQuality } from '../../stores/graphicsStore';
+import { updateEmitterField } from '../../shaders/emitterField';
 import { INDOOR_SKY_BANK_GAIN } from '../../shaders/interiorLighting';
 import { INDOOR_SKY_TERM } from '../performance/IndoorSkyOcclusion';
 import { visualTerm } from '../../runtime/visualTerms';
@@ -323,6 +324,7 @@ export function InteriorLightRig() {
       }),
     []
   );
+  useFrame(({ scene, camera, clock }) => updateEmitterField(scene, camera, clock.elapsedTime));
   useFrame(({ camera }) => {
     const { gameDay, gameTime, weather, isTabVisible } = useGameSimulationStore.getState();
     if (!isTabVisible) return;

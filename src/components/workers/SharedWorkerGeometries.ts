@@ -869,6 +869,28 @@ export function createWorkerApronGeometry(source: THREE.SkinnedMesh) {
   // again from an offset pocket would choose different weights and tear its seam.
   const frontRay = new THREE.Ray(),
     samplePoint = new THREE.Vector3();
+  // Every torso ray is horizontal. Bin the bind-pose donors by height
+  // once, keeping their original order for coincident seams. Front rays
+  // also have constant X. The nearest-point fallback still sees every face.
+  const bands = new Map<number, { face: Face; front: boolean; left: number; right: number }[]>();
+  const band = (y: number) => THREE.MathUtils.clamp(Math.floor(y * 64), -128, 128);
+  const padding = 1e-6;
+  for (const face of torsoFaces) {
+    const { a, b, c } = face.triangle;
+    const entry = {
+      face,
+      front: face.triangle.getNormal(samplePoint).z >= 0.1,
+      left: Math.min(a.x, b.x, c.x) - padding,
+      right: Math.max(a.x, b.x, c.x) + padding,
+    };
+    const start = band(Math.min(a.y, b.y, c.y) - padding);
+    const end = band(Math.max(a.y, b.y, c.y) + padding);
+    for (let row = start; row <= end; row++) {
+      const bucket = bands.get(row);
+      if (bucket) bucket.push(entry);
+      else bands.set(row, [entry]);
+    }
+  }
   function torsoAt(x: number, y: number, radial = false, z = hip.z + 1) {
     const origin = new THREE.Vector3(x, y, radial ? z : hip.z + 1);
     frontRay.set(origin, new THREE.Vector3(0, 0, -1));
@@ -880,8 +902,9 @@ export function createWorkerApronGeometry(source: THREE.SkinnedMesh) {
       distance = radial ? -Infinity : Infinity;
     const point = new THREE.Vector3(),
       barycentric = new THREE.Vector3();
-    for (const candidate of torsoFaces) {
-      if (!radial && candidate.triangle.getNormal(samplePoint).z < 0.1) continue;
+    for (const entry of bands.get(band(y)) ?? []) {
+      if (!radial && (!entry.front || x < entry.left || x > entry.right)) continue;
+      const candidate = entry.face;
       const hit = frontRay.intersectTriangle(
         candidate.triangle.a,
         candidate.triangle.b,

@@ -35,7 +35,8 @@ import {
 } from '../../stores/productionStore';
 import { useGameSimulationStore } from '../../stores';
 import { useAIConfigStore } from '../../stores/aiConfigStore';
-import { useChronicleStore } from '../../stores/chronicleStore';
+import { useSiteEnergyFactor } from '../../hooks/useSiteEnergyFactor';
+import { validMeter } from '../../simulation/shiftMeter';
 import { useOperationsCampaignStore } from '../../stores/operationsCampaignStore';
 import {
   MACHINE_ENERGY_CONSUMPTION,
@@ -51,11 +52,134 @@ import {
   lineEnergyFactor,
   SIMULATED_GRID_INTENSITY_KG_PER_KWH,
 } from '../../utils/energyCalculations';
+import { airBalance } from '../../simulation/airBalance';
+import { plantSecondsForGameSeconds } from '../../simulation/pace';
+import { useMaterialFlowStore } from '../../stores/materialFlowStore';
+import { MILL_FEED_TAG_IDS } from '../../scada/tagDatabase';
 import { MachineType } from '../../types';
 import { formatFixed, formatGrouped, useT } from '../../i18n';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { energyDashboardMessages } from './EnergyDashboard.messages';
 import { clockMinuteOfDay } from '../../utils/timeFormatting';
+
+const millIds = Object.keys(MILL_FEED_TAG_IDS);
+const plantSecondsPerHour = plantSecondsForGameSeconds(3600);
+
+function MeterReview() {
+  const t = useT(energyDashboardMessages);
+  const current = useOperationsCampaignStore((s) => s.shiftMetrics.meter);
+  const previous = useOperationsCampaignStore((s) => s.reports.at(-1)?.metrics?.meter);
+  const [last, setLast] = React.useState(false);
+  const m = last && validMeter(previous) ? previous : current;
+  if (!validMeter(m) && !validMeter(previous)) return null;
+  const pct = (a: number, b: number) => (b > 0 ? formatFixed((a / b) * 100, 1) + '%' : t('noFlow'));
+  const kg = (n: number) => formatFixed(n, 1) + ' kg';
+  return (
+    <details className="millos-well rounded-xl px-3 text-xs text-slate-200">
+      <summary className="cursor-pointer py-3 font-medium text-cyan-300">{t('meter')}</summary>
+      {validMeter(previous) && (
+        <label className="flex min-h-11 items-center gap-2">
+          <input type="checkbox" checked={last} onChange={(e) => setLast(e.target.checked)} />
+          {t('previous')}
+        </label>
+      )}
+      {validMeter(m) && (
+        <dl className="grid grid-cols-[1fr_auto] gap-2 pb-4 tabular-nums">
+          <dt>{t('meterTime')}</dt>
+          <dd>{formatFixed(m.hours, 2)} h</dd>
+          <dt>{t('meterSite')}</dt>
+          <dd>
+            {formatFixed(m.kwh, 2)} kWh · £{formatFixed(m.cost, 2)}
+          </dd>
+          <dt>{t('grain')}</dt>
+          <dd>{kg(m.grainKg)}</dd>
+          <dt>{t('shiftSpecific')}</dt>
+          <dd>
+            {m.grainKg > 0 ? formatFixed((m.kwh * 1000) / m.grainKg, 2) + ' kWh/t' : t('noFlow')}
+          </dd>
+          <dt>{t('wheat')}</dt>
+          <dd>{kg(m.wheatKg)}</dd>
+          <dt>{t('millYield')}</dt>
+          <dd>
+            {kg(m.millFlourKg)} · {pct(m.millFlourKg, m.wheatKg)}
+          </dd>
+          <dt>{t('bran')}</dt>
+          <dd>{kg(m.coProductKg)}</dd>
+          <dt>{t('sieveInput')}</dt>
+          <dd>{kg(m.sieveFeedKg)}</dd>
+          <dt>{t('sieveYield')}</dt>
+          <dd>
+            {kg(m.screenedKg)} · {pct(m.screenedKg, m.sieveFeedKg)}
+          </dd>
+          <dt>{t('sieveLoss')}</dt>
+          <dd>{kg(m.siftLossKg)}</dd>
+          <dt>{t('fanEstimate')}</dt>
+          <dd>
+            {formatFixed(m.fanKwh, 2)} kWh · £{formatFixed(m.fanCost, 2)}
+          </dd>
+        </dl>
+      )}
+    </details>
+  );
+}
+
+function AirTrial() {
+  const t = useT(energyDashboardMessages);
+  const [restriction, setRestriction] = React.useState(50);
+  const trial = airBalance(10, restriction / 100);
+  const clear = airBalance(10, 0);
+  return (
+    <fieldset className="millos-well rounded-xl p-3 text-xs text-slate-200">
+      <legend className="font-medium text-cyan-300">{t('trial')}</legend>
+      <label className="flex flex-wrap justify-between">
+        <span>{t('restriction')}</span>
+        <span className="tabular-nums">{formatFixed(restriction, 0)}%</span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={restriction}
+          onChange={(event) => setRestriction(event.currentTarget.valueAsNumber)}
+          aria-label={t('restriction')}
+          aria-valuetext={formatFixed(restriction, 0) + '%'}
+          className="h-11 w-full accent-cyan-400"
+        />
+      </label>
+      <table className="w-full text-right tabular-nums">
+        <thead className="text-slate-300">
+          <tr>
+            <th scope="col" className="text-left">
+              {t('duct')}
+            </th>
+            <th scope="col">{t('fan')}</th>
+            <th scope="col">t/h</th>
+            <th scope="col">kWh/t</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[clear, trial].map(({ fanKw, deliveredTph }, index) => (
+            <tr
+              key={index}
+              className={index === 1 && deliveredTph < clear.deliveredTph ? 'text-amber-300' : ''}
+            >
+              <th scope="row" className="text-left py-1 font-normal">
+                {index === 0
+                  ? t('clear')
+                  : deliveredTph < clear.deliveredTph
+                    ? t('choked')
+                    : t('trialRow')}
+              </th>
+              <td>{formatFixed(fanKw, 1)}</td>
+              <td>{formatFixed(deliveredTph, 2)}</td>
+              <td>{deliveredTph > 0 ? formatFixed(fanKw / deliveredTph, 2) : t('noFlow')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </fieldset>
+  );
+}
 
 const EnergyDashboardBody: React.FC = () => {
   const t = useT(energyDashboardMessages);
@@ -68,17 +192,15 @@ const EnergyDashboardBody: React.FC = () => {
   const clockMinute = useGameSimulationStore((state) => clockMinuteOfDay(state.gameTime, 12));
   const gameTime = clockMinute / 60;
   const emergencyActive = useGameSimulationStore((state) => state.emergencyActive);
+  // Same roller feed window and game-hour basis as the combined SCADA tag.
+  const measuredFeed = useMaterialFlowStore(
+    (flow) =>
+      (millIds.reduce((sum, id) => sum + flow.getMachineFeedRate(id), 0) * plantSecondsPerHour) /
+      1000
+  );
+  const feedTph = emergencyActive || lineRate <= 0 ? 0 : measuredFeed;
   // The multipliers UnifiedGameTick and tickCampaign apply before billing.
-  const incidentEnergy = useOperationsCampaignStore(
-    (state) => state.getIncidentEffect().energyMultiplier
-  );
-  const wheatRecipe = useOperationsCampaignStore(
-    (state) => state.getActiveProductionPlan()?.sourceMaterial === 'wheat_grain'
-  );
-  const chronicleEnergy = useChronicleStore(
-    (state) => state.getEffect(wheatRecipe).energyMultiplier
-  );
-  const energyMultiplier = incidentEnergy * chronicleEnergy;
+  const energyMultiplier = useSiteEnergyFactor();
 
   // Closing (its X, Escape, U) unmounts the panel. With focus inside, it would
   // drop to the page body, so it goes back to whatever had it when the panel
@@ -302,7 +424,18 @@ const EnergyDashboardBody: React.FC = () => {
           <div className="sr-only">
             {emergencyActive ? t('emergencyDemand') : t('currentDemand')}
           </div>
+          <dl className="mt-2 grid grid-cols-[1fr_auto] gap-1 text-left text-xs text-slate-200 tabular-nums">
+            <dt>{t('feed')}</dt>
+            <dd className="text-right">{formatFixed(feedTph, 2)} t/h</dd>
+            <dt>{t('specific')}</dt>
+            <dd className="text-right">
+              {feedTph > 0 ? formatFixed(metrics.totalEnergy / feedTph, 1) + ' kWh/t' : t('noFlow')}
+            </dd>
+          </dl>
         </div>
+
+        <MeterReview />
+        <AirTrial />
 
         {/* Machine Energy by Type */}
         <div className="space-y-2">

@@ -197,3 +197,15 @@ export const generateBrickNormal = (
     return createLinearDataTexture(data, size, size);
   });
 };
+
+// Shared by the frontage and its off-thread startup recipe.
+export const millFrontageMaps = () => ({
+  map: generateBrick(256, {
+    baseColor: '#aa5336',
+    mortarColor: '#ae9282',
+    brickWidth: 32,
+    brickHeight: 16,
+    mortarWidth: 1,
+  }),
+  normalMap: generateBrickNormal(256, 32, 16, 1),
+});

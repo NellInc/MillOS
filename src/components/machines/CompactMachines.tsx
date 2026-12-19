@@ -34,6 +34,8 @@ import {
   createMotorFanGuardGeometry,
   createSiloHardwareGeometry,
   MACHINE_FINISH_GEOMETRY,
+  blendingFeeder,
+  splitSieveCassette,
   SILO_BASE_ANCHORS,
   MILL_PLINTH_HAZARD_GEOMETRY,
   SIFTER_INLET,
@@ -71,6 +73,8 @@ import { SIFTER_SUSPENSION } from './sifterSuspension';
 import { MILL_FITTINGS, SIFTER_FITTINGS, PACKER_FITTINGS, LIVERY } from './machineLivery';
 import { SILO_IRONWORK, SILO_ENAMEL } from './siloIronwork';
 import { MachineContactShadows } from './MachineContactShadows';
+import { useChronicleStore } from '../../stores/chronicleStore';
+import { isBenchmarkRuntime } from '../../runtime/runtimeMode';
 import { useProcessInspectionStore } from '../../stores/processInspectionStore';
 import { packingStroke } from '../../simulation/inspectionSample';
 import { registerInspectionTarget } from '../../utils/sceneInteractables';
@@ -89,6 +93,8 @@ import { createSifterClampGeometry } from './plantAnatomyGeometry';
 /** Stack clamps on the plansifter lids; they ride the gyration (`plantAnatomyGeometry`). */
 const SIFTER_CLAMP_GEOMETRY = createSifterClampGeometry();
 
+const TWIN_BINS = blendingFeeder();
+const SPLIT_SIEVE = splitSieveCassette();
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 /**
  * Thin plates, panels and plinths.
@@ -1046,6 +1052,18 @@ function CompactMachineSet({
   readonly machines: readonly MachineData[];
   readonly onSelect: (machine: MachineData) => void;
 }) {
+  const bins = useChronicleStore(
+    (s) =>
+      !isBenchmarkRuntime() &&
+      s.chronicle.status === 'active' &&
+      s.chronicle.improvements.some((p) => p.id === 'blending-bins' && p.phase === 'installed')
+  );
+  const retrofit = useChronicleStore(
+    (s) =>
+      !isBenchmarkRuntime() &&
+      s.chronicle.status === 'active' &&
+      s.chronicle.improvements.some((p) => p.id === 'sifter-retrofit' && p.phase === 'installed')
+  );
   const subsets = useMemo<MachineSubset>(() => {
     const result: MachineSubset = { silos: [], mills: [], sifters: [], packers: [] };
     machines.forEach((machine) => {
@@ -2018,7 +2036,7 @@ function CompactMachineSet({
     // blocked beacon colours and buffer-driven fill are restored before
     // anything is drawn, instead of flashing status-green for up to 12 frames.
     flowVisualFrameRef.current = 11;
-    lastAnimatedMovingRef.current = true;
+    matrixResetRef.current = true;
   }, [
     subsets,
     allMachines,
@@ -2052,7 +2070,9 @@ function CompactMachineSet({
     return map;
   }, [decals]);
 
-  const lastAnimatedMovingRef = useRef(true);
+  const matrixResetRef = useRef(true);
+  const manualGateRef = useRef(false);
+  const millOffsetsRef = useRef<number[]>([]);
   const millPhasesRef = useRef<Array<number | null>>([]);
   const sifterPhasesRef = useRef<Array<number | null>>([]);
   const packerPhasesRef = useRef<Array<number | null>>([]);
@@ -2126,32 +2146,57 @@ function CompactMachineSet({
     const packerPhases = packerPhasesRef.current;
     packerPhases.length = subsets.packers.length;
 
-    let anyMoving = false;
+    // The plant clock can be held or advance more slowly than display
+    // frames. Only resubmit the animated buffers when a pose changes.
+    const manualGate = useProcessInspectionStore.getState().modelProgress !== null;
+    let dirty = matrixResetRef.current || manualGateRef.current !== manualGate;
+    manualGateRef.current = manualGate;
+    const offsets = millOffsetsRef.current;
     for (let i = 0; i < subsets.mills.length; i += 1) {
       const phase = machinePhase(subsets.mills[i]);
+      // Stopped machines retain the last operating amplitude as well as
+      // phase while their live load and vibration readings decay.
+      if (millPhases[i] === phase && !matrixResetRef.current) continue;
+      const id = subsets.mills[i].id;
+      let metrics = subsets.mills[i].metrics;
+      for (let j = 0; j < roster.length; j++) {
+        if (roster[j].id === id) {
+          metrics = roster[j].metrics;
+          break;
+        }
+      }
+      // Exaggerated casing travel, bounded by the authored 12 mm
+      // envelope. Keep labels, guard and inspection model registered.
+      const load = Number.isFinite(metrics.load)
+        ? THREE.MathUtils.clamp(metrics.load / 100, 0, 1)
+        : 0;
+      const shake = Number.isFinite(metrics.vibration)
+        ? THREE.MathUtils.clamp(metrics.vibration / 7, 0, 1)
+        : 0;
+      const offset = phase === null ? 0 : Math.sin(phase * 28 + i) * (0.003 * load + 0.009 * shake);
+      dirty ||= millPhases[i] !== phase || offsets[i] !== offset;
+      offsets[i] = offset;
       millPhases[i] = phase;
-      if (phase !== null) anyMoving = true;
     }
     for (let i = 0; i < subsets.sifters.length; i += 1) {
       const phase = machinePhase(subsets.sifters[i]);
+      dirty ||= sifterPhases[i] !== phase;
       sifterPhases[i] = phase;
-      if (phase !== null) anyMoving = true;
     }
     for (let i = 0; i < subsets.packers.length; i += 1) {
       const phase = machinePhase(subsets.packers[i]);
+      dirty ||= packerPhases[i] !== phase;
       packerPhases[i] = phase;
-      if (phase !== null) anyMoving = true;
     }
 
-    const shouldUpdateAnimatedMatrices = anyMoving || lastAnimatedMovingRef.current;
-    if (shouldUpdateAnimatedMatrices) {
+    if (dirty) {
       for (let index = 0; index < subsets.mills.length; index += 1) {
         const machine = subsets.mills[index];
         const x = machine.position[0];
         const y = machine.position[1];
         const z = machine.position[2];
         const phase = millPhases[index];
-        const vibration = phase === null ? 0 : Math.sin(phase * 28 + index) * 0.012;
+        const vibration = offsets[index];
         if (machine.id === inspectionId) {
           inspectionPose.current.phase = phase;
           inspectionPose.current.offset[0] = 0;
@@ -2472,10 +2517,7 @@ function CompactMachineSet({
         const stroke = packingStroke(phase, index);
         // The hand-driven gate has its own stroke. Seat this head only;
         // other stations and the plant clock continue uninterrupted.
-        const cycle =
-          inspecting && useProcessInspectionStore.getState().modelProgress !== null
-            ? 0
-            : Math.max(0, stroke);
+        const cycle = inspecting && manualGate ? 0 : Math.max(0, stroke);
         if (inspecting) {
           inspectionPose.current.phase = phase;
           inspectionPose.current.cycle = Math.max(0, -stroke);
@@ -2501,7 +2543,7 @@ function CompactMachineSet({
       for (let i = 0; i < animatedMeshRefs.length; i += 1) {
         finishMatrixUpdate(animatedMeshRefs[i].current);
       }
-      lastAnimatedMovingRef.current = anyMoving;
+      matrixResetRef.current = false;
     }
 
     if (inspected) {
@@ -2682,6 +2724,7 @@ function CompactMachineSet({
       />
       <instancedMesh
         ref={millHopperRef}
+        geometry={bins ? TWIN_BINS : MILL_FEEDER}
         args={[MILL_FEEDER, MATERIALS.mill, subsets.mills.length]}
         castShadow
         receiveShadow
@@ -2776,6 +2819,7 @@ function CompactMachineSet({
       />
       <instancedMesh
         ref={sifterTrayRef}
+        geometry={retrofit ? SPLIT_SIEVE : UNIT_BOX}
         args={[UNIT_BOX, MATERIALS.sifterTray, subsets.sifters.length * SIFTER_LAYOUT.trayCount]}
         receiveShadow
       />

@@ -7,6 +7,89 @@ export const WORKER_BODY_LOD = {
   sampleEveryFrames: 12,
 } as const;
 
+// Only generated, immutable distant geometry is shared. A person always
+// owns their own rig, expression surfaces, materials and bind matrices.
+const bodies = new Map<THREE.BufferGeometry, number>();
+
+function sameStream(a: THREE.BufferAttribute | null, b: THREE.BufferAttribute | null) {
+  if (!a || !b) return a === b;
+  if (
+    a.itemSize !== b.itemSize ||
+    a.normalized !== b.normalized ||
+    a.gpuType !== b.gpuType ||
+    a.array.constructor !== b.array.constructor ||
+    a.array.byteLength !== b.array.byteLength
+  )
+    return false;
+  const left = new Uint8Array(a.array.buffer, a.array.byteOffset, a.array.byteLength);
+  const right = new Uint8Array(b.array.buffer, b.array.byteOffset, b.array.byteLength);
+  for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return false;
+  return true;
+}
+
+// People in different uniforms can share every input except baked albedo.
+// Keys are the actual shared position buffers, never a garment or role id.
+const channels = ['position', 'normal', 'skinIndex', 'skinWeight'] as const;
+const owners = new WeakMap<THREE.BufferAttribute, number>();
+function retainBody(mesh: THREE.SkinnedMesh) {
+  const source = mesh.geometry;
+  let shape: THREE.BufferGeometry | undefined;
+  for (const [geometry, count] of bodies) {
+    if (shape && shape.attributes.position !== geometry.attributes.position) continue;
+    if (!shape) {
+      if (
+        source.attributes.position.count !== geometry.attributes.position.count ||
+        !sameStream(source.index, geometry.index) ||
+        !channels.every((key) =>
+          sameStream(
+            source.attributes[key] as THREE.BufferAttribute,
+            geometry.attributes[key] as THREE.BufferAttribute
+          )
+        )
+      )
+        continue;
+      shape = geometry;
+    }
+    if (
+      !sameStream(
+        source.attributes.color as THREE.BufferAttribute,
+        geometry.attributes.color as THREE.BufferAttribute
+      )
+    )
+      continue;
+    bodies.set(geometry, count + 1);
+    mesh.geometry = geometry;
+    source.dispose();
+    return;
+  }
+  if (shape) {
+    for (const key of channels) source.setAttribute(key, shape.attributes[key]);
+    source.setIndex(shape.index);
+  }
+  const position = source.attributes.position as THREE.BufferAttribute;
+  owners.set(position, (owners.get(position) ?? 0) + 1);
+  bodies.set(source, 1);
+}
+
+function releaseBody(geometry: THREE.BufferGeometry) {
+  const count = bodies.get(geometry) ?? 0;
+  if (count > 1) {
+    bodies.set(geometry, count - 1);
+    return;
+  }
+  bodies.delete(geometry);
+  const position = geometry.attributes.position as THREE.BufferAttribute;
+  const users = owners.get(position) ?? 0;
+  // Three deletes every bound attribute on geometry.dispose. Detach only
+  // borrowed streams so another coat's VAO keeps its live buffers.
+  if (users > 1) {
+    owners.set(position, users - 1);
+    for (const key of channels) geometry.deleteAttribute(key);
+    geometry.setIndex(null);
+  } else owners.delete(position);
+  geometry.dispose();
+}
+
 /**
  * Preserve the authored skin and every vertex at distance, combining opaque
  * body regions into vertex-coloured draws. Close views keep their individual
@@ -70,21 +153,30 @@ export function createWorkerBodyLod(model: THREE.Object3D) {
       const geometry = new THREE.BufferGeometry();
       for (const key of ['position', 'normal', 'skinIndex', 'skinWeight']) {
         const attribute = mesh.geometry.getAttribute(key);
-        const copy =
-          attribute instanceof THREE.InterleavedBufferAttribute
-            ? attribute.clone({})
-            : attribute.clone();
-        // Interleaved exports and some generated fittings omit gpuType. They
-        // still upload as floats. Normalize only this private copy, reading the
-        // original because an interleaved clone drops custom upload metadata.
-        // Working if mixed fitted/exported parts merge without changing source
-        // buffers or losing an explicitly requested integer attribute.
-        Object.assign(copy, {
-          gpuType: (attribute as THREE.BufferAttribute).gpuType ?? THREE.FloatType,
-        });
-        geometry.setAttribute(key, copy);
+        // mergeGeometries reads synchronously and owns the resulting arrays.
+        // Cloning each interleaved channel first copies the entire skin four
+        // times. Borrow its data through a private view only when the source
+        // omits gpuType. Never write upload metadata back to a shared GLB.
+        if ((attribute as THREE.BufferAttribute).gpuType != null) {
+          geometry.setAttribute(key, attribute);
+        } else {
+          const view =
+            attribute instanceof THREE.InterleavedBufferAttribute
+              ? new THREE.InterleavedBufferAttribute(
+                  attribute.data,
+                  attribute.itemSize,
+                  attribute.offset,
+                  attribute.normalized
+                )
+              : new THREE.BufferAttribute(
+                  attribute.array,
+                  attribute.itemSize,
+                  attribute.normalized
+                );
+          geometry.setAttribute(key, Object.assign(view, { gpuType: THREE.FloatType }));
+        }
       }
-      if (mesh.geometry.index) geometry.setIndex(mesh.geometry.index.clone());
+      if (mesh.geometry.index) geometry.setIndex(mesh.geometry.index);
       const colour = (mesh.material as THREE.MeshStandardMaterial).color;
       const sourceColours = (mesh.material as THREE.MeshStandardMaterial).vertexColors
         ? mesh.geometry.getAttribute('color')
@@ -123,6 +215,8 @@ export function createWorkerBodyLod(model: THREE.Object3D) {
     meshes.push(mesh);
   }
   for (const mesh of meshes) anchor.parent?.add(mesh);
+  let retained = false;
+  let disposed = false;
   let distant = false;
   let frame = 0;
   const position = new THREE.Vector3();
@@ -145,7 +239,12 @@ export function createWorkerBodyLod(model: THREE.Object3D) {
         (distant ? WORKER_BODY_LOD.nearDistance : WORKER_BODY_LOD.farDistance) *
         (Number.isFinite(zoom) && zoom > 0 ? zoom : 1);
       const next = distanceSq > reach * reach;
-      if (next === distant) return;
+      if (disposed || next === distant) return;
+      // Wait until first use: abandoned React preparations own no pool entries.
+      if (next && !retained) {
+        meshes.forEach(retainBody);
+        retained = true;
+      }
       distant = next;
       sources.forEach((mesh) => {
         mesh.visible = !distant;
@@ -155,9 +254,11 @@ export function createWorkerBodyLod(model: THREE.Object3D) {
       });
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       meshes.forEach((mesh) => {
         mesh.removeFromParent();
-        mesh.geometry.dispose();
+        releaseBody(mesh.geometry);
       });
       material.dispose();
     },

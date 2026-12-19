@@ -1,10 +1,15 @@
 import React, { useEffect, useRef } from 'react';
+import { onVisualTerm } from '../../runtime/visualTerms';
+import { fitStaticIslands, holdBatchMatrices } from './staticVisibility';
+import { pageStaticMerge } from './passBatches';
 import * as THREE from 'three';
 import { beginStartupTask, getStartupSnapshot } from '../../utils/startupReadiness';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyLampLens, lampLensStyle, type LampStyle } from '../models/GeneratedLampModel';
 import {
   applyDeclinedWorldSurface,
+  applyBatchWorldSurface,
+  resolveBatchSurfaceProfile,
   ownsOnlyWorldSurface,
   pinnedSurfaceProfile,
   resolveSurfaceProfile,
@@ -27,6 +32,7 @@ type BatchCandidate = {
   material: THREE.Material;
   geometrySignature: string;
   geometryAttributeSignature: string;
+  finishSignature: string;
   materialSignature: string;
   batchMaterialSignature: string;
   mergeMaterialSignature: string;
@@ -35,6 +41,7 @@ type BatchCandidate = {
 };
 
 type StaticBatch = {
+  releaseControl?: () => void;
   mesh: THREE.Mesh;
   originals: Array<{ mesh: THREE.Mesh; parent: THREE.Object3D; visible: boolean }>;
   ownsGeometry: boolean;
@@ -313,21 +320,50 @@ const materialValueSignature = (
   return String(value);
 };
 
-const materialSignature = (
-  material: THREE.Material,
-  options: MaterialSignatureOptions = {}
-): string =>
-  [
+// One sorted traversal per distinct material per synchronous slice. Keep the exact
+// signatures for the existing passes, including nested custom render state.
+const materialSignatures = (material: THREE.Material, bakeColor: boolean) => {
+  const parts = [
     material.type,
     `lamp-lens:${lampLensStyle(material) ?? 'none'}`,
-    // `userData` is skipped below, but a pinned surface profile decides the
-    // finish of the whole merged group, so it has to split groups.
     `surface-pin:${pinnedSurfaceProfile(material) ?? 'none'}`,
-    ...Object.entries(material)
-      .filter(([key, value]) => !MATERIAL_IDENTITY_KEYS.has(key) && typeof value !== 'function')
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, value]) => `${key}:${materialValueSignature(key, value, options, new Set())}`),
-  ].join('|');
+  ];
+  const batch = parts.slice();
+  const merge = parts.slice();
+  const finish = parts.slice();
+  const ancestors = new Set<object>();
+  const entries = Object.entries(material)
+    .filter(([key, value]) => !MATERIAL_IDENTITY_KEYS.has(key) && typeof value !== 'function')
+    .sort(([left], [right]) => left.localeCompare(right));
+  for (const [key, value] of entries) {
+    const exact = `${key}:${materialValueSignature(key, value, {}, ancestors)}`;
+    const nested =
+      value &&
+      typeof value === 'object' &&
+      !(value instanceof THREE.Color || value instanceof THREE.Texture);
+    const colored =
+      key === 'color'
+        ? 'color:vertex-color'
+        : nested
+          ? `${key}:${materialValueSignature(key, value, { includeColor: false }, ancestors)}`
+          : exact;
+    parts.push(exact);
+    batch.push(bakeColor ? colored : exact);
+    const scalar = MERGE_QUANTIZED_KEYS.has(key);
+    merge.push(
+      scalar || nested
+        ? `${key}:${materialValueSignature(key, value, { includeColor: false, mergeCompatible: true }, ancestors)}`
+        : colored
+    );
+    if (!scalar) finish.push(key === 'color' ? colored : exact);
+  }
+  return {
+    materialSignature: parts.join('|'),
+    batchMaterialSignature: batch.join('|'),
+    mergeMaterialSignature: merge.join('|'),
+    finishSignature: finish.join('|'),
+  };
+};
 
 const getInstanceColor = (material: THREE.Material): THREE.Color | null => {
   const colorMaterial = material as THREE.Material & { color?: THREE.Color };
@@ -537,14 +573,21 @@ export function partitionByGeometryData<T extends Pick<BatchCandidate, 'geometry
 
 const createMergedGeometry = (
   group: BatchCandidate[],
-  inverseRoot: THREE.Matrix4
+  inverseRoot: THREE.Matrix4,
+  islands: THREE.Box3[],
+  streamFinish: boolean
 ): THREE.BufferGeometry | null => {
   const relativeMatrix = new THREE.Matrix4();
   const geometries: THREE.BufferGeometry[] = [];
+  // Keep small draw-range groups flat. For larger batches, preserve the
+  // supplied vertex sharing (including hard edges and UV seams). Three's
+  // merge offsets each index by the preceding position counts. Do not weld.
+  const indexed =
+    group.length >= MINIMUM_MERGE_MESHES && group.every(({ mesh }) => mesh.geometry.index !== null);
 
   for (const candidate of group) {
     const source = candidate.mesh.geometry;
-    const geometry = source.index ? source.toNonIndexed() : source.clone();
+    const geometry = source.index && !indexed ? source.toNonIndexed() : source.clone();
     relativeMatrix.multiplyMatrices(inverseRoot, candidate.mesh.matrixWorld);
     geometry.applyMatrix4(relativeMatrix);
 
@@ -555,6 +598,17 @@ const createMergedGeometry = (
       return null;
     }
 
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    if (geometry.boundingBox) islands.push(geometry.boundingBox);
+    if (streamFinish) {
+      const { roughness, metalness } = candidate.material as THREE.MeshStandardMaterial;
+      const finish = new Float32Array(position.count * 2);
+      for (let i = 0; i < finish.length; i += 2) {
+        finish[i] = roughness;
+        finish[i + 1] = metalness;
+      }
+      geometry.setAttribute('millFinish', new THREE.BufferAttribute(finish, 2));
+    }
     const sourceColor = geometry.getAttribute('color');
     const colors = new Float32Array(position.count * 3);
     for (let index = 0; index < position.count; index += 1) {
@@ -706,6 +760,11 @@ const isSupportedMaterial = (material: THREE.Material): boolean => {
 };
 
 type CandidateCollection = {
+  geometryKeys: WeakMap<
+    THREE.BufferGeometry,
+    Pick<BatchCandidate, 'geometrySignature' | 'geometryAttributeSignature'>
+  >;
+  signatures: WeakMap<THREE.Material, ReturnType<typeof materialSignatures>>;
   candidates: BatchCandidate[];
   exclusions: Record<string, number>;
   materialTypes: Record<string, number>;
@@ -716,6 +775,8 @@ type CandidateCollection = {
 };
 
 const createCandidateCollection = (finishDeclinedMeshes: boolean): CandidateCollection => ({
+  geometryKeys: new WeakMap(),
+  signatures: new WeakMap(),
   candidates: [],
   exclusions: {},
   materialTypes: {},
@@ -765,21 +826,26 @@ const inspectStaticBatchObject = (
     return exclude('dynamicOrInteractive');
   }
   const instanceColor = getInstanceColor(object.material);
+  let signatures = collection.signatures.get(object.material);
+  if (!signatures) {
+    signatures = materialSignatures(object.material, !!instanceColor);
+    collection.signatures.set(object.material, signatures);
+  }
+  let geometryKeys = collection.geometryKeys.get(object.geometry);
+  if (!geometryKeys) {
+    geometryKeys = {
+      geometrySignature: geometrySignature(object.geometry),
+      geometryAttributeSignature: geometryAttributeSignature(object.geometry),
+    };
+    collection.geometryKeys.set(object.geometry, geometryKeys);
+  }
   collection.candidates.push({
     mesh: object,
     matrixWorld: object.matrixWorld.clone(),
     geometry: object.geometry,
     material: object.material,
-    geometrySignature: geometrySignature(object.geometry),
-    geometryAttributeSignature: geometryAttributeSignature(object.geometry),
-    materialSignature: materialSignature(object.material),
-    batchMaterialSignature: materialSignature(object.material, {
-      includeColor: !instanceColor,
-    }),
-    mergeMaterialSignature: materialSignature(object.material, {
-      includeColor: false,
-      mergeCompatible: true,
-    }),
+    ...geometryKeys,
+    ...signatures,
     instanceColor,
     lampStyle: lampLensStyle(object.material),
   });
@@ -875,6 +941,11 @@ const collectStaticBatchCandidatesIncrementally = (
 
   const processSlice = (start: number): void => {
     if (isCancelled()) return;
+    // Both vertex data and materials can change while the scan yields.
+    if (start) {
+      collection.geometryKeys = new WeakMap();
+      collection.signatures = new WeakMap();
+    }
     const end = Math.min(meshes.length, start + MAX_CANDIDATE_SCAN_PER_TASK);
     for (let index = start; index < end; index += 1) {
       const mesh = meshes[index];
@@ -987,7 +1058,11 @@ export const createStaticMeshBatches = (
    * rather than cloning it, and treating that shared instance would reach back
    * into unbatched meshes. Guarded below at the call site.
    */
-  const finishMaterial = (target: THREE.Material, source: THREE.Material): void => {
+  const finishMaterial = (
+    target: THREE.Material,
+    source: THREE.Material,
+    streamFinish = false
+  ): void => {
     const lampStyle = lampLensStyle(source);
     if (lampStyle) {
       // Material.clone drops hooks. Rebuild only the verified lens contract,
@@ -997,6 +1072,30 @@ export const createStaticMeshBatches = (
       const applied = surface(target, source) ?? 'untreated';
       surfaceProfileCounts[applied] = (surfaceProfileCounts[applied] ?? 0) + 1;
     }
+    if (streamFinish) {
+      const material = target;
+      // Substitute only the two scalar uniforms. Keep all surface and civic
+      // lighting code downstream, including weathering and edge wear.
+      const before = material.onBeforeCompile;
+      const baseKey = material.customProgramCacheKey;
+      material.onBeforeCompile = function (shader, renderer) {
+        before.call(this, shader, renderer);
+        shader.vertexShader =
+          'attribute vec2 millFinish; flat varying vec2 vMillFinish;\n' +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nvMillFinish = millFinish;'
+          );
+        shader.fragmentShader =
+          'flat varying vec2 vMillFinish;\n' +
+          shader.fragmentShader
+            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMillFinish.x;')
+            .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMillFinish.y;');
+      };
+      material.customProgramCacheKey = () => `${baseKey.call(material)}_mill_finish_v1`;
+    }
+
+    // Civic must remain outermost so a later scene sweep recognises its own hooks.
     if (CIVIC_SHADOW_ATLAS.value) applyCivicLampShadows(target);
   };
 
@@ -1040,11 +1139,11 @@ export const createStaticMeshBatches = (
     else mergeGroups.set(key, [candidate]);
   });
 
-  mergeGroups.forEach((group) => {
+  const mergeGroup = (group: BatchCandidate[], streamFinish = false) => {
     const activeGroup = group.filter(
       (candidate) => candidate.mesh.parent && !optimizedOriginals.has(candidate.mesh)
     );
-    if (activeGroup.length < MINIMUM_MERGE_MESHES) {
+    if (!streamFinish && activeGroup.length < MINIMUM_MERGE_MESHES) {
       // Small rigid groups still save submissions, but do not extend the
       // quantized-material compromise used by larger groups. Working if pairs
       // merge only with exact non-colour state, in the same existing spatial cell.
@@ -1061,7 +1160,8 @@ export const createStaticMeshBatches = (
     }
     const representative = activeGroup[0]?.mesh;
     if (!representative || Array.isArray(representative.material)) return;
-    const geometry = createMergedGeometry(activeGroup, inverseRoot);
+    const islands: THREE.Box3[] = [];
+    const geometry = createMergedGeometry(activeGroup, inverseRoot, islands, streamFinish);
     if (!geometry) return;
 
     const material = representative.material.clone() as THREE.Material & {
@@ -1075,7 +1175,7 @@ export const createStaticMeshBatches = (
     // of an own `onBeforeCompile` or `isSupportedMaterial` will stop treating it
     // as a candidate on the next pass. The source is passed in read-only, for
     // the roughness and metalness the merge key agreed on.
-    finishMaterial(material, representative.material);
+    finishMaterial(material, representative.material, streamFinish);
 
     const mergedMesh = new THREE.Mesh(geometry, material);
     // Vertices are already baked relative to root. Only this owned output's
@@ -1112,9 +1212,31 @@ export const createStaticMeshBatches = (
     });
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
+    if (islands.length === activeGroup.length) fitStaticIslands(mergedMesh, islands);
+    pageStaticMerge(mergedMesh);
     root.add(mergedMesh);
+    // Only a diagnostic control allocates the old expanded stream. Restore
+    // ownership before teardown, even if a capture ends in the control arm.
+    let releaseControl;
+    if (geometry.index) {
+      let expanded: THREE.BufferGeometry | undefined;
+      const unsubscribe = onVisualTerm('journeyVertexReuse', (value) => {
+        if (value <= 0 && !expanded) {
+          expanded = geometry.toNonIndexed();
+          expanded.boundingBox = geometry.boundingBox?.clone() ?? null;
+          expanded.boundingSphere = geometry.boundingSphere?.clone() ?? null;
+        }
+        mergedMesh.geometry = value <= 0 && expanded ? expanded : geometry;
+      });
+      releaseControl = () => {
+        unsubscribe();
+        mergedMesh.geometry = geometry;
+        expanded?.dispose();
+      };
+    }
     batches.push({
       mesh: mergedMesh,
+      releaseControl,
       originals,
       ownsGeometry: true,
       ownsMaterial: true,
@@ -1122,7 +1244,90 @@ export const createStaticMeshBatches = (
     mergedOriginalCount += originals.length;
     mergedMeshCount += 1;
     batchIndex += 1;
-  });
+  };
+  function finishKey(candidate: BatchCandidate, size: number) {
+    const { mesh, material, geometry } = candidate;
+    if (
+      optimizedOriginals.has(mesh) ||
+      !mesh.parent ||
+      !candidate.instanceColor ||
+      candidate.lampStyle ||
+      !(material instanceof THREE.MeshStandardMaterial) ||
+      Object.getPrototypeOf(material) !== THREE.MeshStandardMaterial.prototype ||
+      material.roughnessMap ||
+      material.metalnessMap ||
+      !material.depthWrite ||
+      !material.depthTest ||
+      geometry.hasAttribute('millFinish') ||
+      geometry.attributes.color?.itemSize === 4 ||
+      geometry.drawRange.start !== 0 ||
+      geometry.drawRange.count !== Infinity ||
+      !Number.isFinite(material.roughness) ||
+      !Number.isFinite(material.metalness)
+    )
+      return null;
+    const profile = resolveBatchSurfaceProfile(material);
+    if (!profile) return null;
+    relativeMatrix.multiplyMatrices(inverseRoot, mesh.matrixWorld);
+    if (relativeMatrix.determinant() <= 0) return null;
+    relativePosition.setFromMatrixPosition(relativeMatrix);
+    return [
+      candidate.finishSignature,
+      profile,
+      candidate.geometryAttributeSignature,
+      mesh.castShadow,
+      mesh.receiveShadow,
+      mesh.renderOrder,
+      mesh.layers.mask,
+      Math.floor(relativePosition.x / size),
+      Math.floor(relativePosition.z / size),
+    ].join('||');
+  }
+
+  // Fold adjacent, already homogeneous draws into the same finish stream.
+  // Preserve triangle order, exact scalar values and the old small-pair path.
+  // Never span multiple 10 m pockets or turn indexed inputs into triangle soup.
+  let pending: BatchCandidate[] = [];
+  let pendingKey: string | null = null;
+  let pendingVertices = 0;
+  let streamed = false;
+  const flush = () => {
+    if (pending.length) mergeGroup(pending, streamed);
+    pending = [];
+    pendingVertices = 0;
+    pendingKey = null;
+    streamed = false;
+  };
+  for (const group of mergeGroups.values()) {
+    const first = group[0];
+    let vertices = 0;
+    const key =
+      surface === applyBatchWorldSurface && group.length >= MINIMUM_MERGE_MESHES
+        ? finishKey(first, 10)
+        : null;
+    if (
+      !key ||
+      !group.every((c) => {
+        vertices += c.geometry.attributes.position?.count ?? 0;
+        return (
+          vertices <= 16384 &&
+          c.geometry.index &&
+          c.batchMaterialSignature === first.batchMaterialSignature &&
+          (c === first || finishKey(c, 10) === key)
+        );
+      })
+    ) {
+      flush();
+      mergeGroup(group);
+      continue;
+    }
+    if (pendingKey !== key || pendingVertices + vertices > 16384) flush();
+    if (pending.length) streamed = true;
+    pendingKey = key;
+    pendingVertices += vertices;
+    pending.push(...group);
+  }
+  flush();
 
   // Preserve exact small repeats as instances after the broader opaque merge.
   // Transparent meshes stay on this path because independent merge ordering is unsafe.
@@ -1236,6 +1441,16 @@ export const createStaticMeshBatches = (
       if (instance.instanceColor) instance.instanceColor.needsUpdate = true;
       instance.computeBoundingBox();
       instance.computeBoundingSphere();
+      if (!instance.geometry.boundingBox) instance.geometry.computeBoundingBox();
+      const bounds = instance.geometry.boundingBox;
+      if (bounds)
+        fitStaticIslands(
+          instance,
+          activeGroup.map((_, i) => {
+            instance.getMatrixAt(i, relativeMatrix);
+            return bounds.clone().applyMatrix4(relativeMatrix);
+          })
+        );
       root.add(instance);
       batches.push({
         mesh: instance,
@@ -1248,6 +1463,22 @@ export const createStaticMeshBatches = (
       batchIndex += 1;
     });
   });
+
+  // Only residual opaque hardware. Preserve the original spatial cells,
+  // exact instancing, texture bindings, finish profiles and shadow passes.
+  if (surface === applyBatchWorldSurface) {
+    const packets = new Map<string, BatchCandidate[]>();
+    for (const candidate of stableCandidates) {
+      const key = finishKey(candidate, MERGE_CELL_SIZE_METRES);
+      if (!key) continue;
+      const packet = packets.get(key);
+      if (packet) packet.push(candidate);
+      else packets.set(key, [candidate]);
+    }
+    for (const packet of packets.values()) {
+      if (packet.length >= MINIMUM_MERGE_MESHES) mergeGroup(packet, true);
+    }
+  }
 
   // Everything the batcher looked at and left alone still has to be finished.
   //
@@ -1302,6 +1533,7 @@ export const createStaticMeshBatches = (
 
 const restoreBatches = (root: THREE.Group, batches: StaticBatch[]): void => {
   batches.forEach((batch) => {
+    batch.releaseControl?.();
     root.remove(batch.mesh);
     // Its dispose event is the only path that releases the instanceMatrix and
     // instanceColor GL buffers. It leaves the shared geometry and material alone.
@@ -1347,7 +1579,11 @@ export const StaticMeshBatch: React.FC<StaticMeshBatchProps> = ({
     let cancelled = false;
     let pollTimer = 0;
     let sampleTimer = 0;
-    const batchTimers: number[] = [];
+    // Scans and merges form one serial chain per root. A nested timer adds
+    // a clamp to every 96 meshes even when the main thread is free. Yield
+    // between the same slices without shortening either stability window.
+    let batchTimer = 0;
+    let channel: MessageChannel | undefined;
     let previousCount = -1;
     let stablePolls = 0;
     let emptyPolls = 0;
@@ -1355,9 +1591,13 @@ export const StaticMeshBatch: React.FC<StaticMeshBatchProps> = ({
     const overlap = !getStartupSnapshot().opened;
     let observation: ReturnType<typeof observeStaticBatchTree> | undefined;
     const batches: StaticBatch[] = [];
+    let releaseMatrices: (() => void) | undefined;
     const markFinished = (): void => {
       if (batchFinished) return;
+      channel?.port1.close();
+      channel?.port2.close();
       batchFinished = true;
+      if (!cancelled && batches.length) releaseMatrices = holdBatchMatrices(root);
       root.userData.staticBatchReady = true;
       phase(cancelled ? 'cancelled' : 'ready');
       finishStaticBatch(pendingToken);
@@ -1375,8 +1615,13 @@ export const StaticMeshBatch: React.FC<StaticMeshBatchProps> = ({
 
       if (stablePolls >= 2) {
         phase('scanning');
+        if (overlap && typeof window.MessageChannel === 'function')
+          channel = new window.MessageChannel();
         const schedule = (callback: () => void): void => {
-          batchTimers.push(window.setTimeout(callback, 0));
+          if (channel) {
+            channel.port1.onmessage = callback;
+            channel.port2.postMessage(null);
+          } else batchTimer = window.setTimeout(callback, 0);
         };
         collectStaticBatchCandidatesIncrementally(
           root,
@@ -1466,7 +1711,8 @@ export const StaticMeshBatch: React.FC<StaticMeshBatchProps> = ({
       cancelled = true;
       window.clearTimeout(pollTimer);
       window.clearTimeout(sampleTimer);
-      batchTimers.forEach((timer) => window.clearTimeout(timer));
+      window.clearTimeout(batchTimer);
+      releaseMatrices?.();
       restoreBatches(root, batches);
       markFinished();
     };

@@ -14,6 +14,7 @@ import {
 import { SITE_LAYOUT, SOUTH_ROAD_LANES, type Vec3Tuple } from '../constants/siteLayout';
 import { BUS_STOP, BUS_PORTAL, BUS_TURNAROUND, LIFT_SILL } from '../constants/publicRealmLayout';
 import { SHELTER_STEP, shelterStepMetres } from '../constants/stepFreePaths';
+import { MEADOW_ROW, MEADOW_ROW_SOLIDS } from '../constants/meadowWay';
 import type { BusRoadUse } from './vehicles/southRoadTraffic';
 import { FORKLIFT_CREW_SITES } from '../constants/forkliftCrewLayout';
 import type { WorkplaceState } from '../types/workplace';
@@ -50,7 +51,7 @@ export interface CommunityStop {
 export interface CommunityPerson {
   id: string;
   role: string;
-  district: 'mill' | 'village' | 'bus' | 'commute';
+  district: 'mill' | 'village' | 'bus' | 'commute' | 'meadow';
   /** Route 42 workers share the vehicle clock, including truck holds. */
   shuttle?: boolean;
   phase: number;
@@ -74,8 +75,16 @@ export interface CommunityPose {
   task: string;
   seated: boolean;
   visible: boolean;
+  /** Distance on the engineer's current out-and-back, retained across holds and replay. */
+  inspectionTrip?: { id: string; metres: number };
   /** Lift and saloon poses are off the street, even with the doors open. */
   aboard?: boolean;
+  /** Distance along the front-row transfer, 0 on lift to 1 seated. */
+  coachStep?: number;
+  coachPace?: number;
+  coachSide?: number;
+  bellReach?: number;
+  lapel?: number;
   /** Cosmetic release only; operational observations still describe the duty. */
   departingDuty?: boolean;
   /** Cosmetic support cue; route positions and dwell times are unchanged. */
@@ -181,6 +190,42 @@ export function passingNeighbour(
 }
 
 export const createCommunityGreeting = () => ({ targetId: null as string | null, yaw: 0 });
+
+/** On the long benches a neighbour can acknowledge someone settling beside
+ * them. The seated guest answers last. Neither looks through a partition
+ * into the quiet room or at somebody still walking up the aisle. */
+export function teaNeighbour(
+  person: CommunityPerson,
+  pose: CommunityPose,
+  actors: readonly { person: CommunityPerson; pose: CommunityPose }[]
+) {
+  if (
+    person.district !== 'mill' ||
+    !pose.visible ||
+    pose.task !== 'Tea break' ||
+    pose.activity !== 'break' ||
+    !pose.seated ||
+    !pose.seat ||
+    pose.seat.amount < 0.96
+  )
+    return;
+  for (const actor of actors) {
+    const p = actor.pose;
+    if (
+      actor.person !== person &&
+      actor.person.district === 'mill' &&
+      p.visible &&
+      p.seated &&
+      p.activity === 'break' &&
+      p.task === pose.task &&
+      p.seat &&
+      p.seat.amount > 0.49 &&
+      Math.abs(p.position[0] - pose.position[0]) < 0.1 &&
+      Math.abs(p.position[2] - pose.position[2]) < 1.1
+    )
+      return actor;
+  }
+}
 
 /** Resolve actual company after every resident has its current pose. No camera
  * impersonation or periodic waves into empty space. Working if only visible,
@@ -597,6 +642,108 @@ export interface CommunityOperationsSnapshot {
   weather?: RuntimeWeather;
 }
 
+export function inspectionOrder(person: CommunityPerson, operations: CommunityOperationsSnapshot) {
+  // Keep the assigned mill first; a completed order must never mask a live one.
+  return (
+    operations.workOrders.find(
+      (order) => order.machineId === person.machineId && order.phase !== 'returned_to_service'
+    ) ??
+    (person.role === 'Engineer'
+      ? operations.workOrders.find((order) => order.phase !== 'returned_to_service')
+      : undefined)
+  );
+}
+
+// Separate the inspection from the repair. Follow the roller fronts and
+// the gap west of 102 to the sifter sightline or the packing aisle. Outside
+// silos retain the remote inspection post; never walk through the shell.
+const inspectionRoutes = new Map<string, { points: number[][]; length: number }>();
+for (const bank of [
+  SITE_LAYOUT.machines.rollerMills,
+  SITE_LAYOUT.machines.sifters,
+  SITE_LAYOUT.machines.packers,
+]) {
+  for (const {
+    id,
+    position: [x, , z],
+  } of bank) {
+    if (id === 'rm-102') continue;
+    const points = [
+      [-10, 34.05],
+      [-10, 32.9],
+    ];
+    if (bank === SITE_LAYOUT.machines.rollerMills) points.push([x + 1.6, 32.9], [x + 1.6, 34.05]);
+    else {
+      const aisle = bank === SITE_LAYOUT.machines.sifters ? z + 6.4 : z + 3.5;
+      points.push([-16, 32.9], [-16, aisle], [x, aisle]);
+    }
+    let length = 0;
+    for (let i = 1; i < points.length; i++)
+      length += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    inspectionRoutes.set(id, { points, length });
+  }
+}
+
+export function followInspection(
+  person: CommunityPerson,
+  pose: CommunityPose,
+  operations: CommunityOperationsSnapshot,
+  hour: number,
+  elapsedHours: number,
+  cut = false
+) {
+  if (person.id !== 'mill-engineer') return;
+  if (cut || pose.activity !== 'working' || pose.departingDuty) {
+    pose.inspectionTrip = undefined;
+    return;
+  }
+  const step = Math.max(0, elapsedHours) / WALK_HOURS_PER_METRE;
+  const target = inspectionOrder(person, operations)?.machineId;
+  const period = MILL_ROUTINE_HOURS;
+  const into = (((hour + person.phase) % period) + period) % period;
+  // Back at the post before the normal four-second release-of-duty turn.
+  const available = (person.stops[0].hours - into - standardSeconds(5)) / WALK_HOURS_PER_METRE;
+  if (!pose.inspectionTrip && target && step > 0) {
+    const path = inspectionRoutes.get(target);
+    if (path && available > 2 * path.length) pose.inspectionTrip = { id: target, metres: 0 };
+  }
+  const trip = pose.inspectionTrip;
+  if (!trip) return;
+  const path = inspectionRoutes.get(trip.id);
+  if (!path) {
+    pose.inspectionTrip = undefined;
+    return;
+  }
+  const outbound = trip.id === target && available >= path.length;
+  trip.metres = Math.min(path.length, trip.metres + (outbound ? step : -step));
+  if (trip.metres <= 0) {
+    pose.inspectionTrip = undefined;
+    return;
+  }
+  let distance = trip.metres;
+  for (let i = 1; i < path.points.length; i++) {
+    const a = path.points[i - 1],
+      b = path.points[i],
+      dx = b[0] - a[0],
+      dz = b[1] - a[1];
+    const length = Math.hypot(dx, dz);
+    if (distance > length && i < path.points.length - 1) {
+      distance -= length;
+      continue;
+    }
+    pose.position[0] = a[0] + (dx * distance) / length;
+    pose.position[2] = a[1] + (dz * distance) / length;
+    if (trip.metres === path.length && outbound) {
+      pose.rotation = trip.id.startsWith('rm-') ? Math.atan2(-1.6, -4.05) : PI;
+    } else {
+      pose.activity = 'walking';
+      pose.task = 'Walking between duties';
+      pose.rotation = outbound ? Math.atan2(dx, dz) : Math.atan2(-dx, -dz);
+    }
+    break;
+  }
+}
+
 const MAINTENANCE_TASKS: Record<MaintenanceWorkOrder['phase'], string> = {
   diagnosed: 'Reviewing the diagnosed fault from the safe inspection post',
   awaiting_parts: 'Waiting for maintenance parts',
@@ -670,9 +817,7 @@ function resolveCommunityWorkResponse(
     out.task = 'Reviewing flour held for quality investigation';
     return out;
   }
-  const workOrder = operations.workOrders.find(
-    (order) => order.machineId === person.machineId && order.phase !== 'returned_to_service'
-  );
+  const workOrder = inspectionOrder(person, operations);
   if (workOrder) {
     out.activity =
       workOrder.phase === 'awaiting_parts' ||
@@ -872,6 +1017,45 @@ const HALL_OFFICER_TO_FOUNTAIN: readonly Vec3Tuple[] = [
 ];
 /** The front doorway (COMMUNITY_BUS_LAYOUT.doorway, 1.1 m to its right, 2.4 m ahead) at the stop. */
 const PASSENGER_DOOR: Vec3Tuple = [SHELTER_STEP.x, 0, SHELTER_STEP.z];
+
+// Follow the display edges, leaving the through line at x = -2 clear.
+// A round ends back inside a real shop doorway, never out on the pavement.
+function meadowErrand(
+  id: string,
+  bay: number,
+  open: number,
+  close: number,
+  first: string,
+  second: string
+): CommunityPerson {
+  const doorZ = MEADOW_ROW.start + bay * MEADOW_ROW.bay + 1;
+  const door: Vec3Tuple = [MEADOW_ROW.front + 0.53, 0, doorZ];
+  const turn = {
+    ...via([MEADOW_ROW_SOLIDS[bay + 1].maxX + 0.51, 0, doorZ]),
+    approachTask: 'Walking along the shopfronts',
+  };
+  const counter = (i: number, hours: number, task: string) => {
+    const edge = MEADOW_ROW_SOLIDS[i + 1];
+    return {
+      ...stop([edge.maxX + 0.51, 0, (edge.minZ + edge.maxZ) / 2], -PI / 2, hours, task, 'idle'),
+      approachTask: 'Walking along the shopfronts',
+    };
+  };
+  return {
+    id,
+    role: 'Resident',
+    district: 'meadow',
+    phase: 0,
+    stops: [
+      { ...stop(door, 0, 0.61, 'At home', 'idle'), approachTask: 'Heading home' },
+      turn,
+      counter(bay, 0.24, first),
+      counter(bay + 1, 0.31, second),
+      turn,
+    ],
+    day: { open, close, door, approach: [] },
+  };
+}
 export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
   {
     id: 'mill-operator-west',
@@ -1094,6 +1278,8 @@ export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
   },
   // Append only: older recordings restore every existing resident by index.
   ...millCommuters(PASSENGER_DOOR, WALK_HOURS_PER_METRE),
+  meadowErrand('meadow-bread', 0, 7, 16.5, 'Choosing a loaf', 'Looking over the bicycle'),
+  meadowErrand('meadow-fruit', 2, 8.7, 18, 'Choosing fruit', 'Comparing the cheeses'),
 ];
 
 export const communityHour = (hour: number): number =>
@@ -1276,20 +1462,74 @@ export function placeShuttleRider(
   const travel = reducedMotion
     ? trip.depth
     : Math.min(trip.depth, Math.max(0, elapsed) / WALK_HOURS_PER_METRE);
-  const x = BUS_PORTAL.x + travel;
+  // The lift is flush with the deck before either transfer. The two
+  // walking commuters take opposite seats in the empty foremost row;
+  // the chair stays on its registered bay throughout. Reverse this
+  // same path on approach, completing it before the leaves move.
+  const seconds =
+    (trip.arriving ? BUS_DOORS_OPEN - bus.phase : bus.phase - BUS_DOORS_CLOSE) /
+    STANDARD_HOURS_PER_REAL_SECOND;
+  const step =
+    person.mobility !== 'wheelchair' &&
+    !bus.doorsOpen &&
+    bus.liftHeight === BUS_PORTAL.floor &&
+    travel === trip.depth &&
+    seconds > 0
+      ? reducedMotion
+        ? 1
+        : Math.min(1, seconds / 2.6)
+      : 0;
+  const reach = smoothSeat(step / 0.61);
+  const sit = smoothSeat((step - 0.65) / 0.35);
+  const bayX = BUS_PORTAL.x + travel;
+  const x = bayX + ((bayX < 0 ? -0.65 : 0.65) - bayX) * smoothSeat(step / 0.42);
+  pose.coachSide = bayX < 0 ? -1 : 1;
+  // A regular alerts the driver on approach. The mill is a scheduled
+  // stop, so a missed signal never strands anyone or cancels the lift.
+  pose.bellReach =
+    trip.signals && !reducedMotion && step === 1
+      ? smoothSeat((10 - seconds) / 0.75) * smoothSeat((seconds - 7.9) / 0.78)
+      : 0;
+  // Smooth the jacket once after boarding, or before standing. Offset
+  // seatmates and keep the hand free for the stop request and the rail.
+  const beat = seconds - (bayX < 0 ? 0 : 0.71);
+  pose.lapel =
+    !reducedMotion && step === 1
+      ? smoothSeat((beat - 3.2) / 0.74) * smoothSeat((5.34 - beat) / 0.78)
+      : 0;
+  const z = BUS_PORTAL.z - (BUS_PORTAL.z - 1.43) * reach - 0.45 * sit;
+  pose.coachStep = step;
+  const stride = Math.min(1, step / 0.61);
+  pose.coachPace =
+    step > 0 && !reducedMotion
+      ? (6 * stride * (1 - stride) * (BUS_PORTAL.z - 1.43)) / (0.61 * 2.6)
+      : 0;
   const c = Math.cos(bus.rotation),
     s = Math.sin(bus.rotation);
-  pose.position[0] = bus.x + c * x + s * BUS_PORTAL.z;
+  pose.position[0] = bus.x + c * x + s * z;
   pose.position[1] = bus.liftHeight;
-  pose.position[2] = bus.z - s * x + c * BUS_PORTAL.z;
+  pose.position[2] = bus.z - s * x + c * z;
   // Match the real approach angle at the kerb. Both turn straight across
   // before their boots or wheels reach the inside end of the platform.
   pose.rotation =
     bus.rotation + (trip.arriving ? -PI / 2 : PI / 2) + trip.turn * (1 - smoothSeat(travel / 0.51));
+  if (step > 0) {
+    const turn = smoothSeat(step / 0.22);
+    const faceSeat = smoothSeat((step - 0.31) / 0.28);
+    const heading = trip.arriving ? (-PI / 2) * (1 - turn) : (PI / 2) * (1 + turn) - PI * faceSeat;
+    pose.rotation = bus.rotation + heading;
+  }
   pose.visible = true;
   pose.aboard = true;
   pose.seat = undefined;
   pose.seated = person.mobility === 'wheelchair';
+  if (step > 0) {
+    pose.seated = step >= 0.61;
+    pose.activity = pose.seated ? 'idle' : 'walking';
+    pose.task =
+      step === 1 ? 'Riding Route 42' : trip.arriving ? 'Leaving the bus' : 'Boarding the bus';
+    return true;
+  }
   const parked = travel === trip.depth;
   pose.activity = parked || pose.seated ? 'idle' : 'walking';
   pose.task = parked ? 'Riding Route 42' : trip.arriving ? 'Leaving the bus' : 'Boarding the bus';
@@ -1355,7 +1595,10 @@ function commuterRole(id: string, hour: number): 'alight' | 'board' | 'away' {
 // the inner place. Resolve once from the actual rota, not from a skin or ID.
 const shuttleBays = Array.from({ length: 4 }, (_, run) => {
   const start = 6 + run * 4;
-  const bays = new Map<string, { arriving: boolean; hour: number; turn: number; depth: number }>();
+  const bays = new Map<
+    string,
+    { arriving: boolean; hour: number; turn: number; depth: number; signals: boolean }
+  >();
   for (const arriving of [true, false]) {
     const riders = [];
     for (const person of COMMUNITY_ROSTER) {
@@ -1375,18 +1618,47 @@ const shuttleBays = Array.from({ length: 4 }, (_, run) => {
         next = arriving ? stop.seat.position : stop.kerb;
       } else continue;
       const turn = Math.atan2(next[0] - PASSENGER_DOOR[0], next[2] - PASSENGER_DOOR[2]) - PI / 2;
-      riders.push({ id: person.id, hour, turn });
+      riders.push({ id: person.id, hour, turn, walking: person.mobility !== 'wheelchair' });
     }
     riders.sort((a, b) => (arriving ? a.hour - b.hour : b.hour - a.hour));
+    const caller = arriving ? riders.find((r) => r.walking)?.id : undefined;
     for (const [i, { id, hour, turn }] of riders.entries()) {
       // A moving boot can extend 56 cm either side of the root.
       const depth =
         riders.length === 1 ? BUS_PORTAL.bayTravel : i === 0 ? 0.64 : BUS_PORTAL.liftWidth - 0.63;
-      bays.set(id, { arriving, hour, turn, depth });
+      bays.set(id, { arriving, hour, turn, depth, signals: caller === id });
     }
   }
   return bays;
 });
+// A crossing is a physical event on the traffic-delayed service clock.
+// The reader and carrier see the same boots or wheels as the lift does.
+export function scheduledBell(hour: number) {
+  const h = communityHour(hour);
+  const run = Math.floor((h - 6) / 4);
+  const lead = (BUS_DOORS_OPEN - (h - 6 - 4 * run)) / STANDARD_HOURS_PER_REAL_SECOND;
+  if (lead <= 1e-9 || lead > 9.25 + 1e-9) return false;
+  const trips = shuttleBays[run];
+  if (!trips) return false;
+  for (const trip of trips.values()) if (trip.signals) return true;
+  return false;
+}
+
+export function shuttleCrossing(hour: number) {
+  const h = communityHour(hour);
+  const bays = shuttleBays[Math.floor((h - 6) / 4)];
+  if (!bays) return 0;
+  let peak = 0;
+  for (const trip of bays.values()) {
+    const distance = (trip.arriving ? trip.hour - h : h - trip.hour) / WALK_HOURS_PER_METRE;
+    peak = Math.max(
+      peak,
+      smoothSeat((distance + 0.62) / 0.62) * (1 - smoothSeat(distance / trip.depth))
+    );
+  }
+  return peak;
+}
+
 /** Two commuters: each steps off one run, sits on the bench with the same seat
  * ramps as the mill rests, and boards the next. Working if they only appear or
  * disappear in the open bus doorway and never pop between standing and seated. */
@@ -1517,6 +1789,7 @@ export function sampleCommunityPerson(
   out.seat = undefined;
   out.departingDuty = undefined;
   out.aboard = undefined;
+  out.coachStep = out.coachPace = out.coachSide = out.bellReach = out.lapel = undefined;
   if (person.role === 'Cyclist') {
     const cycle = sampleCommunityCyclist(hour);
     out.position[0] = cycle.x;
@@ -1565,6 +1838,7 @@ export function sampleCommunityPerson(
       previousSeat,
       person.district === 'commute'
     );
+    if (person.district === 'meadow' && out.task === 'At home') out.visible = false;
     if (!out.visible) {
       out.activity = 'idle';
       out.task = 'At home';

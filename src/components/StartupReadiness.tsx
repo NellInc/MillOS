@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { DoubleSide } from 'three';
+import { DoubleSide, Frustum, Material, Matrix4 } from 'three';
 import {
   beginStartupTask,
   drawStartupFrame,
@@ -38,6 +38,11 @@ export function StartupReadiness(): null {
     let cancelled = false;
     let failed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // A series of nested setTimeout(0) calls adds a browser timer clamp
+    // between every metadata slice. Use a task queue only while making progress;
+    // pending links still back off, and every slice rechecks the full stamp.
+    const channel =
+      typeof window.MessageChannel === 'function' ? new window.MessageChannel() : null;
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     let release: ReturnType<typeof beginStartupTask> | undefined;
     let ownedRevisions = 0;
@@ -56,6 +61,8 @@ export function StartupReadiness(): null {
       worldCompletedAt: 0,
       worldMetadataMilliseconds: 0,
       truckMetadataMilliseconds: 0,
+      stagedMaps: 0,
+      stagingMilliseconds: 0,
     };
     scene.userData.startupPreparation = telemetry;
     let target: THREE.WebGLRenderTarget | null = null;
@@ -66,14 +73,21 @@ export function StartupReadiness(): null {
       getUniforms: () => unknown;
       getAttributes: () => unknown;
     };
+    // The stock key stringifies onBeforeCompile. Retain its exact inputs
+    // instead of stringifying thousands of identical functions twice per frame.
+    // Dynamic key providers must still run, even at the same material version.
+    const stockKey = Material.prototype.customProgramCacheKey;
+    const stockHook = Material.prototype.onBeforeCompile;
+    type Stamp = { version: number; key: string; material: THREE.Material; stock: boolean };
     type Configuration = {
+      checks: Stamp[];
       resourceRevision: number;
       environment: THREE.Scene['environment'];
       quality: string;
       target: THREE.WebGLRenderTarget | null;
       targetColourSpace: string;
       toneMapping: THREE.ToneMapping;
-      materials: Map<THREE.Material, { version: number; key: string }>;
+      materials: Map<THREE.Material, Stamp>;
       programs: Set<PreparedProgram>;
       ready: boolean;
       /** Outlived its window: released the cover's barrier, still polled. */
@@ -81,6 +95,7 @@ export function StartupReadiness(): null {
     };
     let world: Configuration | undefined;
     let trucks: Configuration | undefined;
+    let stagingTimer: ReturnType<typeof setTimeout> | undefined;
     const finishTask = (error = false) => {
       if (release) {
         release(error);
@@ -91,6 +106,7 @@ export function StartupReadiness(): null {
     const fail = (error: unknown) => {
       if (cancelled || failed) return;
       failed = true;
+      clearTimeout(stagingTimer);
       clearTimeout(timer);
       clearTimeout(deadlineTimer);
       showDeferred(false);
@@ -136,8 +152,23 @@ export function StartupReadiness(): null {
     const current = (configuration: Configuration): boolean => {
       if (renderer.getContext().isContextLost())
         throw new Error('Shader context was lost during preparation');
-      for (const program of configuration.programs)
-        if (!program.program) throw new Error('Shader was disposed during preparation');
+      // Camera movement after an explicit slow open can retire a material
+      // before the strict window closes. Recompile only detached variants.
+      // A dead program still owned by a material is a terminal rendering fault.
+      let retired = false;
+      for (const program of configuration.programs) {
+        if (program.program) continue;
+        for (const material of configuration.materials.keys()) {
+          const { programs } = renderer.properties.get(material) as {
+            programs?: Map<string, PreparedProgram>;
+          };
+          if (!programs) continue;
+          for (const live of programs.values())
+            if (live === program) throw new Error('Shader was disposed during preparation');
+        }
+        retired = true;
+      }
+      if (retired) return false;
       if (
         resourceRevision() !== configuration.resourceRevision ||
         scene.environment !== configuration.environment ||
@@ -149,13 +180,23 @@ export function StartupReadiness(): null {
         return false;
       // Check every live material without copying the entire assembly on
       // each poll and each draw in the stable-frame window.
-      for (const [material, config] of configuration.materials) {
-        if (material.version !== config.version || material.customProgramCacheKey() !== config.key)
-          return false;
+      for (let i = 0; i < configuration.checks.length; i++) {
+        const config = configuration.checks[i];
+        const material = config.material;
+        if (material.version !== config.version) return false;
+        if (
+          config.stock &&
+          material.customProgramCacheKey === stockKey &&
+          material.onBeforeCompile === stockHook &&
+          material.onBeforeCompile.toString === Function.prototype.toString
+        )
+          continue;
+        if (material.customProgramCacheKey() !== config.key) return false;
       }
       return true;
     };
     const invalidate = () => {
+      clearTimeout(stagingTimer);
       clearTimeout(timer);
       disarmTruckWindow();
       showDeferred(false);
@@ -183,7 +224,7 @@ export function StartupReadiness(): null {
       const previousTarget = renderer.getRenderTarget();
       const cubeFace = renderer.getActiveCubeFace();
       const mipLevel = renderer.getActiveMipmapLevel();
-      const materials = new Map<THREE.Material, { version: number; key: string }>();
+      const materials = new Map<THREE.Material, Stamp>();
       const programs = new Set<PreparedProgram>();
       try {
         renderer.setRenderTarget(target);
@@ -202,6 +243,11 @@ export function StartupReadiness(): null {
             for (const program of variants.values()) programs.add(program);
             // Double-sided preparation can increment version. Capture AFTER submission.
             materials.set(material, {
+              material,
+              stock:
+                material.customProgramCacheKey === stockKey &&
+                material.onBeforeCompile === stockHook &&
+                material.onBeforeCompile.toString === Function.prototype.toString,
               version: material.version,
               key: material.customProgramCacheKey(),
             });
@@ -218,6 +264,7 @@ export function StartupReadiness(): null {
         targetColourSpace: colourSpace(),
         toneMapping: renderer.toneMapping,
         materials,
+        checks: Array.from(materials.values()),
         programs,
         ready: false,
       };
@@ -234,22 +281,20 @@ export function StartupReadiness(): null {
       observedWorld = undefined;
     };
     retireObserversRef.current = retireObservers;
+    const twoPass = (material: THREE.Material) =>
+      material?.transparent && material.side === DoubleSide && !material.forceSinglePass;
     const observeDoubleSideDraws = () => {
       if (world === observedWorld) return;
       observedWorld = world;
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
-        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        if (
-          !mesh.isMesh ||
-          observers.has(object) ||
-          !materials.some((m) => m?.transparent && m.side === DoubleSide && !m.forceSinglePass)
-        )
-          return;
+        if (!mesh.isMesh || observers.has(object)) return;
+        const material = mesh.material;
+        if (!(Array.isArray(material) ? material.some(twoPass) : twoPass(material))) return;
         const oldBefore = object.onBeforeRender,
           oldAfter = object.onAfterRender;
         let observed: THREE.Material | undefined;
-        let expected: { version: number; key: string } | undefined;
+        let expected: Stamp | undefined;
         let version = -1;
         const before: THREE.Object3D['onBeforeRender'] = function (this: THREE.Object3D, ...args) {
           oldBefore.apply(this, args);
@@ -289,6 +334,76 @@ export function StartupReadiness(): null {
         });
       });
     };
+    // Submit resident CPU maps while the driver links the world. Never wait
+    // for staging: the first beauty draw handles all remaining uploads. Only
+    // prime generated 2D maps used in the opening frustum, never video,
+    // dynamic canvases, render targets or unloaded image assets.
+    const stageMaps = (configuration: Configuration) => {
+      if (configuration.ready || failed || !renderer.initTexture) return;
+      const frustum = new Frustum().setFromProjectionMatrix(
+        new Matrix4().multiplyMatrices(mainCamera.projectionMatrix, mainCamera.matrixWorldInverse)
+      );
+      const maps = new Set<THREE.DataTexture>();
+      const seen = new Set<THREE.Material>();
+      const collect = (source: THREE.Material) => {
+        const material = source as THREE.MeshStandardMaterial;
+        if (!material.visible || seen.has(material)) return;
+        seen.add(material);
+        for (const map of [
+          material.map,
+          material.normalMap,
+          material.roughnessMap,
+          material.metalnessMap,
+          material.aoMap,
+        ]) {
+          const data = map as THREE.DataTexture | null;
+          if (
+            data?.isDataTexture &&
+            !data.isRenderTargetTexture &&
+            data.image?.data &&
+            data.version > 0
+          )
+            maps.add(data);
+        }
+      };
+      scene.traverseVisible((object) => {
+        const mesh = object as THREE.Mesh;
+        if (
+          !mesh.isMesh ||
+          !mesh.layers.test(mainCamera.layers) ||
+          (mesh.frustumCulled && !frustum.intersectsObject(mesh))
+        )
+          return;
+        if (Array.isArray(mesh.material)) mesh.material.forEach(collect);
+        else collect(mesh.material);
+      });
+      const pending = maps.values();
+      const stage = () => {
+        if (
+          cancelled ||
+          failed ||
+          configuration !== world ||
+          configuration.ready ||
+          document.visibilityState === 'hidden'
+        )
+          return;
+        const start = performance.now();
+        try {
+          do {
+            const next = pending.next();
+            if (next.done) return;
+            renderer.initTexture(next.value);
+            telemetry.stagedMaps++;
+          } while (performance.now() - start < 3);
+          stagingTimer = setTimeout(stage, 0);
+        } catch (error) {
+          fail(error);
+        } finally {
+          telemetry.stagingMilliseconds += performance.now() - start;
+        }
+      };
+      if (maps.size) stagingTimer = setTimeout(stage, 0);
+    };
     // Loading-bar counts: programs linked of those submitted, world then trucks.
     // A re-submission abandons the old configuration. The loading bar must
     // not keep its materials and linked programs alive for the whole visit.
@@ -308,6 +423,10 @@ export function StartupReadiness(): null {
     const poll = (configuration: Configuration, truck: boolean) => {
       const remaining = new Set(configuration.programs);
       remainingBy.set(configuration, remaining);
+      // Keep the cursor across slices. A pending KHR link query itself can
+      // exhaust a slice on High. Restarting at the first entry each time
+      // would starve later programs, even those that have already linked.
+      let cursor = remaining.values();
       const check = () => {
         if (cancelled || failed || (truck ? trucks : world) !== configuration) return;
         try {
@@ -315,10 +434,22 @@ export function StartupReadiness(): null {
             invalidate();
             return;
           }
+          const beforeCount = remaining.size;
           const batchStart = performance.now();
-          let inspected = 0;
           let yieldedMidBatch = false;
-          for (const program of remaining) {
+          let first = true;
+          while (remaining.size) {
+            if (!first && performance.now() - batchStart >= SHADER_POLL_BUDGET_MS) {
+              yieldedMidBatch = true;
+              break;
+            }
+            first = false;
+            const entry = cursor.next();
+            if (entry.done) {
+              cursor = remaining.values();
+              break;
+            }
+            const program = entry.value;
             if (!program.isReady()) continue;
             // Completion polling never replaces Three's real link/error/metadata checks.
             const metadataAt = performance.now();
@@ -332,15 +463,6 @@ export function StartupReadiness(): null {
             if (program.diagnostics?.runnable === false)
               throw new Error('Startup shader program is not runnable');
             remaining.delete(program);
-            inspected++;
-            if (
-              remaining.size > 0 &&
-              inspected > 0 &&
-              performance.now() - batchStart >= SHADER_POLL_BUDGET_MS
-            ) {
-              yieldedMidBatch = true;
-              break;
-            }
           }
           reportShaders();
           if (!remaining.size) {
@@ -352,6 +474,9 @@ export function StartupReadiness(): null {
               finishTask();
               showDeferred(false);
             } else telemetry.worldCompletedAt = performance.now();
+          } else if (yieldedMidBatch && channel && remaining.size < beforeCount) {
+            channel.port1.onmessage = check;
+            channel.port2.postMessage(null);
           } else timer = setTimeout(check, yieldedMidBatch ? 0 : configuration.deferred ? 250 : 10);
         } catch (error) {
           fail(error);
@@ -398,6 +523,7 @@ export function StartupReadiness(): null {
           telemetry.worldMaterials = world.materials.size;
           telemetry.worldPrograms = world.programs.size;
           poll(world, false);
+          if (world) stageMaps(world);
         }
         // Opened sessions draw before admission; observe as soon as a world exists.
         // Working if those DoubleSide draws never invalidate the compiled world.
@@ -414,6 +540,7 @@ export function StartupReadiness(): null {
           // Their actual variants are checked by the truck poll too.
           for (const [material, config] of trucks.materials)
             if (world.materials.has(material)) world.materials.set(material, config);
+          world.checks = Array.from(world.materials.values());
           poll(trucks, true);
         }
         const admitted = valid();
@@ -427,6 +554,9 @@ export function StartupReadiness(): null {
     const unregister = registerStartupDrawOwner({ prepare, fail });
     return () => {
       cancelled = true;
+      clearTimeout(stagingTimer);
+      channel?.port1.close();
+      channel?.port2.close();
       clearTimeout(timer);
       clearTimeout(deadlineTimer);
       document.removeEventListener('visibilitychange', onVisibility);

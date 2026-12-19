@@ -21,6 +21,7 @@ import {
 import { planAvailability } from '../../chronicle/plans';
 import type { ImprovementDefinition, ModifierValues } from '../../chronicle/types';
 
+import { PlanBuyer } from '../ui-new/onboarding/MillBook';
 import { useChronicleStore } from '../../stores/chronicleStore';
 import {
   BUTTON,
@@ -200,6 +201,7 @@ export function PlansTab({ state }: { state: ChronicleState }) {
                                 : ''}
                     </span>
                   </div>
+                  <PlanBuyer id={plan.id} />
                   <div className="mt-2 flex flex-wrap gap-2">
                     {availability === 'available' && (
                       <button

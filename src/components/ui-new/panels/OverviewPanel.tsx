@@ -1,4 +1,5 @@
 import { ProcessInspectionCard } from '../widgets/ProcessInspectionCard';
+import { OrderTrail, lotSupplierText } from './OrderTrail';
 import {
   formatClockMinute,
   formatPlantStamp,
@@ -35,6 +36,7 @@ import {
   BookOpen,
   Zap,
 } from 'lucide-react';
+import { useSiteEnergyFactor } from '../../../hooks/useSiteEnergyFactor';
 import { useProductionStore } from '../../../stores/productionStore';
 import {
   selectChosenPace,
@@ -66,6 +68,7 @@ import {
   OPERATOR_CONTROL_SOURCE,
   prioritiseBenchTest,
   readAgainstOrder,
+  batchReadings,
   useQCLabStore,
   type QCTestType,
   type QualityTestResult,
@@ -96,8 +99,12 @@ registerAlertCatalog(SCREENSHOT_ALERT_CATALOG, screenshotButtonMessages);
 import { OperationsPlayCard, PaceHoldNote, ShiftDebrief } from '../onboarding/PlayableShift';
 import { PartnerProposalCards } from '../../PartnerProposalCards';
 import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
+import { flourCustomers, flourBriefs, type FlourCustomer } from '../../../simulation/flourProfile';
 import { qcReadingsForLots } from '../../../chronicle/cropYears';
-import { firstOrderOwed, meetsMinimum } from '../../../simulation/shipmentPlan';
+import { assayFits, flourAllocationTrial } from '../../../simulation/flourAllocationTrial';
+import { dockState } from '../../../systems/partnerProposalRuntime';
+import { useTruckScheduleStore } from '../../../stores/truckScheduleStore';
+import { firstOrderOwed, meetsMinimum, shipmentOrdersFrom } from '../../../simulation/shipmentPlan';
 import {
   energyTariffPerKwh,
   getSiteDemandKw,
@@ -220,7 +227,9 @@ export const EnergyTariffSection: React.FC = React.memo(() => {
 
   const isPeak = isPeakTariffMinute(minuteOfDay);
   const rate = energyTariffPerKwh(minuteOfDay);
-  const totalKw = getSiteDemandKw(machines, minuteOfDay / 60, emergencyActive, productionSpeed);
+  const factor = useSiteEnergyFactor();
+  const totalKw =
+    getSiteDemandKw(machines, minuteOfDay / 60, emergencyActive, productionSpeed) * factor;
   const hourlyCost = totalKw * rate;
   const carbonKgPerHour = totalKw * SIMULATED_GRID_INTENSITY_KG_PER_KWH;
   const overdriveFactor = lineEnergyFactor(productionSpeed);
@@ -570,6 +579,252 @@ const LotReadings: React.FC<{ lot: SourceLot }> = ({ lot }) => {
   );
 };
 
+const FlourReadings = ({ test }: { test: QualityTestResult }) => {
+  const t = useT(overviewPanelMessages);
+  return (
+    <span className="flex flex-wrap gap-x-3">
+      <span>{t('readingAsh', { value: formatFixed(test.ashContent, 2) })}</span>
+      <span>{t('readingSize', { value: formatFixed(test.particleSize, 0) })}</span>
+      {typeof test.damagedStarch === 'number' && (
+        <span>{t('readingDamage', { value: formatFixed(test.damagedStarch, 1) })}</span>
+      )}
+    </span>
+  );
+};
+
+const BuyerTrial = ({ customer }: { customer: FlourCustomer }) => {
+  const t = useT(overviewPanelMessages);
+  const [quantity, setQuantity] = useState('5000');
+  const [hours, setHours] = useState('8');
+  const [snapshot, setSnapshot] = useState<
+    (ReturnType<typeof flourAllocationTrial> & { rate: number }) | null
+  >(null);
+  const [returned, setReturned] = useState<number | null>(null);
+  const recipe = customer === 'bread' ? MILL_RECIPES.strong_white : MILL_RECIPES.community_flour;
+  const reset = () => {
+    setSnapshot(null);
+    setReturned(null);
+  };
+  const run = () => {
+    const campaign = useOperationsCampaignStore.getState();
+    const minute = campaign.elapsedMinutes;
+    const dock = dockState(undefined);
+    const load = campaign.execution.dispatchLoad;
+    // A truck already leaving cannot accept a new contract.
+    if (useTruckScheduleStore.getState().truckSchedule.shipping.lifecyclePhase === 'departing')
+      dock.nextTruckInMinutes += dock.cycleMinutes;
+    const tests = new globalThis.Map<string, QualityTestResult>();
+    for (const test of useQCLabStore.getState().qcLab.testHistory)
+      if (test.batchId) tests.set(test.batchId, test);
+    const reference = useOperationsCampaignStore
+      .getInitialState()
+      .orders.find((order) => order.recipe.id === recipe.id);
+    const plan = flourAllocationTrial({
+      customer,
+      requiredKg: Number(quantity),
+      minimumQuality: recipe.minimumQuality,
+      minute,
+      dueAtMinute: minute + Number(hours) * 60,
+      stock: useMaterialFlowStore.getState().productionBatches,
+      tests,
+      orders: shipmentOrdersFrom(campaign.orders),
+      activeOrderId: campaign.activeOrderId,
+      dock,
+      blocked: load.status === 'held',
+    });
+    setReturned(null);
+    setSnapshot({ ...plan, rate: reference?.revenuePerKg ?? 0 });
+  };
+  return (
+    <div className="my-2 space-y-1">
+      <div className="flex flex-wrap items-end gap-2">
+        <label>
+          {t('trialQuantity')}
+          <input
+            className="block w-24 rounded bg-slate-900 p-2"
+            type="number"
+            min="1"
+            max="100000"
+            value={quantity}
+            onChange={(event) => {
+              reset();
+              setQuantity(event.target.value);
+            }}
+          />
+        </label>
+        <label>
+          {t('trialDeadline')}
+          <select
+            className="block rounded bg-slate-900 p-2"
+            value={hours}
+            onChange={(event) => {
+              reset();
+              setHours(event.target.value);
+            }}
+          >
+            {[2, 4, 8, 12, 24].map((h) => (
+              <option key={h} value={h}>
+                {formatFixed(h, 0)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="min-h-11 rounded bg-cyan-800 px-2 text-white disabled:opacity-50"
+          disabled={
+            !Number.isInteger(Number(quantity)) || Number(quantity) < 1 || Number(quantity) > 100000
+          }
+          onClick={run}
+        >
+          {t('trialRun')}
+        </button>
+      </div>
+      {snapshot && (
+        <div className="space-y-1 break-words">
+          <p>
+            {t('trialStamp', {
+              minute: formatFixed(snapshot.minute, 0),
+              due: formatFixed(snapshot.dueAtMinute, 0),
+            })}
+          </p>
+          <p>
+            {t('trialTerms', {
+              recipe: recipe.label,
+              minimum: formatFixed(recipe.minimumQuality, 0),
+              price: formatFixed(snapshot.rate, 2),
+            })}
+          </p>
+          <p>
+            {t('trialReserved', {
+              prior: formatKgTenths(snapshot.reservedKg),
+              rejected: formatKgTenths(snapshot.rejectedKg),
+            })}
+          </p>
+          {snapshot.unavailable && <p>{t('trialBlocked')}</p>}
+          {snapshot.deliveries.map((delivery) => (
+            <p key={delivery.atMinute}>
+              {t('trialTruck', {
+                at: formatFixed(Math.ceil(delivery.atMinute), 0),
+                kg: formatKgTenths(delivery.kg),
+              })}
+              {delivery.loads.map((load) => (
+                <span className="block" key={load.batchId}>
+                  {t('trialLot', { id: load.batchId, kg: formatKgTenths(load.kg) })}
+                </span>
+              ))}
+            </p>
+          ))}
+          <p className={snapshot.shortageKg > 1e-6 ? 'text-amber-300' : 'text-emerald-300'}>
+            {t('trialResult', {
+              sent: formatKgTenths(snapshot.deliveredKg),
+              missing: formatKgTenths(snapshot.stockShortKg),
+              late: formatKgTenths(snapshot.releasedKg),
+            })}
+          </p>
+          {snapshot.rate > 0 && (
+            <p>
+              {t('trialGross', {
+                actual: formatFixed(snapshot.deliveredKg * snapshot.rate, 2),
+                full: formatFixed(Number(quantity) * snapshot.rate, 2),
+              })}
+            </p>
+          )}
+          <button
+            type="button"
+            className="min-h-11 rounded bg-slate-700 px-2 text-white"
+            onClick={() => {
+              setReturned(snapshot.deliveredKg);
+              setSnapshot(null);
+            }}
+          >
+            {t('trialReturn')}
+          </button>
+        </div>
+      )}
+      {returned !== null && (
+        <p role="status">{t('trialReturned', { kg: formatKgTenths(returned) })}</p>
+      )}
+    </div>
+  );
+};
+
+const FlourAllocation = ({
+  batches,
+  tests,
+}: {
+  batches: readonly ProductionBatch[];
+  tests: ReadonlyMap<string, QualityTestResult>;
+}) => {
+  const t = useT(overviewPanelMessages);
+  const [customer, choose] = useState<FlourCustomer>('bread');
+  const brief = flourBriefs[customer];
+  const candidates = batches.flatMap((batch) => {
+    if (
+      batch.materialType !== 'flour' ||
+      batch.disposition !== 'released' ||
+      batch.awaitingTest ||
+      !Number.isFinite(batch.availableKg) ||
+      !(batch.availableKg > 0)
+    )
+      return [];
+    const test = tests.get(batch.id);
+    if (test?.disposition !== 'released' || typeof test.damagedStarch !== 'number') return [];
+    return [
+      {
+        batch,
+        test,
+        fits: assayFits(test, customer),
+      },
+    ];
+  });
+
+  const kg = candidates.reduce((sum, { fits, batch }) => (fits ? sum + batch.availableKg : sum), 0);
+  return (
+    <details className="mb-3 text-xs text-slate-200">
+      <summary className="cursor-pointer">
+        {t('flourAllocation', { customer: t(customer), kg: formatKgTenths(kg) })}
+      </summary>
+      <select
+        className="my-2 rounded bg-slate-900 p-2"
+        aria-label={t('flourCustomer')}
+        value={customer}
+        onChange={(event) => choose(event.target.value as FlourCustomer)}
+      >
+        {flourCustomers.map((key) => (
+          <option key={key} value={key}>
+            {t(key)}
+          </option>
+        ))}
+      </select>
+      <p>
+        {t('flourBrief', {
+          low: formatFixed(brief.minProtein, 1),
+          high: formatFixed(brief.maxProtein, 1),
+          ash: formatFixed(brief.maxAsh, 2),
+          size: formatFixed(brief.maxSize, 0),
+          damage: formatFixed(brief.maxDamage, 1),
+        })}
+      </p>
+      <BuyerTrial key={customer} customer={customer} />
+      <ul className="max-h-48 overflow-y-auto">
+        {candidates.map(({ batch, test, fits }) => (
+          <li key={batch.id} className="mt-2 border-t border-slate-700 pt-1">
+            <div className={fits ? 'text-emerald-300' : 'text-amber-300'}>
+              {t(fits ? 'flourFits' : 'flourOutside', {
+                id: batch.id,
+                kg: formatKgTenths(batch.availableKg),
+              })}
+            </div>
+            {t('readingProtein', { value: formatFixed(test.proteinLevel, 1) })}
+            <FlourReadings test={test} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+};
+
 /** Which order a batch under its serving order's minimum is kept from, and which takes it. */
 const OrderFit: React.FC<{ order: CustomerOrder; offeredTo: CustomerOrder | null }> = ({
   order,
@@ -623,6 +878,7 @@ const LabResult: React.FC<{
         protein={test.proteinLevel}
         fallingNumber={test.fallingNumber}
       />
+      {batch.materialType === 'flour' && <FlourReadings test={test} />}
     </div>
   );
 };
@@ -666,14 +922,6 @@ export function dispositionReasonText(
     return translate(catalog as typeof overviewPanelMessages, reason.key as 'noteHold', params);
   };
   return (reasonKey && resolve(reasonKey)) ?? storedText;
-}
-
-/** A lot's supplier in the current language; a named supplier stays as written. */
-function lotSupplierText(lot: SourceLot): string {
-  if (lot.origin === 'opening_stock')
-    return translate(materialFlowStoreMessages, 'openingInventory');
-  if (lot.supplierKey) return translate(materialFlowStoreMessages, lot.supplierKey);
-  return lot.supplier;
 }
 
 /** Only the field strip subscribes to the clock. Progress is cut area;
@@ -857,16 +1105,6 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
       batch.qualityScore,
       order?.recipe.minimumQuality ?? null
     );
-    // The physical readings come from the stamped crop attributes of the lots
-    // under test; unstamped lots (no signed chronicle) give the long-standing
-    // readings.
-    const lots = useMaterialFlowStore.getState().sourceLots;
-    const readings = qcReadingsForLots(
-      batch.sourceContributions.map((source) => ({
-        crop: lots.get(source.lotId)?.crop,
-        amountKg: source.amount,
-      }))
-    );
     startQCTest(batch.packerId, {
       batchId,
       sourceLotIds,
@@ -887,11 +1125,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
             ? undefined
             : translate(overviewPanelMessages, 'noteRetest'),
       grade,
-      moistureContent: readings.moistureContent,
-      proteinLevel: readings.proteinLevel,
-      ashContent: readings.ashContent,
-      particleSize: readings.particleSize,
-      ...(readings.fallingNumber !== null ? { fallingNumber: readings.fallingNumber } : {}),
+      ...batchReadings(batch),
       ...(order ? { orderId: order.id, minimumQuality: order.recipe.minimumQuality } : {}),
       ...(typeof batch.qualityScore === 'number' && Number.isFinite(batch.qualityScore)
         ? { qualityScore: batch.qualityScore }
@@ -988,6 +1222,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
         </div>
       </div>
       <HarvestStrip />
+      <FlourAllocation batches={productionBatches} tests={latestTestByBatch} />
       {displayedBatches.length === 0 ? (
         <p className="py-2 text-xs text-slate-300">{t('firstBatch')}</p>
       ) : (
@@ -1375,6 +1610,7 @@ export const OverviewPanel: React.FC<{
     <div className="p-4 space-y-4 h-full overflow-y-auto overscroll-contain custom-scrollbar">
       {hasOpenProposals && <PartnerProposalCards show="cards" />}
       <OperationsPlayCard />
+      <OrderTrail />
       <WindmillLearningCard />
       <ProcessInspectionCard />
       <ShiftDebrief />
