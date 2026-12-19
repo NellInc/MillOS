@@ -276,6 +276,9 @@ export const Dock: React.FC<DockProps> = ({
     setMoreOpen(false);
   };
 
+  // On foot keep the workspace buttons and their badges within reach,
+  // without the full dashboard. Panel routing still follows the device.
+  const iconsOnly = isCompactLayout || (fpsMode && !sidebarVisible);
   // Stay centred in the viewport until the panel requires us to move left.
   // When the remaining workspace is narrower than the dock, centre in that space.
   const workspaceWidth = 'calc(100vw - var(--millos-sidebar-width, min(24rem, 42vw)))';
@@ -287,7 +290,9 @@ export const Dock: React.FC<DockProps> = ({
       className={`millos-glass fixed bottom-6 left-1/2 -translate-x-1/2 rounded-2xl flex items-center z-50 pointer-events-auto ${
         isCompactLayout
           ? 'p-1 gap-0.5 max-w-[calc(100vw-1rem)]'
-          : 'p-0 gap-0 w-[min(48rem,calc(100vw-2rem))]'
+          : iconsOnly
+            ? 'w-[21rem] p-1 justify-between'
+            : 'p-0 gap-0 w-[min(48rem,calc(100vw-2rem))]'
       }`}
       aria-label={t('navLabel')}
       role="navigation"
@@ -312,7 +317,7 @@ export const Dock: React.FC<DockProps> = ({
         label={t('itemOverview')}
         isActive={shownMode === 'overview'}
         onClick={(trigger) => handleModeChange('overview', trigger)}
-        isMobile={isCompactLayout}
+        isMobile={iconsOnly}
       />
       {/* Overview and Production opened one panel and differed only in the
           camera (report 09 F7), so Overview is the one entry. 'production'
@@ -324,7 +329,7 @@ export const Dock: React.FC<DockProps> = ({
           label={t('itemManagement')}
           isActive={shownMode === 'management'}
           onClick={(trigger) => handleModeChange('management', trigger)}
-          isMobile={isCompactLayout}
+          isMobile={iconsOnly}
         />
       )}
       {!isCompactLayout && (
@@ -334,7 +339,7 @@ export const Dock: React.FC<DockProps> = ({
           label={t('itemChronicle')}
           isActive={shownMode === 'chronicle'}
           onClick={(trigger) => handleModeChange('chronicle', trigger)}
-          isMobile={isCompactLayout}
+          isMobile={iconsOnly}
           badgeCount={chronicleCount}
           badgeDescription={describeAwaiting(chronicleCount)}
         />
@@ -345,7 +350,7 @@ export const Dock: React.FC<DockProps> = ({
         label={t('itemSafety')}
         isActive={shownMode === 'safety'}
         onClick={(trigger) => handleModeChange('safety', trigger)}
-        isMobile={isCompactLayout}
+        isMobile={iconsOnly}
         badgeCount={safetyCount}
         badgeTone="amber"
         badgeDescription={describeAwaiting(safetyCount)}
@@ -356,7 +361,7 @@ export const Dock: React.FC<DockProps> = ({
         label={t('itemScada')}
         isActive={shownMode === 'scada'}
         onClick={(trigger) => handleModeChange('scada', trigger)}
-        isMobile={isCompactLayout}
+        isMobile={iconsOnly}
       />
       <DockItem
         mode="settings"
@@ -364,7 +369,7 @@ export const Dock: React.FC<DockProps> = ({
         label={t('itemSettings')}
         isActive={shownMode === 'settings'}
         onClick={(trigger) => handleModeChange('settings', trigger)}
-        isMobile={isCompactLayout}
+        isMobile={iconsOnly}
       />
 
       <div className="relative shrink-0 border-l border-white/10 pl-1" ref={moreMenuRef}>

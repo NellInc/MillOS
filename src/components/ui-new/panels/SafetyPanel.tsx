@@ -31,6 +31,7 @@ import { recoverableLazy } from '../../../utils/recoverableLazy';
 import { RecoverableFeatureBoundary } from '../../ErrorBoundary';
 import { formatFixed, translate, useT } from '../../../i18n';
 import { safetyPanelMessages } from './SafetyPanel.messages';
+import { DustInspection } from './DustInspection';
 import { engageForkliftStop, releaseForkliftStop } from './forkliftStop';
 import { handleRovingKeyDown } from '../../../utils/rovingFocus';
 
@@ -565,6 +566,7 @@ export const SafetyPanel: React.FC = () => {
                     ? t('dustFilterElevated')
                     : t('dustNominal')}
               </p>
+              <DustInspection />
               <LearningNote entryId="milling-dust-explosions" />
             </section>
           </>

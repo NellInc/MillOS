@@ -1,4 +1,6 @@
 import React from 'react';
+import { recoverableLazy } from '../utils/recoverableLazy';
+import { RecoverableFeatureBoundary } from './ErrorBoundary';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { AppMotionConfig } from './AppMotionConfig';
@@ -16,7 +18,7 @@ import { MobileControlsOverlay, RotateDeviceOverlay } from './mobile/MobileContr
 import { CameraPresetIndicator } from './CameraController';
 import { FPSCrosshair, FPSInstructions } from './FirstPersonController';
 import { WalkInspectionCard } from './ui-new/widgets/ProcessInspectionCard';
-import { closeWalkSubject, useWalkSubject } from '../hooks/useWalkLesson';
+import { closeWalkSubject, useWalkSubject, useRoomConsole } from '../hooks/useWalkLesson';
 import { MobileFPSInstructions } from './mobile/MobileFirstPersonController';
 import type { ForkliftData } from './ForkliftSystem';
 import type { MachineData } from '../types';
@@ -220,6 +222,32 @@ interface DeferredOperationalUIProps {
   enableAudioReactive: boolean;
 }
 
+const RoomPanel = recoverableLazy(() => import('./SCADAPanel'));
+const leaveConsole = () => closeWalkSubject('controlRoom');
+
+export function WalkConsole() {
+  const instrumentTags = useRoomConsole((s) => s.tagIds);
+  const t = useT(deferredOperationalUIMessages);
+  return (
+    <RecoverableFeatureBoundary featureName="SCADA" onDismiss={leaveConsole}>
+      <React.Suspense
+        fallback={
+          <button
+            type="button"
+            className="fixed right-5 top-5 z-[60] bg-slate-900 p-3 text-white"
+            onClick={leaveConsole}
+            aria-label={t('closeConsole')}
+          >
+            <X />
+          </button>
+        }
+      >
+        <RoomPanel isOpen walkConsole onClose={leaveConsole} instrumentTags={instrumentTags} />
+      </React.Suspense>
+    </RecoverableFeatureBoundary>
+  );
+}
+
 /**
  * The complete DOM operations layer is intentionally loaded after the first
  * useful WebGL frame. This keeps SCADA, knowledge, and animation
@@ -377,7 +405,11 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
 
       {!fpsMode && <CameraPresetIndicator />}
       {fpsMode && walkLesson ? (
-        <WalkInspectionCard subject={walkLesson} />
+        walkLesson === 'controlRoom' ? (
+          <WalkConsole />
+        ) : (
+          <WalkInspectionCard subject={walkLesson} />
+        )
       ) : (
         <FPSCrosshair touch={touchControls} />
       )}

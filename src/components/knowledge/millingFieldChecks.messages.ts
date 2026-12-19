@@ -44,6 +44,26 @@ export const millingFieldChecksMessages = defineMessages({
     bakerTakeaway:
       'A low falling number marks sprout damage and high amylase enzyme activity, which weakens dough texture and cannot be removed in milling.',
 
+    didionPrompt: 'What did the earlier fires at Didion reveal to investigators?',
+    didionOpt0: 'Each incident had a different cause',
+    didionOpt1: 'Similar problems returned despite earlier investigations',
+    didionOpt2: 'The first recorded fire was in 2017',
+    didionTakeaway:
+      'The earlier fires had become routine. Closing a report alone tells us little about whether the problem came back.',
+    bosleyPrompt: 'What does the Cheshire fire service account establish about the silo?',
+    bosleyOpt0: 'The explosion began there',
+    bosleyOpt1: 'It held grain for milling',
+    bosleyOpt2: 'The subsequent fire involved wood flour there',
+    bosleyTakeaway:
+      'The account describes what burned after the explosion. It leaves the point of origin open.',
+    biasPrompt:
+      'A proposal contradicts the batch record. You follow it because the partner recommended it. Which error is this?',
+    biasOpt0: 'Commission: following advice despite contrary evidence',
+    biasOpt1: 'Omission: missing an event the system failed to flag',
+    biasOpt2: 'Neither, because another reader agreed',
+    biasTakeaway:
+      'The order and the batch record give you a way to judge the recommendation independently.',
+
     dustPrompt:
       'Why is a secondary flour dust explosion often far more destructive than the first?',
     dustOpt0:
@@ -100,6 +120,26 @@ export const millingFieldChecksMessages = defineMessages({
     bakerOpt2: 'Grão seco demais que precisa de descanso mais longo',
     bakerTakeaway:
       'Um número de queda baixo sinaliza dano por germinação e alta atividade enzimática, que prejudica a textura da massa e não pode ser removida na moagem.',
+
+    didionPrompt: 'O que os incêndios anteriores na Didion revelaram aos investigadores?',
+    didionOpt0: 'Cada ocorrência teve uma causa diferente',
+    didionOpt1: 'Problemas semelhantes voltaram apesar das investigações anteriores',
+    didionOpt2: 'O primeiro incêndio registrado foi em 2017',
+    didionTakeaway:
+      'Os incêndios anteriores viraram rotina. O encerramento de um relatório diz pouco sobre a repetição do problema.',
+    bosleyPrompt: 'O que o relato dos bombeiros de Cheshire confirma sobre o silo?',
+    bosleyOpt0: 'A explosão começou ali',
+    bosleyOpt1: 'Ele continha grãos para moagem',
+    bosleyOpt2: 'O incêndio posterior atingiu a farinha de madeira ali armazenada',
+    bosleyTakeaway:
+      'O relato descreve o que queimou após a explosão. O ponto de origem fica em aberto.',
+    biasPrompt:
+      'Uma proposta contradiz o registro do lote. Você a aceita porque o parceiro recomendou. Que erro é esse?',
+    biasOpt0: 'Comissão: seguir uma orientação apesar das evidências em contrário',
+    biasOpt1: 'Omissão: deixar passar um evento que o sistema não sinalizou',
+    biasOpt2: 'Nenhum, pois outra pessoa concordou',
+    biasTakeaway:
+      'O pedido e o registro do lote permitem avaliar a recomendação de forma independente.',
 
     dustPrompt:
       'Por que uma explosão secundária de poeira de farinha costuma ser muito mais destrutiva que a primeira?',

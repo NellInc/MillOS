@@ -16,8 +16,7 @@ type DecidedIncidentBell = { title: string; option: string };
 
 const OPTIONS = {
   en: {
-    // The card words 'accept' with the shared label; the bell uses this, the same words.
-    accept: 'Accept now',
+    accept: 'Accept lot',
     blend: 'Blend',
     refuse: 'Refuse the lot',
     isolate: 'Isolate the mill',
@@ -37,7 +36,7 @@ const OPTIONS = {
     manual: 'Manual control',
   },
   'pt-BR': {
-    accept: 'Aceitar agora',
+    accept: 'Aceitar lote',
     blend: 'Misturar',
     refuse: 'Recusar o lote',
     isolate: 'Isolar o moinho',
@@ -74,9 +73,9 @@ export const floorProposalMessages = defineMessages({
     bellIncidentProposed: (p: IncidentBell) =>
       `${p.title}. Partner: ${OPTIONS.en[p.option as keyof typeof OPTIONS.en] ?? p.option}.${askWindow('en', p.window)}`,
     bellIntakeDecided: (p: DecidedIntakeBell) =>
-      `Lot at falling number ${formatFixed(p.fallingNumber, 0, 'en')} s. The partner chose: ${OPTIONS.en[p.option as keyof typeof OPTIONS.en] ?? p.option}.`,
+      `Lot at falling number ${formatFixed(p.fallingNumber, 0, 'en')} s. Decision: ${OPTIONS.en[p.option as keyof typeof OPTIONS.en] ?? p.option}.`,
     bellIntakeRefused: (p: DecidedIntakeBell) =>
-      `Lot at falling number ${formatFixed(p.fallingNumber, 0, 'en')} s. The partner's answer could not run: ${OPTIONS.en[p.option as keyof typeof OPTIONS.en] ?? p.option}.`,
+      `Lot at falling number ${formatFixed(p.fallingNumber, 0, 'en')} s. Could not carry out: ${OPTIONS.en[p.option as keyof typeof OPTIONS.en] ?? p.option}.`,
     bellIncidentDecided: (p: DecidedIncidentBell) =>
       `${p.title}. The partner chose: ${OPTIONS.en[p.option as keyof typeof OPTIONS.en] ?? p.option}.`,
     bellRefused: (p: DecidedIncidentBell) =>
@@ -95,9 +94,9 @@ export const floorProposalMessages = defineMessages({
     bellIncidentProposed: (p: IncidentBell) =>
       `${p.title}. Parceiro: ${OPTIONS['pt-BR'][p.option as keyof typeof OPTIONS.en] ?? p.option}.${askWindow('pt-BR', p.window)}`,
     bellIntakeDecided: (p: DecidedIntakeBell) =>
-      `Lote com número de queda ${formatFixed(p.fallingNumber, 0, 'pt-BR')} s. O parceiro escolheu: ${OPTIONS['pt-BR'][p.option as keyof typeof OPTIONS.en] ?? p.option}.`,
+      `Lote com número de queda ${formatFixed(p.fallingNumber, 0, 'pt-BR')} s. Decisão: ${OPTIONS['pt-BR'][p.option as keyof typeof OPTIONS.en] ?? p.option}.`,
     bellIntakeRefused: (p: DecidedIntakeBell) =>
-      `Lote com número de queda ${formatFixed(p.fallingNumber, 0, 'pt-BR')} s. A resposta do parceiro não pôde ser executada: ${OPTIONS['pt-BR'][p.option as keyof typeof OPTIONS.en] ?? p.option}.`,
+      `Lote com número de queda ${formatFixed(p.fallingNumber, 0, 'pt-BR')} s. Não foi possível executar: ${OPTIONS['pt-BR'][p.option as keyof typeof OPTIONS.en] ?? p.option}.`,
     bellIncidentDecided: (p: DecidedIncidentBell) =>
       `${p.title}. O parceiro escolheu: ${OPTIONS['pt-BR'][p.option as keyof typeof OPTIONS.en] ?? p.option}.`,
     bellRefused: (p: DecidedIncidentBell) =>

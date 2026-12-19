@@ -249,6 +249,19 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
   // above does not run again. Start the tour unless it is already showing.
   const introStepRef = React.useRef(introStep);
   introStepRef.current = introStep;
+  // Walking away from an open tour is a dismissal for this session. An
+  // initial mobile walk still yields to the first tour camera as before.
+  useEffect(
+    () =>
+      useUIStore.subscribe((next, previous) => {
+        if (!next.fpsMode || previous.fpsMode || introStepRef.current === null) return;
+        introStepRef.current = null;
+        releaseTourClock();
+        setIntroStep(null);
+        useCameraStore.getState().cancelAnimation();
+      }),
+    [releaseTourClock]
+  );
   useEffect(() => {
     const replay = () => {
       if (introStepRef.current !== null) return;
@@ -659,6 +672,7 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
       {/* 1. Top HUD Layer - Desktop only (draggable, complex interactions) */}
       {!isCompactLayout && (
         <StatusHUD
+          compact={fpsMode && !isSidebarVisible}
           workspace={activeMode === 'production' ? t('productionFloor') : DOCK_LABELS[activeMode]}
           onFocusMachine={hudFocusMachine}
         />
@@ -692,10 +706,15 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
       <IncidentReplayControls />
 
       {/* A compact sheet owns this space. Keep the player mounted so playback continues. */}
-      <div hidden={isCompactLayout && mobilePanelVisible}>
+      <div hidden={(isCompactLayout && mobilePanelVisible) || (fpsMode && !isCompactLayout)}>
         <MillOSMusicPlayer
           sidebarVisible={!isCompactLayout && isSidebarVisible}
-          distractionFree={musicHeldForSafety || isSidebarVisible || mobilePanelVisible}
+          distractionFree={
+            musicHeldForSafety ||
+            isSidebarVisible ||
+            mobilePanelVisible ||
+            (fpsMode && !isCompactLayout)
+          }
           attentionHeld={musicHeldForSafety}
         />
       </div>

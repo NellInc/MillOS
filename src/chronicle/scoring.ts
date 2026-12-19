@@ -5,7 +5,7 @@
  */
 import { charterScore, TRAINING_MODE } from './charter';
 import { eraById } from './plans';
-import { MEDAL_POINTS } from './trials';
+import { GRADE_POINTS, MEDAL_POINTS } from './trials';
 import type { Charter, ChronicleLength, EraId, Medal } from './types';
 
 /**
@@ -82,6 +82,25 @@ function medalPoints(medal: Medal | null | undefined): number {
     : 0;
 }
 
+// Three graded shifts make a mill day. Each complete run of three below C
+// puts one grade point at risk. A sound shift breaks the run and earns one
+// back. Derive it from existing history so resumed games need no migration.
+export function gradeSetback(history: readonly number[]): number {
+  let streak = 0;
+  let points = 0;
+  for (const grade of history) {
+    if (!Number.isFinite(grade)) continue;
+    if (grade >= GRADE_POINTS.C) {
+      streak = 0;
+      points = Math.max(0, points - 1);
+    } else if (++streak === 3) {
+      streak = 0;
+      points = Math.min(3, points + 1);
+    }
+  }
+  return points;
+}
+
 export function scoreChronicle(input: ScoreInput): ScoreBreakdown {
   const trials = input.trialMedals.reduce((sum, medal) => sum + medalPoints(medal), 0);
   // Challenges are repeatable; the best three count.
@@ -92,11 +111,12 @@ export function scoreChronicle(input: ScoreInput): ScoreBreakdown {
     .reduce((sum, value) => sum + value, 0);
   const era = eraPoints(input.era, input.charter.length);
   const finiteGradePoints = input.gradePoints.filter(Number.isFinite);
-  const grades = finiteGradePoints.length
+  const averagePoints = finiteGradePoints.length
     ? Math.round(
         (finiteGradePoints.reduce((sum, value) => sum + value, 0) / finiteGradePoints.length) * 2
       )
     : 0;
+  const grades = Math.max(0, averagePoints - gradeSetback(finiteGradePoints));
   const charter = charterScore(input.charter);
   const standing = Number.isFinite(input.standing) ? Math.max(0, input.standing!) : 0;
   const longNight = Number.isFinite(input.longNight) ? Math.max(0, input.longNight!) : 0;

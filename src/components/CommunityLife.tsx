@@ -1,5 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { route42, routeAvailable } from '../stores/route42Ride';
+import { useWorldCardStore } from './worldCard/worldCardStore';
+import {
+  acknowledgeVisitor,
+  forwardTransfer,
+  noticeDoor,
+  passingSails,
+  COACH_PHASE,
+  welcomeAboard,
+} from './workers/workerPose';
+import { CoachCabin, createCoachDrive, steerCoach } from './scenery/CoachCabin';
+import { coachSeat } from './scenery/coachSeats';
+import { MeadowWay } from './scenery/MeadowWay';
+import { MILL_BOARDING_MARK } from '../constants/meadowWay';
+import { exposeKit, rainKit } from './workers/showerCanopy';
 import { meadowPad, millPad } from '../simulation/route42';
 import { useWheelchairMode } from '../stores/wheelchairMode';
 import { WHEELCHAIR } from '../constants/accessibilityLayout';
@@ -37,6 +51,7 @@ import {
   COMMUNITY_ROSTER,
   createCommunityGreeting,
   passingNeighbour,
+  teaNeighbour,
   walkingAside,
   communityPassengerAttention,
   sampleCommunityGreeting,
@@ -46,12 +61,16 @@ import {
   sampleCommunityCyclist,
   sampleCommunityBus,
   placeShuttleRider,
+  shuttleCrossing,
+  scheduledBell,
   sampleCommunityDelivery,
   advanceCommunityBusClock,
   advanceCommunityPeopleClock,
   advanceCommunityPresentationClock,
   hasCommunityBakerySupply,
   communityWorkResponse,
+  inspectionOrder,
+  followInspection,
   communityAgreementCue,
   communityAgreementResponse,
   placeCommunityAgreement,
@@ -210,6 +229,18 @@ function updateSeatCue(
   pose: ReturnType<typeof createCommunityPose>,
   yaw: number
 ) {
+  if (pose.aboard && pose.coachStep && pose.coachStep >= 0.54) {
+    const cue = motion.seat ?? (motion.seat = { amount: 0, support: 0, x: 0, z: 0, yaw: 0 });
+    cue.amount = THREE.MathUtils.smoothstep(pose.coachStep, 0.65, 1);
+    cue.support = THREE.MathUtils.smoothstep(pose.coachStep, 0.54, 0.65);
+    cue.x = cue.yaw = 0;
+    cue.z = -0.45 * (1 - cue.amount);
+    cue.coach = true;
+    cue.side = pose.coachSide;
+    cue.bellReach = pose.bellReach;
+    cue.lapel = pose.lapel;
+    return;
+  }
   if (!pose.seat) {
     motion.seat = undefined;
     return;
@@ -217,6 +248,8 @@ function updateSeatCue(
   const cue = motion.seat ?? (motion.seat = { amount: 0, support: 0, x: 0, z: 0, yaw: 0 });
   const dx = pose.seat.position[0] - pose.position[0],
     dz = pose.seat.position[2] - pose.position[2];
+  cue.coach = false;
+  cue.side = cue.bellReach = cue.lapel = undefined;
   cue.amount = pose.seat.amount;
   cue.support = pose.seat.support;
   cue.x = dx * Math.cos(yaw) - dz * Math.sin(yaw);
@@ -416,6 +449,7 @@ export function CommunityLife() {
           activity,
           task: emergency ? 'Holding safely for the site safety stop' : response.task,
         },
+        rain: rainKit(person.id),
         greeting: createCommunityGreeting(),
         appearance: getWorkerAppearance(person.role, COLOURS[i % COLOURS.length], person.id),
         aid,
@@ -429,6 +463,21 @@ export function CommunityLife() {
   const chair = useWheelchairMode((s) => s.enabled);
   const playerAid = useMemo(() => createMobilityState('wheelchair')!, []);
   const saloon = useRef<THREE.Group>(null);
+  const driver = useMemo(
+    () => ({
+      appearance: getWorkerAppearance('Passenger', '#163d4d', 'route-42-driver'),
+      motion: {
+        activity: 'break' as const,
+        groundSpeed: 0,
+        seated: true,
+        phase: 3.63,
+        saloonHidden: false,
+        enabled: false,
+        drive: createCoachDrive(),
+      },
+    }),
+    []
+  );
   const passengers = useMemo(
     () =>
       [-1, 1].map((side) => ({
@@ -443,14 +492,33 @@ export function CommunityLife() {
           groundSpeed: 0,
           seated: true,
           enabled: false,
-          phase: side > 0 ? 1.42 : 5.93,
+          phase: side > 0 ? COACH_PHASE.post : COACH_PHASE.reader,
           animationInterval: 1 / 30,
-          passenger: { side, bend: 0, brake: 0, door: 0 },
+          saloonHidden: false,
+          passenger: {
+            side,
+            bend: 0,
+            brake: 0,
+            door: 0,
+            sails: 0,
+            crossing: 0,
+            arrival: 0,
+            bell: false,
+          },
         },
       })),
     []
   );
-  const rideHistory = useRef({ yaw: 0, x: 0, z: 0, speed: 0, visible: false });
+  const rideHistory = useRef({
+    yaw: 0,
+    x: 0,
+    z: 0,
+    speed: 0,
+    visible: false,
+    open: false,
+    inside: false,
+    doorAge: 4,
+  });
   const bicycle = useRef(sampleCommunityCyclist(initialHour)).current;
   const delivery = sampleCommunityDelivery(initialHour);
   const cart = useRef({
@@ -495,6 +563,7 @@ export function CommunityLife() {
             const resident = residents[index];
             if (!resident) return;
             resident.hour = actor.hour;
+            resident.pose.inspectionTrip = undefined;
             resident.pose.seat = undefined;
             resident.motion.seat = undefined;
             Object.assign(resident.pose, actor.pose);
@@ -672,16 +741,77 @@ export function CommunityLife() {
       cabin.position.set(bus.x, 0, bus.z);
       cabin.rotation.y = bus.rotation;
       const close = camera.position.distanceToSquared(cabin.position) < 45 * 45;
+      const reset = !last.visible || !bus.visible || reframe || reducedMotion || !close;
+      const returning =
+        route42.phase === 'travel' &&
+        route42.stop === 'meadow' &&
+        (game.weather === 'clear' || game.weather === 'cloudy') &&
+        game.gameTime > 6 &&
+        game.gameTime < 19.45;
+      noticeDoor(
+        last,
+        bus.doorProgress,
+        route42.riding && route42.transfer >= 0.28,
+        reset ? -1 : dt
+      );
+      const crossing = route42.active
+        ? route42.phase === 'board' || route42.phase === 'exit'
+          ? Math.sin(Math.PI * route42.transfer)
+          : 0
+        : bus.doorsOpen && close
+          ? shuttleCrossing(clocks.current.bus)
+          : 0;
+      const bell = bus.visible && !route42.active && scheduledBell(clocks.current.bus);
       for (const { motion, side } of passengers) {
         const cue = motion.passenger;
-        motion.enabled = bus.visible && moving && !reducedMotion && close && dt > 0;
-        if (!last.visible || !bus.visible || reframe || reducedMotion) {
-          cue.bend = cue.brake = cue.door = 0;
-        } else if (motion.enabled) {
-          cue.bend = THREE.MathUtils.damp(cue.bend, bend, 4, dt);
-          cue.brake = THREE.MathUtils.damp(cue.brake, brake, 3, dt);
-          cue.door = THREE.MathUtils.damp(cue.door, bus.doorProgress, side > 0 ? 3 : 1.6, dt);
+        cue.bell = bell;
+        motion.saloonHidden = !cabin.visible;
+        // A held sun or a gap between plant ticks can leave the bus stationary
+        // while the game runs. Hands and eyes follow the render clock; only
+        // the road cues and steering need a positive transport interval.
+        motion.enabled = bus.visible && moving && !reducedMotion && close && delta > 0;
+        if (reset) {
+          cue.bend = cue.brake = cue.door = cue.sails = cue.crossing = cue.arrival = 0;
+        } else if (motion.enabled && dt > 0) {
+          // The carrier braces around the satchel; the reader follows the
+          // corner a little later. Both ease back more slowly on release.
+          const brace = side > 0;
+          // A stop request gives the regulars time to gather their things.
+          // Also react to the final braking phase on a player journey.
+          const arrival = bell
+            ? 1
+            : route42.riding && route42.phase === 'travel'
+              ? THREE.MathUtils.smoothstep(brake, 0.16, 0.72) *
+                (1 - THREE.MathUtils.smoothstep(speed, 0.8, 4.2))
+              : 0;
+          cue.arrival = THREE.MathUtils.damp(cue.arrival, arrival, brace ? 3.1 : 1.83, dt);
+          cue.crossing = THREE.MathUtils.damp(cue.crossing, crossing, brace ? 6 : 4, dt);
+          cue.bend = THREE.MathUtils.damp(cue.bend, bend, brace ? 5.4 : 3.5, dt);
+          cue.brake = THREE.MathUtils.damp(
+            cue.brake,
+            brake,
+            Math.abs(brake) > Math.abs(cue.brake) ? (brace ? 5 : 3.8) : brace ? 3.1 : 2.6,
+            dt
+          );
+          cue.door = THREE.MathUtils.damp(
+            cue.door,
+            bus.doorProgress * welcomeAboard(last.doorAge, side),
+            side > 0 ? 4 : 3,
+            dt
+          );
+          const sails = returning ? passingSails(bus.x, bus.z, bus.rotation, side) : 0;
+          cue.sails = THREE.MathUtils.damp(cue.sails, sails, 6, dt);
         }
+      }
+      driver.motion.saloonHidden = !cabin.visible;
+      driver.motion.enabled = passengers[0].motion.enabled && dt > 0;
+      const drive = driver.motion.drive;
+      if (reset) steerCoach(drive, 0, 0);
+      else if (driver.motion.enabled) {
+        // Steering follows the turn even at walking speed. Hold the mirror
+        // check through the entire boarding cycle, including lift travel.
+        const turn = THREE.MathUtils.clamp(Math.sin(yaw) / (dt * 0.72), -1, 1);
+        steerCoach(drive, turn, bus.doorProgress, dt);
       }
       last.visible = bus.visible;
       last.speed = active ? speed : dt > 0 ? 0 : last.speed;
@@ -745,13 +875,23 @@ export function CommunityLife() {
           actor.person,
           actor.person.district === 'bus' || actor.person.shuttle
             ? clocks.current.bus
-            : actor.person.district === 'commute'
+            : actor.person.district === 'commute' || actor.person.district === 'meadow'
               ? clocks.current.people
               : actor.hour,
           reducedMotion
         ),
         actor.pose
       );
+      if (actor.person.id === 'mill-engineer') {
+        followInspection(
+          actor.person,
+          actor.pose,
+          operations,
+          actor.hour,
+          moving ? clocks.current.people - previousPeopleHour : 0,
+          reframe || reducedMotion || !!agreement?.placement
+        );
+      }
       const aboard =
         !route42.active &&
         placeShuttleRider(actor.person, clocks.current.bus, bus, actor.pose, reducedMotion);
@@ -791,6 +931,8 @@ export function CommunityLife() {
       if (actor.person.district === 'village' && actor.person.mobility === 'wheelchair')
         placeChairOnTownHallRamp(root);
       root.visible = pose.visible;
+      if (actor.rain)
+        exposeKit(actor.rain, game.weather === 'rain' || game.weather === 'storm', pose);
       motion.activity = emergency && !pose.seated ? 'idle' : pose.activity;
       motion.seated = pose.seated;
       // In the cab: hands on the wheel, eyes on the way it goes (forkliftCrew.ts).
@@ -803,7 +945,7 @@ export function CommunityLife() {
             )
           : undefined;
       updateSeatCue(motion, pose, root.rotation.y);
-      motion.seatFloorOffset = actor.person.district === 'bus' ? 0.048 : 0;
+      motion.seatFloorOffset = !aboard && actor.person.district === 'bus' ? 0.048 : 0;
       motion.cycling = actor.person.role === 'Cyclist';
       motion.cyclePhase = bicycle.pedalPhase;
       motion.cartGrip = actor.person.id === 'village-courier' ? drop.cartGrip : undefined;
@@ -832,6 +974,12 @@ export function CommunityLife() {
               Math.hypot(pose.position[0] - oldX, pose.position[2] - oldZ) / delta
             )
           : 0;
+      if (aboard && pose.coachStep && moving && !jump && !reducedMotion)
+        motion.groundSpeed = (pose.coachPace ?? 0) * gaitScale;
+      motion.forwardTransfer =
+        motion.groundSpeed > 0 && !coupled && !reframe
+          ? forwardTransfer(pose.position[0] - oldX, pose.position[2] - oldZ, root.rotation.y)
+          : 0;
       // Cosmetic motion is omitted far away. Semantic poses still
       // update in WorkerModel when enabled is false.
       const distanceSquared = camera.position.distanceToSquared(root.position);
@@ -858,6 +1006,14 @@ export function CommunityLife() {
       // A trip shown from its doorway is a person standing there, not mid-stride.
       if (reducedMotion && motion.activity === 'walking') motion.activity = 'idle';
       motion.briefing = !emergency && agreement?.state === 'briefing';
+      motion.inspection =
+        actor.person.role === 'Engineer' &&
+        pose.activity === 'working' &&
+        !pose.departingDuty &&
+        !emergency &&
+        !agreement?.state
+          ? inspectionOrder(actor.person, operations)?.phase
+          : undefined;
       Object.assign(root.userData, {
         activity: motion.activity,
         task,
@@ -874,6 +1030,8 @@ export function CommunityLife() {
       });
     }
     // Second pass: all recipients now have this frame's pose, not a mixture of frames.
+    const card = useWorldCardStore.getState().card;
+    const visitor = !held && !jump && card?.kind === 'resident' ? card.personId : null;
     for (let i = 0; i < residents.length; i++) {
       const actor = residents[i],
         root = roots.current[i];
@@ -900,6 +1058,11 @@ export function CommunityLife() {
         !motion.cartGrip
           ? THREE.MathUtils.clamp(Math.atan2(Math.sin(routeTurn), Math.cos(routeTurn)), -0.6, 0.6)
           : communityPassengerAttention(actor.person, actor.pose, bus);
+      // Check the step, then look into the saloon. Do not rotate a chair
+      // away from its wheel contacts or steer the root with the glance.
+      if (actor.pose.aboard && motion.enabled && !emergency && !jump && bus.doorsOpen) {
+        motion.attentionYaw = (actor.pose.activity === 'walking' ? 0.29 : -0.21) * bus.doorProgress;
+      }
       // The nearest passing colleague can receive a nod, not a work gesture.
       // The priority order keeps the turn, bus, tools and real greetings legible.
       const neighbour =
@@ -910,11 +1073,12 @@ export function CommunityLife() {
         !motion.briefing &&
         !motion.cartGrip &&
         !motion.drive &&
-        !motion.seat &&
         motion.activity === actor.pose.activity &&
         Math.abs(motion.attentionYaw) < 0.15 &&
         motion.animationInterval !== 1 / 15
-          ? passingNeighbour(actor.person, actor.pose, residents, motion.encounterId)
+          ? motion.seat
+            ? teaNeighbour(actor.person, actor.pose, residents)
+            : passingNeighbour(actor.person, actor.pose, residents, motion.encounterId)
           : undefined;
       motion.encounterId = neighbour?.person.id ?? null;
       motion.walkingAside = neighbour
@@ -936,7 +1100,11 @@ export function CommunityLife() {
         );
       }
       root.userData.attentionYaw = actor.motion.attentionYaw;
+      const addressed =
+        visitor === actor.person.id &&
+        acknowledgeVisitor(motion, root, actor.appearance.heightScale, camera.position);
       actor.motion.greeting =
+        !addressed &&
         !emergency &&
         !actor.motion.briefing &&
         actor.motion.activity === 'idle' &&
@@ -964,41 +1132,45 @@ export function CommunityLife() {
         visible={enabled}
         userData={{ noStaticBatch: true }}
       >
-        {residents.map(({ person, appearance, motion, pose, userData, aid, pager }, index) => (
-          <group
-            key={person.id}
-            name={person.id}
-            ref={(node) => {
-              roots.current[index] = node;
-              const site = CREW_SITE_BY_OPERATOR.get(person.id);
-              if (site) forkliftCrewLive(site.forkliftId).operatorRoot = node;
-            }}
-            position={pose.position}
-            rotation={[0, pose.rotation, 0]}
-            visible={pose.visible}
-            userData={userData}
-          >
-            <WorkerModel
-              appearance={appearance}
-              motion={motion}
-              ridesShuttle={person.district === 'bus' || person.shuttle === true}
-            />
-            {aid && <MobilityAidProp state={aid} />}
-            {pager && <AlertPager />}
+        {residents.map(
+          ({ person, appearance, motion, pose, userData, aid, pager, rain }, index) => (
             <group
+              key={person.id}
+              name={person.id}
               ref={(node) => {
-                labels.current[index] = node;
+                roots.current[index] = node;
+                const site = CREW_SITE_BY_OPERATOR.get(person.id);
+                if (site) forkliftCrewLive(site.forkliftId).operatorRoot = node;
               }}
-              userData={{ [SELF_PLACED]: true }}
+              position={pose.position}
+              rotation={[0, pose.rotation, 0]}
+              visible={pose.visible}
+              userData={userData}
             >
-              <AgreementLabel personId={person.id} />
+              <WorkerModel
+                appearance={appearance}
+                motion={motion}
+                rain={rain}
+                ridesShuttle={person.district === 'bus' || person.shuttle === true}
+              />
+              {aid && <MobilityAidProp state={aid} />}
+              {pager && <AlertPager />}
+              <group
+                ref={(node) => {
+                  labels.current[index] = node;
+                }}
+                userData={{ [SELF_PLACED]: true }}
+              >
+                <AgreementLabel personId={person.id} />
+              </group>
             </group>
-          </group>
-        ))}
+          )
+        )}
       </group>
       <group name="world-community-details" visible={enabled} userData={{ noStaticBatch: true }}>
         <WorkerContacts roots={roots} residents={residents} />
         <CommunityDetails bakeryStocked={bakeryStocked} />
+        <MeadowWay />
         <CommunityBus pose={bus} />
         {chair && (
           <group name="route-42-passenger-chair" ref={chairRoot} visible={false}>
@@ -1006,8 +1178,11 @@ export function CommunityLife() {
           </group>
         )}
         <group name="route-42-saloon" ref={saloon} visible={false}>
+          <CoachCabin cue={passengers[0].motion.passenger} drive={driver.motion.drive}>
+            <WorkerModel appearance={driver.appearance} motion={driver.motion} ridesShuttle />
+          </CoachCabin>
           {passengers.map(({ side, appearance, motion }) => (
-            <group key={side} position={[side * 0.65, 0.58, side > 0 ? 0 : -1.3]}>
+            <group key={side} position={coachSeat(side).origin}>
               <WorkerModel appearance={appearance} motion={motion} ridesShuttle />
             </group>
           ))}
@@ -1015,11 +1190,9 @@ export function CommunityLife() {
         {[millPad, meadowPad].map((pad) => (
           <group
             key={pad.x}
-            position={[
-              pad === millPad ? 28.37 : 11.31,
-              EXTERIOR_LAYERS.groundOverlay,
-              pad === millPad ? 136.62 : pad.z,
-            ]}
+            position={
+              pad === millPad ? MILL_BOARDING_MARK : [11.31, EXTERIOR_LAYERS.groundOverlay, pad.z]
+            }
             rotation={[0, pad === millPad ? Math.PI : 0, 0]}
           >
             <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>

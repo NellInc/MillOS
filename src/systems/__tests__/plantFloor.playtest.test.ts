@@ -1,7 +1,7 @@
 /**
  * Intake and incidents on the real tick (plan items 3.1, 3.5): a review
- * instrument beside plantMeasure.playtest.test.ts, whose `runPolicy` it drives
- * (the same stores, the same mirrored component calls; read that file's
+ * instrument beside plantMeasure.playtest.test.ts, using the same plantDriver.ts
+ * (the same stores, the same mirrored component calls; read the driver's
  * header). Inert in the ordinary suite: each block runs only when its output
  * path is given (MILLOS_PLANT_INTAKE_OUT, MILLOS_PLANT_INCIDENT_OUT).
  *
@@ -20,8 +20,9 @@ import {
   runPolicy,
   type ArmResult,
   type Policy,
-} from './plantMeasure.playtest.test';
+} from './plantDriver';
 import { STANDARD_GAME_SPEED } from '../../simulation/pace';
+import { PROGRAMME_RUSH } from '../../simulation/programmes';
 import { usePartnerProposalStore } from '../../stores/partnerProposalStore';
 import { useOperationsCampaignStore } from '../../stores/operationsCampaignStore';
 import { useChronicleStore } from '../../stores/chronicleStore';
@@ -471,8 +472,14 @@ describe.skipIf(!INCIDENT_OUT)('incidents: two answers, neither right in every p
       // Due soon: a programme whose due windows are a quarter shorter (the
       // harness's dueScale), so a truck an hour late can make an order late.
       const due = { kind: 'delayed_truck', when: 'due-soon', fromShift: 1 } as const;
-      // (dueScale scales orders the harness's own Accept takes, so it accepts.)
+      // Accept directly so the driver scales the windows before checking the incident.
       const tight: Partial<Policy> = { dueScale: 0.75, accepts: true };
+      // The rush is due in 125 minutes. Give even that first order the full
+      // five hours incidentSituation requires, without changing live deadlines.
+      const loose: Partial<Policy> = {
+        dueScale: 300 / PROGRAMME_RUSH.windowMinutes,
+        accepts: true,
+      };
       const slack = { kind: 'delayed_truck', when: 'slack', fromShift: 1 } as const;
       const runs = [
         floorRun(arm('dt-due-wait', { ...due, answer: 'wait' }, tight), shifts, out, INCIDENT_OUT!),
@@ -482,15 +489,20 @@ describe.skipIf(!INCIDENT_OUT)('incidents: two answers, neither right in every p
           out,
           INCIDENT_OUT!
         ),
-        floorRun(arm('dt-slack-wait', { ...slack, answer: 'wait' }), shifts, out, INCIDENT_OUT!),
         floorRun(
-          arm('dt-slack-relief', { ...slack, answer: 'relief' }),
+          arm('dt-slack-wait', { ...slack, answer: 'wait' }, loose),
+          shifts,
+          out,
+          INCIDENT_OUT!
+        ),
+        floorRun(
+          arm('dt-slack-relief', { ...slack, answer: 'relief' }, loose),
           shifts,
           out,
           INCIDENT_OUT!
         ),
         floorRun(arm('dt-due-partner', due, tight), shifts, out, INCIDENT_OUT!),
-        floorRun(arm('dt-slack-partner', slack), shifts, out, INCIDENT_OUT!),
+        floorRun(arm('dt-slack-partner', slack, loose), shifts, out, INCIDENT_OUT!),
       ];
       for (const s of runs) {
         expect(s.incident.raised).toBe(1);
@@ -498,6 +510,8 @@ describe.skipIf(!INCIDENT_OUT)('incidents: two answers, neither right in every p
       }
       expect(runs[0].incident.best.relief ?? 0).toBe(1);
       expect(runs[3].incident.best.wait ?? 0).toBe(1);
+      expect(runs[4].incident.chosen.relief).toBe(1);
+      expect(runs[5].incident.chosen.wait).toBe(1);
     }
   );
 

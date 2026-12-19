@@ -15,6 +15,21 @@ import { useDracoGLTF } from '../../utils/dracoLoader';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { applyWorldSurface } from '../../utils/worldSurface';
 import { lightInCoach } from '../scenery/coachLighting';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
+import { consoleFingers } from '../workers/consoleFingers';
+import { consoleForelock, roundConsoleJaw, tailorHands } from '../workers/consoleSculpt';
+import { consolePortrait } from '../workers/consolePortrait';
+import { consoleHeadset } from '../workers/consoleHeadset';
+import { coachKeepsake } from '../workers/coachKeepsakes';
+import { DISTANCE_LOD } from '../performance/DistanceLod';
+import {
+  createAccessoryDetail,
+  journeyFitting,
+  journeyFace,
+  journeyHands,
+  shapeWorkerLikeness,
+} from '../workers/workerTailoring';
+import { makeCanopy, poseCanopy, showers, type RainKit } from '../workers/showerCanopy';
 import { createWorkerHelmet } from '../workers/workerHelmet';
 import { tailorWorkerShirt } from '../workers/workerOverShirt';
 import {
@@ -29,6 +44,7 @@ import {
   portraitSkin,
   shapeCheeks,
 } from '../workers/workerPortrait';
+import { portraitLids } from '../workers/portraitLids';
 import { sculptWorkerProfile } from '../workers/workerFacialProfile';
 import { WORKER_ASSET_PATHS } from '../../constants/worldAssetUrls';
 import type { WorkerAppearance, WorkerBodyType, WorkerWorkAction } from '../workers/workerTypes';
@@ -64,9 +80,16 @@ import {
   createWorkerFaceExpression,
   sampleWorkerBlink,
   sampleWorkerGesture,
+  sampleInspectionGesture,
+  journeyMotion,
+  passengerFocus,
   passengerGesture,
+  sampleCoachDriverGesture,
+  sampleConsoleGesture,
   sampleWorkerGreeting,
   sampleRecognition,
+  visitorGreeting,
+  WALK_VISITOR,
   createWorkerGaze,
   sampleWorkerGaze,
   WORKER_TRAY_MOUNT,
@@ -404,7 +427,12 @@ export function createWorkerFaceColours(
         -(((Math.abs(point.x) - 0.041) / 0.027) ** 2 + ((point.y - cheekY - 0.045) / 0.021) ** 2)
       ) * front;
     const lip = Math.exp(-((point.x / 0.027) ** 2 + ((point.y - 0.021) / 0.011) ** 2)) * front;
-    const shadeDrop = Math.min(0.024, jaw + browShadow + 0.02 * socket + 0.014 * lip);
+    // Shade the concha inside the warm outer rim.
+    const fold = ear * ear * ear * THREE.MathUtils.smoothstep(Math.abs(point.x), 0.072, 0.092);
+    const shadeDrop = Math.min(
+      0.024,
+      jaw + browShadow + 0.02 * socket + 0.014 * lip + 0.024 * fold
+    );
     colours.set(
       [
         1 + warmth * 0.045 - shadeDrop,
@@ -463,6 +491,7 @@ export interface WorkerModelProps {
   appearance: WorkerAppearance;
   /** Use saloon lighting and resolve the stop's kerb only on shuttle routes. */
   ridesShuttle?: boolean;
+  rain?: RainKit | null;
   /** Mutable, read each frame after the simulation advances. */
   motion: WorkerMotionState;
 }
@@ -524,7 +553,7 @@ const TASK_CLIPS: Record<WorkerWorkAction, WorkerClipName> = {
  * the masculine walk was ~8% fast, the feminine walk ~25% slow (half the roster
  * moonwalked), and the masculine run ~30% slow so the feet skated forward.
  */
-const CLIP_GROUND_SPEED: Record<WorkerBodyType, { walk: number; run: number }> = {
+export const CLIP_GROUND_SPEED: Record<WorkerBodyType, { walk: number; run: number }> = {
   masculine: { walk: 1.352, run: 2.935 },
   feminine: { walk: 1.082, run: 2.348 },
 };
@@ -714,18 +743,23 @@ export function setWorkerPupilPose(
   mesh: THREE.InstancedMesh,
   amount: number,
   horizontal = 0,
-  vertical = 0
+  vertical = 0,
+  dilation = 1
 ) {
   const closure = Number.isFinite(amount) ? THREE.MathUtils.clamp(amount, 0, 1) : 0;
   const surfaces = mesh.userData.workerEyeSurfaces as readonly WorkerEyeSurface[] | undefined;
   const x = surfaces && Number.isFinite(horizontal) ? THREE.MathUtils.clamp(horizontal, -1, 1) : 0;
   const y = surfaces && Number.isFinite(vertical) ? THREE.MathUtils.clamp(vertical, -1, 1) : 0;
+  const radius =
+    surfaces && Number.isFinite(dilation) ? THREE.MathUtils.clamp(dilation, 0.68, 1) : 1;
   if (
+    (mesh.userData.workerPupilRadius ?? 1) === radius &&
     (mesh.userData.workerBlinkClosure ?? 0) === closure &&
     (mesh.userData.workerGazeX ?? 0) === x &&
     (mesh.userData.workerGazeY ?? 0) === y
   )
     return;
+  mesh.userData.workerPupilRadius = radius;
   mesh.userData.workerBlinkClosure = closure;
   mesh.userData.workerGazeX = x;
   mesh.userData.workerGazeY = y;
@@ -737,6 +771,11 @@ export function setWorkerPupilPose(
     const offset = instance * 16,
       surface = surfaces?.[instance];
     if (surface) {
+      // Only scale the two tangents. The corneal mount and inset stay fixed.
+      for (let axis = 0; axis < 3; axis++) {
+        array[offset + axis] *= radius;
+        array[offset + 4 + axis] *= radius;
+      }
       const horizontalMetres = x * Math.max(0, Math.min(0.004, surface.halfWidth - 0.005 - 0.0006));
       const verticalMetres = y * Math.max(0, Math.min(0.0013, surface.halfHeight - 0.008 - 0.0006));
       for (let axis = 0; axis < 3; axis++)
@@ -905,7 +944,10 @@ function createAccessoryMaterials(appearance: WorkerAppearance): AccessoryMateri
   };
 }
 
+const kitDetail = visualTerm('journeyNearKit');
+
 interface BoneMountProps {
+  detail?: React.RefCallback<THREE.Group>;
   bone: THREE.Object3D | null;
   name: string;
   position?: THREE.Vector3Tuple;
@@ -915,6 +957,7 @@ interface BoneMountProps {
 }
 
 const BoneMount: React.FC<BoneMountProps> = ({
+  detail,
   bone,
   name,
   position = [0, 0, 0],
@@ -924,7 +967,7 @@ const BoneMount: React.FC<BoneMountProps> = ({
 }) => {
   if (!bone) return null;
   return createPortal(
-    <group name={name} position={position} rotation={rotation} scale={scale}>
+    <group ref={detail} name={name} position={position} rotation={rotation} scale={scale}>
       {children}
     </group>,
     bone
@@ -1279,9 +1322,17 @@ varying vec2 vWorkerEyeUv;`
 // Take derivatives before neighbouring fragments can diverge at a UV seam.
 vec2 eyeD = vWorkerEyeUv - vec2(0.5) - workerIrisOffset.xy;
 float closedLid = smoothstep(.52,.94,workerIrisOffset.z);
-float eyeR = length(eyeD * vec2(1.43, 1.08));
+// Hazel's globe, projected onto the fitted eye plane. Shorten the
+// turning meridian only; keep the corneal reflection independent of it.
+vec2 turn = workerIrisOffset.xy * vec2(2.7, 3.2);
+vec2 stroma = (eyeD + .52 * turn * dot(turn, eyeD)) * vec2(1.43, 1.08);
+float eyeR = length(stroma);
 float eyePixel = clamp(fwidth(eyeR), 0.035, 0.22);
 vec2 lid = vWorkerEyeUv - .5;
+// A downcast gaze draws the upper lid after it. The lower rim barely
+// travels, keeping a sliver of light below an upward glance.
+float descent = clamp(-workerIrisOffset.y, -.055, .065);
+lid.y += descent * mix(.22, 1.38, smoothstep(-.25, .24, lid.y));
 float across = lid.x*lid.x;
 float lidDist = lid.y + .43*across;
 vec2 almond=vec2(lid.x*1.88,(lid.y+.014+.194*across)*(2.62+2.43*across));
@@ -1291,12 +1342,13 @@ float lidWidth = fwidth(lidDist);
 // to that skin, leaving an almond-shaped aperture on the original front.
 if (vWorkerEyeUv.x < -.5 || aperture > 1.02 && dot(vWorkerEyeUv,vWorkerEyeUv) > .0001) discard;
 if (dot(vWorkerEyeUv, vWorkerEyeUv) > 0.0001) {
-  float eyeAngle = eyeR > 0.0001 ? atan(eyeD.y, eyeD.x) : 0.0;
+  float eyeAngle = eyeR > 0.0001 ? atan(stroma.y, stroma.x) : 0.0;
   // At aisle distance the iris is only a few pixels across. Filter its
   // outline and retire individual fibres before they can crawl in motion.
   float irisMask = 1.0 - smoothstep(0.382 - eyePixel, 0.382 + eyePixel, eyeR);
   float limbal = smoothstep(0.292, 0.384, eyeR);
-  float fibers = 0.95 + 0.19 * sin(eyeAngle * 18.0 + eyeR * 8.0)
+  float fibers = .96 + (.22*sin(eyeAngle*18.0 + eyeR*8.0)
+    + .14*sin(eyeAngle*29.0 - eyeR*14.0))
     * smoothstep(0.14, 0.39, eyeR) * (1.0 - smoothstep(0.035, 0.085, eyePixel));
   vec3 irisBase = mix(
     diffuseColor.rgb * 1.88 + vec3(0.075, 0.052, 0.033),
@@ -1307,7 +1359,10 @@ if (dot(vWorkerEyeUv, vWorkerEyeUv) > 0.0001) {
   float crescent = smoothstep(0.015, 0.31, -eyeD.y) * (1.0 - limbal);
   vec3 irisCol = irisBase * fibers * (1.0 - 0.72 * limbal)
     + (irisBase * 0.58 + vec3(0.034,0.045,0.052)) * crescent;
-  float upperLid = mix(0.59, 1.0, 1.0 - smoothstep(0.46, 0.95, vWorkerEyeUv.y));
+  float upperLid = 1.0 - .57*smoothstep(-.055,.32,lidDist+.31*across);
+  irisCol *= upperLid;
+  // Tear film catches a narrow line of sky along the lower margin.
+  float waterline = smoothstep(.67,.91,aperture)*(1.-smoothstep(-.21,-.08,lid.y));
   float cornerShade = 1.0 - 0.18 * smoothstep(0.30, 0.52, abs(eyeD.x));
   vec3 scleraCol = mix(vec3(.84,.845,.8),vec3(.78,.59,.52),smoothstep(.29,.5,abs(lid.x))) * upperLid * cornerShade;
   vec3 eyeCol = mix(scleraCol, irisCol * mix(0.82, 1.0, upperLid), irisMask);
@@ -1316,13 +1371,13 @@ if (dot(vWorkerEyeUv, vWorkerEyeUv) > 0.0001) {
   float lash = smoothstep(.198,.30,lidDist+.38*across)*fade;
   lash = max(lash,.54*smoothstep(.71,1.01,aperture)*fade);
   float glintWidth = max(eyePixel, 0.034);
-  float glint = (1.0 - smoothstep(0.02, 0.092 + glintWidth, length(eyeD - vec2(-0.143, 0.19))))
+  float glint = (1.0 - smoothstep(0.02, 0.092 + glintWidth, length(eyeD + .54*workerIrisOffset.xy - vec2(-0.143, 0.19))))
     * 0.144 / (0.092 + glintWidth);
   float bounce = 1.0 - smoothstep(0.03, 0.088, length(eyeD - vec2(0.22, -0.18)));
   // At full closure the real quad still has an 8% return. Finish that
   // sliver as a lash instead of leaving a thin white glint in a closed eye.
   vec3 windowCol=vec3(1.28,1.43,1.51)*(glint + 0.36*bounce)*fade;
-  diffuseColor.rgb = mix(eyeCol+windowCol,vec3(.032,.019,.012),max(lash,closedLid));
+  diffuseColor.rgb = mix(eyeCol+windowCol+vec3(.18,.22,.24)*waterline*fade,vec3(.032,.019,.012),max(lash,closedLid));
 }`
       )
       .replace(
@@ -1338,7 +1393,7 @@ if (dot(vWorkerEyeUv,vWorkerEyeUv) > .0001) {
 }`
       );
   };
-  material.customProgramCacheKey = () => 'millos-worker-eye-v8';
+  material.customProgramCacheKey = () => 'millos-worker-eye-v9';
   return material;
 }
 
@@ -1413,7 +1468,7 @@ function createSurfaceMaterial(
   }
   if (surface === 'skin')
     return portrait
-      ? portraitSkin(physical, portrait, appearance.bodyType)
+      ? portraitSkin(physical, portrait, appearance.bodyType, !!appearance.coachRole)
       : applyWorldSurface(physical, 'skin');
   if (surface === 'hair' && portrait) return groomHair(physical, portrait);
   if (surface === 'eye') return applyWorkerEyeShader(physical, irisOffset);
@@ -1541,6 +1596,8 @@ function heldMountPosition(
 }
 
 const WorkerAccessories: React.FC<{
+  atConsole: boolean;
+  smallKit: React.RefCallback<THREE.Group>;
   appearance: WorkerAppearance;
   model: THREE.Group;
   materials: AccessoryMaterials;
@@ -1560,6 +1617,8 @@ const WorkerAccessories: React.FC<{
   model,
   materials,
   toolRef,
+  atConsole,
+  smallKit,
   faceRef,
   pupilRef,
   hair,
@@ -1580,6 +1639,11 @@ const WorkerAccessories: React.FC<{
   );
   const eyeCentre = WORKER_EYE_CENTRES[appearance.bodyType];
   const hearingFit = WORKER_HEARING_FIT[appearance.bodyType];
+  const headset = useMemo(
+    () => (atConsole ? consoleHeadset(appearance.bodyType) : null),
+    [atConsole, appearance.bodyType]
+  );
+  useEffect(() => () => headset?.dispose(), [headset]);
   const hairScale =
     appearance.hairStyle === 'bald'
       ? 1
@@ -1629,6 +1693,7 @@ const WorkerAccessories: React.FC<{
         <BoneMount
           bone={head}
           name="worker-safety-glasses"
+          detail={smallKit}
           position={[
             eyeCentre[0],
             eyeCentre[1],
@@ -1657,8 +1722,18 @@ const WorkerAccessories: React.FC<{
         </BoneMount>
       )}
 
+      {headset && (
+        <BoneMount bone={head} detail={smallKit} name="console-intercom">
+          <mesh geometry={headset} material={enamel} receiveShadow dispose={null} />
+        </BoneMount>
+      )}
       {appearance.hasHearingProtection && (
-        <BoneMount bone={head} name="worker-hearing-protection" position={[...hearingFit.centre]}>
+        <BoneMount
+          bone={head}
+          detail={smallKit}
+          name="worker-hearing-protection"
+          position={[...hearingFit.centre]}
+        >
           <WorkerAccessoryPair
             kind="hearing-cups"
             material={materials.accent}
@@ -1677,6 +1752,7 @@ const WorkerAccessories: React.FC<{
         <BoneMount
           bone={chest}
           name="worker-identity-badge"
+          detail={smallKit}
           position={small ? [0.068, 0.066, 0.122] : [0.084, 0.072, 0.111]}
           rotation={small ? [-0.62, 0.06, 0] : [-0.34, 0.18, 0]}
         >
@@ -1689,6 +1765,7 @@ const WorkerAccessories: React.FC<{
         <BoneMount
           bone={chest}
           name="supervisor-radio-and-lanyard"
+          detail={smallKit}
           position={small ? [-0.066, 0.071, 0.131] : [-0.082, 0.02, 0.129]}
           rotation={small ? [-0.62, -0.06, 0] : [-0.02, -0.22, 0]}
         >
@@ -1725,6 +1802,7 @@ const WorkerAccessories: React.FC<{
         <BoneMount
           bone={hips}
           name="worker-tool-belt"
+          detail={smallKit}
           position={
             highBelt
               ? small
@@ -1756,6 +1834,9 @@ const WorkerAccessories: React.FC<{
         <BoneMount
           bone={appearance.tool === 'bread-tray' || appearance.tool === 'trowel' ? model : wrist}
           name={`worker-tool-${appearance.tool}`}
+          detail={
+            appearance.tool === 'clipboard' || appearance.tool === 'tablet' ? smallKit : undefined
+          }
           position={
             handheldMount?.position ??
             (appearance.tool === 'bread-tray' || appearance.tool === 'trowel'
@@ -1868,7 +1949,10 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
   appearance,
   motion,
   ridesShuttle = false,
+  rain,
 }) => {
+  const canopy = useMemo(() => (rain ? makeCanopy(rain) : null), [rain]);
+  useEffect(() => () => canopy?.geometry.dispose(), [canopy]);
   const modelPath =
     appearance.bodyType === 'feminine' ? WORKER_ASSET_PATHS.feminine : WORKER_ASSET_PATHS.masculine;
   // The normalized v0.40 worker bodies use KHR_draco_mesh_compression. Keep
@@ -1877,14 +1961,23 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
   const { scene, animations } = useDracoGLTF(modelPath);
   const actionsRef = useRef<Partial<Record<WorkerClipName, THREE.AnimationAction>>>({});
   const toolRef = useRef<THREE.Group>(null);
+  const smallKit = useMemo(createAccessoryDetail, []);
   const faceRef = useRef<THREE.Group>(null);
   const pupilRef = useRef<THREE.InstancedMesh>(null);
+  const keepsake = useRef<THREE.Mesh>(null);
+  const passengerSide = motion.passenger?.side;
+  const keepsakeAsset = useMemo(
+    () => (passengerSide ? coachKeepsake(passengerSide > 0) : null),
+    [passengerSide]
+  );
+  useEffect(() => () => keepsakeAsset?.geometry.dispose(), [keepsakeAsset]);
   const gesture = useMemo(createWorkerGesture, []);
   const sampledGesture = useMemo(createWorkerGesture, []);
   const gaze = useMemo(createWorkerGaze, []);
   const gestureTime = useRef(Number.isFinite(motion.phase) ? motion.phase : 0);
   const pendingDelta = useRef(0);
   const greetingElapsed = useRef(0);
+  const pupilRadius = useRef(1);
   const recognition = useRef({ id: null as string | null, elapsed: 0, smile: 0 });
   const greetingYaw = useRef(0);
   const attentionYaw = useRef(0);
@@ -1893,6 +1986,10 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
   const dutyWeight = useRef(0);
   const lastPose = useRef<{
     clip?: WorkerClipName;
+    journey?: number;
+    steering?: number;
+    mirror?: number;
+    canopy?: number;
     stairX?: number;
     stairFacing?: number;
     seated?: boolean;
@@ -1903,6 +2000,8 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     cyclePhase?: number;
     cartGrip?: 'push' | 'pull';
     seatFloorOffset?: number;
+    bellReach?: number;
+    lapel?: number;
     seatAmount?: number;
     seatSupport?: number;
     seatX?: number;
@@ -2165,13 +2264,27 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         if (softened) {
           mesh.geometry = softened;
           ownedGeometry.push(softened);
-          if (isArmSkin && tubeJoints.length) mesh.userData.workerSoftArms = true;
+          if (isArmSkin && tubeJoints.length) {
+            mesh.userData.workerSoftArms = true;
+            if (motion.consoleSide || appearance.coachRole) {
+              tailorHands(mesh as THREE.SkinnedMesh);
+              (mesh.material as THREE.MeshStandardMaterial).vertexColors = true;
+            }
+          }
           if (isTrouserLeg && tubeJoints.length) mesh.userData.workerSoftLegs = true;
           if (nodeName.includes('Worker_Head') && region === 'skin') {
             mesh.userData.workerSoftFace = true;
             if (portrait && (mesh as THREE.SkinnedMesh).isSkinnedMesh) {
               shapeCheeks(softened, portrait);
               sculptWorkerProfile(softened, portrait, appearance.bodyType);
+              shapeWorkerLikeness(softened, portrait, appearance);
+              if (motion.consoleSide || appearance.coachRole)
+                roundConsoleJaw(
+                  softened,
+                  portrait,
+                  appearance.bodyType === 'feminine',
+                  appearance.coachRole
+                );
             }
             const head = model.getObjectByName('Head');
             const colours = head ? createWorkerFaceColours(mesh, head, appearance.bodyType) : null;
@@ -2420,6 +2533,81 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     if (hair) {
       materials.push(hair.material);
     }
+    // Near portrait finishes belong to the wearer, never the shared asset
+    // or the two-draw distant copy. A held frame can restore the exact dyes.
+    const arms = skinned.find(
+      (mesh): mesh is THREE.SkinnedMesh =>
+        mesh.userData.workerSoftArms && ownedGeometry.includes(mesh.geometry)
+    );
+    const shirt =
+      ridesShuttle || motion.consoleSide || appearance.workAction === 'stocktake'
+        ? clothSources
+            .filter(
+              ({ region }) => region === 'shirt' || region === 'hiVis' || region === 'hiVisStrap'
+            )
+            .map(({ mesh }) => mesh)
+        : undefined;
+    const fitting =
+      arms && civilianHairAllowed
+        ? journeyFitting(arms, appearance, shirt, !!motion.consoleSide)
+        : null;
+    if (fitting) {
+      ownedGeometry.push(fitting.geometry);
+      materials.push(fitting.material);
+    }
+    const hands = arms && journeyHands(arms, appearance);
+    const faceSkin = headSkins.length === 1 ? headSkins[0] : undefined;
+    const frame = faceSkin && portraitHead && headFrame(faceSkin, portraitHead);
+    const portrait =
+      frame && faceSkin && ownedGeometry.includes(faceSkin.geometry)
+        ? journeyFace(faceSkin.geometry, frame, appearance)
+        : null;
+    const lids =
+      faceSkin && portraitHead
+        ? portraitLids(faceSkin, portraitHead, eyeBlink.surfaces, appearance.skinTone)
+        : undefined;
+    if (lids && portraitHead) {
+      portraitHead.add(lids.mesh);
+      ownedGeometry.push(lids.mesh.geometry);
+      materials.push(lids.mesh.material);
+    }
+    const forelock =
+      (motion.consoleSide || appearance.coachRole) && hair && style && portraitHead
+        ? consoleForelock(style, appearance, hair.material)
+        : null;
+    if (forelock && portraitHead) {
+      portraitHead.add(forelock);
+      ownedGeometry.push(forelock.geometry);
+    }
+    const splats =
+      (motion.consoleSide || appearance.coachRole) && faceSkin && portraitHead && style
+        ? consolePortrait(faceSkin, portraitHead, appearance, style)
+        : null;
+    if (splats && portraitHead) {
+      portraitHead.add(splats);
+      ownedGeometry.push(splats.geometry);
+      materials.push(splats.material);
+    }
+    const eye = materials.find(
+      (m) => m.name === (appearance.bodyType === 'feminine' ? 'Brown-feminine' : 'Eye-masculine')
+    );
+    const finish = (value: number) => {
+      const on = value > 0;
+      if (forelock) forelock.visible = on;
+      if (splats) splats.material.visible = on;
+      if (lids) lids.mesh.material.visible = on;
+      hands?.(on);
+      portrait?.(on);
+      if (fitting) fitting.material.visible = on;
+      if (hair) {
+        hair.material.color.set(appearance.hairColor);
+        if (on) hair.material.color.multiplyScalar(1.24).addScalar(0.005);
+      }
+      if (eye) {
+        eye.color.set(appearance.eyeColor);
+        if (on) eye.color.multiplyScalar(1.48).add(new THREE.Color(0.021, 0.015, 0.006));
+      }
+    };
     if (ridesShuttle) {
       for (const material of materials) lightInCoach(material);
       if (faceExpression.mouth) lightInCoach(faceExpression.mouth.material);
@@ -2436,16 +2624,26 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       irisOffset,
       irisTravel,
       faceExpression,
+      finish,
+      splats,
+      forelock,
+      lids,
+      fitting,
       fittedVest: !!fittedVest,
       hair,
     };
-  }, [appearance, scene, ridesShuttle]);
+  }, [appearance, scene, ridesShuttle, motion.consoleSide]);
 
   const accessoryMaterials = useMemo(() => createAccessoryMaterials(appearance), [appearance]);
+  useLayoutEffect(() => onVisualTerm('journeyPortraits', prepared.finish), [prepared]);
   const mixer = useMemo(() => new THREE.AnimationMixer(prepared.model), [prepared.model]);
+  const fingers = useMemo(
+    () => (motion.consoleSide ? consoleFingers(prepared.model, appearance.heightScale) : null),
+    [prepared.model, motion.consoleSide, appearance.heightScale]
+  );
   const handPose = useMemo(
-    () => createWorkerHandPose(prepared.model, animations),
-    [prepared.model, animations]
+    () => createWorkerHandPose(prepared.model, animations, ridesShuttle),
+    [prepared.model, animations, ridesShuttle]
   );
   const seatedPose = useMemo(
     () =>
@@ -2522,9 +2720,16 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       (motion.seated || motion.activity === 'walking')
     )
       seatedPose.applySeat(motion.seat, motion.seatFloorOffset ?? 0, undefined, motion.drive);
-    else if (motion.seated)
-      seatedPose.apply(motion.seatFloorOffset ?? 0, undefined, motion.passenger ? 0.06 : 0);
-    else if (motion.cartGrip) seatedPose.applyTask(motion.cartGrip);
+    else if (motion.seated) {
+      seatedPose.apply(
+        motion.seatFloorOffset ?? 0,
+        undefined,
+        motion.passenger || (ridesShuttle && motion.drive) ? 0.06 : 0
+      );
+      if (motion.consoleSide)
+        seatedPose.applyConsole(gestureTime.current, motion.consoleSide, gesture);
+      else if (ridesShuttle && motion.drive) seatedPose.applyDrive(motion.drive);
+    } else if (motion.cartGrip) seatedPose.applyTask(motion.cartGrip);
     else if (motion.activity === 'working' && !moving && appearance.workAction === 'garden')
       seatedPose.applyGarden(true, undefined, 0, true);
     else if (motion.activity === 'working' && !moving)
@@ -2551,6 +2756,7 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         motion.activity === 'working';
 
     return () => {
+      fingers?.restore();
       handPose.restore();
       seatedPose.restore();
       actionsRef.current = {};
@@ -2564,6 +2770,7 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     motion,
     seatedPose,
     handPose,
+    fingers,
     gesture,
     appearance.workAction,
     appearance.tool,
@@ -2592,16 +2799,51 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
   useLayoutEffect(() => resumePose(motion));
 
   useFrame((state, delta) => {
+    // This is the shared parent visibility, never a main-camera frustum
+    // guess. Leave the pose clock held until the vehicle returns.
+    if (motion.saloonHidden) {
+      pendingDelta.current = 0;
+      return;
+    }
     // Camera changes must update the body draw LOD even while the simulation
     // is paused or a distant animation sample is being throttled.
     prepared.model.getWorldPosition(_center);
     if (state.camera) {
+      smallKit.update(
+        state.camera,
+        _center,
+        state.gl?.domElement?.height ?? 0,
+        DISTANCE_LOD.enabled && kitDetail.value > 0
+      );
       if (faceRef.current) {
         const eye = state.camera.parent
           ? state.camera.getWorldPosition(_cameraWorld)
           : state.camera.position;
         const distanceSq = eye.distanceToSquared(_center);
         prepared.bodyLod?.update(state.camera, distanceSq);
+        if (keepsake.current)
+          keepsake.current.visible = journeyMotion.value > 0 && distanceSq < 26 * 26;
+        if (prepared.fitting) {
+          const reach = prepared.fitting.visible ? 35 : 30;
+          prepared.fitting.visible = distanceSq < reach * reach;
+        }
+        if (prepared.lids) {
+          const mesh = prepared.lids.mesh;
+          const reveal = distanceSq < (mesh.visible ? 36 : 25);
+          if (reveal && !mesh.visible)
+            prepared.lids.pose(prepared.irisOffset.z, gaze.vertical, gesture.greetingLift);
+          mesh.visible = reveal;
+        }
+        if (prepared.forelock) {
+          const reach = prepared.forelock.visible ? 13 : 11;
+          prepared.forelock.visible =
+            (prepared.splats?.material.visible ?? prepared.fitting?.material.visible) === true &&
+            distanceSq < reach * reach;
+        }
+        if (prepared.splats) {
+          const reach = prepared.splats.visible ? 6 : 5;
+          prepared.splats.visible = distanceSq < reach * reach;
+        }
         const wasVisible = faceRef.current.visible;
         // Out at 22 m, back inside 19 m: the face is ~9 px tall there on 1080
         // rows at fov 50, its eyes about a pixel, and a camera on the line
@@ -2657,7 +2899,9 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       lastPose.current.seatSupport !== seat?.support ||
       lastPose.current.seatX !== seat?.x ||
       lastPose.current.seatZ !== seat?.z ||
-      lastPose.current.seatYaw !== seat?.yaw;
+      lastPose.current.seatYaw !== seat?.yaw ||
+      lastPose.current.bellReach !== seat?.bellReach ||
+      lastPose.current.lapel !== seat?.lapel;
     const stairX =
       !seat &&
       !motion.seated &&
@@ -2668,7 +2912,13 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         ? seatedPose.stairPosition()
         : undefined;
     const stairFacing = stairX === undefined ? undefined : prepared.model.matrixWorld.elements[8];
+    const open = rain ? rain.open * showers.value : undefined;
     const semanticChanged =
+      lastPose.current.canopy !== open ||
+      (ridesShuttle &&
+        (lastPose.current.journey !== journeyMotion.value ||
+          lastPose.current.steering !== motion.drive?.rimTurn ||
+          lastPose.current.mirror !== motion.drive?.lookYaw)) ||
       stairX !== lastPose.current.stairX ||
       stairFacing !== lastPose.current.stairFacing ||
       seatChanged ||
@@ -2720,7 +2970,24 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       gestureTime.current,
       sampledGesture
     );
-    if (motion.passenger) passengerGesture(sampledGesture, motion.passenger, gestureTime.current);
+    if (motion.inspection)
+      sampleInspectionGesture(sampledGesture, motion.inspection, gestureTime.current);
+    if (ridesShuttle && motion.drive)
+      sampleCoachDriverGesture(sampledGesture, motion.drive, gestureTime.current);
+    if (motion.consoleSide)
+      sampleConsoleGesture(
+        gestureTime.current,
+        motion.consoleSide,
+        sampledGesture,
+        motion.consoleWatch
+      );
+    const passengerSmile = motion.passenger
+      ? passengerGesture(sampledGesture, motion.passenger, gestureTime.current)
+      : 0;
+    if (rain && canopy) {
+      poseCanopy(canopy, rain, open ?? 0, gestureTime.current, appearance.heightScale);
+      if (open) sampledGesture.lookPitch += 0.18 * open;
+    }
     if (lastPose.current.greetingTargetId !== motion.greetingTargetId) greetingElapsed.current = 0;
     const greetingActive =
       !briefing && motion.greeting && motion.activity === 'idle' && !motion.seated;
@@ -2770,37 +3037,102 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       encounter.id = id;
       encounter.elapsed = 0;
     }
-    let answer = 0;
+    // Give the operator's sideways acknowledgement a delayed cheek lift.
+    // The stop/drill pose explicitly clears greetingLift.
+    let answer = motion.consoleSide ? gesture.greetingLift * 0.86 : passengerSmile;
+    // Acknowledge the other operator's report on the return nod. The
+    // reporter stays intent; a safety hold clears either expression.
+    const watch = motion.consoleWatch;
+    if (
+      motion.consoleSide &&
+      watch?.state === 'ordinary' &&
+      !watch.alarm &&
+      watch.reporter &&
+      watch.reporter !== motion.consoleSide
+    ) {
+      answer = Math.max(
+        answer,
+        0.43 *
+          THREE.MathUtils.smoothstep(watch.age, 2.26, 2.59) *
+          (1 - THREE.MathUtils.smoothstep(watch.age, 2.64, 3.2))
+      );
+    }
     if (id && !greetingActive && !briefing) {
       encounter.elapsed += safeDelta;
-      answer = sampleRecognition(
-        encounter.elapsed,
-        motion.attentionYaw ?? 0,
-        motion.encounterPitch ?? 0,
-        sampledGesture
-      );
+      answer =
+        id === WALK_VISITOR
+          ? visitorGreeting(encounter.elapsed, motion, !open, sampledGesture)
+          : sampleRecognition(
+              encounter.elapsed,
+              motion.attentionYaw ?? 0,
+              motion.encounterPitch ?? 0,
+              sampledGesture
+            );
     }
     encounter.smile = THREE.MathUtils.damp(encounter.smile, answer, 11, safeDelta);
     if (encounter.smile < 0.002) encounter.smile = 0;
     easeWorkerGesture(gesture, sampledGesture, safeDelta, !motion.enabled);
     // Facial detail is omitted at the existing near-face cutoff. Far body LOD
     // retains the open-eye bind shape; it never needs a third body draw.
+    // The lids briefly narrow as the gaze jumps across the aisle
+    // or the desk. Ease out with the actual turn, including on pause.
+    const turnSquint =
+      motion.enabled && (motion.passenger || motion.consoleSide)
+        ? 0.34 *
+          THREE.MathUtils.smoothstep(Math.abs(sampledGesture.lookYaw - gesture.lookYaw), 0.11, 0.47)
+        : 0;
     const blink =
       faceRef.current?.visible === false
         ? 0
-        : Math.max(sampleWorkerBlink(gestureTime.current), encounter.smile * 0.135);
+        : Math.max(sampleWorkerBlink(gestureTime.current), encounter.smile * 0.135, turnSquint);
     prepared.eyeBlink.apply(blink);
     if (faceRef.current?.visible === false) gaze.horizontal = gaze.vertical = 0;
-    else if (motion.enabled) sampleWorkerGaze(sampledGesture, gesture, safeDelta, gaze);
+    else if (motion.enabled) {
+      // Close work: brief fixations cross the page or instrument row. The
+      // head keeps its own slower arc and the fingers keep their targets.
+      const reading = motion.passenger
+        ? passengerFocus(gesture) * (1 - motion.passenger.door)
+        : motion.consoleSide && watch?.state === 'ordinary'
+          ? watch.alarm
+            ? 0.72 * (1 - gesture.articulation)
+            : gesture.workStroke
+          : 0;
+      sampleWorkerGaze(sampledGesture, gesture, safeDelta, gaze, gestureTime.current, reading);
+    }
+    if (prepared.lids?.mesh.visible)
+      prepared.lids.pose(blink, gaze.vertical, Math.max(gesture.greetingLift, encounter.smile));
     prepared.irisOffset.set(
       gaze.horizontal * prepared.irisTravel.x,
       gaze.vertical * prepared.irisTravel.y,
       blink
     );
-    if (pupilRef.current?.isInstancedMesh)
-      setWorkerPupilPose(pupilRef.current, blink, gaze.horizontal, gaze.vertical);
+    if (pupilRef.current?.isInstancedMesh) {
+      // Near focus constricts the pupil more slowly than the eyes turn.
+      const nearFocus = motion.consoleSide
+        ? THREE.MathUtils.smoothstep(gesture.lookPitch, -0.12, 0.27)
+        : motion.passenger
+          ? passengerFocus(gesture)
+          : 0;
+      pupilRadius.current = THREE.MathUtils.damp(
+        pupilRadius.current,
+        0.86 - 0.17 * nearFocus,
+        5,
+        safeDelta
+      );
+      setWorkerPupilPose(
+        pupilRef.current,
+        blink,
+        gaze.horizontal,
+        gaze.vertical,
+        Math.round(pupilRadius.current * 100) / 100
+      );
+    }
     lastPose.current = {
       clip: activeClip,
+      journey: ridesShuttle ? journeyMotion.value : undefined,
+      steering: motion.drive?.rimTurn,
+      mirror: motion.drive?.lookYaw,
+      canopy: open,
       stairX,
       stairFacing,
       seated: motion.seated,
@@ -2811,6 +3143,8 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       cyclePhase: motion.cyclePhase,
       cartGrip: motion.cartGrip,
       seatFloorOffset: motion.seatFloorOffset,
+      bellReach: seat?.bellReach,
+      lapel: seat?.lapel,
       seatAmount: seat?.amount,
       seatSupport: seat?.support,
       seatX: seat?.x,
@@ -2820,6 +3154,7 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     };
 
     // Restore overlays before the mixer samples its authored joints.
+    fingers?.restore();
     handPose.restore();
     seatedPose.restore();
     const ordinaryDuty =
@@ -2883,6 +3218,10 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       !motion.cycling &&
       !motion.cartGrip &&
       (motion.activity === 'working' || motion.activity === 'idle');
+    // The stock count lands the index pad on a row of the real clipboard.
+    // Sample its finger curl before solving the arm and wrist.
+    const carrier = canopy?.visible && rain && !rain.mounted ? rain.side : 0;
+    handPose.apply(motion, appearance.tool, gesture, safeDelta, carrier);
     if (!stationaryGarden) seatedPose.releaseGarden();
     if (motion.cycling) {
       // A wheelchair user is a seated, wheeled, self-propelled rider too.
@@ -2890,14 +3229,23 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         seatedPose.applyWheelchair(motion.cyclePhase ?? 0, motion.wheelReach ?? 0, gesture);
       else seatedPose.applyCycling(motion.cyclePhase ?? 0);
     } else if (seat) seatedPose.applySeat(seat, motion.seatFloorOffset ?? 0, gesture, motion.drive);
-    else if (motion.seated)
-      seatedPose.apply(motion.seatFloorOffset ?? 0, gesture, motion.passenger ? 0.06 : 0);
-    else if (motion.cartGrip) seatedPose.applyTask(motion.cartGrip);
+    else if (motion.seated) {
+      seatedPose.apply(
+        motion.seatFloorOffset ?? 0,
+        gesture,
+        motion.passenger || (ridesShuttle && motion.drive) ? 0.06 : 0,
+        passengerSide
+      );
+      if (motion.consoleSide)
+        seatedPose.applyConsole(gestureTime.current, motion.consoleSide, gesture);
+      else if (ridesShuttle && motion.drive)
+        seatedPose.applyDrive(motion.drive, journeyMotion.value > 0);
+    } else if (motion.cartGrip) seatedPose.applyTask(motion.cartGrip);
     else if (
       stationaryGarden &&
       seatedPose.applyGarden(motion.activity === 'working', gesture, safeDelta, !motion.enabled)
     ) {
-      // Contact-aware garden overlay already applied; fingers follow below.
+      // Contact-aware garden overlay already applied.
     } else if (ordinaryDuty && (motion.activity === 'working' || dutyAmount > 0))
       seatedPose.applyDuty(appearance.workAction, gesture, dutyAmount, moving);
     else if (motion.activity === 'walking') {
@@ -2944,16 +3292,44 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       !seat &&
       !stationaryGarden &&
       (moving || appearance.workAction !== 'bake')
-    )
-      seatedPose.applyGroundContact(stairX);
-    handPose.apply(motion, appearance.tool, gesture, safeDelta);
+    ) {
+      const running = activeClip === 'worker-run';
+      const length =
+        strideAction && moving && faceRef.current?.visible
+          ? strideAction.getClip().duration *
+            prepared.rigScale *
+            (running ? clipSpeed.run : clipSpeed.walk)
+          : 0;
+      seatedPose.applyGroundContact(
+        stairX,
+        stridePhase / (Math.PI * 2),
+        length,
+        running,
+        length
+          ? (motion.forwardTransfer ?? 0) *
+              THREE.MathUtils.smoothstep(actionWeights.current[activeClip], 0.92, 0.998)
+          : 0
+      );
+    }
+    if (keepsake.current && journeyMotion.value > 0) {
+      keepsake.current.position.set(gesture.toolX, gesture.toolY, gesture.toolZ);
+      keepsake.current.rotation.x = gesture.toolPitch;
+      keepsakeAsset?.animate(gesture.holdY);
+    }
+    if (canopy && carrier) seatedPose.carryUmbrella(carrier, canopy.position);
+    fingers?.apply(gestureTime.current, sampledGesture);
     // Mixed Head/Neck weights require the final admitted pose, even when the
     // expression envelope is unchanged. Never sample the previous mixer frame.
     prepared.faceExpression.apply(
       faceRef.current?.visible === false
         ? 0
         : Math.max(gesture.greetingLift, Math.round(encounter.smile * 18) / 18),
-      faceRef.current?.visible !== false
+      faceRef.current?.visible !== false,
+      motion.passenger || motion.consoleSide ? sampledGesture.articulation : 0,
+      motion.passenger || motion.consoleSide
+        ? gesture.lookYaw *
+            (0.6 * gesture.articulation + 0.72 * gesture.greetingLift + 0.5 * gesture.point)
+        : 0
     );
     if (toolRef.current) {
       const heldTask =
@@ -2989,7 +3365,29 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       scale={[appearance.bodyScale, appearance.heightScale, appearance.bodyScale]}
     >
       <primitive object={prepared.model} />
+      {canopy && (
+        <group
+          scale={[1 / appearance.bodyScale, 1 / appearance.heightScale, 1 / appearance.bodyScale]}
+        >
+          <primitive object={canopy} />
+        </group>
+      )}
+      {keepsakeAsset && (
+        <group
+          scale={[1 / appearance.bodyScale, 1 / appearance.heightScale, 1 / appearance.bodyScale]}
+        >
+          <mesh
+            ref={keepsake}
+            name={passengerSide === 1 ? 'postbag' : 'sketchbook'}
+            geometry={keepsakeAsset.geometry}
+            material={keepsakeAsset.material}
+            receiveShadow
+          />
+        </group>
+      )}
+      {prepared.fitting && <primitive object={prepared.fitting} dispose={null} />}
       <WorkerAccessories
+        atConsole={!!motion.consoleSide}
         hair={prepared.hair}
         fittedVest={prepared.fittedVest}
         highBelt={motion.mobility === 'wheelchair'}
@@ -2997,6 +3395,7 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         model={prepared.model}
         materials={accessoryMaterials}
         toolRef={toolRef}
+        smallKit={smallKit.attach}
         faceRef={faceRef}
         pupilRef={pupilRef}
         eyeSurfaces={prepared.eyeBlink.surfaces}

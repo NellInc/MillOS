@@ -421,7 +421,10 @@ export function ringIntakeDecision(proposal: PartnerProposal<'intake'>, ran: boo
     `partner-decided-${proposal.id}`,
     true,
     ran ? 'bellIntakeDecided' : 'bellIntakeRefused',
-    { option: proposal.defaultOptionId, fallingNumber: proposal.facts.fallingNumberS },
+    {
+      option: proposal.bookedIntake?.optionId ?? proposal.defaultOptionId,
+      fallingNumber: proposal.facts.fallingNumberS,
+    },
     ran ? 'info' : 'warning'
   );
 }

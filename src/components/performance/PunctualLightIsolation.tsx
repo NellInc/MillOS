@@ -1,4 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { installFrameTransforms } from './staticVisibility';
+import { batchLightBlocks, installCasterCache } from './passBatches';
+import { firstPersonPose } from '../../utils/firstPersonPose';
+import { visualTerm } from '../../runtime/visualTerms';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGraphicsStore } from '../../stores/graphicsStore';
@@ -53,9 +57,15 @@ function isStructuralLight(light: THREE.Light): boolean {
  * quietly measure something between the two arms.
  */
 const RESWEEP_INTERVAL_MS = 500;
+const sceneBlocks = visualTerm('sceneLightBlocks');
 
 export function PunctualLightIsolation() {
   const scene = useThree((state) => state.scene);
+  const gl = useThree((state) => state.gl);
+  const batches = useMemo(() => batchLightBlocks(gl), [gl]);
+  useEffect(() => installFrameTransforms(scene), [scene]);
+  useEffect(() => installCasterCache(gl), [gl]);
+  useEffect(() => batches.dispose, [batches]);
   const disablePunctualLights = useGraphicsStore(
     (state) => state.graphics.perfDebug.disablePunctualLights
   );
@@ -64,7 +74,12 @@ export function PunctualLightIsolation() {
   const hidden = useRef(new Map<THREE.Light, boolean>());
   const nextSweepAt = useRef(0);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
+    // Camera-specific submission stays on foot. Numeric light blocks also
+    // repeat between material switches in the gallery and overview.
+    if (firstPersonPose.active || sceneBlocks.value > 0)
+      batches.update(camera, firstPersonPose.active);
+    else batches.dispose();
     if (!disablePunctualLights) return;
     const now = clock.elapsedTime * 1000;
     if (now < nextSweepAt.current) return;

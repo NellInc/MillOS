@@ -4,6 +4,74 @@ type Point = readonly [number, number, number];
 
 // Same vertex-colour / premerge construction as AuthoredPropTrim. All static
 // detail enters the existing village batch; only live glazing stays separate.
+// The common plot layout can go straight into its final GPU buffers. Avoid
+// allocating a JS array for every unindexed piece and another for the lot.
+function plainChannel(
+  a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  size: number,
+  count: number
+) {
+  return (
+    a instanceof THREE.BufferAttribute &&
+    a.array instanceof Float32Array &&
+    !a.normalized &&
+    a.itemSize === size &&
+    a.count === count &&
+    a.gpuType === THREE.FloatType
+  );
+}
+function packPlot(parts: THREE.BufferGeometry[]) {
+  let vertices = 0,
+    corners = 0;
+  for (const part of parts) {
+    const a = part.attributes;
+    const n = a.position?.count;
+    if (
+      !n ||
+      !plainChannel(a.position, 3, n) ||
+      !plainChannel(a.normal, 3, n) ||
+      !plainChannel(a.color, 3, n) ||
+      !plainChannel(a.uv, 2, n) ||
+      Object.keys(a).length !== 4 ||
+      Object.keys(part.morphAttributes).length ||
+      part.morphTargetsRelative
+    )
+      return;
+    vertices += n;
+    corners += part.index?.count ?? n;
+  }
+  if (!vertices) return;
+  const g = new THREE.BufferGeometry();
+  const positions = new Float32Array(vertices * 3),
+    normals = new Float32Array(vertices * 3),
+    colours = new Float32Array(vertices * 3),
+    uv = new Float32Array(vertices * 2);
+  g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  const indices = vertices > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
+  let base = 0,
+    at = 0;
+  for (const part of parts) {
+    const n = part.attributes.position.count;
+    const a = part.attributes;
+    positions.set(a.position.array, base * 3);
+    normals.set(a.normal.array, base * 3);
+    colours.set(a.color.array, base * 3);
+    uv.set(a.uv.array, base * 2);
+    const source = part.index;
+    if (source) {
+      for (let i = 0; i < source.count; i++) indices[at++] = base + source.getX(i);
+    } else {
+      for (let i = 0; i < n; i++) indices[at++] = base + i;
+    }
+    base += n;
+  }
+  g.setIndex(new THREE.BufferAttribute(indices, 1));
+  return g;
+}
+
 export class PlotGeometry {
   parts: THREE.BufferGeometry[] = [];
   add(geometry: THREE.BufferGeometry, colour: string) {
@@ -81,6 +149,15 @@ export class PlotGeometry {
   // can instead retain each part's own sharing, without welding seams or
   // changing hard normals. Three needs all inputs to use the same convention.
   finish({ keepIndices = false } = {}) {
+    if (keepIndices) {
+      const packed = packPlot(this.parts);
+      if (packed) {
+        new Set(this.parts).forEach((g) => g.dispose());
+        packed.computeBoundingBox();
+        packed.computeBoundingSphere();
+        return packed;
+      }
+    }
     const parts = this.parts.map((g) => {
       if (!keepIndices) return g.index ? g.toNonIndexed() : g;
       if (g.index) return g;

@@ -228,6 +228,7 @@ describe('AICommandCenter', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Advisory' }));
       expect(screen.getByRole('tabpanel', { name: 'Advisory' })).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Jev advisory' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('radio', { name: 'Jev 1.14 · OpenRouter' }));
       fireEvent.change(screen.getByLabelText('Your OpenRouter API key'), {
         target: { value: key },
       });

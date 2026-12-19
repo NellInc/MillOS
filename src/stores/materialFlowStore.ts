@@ -126,7 +126,15 @@ export interface SourceLot {
   mergedInto?: string;
 }
 
+/** Line conditions when flour was packed. Older batches have no process history. */
+export interface ProcessSample {
+  rate: number;
+  sieveEfficiency: number;
+  restHours: number;
+}
+
 export interface ProductionBatch {
+  processSample?: ProcessSample;
   id: string;
   packerId: string;
   materialType: Extract<MaterialType, 'flour' | 'semolina'>;
@@ -360,7 +368,9 @@ export interface MaterialFlowState {
      */
     options?: {
       labBench?: boolean;
+      processSample?: ProcessSample;
       planFeed?: boolean;
+      onPacked?: (kg: number, premiumFlour: boolean) => void;
       flourPenalty?: (contributions: readonly SourceContribution[]) => number;
     }
   ) => void;
@@ -1775,11 +1785,35 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
               lineStamp !== undefined && materialType === 'flour' && options?.flourPenalty
                 ? Math.max(0, lineStamp - options.flourPenalty(portionSources))
                 : lineStamp;
+            if (disposition === 'released')
+              options?.onPacked?.(
+                portion,
+                materialType === 'flour' &&
+                  stamp !== undefined &&
+                  Number.isFinite(stamp) &&
+                  stamp >= 95
+              );
             if (stamp !== undefined && Number.isFinite(stamp)) {
               const previousKg = batch.producedKg;
               batch.qualityScore =
                 ((batch.qualityScore ?? stamp) * previousKg + stamp * portion) /
                 Math.max(GENEALOGY_EPSILON_KG, previousKg + portion);
+            }
+            // Fresh object: a previous store snapshot must keep its original readings.
+            // Never backfill an old partial batch with present conditions.
+            const sample = options?.processSample;
+            if (materialType === 'flour' && sample && (batch.processSample || !batch.producedKg)) {
+              const previous = batch.processSample ?? sample;
+              const share = portion / (batch.producedKg + portion);
+              batch.processSample = {
+                rate: previous.rate + (sample.rate - previous.rate) * share,
+                sieveEfficiency:
+                  previous.sieveEfficiency +
+                  (sample.sieveEfficiency - previous.sieveEfficiency) * share,
+                restHours: previous.restHours + (sample.restHours - previous.restHours) * share,
+              };
+            } else if (batch.processSample) {
+              delete batch.processSample;
             }
             batch.producedKg += portion;
             batch.sourceContributions = mergeSourceContributions(

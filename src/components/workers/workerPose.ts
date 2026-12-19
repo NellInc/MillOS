@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { visualTerm } from '../../runtime/visualTerms';
 import {
   CANAL_FOOTBRIDGE_ACCESS as bridge,
   CANAL_BRIDGE_STEPS,
   MILL_GATE_SOLIDS,
 } from '../../constants/publicRealmLayout';
 import { SHELTER_STEP, shelterStepMetres } from '../../constants/stepFreePaths';
-import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { SITE_LAYOUT, landmarkLocalToWorld } from '../../constants/siteLayout';
 import type {
   WorkerBodyType,
   WorkerWorkAction,
@@ -39,6 +40,17 @@ import { WORKER_EYE_CENTRES } from './SharedWorkerGeometries';
 import { createWorkerHandheldMount, isWorkerHandheldTool, workerPalmInWrist } from './WorkerTools';
 
 /** Seat top and pelvis joint are different anchors: the fleshy underside is 9 cm below the joint. */
+export const journeyMotion = visualTerm('journeyMotion');
+const stridePlant = visualTerm('journeyStance');
+
+/** A walking clip alone is no evidence of ground travel. Release the
+ * contact smoothly through corners rather than sliding the boot laterally. */
+export function forwardTransfer(dx: number, dz: number, yaw: number) {
+  const length = Math.hypot(dx, dz);
+  if (!(length > 0.00001)) return 0;
+  const cosine = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / length;
+  return THREE.MathUtils.smoothstep(cosine, 0.7, 0.98);
+}
 export const WORKER_SEAT_HEIGHT = 0.46;
 export const WORKER_SEAT_PELVIS_OFFSET = 0.09;
 /** Tread top .0245 m plus the measured .022-.027 m ankle-to-sole depth. */
@@ -132,15 +144,26 @@ export function sampleWorkerGaze(
   target: WorkerGesture,
   head: WorkerGesture,
   delta: number,
-  out: ReturnType<typeof createWorkerGaze>
+  out: ReturnType<typeof createWorkerGaze>,
+  seconds = 0,
+  reading = 0
 ) {
   const yaw = Number.isFinite(target.lookYaw) ? target.lookYaw : 0;
   const pitch = Number.isFinite(target.lookPitch) ? target.lookPitch : 0;
   const headYaw = Number.isFinite(head.lookYaw) ? head.lookYaw : 0;
   const headPitch = Number.isFinite(head.lookPitch) ? head.lookPitch : 0;
   const amount = 1 - Math.exp(-28 * (Number.isFinite(delta) ? Math.max(0, delta) : 0));
-  const horizontal = THREE.MathUtils.clamp((yaw - headYaw + yaw * 0.3) / 0.22, -1, 1);
-  const vertical = THREE.MathUtils.clamp(-(pitch - headPitch + pitch * 0.65) / 0.16, -1, 1);
+  let scan = 0,
+    line = 0;
+  if (reading > 0 && Number.isFinite(seconds)) {
+    const t = seconds % 2.86;
+    const second = t >= 1.54;
+    const beat = second ? t - 1.54 : t;
+    scan = reading * (beat < 0.32 ? -0.24 : beat < 0.71 ? -0.09 : beat < 1.03 ? 0.08 : 0.21);
+    line = reading * (second ? -0.08 : 0.08);
+  }
+  const horizontal = THREE.MathUtils.clamp((yaw - headYaw + yaw * 0.3) / 0.22 + scan, -1, 1);
+  const vertical = THREE.MathUtils.clamp(-(pitch - headPitch + pitch * 0.65) / 0.16 + line, -1, 1);
   out.horizontal = THREE.MathUtils.lerp(
     Number.isFinite(out.horizontal) ? out.horizontal : 0,
     horizontal,
@@ -448,14 +471,20 @@ export function createWorkerFaceExpression(
     return z;
   };
   let mouth: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial } | null = null;
+  const ivory = new THREE.Color('#f4dfbc');
+  const seam = new THREE.Color(skinTone)
+    .multiplyScalar(0.25)
+    .lerp(new THREE.Color('#6f2826'), 0.38);
   const columns = 13,
     positions = new Float32Array(columns * 9),
     normals = new Float32Array(columns * 9);
-  const fitMouth = (amount: number) => {
+  const fitMouth = (amount: number, opening = 0) => {
     for (let column = 0; column < columns; column++) {
       const u = (column / (columns - 1)) * 2 - 1;
       const male = bodyType === 'masculine';
-      const x = WORKER_EYE_CENTRES[bodyType][0] + u * ((male ? 0.0235 : 0.022) + 0.0016 * amount);
+      const x =
+        WORKER_EYE_CENTRES[bodyType][0] +
+        u * ((male ? 0.0235 : 0.022) + 0.0016 * amount - 0.0024 * opening);
       // The near corner leads the smile. Bow the upper lip either side of
       // the philtrum; the lower lip keeps its fullness at the centre.
       const centre =
@@ -466,6 +495,7 @@ export function createWorkerFaceExpression(
       for (let row = 0; row < 3; row++) {
         const y =
           centre +
+          opening * (1 - u * u) * (row === 0 ? -0.0046 : row === 1 ? -0.0019 : 0.0006) +
           (row - 1) * (0.00031 + (row === 2 ? 0.00178 + 0.00108 * bow : 0.00326) * (1 - u * u));
         const z = surface(x, y);
         if (!Number.isFinite(z) || z < 0.075 || z > 0.145) return false;
@@ -555,10 +585,14 @@ export function createWorkerFaceExpression(
       const skin = new THREE.Color(skinTone);
       const lower = skin.clone().lerp(new THREE.Color('#cc7967'), 0.26).multiplyScalar(1.18);
       const upper = skin.clone().lerp(new THREE.Color('#aa5347'), 0.32).multiplyScalar(0.88);
-      const crease = skin.clone().multiplyScalar(0.25).lerp(new THREE.Color('#6f2826'), 0.38);
+      const crease = seam;
+      const pigment = new THREE.Color();
       for (let column = 0; column < columns; column++)
         for (let row = 0; row < 3; row++) {
-          (row === 1 ? crease : row === 2 ? upper : lower).toArray(colours, (column * 3 + row) * 3);
+          const span = Math.abs(column - 6) / 6;
+          pigment.copy(row === 1 ? crease : row === 2 ? upper : lower);
+          if (row !== 1) pigment.multiplyScalar((row === 0 ? 1.18 : 1.04) - 0.37 * span * span);
+          pigment.toArray(colours, (column * 3 + row) * 3);
           if (column < columns - 1 && row < 2) {
             const i = column * 3 + row;
             indices.push(i, i + 3, i + 1, i + 1, i + 3, i + 4);
@@ -647,35 +681,71 @@ export function createWorkerFaceExpression(
       });
     });
   const offset = new THREE.Vector3();
-  let previous = 0;
+  let previous = 0,
+    previousOpening = 0,
+    previousAccent = 0;
   return {
     mouth,
     refreshAttachment,
-    apply(value: number, near = true) {
+    apply(value: number, near = true, speech = 0, inflection = 0) {
+      const accent =
+        near && Number.isFinite(inflection)
+          ? Math.round(THREE.MathUtils.clamp(inflection, -1, 1) * 16) / 16
+          : 0;
+      const opening =
+        near && Number.isFinite(speech)
+          ? Math.round(THREE.MathUtils.clamp(speech, 0, 1) * 32) / 32
+          : 0;
       const amount = Number.isFinite(value) ? THREE.MathUtils.clamp(value, 0, 1) : 0;
-      if (amount === previous) {
+      if (amount === previous && opening === previousOpening && accent === previousAccent) {
         if (near) refreshAttachment();
         return;
       }
+      const changeBrow = previous !== amount || accent !== previousAccent;
+      const changeMouth = previous !== amount || opening !== previousOpening;
+      previousAccent = accent;
       previous = amount;
-      if (mouth && !fitMouth(amount)) fitMouth(0);
-      for (const entry of brows) {
-        const position = entry.geometry.attributes.position as THREE.BufferAttribute;
-        position.array.set(entry.base);
-        if (amount)
-          for (const island of entry.islands) {
-            const lift = amount * 0.0025,
-              z = surface(island.x, island.y + lift);
-            if (!Number.isFinite(z)) continue;
-            offset.set(0, lift, z - island.z).applyMatrix3(entry.intoLocal);
-            for (const i of island.indices) {
-              position.array[i * 3] += offset.x;
-              position.array[i * 3 + 1] += offset.y;
-              position.array[i * 3 + 2] += offset.z;
-            }
-          }
-        position.needsUpdate = true;
+      previousOpening = opening;
+      if (mouth && changeMouth && !fitMouth(amount, opening)) fitMouth(0);
+      // The narrow oral seam parts into a glimpse of enamel only at
+      // a full smile. Follow the existing fitted lip vertices, including
+      // on the way back to rest, without adding a floating tooth card.
+      if (mouth && changeMouth) {
+        const c = mouth.geometry.attributes.color;
+        const reveal = THREE.MathUtils.smoothstep(amount, 0.39, 0.83) * (1 - 0.94 * opening);
+        for (let col = 3; col <= 9; col++) {
+          const k = reveal * (1 - 0.065 * Math.abs(col - 6) ** 2) * (col === 6 ? 0.7 : 0.88);
+          c.setXYZ(
+            col * 3 + 1,
+            seam.r + (ivory.r - seam.r) * k,
+            seam.g + (ivory.g - seam.g) * k,
+            seam.b + (ivory.b - seam.b) * k
+          );
+        }
+        c.needsUpdate = true;
       }
+      // A syllable alone changes no brow weights or vertices.
+      if (changeBrow)
+        for (const entry of brows) {
+          const position = entry.geometry.attributes.position as THREE.BufferAttribute;
+          position.array.set(entry.base);
+          if (amount || accent)
+            for (const island of entry.islands) {
+              // A questioning brow leads on the side of attention. Refit
+              // against the actual forehead, even when the mouth is still.
+              const lift =
+                  amount * 0.0025 + (island.x * accent > 0 ? 0.0022 : 0.00043) * Math.abs(accent),
+                z = surface(island.x, island.y + lift);
+              if (!Number.isFinite(z)) continue;
+              offset.set(0, lift, z - island.z).applyMatrix3(entry.intoLocal);
+              for (const i of island.indices) {
+                position.array[i * 3] += offset.x;
+                position.array[i * 3 + 1] += offset.y;
+                position.array[i * 3 + 2] += offset.z;
+              }
+            }
+          position.needsUpdate = true;
+        }
       if (near) refreshAttachment();
     },
     dispose() {
@@ -710,7 +780,11 @@ function blendWorkerRotation(
   return out.slerpQuaternions(from, to, weight);
 }
 
-export function createWorkerHandPose(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
+export function createWorkerHandPose(
+  model: THREE.Object3D,
+  clips: THREE.AnimationClip[],
+  ridesShuttle = false
+) {
   const reference = clips.find((clip) => clip.name === 'worker-run');
   const entries: Array<{
     bone: THREE.Object3D;
@@ -750,14 +824,54 @@ export function createWorkerHandPose(model: THREE.Object3D, clips: THREE.Animati
       for (const entry of entries) entry.bone.quaternion.copy(entry.saved);
       applied = false;
     },
-    apply(motion: WorkerMotionState, tool: ToolType, gesture: WorkerGesture, delta = 0) {
+    apply(
+      motion: WorkerMotionState,
+      tool: ToolType,
+      gesture: WorkerGesture,
+      delta = 0,
+      carrier = 0
+    ) {
       const walking = motion.activity === 'walking' && !motion.cycling && !motion.cartGrip;
       let left = 0.14 + gesture.breath * 0.02,
-        right = left;
+        right = left,
+        fold = 0;
       if (motion.cycling || motion.cartGrip) left = right = 0.52;
       // A long cane's grip closes the right hand, walking or standing.
       if (motion.mobility === 'long-cane' && !motion.seated) right = LONG_CANE_GRIP_CLOSE;
-      else if (motion.seated || motion.activity === 'break')
+      else if (ridesShuttle && motion.drive && journeyMotion.value > 0) {
+        // Close the distal joints around the rim; the inside hand leads.
+        const load = THREE.MathUtils.clamp(motion.drive.rimTurn, -0.52, 0.52);
+        left = 0.62 + Math.max(0, load) * 0.26;
+        right = 0.62 - Math.min(0, load) * 0.26;
+      } else if (motion.passenger && journeyMotion.value > 0) {
+        // The index leads the turn. Tuck the other fingers clear of the leaf.
+        const post = motion.passenger.side > 0;
+        // Brace the supporting hand on a bend; release before the
+        // page turns so the index can still reach its authored target.
+        const brace =
+          (1 - gesture.point) *
+          THREE.MathUtils.clamp(
+            Math.abs(motion.passenger.bend) * 0.14 +
+              Math.max(0, motion.passenger.brake) * 0.17 +
+              (motion.passenger.arrival ?? 0) * 0.11,
+            0,
+            0.24
+          );
+        left = (post ? 0.19 : 0.32) + gesture.breath * 0.025 + brace;
+        right = THREE.MathUtils.lerp(left, 0.17, gesture.point);
+        fold = (post ? 0.065 : 0.43) * gesture.point;
+      } else if (motion.seat?.coach && motion.seat.side) {
+        const grip =
+          motion.seat.support * (1 - THREE.MathUtils.smoothstep(motion.seat.amount, 0.42, 0.96));
+        const curl = 0.16 + 0.55 * grip + 0.18 * (motion.seat.bellReach ?? 0);
+        left = motion.seat.side < 0 ? curl : 0.15;
+        right = motion.seat.side > 0 ? curl : 0.15;
+      } else if (motion.consoleSide) {
+        left = 0.13 + gesture.toolX * 0.15;
+        right = 0.13 + gesture.toolY * 0.15;
+        fold = gesture.point * 0.58;
+        right *= 1 - gesture.point;
+      } else if (motion.seated || motion.activity === 'break')
         left = right = 0.1 + gesture.breath * 0.02;
       else if (motion.activity === 'working') {
         left =
@@ -780,10 +894,31 @@ export function createWorkerHandPose(model: THREE.Object3D, clips: THREE.Animati
             : entry.finger.startsWith('Pinky')
               ? 1.08
               : 1;
+        // As the palm settles, the outer fingers wrap before the index.
+        // Preserve both thumb/index targets throughout the page turn.
+        const settle =
+          motion.passenger && journeyMotion.value > 0
+            ? (1 - gesture.point) * (motion.passenger.side < 0 ? 1 : 0.7)
+            : motion.consoleSide
+              ? 1 - gesture.workStroke
+              : 0;
+        const outer = entry.finger.startsWith('Ring')
+          ? 0.072
+          : entry.finger.startsWith('Pinky')
+            ? 0.12
+            : 0;
         const wave = entry.side === 'R' ? 1 - THREE.MathUtils.clamp(gesture.greetingLift, 0, 1) : 1;
         const caneHand = entry.side === 'R' && motion.mobility === 'long-cane' && !motion.seated;
-        const target =
-          walking && !caneHand ? 0 : (entry.side === 'L' ? left : right) * factor * wave;
+        const holding = entry.side === 'L' ? carrier > 0 : carrier < 0;
+        const curl =
+          fold && !entry.finger.startsWith('Index') && !entry.finger.startsWith('Thumb')
+            ? right + fold
+            : right;
+        const target = holding
+          ? 0.72 * factor
+          : walking && !caneHand
+            ? 0
+            : ((entry.side === 'L' ? left : curl) * factor + outer * settle) * wave;
         entry.weight =
           walking || !initialised || !motion.enabled
             ? target
@@ -811,6 +946,7 @@ export const createWorkerGesture = () => ({
   workStroke: 0,
   workCheck: 0,
   breath: 0,
+  articulation: 0,
   greetingLift: 0,
   greetingWave: 0,
   idleSettle: 0,
@@ -838,8 +974,89 @@ export const createWorkerGesture = () => ({
 });
 export type WorkerGesture = ReturnType<typeof createWorkerGesture>;
 
+/** A normal layover lasts 96 seconds. The movement of the doors and a
+ * passenger coming aboard each draw a glance, not the whole layover. */
+export function noticeDoor(
+  state: { open: boolean; inside: boolean; doorAge: number },
+  progress: number,
+  inside: boolean,
+  dt: number
+) {
+  if (dt === 0) return;
+  const open = progress > 0.05;
+  state.doorAge =
+    dt < 0
+      ? 4
+      : (open && !state.open) || (inside && !state.inside)
+        ? 0
+        : Math.min(4, state.doorAge + dt);
+  state.open = open;
+  state.inside = inside;
+}
+
+export const COACH_PHASE = { post: 1.42, reader: 8.39 } as const;
+
+/** Short mirror and instrument checks on a straight. The same target drives
+ * the fast eye response and the slower neck. The boarding mirror and the
+ * direction of travel always displace the incidental checks. */
+export function sampleCoachDriverGesture(
+  out: WorkerGesture,
+  drive: WorkerDriveCue,
+  seconds: number
+) {
+  if (journeyMotion.value <= 0) return;
+  const t = Number.isFinite(seconds) ? ((seconds % 18.7) + 18.7) % 18.7 : 0;
+  const turn = THREE.MathUtils.clamp(drive.rimTurn / 0.52, -1, 1);
+  const yaw = THREE.MathUtils.clamp(drive.lookYaw, -0.93, 0.32);
+  const clear =
+    1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(turn), Math.abs(yaw) * 2), 0.04, 0.32);
+  const near = workWindow(t, 1.38, 1.75, 2.08, 2.49) * clear;
+  const speed = workWindow(t, 6.25, 6.55, 6.75, 7.13) * clear;
+  const far = workWindow(t, 11.32, 11.75, 12.15, 12.56) * clear;
+  const check = 0.39 * near - 0.47 * far;
+  out.twist = 0.15 * yaw + 0.04 * check;
+  out.lookYaw = yaw + check - out.twist;
+  // The seated rig already pitches forward. Level the eyes with the road
+  // and brace into a bend before the arm solver finds the moving rim.
+  out.lean = 0.025 * Math.abs(turn) + 0.016 * speed;
+  out.sway = -0.044 * turn;
+  out.lookPitch = -0.086 - out.lean + 0.22 * speed - 0.075 * (near + far);
+}
+
+function paperTurn(t: number) {
+  return workWindow(t, 15.64, 16.89, 18.54, 19.82);
+}
+
+/** Near response follows the held paper, never a glance at a distant sail.
+ * A raised envelope is close even when the chin has already come up. */
+export function passengerFocus(g: WorkerGesture) {
+  if (journeyMotion.value <= 0) return 0;
+  const near = THREE.MathUtils.smoothstep(g.lookPitch, 0.11, 0.41);
+  const across = THREE.MathUtils.smoothstep(Math.abs(g.lookYaw), 0.31, 0.82);
+  const raised = g.holdY * THREE.MathUtils.smoothstep(g.lookPitch, 0.12, 0.25);
+  return Math.max(near, raised) * (1 - across);
+}
+
+export function welcomeAboard(age: number, side: number) {
+  if (journeyMotion.value <= 0) return 1;
+  // The reader looks up from the book a beat after the post carrier.
+  return workWindow(age - (side < 0 ? 0.29 : 0), 0, 0.26, 1.12, 1.93);
+}
+
+// The sails shown by FarmArea, through the left-hand glazing on the run in.
+const [sailX, , sailZ] = landmarkLocalToWorld(SITE_LAYOUT.landmarks.farm, [15, 0, -15]);
+export function passingSails(x: number, z: number, yaw: number, side: number) {
+  const bearing = yaw - Math.atan2(sailX - x, sailZ - z);
+  if (bearing <= 0 || bearing >= 1.44) return 0;
+  const ahead = z - sailZ;
+  // First the window seat, then the rider across the aisle. Stop following
+  // before the tower disappears behind the seat back.
+  return bearing * (side < 0 ? workWindow(ahead, 6, 17, 51, 59) : workWindow(ahead, 5, 13, 43, 52));
+}
+
 /** Eyes find the opening leaves before the shoulders follow. Hips and
- * soles remain fixed; the outside hand steadies the body on a bend. */
+ * soles remain fixed; the outside hand steadies the body on a bend.
+ * The smile is a face cue only; neither hand lets go of its load. */
 export function passengerGesture(
   out: WorkerGesture,
   cue: NonNullable<WorkerMotionState['passenger']>,
@@ -856,6 +1073,7 @@ export function passengerGesture(
     THREE.MathUtils.smoothstep(t, 11.4, 12.14) * (1 - THREE.MathUtils.smoothstep(t, 13.87, 14.7));
   const settle =
     THREE.MathUtils.smoothstep(t, 12.32, 12.81) * (1 - THREE.MathUtils.smoothstep(t, 12.88, 13.44));
+  out.articulation = 0;
   const glimpse = (1 - attend) * side * (0.39 * windowLook - 0.5 * across);
   out.lookYaw =
     glimpse +
@@ -869,6 +1087,234 @@ export function passengerGesture(
   out.lean = 0.085 * cue.brake + 0.021 * attend;
   out.sway = cue.bend * (side > 0 ? -0.064 : -0.052) + glimpse * 0.05;
   out.restReach += cue.bend * 0.16 + side * cue.brake * 0.14;
+  if (journeyMotion.value > 0) {
+    // A second beat after the eyes turn: look down to settle a hand, then
+    // straighten. Each side leads with a different shoulder and timing.
+    const glance =
+      THREE.MathUtils.smoothstep(t, 7.1, 7.85) *
+      (1 - THREE.MathUtils.smoothstep(t, 9.7, 10.82)) *
+      (1 - attend);
+    // The reader brings the album up to meet the gaze. The post carrier
+    // keeps the parcel weighted on the thighs and checks its string.
+    const post = side > 0;
+    const read = (post ? 0 : 1) * glance;
+    out.toolX = (post ? 0.004 : 0.017) * cue.bend;
+    out.toolY = (post ? 0.747 : 0.781) + 0.129 * read + 0.006 * cue.brake;
+    // The satchel stays on the knees. The book travels with the reader's
+    // shoulders as the bus brakes, keeping the spine in the supporting hand.
+    out.toolZ = (post ? 0.355 : 0.351 + 0.042 * cue.brake) + 0.066 * read;
+    out.toolPitch = post ? -0.018 : -0.19 - 0.48 * read;
+    // Find the string or drawing before moving the shoulders. The reader
+    // checks the facing page; the carrier traces the tie back to its knot.
+    const find = workWindow(t, 6.78, 7.38, 9.68, 10.53) * (1 - attend);
+    const trace = post
+      ? workWindow(t, 7.65, 8.27, 8.54, 9.03)
+      : workWindow(t, 8.08, 8.39, 9.19, 9.51);
+    out.lookPitch += (post ? 0.41 : 0.54) * find;
+    out.lookYaw = THREE.MathUtils.lerp(
+      out.lookYaw,
+      post ? 0.06 - 0.15 * trace : -0.13 + 0.26 * trace,
+      find
+    );
+    out.lean += 0.11 * glance + 0.056 * settle;
+    out.twist += side * (0.08 * glance - 0.12 * across);
+    out.restReach += side * (0.21 * glance - 0.14 * across);
+    // The reader lifts a leaf, compares the two drawings and turns it
+    // back. Across the aisle the post carrier checks the top envelope.
+    // Reach the paper before moving it. A door opening calls the eyes
+    // away but never pulls a page through the hand.
+    const take = workWindow(t, 14.76, 15.51, 19.92, 20.73);
+    const paper = paperTurn(t);
+    out.point = take;
+    out.holdY = paper;
+    out.toolPitch -= post ? 0 : 0.22 * take;
+    if (!post) {
+      // Offer the near corner to the turning hand, then draw the book
+      // back as the hand crosses the spine. A fixed reach forces the
+      // elbow up past the shoulder on the near side of the turn.
+      const acrossSpine = THREE.MathUtils.smoothstep(paper, 0.31, 0.94);
+      out.toolZ += (0.18 - 0.055 * acrossSpine) * take;
+      out.toolY += 0.094 * take;
+    }
+    // Leave the final downward glance to the pupils. The envelope rises
+    // towards the face; the page rolls away and settles on the far side.
+    out.lookPitch += (1 - attend) * take * (post ? 0.793 - 0.51 * paper : 0.61 + 0.13 * paper);
+    out.lookYaw = THREE.MathUtils.lerp(
+      out.lookYaw,
+      post ? -0.055 - 0.068 * paper : (paper - 0.56) * 0.34,
+      take * (1 - attend)
+    );
+    out.lean += (0.085 - 0.044 * paper) * take;
+    out.twist += (post ? -0.061 : -0.067 + 0.21 * paper) * take;
+
+    const sails = cue.sails ?? 0;
+    const notice = THREE.MathUtils.smoothstep(sails, 0, 0.42) * (1 - attend) * (1 - take);
+    out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, -0.78 * sails, notice);
+    out.twist = THREE.MathUtils.lerp(out.twist, -0.22 * sails, notice);
+    out.lookPitch = THREE.MathUtils.lerp(out.lookPitch, -0.245, notice);
+    // These clocks start 6.97 s apart. The reader turns first, then the
+    // post carrier tips her head in reply. Let the eyes lead the torso.
+    const shared = (t + (post ? COACH_PHASE.reader - COACH_PHASE.post : 0)) % 21.6;
+    const beat = shared - (post ? 0.48 : 0);
+    const free = (1 - notice) * (1 - attend) * (1 - take);
+    // Follow the other passenger's page across the spine, then lift the
+    // gaze to its owner. Use the reader's clock even across the loop seam.
+    // Leave the carrier's arms and the satchel anchored throughout.
+    const answer = workWindow(shared, 16.58, 17.25, 19.36, 20.35) * (1 - attend) * (1 - notice);
+    let recognition = 0;
+    if (post) {
+      const study = workWindow(shared, 16.18, 16.96, 19.58, 20.62) * free;
+      const page = paperTurn(shared);
+      const lift = workWindow(shared, 19.02, 19.49, 20.21, 20.62);
+      out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, -0.84 - 0.13 * page - 0.19 * lift, study);
+      out.lookPitch = THREE.MathUtils.lerp(out.lookPitch, 0.41 - 0.11 * page - 0.44 * lift, study);
+    } else {
+      // The envelope rises in the row ahead. Catch its movement first,
+      // then turn a shoulder, look up at the carrier and settle back.
+      // Both actors use the carrier's clock across the reader's loop seam.
+      const letterTime = (shared + 21.6 + COACH_PHASE.post - COACH_PHASE.reader) % 21.6;
+      const catchLetter = workWindow(letterTime, 16.03, 16.91, 18.92, 20.11) * free;
+      const turn = workWindow(letterTime, 16.34, 17.22, 19.18, 20.45) * free;
+      const lift = workWindow(letterTime, 17.98, 18.46, 19.74, 20.16);
+      out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, 0.57 + 0.11 * lift, catchLetter);
+      out.lookPitch = THREE.MathUtils.lerp(out.lookPitch, 0.15 - 0.27 * lift, catchLetter);
+      out.twist = THREE.MathUtils.lerp(out.twist, 0.116, turn);
+      out.sway -= 0.056 * turn;
+      out.lean += 0.039 * turn * (1 - lift);
+      recognition = 0.53 * lift * turn;
+    }
+    const meet = workWindow(beat, 11.16, 11.83, 13.4, 14.16) * free;
+    const follow = workWindow(beat, 11.41, 12.13, 13.6, 14.31) * free;
+    const nod = workWindow(beat, 12.04, 12.32, 12.42, 12.81) * free;
+    out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, -side * (post ? 1.04 : 0.84), meet);
+    // The reader holds eye contact for the reply, then lifts the chin
+    // as the carrier's nod lands, before returning to the illustration.
+    const received = post ? 0 : workWindow(beat, 12.86, 13.12, 13.19, 13.55) * free;
+    out.lookPitch += 0.16 * nod - 0.095 * meet + 0.05 * settle * free - 0.08 * received;
+    out.twist = THREE.MathUtils.lerp(out.twist, -side * 0.24, follow);
+    out.sway += side * (0.075 * follow - 0.042 * nod);
+    out.lean += 0.054 * nod - 0.04 * follow;
+    // A breath drawn while watching the scenery, released on the turn
+    // back inside. Keep the lap, book hinge and both feet registered.
+    const breath = Math.sin((t / 21.6) * Math.PI * 2 * (post ? 5 : 6) + side * 0.7);
+    out.lean += free * (0.012 * breath + 0.029 * windowLook);
+    out.lookPitch -= free * (0.009 * breath + 0.036 * windowLook);
+    out.twist +=
+      side *
+      0.042 *
+      windowLook *
+      free *
+      (1 - recognition) *
+      (1 - THREE.MathUtils.smoothstep(Math.abs(out.lookYaw), 0.32, 0.52));
+    // Follow the actual crossing through the doorway, even after the
+    // initial welcome has faded. Keep the two occupied hands registered.
+    const passing = cue.crossing ?? 0;
+    // Occasionally check the person across the aisle before resuming.
+    // The road still owns the pose at a stop and the page hinge never moves.
+    const onset = post ? 8.46 : 8.07;
+    const glanceBack =
+      workWindow(shared, onset, onset + 0.38, onset + 1.07, onset + 1.58) * free * (1 - passing);
+    const replyDip = workWindow(shared, 8.85, 9.11, 9.19, 9.49) * glanceBack;
+    out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, -side * 0.85, glanceBack);
+    out.twist -= side * 0.119 * glanceBack;
+    out.lookPitch = THREE.MathUtils.lerp(out.lookPitch, post ? 0.14 * replyDip : -0.08, glanceBack);
+    out.sway += side * 0.037 * glanceBack;
+    recognition = Math.max(recognition, glanceBack * (post ? 0.48 : 0.34));
+    // Brief, staggered responses: the reader speaks first, the carrier
+    // nods and answers. Drive lips and chin from the same held clock.
+    const reply = shared - (post ? 9.27 : 8.32);
+    const voice =
+      glanceBack *
+      (workWindow(reply, 0, 0.09, 0.17, 0.28) +
+        0.78 * workWindow(reply, 0.29, 0.39, 0.45, 0.62) +
+        0.51 * workWindow(reply, 0.66, 0.71, 0.76, 0.85));
+    recognition = Math.max(recognition, (0.28 + 0.51 * voice) * glanceBack);
+    // A brief listening pause, then a second, softer response. Finish
+    // before attention returns to the window. Neither hand leaves its prop.
+    const listenDip = workWindow(shared, 9.33, 9.55, 9.63, 9.93) * free * (1 - passing);
+    if (!post) {
+      out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, 0.76, listenDip);
+      out.lookPitch += 0.105 * listenDip;
+      out.twist += 0.088 * listenDip;
+      recognition = Math.max(recognition, 0.52 * listenDip);
+    }
+    // Breath before speech, a turn towards the listener, then a
+    // smaller recoil. Both are interrupted by a boarding passenger.
+    const intake = workWindow(reply, -0.42, -0.15, -0.03, 0.21) * free * (1 - passing) * glanceBack;
+    const release = workWindow(reply, 0.42, 0.68, 0.83, 1.24) * free * (1 - passing) * glanceBack;
+    // Keep the answering nod readable through the breath before speech.
+    out.lookPitch += (-0.064 * intake + 0.035 * release) * (1 - replyDip);
+    out.sway += side * (0.032 * intake - 0.023 * release);
+    out.lean += 0.028 * intake - 0.019 * release;
+    // The listener waits for the other rider's last syllable. Their
+    // weight settles after the nod, without breaking the page grip.
+    const listening =
+      (post
+        ? workWindow(shared, 8.22, 8.54, 8.96, 9.24)
+        : workWindow(shared, 9.19, 9.46, 9.86, 10.2)) *
+      free *
+      (1 - passing);
+    const nodTime = shared - (post ? 8.61 : 9.55);
+    const assent =
+      workWindow(nodTime, 0, 0.16, 0.2, 0.45) - 0.38 * workWindow(nodTime, 0.24, 0.38, 0.42, 0.59);
+    const listeningHead = listening * (1 - replyDip);
+    out.lookPitch += listeningHead * (0.102 * assent - 0.038);
+    out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, -side * 0.81, listeningHead * 0.63);
+    out.lean += 0.041 * listening;
+    out.sway -= side * 0.029 * listening;
+    recognition = Math.max(recognition, listening * (post ? 0.58 : 0.47));
+    out.articulation = voice;
+    // The jaw leads the little answering dip; the shoulders settle last.
+    const answerDip =
+      workWindow(reply, 0.09, 0.26, 0.34, 0.58) - 0.48 * workWindow(reply, 0.46, 0.62, 0.71, 0.92);
+    out.lookPitch += voice * 0.036 + glanceBack * answerDip * (post ? 0.082 : 0.054);
+    out.twist += side * glanceBack * 0.043 * workWindow(reply, 0.08, 0.36, 0.55, 0.91);
+    out.lean += voice * 0.027;
+    const collect = (cue.arrival ?? 0) * free * (1 - passing) * (1 - glanceBack);
+    // Hold the satchel or album against the chest as the bus slows.
+    // These same anchors drive the fingers and the actual props.
+    out.toolZ -= collect * (post ? 0.056 : 0.039);
+    out.toolY += collect * (post ? 0.061 : 0.034);
+    out.toolPitch -= collect * 0.13;
+    out.lean += 0.064 * collect;
+    out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, -side * 0.31, collect);
+    out.lookPitch += 0.095 * collect;
+    // Follow a passing landmark through the pane, then reset to the
+    // next sightline. The post carrier catches up later than the reader.
+    // The carrier's window cue overlaps the reader's greeting. Fade the
+    // scenery tracking out as their eyes meet, just like the base gaze.
+    const outside =
+      windowLook * free * (1 - passing) * (1 - collect) * (1 - meet) * (1 - glanceBack);
+    const track = (t + (post ? 0.48 : 0)) % 2.21;
+    const sweep =
+      THREE.MathUtils.smoothstep(track, 0.08, 1.84) - THREE.MathUtils.smoothstep(track, 1.88, 2.21);
+    out.lookYaw += side * 0.245 * outside * sweep;
+    out.lookPitch += outside * (0.055 * sweep - 0.026);
+    out.twist += side * 0.052 * outside * sweep;
+    out.sway += side * 0.068 * passing;
+    out.lean -= 0.054 * passing;
+    out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, post ? -0.63 : -0.31, passing);
+    out.lookPitch += 0.095 * passing;
+    return Math.max(
+      0.38 * passing,
+      recognition,
+      0.8 * follow,
+      0.66 * attend,
+      0.42 * notice,
+      (post ? 0.57 : 0.63) * answer
+    );
+  }
+  return 0;
+}
+
+/** The same hinge drives the illustrated paper and the index pad.
+ * Distances are in the local coordinates of the satchel or open book. */
+export function coachPaper(matrix: THREE.Matrix4, post: boolean, progress: number) {
+  if (post)
+    return matrix
+      .makeRotationX(-1.08 * progress)
+      .setPosition(-0.046 * progress, 0.081 + 0.199 * progress, 0.012 + 0.084 * progress);
+  return matrix.makeRotationZ(-0.16 - (Math.PI - 0.32) * progress).setPosition(0, 0.022, 0);
 }
 
 /** Held props on the actor root, in unscaled metres facing +Z. The prop group
@@ -945,8 +1391,12 @@ function sampleBakeLoop(t: number, out: WorkerGesture) {
   out.toolY = -0.085 * setOut + 0.03 * offer + (out.breath - 0.5) * 0.006;
   out.toolPitch = 0.09 * setOut + 0.06 * slide;
   out.toolRoll = -0.05 * side * offer;
-  out.lookPitch = out.lookPitch * (1 - setOut) + 0.3 * setOut - 0.08 * offer;
-  out.lookYaw = out.lookYaw * (1 - offer) * (1 - setOut) + 0.75 * twist;
+  // Pick the landing spot before lowering the bread, then find the
+  // customer before swinging the full tray round.
+  const counter = workWindow(bt, 1.84, 2.59, 6.48, 7.52);
+  const customer = workWindow(bt, 7.94, 8.65, 11.12, 12.26);
+  out.lookPitch = THREE.MathUtils.lerp(out.lookPitch, 0.3, counter) - 0.08 * customer;
+  out.lookYaw = THREE.MathUtils.lerp(out.lookYaw * (1 - counter), 0.21 * side, customer);
   out.offX = out.offY = out.offZ = 0;
 }
 
@@ -981,8 +1431,12 @@ function sampleServeLoop(t: number, out: WorkerGesture) {
   out.lean = 0.07 * offer + 0.1 * tidy + 0.06 * nod;
   out.dip = 0.012 * offer + 0.008 * tidy;
   out.sway = 0.015 * Math.sign(turn) * Math.min(1, offer) + 0.01 * shift * (1 - Math.min(1, offer));
-  out.lookPitch = out.lookPitch * 0.4 + 0.12 * nod + 0.3 * tidy - 0.04 * offer;
-  out.lookYaw = 0.8 * turn + out.lookYaw * (1 - Math.min(1, offer + tidy)) * 0.4;
+  const first = workWindow(vt, 1.12, 1.84, 4.83, 5.76);
+  const second = workWindow(vt, 9.21, 9.82, 11.59, 12.43);
+  const loaves = workWindow(vt, 6.02, 6.65, 8.91, 9.39);
+  out.lookPitch = out.lookPitch * 0.4 + 0.12 * nod + 0.3 * loaves - 0.04 * offer;
+  out.lookYaw =
+    side * (0.21 * first - 0.17 * second) + out.lookYaw * (1 - first - second - loaves) * 0.4;
 }
 
 /** The courier's 13.3 s check of the empty return cart: lean in with both
@@ -1010,7 +1464,11 @@ function sampleCartCheckLoop(t: number, out: WorkerGesture) {
   out.offY = over * 0.04 * raps + dust * 0.16;
   out.offZ = dust * -0.07;
   out.lookPitch = 0.3 * over - 0.04 * dust;
-  out.lookYaw = over * 0.15 * Math.sin(t * 0.83) + dust * 0.2 * side;
+  // Sight along the rail just ahead of the sliding hand. Watch the
+  // contact point for both knocks before looking back to the street.
+  const rail = workWindow(ct, 2.6, 4.18, 4.89, 6.17);
+  const street = workWindow(ct, 9.2, 9.95, 12.44, 13.24);
+  out.lookYaw = over * (-0.04 - 0.17 * rail) + street * 0.2 * side;
 }
 
 /** The shopkeeper's 11.9 s stock count, with the clipboard held close: the
@@ -1054,8 +1512,11 @@ function sampleStocktakeLoop(t: number, out: WorkerGesture) {
   out.twist = 0.1 * side * lookUp;
   out.lean = 0.05 * (write + tick) - 0.02 * lookUp;
   out.sway = out.dip = 0;
-  out.lookPitch = 0.34 * (write + tick) - 0.03 * lookUp;
-  out.lookYaw = 0.22 * side * lookUp + (1 - lookUp) * out.lookYaw * 0.3;
+  // Follow the three rows, including the quick return to the left margin.
+  const row = lineIndex + (lineIndex < 2 ? back : 0);
+  out.lookPitch = (0.29 + 0.05 * row) * write + 0.34 * tick - 0.03 * lookUp;
+  out.lookYaw =
+    0.22 * side * lookUp + (1 - lookUp) * out.lookYaw * 0.3 + write * (across - 0.5) * 0.14;
 }
 
 /** The gardener's 12.3 s loop in the bed: three trowel strokes (stab in, lever
@@ -1103,6 +1564,271 @@ function sampleGardenLoop(t: number, out: WorkerGesture) {
   out.lookYaw = -0.14 * pat + sitBack * 0.2 * Math.sin(t * 0.37 + 1.1) + digging * out.lookYaw;
 }
 
+const consoleSample = createWorkerGesture();
+function consoleDwell(t: number, a: number, b: number, ramp = 0.42) {
+  return (
+    THREE.MathUtils.smoothstep(t, a, a + ramp) * (1 - THREE.MathUtils.smoothstep(t, b - ramp, b))
+  );
+}
+function consoleBeat(seconds: number, sign: number) {
+  return seconds * (sign > 0 ? 14 : 17) + sign + 0.94 * Math.sin(seconds * 4.1 + sign);
+}
+
+// One short spoken phrase, followed by a shorter readback. Use the age of
+// the actual event: a held alarm must never restart a conversation.
+function reportPhrase(t: number, reply = false) {
+  const start = workWindow(t, 0, 0.063, 0.118, 0.21);
+  const stress = workWindow(t, 0.18, 0.285, 0.34, 0.48);
+  return reply
+    ? 0.75 * start + 0.49 * stress
+    : 0.53 * start + 0.93 * stress + 0.61 * workWindow(t, 0.49, 0.56, 0.64, 0.77);
+}
+
+// The eyes take the incoming target first. The normal gesture filter lets
+// the head and the shoulders follow, while the seat and keybed stay fixed.
+export function sampleConsoleGesture(
+  seconds: number,
+  wing: number,
+  out: WorkerGesture,
+  watch?: WorkerMotionState['consoleWatch']
+) {
+  out.point = 0;
+  out.holdY = 0;
+  out.articulation = 0;
+  if (watch && watch.state !== 'ordinary') {
+    // Stop keying. Levels looks over first; Packing meets the look, dips
+    // once, then checks the floor while Levels reads the instruments.
+    // No replay of the exchange while a stop holds or restart is owed.
+    const lead = wing > 0;
+    const stop = watch.state === 'stop';
+    const age = watch.age;
+    const start = lead ? 0.53 : 0.95;
+    const end = lead ? 2.7 : 2.33;
+    const across = stop ? consoleDwell(age, start, end, 0.36) : 0;
+    const reply = stop && !lead ? consoleDwell(age, 1.52, 2.05, 0.22) : 0;
+    const scan = (age + (stop ? 0 : 3.2)) % 10.6;
+    const floor = lead ? consoleDwell(scan, 6, 9.2, 0.64) : consoleDwell(scan, 2.48, 5.7, 0.56);
+    const read = lead ? consoleDwell(scan, 3.4, 5.8) : consoleDwell(scan, 6.3, 9.6);
+    if (stop) out.articulation = reportPhrase(age - (lead ? 0.72 : 1.61), !lead) * across;
+    const turn = wing * (1.02 * floor - 0.96 * across);
+    // Let the shoulders catch up after the eyes find their mark.
+    const follow = stop ? consoleDwell(age - 0.14, start, end, 0.4) : 0;
+    out.workStroke = out.toolX = out.toolY = out.greetingLift = 0;
+    out.twist = wing * (0.24 * floor - 0.23 * follow);
+    out.sway = wing * (0.037 * follow - 0.043 * floor);
+    out.lean = 0.07 * floor + 0.08 * read - 0.026 * (1 - across);
+    out.lookYaw = turn - out.twist + 0.055 * Math.sin(2.1 * seconds);
+    out.lookPitch = -0.24 * (1 - across - floor) + 0.31 * floor + 0.19 * reply + 0.34 * read;
+    return out;
+  }
+  if (watch?.alarm) {
+    const alarm = watch.alarm;
+    const a = watch.alarmAge ?? 0;
+    const lead = (alarm.wing || 1) === wing;
+    // Stop typing, identify the face, confer once and continue monitoring
+    // the active transmitter until the real service clears or acknowledges it.
+    const confer = consoleDwell(a, lead ? 0.9 : 1.3, lead ? 2.38 : 2.85, 0.36);
+    const nod = lead ? 0 : consoleDwell(a, 1.85, 2.38, 0.22);
+    const check = consoleDwell((a + (lead ? 0 : 3)) % 8, 5.3, 7.4, 0.46);
+    out.articulation = reportPhrase(a - (lead ? 1.18 : 2.04), !lead) * confer;
+    const aim = alarm.wing === wing ? 0 : alarm.wing === 0 ? 0.52 : 0.89;
+    const turn = -wing * THREE.MathUtils.lerp(aim * (1 - check), 1.03, confer);
+    out.workStroke = out.toolX = out.toolY = out.greetingLift = 0;
+    // Indicate the instrument once, then withdraw before reading
+    // back. A held alarm never performs a second acknowledgement.
+    const indicate = lead ? consoleDwell(a, 0.14, 1.39, 0.32) : 0;
+    const compare = consoleDwell((a + (lead ? 0 : 3)) % 8, 5.54, 7.16, 0.39);
+    out.point = indicate * (alarm.upper ? 1 : 0.66);
+    out.twist = turn * 0.24 - wing * 0.064 * indicate;
+    out.sway = turn * 0.041 - wing * 0.028 * indicate;
+    out.lean = 0.068 + 0.036 * (1 - confer) - 0.062 * check + 0.043 * indicate;
+    out.lookYaw = turn - out.twist;
+    out.lookPitch =
+      (alarm.upper ? -0.28 : 0.23) * (1 - confer - check) +
+      0.16 * nod +
+      (alarm.upper ? 0.19 : -0.21) * compare;
+    return out;
+  }
+  const t = (seconds * (wing > 0 ? 1 : 0.87) + (wing > 0 ? 0 : 4.1)) % 12;
+  const keys = consoleDwell(t, 0, 3.5) + consoleDwell(t, 6, 8.75);
+  const across = consoleDwell(t, 4.4, 6.3),
+    floor = consoleDwell(t, 9.4, 11.9);
+  const up = consoleDwell(t, 3.15, 4.68);
+  const check = consoleDwell(t, 1.3, 2.28, 0.25) + consoleDwell(t, 7.3, 8.08, 0.22);
+  // Finish the keystroke after looking up; return eyes to the keys before
+  // the hands start again. The body stays leaned in throughout the check.
+  const typing = keys * (1 - consoleDwell(t, 1.48, 2.49, 0.19) - consoleDwell(t, 7.48, 8.21, 0.17));
+  const nod = consoleDwell(t, 5.05, 5.58, 0.22);
+  const turn = wing * (floor * 1.02 - across * 0.88);
+  out.workStroke = typing;
+  // No handheld prop at the desk: its two travel channels carry key depression.
+  out.toolX = typing * (0.5 - 0.5 * Math.cos(consoleBeat(seconds, 1)));
+  out.toolY = typing * (0.5 - 0.5 * Math.cos(consoleBeat(seconds, -1)));
+  const shoulderAcross = consoleDwell(t, 4.53, 6.43);
+  const shoulderFloor = consoleDwell(t, 9.52, 12);
+  out.twist = 0.24 * wing * (shoulderFloor * 1.02 - shoulderAcross * 0.88);
+  out.lean = 0.1 * keys + 0.071 * shoulderFloor - 0.026 * up;
+  out.sway = wing * (0.037 * shoulderAcross - 0.043 * shoulderFloor);
+  // Read the display in two fixations, then drop to the next line.
+  // The gaze filter leads the slower head through each small saccade.
+  const secondColumn = consoleDwell(t, 1.77, 2.26, 0.085) + consoleDwell(t, 7.66, 8.06, 0.085);
+  out.lookYaw =
+    turn -
+    out.twist +
+    0.043 * Math.sin(seconds * 2.4) +
+    wing * (0.153 * secondColumn - 0.071 * check);
+  out.lookPitch =
+    0.3 * keys - 0.34 * check + 0.33 * floor - 0.32 * up + 0.13 * nod + 0.042 * secondColumn;
+  out.greetingLift = 0.65 * consoleDwell(t, 4.74, 6.11, 0.37);
+  if (watch?.reporter && watch.age < 6.4) {
+    // Find the reading, catch the other's eye and point back at the display.
+    // The reply is a nod, never a control action.
+    const a = watch.age;
+    const reporting = wing === watch.reporter;
+    const exchange = reporting ? consoleDwell(a, 0.44, 1.68) : consoleDwell(a, 0.91, 3.36);
+    const reply = reporting ? 0 : consoleDwell(a, 2.22, 2.8, 0.23);
+    const verify = reporting ? consoleDwell(a, 3.44, 5.1) : consoleDwell(a, 3.62, 5.9);
+    const weight = workWindow(a, 0, 0.25, 5.7, 6.4);
+    const bearing = wing * ((reporting ? 0.86 * verify : 0) - 1.02 * exchange);
+    out.articulation = reportPhrase(a - (reporting ? 0.68 : 2.21), !reporting) * exchange;
+    out.point = reporting ? workWindow(a, 1.23, 1.84, 2.63, 3.28) : 0;
+    out.toolX *= 1 - weight;
+    out.toolY *= 1 - weight;
+    out.workStroke *= 1 - weight;
+    out.greetingLift *= 1 - weight;
+    out.twist = THREE.MathUtils.lerp(out.twist, bearing * 0.23, weight);
+    out.sway = THREE.MathUtils.lerp(out.sway, -bearing * 0.038, weight);
+    out.lean = THREE.MathUtils.lerp(out.lean, 0.055 + out.point * 0.045, weight);
+    out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, bearing * 0.77, weight);
+    out.lookPitch = THREE.MathUtils.lerp(
+      out.lookPitch,
+      0.19 * reply + (reporting ? 0.29 : -0.26) * verify,
+      weight
+    );
+  } else if (watch && !watch.reporter && watch.handoverMinute != null && watch.handoverMinute < 5) {
+    // Five plant minutes, ten seconds at standard pace. The outgoing lead
+    // offers the floor with an open hand. Both check the centre board, then
+    // the listener reads back and takes the keys before the lead returns.
+    const a = watch.handoverMinute;
+    const lead = wing === watch.handoverLead;
+    const weight = workWindow(a, 0, 0.29, lead ? 4.54 : 4.08, lead ? 5 : 4.52);
+    const first = consoleDwell(a, lead ? 0.12 : 0.48, lead ? 1.62 : 1.94, 0.29);
+    const second = consoleDwell(a, lead ? 2.94 : 2.61, lead ? 4.56 : 4.06, 0.32);
+    const board = consoleDwell(a, 1.46, 3.12, 0.41);
+    const listen = lead ? second : first;
+    out.articulation = reportPhrase(2 * (a - (lead ? 0.57 : 3.08))) * (lead ? first : second);
+    const dip = lead ? consoleDwell(a, 3.56, 3.92, 0.15) : consoleDwell(a, 1.07, 1.41, 0.14);
+    const bearing = -wing * (0.99 * (first + second) + 0.51 * board);
+    out.holdY = lead
+      ? workWindow(a, 0.51, 0.91, 1.34, 1.79)
+      : workWindow(a, 2.91, 3.19, 3.43, 3.89);
+    out.workStroke *= 1 - weight;
+    out.toolX *= 1 - weight;
+    out.toolY *= 1 - weight;
+    out.twist = THREE.MathUtils.lerp(out.twist, 0.25 * bearing, weight);
+    out.sway = THREE.MathUtils.lerp(out.sway, wing * (0.04 * listen - 0.024 * out.holdY), weight);
+    out.lean = THREE.MathUtils.lerp(out.lean, 0.09 * board - 0.035 * listen, weight);
+    out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, 0.75 * bearing, weight);
+    out.lookPitch = THREE.MathUtils.lerp(out.lookPitch, 0.17 * dip - 0.08 * board, weight);
+    out.greetingLift = THREE.MathUtils.lerp(out.greetingLift, 0.57 * second, weight);
+    if (!lead && a > 4) {
+      const take = workWindow(a, 4.03, 4.34, 4.64, 5);
+      out.workStroke = THREE.MathUtils.lerp(out.workStroke, 1, take);
+      out.lookYaw *= 1 - take;
+      out.twist *= 1 - take;
+      out.lookPitch = THREE.MathUtils.lerp(out.lookPitch, 0.28, take);
+      out.toolX = THREE.MathUtils.lerp(
+        out.toolX,
+        0.5 - 0.5 * Math.cos(consoleBeat(seconds, 1)),
+        take
+      );
+      out.toolY = THREE.MathUtils.lerp(
+        out.toolY,
+        0.5 - 0.5 * Math.cos(consoleBeat(seconds, -1)),
+        take
+      );
+    }
+  } else if (watch?.service && !watch.reporter && watch.service !== 'returned_to_service') {
+    // One exchange per change of service phase, then watch the line.
+    const a = watch.serviceAge ?? 0;
+    const verify = watch.service === 'verification';
+    const lead = watch.serviceWing ? wing === watch.serviceWing : wing > 0 !== verify;
+    const turn = consoleDwell(a, lead ? 0.2 : 0.72, lead ? 2.32 : 2.85, 0.35);
+    const nod = lead ? 0 : consoleDwell(a, 1.4, 1.98, 0.21);
+    out.articulation = reportPhrase(a - (lead ? 0.51 : 1.52), !lead) * turn;
+    const floor = consoleDwell(a % 9, 3.1, verify ? 7.4 : 5.1);
+    const monitor =
+      watch.serviceWing === 0
+        ? -wing * 0.54
+        : watch.serviceWing && watch.serviceWing !== wing
+          ? -wing * 0.88
+          : 0;
+    out.lookYaw = -wing * 0.79 * turn + wing * 0.31 * floor + monitor * (1 - turn) * (1 - floor);
+    out.twist = out.lookYaw * 0.32;
+    out.lookPitch = 0.18 * nod + 0.27 * floor - 0.12 * (1 - turn);
+    out.lean = 0.083 * floor - 0.029 * turn;
+    out.workStroke = out.point = out.toolX = out.toolY = 0;
+  }
+  return out;
+}
+
+// Observe from the marked post. The order controls attention only;
+// the technician never authorises a restart or advances the repair.
+export function sampleInspectionGesture(
+  out: WorkerGesture,
+  phase: NonNullable<WorkerMotionState['inspection']>,
+  seconds: number
+) {
+  if (phase === 'returned_to_service') return out;
+  const t = seconds % 8;
+  const verify = phase === 'verification';
+  const waiting =
+    phase === 'awaiting_parts' || phase === 'ready_to_restart' || phase === 'restart_requested';
+  const check =
+    workWindow(t, 0.65, 1.21, 2.76, 3.25) + (verify ? workWindow(t, 4.05, 4.53, 5.65, 6.24) : 0);
+  const glance = workWindow(t, 3.4, 3.94, 4.48, 5.22);
+  out.lookYaw =
+    (waiting ? 0.59 : 0.37) * glance - (phase === 'repairing' ? 0.42 : 0.21) * (1 - check);
+  out.lookPitch = (waiting ? 0.035 : 0.38) * check - 0.11 * (1 - check);
+  out.twist = out.lookYaw * 0.33;
+  // Verification is a second reading. Shift weight only after the head
+  // settles, then look back up before leaving the instrument.
+  const settle = workWindow(t, 1.12, 1.66, 2.43, 3.02);
+  const recheck = verify ? workWindow(t, 4.47, 4.96, 5.53, 6.03) : 0;
+  out.lean = waiting ? 0 : 0.094 * check;
+  out.sway = waiting ? 0 : 0.042 * settle - 0.038 * recheck;
+  out.lookYaw += recheck * 0.16;
+  out.lookPitch += 0.083 * recheck;
+  out.dip = waiting ? 0 : 0.024 * settle;
+  if (phase === 'repairing') {
+    // Compare two entries on the handheld, then look back at the
+    // equipment. The work order, not this gesture, advances the repair.
+    const first = workWindow(t, 0.86, 1.34, 1.49, 1.81);
+    const second = workWindow(t, 1.97, 2.41, 2.61, 2.95);
+    const effort = first + 0.83 * second;
+    out.workStroke = effort;
+    out.lean += 0.043 * effort;
+    out.twist -= 0.115 * effort;
+    out.dip += 0.018 * effort;
+    out.lookPitch += 0.066 * effort;
+  } else if (phase === 'diagnosed' || verify) out.workStroke *= check;
+  out.workCheck = waiting ? 0 : check;
+  if (waiting) {
+    out.workStroke = out.point = 0;
+    // A parts hold looks down the aisle. Once the restart has been
+    // requested, follow the machine instead. Neither pose operates it.
+    const aisle = phase === 'awaiting_parts';
+    const observe = workWindow(t, 0.32, 1.19, 5.94, 6.89);
+    const follow = workWindow(t, 2.25, 3.14, 4.46, 5.42);
+    out.lookYaw += observe * (aisle ? 0.49 : -0.23) - follow * (aisle ? 0.17 : 0.38);
+    out.twist += observe * (aisle ? 0.16 : -0.086);
+    out.lookPitch += aisle ? -0.083 * follow : 0.14 * follow;
+    out.idleSettle = (aisle ? 0.017 : -0.012) * workWindow(t, 1.3, 2.12, 5.03, 6.55);
+    if (phase === 'restart_requested') out.lean = 0.065 * follow;
+  }
+  return out;
+}
+
 const GESTURE_CHANNELS = Object.keys(createWorkerGesture()) as Array<keyof WorkerGesture>;
 /** One eased sample drives both the pose and held prop. Paused semantic changes
  * snap to their deterministic target without advancing an animation clock.
@@ -1147,6 +1873,76 @@ export function sampleRecognition(seconds: number, yaw: number, pitch: number, o
   );
 }
 
+export const WALK_VISITOR = '@first-person';
+const meet = visualTerm('journeyHello');
+
+/** Only a real greeting, with the visitor in a comfortable eyeline.
+ * Empty hands may wave; a passenger, pedestrian or chair user can nod
+ * without interrupting the mechanical task of moving or holding a prop. */
+export function acknowledgeVisitor(
+  motion: WorkerMotionState,
+  root: THREE.Object3D,
+  height: number,
+  visitor: THREE.Vector3
+) {
+  if (
+    !meet.value ||
+    !motion.enabled ||
+    motion.drive ||
+    motion.cartGrip ||
+    motion.briefing ||
+    motion.activity === 'working' ||
+    (motion.cycling && motion.mobility !== 'wheelchair')
+  )
+    return false;
+  const dx = visitor.x - root.position.x,
+    dz = visitor.z - root.position.z;
+  const distance = Math.hypot(dx, dz);
+  const theta = Math.atan2(dx, dz) - root.rotation.y;
+  const angle = Math.atan2(Math.sin(theta), Math.cos(theta));
+  if (
+    distance < 0.25 ||
+    distance > 4.2 ||
+    Math.abs(angle) > 1.48 ||
+    !Number.isFinite(distance + angle + visitor.y)
+  )
+    return false;
+  const seated =
+    motion.seated || motion.mobility === 'wheelchair' || (motion.seat?.support ?? 0) > 0.6;
+  const eye = root.position.y + height * (seated ? 1.19 : 1.59);
+  if (Math.abs(eye - visitor.y) > 1.5) return false;
+  motion.encounterId = WALK_VISITOR;
+  motion.attentionYaw = THREE.MathUtils.clamp(angle, -0.88, 0.88);
+  motion.encounterPitch = THREE.MathUtils.clamp(Math.atan2(eye - visitor.y, distance), -0.44, 0.44);
+  motion.walkingAside = undefined;
+  return true;
+}
+
+export function visitorGreeting(
+  t: number,
+  motion: WorkerMotionState,
+  freeHand: boolean,
+  out: WorkerGesture
+) {
+  // Glance up, acknowledge, then look away without a wave on loop.
+  const nod = workWindow(t, 0.2, 0.4, 0.46, 0.72) - 0.22 * workWindow(t, 0.48, 0.71, 0.79, 1.02);
+  const look = workWindow(t, 0, 0.26, 2.4, 3.46);
+  out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, motion.attentionYaw ?? 0, look);
+  out.lookPitch =
+    THREE.MathUtils.lerp(out.lookPitch, motion.encounterPitch ?? 0, look) + 0.127 * nod;
+  if (
+    freeHand &&
+    motion.activity === 'idle' &&
+    !motion.mobility &&
+    !motion.seat &&
+    !motion.seated
+  ) {
+    sampleWorkerGreeting(t - 0.18, out);
+    out.idleSettle += 0.021 * look;
+  }
+  return 0.78 * workWindow(t, 0.1, 0.46, 1.24, 2.1);
+}
+
 /** One hello per arrival, with a quiet hand-down dwell while the neighbour stays.
  * Working if the wave ends after 2.1 seconds and never repeats on its own clock.
  */
@@ -1169,6 +1965,7 @@ export function sampleWorkerGesture(
   const t = Number.isFinite(seconds) ? seconds : 0;
   const tempo = t + Math.sin(t * 0.41) * 0.18;
   out.breath = Math.sin(t * (kind === 'rest' ? (Math.PI * 2) / 6.8 : 1.45)) * 0.5 + 0.5;
+  out.articulation = 0;
   out.greetingLift = 0;
   out.greetingWave = 0;
   if (kind === 'greet') sampleWorkerGreeting(t, out);
@@ -1255,7 +2052,27 @@ export function sampleWorkerGesture(
   const checkRate =
     kind === 'sample' ? 0.75 : kind === 'supervise' ? 0.65 : kind === 'repair' ? 0.9 : 1.15;
   out.workStroke = Math.sin(t * strokeRate) * attention * strokeRange;
-  out.workCheck = Math.sin(t * checkRate) * attention;
+  out.workCheck = attention === 0 ? 0 : Math.sin(t * checkRate) * attention;
+  // Locate the work before the first stroke. A repair stays on the
+  // fastening; inspection and sampling return to the result after the hand stops.
+  if (kind === 'repair' || kind === 'inspect' || kind === 'sample') {
+    const focus = workWindow(workTime, 0, 0.29, 5.63, 6.29);
+    const result = kind === 'repair' ? 0 : workWindow(workTime, 5.77, 6.24, 7.15, 7.78);
+    const read = kind === 'inspect' ? workWindow(workTime, 1.17, 2.74, 3.18, 3.52) : 0;
+    out.lookYaw = THREE.MathUtils.lerp(out.lookYaw, 0.17 - 0.12 * read, Math.max(focus, result));
+    out.lookPitch = THREE.MathUtils.lerp(out.lookPitch, attentionPitch + 0.09, focus);
+    out.lookPitch = THREE.MathUtils.lerp(out.lookPitch, 0.31, result);
+    if (kind === 'inspect') {
+      // Sight along the machine, lean in to read, then compare.
+      const sight = workWindow(workTime, 0.16, 0.62, 0.88, 1.49);
+      const confirm = workWindow(workTime, 6.12, 6.38, 6.49, 6.87);
+      out.twist += 0.11 * sight - 0.063 * read;
+      out.sway += 0.039 * sight - 0.031 * read;
+      out.lean += 0.069 * read - 0.019 * result;
+      out.lookPitch += 0.093 * confirm - 0.075 * sight;
+      out.lookYaw += 0.19 * sight - 0.13 * result;
+    }
+  }
   // One attentive dip and two held glances, phased by the existing body clock.
   // Working if listeners have quiet dwells, planted feet and no work/wave cue.
   if (kind === 'briefing') {
@@ -1339,6 +2156,8 @@ export function createSeatedWorkerPose(
   let applied = false;
   let gardenStance = false;
   let gardenAmount = 0;
+  const paperHinge = new THREE.Matrix4();
+  const paperEdge = new THREE.Vector3();
   const restingWrist = new THREE.Vector3();
   const restingWristRotation = new THREE.Quaternion();
   const inverse = new THREE.Matrix4();
@@ -1390,6 +2209,10 @@ export function createSeatedWorkerPose(
     boardUp = new THREE.Vector3(),
     boardSide = new THREE.Vector3(),
     boardHand = new THREE.Quaternion();
+  // Rigid pad vertices in distal-bone space, measured on this person's
+  // hand. The exported Index4 joint itself stops well short of the skin.
+  const tracingTip = boardMount || ridesShuttle ? model.getObjectByName('Index4R') : undefined;
+  const pad: THREE.Vector3[] = [];
   const writingKnuckles = [model.getObjectByName('Middle1R'), model.getObjectByName('Middle2R')];
   const leftKnuckles = [model.getObjectByName('Middle1L'), model.getObjectByName('Middle2L')];
   const gripPalm = new THREE.Vector3(),
@@ -1426,7 +2249,7 @@ export function createSeatedWorkerPose(
     bone.updateWorldMatrix(false, true);
   }
   const direction = new THREE.Vector3();
-  const sides = ['L', 'R'];
+  const sides = ['L', 'R'] as const;
   const shinLengths = [0.43, 0.43];
   const upperPoint = new THREE.Vector3();
   const endPoint = new THREE.Vector3();
@@ -1444,6 +2267,7 @@ export function createSeatedWorkerPose(
   ];
 
   const incomingFeet = [new THREE.Vector3(), new THREE.Vector3()];
+
   const seatedFeet = [new THREE.Vector3(), new THREE.Vector3()];
   const referenceFeet = [new THREE.Vector3(), new THREE.Vector3()];
   const referenceFootRotation = [new THREE.Quaternion(), new THREE.Quaternion()];
@@ -1465,21 +2289,31 @@ export function createSeatedWorkerPose(
   // Bound each real boot in its Foot bind frame once. A tilted toe can be
   // below the floor even when its ankle clears the planned lift arc.
   const soleBoxes = [new THREE.Box3(), new THREE.Box3()];
-  // Eight weight ranges plus rigid Foot vertices keep the mixed-skin bound
-  // tight without evaluating/skinning every mesh vertex in the frame loop.
-  const groundBoxes = sides.map(
-    () =>
-      [] as {
-        box: THREE.Box3;
-        footInverse: THREE.Matrix4;
-        calfInverse: THREE.Matrix4;
-        lo: number;
-        hi: number;
-      }[]
-  );
+  // Bake each boot's skin weights and inverse bind poses once. A bounding
+  // box invents a low corner under a rounded toe, lifting a tipped shoe
+  // up to 15 mm. The support query needs only the Y rows of two bones.
+  const bindPoints: number[][] = [[], []];
   model.traverse((object) => {
     const mesh = object as THREE.SkinnedMesh;
-    if (!mesh.isSkinnedMesh || !mesh.parent?.name.includes('Worker_Feet')) return;
+    if (!mesh.isSkinnedMesh) return;
+    if (tracingTip && mesh.parent?.name.includes('Worker_Body')) {
+      const joint = mesh.skeleton.bones.indexOf(tracingTip as THREE.Bone);
+      const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+      if (joint >= 0 && skinIndex && skinWeight) {
+        for (let i = 0; i < position.count; i++)
+          for (let k = 0; k < 4; k++)
+            if (skinIndex.getComponent(i, k) === joint && skinWeight.getComponent(i, k) > 0.9999) {
+              pad.push(
+                new THREE.Vector3()
+                  .fromBufferAttribute(position, i)
+                  .applyMatrix4(mesh.bindMatrix)
+                  .applyMatrix4(mesh.skeleton.boneInverses[joint])
+              );
+              break;
+            }
+      }
+    }
+    if (!mesh.parent?.name.includes('Worker_Feet')) return;
     const position = mesh.geometry.attributes.position,
       indices = mesh.geometry.attributes.skinIndex,
       weights = mesh.geometry.attributes.skinWeight;
@@ -1489,49 +2323,31 @@ export function createSeatedWorkerPose(
         joint = mesh.skeleton.bones.indexOf(foot as THREE.Bone),
         calfJoint = mesh.skeleton.bones.indexOf(bones.get(`LowerLeg${sides[side]}`) as THREE.Bone);
       if (joint < 0) continue;
-      const groups =
-        calfJoint < 0
-          ? []
-          : Array.from({ length: 9 }, () => ({
-              box: new THREE.Box3(),
-              footInverse: mesh.skeleton.boneInverses[joint].clone(),
-              calfInverse: mesh.skeleton.boneInverses[calfJoint].clone(),
-              lo: Infinity,
-              hi: -Infinity,
-            }));
-      groundBoxes[side].push(...groups);
+      const points = bindPoints[side];
       for (let vertex = 0; vertex < position.count; vertex++) {
-        let belongs = false;
-        for (let influence = 0; influence < 4; influence++)
-          if (
-            indices.getComponent(vertex, influence) === joint &&
-            weights.getComponent(vertex, influence) > 0.001
-          )
-            belongs = true;
-        if (belongs)
-          soleBoxes[side].expandByPoint(
-            p
-              .fromBufferAttribute(position, vertex)
-              .applyMatrix4(mesh.bindMatrix)
-              .applyMatrix4(mesh.skeleton.boneInverses[joint])
-          );
-        if (belongs && calfJoint >= 0) {
-          let footWeight = 0,
-            calfWeight = 0;
-          for (let influence = 0; influence < 4; influence++) {
-            const jointIndex = indices.getComponent(vertex, influence),
-              weight = weights.getComponent(vertex, influence);
-            if (jointIndex === joint) footWeight += weight;
-            if (jointIndex === calfJoint) calfWeight += weight;
-          }
-          if (Math.abs(footWeight + calfWeight - 1) > 0.00001) continue;
-          const group = groups[Math.min(8, Math.floor(footWeight * 8))];
-          group.lo = Math.min(group.lo, footWeight);
-          group.hi = Math.max(group.hi, footWeight);
-          group.box.expandByPoint(
-            p.fromBufferAttribute(position, vertex).applyMatrix4(mesh.bindMatrix)
-          );
+        let footWeight = 0,
+          calfWeight = 0;
+        for (let k = 0; k < 4; k++) {
+          const index = indices.getComponent(vertex, k);
+          if (index === joint) footWeight += weights.getComponent(vertex, k);
+          if (index === calfJoint) calfWeight += weights.getComponent(vertex, k);
         }
+        if (footWeight <= 0.001) continue;
+        q.fromBufferAttribute(position, vertex).applyMatrix4(mesh.bindMatrix);
+        p.copy(q).applyMatrix4(mesh.skeleton.boneInverses[joint]);
+        soleBoxes[side].expandByPoint(p);
+        if (calfJoint < 0 || Math.abs(footWeight + calfWeight - 1) > 0.00001) continue;
+        q.applyMatrix4(mesh.skeleton.boneInverses[calfJoint]);
+        points.push(
+          p.x * footWeight,
+          p.y * footWeight,
+          p.z * footWeight,
+          footWeight,
+          q.x * calfWeight,
+          q.y * calfWeight,
+          q.z * calfWeight,
+          calfWeight
+        );
       }
     }
   });
@@ -1544,17 +2360,7 @@ export function createSeatedWorkerPose(
     return points;
   };
   const soleCorners = soleBoxes.map(boxCorners);
-  const groundBounds = groundBoxes.map((groups) =>
-    groups
-      .filter((group) => !group.box.isEmpty())
-      .map((group) => ({
-        points: boxCorners(group.box),
-        footInverse: group.footInverse,
-        calfInverse: group.calfInverse,
-        lo: group.lo,
-        hi: group.hi,
-      }))
-  );
+  const soles = bindPoints.map((points) => new Float32Array(points));
 
   function seatPoint(point: THREE.Vector3, cue: WorkerSeatCue, cosine: number, sine: number) {
     const x = point.x;
@@ -1567,6 +2373,7 @@ export function createSeatedWorkerPose(
   );
   const seatArms = saved.filter((entry) => /^(UpperArm|LowerArm|Wrist)/.test(entry.bone.name));
 
+  const priorArm = seatArms.map(() => new THREE.Quaternion());
   function capture() {
     for (const entry of saved) {
       entry.position.copy(entry.bone.position);
@@ -1743,14 +2550,24 @@ export function createSeatedWorkerPose(
    * `fingers` (model space), the elbow out, down and back. A point beyond the
    * arm's reach is held at full reach along the same line, never stretched.
    */
-  function placeHand(side: 'L' | 'R', x: number, y: number, z: number, fingers: THREE.Vector3) {
+  function placeHand(
+    side: 'L' | 'R',
+    x: number,
+    y: number,
+    z: number,
+    fingers: THREE.Vector3,
+    seated = false,
+    elbow = 0.44
+  ) {
     const upper = bones.get(`UpperArm${side}`),
       lower = bones.get(`LowerArm${side}`),
       wrist = bones.get(`Wrist${side}`),
       [first, second] = side === 'L' ? leftKnuckles : writingKnuckles,
       armLengths = lengths[side === 'L' ? 'armL' : 'armR'];
     if (!upper || !lower || !wrist) return;
-    model.updateWorldMatrix(false, true);
+    // Refresh the shoulder ancestry and this arm through the fingertips.
+    // Neither the other hand nor any leg participates in this solve.
+    upper.updateWorldMatrix(true, true);
     chainLengths(upper, lower, wrist, armLengths);
     let palmLength = 0.085 / scale;
     if (first && second) {
@@ -1765,8 +2582,96 @@ export function createSeatedWorkerPose(
     const reach = armLengths[0] + armLengths[1] - 0.004;
     if (gripSide.length() > reach) target.copy(p).addScaledVector(gripSide.normalize(), reach);
     const sign = side === 'L' ? 1 : -1;
-    solveChain(upper, lower, wrist, target, armLengths, pole.set(sign, -0.6, -0.25), false);
+    // Resting elbows tuck in. Leafing through a book needs room to turn.
+    if (seated) pole.set(elbow * sign, -1, -0.84);
+    else pole.set(sign, -0.6, -0.25);
+    solveChain(upper, lower, wrist, target, armLengths, pole, false);
     aim(wrist, undefined, direction.copy(gripFingers));
+  }
+
+  /** Rest the album on the fingers or the palms on the straps. At the turn
+   * the right index pad leads the near edge. The envelope rolls with the
+   * hand, caught between the pad at its side and the thumb on its face. */
+  function holdPaper(side: 'L' | 'R', post: boolean, reach: number, gesture: WorkerGesture) {
+    const wrist = bones.get(`Wrist${side}`);
+    if (!wrist) return;
+    const sign = side === 'L' ? 1 : -1;
+    const pinch = side === 'R' && gesture.point > 0.0001 ? gesture.point : 0;
+    const turn = gesture.holdY;
+    const c = Math.cos(gesture.toolPitch),
+      s = Math.sin(gesture.toolPitch);
+    if (pinch) {
+      coachPaper(paperHinge, post, turn);
+      if (post) paperEdge.set(-0.0869, 0.0008 - 0.0022 * turn, 0.033);
+      else paperEdge.set(-0.113, 0.001, -0.117);
+      paperEdge.applyMatrix4(paperHinge);
+      // Come out from below the binding before sweeping across the lap.
+      paperEdge.y += (post ? 0.13 : 0.25 * pinch) * (1 - pinch);
+      if (!post) paperEdge.x -= 0.38 * (1 - pinch);
+    }
+    const px = THREE.MathUtils.lerp(
+      sign * (post ? 0.141 - reach * 0.014 : 0.181),
+      paperEdge.x,
+      pinch
+    );
+    const py = THREE.MathUtils.lerp(post ? 0.124 : -0.006, paperEdge.y, pinch);
+    const pz = THREE.MathUtils.lerp(
+      post ? 0.012 + reach * 0.077 : -0.034 + reach * 0.05,
+      paperEdge.z,
+      pinch
+    );
+    if (post) {
+      const cp = pinch ? paperHinge.elements[5] : 1,
+        sp = pinch ? -paperHinge.elements[6] : 0;
+      boardUp.set(-sign * (0.06 - 0.59 * pinch), -cp, sp);
+      direction.set(
+        -sign * 0.12 + 0.1 * pinch,
+        -s + 0.1 + (sp - 0.2 * cp - 0.1) * pinch,
+        1 + pinch * (cp + 0.2 * sp - 1)
+      );
+    } else {
+      boardUp.set(-sign * (0.72 - 0.42 * pinch), 0.62 - 1.62 * pinch, 0);
+      direction.set(
+        -sign * 0.12 + (0.9 * turn - 0.05) * pinch,
+        -s - 0.08 + (-0.45 + 0.22 * turn + 0.38 * Math.sin(Math.PI * turn)) * pinch,
+        c
+      );
+    }
+    placeHand(
+      side,
+      gesture.toolX + px,
+      gesture.toolY + py * c - pz * s,
+      gesture.toolZ + py * s + pz * c,
+      direction,
+      true,
+      0.93
+    );
+    orientHand(wrist, gripFingers, boardUp);
+    if (!pinch || !tracingTip || !pad.length) return;
+    const upper = bones.get('UpperArmR'),
+      lower = bones.get('LowerArmR');
+    if (!upper || !lower) return;
+    // Which part of the curled pad actually touches the sheet? Project
+    // onto its near edge (+Z in the book) or left edge (+X on the bag).
+    supportedLocal.multiplyMatrices(inverse, tracingTip.matrixWorld);
+    let extent = -Infinity;
+    for (const vertex of pad) {
+      p.copy(vertex).applyMatrix4(supportedLocal);
+      const d = post ? p.x : p.z * c * widthScale - p.y * s * scale;
+      if (d > extent) {
+        extent = d;
+        q.copy(p);
+      }
+    }
+    gripPalm.set(
+      (gesture.toolX + paperEdge.x) / widthScale,
+      (gesture.toolY + paperEdge.y * c - paperEdge.z * s) / scale,
+      (gesture.toolZ + paperEdge.y * s + paperEdge.z * c) / widthScale
+    );
+    // Repeat the arm solve with the same wrist frame and elbow pole.
+    target.addScaledVector(from.copy(gripPalm).sub(q), pinch);
+    solveChain(upper, lower, wrist, target, lengths.armR, pole, false);
+    orientHand(wrist, gripFingers, boardUp);
   }
 
   /** Hold the clipboard close for reading: palm at the lower chest, elbow
@@ -1847,35 +2752,55 @@ export function createSeatedWorkerPose(
       .add(boardPosition)
       .applyMatrix4(board.matrixWorld)
       .applyMatrix4(inverse);
-    // Palm toward the sheet, fingers down along it and a little into it, the
-    // way a hand holds a pencil to paper.
+    // Trace across the rows from the near edge. Reaching down from above
+    // folded the hand back on its own forearm while the fingers crossed
+    // the paper. Let the wrist follow the stroke, on the reader's side.
     boardNormal.set(0, 0, 1).applyQuaternion(boardRotation).transformDirection(board.matrixWorld);
     boardNormal.transformDirection(inverse);
-    gripFingers.set(0.3, -1, 0.15);
+    gripFingers.set(1, 0.22, 0.18);
     gripFingers
       .addScaledVector(boardNormal, -gripFingers.dot(boardNormal))
       .normalize()
-      .multiplyScalar(0.85)
-      .addScaledVector(boardNormal, -0.4)
+      .addScaledVector(boardNormal, -0.48)
       .normalize();
-    boardUp.copy(boardNormal).negate();
+    boardUp.copy(boardNormal).negate().applyAxisAngle(gripFingers, -1.08);
     target.copy(gripPalm).addScaledVector(gripFingers, -(palmLength + 0.09 / scale));
     const point = THREE.MathUtils.clamp(gesture.point, 0, 1);
     if (point > 0) {
       // Toward the look, at shelf height, about 80% of the arm's reach.
       const yaw = gesture.lookYaw + gesture.twist;
       boardSide.set(
-        (-0.08 + Math.sin(yaw) * 0.28) / widthScale,
-        1.18 / scale,
-        (Math.cos(yaw) * 0.28) / widthScale
+        (-0.119 + Math.sin(yaw) * 0.155) / widthScale,
+        gripPalm.y + 0.088 / scale,
+        (Math.cos(yaw) * 0.226) / widthScale
       );
       target.lerp(boardSide, point);
-      modelPosition(upper, p);
-      gripFingers.lerp(boardSide.sub(p).normalize(), point).normalize();
+      gripFingers.lerp(direction.set(Math.sin(yaw), 0.035, Math.cos(yaw)), point).normalize();
       boardUp.lerp(direction.set(0, -1, 0), point).normalize();
     }
-    solveChain(upper, lower, wrist, target, lengths.armR, pole.set(-0.6, -1, -0.5), false);
-    orientHand(wrist, gripFingers, boardUp);
+    for (let pass = 0; pass < 2; pass++) {
+      solveChain(upper, lower, wrist, target, lengths.armR, pole.set(-1, -0.86, -0.16), false);
+      orientHand(wrist, gripFingers, boardUp);
+      if (pass || !pad.length || !tracingTip || point >= 1) break;
+      let depth = Infinity;
+      for (const v of pad) {
+        p.copy(v).applyMatrix4(tracingTip.matrixWorld).applyMatrix4(inverse);
+        const d = p.dot(boardNormal);
+        if (d < depth) {
+          depth = d;
+          q.copy(p);
+        }
+      }
+      if (point) {
+        // Pull off the row, clear the near edge, then point along the shelf.
+        // The return stroke follows the same arc in reverse.
+        target.lerp(boardSide, point);
+        const arc = 4 * point * (1 - point);
+        target.x -= (0.038 * arc) / widthScale;
+        target.y += (0.063 * arc) / scale;
+      }
+      target.addScaledVector(from.copy(gripPalm).sub(q), 1 - point);
+    }
   }
 
   function applyTask(
@@ -2046,12 +2971,20 @@ export function createSeatedWorkerPose(
       wrist = bones.get(`Wrist${side}`),
       armLengths = lengths[side === 'L' ? 'armL' : 'armR'];
     if (!upper || !lower || !wrist) return;
-    model.updateWorldMatrix(false, true);
+    // Refresh the shoulder ancestry and this arm through the fingertips.
+    // Neither the other hand nor any leg participates in this solve.
+    upper.updateWorldMatrix(true, true);
     chainLengths(upper, lower, wrist, armLengths);
     driveFingers.normalize();
+    // The coach pose scales the hand. Measure its actual reach rather
+    // than applying the full-sized forklift palm to a smaller wrist.
+    const palm = ridesShuttle && journeyMotion.value > 0 ? palmInWrist[side === 'L' ? 0 : 1] : null;
+    const reachToPalm = palm
+      ? from.copy(palm).multiply(wrist.scale).length()
+      : DRIVE_PALM_METRES / scale;
     target
       .set(x / widthScale, y / scale, z / widthScale)
-      .addScaledVector(driveFingers, -DRIVE_PALM_METRES / scale);
+      .addScaledVector(driveFingers, -reachToPalm);
     modelPosition(upper, driveShoulder);
     driveReach.copy(target).sub(driveShoulder);
     const reach = armLengths[0] + armLengths[1] - 0.004;
@@ -2232,13 +3165,46 @@ export function createSeatedWorkerPose(
     },
 
     applyTask,
+    // Alternate bursts of keying with a check of the upper instrument,
+    // the centre operator's display and the mill through the side glass.
+    applyConsole(seconds: number, wing: number, gesture?: WorkerGesture) {
+      if (!applied) return;
+      const stroke = gesture ?? sampleConsoleGesture(seconds, wing, consoleSample);
+      const typing = stroke.workStroke;
+      for (const side of sides) {
+        const sign = side === 'L' ? 1 : -1;
+        const beat = consoleBeat(seconds, sign);
+        const tap = typing * (0.5 + 0.5 * Math.cos(beat));
+        const point = side === 'R' ? stroke.point : 0;
+        const offer = sign === -wing ? stroke.holdY : 0;
+        placeHand(
+          side,
+          sign * (0.124 + 0.213 * offer) + typing * 0.048 * Math.sin(beat * 0.28) + 0.046 * point,
+          0.932 + tap * 0.032 + 0.224 * point + 0.13 * point * (1 - point) + 0.173 * offer,
+          0.395 + 0.029 * typing * Math.sin(beat * 0.19) + 0.126 * point - 0.054 * offer,
+          direction.set(sign * (0.94 * offer - 0.17), -0.29 + 0.47 * point + 0.55 * offer, 1),
+          true
+        );
+        const wrist = bones.get('Wrist' + side);
+        if (wrist)
+          orientHand(
+            wrist,
+            gripFingers,
+            direction.set(-sign * (0.08 + offer), -1 + 1.65 * offer, 0)
+          );
+      }
+      if (!gesture) look(stroke);
+      const head = bones.get('Head');
+      head?.rotateZ(stroke.sway * 0.75 - 0.043 * stroke.lookYaw);
+      head?.updateWorldMatrix(true, true);
+    },
     /** Seated at a vehicle's controls (after applySeat): both palms on the
      * wheel's rim at ten and two, going round with it as it turns, and the
      * head toward the way the vehicle goes. A forklift operator used to sit
      * in the rest pose, hands in the lap, and read as a passenger.
      * Working if both palms stay on the rim through the whole steering range.
      */
-    applyDrive(cue: WorkerDriveCue) {
+    applyDrive(cue: WorkerDriveCue, gazeAlreadyApplied = false) {
       if (
         !applied ||
         !Number.isFinite(cue.wheelY) ||
@@ -2261,7 +3227,7 @@ export function createSeatedWorkerPose(
         );
       }
       const head = bones.get('Head');
-      if (head && Number.isFinite(cue.lookYaw)) {
+      if (head && !gazeAlreadyApplied && Number.isFinite(cue.lookYaw)) {
         head.rotateY(cue.lookYaw);
         // Eyes down the forks a touch, at the way ahead.
         head.rotateX(0.06);
@@ -2301,7 +3267,7 @@ export function createSeatedWorkerPose(
      * Reuse the cached bind bounds and anatomical closure, never lift the body.
      * Working if soles clear the floor with exact horizontal stride and restore.
      */
-    applyGroundContact(stairX?: number) {
+    applyGroundContact(stairX?: number, phase = 0, stride = 0, run = false, mix = 0) {
       if (!applied) capture();
       if (stairX !== undefined) {
         const planted = applyFlight(stairX);
@@ -2314,33 +3280,65 @@ export function createSeatedWorkerPose(
           thigh = bones.get(`UpperLeg${sides[i]}`),
           calf = bones.get(`LowerLeg${sides[i]}`);
         if (!foot || !thigh || !calf || !soleCorners[i].length) continue;
-        // Bound each weight range's convex skin blend. Keeping rigid vertices
-        // separate avoids over-lifting them for an unused calf contribution.
+        // At full support the raw FK ankle skates fore and aft even at
+        // exact root speed. Pin to a station on this stride, then release
+        // into the toe roll. No world history: seeking, turning or resuming
+        // at a different scale cannot leave a leg pinned to the old path.
+        const cycle = (phase + i * 0.5) % 1;
+        const stance =
+          mix > 0 && stride > 0 && stridePlant.value > 0
+            ? mix *
+              (run
+                ? workWindow(cycle, 0.46, 0.51, 0.658, 0.738)
+                : workWindow(cycle, 0.049, 0.103, 0.322, 0.395))
+            : 0;
+        const coords = soles[i];
+        if (!coords.length) continue;
         for (let pass = 0; pass < 6; pass++) {
           let bottom = Infinity;
-          footMatrix.copy(inverse).multiply(foot.matrixWorld);
-          footLocal.copy(inverse).multiply(calf.matrixWorld);
-          for (const group of groundBounds[i])
-            for (const corner of group.points) {
-              // Blend the SAME bind point before taking a minimum. Independent
-              // minima for the two bones invent a low corner and cause hovering.
-              p.copy(corner).applyMatrix4(group.footInverse).applyMatrix4(footMatrix);
-              q.copy(corner).applyMatrix4(group.calfInverse).applyMatrix4(footLocal);
-              bottom = Math.min(
-                bottom,
-                group.lo * p.y + (1 - group.lo) * q.y,
-                group.hi * p.y + (1 - group.hi) * q.y
-              );
-            }
-          if (bottom >= -0.00005) break;
+          const f = footMatrix.copy(inverse).multiply(foot.matrixWorld).elements;
+          const c = footLocal.copy(inverse).multiply(calf.matrixWorld).elements;
+          for (let j = 0; j < coords.length; j += 8) {
+            const y =
+              f[1] * coords[j] +
+              f[5] * coords[j + 1] +
+              f[9] * coords[j + 2] +
+              f[13] * coords[j + 3] +
+              c[1] * coords[j + 4] +
+              c[5] * coords[j + 5] +
+              c[9] * coords[j + 6] +
+              c[13] * coords[j + 7];
+            if (y < bottom) bottom = y;
+          }
+          const support = pass === 0 ? stance : 0;
+          if (bottom >= -0.00005 && !support) break;
           if (pass === 5) {
             closed = false;
             break;
           }
           modelPosition(foot, target);
-          target.y += 0.0005 / scale - bottom;
+          const lift = 0.0005 / scale - bottom;
+          target.y += lift >= 0 ? lift : support * Math.max(-0.018, lift);
+          if (support) {
+            const plantedZ = stride * ((run ? 0.542 : 0.223) - cycle);
+            target.z += support * THREE.MathUtils.clamp(plantedZ - target.z, -0.068, 0.068);
+            // The left and right IK tracks sweep out by 8 and 10 mm,
+            // respectively, during the same fifth of a walking cycle.
+            if (!run) target.x += support * (0.212 - cycle) * (i ? -0.051 : 0.042);
+            // If the knee is nearly straight, retain the pin and let
+            // the heel rise naturally as load passes to the toes.
+            modelPosition(thigh, p);
+            const lengths = standingLegLengths[i];
+            const reach = lengths[0] + lengths[1] - 0.00005;
+            const dx = p.x - target.x,
+              dz = p.z - target.z;
+            const vertical = reach * reach - dx * dx - dz * dz;
+            if (vertical > 0) target.y = Math.max(target.y, p.y - Math.sqrt(vertical));
+          }
           modelPosition(calf, pole).sub(modelPosition(thigh, p));
           if (!solveChain(thigh, calf, foot, target, standingLegLengths[i], pole, true, true)) {
+            // Never extend a limb for a pin. Retry only the floor clearance.
+            if (support) continue;
             closed = false;
             break;
           }
@@ -2568,6 +3566,15 @@ export function createSeatedWorkerPose(
         );
       }
       upper.updateWorldMatrix(false, true);
+    },
+    /** The free hand stays on the stride or addresses a passing friend.
+     * Work in unscaled metres, on the same handle used by the canopy. */
+    carryUmbrella(hand: number, grip: THREE.Vector3) {
+      if (!applied || !hand) return;
+      const side = hand > 0 ? 'L' : 'R';
+      const wrist = bones.get(hand > 0 ? 'WristL' : 'WristR');
+      placeHand(side, grip.x, grip.y, grip.z, direction.set(-hand * 0.56, -0.04, 0.88), true);
+      if (wrist) orientHand(wrist, gripFingers, direction.set(-hand, 0, 0));
     },
     applyIdle(gesture: WorkerGesture) {
       capture();
@@ -2845,7 +3852,7 @@ export function createSeatedWorkerPose(
           .multiply(foot.matrixWorld)
           .decompose(incomingFeet[i], incomingFootRotation[i], incomingFootScale[i]);
       }
-      this.apply(floorOffset, gesture);
+      this.apply(floorOffset, gesture, cue.coach ? 0.06 : 0);
       const body = bones.get('Body'),
         hips = bones.get('Hips'),
         abdomen = bones.get('Abdomen');
@@ -2856,7 +3863,8 @@ export function createSeatedWorkerPose(
       for (let i = 0; i < sides.length; i++) {
         const foot = bones.get(`Foot${sides[i]}`);
         if (!foot) continue;
-        seatedFeet[i].copy(referenceFeet[i]);
+        if (cue.coach) modelPosition(foot, seatedFeet[i]);
+        else seatedFeet[i].copy(referenceFeet[i]);
         seatedFeet[i].y += Math.max(0, floorOffset) / scale;
         seatedFootRotation[i].copy(referenceFootRotation[i]);
         seatedFootScale[i].copy(referenceFootScale[i]);
@@ -2936,8 +3944,50 @@ export function createSeatedWorkerPose(
       applied = true;
       model.updateWorldMatrix(false, true);
       if (drive) this.applyDrive(drive);
+      if (cue.coach && cue.side) {
+        // Lower onto the seat holding its aisle-side rail. Release the
+        // rail at rest and reach forward for the stop push on approach.
+        const press = cue.bellReach ?? 0;
+        const lapel = cue.lapel ?? 0;
+        const hold = Math.max(
+          lapel,
+          press,
+          support * (1 - THREE.MathUtils.smoothstep(amount, 0.42, 0.96))
+        );
+        const side = cue.side < 0 ? 'L' : 'R';
+        const first = side === 'L' ? leftKnuckles : writingKnuckles;
+        if (hold > 0 && first[0] && first[1]) {
+          // Blend the complete chain to avoid a wrist snap on the first
+          // frame of contact. At full weight the IK target stays exact.
+          for (let i = 0; i < seatArms.length; i++) priorArm[i].copy(seatArms[i].bone.quaternion);
+          if (lapel > 0) {
+            placeHand(
+              side,
+              -cue.side * 0.091,
+              1.045,
+              0.205,
+              direction.set(cue.side * 0.71, 0.59, -0.36),
+              true
+            );
+          } else {
+            placeHand(
+              side,
+              -cue.side * 0.276,
+              0.84 + 0.045 * press,
+              cue.z + 0.28 + 0.065 * press,
+              direction.set(-cue.side * 0.23, -0.23 + 0.32 * press, 0.94),
+              true
+            );
+          }
+          if (hold < 1)
+            for (let i = 0; i < seatArms.length; i++) {
+              const bone = seatArms[i].bone;
+              if (bone.name.endsWith(side)) bone.quaternion.slerp(priorArm[i], 1 - hold);
+            }
+        }
+      }
     },
-    apply(floorOffset = 0, gesture?: WorkerGesture, seatRise = 0) {
+    apply(floorOffset = 0, gesture?: WorkerGesture, seatRise = 0, passengerSide = 0) {
       const footHeight =
         (0.03 + Math.max(0, Number.isFinite(floorOffset) ? floorOffset : 0)) / scale;
       capture();
@@ -2954,8 +4004,17 @@ export function createSeatedWorkerPose(
       modelPosition(hips, p);
       // The coach cushion sits 6 cm higher than the benches; soles
       // still land on the deck. Raise the pelvis, never the root.
-      const lift = pelvisHeight + seatRise / scale - p.y;
-      const centre = -p.z;
+      const travelling = journeyMotion.value > 0 && seatRise > 0;
+      const resting = travelling || (ridesShuttle && journeyMotion.value > 0 && floorOffset > 0);
+      // The deep squab supports the fabric beneath the hips, 43 mm
+      // below the point used by the shallow, hard wooden benches.
+      const lift = pelvisHeight + (seatRise - (travelling ? 0.043 : 0)) / scale - p.y;
+      // The full coach squab extends 40 cm from the row datum. Bring the
+      // pelvis forward and carry the knees over the front roll. Otherwise
+      // the passenger's shins pass vertically through the moquette.
+      const offset = travelling ? 0.085 : 0;
+      const centre = offset / widthScale - p.z;
+      const kneecap = travelling ? (WORKER_SEAT_HEIGHT + seatRise + 0.084) / scale : kneeHeight;
       modelPosition(body, p);
       p.y += lift;
       p.z += centre;
@@ -2968,11 +4027,11 @@ export function createSeatedWorkerPose(
         modelPosition(thigh, p);
         modelPosition(calf, q);
         const length = p.distanceTo(q);
-        const drop = THREE.MathUtils.clamp(p.y - kneeHeight, 0, length * 0.8);
+        const drop = THREE.MathUtils.clamp(p.y - kneecap, 0, length * 0.8);
         aim(thigh, calf, direction.set(0, -drop, Math.sqrt(length * length - drop * drop)));
         aim(calf, undefined, direction.set(0, -1, 0));
         const shinLength = shinLengths[side === 'L' ? 0 : 1];
-        calf.scale.y *= (kneeHeight - footHeight) / shinLength;
+        calf.scale.y *= (kneecap - footHeight) / shinLength;
         calf.updateWorldMatrix(false, true);
         modelPosition(calf, p);
         p.y = footHeight;
@@ -2987,8 +4046,31 @@ export function createSeatedWorkerPose(
         if (gesture.twist) turnBone(abdomen, spine.set(0, 1, 0), gesture.twist);
         if (gesture.sway) turnBone(abdomen, spine.set(0, 0, 1), gesture.sway);
       }
-      // Forearms rest forward on the lap, rather than a neutral standing arm pose.
+      if (abdomen && resting) turnBone(abdomen, xAxis, travelling ? 0.12 : 0.105);
       for (const side of sides) {
+        if (resting) {
+          const sign = side === 'L' ? 1 : -1;
+          const reach = THREE.MathUtils.clamp((gesture?.restReach ?? 0) * sign, -0.32, 0.32);
+          const wrist = bones.get(`Wrist${side}`);
+          if (wrist) wrist.scale.multiplyScalar(0.86);
+          if (travelling && passengerSide && gesture && gesture.toolY > 0.5) {
+            holdPaper(side, passengerSide > 0, reach, gesture);
+            continue;
+          }
+          // Aim palms down the thighs. Load on one side shifts the heel
+          // of that hand back while the other fingers slide forwards.
+          const height = (travelling ? 0.739 : 0.675) + Math.max(0, reach) * 0.065;
+          placeHand(
+            side,
+            sign * (0.11 + 0.1 * reach),
+            height,
+            offset + 0.236 + 0.21 * reach,
+            direction.set(-sign * 0.34, travelling ? -0.15 : -0.3, 1),
+            true
+          );
+          if (wrist) orientHand(wrist, gripFingers, direction.set(-0.23 * sign, -1, 0));
+          continue;
+        }
         const upper = bones.get(`UpperArm${side}`);
         const lower = bones.get(`LowerArm${side}`);
         if (upper && lower) {
@@ -3005,6 +4087,9 @@ export function createSeatedWorkerPose(
         }
       }
       look(gesture);
+      if (passengerSide && gesture && journeyMotion.value > 0) {
+        bones.get('Head')?.rotateZ(-gesture.sway * 0.72 + 0.045 * gesture.lookYaw);
+      }
       applied = true;
       model.updateWorldMatrix(false, true);
     },

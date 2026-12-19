@@ -247,7 +247,7 @@ export async function checkWalk(page, layoutSource, output) {
     const reading = await instrument.innerText();
     assert.match(reading, /simulation/i);
     assert.ok(reading.includes(unit), reading);
-    await look.waitFor();
+    await page.getByText('Open SCADA controls', { exact: true }).waitFor();
     await shot('walk-' + kind + '-instrument');
     return reading;
   };

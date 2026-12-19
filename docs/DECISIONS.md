@@ -3257,3 +3257,19 @@ times. The fourth, on D-145's commit, passed whole too, at 164.6 s. That limit i
 a guard against a hang, and was left alone; the longer startup is D-144's open item "Startup
 compiles more", and a runner 1.6 times slower than the fourth's would pass the limit.
 Source: CI runs 49026378942, 49030823309, 49033419969 and 49044098552 on the pull request.
+
+### D-147 · Sustained poor shifts and recovery · [proposed] · 2026-12-16
+
+Nell authorised retuning to meet D-118's 25-point target while keeping the
+test and the distinction between attentive and skilled play. The rule chosen
+here applies to every mill: three consecutive graded shifts below C cost one
+point from the shift-grade subtotal, up to three points in all. A C or better
+breaks the streak and restores one point if any are outstanding. The subtotal
+cannot fall below zero. The score tab shows how many sound shifts remain.
+Existing grade history supplies the calculation; completed scores stay filed.
+
+Working if the unchanged Chronicle gates pass and skilled play still leads.
+On the real tick, seeds 101 through 108, the probe's upper medians for idle,
+attentive and skilled were 4, 31, 36 short and 1, 26, 40 full. The gaps rose
+from 24 to 27 and 22 to 25. Only idle scores moved. All 48 runs matched
+their earlier shift rows, trial results, eras and marks.

@@ -2948,6 +2948,132 @@ describe('startup softening of the borrowed worker bodies', () => {
     return new GLTFLoader().parseAsync(bytes.buffer as ArrayBuffer, '');
   };
 
+  it.each(['masculine', 'feminine'] as const)(
+    'fits both animated orbital folds to the real %s head',
+    async (bodyType) => {
+      const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
+        'three/addons/utils/SkeletonUtils.js'
+      );
+      harness.asset = await loadWorker(bodyType);
+      let model!: THREE.Group;
+      harness.clone = (source) => (model = clone(source) as THREE.Group);
+      const view = render(
+        <WorkerModel
+          appearance={{
+            ...getWorkerAppearance('Operator', '#237775', 'gallery-1'),
+            bodyType,
+            hasHardHat: false,
+            tool: 'none',
+          }}
+          motion={{
+            activity: 'working',
+            groundSpeed: 0,
+            seated: true,
+            enabled: true,
+            phase: 1,
+            consoleSide: 1,
+          }}
+        />
+      );
+      const lids = model.getObjectByName('worker-orbital-folds') as THREE.Mesh;
+      expect(lids?.parent).toBe(model.getObjectByName('Head'));
+      const g = lids.geometry;
+      expect(g.index!.count).toBe(4 * 18 * 4 * 6);
+      for (const attr of [g.attributes.position, g.attributes.normal])
+        expect(Array.from(attr.array).every(Number.isFinite)).toBe(true);
+      const dispose = vi.spyOn(g, 'dispose');
+      view.unmount();
+      expect(dispose).toHaveBeenCalledOnce();
+    }
+  );
+
+  it.each(['masculine', 'feminine'] as const)(
+    'binds one bounded console portrait to the %s Head',
+    async (bodyType) => {
+      const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
+        'three/addons/utils/SkeletonUtils.js'
+      );
+      harness.asset = await loadWorker(bodyType);
+      let model!: THREE.Group;
+      harness.clone = (source) => (model = clone(source) as THREE.Group);
+      const small = bodyType === 'feminine';
+      const view = render(
+        <WorkerModel
+          appearance={{
+            ...getWorkerAppearance('Operator', '#237775', 'gallery-' + (small ? 1 : -1)),
+            bodyType,
+            hairStyle: small ? 'ponytail' : 'short',
+            hasHardHat: false,
+            hasVest: false,
+            tool: 'none',
+          }}
+          motion={{
+            activity: 'working',
+            groundSpeed: 0,
+            seated: true,
+            enabled: true,
+            phase: 1,
+            consoleSide: small ? 1 : -1,
+          }}
+        />
+      );
+      const splats = model.getObjectByName('console-portrait-splats') as THREE.Mesh<
+        THREE.BufferGeometry,
+        THREE.MeshStandardMaterial
+      >;
+      expect(splats.parent).toBe(model.getObjectByName('Head'));
+      const locks = model.getObjectByName('console-swept-locks') as THREE.Mesh;
+      expect(locks.parent).toBe(splats.parent);
+      const cut = locks.geometry;
+      cut.computeBoundingBox();
+      expect(cut.boundingBox!.min.x).toBeLessThan(-0.08);
+      expect(cut.boundingBox!.max.x).toBeGreaterThan(0.08);
+      expect(cut.boundingBox!.min.y).toBeCloseTo(small ? 0.079 : 0.111, 2);
+      const idx = cut.index!,
+        tri = new THREE.Triangle();
+      expect(idx.count / 3).toBeLessThan(2500);
+      let area = Infinity,
+        span = 0;
+      for (let i = 0; i < idx.count; i += 3) {
+        tri.setFromAttributeAndIndices(
+          cut.attributes.position,
+          idx.getX(i),
+          idx.getX(i + 1),
+          idx.getX(i + 2)
+        );
+        area = Math.min(area, tri.getArea());
+        span = Math.max(
+          span,
+          tri.a.distanceTo(tri.b),
+          tri.b.distanceTo(tri.c),
+          tri.c.distanceTo(tri.a)
+        );
+      }
+      expect(area).toBeGreaterThan(1e-10);
+      expect(span).toBeLessThan(0.03);
+      const release = vi.spyOn(cut, 'dispose');
+      expect(splats.material.depthWrite).toBe(false);
+      const g = splats.geometry;
+      expect(g.groups).toHaveLength(0);
+      const positions = g.attributes.position;
+      const centres = Array.from(
+        { length: positions.count / 4 },
+        (_, i) => (positions.getY(i * 4) + positions.getY(i * 4 + 3)) / 2
+      );
+      expect(centres.filter((y) => y < 0.12).length).toBeGreaterThan(35);
+      expect(centres.filter((y) => y > 0.14).length).toBeGreaterThan(55);
+      const bytes = Object.values(g.attributes).reduce(
+        (n, a) => n + a.array.byteLength,
+        g.index!.array.byteLength
+      );
+      expect(bytes).toBeLessThan(36 * 1024);
+      const dispose = vi.spyOn(g, 'dispose');
+      view.unmount();
+      expect(release).toHaveBeenCalledOnce();
+      expect(dispose).toHaveBeenCalledOnce();
+    }
+  );
+
   it.each([
     ['mill-west-round', 'masculine', false],
     ['mill-west-relief', 'feminine', false],

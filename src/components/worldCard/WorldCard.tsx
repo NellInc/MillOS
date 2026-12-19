@@ -79,7 +79,11 @@ const ResidentCard: React.FC<{ personId: string; task: string; interactableId: s
   const name = useT(agreedAdjustmentsMessages);
   const doing = describeCommunityTask(task) ?? task;
   return (
-    <section data-testid="resident-card" aria-live="polite" className={cardClass}>
+    <section
+      data-testid="resident-card"
+      aria-live="polite"
+      className="absolute bottom-[max(6rem,env(safe-area-inset-bottom))] left-1/2 max-h-[45dvh] w-[min(20rem,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border border-white/15 bg-slate-950/90 px-4 py-3 text-left text-sm text-slate-200 shadow-xl landscape:bottom-auto landscape:left-5 landscape:top-1/2 landscape:max-h-[calc(100dvh-8rem)] landscape:w-[min(20rem,36vw)] landscape:translate-x-0 landscape:-translate-y-1/2 pointer-fine:pointer-events-none pointer-coarse:pointer-events-auto pointer-coarse:overflow-y-auto"
+    >
       <h2 className="text-base font-semibold text-white">{residentRole(personId)}</h2>
       {doing && (
         <p className="mt-1">

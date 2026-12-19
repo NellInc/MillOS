@@ -1163,3 +1163,5 @@ export function createHillFoliageMaterial(): THREE.MeshStandardMaterial {
   material.customProgramCacheKey = () => `${innerKey()}${HILL_FOLIAGE_CACHE_SUFFIX}`;
   return material;
 }
+
+export * from './hillStreet';

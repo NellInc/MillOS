@@ -38,7 +38,8 @@ import {
   useMaterialFlowStore,
 } from '../../stores/materialFlowStore';
 import { useProductionStore, PRODUCTION_DELEGATED_KEYS } from '../../stores/productionStore';
-import { useOperationsCampaignStore } from '../../stores/operationsCampaignStore';
+import { buildShiftReport, useOperationsCampaignStore } from '../../stores/operationsCampaignStore';
+import { emptyBook, offer, stepBook } from '../../simulation/millTerms';
 import { useBreakdownStore } from '../../stores/breakdownStore';
 import { useQCLabStore } from '../../stores/qcLabStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
@@ -152,6 +153,33 @@ function heldShift() {
   useGameSimulationStore.getState().setGameSpeed(0);
   return batch.id;
 }
+
+it('restores a booking that was open at handover and settled before saving', () => {
+  const saved = capturePhysicalSession();
+  const state = saved.operations;
+  const active = offer('bakers', 450, false);
+  const book = { ...emptyBook(), active };
+  const report = buildShiftReport({
+    id: 'period-report-0001',
+    shiftKey: 'day-1-morning',
+    shiftLabel: 'Morning',
+    startedAtMinute: 0,
+    endedAtMinute: 480,
+    metrics: { ...state.shiftMetrics, book },
+    orders: state.orders,
+    logbook: state.logbook,
+    risks: [],
+    incidents: state.incidents,
+  });
+  state.reports = [report];
+  state.elapsedMinutes = 570;
+  state.shiftMetrics = { ...state.shiftMetrics, book: stepBook(book, 570, 90, active.work).book };
+  const restore = () => decodePhysicalSession(encodePhysicalSession(saved)).operations;
+  expect(restore().reports[0].metrics.book?.active).toEqual(active);
+  expect(restore().shiftMetrics.book?.closed).toEqual([active]);
+  report.endedAtMinute = 570;
+  expect(restore).toThrow('Invalid capacity agreement');
+});
 
 // A save written before a store gained a field lacked that key, and decode
 // rejected it as an incomplete domain: the player's shift was lost on reload.

@@ -12,6 +12,7 @@ import {
 } from '../constants/publicRealmLayout';
 import { RIVERBANK_HEDGE_TRANSLATION_XZ } from '../components/exterior/riverbankHedgeGrounding';
 import { LIFT_GATE, LIFT_JAMBS } from '../constants/galleryLayout';
+import { MEADOW_ROW_SOLIDS, MILL_STOP_FITTINGS, WAY_SOLIDS } from '../constants/meadowWay';
 import { galleryLift } from '../stores/galleryLift';
 import { facilityWalkingSolids } from '../components/facilities/facilityLayout';
 import { PERSONNEL_DOOR, PERSONNEL_DOORS } from '../constants/accessibilityLayout';
@@ -808,7 +809,21 @@ function buildWalkingObstacles(): WalkingSolid[] {
       toStation
     )
   );
-  solids.push(...villageCivicSolids(), ...hedgeSolids(), ...CANAL_VERGE_SOLIDS);
+  solids.push(
+    ...villageCivicSolids(),
+    ...hedgeSolids(),
+    ...CANAL_VERGE_SOLIDS,
+    ...WAY_SOLIDS,
+    ...MEADOW_ROW_SOLIDS
+  );
+  for (const [name, x, z, width, depth] of MILL_STOP_FITTINGS)
+    solids.push({
+      id: 'mill-stop-' + name,
+      minX: x - width,
+      maxX: x + width,
+      minZ: z - depth,
+      maxZ: z + depth,
+    });
   const {
     banks: [west, east],
     toe,
@@ -912,12 +927,36 @@ function hedgeSolids(): WalkingSolid[] {
  */
 export const WALKING_OBSTACLES: readonly WalkingSolid[] = buildWalkingObstacles();
 
+// Expand static bounds once so an ordinary walker needs only the cell at
+// their centre. Keep source order and object identity (the lift gate moves).
+const cellSize = 16;
+const indexedRadius = 1;
+const cells = new Map<number, Map<number, WalkingSolid[]>>();
+for (const box of WALKING_OBSTACLES) {
+  const lastX = Math.floor((box.maxX + indexedRadius) / cellSize);
+  const lastZ = Math.floor((box.maxZ + indexedRadius) / cellSize);
+  for (let ix = Math.floor((box.minX - indexedRadius) / cellSize); ix <= lastX; ix++) {
+    let column = cells.get(ix);
+    if (!column) cells.set(ix, (column = new Map()));
+    for (let iz = Math.floor((box.minZ - indexedRadius) / cellSize); iz <= lastZ; iz++) {
+      let bucket = column.get(iz);
+      if (!bucket) column.set(iz, (bucket = []));
+      bucket.push(box);
+    }
+  }
+}
+
 /** The solid a body of `radius` standing at (x, z) would overlap, if any. */
 export function walkingObstacleAt(x: number, z: number, radius = 0.4): WalkingSolid | null {
   if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius < 0) {
     return null;
   }
-  for (const box of WALKING_OBSTACLES) {
+  const candidates =
+    radius > indexedRadius
+      ? WALKING_OBSTACLES
+      : cells.get(Math.floor(x / cellSize))?.get(Math.floor(z / cellSize));
+  if (!candidates) return null;
+  for (const box of candidates) {
     if (
       !(
         x + radius > box.minX &&

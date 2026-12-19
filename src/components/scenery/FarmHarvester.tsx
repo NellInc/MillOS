@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import {
   createHarvestSample,
   HARVEST_CIRCUIT,
+  FIELD_CENTRE_Z,
+  HALF_CROP,
   KNIFE_Z,
   sampleFarmHarvest,
 } from '../../simulation/farmHarvest';
@@ -24,6 +26,7 @@ import { applyWorldSurface } from '../../utils/worldSurface';
 import { makeThreshedWheat } from '../../textures/grain';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import { aimHarvestLights, receiveHarvestLight } from './harvestLights';
+import { dustVeil, harvestAir, makeSwallows } from './harvestAir';
 import { vehicleOptics } from './vehicleOptics';
 import { footprint, tyreShade } from './vehicleFootprint';
 import { EXTERIOR_LAYERS } from '../../constants/renderLayers';
@@ -167,8 +170,11 @@ const cloudMaterial = new THREE.MeshLambertMaterial({
   side: THREE.DoubleSide,
   forceSinglePass: true,
 });
+const sunlitCloud = cloudMaterial.clone();
+sunlitCloud.map = dustVeil();
+sunlitCloud.opacity = 2.24;
 const huskMaterial = new THREE.MeshLambertMaterial({ color: '#ffdb87' });
-const plumeBounds = new THREE.Sphere(new THREE.Vector3(0, 1.58, -2.95), 3.63);
+const plumeBounds = new THREE.Sphere(new THREE.Vector3(0, 1.58, -3.45), 4.77);
 const STRAW_COUNT = 113;
 const ELEVATOR_COUNT = 64;
 
@@ -177,7 +183,8 @@ function spreadChaff(
   part: THREE.Object3D,
   distance: number,
   dust: boolean,
-  first = 0
+  first = 0,
+  plume = false
 ) {
   for (let index = 0; index < mesh.count; index++) {
     const i = index + first;
@@ -187,11 +194,11 @@ function spreadChaff(
       tumble = age * 17 + phase;
     const amount = Math.sin(age * Math.PI);
     if (dust) {
-      const r = (0.87 + 0.4 * age) * amount;
+      const r = (plume ? 0.91 + 1.02 * age : 0.87 + 0.4 * age) * amount;
       part.position.set(
-        drift * (0.53 + age * 0.99),
-        0.52 + age * (0.57 + 0.49 * Math.sin(phase * 5)),
-        -2.25 - 2.65 * age
+        drift * (0.53 + age * 0.99) + (plume ? 0.93 * age * age : 0),
+        0.52 + age * ((plume ? 1.03 : 0.57) + 0.49 * Math.sin(phase * 5)),
+        -2.25 - (plume ? 4.4 : 2.65) * age
       );
       part.rotation.set(-0.84 + drift * 0.41, phase + age, 0.2 * tumble);
       part.scale.set(r, r * 0.79, r);
@@ -247,6 +254,8 @@ export function FarmHarvester({
     chaff = useRef<THREE.InstancedMesh>(null);
   const particle = useMemo(() => new THREE.Object3D(), []);
   const dust = useGraphicsStore((s) => s.graphics.enableDustParticles);
+  const birds = useMemo(() => (leadHours === 0 ? makeSwallows() : null), [leadHours]);
+  useLayoutEffect(() => () => birds?.dispose(), [birds]);
   const lastDistance = useRef(NaN);
   const clock = useRef({ world: NaN, shown: NaN });
   const reduced = useReducedMotion();
@@ -290,16 +299,28 @@ export function FarmHarvester({
     aimHarvestLights(leadHours !== 0, rig.current);
     if (hopper.current) setHopperLevel(hopper.current, pose.fraction, pose.growth);
     const chopping = updateWindrow(residue.current, pose);
+    const dry = game.weather !== 'rain' && game.weather !== 'storm';
+    const distanceSq = camera.position.distanceToSquared(
+      rig.current.getWorldPosition(particle.position)
+    );
+    if (birds) {
+      // Ease the dive over the swath, staying high on the headland turns.
+      const dive = 1 - THREE.MathUtils.smoothstep(Math.abs(pose.z - FIELD_CENTRE_Z), 2, HALF_CROP);
+      birds.sample(cursor.shown, dry && !reduced && distanceSq < 105 * 105, dive);
+    }
     if (clouds.current && chaff.current) {
-      const near =
-        (pose.cutting || chopping) &&
-        camera.position.distanceToSquared(rig.current.getWorldPosition(particle.position)) <
-          42 * 42;
-      const dry = game.weather !== 'rain' && game.weather !== 'storm';
+      const near = (pose.cutting || chopping) && distanceSq < 42 * 42;
+      const plume = harvestAir.value > 0;
+      const mist = plume ? sunlitCloud : cloudMaterial;
+      const changed = clouds.current.material !== mist;
+      if (changed) {
+        clouds.current.material = mist;
+        clouds.current.count = plume ? 22 : 28;
+      }
       clouds.current.visible = near && dry && chopping;
       chaff.current.visible = near;
-      if (near && pose.distance !== lastDistance.current) {
-        if (chopping) spreadChaff(clouds.current, particle, pose.distance, true);
+      if (near && (changed || pose.distance !== lastDistance.current)) {
+        if (chopping) spreadChaff(clouds.current, particle, pose.distance, true, 0, plume);
         // The elevator fills at the knife, but the tail is still shedding
         // straw after the last standing ears have gone through the head.
         chaff.current.count = (chopping ? STRAW_COUNT : 0) + (pose.cutting ? ELEVATOR_COUNT : 0);
@@ -335,6 +356,7 @@ export function FarmHarvester({
   });
   return (
     <group name="farm-harvest" userData={{ noStaticBatch: true }}>
+      {birds && <primitive object={birds.mesh} />}
       <instancedMesh
         ref={stubble}
         name="cut-straw"

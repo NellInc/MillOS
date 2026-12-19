@@ -342,7 +342,7 @@ export class StartupFrameWindow {
     const elapsed = this.previousTime === null ? 0 : now - this.previousTime;
     this.previousTime = now;
     if (!prerequisitesReady || revision !== this.revision || elapsed <= 0) {
-      this.frames = [];
+      this.frames.length = 0;
       this.renderedDraws = 0;
       this.renderedElapsedMs = 0;
       this.revision = revision;
@@ -353,14 +353,22 @@ export class StartupFrameWindow {
     if (elapsed > 1000) {
       // A >1 s hitch restarts strict 30 FPS certification, but completed draws
       // on the same unchanged revision still count toward slow-world access.
-      this.frames = [];
+      this.frames.length = 0;
       return false;
     }
     this.frames.push(elapsed);
-    if (this.frames.length > 45) this.frames.shift();
-    if (this.frames.length < 45) return false;
-    const ordered = [...this.frames].sort((a, b) => a - b);
-    const mean = this.frames.reduce((sum, value) => sum + value, 0) / this.frames.length;
-    return mean <= 34 && ordered[40] <= 34 && elapsed <= 50 && ordered[44] <= 75;
+    if (this.frames.length > STARTUP_SETTLE_FRAMES) this.frames.shift();
+    if (this.frames.length < STARTUP_SETTLE_FRAMES || elapsed > 50) return false;
+    // A slow-open session can spend the whole shift here. The 41st sorted
+    // interval is <= 34 iff at most four exceed 34. Keep the same maximum
+    // and mean checks without copying and sorting the window every frame.
+    let sum = 0;
+    let late = 0;
+    for (const interval of this.frames) {
+      if (interval > 75) return false;
+      if (interval > 34 && ++late > 4) return false;
+      sum += interval;
+    }
+    return sum / this.frames.length <= 34;
   }
 }

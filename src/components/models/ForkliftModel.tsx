@@ -1162,12 +1162,29 @@ const AUTHORED_FORKLIFT_REAR = (() => {
     rakedBox(0.056, 0.064, 0.014, side * 0.298, 0.754, 0.004)
   );
 
+  function mergeLenses(parts: THREE.BufferGeometry[]) {
+    const axis = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(1, 0, 0), RAKE_ANGLE);
+    const lenses = parts.map((part) => {
+      part.computeBoundingBox();
+      const centre = part.boundingBox!.getCenter(new THREE.Vector3()).addScaledVector(axis, 0.007);
+      return {
+        centre: centre.toArray(),
+        axis: axis.toArray(),
+        radius: 0.067,
+        range: 0.53,
+        tint: '#ffffff',
+      };
+    });
+    const geometry = merge(parts);
+    geometry.userData.lenses = lenses;
+    return geometry;
+  }
   return {
     trimGeometry: merge(trimParts(false)),
     trimCastGeometry: merge(trimParts(true)),
     steelGeometry: merge(steelParts),
-    redGeometry: merge(redParts),
-    amberGeometry: merge(amberParts),
+    redGeometry: mergeLenses(redParts),
+    amberGeometry: mergeLenses(amberParts),
     trimMaterial: applyWorldSurface(
       new THREE.MeshStandardMaterial({
         name: 'forklift-rear-cast-trim',

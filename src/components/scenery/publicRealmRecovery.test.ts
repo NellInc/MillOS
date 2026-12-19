@@ -6,6 +6,7 @@ import { createWorldRealm, FARM_REALM_GEOMETRY } from './WorldPublicRealm';
 import {
   CANAL_FOOTBRIDGE_ACCESS as B,
   CANAL_BRIDGE_STEPS,
+  CANAL_BYPASS_DECKS,
 } from '../../constants/publicRealmLayout';
 vi.mock('../../utils/critterAudio', () => ({ playCritterSound: vi.fn() }));
 
@@ -66,7 +67,11 @@ describe('current public-realm recovery', () => {
       }
       expect(g.groups).toHaveLength(0);
     }
-    expect(world.solid.getAttribute('position').count - retained.world.count).toBe(60 * 36);
+    // After the 60 mount boxes: one crossing and three flights plus two landings per bank.
+    expect(CANAL_BYPASS_DECKS).toHaveLength(11);
+    expect(world.solid.getAttribute('position').count - retained.world.count).toBe(
+      (60 + CANAL_BYPASS_DECKS.length) * 36
+    );
     expect(FARM_REALM_GEOMETRY.solid.getAttribute('position').count - retained.farm.count).toBe(
       8 * 60
     );

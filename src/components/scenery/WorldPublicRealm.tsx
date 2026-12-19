@@ -749,6 +749,15 @@ export function createWorldRealm(segments: number) {
       }
     }
   }
+  // Append after the bridge mounts. Shear the flights so both ends are plumb:
+  // rotating the whole slab projects its underside into the next landing.
+  for (const { size, position, start, end, base, rise } of CANAL_BYPASS_DECKS) {
+    const run = end - start;
+    const slab = new THREE.BoxGeometry(size[0], size[1], run);
+    if (rise) slab.applyMatrix4(new THREE.Matrix4().makeShear(0, 0, 0, 0, 0, rise / run));
+    slab.translate(position[0], base + (rise - size[1]) / 2, (start + end) / 2);
+    solid.add(slab, rise ? '#947659' : '#c6ab82');
+  }
   return { paving: paving.finish(), solid: finishRealmSurface(solid.finish()) };
 }
 /** A cultivated sheet at the existing ground datum, inside the reserved field.

@@ -50,6 +50,7 @@ import {
   HERITAGE_PRINT_ART,
   STATION_RETAIL_ART,
   STATION_SOUVENIR_ART,
+  TACO_SIGN_URL,
   WORKER_ASSET_PATHS,
 } from '../constants/worldAssetUrls';
 import {
@@ -170,6 +171,34 @@ const STARTUP_GENERATED_MODELS: readonly GeneratedAssetId[] = [
   'postbox',
   'birchTrunkUnit',
   'birchCanopyUnit',
+  // ProcFloraDressing's independent Suspense boundaries used to begin
+  // decoding only at the end of the first full scene traversal.
+  'ptgEnglishOak',
+  'ptgEnglishOakOld',
+  'ptgSilverBirch',
+  'ptgSilverBirchTall',
+  'ptgWeepingWillow',
+  'ptgAppleTree',
+  'ptgEuropeanBeech',
+  'ptgEuropeanRowan',
+  'ptgCommonHazel',
+  'ptgDogRose',
+  'ptgBlackthorn',
+  'ptgLadyFern',
+  'ptgAutumnFern',
+  'ptgFallenOakLog',
+  'ptgMossyFallenTimber',
+  'ptgFlyAgaric',
+  'ptgYellowFlagIris',
+  'ptgMarshMarigold',
+  'ptgOxeyeDaisy',
+  'ptgEnglishBluebell',
+  'ptgCommonPoppy',
+  'ptgWildDaffodil',
+  'ptgCornflower',
+  'ptgCommonYarrow',
+  'ptgGraniteBoulder',
+  'ptgRiverBasalt',
 ];
 
 /** Rigged animals, read through useDracoGLTF(CREATURE_ASSET_PATHS[id]). */
@@ -199,6 +228,7 @@ const DETAIL_ONLY_MODELS: ReadonlySet<string> = new Set([
 
 /** Raster assets read through useTexture or useLoader by startup scenery. */
 const STARTUP_TEXTURES: readonly string[] = [
+  TACO_SIGN_URL,
   BUSINESS_BRANDS.mill.primary,
   BUSINESS_BRANDS.flourExpress.primary,
   BUSINESS_BRANDS.grainCo.primary,

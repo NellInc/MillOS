@@ -11,7 +11,7 @@ import { useSafetyStore } from '../../../stores/safetyStore';
 import { useChronicleStore } from '../../../stores/chronicleStore';
 import { useOperationsCampaignStore } from '../../../stores/operationsCampaignStore';
 import { DEFAULT_CHARTER } from '../../../chronicle/charter';
-import { createInitialState, signCharter } from '../../../chronicle/engine';
+import { createInitialState, currentScore, signCharter } from '../../../chronicle/engine';
 import { setLocale } from '../../../i18n';
 import { MachineType, type MachineData } from '../../../types';
 
@@ -130,6 +130,18 @@ describe('Gameplay polish pass 7', () => {
     const nextRank = screen.getByTestId('score-next-rank');
     expect(nextRank).toHaveTextContent(/Next rank:/);
     expect(within(nextRank).getByRole('progressbar')).toBeInTheDocument();
+  });
+
+  it('shows the shifts needed to recover and leaves archived scores intact', () => {
+    const active = signCharter(createInitialState(), DEFAULT_CHARTER, 7, baseline).state;
+    const slump = { ...active, gradeHistory: [1, 1, 0, 0, 1, 1] };
+    const { rerender } = render(<ScoreTab state={slump} />);
+    expect(screen.getByText(/shifts at C or better to recover: 2/)).toBeInTheDocument();
+    rerender(<ScoreTab state={{ ...slump, gradeHistory: [...slump.gradeHistory, 2] }} />);
+    expect(screen.getByText(/shifts at C or better to recover: 1/)).toBeInTheDocument();
+    const finalScore = { ...currentScore(slump), grades: 2, total: 2 };
+    rerender(<ScoreTab state={{ ...slump, status: 'ended', finalScore }} />);
+    expect(screen.getByRole('row', { name: 'Shift grades 2' })).toBeInTheDocument();
   });
 
   it('AutonomyPanel provides 1-click floor focus for alarmed machines and Safety portal when forklifts are grounded', () => {

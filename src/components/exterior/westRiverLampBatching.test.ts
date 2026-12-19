@@ -36,33 +36,51 @@ function actualExteriorPoolPlacements(): Placement[] {
     ts.ScriptKind.TSX
   );
   const placements: Placement[] = [];
+  let towpathPosition: ts.ArrayLiteralExpression | undefined;
   const visit = (node: ts.Node) => {
+    // The canal optics and the four fixtures now map the same placement table.
+    // Resolve its coordinate tuple with the same literal-map reader as inline JSX.
+    if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'CANAL_TOWPATH_LAMPS') {
+      const callback =
+        node.initializer && ts.isCallExpression(node.initializer)
+          ? node.initializer.arguments[0]
+          : undefined;
+      if (!callback || !ts.isArrowFunction(callback) || !ts.isArrayLiteralExpression(callback.body))
+        throw new Error('Unknown towpath lamp placement table');
+      towpathPosition = callback.body;
+    }
     if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(ast) === 'PathLamp') {
       const attributes = node.attributes.properties;
       const position = attributes.find(
         (p): p is ts.JsxAttribute => ts.isJsxAttribute(p) && p.name.getText(ast) === 'position'
       );
       const init = position?.initializer;
+      let tuple = init && ts.isJsxExpression(init) ? init.expression : undefined;
+      if (tuple?.getText(ast) === 'position') {
+        const callback = ts.findAncestor(node, ts.isArrowFunction);
+        if (
+          callback &&
+          ts.isCallExpression(callback.parent) &&
+          callback.parent.expression.getText(ast) === 'CANAL_TOWPATH_LAMPS.map'
+        ) {
+          tuple = towpathPosition;
+        }
+      }
       const name = attributes.find(
         (p): p is ts.JsxAttribute => ts.isJsxAttribute(p) && p.name.getText(ast) === 'name'
       )?.initializer;
       if (name && ts.isStringLiteral(name) && name.text === 'railway-lamp') {
         // Destructured from the real RAILWAY_LAMPS rows; placed from them below.
         expect(init?.getText(ast)).toBe('{[x, y, z]}');
-      } else if (
-        init &&
-        ts.isJsxExpression(init) &&
-        init.expression &&
-        ts.isArrayLiteralExpression(init.expression)
-      ) {
+      } else if (tuple && ts.isArrayLiteralExpression(tuple)) {
         // A coordinate may be the parameter of an enclosing `[...literals].map((v) =>`,
         // as the towpath row is; that call places one lamp per literal.
-        const mapped = (identifier: string) => {
-          for (let up: ts.Node | undefined = node.parent; up; up = up.parent) {
+        const mapped = (identifier: ts.Identifier) => {
+          for (let up: ts.Node | undefined = identifier.parent; up; up = up.parent) {
             if (
               ts.isArrowFunction(up) &&
               up.parameters.length === 1 &&
-              up.parameters[0].name.getText(ast) === identifier &&
+              up.parameters[0].name.getText(ast) === identifier.text &&
               ts.isCallExpression(up.parent) &&
               ts.isPropertyAccessExpression(up.parent.expression) &&
               up.parent.expression.name.getText(ast) === 'map' &&
@@ -77,7 +95,7 @@ function actualExteriorPoolPlacements(): Placement[] {
           }
           throw new Error('Unknown lamp position coordinate');
         };
-        const axes = init.expression.elements.flatMap((coordinate) => {
+        const axes = tuple.elements.flatMap((coordinate) => {
           if (ts.isSpreadElement(coordinate)) {
             if (coordinate.expression.getText(ast) !== 'CAFE_COURT_LANTERN')
               throw new Error('Unknown lamp position spread');
@@ -86,7 +104,7 @@ function actualExteriorPoolPlacements(): Placement[] {
           const value = Number(coordinate.getText(ast));
           if (Number.isFinite(value)) return [[value]];
           if (!ts.isIdentifier(coordinate)) throw new Error('Unknown lamp position coordinate');
-          return [mapped(coordinate.getText(ast))];
+          return [mapped(coordinate)];
         });
         expect(axes).toHaveLength(3);
         expect(axes.filter((values) => values.length > 1).length).toBeLessThanOrEqual(1);

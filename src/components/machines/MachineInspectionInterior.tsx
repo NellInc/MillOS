@@ -98,7 +98,7 @@ export function MachineInspectionInterior({
       grain: Object.assign(
         taskLitMaterial(kind === 'silo' ? '#d5a350' : '#ffffff', 'fabric', light),
         {
-          vertexColors: kind === 'silo',
+          vertexColors: true,
         }
       ),
     }),
@@ -133,6 +133,7 @@ export function MachineInspectionInterior({
       scale: new THREE.Vector3(...scale),
       matrix: new THREE.Matrix4(),
       particleSize: new THREE.Vector3(),
+      roll: new THREE.Matrix4(),
     }),
     [scale]
   );
@@ -243,6 +244,7 @@ export function MachineInspectionInterior({
           scratch.matrix
             .makeRotationZ(angle)
             .scale(scratch.particleSize)
+            .multiply(scratch.roll.makeRotationX(i * 2.4 + progress * (kind === 'sifter' ? 2 : 11)))
             .setPosition(scratch.point);
           particles.current.setMatrixAt(i, scratch.matrix);
         }

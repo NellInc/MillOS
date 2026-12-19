@@ -18,6 +18,20 @@ export const hash = (x: number, y: number): number => {
   return n - Math.floor(n);
 };
 
+// Nearby texels and successive octaves repeatedly sample the same four
+// integer corners. Keep their exact doubles, never the interpolated samples.
+// One bounded 512 KiB lattice per realm, released with the bake worker.
+// Outside the common patch use the original hash, never wrap the pattern.
+let lattice: Float64Array | undefined;
+function corner(x: number, y: number): number {
+  if (x < -64 || x >= 192 || y < -64 || y >= 192) return hash(x, y);
+  const grid = (lattice ??= new Float64Array(256 * 256).fill(NaN));
+  const index = (y + 64) * 256 + x + 64;
+  const value = grid[index];
+  if (value >= 0) return value;
+  return (grid[index] = hash(x, y));
+}
+
 /**
  * Smooth noise with bilinear interpolation.
  */
@@ -31,10 +45,10 @@ export const smoothNoise = (x: number, y: number): number => {
   const sx = fx * fx * (3 - 2 * fx);
   const sy = fy * fy * (3 - 2 * fy);
 
-  const n00 = hash(ix, iy);
-  const n10 = hash(ix + 1, iy);
-  const n01 = hash(ix, iy + 1);
-  const n11 = hash(ix + 1, iy + 1);
+  const n00 = corner(ix, iy);
+  const n10 = corner(ix + 1, iy);
+  const n01 = corner(ix, iy + 1);
+  const n11 = corner(ix + 1, iy + 1);
 
   const nx0 = n00 * (1 - sx) + n10 * sx;
   const nx1 = n01 * (1 - sx) + n11 * sx;
@@ -80,8 +94,8 @@ export const voronoi = (
 
   for (let ox = -1; ox <= 1; ox++) {
     for (let oy = -1; oy <= 1; oy++) {
-      const cellX = hash(ix + ox, iy + oy);
-      const cellY = hash(iy + oy, ix + ox);
+      const cellX = corner(ix + ox, iy + oy);
+      const cellY = corner(iy + oy, ix + ox);
       const dx = ox + cellX - fx;
       const dy = oy + cellY - fy;
       const dist = Math.sqrt(dx * dx + dy * dy);

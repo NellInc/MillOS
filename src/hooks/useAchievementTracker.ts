@@ -397,7 +397,7 @@ const startTracking = (): (() => void) => {
   const millingEntryIds = new Set(
     KNOWLEDGE_ENTRIES.filter((entry) => entry.category === 'milling').map((entry) => entry.id)
   );
-  const countReadMilling = (read: ReadonlySet<string>): number => {
+  const countMilling = (read: ReadonlySet<string>): number => {
     let count = 0;
     read.forEach((id) => {
       if (millingEntryIds.has(id)) count += 1;
@@ -411,12 +411,12 @@ const startTracking = (): (() => void) => {
         if (addedLessons > 0) addProgress('cutaway-explorer', addedLessons);
       }
       if (state.readEntries !== previous.readEntries) {
-        const addedMilling =
-          countReadMilling(state.readEntries) - countReadMilling(previous.readEntries);
+        const addedMilling = countMilling(state.readEntries) - countMilling(previous.readEntries);
         if (addedMilling > 0) addProgress('mill-scholar', addedMilling);
       }
       if (state.completedChecks !== previous.completedChecks) {
-        const addedChecks = state.completedChecks.size - previous.completedChecks.size;
+        const addedChecks =
+          countMilling(state.completedChecks) - countMilling(previous.completedChecks);
         if (addedChecks > 0) addProgress('master-miller', addedChecks);
       }
     })

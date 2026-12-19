@@ -6,7 +6,7 @@ import { meadowPad, millPad } from '../simulation/route42';
 import { useForkliftDriveStore } from '../stores/forkliftDriveStore';
 import { useGameSimulationStore as game } from '../stores/gameSimulationStore';
 import { useGraphicsStore } from '../stores/graphicsStore';
-import { route42, routeAvailable } from '../stores/route42Ride';
+import { ridePitch, route42, routeAvailable } from '../stores/route42Ride';
 import { useUIStore } from '../stores/uiStore';
 import { SEATED_EYE, useWheelchairMode } from '../stores/wheelchairMode';
 import {
@@ -165,7 +165,7 @@ it('keeps a paused 42 cancellable, levels a tilted touch view and alights on the
   act(() => game.getState().setGameSpeed(30));
   advance(32);
   expect(route42.phase).toBe('travel');
-  expect(pitch()).toBeCloseTo(-0.14, 4);
+  expect(pitch()).toBeCloseTo(-0.14 + ridePitch('mill', route42.elapsed), 4);
   expect(camera.near).toBe(0.24);
   const inTransit = camera.position.clone();
   act(() => game.getState().setGameSpeed(0));

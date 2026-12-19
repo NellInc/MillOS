@@ -27,7 +27,9 @@ import ErrorBoundary from './ErrorBoundary';
 import { StaticMeshBatch } from './performance/StaticMeshBatch';
 import { PunctualLightIsolation } from './performance/PunctualLightIsolation';
 import { SurfaceTreatmentIsolation } from './performance/SurfaceTreatmentIsolation';
-import { DistanceLodIsolation } from './performance/DistanceLod';
+import { DISTANCE_LOD, DistanceLodIsolation } from './performance/DistanceLod';
+import { visualTerm } from '../runtime/visualTerms';
+import { firstPersonPose } from '../utils/firstPersonPose';
 import { LightingLayerIsolation } from './performance/LightingLayerIsolation';
 import { IndoorSkyOcclusion } from './performance/IndoorSkyOcclusion';
 import { applyBatchWorldSurface } from '../utils/worldSurface';
@@ -64,21 +66,31 @@ import {
  * the named contract groups remain visible so this is a conventional detail
  * LOD rather than an alternate world.
  */
+const interiorLod = visualTerm('journeyInterior');
 const DistantFactoryInteriorDetail: React.FC<React.PropsWithChildren> = ({ children }) => {
   const groupRef = useRef<THREE.Group>(null);
   const visibleRef = useRef(true);
   const sampleFrameRef = useRef(0);
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera, gl }) => {
     sampleFrameRef.current =
       (sampleFrameRef.current + 1) % DISTANT_FACTORY_INTERIOR_LOD.sampleEveryFrames;
-    if (sampleFrameRef.current !== 0) return;
+    if (!firstPersonPose.active && sampleFrameRef.current !== 0) return;
 
-    const nextVisible = resolveFactoryInteriorDetailVisibility(
-      visibleRef.current,
-      camera.position.x,
-      camera.position.z
-    );
+    const focalPixels =
+      firstPersonPose.active &&
+      interiorLod.value > 0 &&
+      (camera as THREE.PerspectiveCamera).isPerspectiveCamera
+        ? gl.domElement.height * camera.projectionMatrix.elements[5] * 0.5
+        : undefined;
+    const nextVisible =
+      !DISTANCE_LOD.enabled ||
+      resolveFactoryInteriorDetailVisibility(
+        visibleRef.current,
+        camera.position.x,
+        camera.position.z,
+        focalPixels
+      );
     if (nextVisible === visibleRef.current) return;
 
     visibleRef.current = nextVisible;

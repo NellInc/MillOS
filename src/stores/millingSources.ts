@@ -20,6 +20,24 @@ export interface MillingSource {
 }
 
 export const MILLING_SOURCES = {
+  csbDidion: {
+    title: 'Fatal Combustible Dust Explosions at Didion Milling Inc. (2017-07-I-WI)',
+    publisher: 'U.S. Chemical Safety and Hazard Investigation Board',
+    url: 'https://www.csb.gov/file.aspx?DocumentId=6240',
+    fetched: '2026-12-16',
+  },
+  cheshireBosley: {
+    title: 'The history of Cheshire Fire and Rescue Service (July 2015)',
+    publisher: 'Cheshire Fire and Rescue Service',
+    url: 'https://www.cheshirefire.gov.uk/your-service/history/',
+    fetched: '2026-12-16',
+  },
+  skitkaAutomation: {
+    title: 'Automation bias and errors: are crews better than individuals?',
+    publisher: 'Skitka et al., International Journal of Aviation Psychology (abstract)',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/11543300/',
+    fetched: '2026-12-16',
+  },
   ukfmProcess: {
     title: 'The milling process',
     publisher: 'UK Flour Millers',
@@ -101,6 +119,31 @@ export interface SourcedClaims {
 
 /** The sources each milling Datalinks entry was written from. */
 export const MILLING_ENTRY_SOURCES: Record<string, SourcedClaims[]> = {
+  'milling-didion': [
+    {
+      id: 'csbDidion',
+      supports: [
+        'Executive summary: five employees died in the 2017 corn dust explosions in Cambria, Wisconsin.',
+        'Findings: earlier incidents were inadequately investigated, fires became routine and corrective action failed to prevent recurrence.',
+      ],
+    },
+  ],
+  'milling-bosley': [
+    {
+      id: 'cheshireBosley',
+      supports: [
+        'July 2015: four people died at Bosley Wood Flour Mill. The subsequent fire involved wood flour in a silo.',
+      ],
+    },
+  ],
+  'milling-automation-bias': [
+    {
+      id: 'skitkaAutomation',
+      supports: [
+        'Solo participants and pairs were equally likely to miss unflagged events or follow instructions contradicted by other evidence.',
+      ],
+    },
+  ],
   'milling-cleaning-tempering': [
     {
       id: 'wmcMethods',

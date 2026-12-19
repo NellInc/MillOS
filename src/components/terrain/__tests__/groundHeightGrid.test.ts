@@ -18,6 +18,8 @@ type Generator = typeof import('../splatMapGenerator');
 const GOLDEN_3D2AF742: Record<number, string> = {
   64: '22e93ae9be5a369f',
   128: '5771147f586714b2',
+  // 2026-12-16: Riverside's 22 m ramps extend the station yard. Only (175, 112.5)
+  // changes on this grid. Restoring rampLength to 8 alone recovered all old hashes.
   96: '939f33b63a9b0c39',
 };
 
@@ -91,6 +93,8 @@ describe('terrain ground height at startup', () => {
     const GOLDEN_0B899E77: Record<string, string> = {
       // Re-taken 2026-10-31 with the heights above (Riverside railway corridor).
       '1200-64': 'b914234e9f41882c 9d140b56f2d8e821',
+      // Re-taken 2026-12-16 for the same ramps: three vertices on the 128 grid
+      // and two on the off-grid mesh change relief beside the south platform ends.
       '1200-128': '2b5ca2349f09cf8a 143b1f58251a5a70',
       // Not laid over TERRAIN_BOUNDS' grid: every vertex takes the direct path.
       '1000-50': '2c7e1af89b572882 26b3174b68033c62',

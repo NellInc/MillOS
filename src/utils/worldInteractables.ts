@@ -20,6 +20,7 @@ export type WorldInteractPrompt =
   | 'greet'
   | 'windmillLesson'
   | 'henhouseInspection'
+  | 'controlRoom'
   | 'inspectMachine';
 
 export interface WorldInteractable {
@@ -42,6 +43,9 @@ export interface WorldInteractable {
    * Its parent must carry no transform (the resident roots' group does not).
    */
   follow?: THREE.Object3D;
+  /** An unobstructed instrument face wins over the casing containing it.
+   * Hints use the existing readout; a press always re-traces the exact glass. */
+  glass?: (press: boolean) => boolean;
   followHeight?: number;
 }
 
@@ -120,11 +124,16 @@ export function aimDistance(
 /** The nearest registered target the view ray meets within its reach. */
 export function findAimedInteractable(
   origin: THREE.Vector3,
-  direction: THREE.Vector3
+  direction: THREE.Vector3,
+  press = false
 ): WorldInteractable | null {
   let best: WorldInteractable | null = null;
   let bestDistance = Infinity;
   for (const target of registry.values()) {
+    if (target.glass) {
+      if (target.glass(press)) return target;
+      continue;
+    }
     const follow = target.follow;
     if (follow) {
       if (!follow.visible || follow.parent?.visible === false) continue;
@@ -152,7 +161,7 @@ export function activateAimedInteractable(
   origin: THREE.Vector3,
   direction: THREE.Vector3
 ): boolean {
-  return findAimedInteractable(origin, direction)?.activate() ?? false;
+  return findAimedInteractable(origin, direction, true)?.activate() ?? false;
 }
 
 /** Forget the aimed target (leaving first person). */

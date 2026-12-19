@@ -66,9 +66,36 @@ const CHECK_SPECS: readonly CheckSpec[] = [
 
 export const MILLING_FIELD_CHECK_IDS: readonly string[] = CHECK_SPECS.map((spec) => spec.entryId);
 
+// Case studies have their own progress. Master Miller covers the six science checks.
+const CASE_SPECS: readonly CheckSpec[] = [
+  {
+    entryId: 'milling-didion',
+    promptKey: 'didionPrompt',
+    optionKeys: ['didionOpt0', 'didionOpt1', 'didionOpt2'],
+    correctIndex: 1,
+    takeawayKey: 'didionTakeaway',
+  },
+  {
+    entryId: 'milling-bosley',
+    promptKey: 'bosleyPrompt',
+    optionKeys: ['bosleyOpt0', 'bosleyOpt1', 'bosleyOpt2'],
+    correctIndex: 2,
+    takeawayKey: 'bosleyTakeaway',
+  },
+  {
+    entryId: 'milling-automation-bias',
+    promptKey: 'biasPrompt',
+    optionKeys: ['biasOpt0', 'biasOpt1', 'biasOpt2'],
+    correctIndex: 0,
+    takeawayKey: 'biasTakeaway',
+  },
+];
+export const CASE_FIELD_CHECK_IDS: readonly string[] = CASE_SPECS.map((spec) => spec.entryId);
+const ALL_CHECKS = [...CHECK_SPECS, ...CASE_SPECS];
+
 /** Resolves the localized 1-question field check for a milling Datalinks entry, or null. */
 export function getMillingFieldCheck(entryId: string): MillingFieldCheck | null {
-  const spec = CHECK_SPECS.find((candidate) => candidate.entryId === entryId);
+  const spec = ALL_CHECKS.find((candidate) => candidate.entryId === entryId);
   if (!spec) return null;
   return {
     entryId: spec.entryId,

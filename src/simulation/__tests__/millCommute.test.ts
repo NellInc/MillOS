@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { COACH_ROWS } from '../../components/scenery/coachSeats';
 import {
   BUS_PORTAL,
   CANAL_FOOTBRIDGE_ACCESS,
@@ -252,6 +253,7 @@ it('keeps each commuter on the actual moving lift until the street takes over', 
   const people = COMMUNITY_ROSTER.filter((p) => p.shuttle || p.district === 'bus');
   const poses = people.map(() => createCommunityPose());
   const trips: string[] = [];
+  const seatedTrips = new Set<string>();
   let closest = Infinity;
   for (const start of [7, 11, 15, 19]) {
     const seen = new Set<string>();
@@ -272,21 +274,49 @@ it('keeps each commuter on the actual moving lift until the street takes over', 
           throw Error('Disappeared at the bus: ' + tag);
         visible[i] = p.visible;
         if (!aboard) continue;
-        if (!bus.visible || !p.visible || p.seat || p.seated !== (rider.mobility === 'wheelchair'))
+        const step = p.coachStep ?? 0;
+        const wheels = rider.mobility === 'wheelchair';
+        if (!bus.visible || !p.visible || p.seat || p.seated !== (wheels || step >= 0.61))
           throw Error('Unsupported rider: ' + tag);
         if (bus.phase >= 1.34 && bus.phase <= 1.44) throw Error('Player bay occupied: ' + tag);
         const [x, y, z] = p.position;
         const across = (x - bus.x) * c - (z - bus.z) * s - BUS_PORTAL.x;
         const along = (x - bus.x) * s + (z - bus.z) * c;
-        if (
-          Math.abs(along - BUS_PORTAL.z) > 1e-6 ||
-          across < -1e-6 ||
-          across > BUS_PORTAL.liftWidth - 0.55 ||
-          y !== bus.liftHeight
-        )
-          throw Error('Off the lift: ' + tag);
-        if (across < 0.56 && (bus.doorProgress !== 1 || y !== 0))
-          throw Error('Closed or raised threshold: ' + tag);
+        if (step > 0) {
+          const sideX = across + BUS_PORTAL.x;
+          if (
+            wheels ||
+            bus.doorsOpen ||
+            bus.doorProgress !== 0 ||
+            y !== BUS_PORTAL.floor ||
+            y !== bus.liftHeight ||
+            Math.abs(sideX) > 0.650001 ||
+            along < COACH_ROWS[3] - 0.220001 ||
+            along > BUS_PORTAL.z + 1e-6
+          )
+            throw Error('Invalid front row transfer: ' + tag);
+          if (step === 1) {
+            if (
+              Math.abs(Math.abs(sideX) - 0.65) > 1e-6 ||
+              Math.abs(along - (COACH_ROWS[3] - 0.22)) > 1e-6 ||
+              p.rotation !== bus.rotation ||
+              p.activity !== 'idle' ||
+              !p.seated
+            )
+              throw Error('Missed seat: ' + tag);
+            seatedTrips.add(start + ':' + rider.id);
+          }
+        } else {
+          if (
+            Math.abs(along - BUS_PORTAL.z) > 1e-6 ||
+            across < -1e-6 ||
+            across > BUS_PORTAL.liftWidth - 0.55 ||
+            y !== bus.liftHeight
+          )
+            throw Error('Off the lift: ' + tag);
+          if (across < 0.56 && (bus.doorProgress !== 1 || y !== 0))
+            throw Error('Closed or raised threshold: ' + tag);
+        }
         if (p.task === 'Riding Route 42' && p.activity !== 'idle')
           throw Error('Walking in transit: ' + tag);
         seen.add(rider.id);
@@ -306,6 +336,13 @@ it('keeps each commuter on the actual moving lift until the street takes over', 
     trips.push(...[...seen].sort().map((id) => start + ':' + id));
   }
   expect(closest).toBeGreaterThan(0.8);
+  expect([...seatedTrips].sort()).toEqual(
+    trips
+      .filter(
+        (tag) => people.find((person) => tag.endsWith(':' + person.id))!.mobility !== 'wheelchair'
+      )
+      .sort()
+  );
   expect(trips).toEqual([
     '7:bus-arriving',
     '7:mill-east-round',

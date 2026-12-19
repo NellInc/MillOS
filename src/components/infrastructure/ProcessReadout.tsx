@@ -1,8 +1,13 @@
 import { create } from 'zustand';
+import { useSyncExternalStore } from 'react';
+import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
 import { useWorldCardStore } from '../worldCard/worldCardStore';
 import type { Display } from './processDisplay';
 
 export const useProcessReadout = create<{ display: Display | null }>(() => ({ display: null }));
+
+const subscribe = (notify: () => void) => onVisualTerm('journeyInstruments', notify);
+const readScales = () => visualTerm('journeyInstruments').value > 0;
 
 const ink = { normal: 'text-teal-200', warning: 'text-amber-200', fault: 'text-rose-200' };
 
@@ -11,6 +16,7 @@ const ink = { normal: 'text-teal-200', warning: 'text-amber-200', fault: 'text-r
 export function ProcessReadout() {
   const display = useProcessReadout((s) => s.display);
   const card = useWorldCardStore((s) => s.card);
+  const scales = useSyncExternalStore(subscribe, readScales, readScales);
   if (!display || card) return null;
   return (
     <section
@@ -28,13 +34,35 @@ export function ProcessReadout() {
       )}
       <dl className="divide-y divide-slate-600/60 px-3">
         {display.rows.map((row) => (
-          <div className="flex items-baseline justify-between gap-1 py-1.5" key={row.label}>
+          <div
+            className="relative flex items-baseline justify-between gap-1 py-1.5"
+            key={row.label}
+          >
             <dt>{row.label}</dt>
             <dd
               className={`flex flex-wrap items-baseline justify-end gap-x-2 text-right ${ink[row.tone]}`}
             >
               {row.state && <span className="text-xs">{row.state}</span>}
-              <span className="font-semibold tabular-nums">{row.value}</span>
+              <span
+                className={
+                  scales
+                    ? 'font-mono text-base font-bold leading-5 tabular-nums'
+                    : 'font-semibold tabular-nums'
+                }
+              >
+                {row.value}
+              </span>
+              {scales && row.span !== undefined && (
+                <span
+                  aria-hidden
+                  className="absolute inset-x-0 bottom-0 h-[3px] overflow-hidden bg-slate-700"
+                >
+                  <span
+                    className="block h-full origin-left bg-current"
+                    style={{ transform: `scaleX(${row.span})` }}
+                  />
+                </span>
+              )}
             </dd>
           </div>
         ))}

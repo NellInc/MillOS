@@ -4,6 +4,8 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { useFrame } from '@react-three/fiber';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import { GALLERY_DECK_TOP, LIFT_HALF_ENTRY, LIFT_X } from '../../constants/galleryLayout';
+import { ControlRoom } from './ControlRoom';
+import { CONTROL_ROOM } from '../../constants/galleryLayout';
 import { GalleryLift } from './GalleryLift';
 import { ProcessScreen } from './ProcessScreen';
 import { buildGalleryDeck, buildProcessPads } from './hallDressingLayout';
@@ -69,6 +71,10 @@ import { WelfareRoofPlantGalleryCraft } from './WaveDLInteriorCraft';
 import { OfficeRoofPlantGalleryCraft } from './WaveDMInteriorCraft';
 
 const SHOW_EXTENDED_AISLE_CRAFT: boolean = false;
+// Keep the optional dock and console meshes independent of the lighting switch.
+// Comparisons must be able to mount the exact same surfaces on both arms.
+const SHOW_INSTRUMENT_BAYS =
+  new URLSearchParams(globalThis.location?.search).get('instrumentBays') === '1';
 function lazyGeometry<T>(factory: () => T): () => T {
   let cached: T | undefined;
   return () => (cached ??= factory());
@@ -3214,6 +3220,7 @@ export function buildFactoryRoofSteelDetails(): BoxInstance[] {
 }
 
 /** The rendered panes are also the authoritative light-path test targets. */
+/** One footprint per glazed lantern. Dust and the light-path tests share these seats. */
 export function buildFactoryRoofGlazing(): BoxInstance[] {
   return ([-1, 1] as const).flatMap((side) => {
     const seat = deckPoint(side, skylightLocalX(side));
@@ -5601,8 +5608,11 @@ export function buildProcessGallery(): {
     const span = (a: number, b: number, y: number, h: number, depth: number) =>
       rails.push({ position: [(a + b) / 2, y, rowZ], scale: [b - a, h, depth] });
     const rail = (y: number, h: number, depth: number) => {
-      if (side === 1) span(-21.35, 21.35, y, h, depth);
-      else {
+      if (side === 1) {
+        const { door, halfDoor } = CONTROL_ROOM;
+        span(-21.35, door - halfDoor, y, h, depth);
+        // ControlRoom batches the eastern return with its fixed steelwork.
+      } else {
         span(-21.35, LIFT_X - LIFT_HALF_ENTRY, y, h, depth);
         span(LIFT_X + LIFT_HALF_ENTRY, 21.35, y, h, depth);
       }
@@ -11146,9 +11156,9 @@ function createReceivingBayAndNorthAisleCraftGeometries(): {
   addFibcTote(19.7, -22.6, -0.03, kraftGreen);
   addSackPallet(21.4, -22.6, 5, { wrapped: true, accent: kraftRust, yaw: 0.02 });
 
-  const matte = m.finish();
+  const matte = m.finish({ keepIndices: true });
   matte.name = 'receiving-north-aisle-matte-craft';
-  const hardware = h.finish();
+  const hardware = h.finish({ keepIndices: true });
   hardware.name = 'receiving-north-aisle-hardware-craft';
   return { matte, hardware };
 }
@@ -12619,9 +12629,9 @@ function createPackingStagingAndShippingApronCraftGeometries(): {
     }
   }
 
-  const matte = m.finish();
+  const matte = m.finish({ keepIndices: true });
   matte.name = 'packing-staging-shipping-apron-matte-craft';
-  const hardware = h.finish();
+  const hardware = h.finish({ keepIndices: true });
   hardware.name = 'packing-staging-shipping-apron-hardware-craft';
   return { matte, hardware };
 }
@@ -13683,9 +13693,9 @@ function createRearGalleryAndReceivingDeckCraftGeometries(): {
     h.beam([rx + 0.22, 0.76, rz + 0.05], [rx + 0.22, 0.82, rz + 0.15], 0.012, brass);
   }
 
-  const matte = m.finish();
+  const matte = m.finish({ keepIndices: true });
   matte.name = 'rear-gallery-receiving-deck-matte-craft';
-  const hardware = h.finish();
+  const hardware = h.finish({ keepIndices: true });
   hardware.name = 'rear-gallery-receiving-deck-hardware-craft';
   return { matte, hardware };
 }
@@ -14749,9 +14759,9 @@ function createShippingDeckAndSifterNorthGalleryCraftGeometries(): {
     );
   }
 
-  const matte = m.finish();
+  const matte = m.finish({ keepIndices: true });
   matte.name = 'shipping-deck-sifter-north-gallery-matte-craft';
-  const hardware = h.finish();
+  const hardware = h.finish({ keepIndices: true });
   hardware.name = 'shipping-deck-sifter-north-gallery-hardware-craft';
   return { matte, hardware };
 }
@@ -15982,9 +15992,9 @@ function createFacilityCorridorApronCraftGeometries(): {
     h.box([0.66, 0.036, 0.036], pt(0, 0.34, 0), steelFrame, yaw);
   }
 
-  const matte = m.finish();
+  const matte = m.finish({ keepIndices: true });
   matte.name = 'facility-corridor-apron-matte-craft';
-  const hardware = h.finish();
+  const hardware = h.finish({ keepIndices: true });
   hardware.name = 'facility-corridor-apron-hardware-craft';
   return { matte, hardware };
 }
@@ -17195,9 +17205,9 @@ function createEastSiloAisleAndWestLoungeCraftGeometries(): {
     h.box([0.38, 0.2, 0.012], pt(0, 0.96, -0.344), safetyYellow, WEST_MCC_YAW);
   }
 
-  const matte = m.finish();
+  const matte = m.finish({ keepIndices: true });
   matte.name = 'east-silo-west-lounge-matte-craft';
-  const hardware = h.finish();
+  const hardware = h.finish({ keepIndices: true });
   hardware.name = 'east-silo-west-lounge-hardware-craft';
   return { matte, hardware };
 }
@@ -18351,9 +18361,9 @@ function createShippingWestAndReceivingEastDockCraftGeometries(): {
     }
   }
 
-  const matte = m.finish();
+  const matte = m.finish({ keepIndices: true });
   matte.name = 'shipping-west-receiving-east-dock-matte-craft';
-  const hardware = h.finish();
+  const hardware = h.finish({ keepIndices: true });
   hardware.name = 'shipping-west-receiving-east-dock-hardware-craft';
   return { matte, hardware };
 }
@@ -19620,6 +19630,7 @@ export function OptimizedFactoryInfrastructure({ showZones }: OptimizedFactoryIn
       <FloorWayfinding />
       <ElevatedProcessGallery />
       <GalleryLift />
+      <ControlRoom />
       <SifterMezzanineCraft />
       <RollerAisleFloorCraft />
       {SHOW_EXTENDED_AISLE_CRAFT && <MachineryZoneCraft />}
@@ -19627,8 +19638,8 @@ export function OptimizedFactoryInfrastructure({ showZones }: OptimizedFactoryIn
       <ShippingStagingCraft />
       <ConveyorAisleCraft />
       <StagingHallFloorCraft />
-      {SHOW_EXTENDED_AISLE_CRAFT && (
-        <>
+      {(SHOW_EXTENDED_AISLE_CRAFT || SHOW_INSTRUMENT_BAYS) && (
+        <group name="instrument-bays">
           <ReceivingBayAndNorthAisleCraft />
           <PackingStagingAndShippingApronCraft />
           <RearGalleryAndReceivingDeckCraft />
@@ -19636,8 +19647,8 @@ export function OptimizedFactoryInfrastructure({ showZones }: OptimizedFactoryIn
           <FacilityCorridorApronCraft />
           <EastSiloAisleAndWestLoungeCraft />
           <ShippingWestAndReceivingEastDockCraft />
-          <PackingWallAndStagingFloorCraft />
-        </>
+          {SHOW_EXTENDED_AISLE_CRAFT && <PackingWallAndStagingFloorCraft />}
+        </group>
       )}
       <WelfareRoofPlantGalleryCraft />
       <OfficeRoofPlantGalleryCraft />

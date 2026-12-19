@@ -11,6 +11,16 @@ export const JEV_ENDPOINT = 'https://openrouter.ai/api/alpha/decisions';
 /** Jev 1.14 replaced 1.13 on 2026-10-25 after a 65-case comparison on this rubric. */
 export const JEV_MODEL = 'typesafe/jev-1.14';
 /**
+ * Google's Gemini Decisions API (`gemini-decision-2`, $0.10/1M input, 0 output tokens)
+ * answers the same frozen 5-queue rubric directly via Google AI Studio (`AIza...`)
+ * or via OpenRouter's unified `/api/v1/decisions` (`sk-or-v1-...` as `google/gemini-decision-2`).
+ */
+export const GEMINI_DECISIONS_ENDPOINT =
+  'https://generativelanguage.googleapis.com/v1beta/decisions';
+export const OPENROUTER_V1_DECISIONS_ENDPOINT = 'https://openrouter.ai/api/v1/decisions';
+export const GEMINI_DECISIONS_MODEL = 'gemini-decision-2';
+export const OPENROUTER_GEMINI_DECISIONS_MODEL = 'google/gemini-decision-2';
+/**
  * OpenAI's Decisions API answers the same frozen rubric with GPT-6 Luna. A
  * direct OpenAI key stays on the local companion host, as for the chat backends.
  */
@@ -26,7 +36,7 @@ export const HAIKU_ADVISORY_MODEL = 'claude-haiku-5-5';
  * 'local' is the browser's own model (webgpuClient), answering the same rubric
  * as a five-way choice. Nothing leaves the device, so it needs no key or consent.
  */
-export type AdvisoryProvider = 'jev' | 'openai' | 'haiku' | 'local';
+export type AdvisoryProvider = 'gemini' | 'jev' | 'openai' | 'haiku' | 'local';
 export const JEV_MAX_TEXT_LENGTH = 4000;
 export const JEV_TIMEOUT_MS = 30_000;
 export const JEV_RESULT_TTL_MS = 60_000;
@@ -127,11 +137,21 @@ export function isJevKeyValid(key: string): boolean {
   return /^sk-or-v1-[A-Za-z0-9_-]{32,160}$/.test(key.trim());
 }
 
+export function isGeminiApiKeyValid(key: string): boolean {
+  return /^AIza[A-Za-z0-9_-]{20,256}$/.test(key.trim());
+}
+
+/** Fail-closed key routing for Gemini Decision 2: direct Google AI Studio or OpenRouter. */
+export function detectGeminiDecisionBackend(key: string): 'gemini' | 'openrouter' {
+  return key.trim().startsWith('sk-or-') ? 'openrouter' : 'gemini';
+}
+
 /** A key is only ever sent to the provider that issued it. */
 export function isAdvisoryKeyValid(provider: AdvisoryProvider, key: string): boolean {
   // The on-device model takes no key, so there is none to get wrong.
   if (provider === 'local') return true;
   const trimmed = key.trim();
+  if (provider === 'gemini') return isGeminiApiKeyValid(trimmed) || isJevKeyValid(trimmed);
   if (provider === 'haiku') return /^sk-ant-[A-Za-z0-9_-]{20,256}$/.test(trimmed);
   if (provider === 'openai')
     return (
@@ -143,16 +163,25 @@ export function isAdvisoryKeyValid(provider: AdvisoryProvider, key: string): boo
 }
 
 /**
- * Direct provider keys (OpenAI, Anthropic) are offered on the local companion
- * host only. The on-device model is offered anywhere, while it is loaded.
+ * Gemini Decision 2 (direct Gemini or OpenRouter key) and Jev (OpenRouter) work
+ * directly from any browser origin. OpenAI and Anthropic keys stay on the local
+ * companion host only. The on-device model is offered anywhere while loaded.
  */
 export function advisoryProviders(localReady = false): AdvisoryProvider[] {
-  const cloud: AdvisoryProvider[] = isLocalCompanionHost() ? ['jev', 'openai', 'haiku'] : ['jev'];
+  const cloud: AdvisoryProvider[] = isLocalCompanionHost()
+    ? ['gemini', 'jev', 'openai', 'haiku']
+    : ['gemini', 'jev'];
   return localReady ? [...cloud, 'local'] : cloud;
 }
 
 // Each provider's errors name that provider; Jev's keep their original keys.
-const SUFFIX = { jev: '', openai: 'OpenAI', haiku: 'Anthropic', local: 'Local' } as const;
+const SUFFIX = {
+  gemini: 'Gemini',
+  jev: '',
+  openai: 'OpenAI',
+  haiku: 'Anthropic',
+  local: 'Local',
+} as const;
 type MessageKey = keyof (typeof messages)['en'];
 
 /** Advisory errors carry their key, so a surface that keeps one can word it in the language active now. */
@@ -237,10 +266,26 @@ function parseHaikuAdvice(value: unknown): JevAdvice {
   return { queue: queue as JevAdvice['queue'], receivedAt: Date.now() };
 }
 
+function parseGeminiAdvice(value: unknown): JevAdvice {
+  const body = record(value);
+  const answer = record(record(body.answers).decision);
+  if (
+    body.model !== undefined &&
+    (typeof body.model !== 'string' ||
+      !/^(?:google\/)?gemini-decision-2(?:-\d{8})?$/.test(body.model))
+  ) {
+    throw keyedError('invalidAdvisoryGemini');
+  }
+  if (answer.type !== 'choice') {
+    throw keyedError('invalidAdvisoryGemini');
+  }
+  return adviceFrom(answer.choice, record(answer.probabilities), 'invalidAdvisoryGemini');
+}
+
 function adviceFrom(
   choice: unknown,
   probabilities: Record<string, unknown>,
-  invalid: 'invalidAdvisory' | 'invalidAdvisoryOpenAI'
+  invalid: 'invalidAdvisory' | 'invalidAdvisoryOpenAI' | 'invalidAdvisoryGemini'
 ): JevAdvice {
   const values = JEV_QUEUES.map((queue) =>
     Object.prototype.hasOwnProperty.call(probabilities, queue) ? probabilities[queue] : undefined
@@ -272,10 +317,13 @@ function adviceFrom(
  * cost (about $0.000014 a question, 2026-10-25), which is charged as reported;
  * its reservation uses Haiku's rates, which price the same question higher.
  */
+const GEMINI_DECISION_RATES: TokenRates = { inputPer1M: 0.1, outputPer1M: 0 };
+
 const ADVISORY_BILLING: Record<
   Exclude<AdvisoryProvider, 'local'>,
   { rates: TokenRates; maxOutputTokens: number }
 > = {
+  gemini: { rates: GEMINI_DECISION_RATES, maxOutputTokens: 0 },
   jev: { rates: CLOUD_MODELS.haiku, maxOutputTokens: 256 },
   openai: { rates: CLOUD_MODELS.luna, maxOutputTokens: 256 },
   haiku: { rates: CLOUD_MODELS.haiku, maxOutputTokens: 1024 },
@@ -288,15 +336,21 @@ function billedUsage(provider: AdvisoryProvider, body: unknown): BilledUsage | n
   const u = usage as Record<string, unknown>;
   const count = (value: unknown) =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
-  const input = count(u.input_tokens);
-  const output = count(u.output_tokens);
+  const input =
+    provider === 'gemini'
+      ? (count(u.total_input_tokens) ?? count(u.input_tokens))
+      : count(u.input_tokens);
+  const output =
+    provider === 'gemini'
+      ? (count(u.total_output_tokens) ?? count(u.output_tokens) ?? 0)
+      : count(u.output_tokens);
   if (input === null || output === null) return null;
   // Haiku counts cache reads and writes apart from input_tokens; charge them as input.
   const cached =
     provider === 'haiku'
       ? (count(u.cache_creation_input_tokens) ?? 0) + (count(u.cache_read_input_tokens) ?? 0)
       : 0;
-  const cost = provider === 'jev' ? count(u.cost) : null;
+  const cost = provider === 'jev' || provider === 'gemini' ? count(u.cost) : null;
   return {
     inputTokens: input + cached,
     outputTokens: output,
@@ -304,7 +358,23 @@ function billedUsage(provider: AdvisoryProvider, body: unknown): BilledUsage | n
   };
 }
 
-function requestBody(provider: AdvisoryProvider, text: string): Record<string, unknown> {
+function requestBody(
+  provider: AdvisoryProvider,
+  text: string,
+  geminiBackend: 'gemini' | 'openrouter' = 'gemini'
+): Record<string, unknown> {
+  if (provider === 'gemini') {
+    const questions = {
+      decision: {
+        type: 'choice',
+        instructions: QUESTION,
+        criteria: JEV_QUEUE_DESCRIPTIONS,
+      },
+    };
+    return geminiBackend === 'openrouter'
+      ? { model: OPENROUTER_GEMINI_DECISIONS_MODEL, state: text, questions }
+      : { model: GEMINI_DECISIONS_MODEL, input: text, questions };
+  }
   if (provider === 'openai')
     return {
       model: OPENAI_DECISIONS_MODEL,
@@ -432,13 +502,15 @@ export async function requestJevAdvice({
   if (provider === 'local') return requestLocalAdvice(text, signal);
   const key = (base: string) => providerKey(provider, base);
   if (!consent) throw keyedError('consentRequired');
-  if (provider !== 'jev' && !isLocalCompanionHost()) throw keyedError(key('localOnly'));
+  if (provider !== 'jev' && provider !== 'gemini' && !isLocalCompanionHost())
+    throw keyedError(key('localOnly'));
   if (!isAdvisoryKeyValid(provider, apiKey)) throw keyedError(key('invalidKey'));
   if (!text.trim() || text.length > JEV_MAX_TEXT_LENGTH) {
     throw keyedError('textLength', { max: formatFixed(JEV_MAX_TEXT_LENGTH, 0) });
   }
   if (signal.aborted) throw keyedError('cancelled');
-  const requestJson = JSON.stringify(requestBody(provider, text.trim()));
+  const geminiBackend = provider === 'gemini' ? detectGeminiDecisionBackend(apiKey) : 'gemini';
+  const requestJson = JSON.stringify(requestBody(provider, text.trim(), geminiBackend));
   if (!Object.prototype.hasOwnProperty.call(ADVISORY_BILLING, provider)) {
     throw keyedError('invalidAdvisory');
   }
@@ -454,32 +526,38 @@ export async function requestJevAdvice({
   const timeout = setTimeout(cancel, JEV_TIMEOUT_MS);
   try {
     let response: Response;
-    try {
-      response = await fetch(
-        provider === 'haiku'
+    const endpoint =
+      provider === 'gemini'
+        ? geminiBackend === 'openrouter'
+          ? OPENROUTER_V1_DECISIONS_ENDPOINT
+          : GEMINI_DECISIONS_ENDPOINT
+        : provider === 'haiku'
           ? HAIKU_ADVISORY_ENDPOINT
           : provider === 'openai'
             ? OPENAI_DECISIONS_ENDPOINT
-            : JEV_ENDPOINT,
-        {
-          method: 'POST',
-          headers:
-            provider === 'haiku'
-              ? {
-                  'x-api-key': apiKey.trim(),
-                  'anthropic-version': '2023-06-01',
-                  'anthropic-dangerous-direct-browser-access': 'true',
-                  'Content-Type': 'application/json',
-                }
-              : { Authorization: `Bearer ${apiKey.trim()}`, 'Content-Type': 'application/json' },
-          credentials: 'omit',
-          referrerPolicy: 'no-referrer',
-          redirect: 'error',
-          cache: 'no-store',
-          signal: controller.signal,
-          body: requestJson,
-        }
-      );
+            : JEV_ENDPOINT;
+    const headers: Record<string, string> =
+      provider === 'gemini' && geminiBackend === 'gemini'
+        ? { 'x-goog-api-key': apiKey.trim(), 'Content-Type': 'application/json' }
+        : provider === 'haiku'
+          ? {
+              'x-api-key': apiKey.trim(),
+              'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true',
+              'Content-Type': 'application/json',
+            }
+          : { Authorization: `Bearer ${apiKey.trim()}`, 'Content-Type': 'application/json' };
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        redirect: 'error',
+        cache: 'no-store',
+        signal: controller.signal,
+        body: requestJson,
+      });
     } catch {
       // Our own abort (cancel or the timeout) is not a network failure.
       throw keyedError(controller.signal.aborted ? 'cancelledOrTimedOut' : key('unreachable'));
@@ -518,11 +596,13 @@ export async function requestJevAdvice({
       billed = true;
     }
     if (controller.signal.aborted) throw keyedError('cancelledOrTimedOut');
-    return provider === 'haiku'
-      ? parseHaikuAdvice(body)
-      : provider === 'openai'
-        ? parseOpenAIAdvice(body)
-        : parseAdvice(body);
+    return provider === 'gemini'
+      ? parseGeminiAdvice(body)
+      : provider === 'haiku'
+        ? parseHaikuAdvice(body)
+        : provider === 'openai'
+          ? parseOpenAIAdvice(body)
+          : parseAdvice(body);
   } finally {
     if (!billed) spendBudget.uncertain(reservation);
     clearTimeout(timeout);

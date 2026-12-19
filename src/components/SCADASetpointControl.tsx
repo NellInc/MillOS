@@ -18,6 +18,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { formatGrouped, useLocale, useT } from '../i18n';
 import type { SCADAMode, TagDefinition, TagValue } from '../scada/types';
+import { InstrumentPreview } from './InstrumentPreview';
 import { scadaSetpointMessages } from './SCADASetpointControl.messages';
 import {
   isRollSpeedSetpoint,
@@ -181,7 +182,7 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
     [error ? errorId : null, disabledReason ? reasonId : null].filter(Boolean).join(' ') ||
     undefined;
 
-  return (
+  const form = (
     <form
       noValidate
       onSubmit={submit}
@@ -262,5 +263,11 @@ export const SCADASetpointControl: React.FC<SCADASetpointControlProps> = ({
         {feedbackText}
       </p>
     </form>
+  );
+  return (
+    <>
+      {form}
+      {isRollSpeedSetpoint(tag.id) && <InstrumentPreview key={tag.id} />}
+    </>
   );
 };

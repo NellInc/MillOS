@@ -1,0 +1,35 @@
+import * as THREE from 'three';
+import { expect, it, vi } from 'vitest';
+import { holdBatchMatrices } from './staticVisibility';
+
+it('holds only clean baked leaves and tracks parent motion and attachments', () => {
+  const scene = new THREE.Scene();
+  const root = new THREE.Group();
+  const leaf = new THREE.Mesh();
+  const live = new THREE.Group();
+  leaf.matrixAutoUpdate = false;
+  leaf.userData.staticBatch = true;
+  root.add(leaf, live);
+  scene.add(root);
+  const count = vi.spyOn(leaf.matrixWorld, 'multiplyMatrices');
+  const release = holdBatchMatrices(root);
+  scene.updateMatrixWorld();
+  live.position.x = 3;
+  scene.updateMatrixWorld();
+  expect(count).toHaveBeenCalledTimes(1);
+  expect(live.matrixWorld.elements[12]).toBe(3);
+  scene.position.x = 4;
+  scene.updateMatrixWorld();
+  expect(leaf.matrixWorld.elements[12]).toBe(4);
+  leaf.matrix.makeTranslation(2, 0, 0);
+  leaf.matrixWorldNeedsUpdate = true;
+  scene.updateMatrixWorld();
+  expect(leaf.matrixWorld.elements[12]).toBe(6);
+  const child = new THREE.Group();
+  leaf.add(child);
+  child.position.x = 2;
+  scene.updateMatrixWorld();
+  expect(child.matrixWorld.elements[12]).toBe(8);
+  release?.();
+  expect(Object.hasOwn(root, 'updateMatrixWorld')).toBe(false);
+});

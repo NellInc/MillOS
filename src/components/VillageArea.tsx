@@ -1478,7 +1478,7 @@ function createParishNoticesTexture(): THREE.CanvasTexture | null {
 
 const PARISH_NOTICES_TEXTURE = createParishNoticesTexture();
 const PARISH_NOTICES_MATERIAL = new THREE.MeshStandardMaterial({
-  map: PARISH_NOTICES_TEXTURE ?? undefined,
+  map: PARISH_NOTICES_TEXTURE,
   color: '#ffffff',
   roughness: 0.72,
   metalness: 0,
@@ -1536,54 +1536,53 @@ function createVillageNoticeSheetsTexture(
 }
 
 const TOWN_HALL_NOTICES_MATERIAL = new THREE.MeshStandardMaterial({
-  map:
-    createVillageNoticeSheetsTexture('#efeade', [
+  map: createVillageNoticeSheetsTexture('#efeade', [
+    [
+      12,
+      14,
+      152,
+      228,
+      '#1e5a64',
+      'COUNCIL AGENDA',
       [
-        12,
-        14,
-        152,
-        228,
-        '#1e5a64',
-        'COUNCIL AGENDA',
-        [
-          'NEXT SESSION: MON',
-          '19:30 TOWN HALL',
-          'MILL BRIDGE WORKS',
-          'VILLAGE GREEN TREE',
-          'PUBLIC QUESTIONS',
-        ],
+        'NEXT SESSION: MON',
+        '19:30 TOWN HALL',
+        'MILL BRIDGE WORKS',
+        'VILLAGE GREEN TREE',
+        'PUBLIC QUESTIONS',
       ],
+    ],
+    [
+      180,
+      10,
+      152,
+      236,
+      '#9a6b24',
+      'MARKET DAYS',
       [
-        180,
-        10,
-        152,
-        236,
-        '#9a6b24',
-        'MARKET DAYS',
-        [
-          'WED & SAT 08:00',
-          'BAKERY & CHEESE',
-          'FARM EGGS & HONEY',
-          'FLOWER STALLS',
-          'SQUARE FOUNTAIN',
-        ],
+        'WED & SAT 08:00',
+        'BAKERY & CHEESE',
+        'FARM EGGS & HONEY',
+        'FLOWER STALLS',
+        'SQUARE FOUNTAIN',
       ],
+    ],
+    [
+      348,
+      18,
+      152,
+      220,
+      '#3b4d5a',
+      'PUBLIC NOTICES',
       [
-        348,
-        18,
-        152,
-        220,
-        '#3b4d5a',
-        'PUBLIC NOTICES',
-        [
-          'PLANNING LIST #14',
-          'CANAL TOWPATH OK',
-          'LIBRARY TUE / THU',
-          'POST OFFICE 09:00',
-          'CLERK: M. GRANT',
-        ],
+        'PLANNING LIST #14',
+        'CANAL TOWPATH OK',
+        'LIBRARY TUE / THU',
+        'POST OFFICE 09:00',
+        'CLERK: M. GRANT',
       ],
-    ]) ?? undefined,
+    ],
+  ]),
   color: '#ffffff',
   roughness: 0.72,
   metalness: 0,
@@ -1591,48 +1590,47 @@ const TOWN_HALL_NOTICES_MATERIAL = new THREE.MeshStandardMaterial({
 const TOWN_HALL_NOTICES_GEOMETRY = new THREE.PlaneGeometry(1.04, 0.54);
 
 const SCHOOL_NOTICES_MATERIAL = new THREE.MeshStandardMaterial({
-  map:
-    createVillageNoticeSheetsTexture('#efeade', [
+  map: createVillageNoticeSheetsTexture('#efeade', [
+    [
+      10,
+      12,
+      154,
+      232,
+      '#346894',
+      'TERM DATES',
       [
-        10,
-        12,
-        154,
-        232,
-        '#346894',
-        'TERM DATES',
-        [
-          'AUTUMN TERM OPEN',
-          'BELL AT 08:55 AM',
-          'HALF TERM: OCT 26',
-          'CAROL CONCERT',
-          'DEC 18  18:00',
-        ],
+        'AUTUMN TERM OPEN',
+        'BELL AT 08:55 AM',
+        'HALF TERM: OCT 26',
+        'CAROL CONCERT',
+        'DEC 18  18:00',
       ],
+    ],
+    [
+      178,
+      14,
+      156,
+      228,
+      '#9e342d',
+      'HARVEST FAIR',
+      ['FRIDAY 15:30', 'SCHOOL PLAYGROUND', 'CAKE & JAM STALL', 'APPLE BOBBING', 'ALL FAMILIES'],
+    ],
+    [
+      348,
+      16,
+      154,
+      224,
+      '#224c38',
+      'PTA & CLUBS',
       [
-        178,
-        14,
-        156,
-        228,
-        '#9e342d',
-        'HARVEST FAIR',
-        ['FRIDAY 15:30', 'SCHOOL PLAYGROUND', 'CAKE & JAM STALL', 'APPLE BOBBING', 'ALL FAMILIES'],
+        'NATURE WALK TUE',
+        'READING CLUB WED',
+        'MILK CRATE 10:30',
+        'GARDEN PLOT CLUB',
+        'HEAD: MRS. REID',
       ],
-      [
-        348,
-        16,
-        154,
-        224,
-        '#224c38',
-        'PTA & CLUBS',
-        [
-          'NATURE WALK TUE',
-          'READING CLUB WED',
-          'MILK CRATE 10:30',
-          'GARDEN PLOT CLUB',
-          'HEAD: MRS. REID',
-        ],
-      ],
-    ]) ?? undefined,
+    ],
+  ]),
   color: '#ffffff',
   roughness: 0.72,
   metalness: 0,
@@ -1640,42 +1638,41 @@ const SCHOOL_NOTICES_MATERIAL = new THREE.MeshStandardMaterial({
 const SCHOOL_NOTICES_GEOMETRY = new THREE.PlaneGeometry(1.12, 0.54);
 
 const ALLOTMENT_NOTICES_MATERIAL = new THREE.MeshStandardMaterial({
-  map:
-    createVillageNoticeSheetsTexture('#efeade', [
+  map: createVillageNoticeSheetsTexture('#efeade', [
+    [
+      14,
+      14,
+      152,
+      228,
+      '#2b5e38',
+      'PLOT RULES',
       [
-        14,
-        14,
-        152,
-        228,
-        '#2b5e38',
-        'PLOT RULES',
-        [
-          'SHUT GATE PLEASE',
-          'WATER BUTTS FULL',
-          'COMPOST BINS WEST',
-          'NO BONFIRES < 5PM',
-          'PLOTS 1 - 16',
-        ],
+        'SHUT GATE PLEASE',
+        'WATER BUTTS FULL',
+        'COMPOST BINS WEST',
+        'NO BONFIRES < 5PM',
+        'PLOTS 1 - 16',
       ],
-      [
-        182,
-        10,
-        152,
-        236,
-        '#b87a24',
-        'SEED SWAP',
-        ['BROAD BEANS', 'RUNNER BEANS', 'HERITAGE PEAS', 'MARIGOLD SEEDS', 'HONESTY BOX'],
-      ],
-      [
-        350,
-        18,
-        148,
-        220,
-        '#8b4832',
-        'AUTUMN SHOW',
-        ['BIGGEST PUMPKIN', 'BEST CARROTS', 'VILLAGE HALL', 'SAT 14:00 ENTRY', 'FREE TEA & CAKE'],
-      ],
-    ]) ?? undefined,
+    ],
+    [
+      182,
+      10,
+      152,
+      236,
+      '#b87a24',
+      'SEED SWAP',
+      ['BROAD BEANS', 'RUNNER BEANS', 'HERITAGE PEAS', 'MARIGOLD SEEDS', 'HONESTY BOX'],
+    ],
+    [
+      350,
+      18,
+      148,
+      220,
+      '#8b4832',
+      'AUTUMN SHOW',
+      ['BIGGEST PUMPKIN', 'BEST CARROTS', 'VILLAGE HALL', 'SAT 14:00 ENTRY', 'FREE TEA & CAKE'],
+    ],
+  ]),
   color: '#ffffff',
   roughness: 0.72,
   metalness: 0,
@@ -3841,12 +3838,12 @@ function createTownHallCivicCraftGeometry(): THREE.BufferGeometry {
     g.box([1.68, 0.11, 0.04], [rbx, by, rbz + 0.18], oak);
   }
 
-  // 5e. Wrought-iron civic boot scraper beside rear left step cheek (`[-2.55, 0, -6.55]`)
-  g.box([0.28, 0.04, 0.16], [-2.55, 0.02, -6.55], stoneShade);
+  // 5e. Wrought-iron civic boot scraper beside rear left step cheek (`[-3.17, 0, -6.71]`)
+  g.box([0.28, 0.06, 0.16], [-3.17, 0.01, -6.71], stoneShade);
   for (const dx of [-0.11, 0.11] as const) {
-    g.box([0.025, 0.22, 0.025], [-2.55 + dx, 0.14, -6.55], iron);
+    g.box([0.025, 0.22, 0.025], [-3.17 + dx, 0.14, -6.71], iron);
   }
-  g.box([0.24, 0.055, 0.018], [-2.55, 0.14, -6.55], iron);
+  g.box([0.24, 0.055, 0.018], [-3.17, 0.14, -6.71], iron);
 
   // 6. Front Neoclassical Portico & Georgian Facade Craft (local z > +5.0, facing Market Square,
   // strictly clear of the Approved Document M ramp on -X, blue accessibility sign, and privet hedges):

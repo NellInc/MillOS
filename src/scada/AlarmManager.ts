@@ -9,6 +9,7 @@
  * - Alarm history for post-incident analysis
  */
 
+import { Annunciations } from './alarmReview';
 import { logger } from '../utils/logger';
 import { formatGrouped, getLocale, translate, useLocaleStore } from '../i18n';
 import { alarmManagerMessages } from './AlarmManager.messages';
@@ -87,6 +88,7 @@ const STORED_DISPOSITIONS: ReadonlySet<string> = new Set([
 
 export class AlarmManager {
   private activeAlarms: Map<string, Alarm> = new Map();
+  private annunciations = new Annunciations();
   private alarmHistory: Alarm[] = [];
   private suppressions: Map<string, AlarmSuppression> = new Map();
   private tagThresholds: Map<string, TagDefinition> = new Map();
@@ -465,6 +467,7 @@ export class AlarmManager {
       };
 
       this.activeAlarms.set(alarmId, alarm);
+      this.annunciations.record(alarm, now);
       this.throttledLog(
         `raise-${alarmId}`,
         `[AlarmManager] ALARM RAISED: ${tag.name} - ${type} (${value} ${tag.engUnit})`
@@ -482,6 +485,7 @@ export class AlarmManager {
         existing.occurrenceCount = (existing.occurrenceCount ?? 1) + 1;
         existing.state = 'UNACK';
         existing.clearedAt = undefined;
+        this.annunciations.record(existing, now);
       }
       this.notifyListeners();
     }
@@ -823,6 +827,10 @@ export class AlarmManager {
     return counts;
   }
 
+  getAlarmReview() {
+    return this.annunciations.review(this.activeAlarms, Date.now());
+  }
+
   /**
    * Get alarm history
    */
@@ -981,6 +989,7 @@ export class AlarmManager {
   reset(): void {
     this.activeAlarms.clear();
     this.alarmHistory = [];
+    this.annunciations = new Annunciations();
     // Dispositions are operator decisions about a tag, like stoppedEquipment
     // is plant state: a SCADA restart keeps them, as a reload does.
     this.syncPauseWatch();

@@ -6,7 +6,7 @@ import {
   OPERATION_TAG_IDS,
   PACKER_FEED_TAG_IDS,
 } from '../../scada/tagDatabase';
-import type { TagValue } from '../../scada/types';
+import type { Alarm, TagValue } from '../../scada/types';
 import { selectRestartPending, useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { useMaterialFlowStore } from '../../stores/materialFlowStore';
@@ -28,8 +28,11 @@ export type MachineDevice = `${'mill' | 'sifter' | 'packer'}:${string}`;
 
 type Tone = 'normal' | 'warning' | 'fault';
 interface Reading {
+  readonly tagId: string;
   readonly label: string;
   readonly value: string;
+  /** Fraction of this transmitter's calibrated span. Neither a target nor a running flag. */
+  readonly span?: number;
   readonly state: string;
   readonly tone: Tone;
 }
@@ -44,6 +47,30 @@ export interface Display {
 const mills = Object.entries(MILL_FEED_TAG_IDS);
 const lines = Object.entries(PACKER_FEED_TAG_IDS);
 const bins = Object.values(SILO_LEVEL_TAG_IDS);
+const bagWeight = (id: string) => id.replace('.FT001.', '.WT001.');
+const moisture = (id: string) => id.split('.')[0] + '.MT001.PV';
+const galleryTags = new Map<string, { wing: -1 | 0 | 1; upper: boolean }>();
+for (const [, id] of mills) galleryTags.set(id, { wing: 0, upper: false });
+for (const [, id] of lines) {
+  galleryTags.set(id, { wing: -1, upper: false });
+  galleryTags.set(bagWeight(id), { wing: -1, upper: true });
+}
+for (const id of bins) {
+  galleryTags.set(id, { wing: 1, upper: false });
+  galleryTags.set(moisture(id), { wing: 1, upper: true });
+}
+// Preserve the service's consequence ordering. Only react to a live,
+// unacknowledged transmitter that is actually on one of the five faces.
+export function galleryAlarm(
+  alarms: readonly Pick<Alarm, 'id' | 'state' | 'disposition' | 'tagId'>[]
+) {
+  for (const alarm of alarms) {
+    if (alarm.state !== 'UNACK' || (alarm.disposition && alarm.disposition !== 'IN_SERVICE'))
+      continue;
+    const face = galleryTags.get(alarm.tagId);
+    if (face) return { id: alarm.id, ...face };
+  }
+}
 const t = (key: keyof typeof msg.en) => translate(msg, key);
 
 export function validReading(id: string, sample: TagValue | undefined): number | undefined {
@@ -60,7 +87,11 @@ export function validReading(id: string, sample: TagValue | undefined): number |
  * A GOOD measurement is not a running indication, a scale certificate or a QC decision.
  * Only simulation owns the local stop state; hybrid can have either adapter.
  */
-export function readDisplay(device: Device, service = peekSCADAService()): Display {
+export function readDisplay(
+  device: Device,
+  service = peekSCADAService(),
+  alarms?: readonly Alarm[]
+): Display {
   const mode =
     useGraphicsStore.getState().graphics.enableSCADA && service
       ? service.getReadingSource()
@@ -96,6 +127,7 @@ export function readDisplay(device: Device, service = peekSCADAService()): Displ
     const definition = link?.getTagDefinition(id);
     const op = machine ? status(machine) : unitState;
     let text: string;
+    let span: number | undefined;
     let level: Tone = op === 'critical' ? 'fault' : op === 'warning' ? 'warning' : 'normal';
     if (value === undefined || !definition || definition.id !== id) {
       const quality = sample?.tagId === id ? sample.quality : undefined;
@@ -136,11 +168,19 @@ export function readDisplay(device: Device, service = peekSCADAService()): Displ
       } else {
         const suffix = id === OPERATION_TAG_IDS.activeQualityHolds ? '' : ' ' + definition.engUnit;
         text = formatFixed(value, digits) + suffix;
+        // Keep the value in engineering units through validation. Never parse
+        // localised digits, draw a last-known position or invent a scale.
+        const { engLow: low, engHigh: high } = definition;
+        if (suffix && Number.isFinite(high - low) && high > low && value >= low && value <= high) {
+          span = Math.round(((value - low) / (high - low)) * 480) / 480;
+        }
       }
     }
     rows.push({
+      tagId: id,
       label,
       value: text,
+      span,
       state: !unit && op && !stopped && !paused ? t(op) : '',
       tone: level,
     });
@@ -161,7 +201,7 @@ export function readDisplay(device: Device, service = peekSCADAService()): Displ
       title = t(simulated && device === 'packing' ? 'packingAverage' : device);
       for (const [machine, id] of lines) {
         const label = translate(msg, 'line', { n: id.split('.')[0].slice(7) });
-        if (device === 'scales') add(label, id.replace('.FT001.', '.WT001.'), 2, machine, id);
+        if (device === 'scales') add(label, bagWeight(id), 2, machine, id);
         else add(label, id, 2, machine);
       }
       break;
@@ -180,7 +220,7 @@ export function readDisplay(device: Device, service = peekSCADAService()): Displ
       title = t(device);
       for (const id of bins) {
         const prefix = id.split('.')[0];
-        add(prefix.slice(5), device === 'levels' ? id : prefix + '.MT001.PV', 1);
+        add(prefix.slice(5), device === 'levels' ? id : moisture(id), 1);
       }
       break;
     default: {
@@ -208,6 +248,41 @@ export function readDisplay(device: Device, service = peekSCADAService()): Displ
       add(t('current'), prefix + '.IT001.PV', 1);
       add(t('temperature'), prefix + '.TT001.PV', 1);
     }
+  }
+  // The service orders alarms by consequence. Keep the stop banner and
+  // bad-quality readouts intact, even when a transmitter also has an alarm.
+  const standing =
+    link &&
+    (alarms ?? link.getActiveAlarms()).filter(
+      (alarm) =>
+        (!alarm.disposition || alarm.disposition === 'IN_SERVICE') &&
+        (alarm.state === 'UNACK' || alarm.state === 'ACKED') &&
+        rows.some((row) => row.tagId === alarm.tagId)
+    );
+  if (standing?.length) {
+    const first = standing[0];
+    const urgent = first.priority === 'CRITICAL' || first.priority === 'HIGH';
+    const banner = translate(msg, first.state === 'UNACK' ? 'alarm' : 'acknowledged', {
+      tag: rows.find((row) => row.tagId === first.tagId)!.label,
+      type: first.type,
+    });
+    return {
+      title,
+      source: t(mode),
+      state: stopped ? state : state ? state + ' · ' + banner : banner,
+      tone: tone === 'fault' || urgent ? 'fault' : 'warning',
+      rows: rows.map((row) => {
+        const alarm = standing.find((a) => a.tagId === row.tagId);
+        if (!alarm) return row;
+        return {
+          ...row,
+          tone:
+            row.tone === 'fault' || alarm.priority === 'CRITICAL' || alarm.priority === 'HIGH'
+              ? 'fault'
+              : 'warning',
+        };
+      }),
+    };
   }
   return { title, state, source: t(mode), tone, rows };
 }

@@ -738,9 +738,10 @@ export function useSCADATag(tagId: string): {
 
 /**
  * Hook for alarm management (uses granular subscription)
- * Only re-renders when alarms change - not when tag values change
+ * The optional review also refreshes on quiet seconds as windows expire.
  */
-export function useSCADAAlarms(): {
+export function useSCADAAlarms(watchReview = false): {
+  review: import('./alarmReview').AlarmReview | undefined;
   alarms: Alarm[];
   summary: { total: number; unacknowledged: number; critical: number; high: number };
   acknowledge: (alarmId: string, controlSource?: string, note?: string) => void;
@@ -758,8 +759,18 @@ export function useSCADAAlarms(): {
   const alarms = useSyncExternalStore(alarmSubscribe, getAlarmSnapshot, getAlarmSnapshot);
   const [suppressed, setSuppressed] = useState<AlarmSuppression[]>([]);
 
-  // Memoize summary calculation (in-service alarms only, except for the total)
+  const [second, setSecond] = useState(0);
+  useEffect(() => {
+    if (!watchReview) return;
+    const timer = setInterval(() => setSecond((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [watchReview]);
+
   const summary = useMemo(() => summarizeAlarms(alarms), [alarms]);
+  const review = useMemo(
+    () => (watchReview ? peekSCADAService()?.getAlarmReview() : undefined),
+    [watchReview, alarms, second]
+  );
 
   const acknowledge = useCallback(
     (alarmId: string, controlSource = defaultControlSource(), note?: string) => {
@@ -822,6 +833,7 @@ export function useSCADAAlarms(): {
 
   return {
     alarms,
+    review,
     summary,
     acknowledge,
     acknowledgeAll,

@@ -1,3 +1,4 @@
+import { readBook } from '../simulation/millTerms';
 import {
   useProductionStore,
   cleanupThrottledBags,
@@ -492,6 +493,21 @@ export function decodePhysicalSession(raw: string): PhysicalSession {
         (saved as Record<string, unknown>)[key] = fallback(saved as Record<string, unknown>);
     for (const key of Object.keys(expected))
       if (!(key in saved)) throw new Error(`Incomplete physical domain ${domain}.${key}`);
+  }
+  const { shiftMetrics, reports, elapsedMinutes } = value.operations;
+  if (shiftMetrics?.book !== undefined && !readBook(shiftMetrics.book, elapsedMinutes))
+    throw new Error('Invalid capacity agreement');
+  // A booking open at handover can already be settled in the live book.
+  for (const report of reports) {
+    const book = report?.metrics?.book;
+    if (
+      book !== undefined &&
+      (!Number.isFinite(report.endedAtMinute) ||
+        report.endedAtMinute < 0 ||
+        report.endedAtMinute > elapsedMinutes ||
+        !readBook(book, report.endedAtMinute))
+    )
+      throw new Error('Invalid capacity agreement');
   }
   const m = value.material;
   const nonnegative = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0;

@@ -1,3 +1,4 @@
+import { spawnAtHome } from '../../stores/walkShift';
 import { carryPassenger, leaveRoute, route42 } from '../../stores/route42Ride';
 import { galleryLift } from '../../stores/galleryLift';
 import { SEATED_EYE, useWheelchairMode } from '../../stores/wheelchairMode';
@@ -247,6 +248,12 @@ export const MobileFirstPersonController: React.FC = () => {
       touchStartRef.current = null;
       targetEuler.current.copy(euler.current);
       return;
+    }
+    if (spawnAtHome(camera, PLAYER_HEIGHT, previousSegments.current)) {
+      euler.current.setFromQuaternion(camera.quaternion);
+      targetEuler.current.copy(euler.current);
+      climbHeight.current = null;
+      touchStartRef.current = null;
     }
     const { dpadDirection, isSprinting } = useMobileControlStore.getState();
     // Clamped like the desktop controllers: an unclamped hitch or tab resume

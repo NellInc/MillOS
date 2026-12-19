@@ -90,7 +90,8 @@ if (
 ) {
   throw new Error('Installed Chrome acceptance requires a disposable GitHub runner');
 }
-const endpoint = 'https://openrouter.ai/api/alpha/decisions';
+const endpoint = 'https://openrouter.ai/api/v1/decisions';
+const model = 'google/gemini-decision-2';
 const key = `sk-or-v1-${'test-only-'.repeat(5)}`;
 const note = 'Synthetic incident: a drive belt has snapped and awaits replacement.';
 const report = {
@@ -129,7 +130,7 @@ const report = {
 const checkpoint = async (phase) => {
   report.phase = phase;
   await writeFile(path.join(output, 'result.json'), `${JSON.stringify(report, null, 2)}\n`);
-  console.log(`Jev acceptance: ${phase}`);
+  console.log(`Gemini Decision 2 acceptance: ${phase}`);
 };
 const lock = await acquireCaptureLock('jev-browser-acceptance', { root });
 let browser, server, page, traceSession;
@@ -355,19 +356,30 @@ try {
       window.jevCspViolations.push(event.violatedDirective);
     });
   });
-  await context.route(endpoint, async (route) => {
+  await context.route('https://openrouter.ai/**', async (route) => {
     const request = route.request();
+    assert.equal(request.url(), endpoint);
+    assert.equal(request.method(), 'POST');
     const body = request.postDataJSON();
     report.requests++;
     assert.equal(request.headers().authorization, `Bearer ${key}`);
     assert.equal(body.state, note);
-    assert.equal(body.model, 'typesafe/jev-1.14');
-    assert.deepEqual(Object.keys(body).sort(), ['model', 'provider', 'questions', 'state']);
+    assert.equal(body.model, model);
+    assert.deepEqual(Object.keys(body).sort(), ['model', 'questions', 'state']);
+    assert.deepEqual(Object.keys(body.questions), ['decision']);
+    assert.equal(body.questions.decision.type, 'choice');
+    assert.deepEqual(Object.keys(body.questions.decision.criteria).sort(), [
+      'Equipment maintenance',
+      'Insufficient evidence',
+      'Logistics coordination',
+      'No current incident',
+      'Product quality',
+    ]);
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        model: 'typesafe/jev-1.14',
+        model,
         answers: {
           decision: {
             type: 'choice',
@@ -487,11 +499,14 @@ try {
     await page.getByRole('menuitem', { name: 'AI Partner I', exact: true }).click();
     await page.getByRole('tab', { name: 'Advisory', exact: true }).click();
     const panel = page.getByRole('region', { name: 'Jev advisory' });
-    const credential = panel.getByLabel('Your OpenRouter API key');
+    const selected = panel.getByRole('radio', { name: /Gemini Decision 2/ });
+    assert.equal(await selected.getAttribute('aria-checked'), 'true');
+    const credential = panel.getByLabel('Your Gemini or OpenRouter API key', { exact: true });
     const notes = panel.getByLabel('Incident text');
     const consent = panel.getByRole('checkbox');
-    const send = panel.getByRole('button', { name: 'Send to Jev', exact: true });
+    const send = panel.getByRole('button', { name: 'Send to Gemini Decision 2', exact: true });
     const before = report.requests;
+    assert.equal(before, report.layouts.length);
     assert.equal(await credential.inputValue(), '');
     assert.equal(await consent.isChecked(), false);
     await credential.fill(key);

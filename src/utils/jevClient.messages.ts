@@ -36,6 +36,15 @@ export const jevClientMessages = defineMessages({
     localOnlyAnthropic: 'Haiku with your own key runs on the local companion only.',
     unavailableLocal: 'The on-device model is not loaded.',
     invalidAdvisoryLocal: 'The on-device model returned an invalid advisory. No action was taken.',
+    invalidAdvisoryGemini: 'Gemini Decision 2 returned an invalid advisory. No action was taken.',
+    invalidKeyGemini: 'Enter a valid Gemini (AIza...) or OpenRouter (sk-or-...) API key.',
+    unreachableGemini:
+      'Gemini Decision 2 could not be reached. Check your connection and try again manually.',
+    keyRejectedGemini: 'The Gemini or OpenRouter key was rejected.',
+    moreCreditGemini: 'More API credit is required for this Gemini Decision 2 request.',
+    rateLimitedGemini: 'Gemini Decision 2 is rate limiting requests. Try again later.',
+    unavailableGemini: 'Gemini Decision 2 is unavailable. Try again later.',
+    localOnlyGemini: 'Gemini Decision 2 is unavailable on this host.',
   },
   'pt-BR': {
     invalidAdvisory: 'O Jev retornou uma recomendação inválida. Nenhuma ação foi tomada.',
@@ -73,6 +82,18 @@ export const jevClientMessages = defineMessages({
     unavailableLocal: 'O modelo no dispositivo não está carregado.',
     invalidAdvisoryLocal:
       'O modelo no dispositivo retornou uma recomendação inválida. Nenhuma ação foi tomada.',
+    invalidAdvisoryGemini:
+      'O Gemini Decision 2 retornou uma recomendação inválida. Nenhuma ação foi tomada.',
+    invalidKeyGemini:
+      'Informe uma chave de API válida do Gemini (AIza...) ou OpenRouter (sk-or-...).',
+    unreachableGemini:
+      'Não foi possível acessar o Gemini Decision 2. Verifique sua conexão e tente novamente.',
+    keyRejectedGemini: 'A chave do Gemini ou OpenRouter foi recusada.',
+    moreCreditGemini: 'É necessário mais crédito para esta requisição do Gemini Decision 2.',
+    rateLimitedGemini:
+      'O Gemini Decision 2 está limitando requisições. Tente novamente mais tarde.',
+    unavailableGemini: 'O Gemini Decision 2 está indisponível. Tente novamente mais tarde.',
+    localOnlyGemini: 'O Gemini Decision 2 está indisponível neste host.',
   },
 });
 

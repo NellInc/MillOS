@@ -289,7 +289,7 @@ export const useAIConfigStore = create<AIConfigState>()(
         }
       },
 
-      llmBackend: isLocalCompanionHost() ? 'haiku' : 'openrouter-haiku',
+      llmBackend: isLocalCompanionHost() ? 'gemini' : 'openrouter-gemini',
       setLLMBackend: (backend: LLMBackend) => {
         // Direct provider keys stay on the local companion host; the public
         // site uses each model's OpenRouter twin.

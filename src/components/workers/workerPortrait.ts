@@ -20,7 +20,12 @@ export function headFrame(mesh: THREE.Mesh, head?: THREE.Object3D) {
 
 /** Project a small fitting onto the finished head, including the fitted
  * cheeks. All parts use the same head joint. */
-function skinDepth(skin: THREE.SkinnedMesh, head: THREE.Object3D, low: number, high: number) {
+export function skinDepth(
+  skin: THREE.SkinnedMesh,
+  head: THREE.Object3D,
+  low: number,
+  high: number
+) {
   const faceIndex = skin.geometry.index!;
   const toHead = head.matrixWorld.clone().invert().multiply(skin.matrixWorld);
   const pts: THREE.Vector3[] = [];
@@ -204,8 +209,7 @@ export function taperBrows(
     return;
   const back = frame.clone().invert(),
     toNormal = new THREE.Matrix3().getNormalMatrix(back);
-  const p = g.getAttribute('position'),
-    n = g.getAttribute('normal');
+  const p = g.getAttribute('position');
   const depth = skinDepth(skin, head, 0.11, 0.135);
   const hit = new THREE.Vector3();
   const positions: THREE.Vector3[] = [],
@@ -245,10 +249,23 @@ export function taperBrows(
       index.set(side > 0 ? [c, d, b] : [c, b, d], offsets[j * 2 + 1]);
     }
   }
+  // The GLB interleaves the scalp's skin bindings with these two streams.
+  // Split only the attributes we edit, leaving the binding buffers byte-exact.
+  const writable = (name: 'position' | 'normal') => {
+    const source = g.getAttribute(name);
+    if (!(source instanceof THREE.InterleavedBufferAttribute)) return source;
+    const data = new Float32Array(source.count * 3);
+    for (let i = 0; i < source.count; i++) hit.fromBufferAttribute(source, i).toArray(data, i * 3);
+    const attribute = new THREE.BufferAttribute(data, 3).setUsage(source.data.usage);
+    g.setAttribute(name, attribute);
+    return attribute;
+  };
+  const position = writable('position'),
+    normal = writable('normal');
   positions.forEach((v, i) => {
-    const normal = normals[i];
-    p.setXYZ(i, v.x, v.y, v.z);
-    n.setXYZ(i, normal.x, normal.y, normal.z);
+    const n = normals[i];
+    position.setXYZ(i, v.x, v.y, v.z);
+    normal.setXYZ(i, n.x, n.y, n.z);
   });
   g.index.array.set(index);
 }
@@ -384,7 +401,11 @@ export function shapeCheeks(g: THREE.BufferGeometry, frame: THREE.Matrix4) {
       // A little width either side of the chin; round off its lowest point.
       point.x += cheek * 0.0064 * Math.sign(x) + x * (0.2 * jaw - 0.16 * tip);
       point.y += 0.005 * jaw + 0.0059 * tip;
-      point.z += cheek * 0.0037 - 0.0061 * tip;
+      // Raise the cheekbone with a softer hollow below the apple.
+      const apple = THREE.MathUtils.smoothstep(y, 0.025, 0.059);
+      const hollow = 1 - THREE.MathUtils.smoothstep(Math.abs(y - 0.014), 0.002, 0.028);
+      point.z += cheek * (0.0037 + 0.0031 * apple - 0.0022 * hollow) - 0.0061 * tip;
+      point.x += Math.sign(x) * cheek * (0.0018 * apple - 0.0026 * hollow);
       point.applyMatrix4(back);
       pos.setXYZ(i, point.x, point.y, point.z);
     }
@@ -466,8 +487,13 @@ export function fitEyes(mesh: THREE.Mesh, head: THREE.Object3D | undefined, body
 export function portraitSkin(
   material: THREE.MeshPhysicalMaterial,
   frame: THREE.Matrix4,
-  body: WorkerBodyType
+  body: WorkerBodyType,
+  saloon = false
 ) {
+  // The coach already solves its own window transmission and the three
+  // opal shades. The open-sky return would multiply that same light a
+  // second time on the head, but not on the neck, hands or eyelids.
+  const key = saloon ? 'millos-portrait-saloon-v1_relief2' : 'millos-portrait-v5_relief2';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.portraitFrame = { value: frame };
     shader.uniforms.portraitEye = { value: body === 'masculine' ? 0.108 : 0.103 };
@@ -487,6 +513,7 @@ vPortrait=(portraitFrame*vec4(position,1.)).xyz;`
       .replace(
         '#include <common>',
         `#include <common>
+#define MILLOS_PORTRAIT
 varying vec3 vPortrait;
 uniform float portraitEye;
 float portraitSoft(vec2 d) {
@@ -509,12 +536,19 @@ float blushP=maskP*(.585*cheekP+.69*noseP)+.68*earP;
 float templeP=smoothstep(.062,.093,faceP.x)*(1.-earP);
 float underP=1.-smoothstep(-.028,.019,faceP.y);
 float mouthY=portraitEye > .105 ? .018 : .024;
-float lipP=maskP*portraitSoft((faceP.xy-vec2(0.,mouthY))/vec2(.03,.0098));
-float chinP=maskP*portraitSoft((faceP.xy-vec2(0.,mouthY-.0085))/vec2(.018,.0046));
+// Two soft lobes above a turned lower lip. The dark mouth itself is a
+// moving mesh; these are broad planes either side of its neutral line.
+float lipX=faceP.x/.027;
+float lipY=faceP.y-mouthY-.002*lipX*lipX;
+float cupidP=portraitSoft(vec2((faceP.x-.006)/.021,(lipY-.0024)/.006));
+float lowerP=portraitSoft(vec2(lipX,(lipY+.0036)/.0056));
+float lipP=maskP*max(cupidP,lowerP);
+float chinP=maskP*portraitSoft(vec2(faceP.x/.020,(lipY+.010)/.005));
 float brimP=smoothstep(.11,.171,faceP.y);
 float shadeP=max(max(.23*templeP,.41*brimP), max(.42*underP,.46*orbitP*maskP))+.18*chinP;
 diffuseColor.rgb *= (1.-shadeP*vec3(1.,.97,.86)) *
- (1.+blushP*vec3(.19,-.265,-.075)+lipP*vec3(.105,-.34,-.19));
+ (1.+blushP*vec3(.072,-.103,-.034)+lipP*vec3(.038,-.48,-.23));
+diffuseColor.rgb *= 1.+maskP*(.11*lowerP-.18*cupidP);
 float socketX=(faceP.x-.0398)/.019;
 float lidY=faceP.y-portraitEye;
 float rimP=portraitSoft(vec2(socketX,(lidY+.011-.004*socketX*socketX)/.0048));
@@ -527,29 +561,62 @@ float tipP=portraitSoft((faceP.xy-vec2(.0064,tipY))/vec2(.0046,.0024));
 float flankP=portraitSoft((faceP.xy-vec2(.011,tipY+.011))/vec2(.0095,.025));
 diffuseColor.rgb *= 1.-(.46*tipP+.155*flankP)*smoothstep(.107,.121,faceP.z);
 float bridgeP=portraitSoft((faceP.xy-vec2(.001,tipY+.009))/vec2(.0068,.028));
-diffuseColor.rgb *= 1.+.136*bridgeP*maskP;`
+// The side wall of the nose turns into the cheek above a narrow
+// philtrum. Keep the value changes restrained on darker pigments.
+float grooveP=portraitSoft((faceP.xy-vec2(.0,mouthY+.012))/vec2(.004,.011));
+float wingP=portraitSoft((faceP.xy-vec2(.013,tipY+.001))/vec2(.004,.005));
+float cheekboneP=portraitSoft((faceP.xy-vec2(.058,portraitEye-.025))/vec2(.031,.015));
+float hollowP=portraitSoft((faceP.xy-vec2(.063,portraitEye-.055))/vec2(.027,.022));
+float smileFold=portraitSoft(vec2((faceP.x-.023+.38*(faceP.y-mouthY-.012))/.005,
+                                  (faceP.y-mouthY-.016)/.022));
+diffuseColor.rgb *= 1.+maskP*(.17*bridgeP+.18*cheekboneP-.24*hollowP
+  -smallP*(.16*grooveP+.24*wingP+.13*smileFold));
+${
+  saloon
+    ? `// Warm cartilage, the arch of the cheek and the lower lip.
+// All are pigment, shaded by the same light as the rider's hands.
+float rimHeat=maskP*(.46*cheekP+.28*noseP+.36*lipP)+.34*earP;
+diffuseColor.rgb *= 1.+vec3(.06,-.09,-.02)*rimHeat;
+float hatShade=smoothstep(portraitEye-.033,portraitEye+.059,faceP.y);
+diffuseColor.rgb *= 1.-.14*hatShade*(.47+.53*maskP);`
+    : `// Soft tissue picks up cool bounced light in the shadow of the brow.
+diffuseColor.rgb *= mix(vec3(1.),vec3(.95,1.075,1.13),maskP);`
+}`
       )
       .replace(
         '#include <lights_fragment_end>',
-        `#include <lights_fragment_end>
+        saloon
+          ? `#include <lights_fragment_end>
+// A soft reflection on the raised planes only. Sample the incident
+// field, never the already tinted face. Zero incident light stays black.
+vec3 portraitN=normal * mat3(viewMatrix);
+float cheekTurnP=saturate(.48+.61*portraitN.y+.22*portraitN.x);
+vec3 glassP=min(irradiance+.23*iblIrradiance,vec3(2.2));
+float dewP=maskP*(.39*cheekboneP+.52*bridgeP+.33*lowerP+.36*noseP);
+reflectedLight.indirectSpecular+=glassP*vec3(.017,.021,.024)*
+  (.16+.84*cheekTurnP)*(.29*maskP+dewP)*(1.-underP);`
+          : `#include <lights_fragment_end>
 // Broad soft return from the sky, with a little light through thin edges.
 // It scales incident light; a dark room cannot acquire luminous faces.
 vec3 portraitN=normal * mat3(viewMatrix);
 float planeP=smoothstep(-.67,.67,portraitN.y+.42*portraitN.x-.25*portraitN.z);
 float profileP=1.-saturate(dot(normal,geometryViewDir));
 float dimP=1.-smoothstep(.025,.41,dot(reflectedLight.directDiffuse,vec3(.23,.67,.1)));
-vec3 returnP=mix(vec3(.32,.26,.20),vec3(1.36,1.43,1.55),planeP)
- +profileP*profileP*vec3(1.24,.84,.62);
+// The shared skin finish already scatters warm light at the rim.
+// Keep the second, wider return sky-coloured rather than doubling red.
+vec3 returnP=mix(vec3(.12,.36,.49),vec3(.79,1.38,1.75),planeP)
+ +profileP*profileP*vec3(.35,.74,.96);
 reflectedLight.indirectDiffuse*=1.+returnP*dimP*(1.-.6*underP);
 // The soft highlight under the eye and at the nose is incident light,
 // separate from the worker's pigment. It disappears with the room light.
 vec3 bounceP=min(irradiance+.23*iblIrradiance,vec3(2.4));
-float catchP=planeP*planeP*(1.-underP)*(.67-.48*shadeP+.56*cheekP*maskP+.79*noseP);
-reflectedLight.indirectSpecular+=bounceP*vec3(.013,.012,.012)*catchP*dimP;`
+float catchP=planeP*planeP*(1.-underP)*(.49-.48*shadeP+
+  maskP*(.49*cheekboneP+.36*lowerP+.38*bridgeP)+.74*noseP);
+reflectedLight.indirectSpecular+=bounceP*vec3(.015,.018,.021)*catchP*dimP;`
       );
   };
-  material.customProgramCacheKey = () => 'millos-portrait-v3';
-  return composeWorldSurface(material, 'skin', { cacheKey: 'millos-portrait-v3' });
+  material.customProgramCacheKey = () => key;
+  return composeWorldSurface(material, 'skin', { cacheKey: key });
 }
 
 /** A broad satin band across curved locks. The finer breakup is anchored to
@@ -600,7 +667,8 @@ float chunk = .12*sin(strand*280.)+.07*sin(strand*470.+.7);
 float curve = 1.-smoothstep(.0017,.008,spread);
 float fine = 1.-smoothstep(.00045,.0026,spread);
 float fibre = .16*sin(strand*1680.+.65*sin(strand*690.))+.13*sin(strand*920.+1.3);
-float silk = 1.+curve*chunk+fine*fibre;
+float ridge = sin(strand*183.+.53*sin(strand*71.));
+float silk = 1.+curve*(chunk+.145*ridge)+fine*fibre;
 float atSide=smoothstep(.05,.084,abs(vLock.x));
 float edge = 1.-saturate(dot(normal,geometryViewDir));
 float crest = 1.-smoothstep(.05,.56,abs(groomN.y-.39+.36*groomN.x));
@@ -608,6 +676,10 @@ float skySide = smoothstep(-.71,.52,groomN.y-.34*groomN.x+.25*groomN.z);
 float band = (.12+.88*crest+.78*edge*edge)*(.27+.73*skySide)*silk;
 reflectedLight.indirectSpecular += min(irradiance+.28*iblIrradiance,vec3(3.))
   * mix(vec3(.017,.016,.015),diffuseColor.rgb,.19)*band;
+// A second, broken satin highlight across the larger locks.
+float ribbon = 1.-smoothstep(.035,.26,abs(groomN.y-.12*groomN.z+.14*ridge*curve-.56));
+reflectedLight.indirectSpecular += min(irradiance+.21*iblIrradiance,vec3(2.))
+  * vec3(.035,.029,.022)*ribbon*skySide*(.66+.34*ridge*curve);
 float fall=smoothstep(-.009,.093,vLock.y);
 float comb=mix(.62,1.13,fall)*(.59+.41*silk);
 reflectedLight.indirectDiffuse *= (1.06+.49*skySide)*comb;
@@ -615,8 +687,8 @@ reflectedLight.directDiffuse *= mix(1.,comb,atSide*.67);
 }`
       );
   };
-  material.customProgramCacheKey = () => 'millos-locks-v3';
-  return composeWorldSurface(material, 'fabric', { cacheKey: 'millos-locks-v3' });
+  material.customProgramCacheKey = () => 'millos-locks-v4';
+  return composeWorldSurface(material, 'fabric', { cacheKey: 'millos-locks-v4' });
 }
 
 /** Paint both halves of the reflective harness in the same bind coordinates.

@@ -62,6 +62,7 @@ import {
   type OperationalIncident,
   incidentHoldsMachineWarning,
 } from '../stores/operationsCampaignStore';
+import { meterFlow } from '../simulation/shiftMeter';
 import { getSiteDemandKw } from '../utils/energyCalculations';
 import { sanitizeGameSpeed } from '../stores/persistenceMigrations';
 import { bagsPerGameHour, plantSecondsForGameSeconds } from '../simulation/pace';
@@ -79,7 +80,7 @@ import { logisticsLoadingRate } from '../simulation/layoutPlanning';
 import { useChronicleStore } from '../stores/chronicleStore';
 import { effectInput } from '../chronicle/engine';
 import { chronicleTotals, relievedCropKinds } from '../chronicle/effects';
-import { temperAt } from '../chronicle/temper';
+import { temperAt, TEMPER_REST_MINUTES } from '../chronicle/temper';
 import { stampPenaltyFor, type LotStampContext } from '../simulation/lotQuality';
 import { formatFixed, getLocale, translate } from '../i18n';
 import { celebrateCampaignResults, openOrderIds } from './campaignResults';
@@ -1585,6 +1586,18 @@ function unifiedGameTick(
       ? stockByProduct[linePlan.finishedMaterial].strandedKg
       : 0;
   const labBench = measure.labBench ?? !isBenchmarkRuntime();
+  // A line-level proxy at packing, never a reading from a particular cloth.
+  let sieveTotal = 0;
+  let sieveCount = 0;
+  for (const unit of machines) {
+    if (unit.type !== 'PLANSIFTER' || !Number.isFinite(unit.metrics.efficiency)) continue;
+    if (unit.status !== 'running' && unit.status !== 'warning') continue;
+    sieveTotal += Math.max(0, Math.min(100, unit.metrics.efficiency));
+    sieveCount++;
+  }
+  const capacityWork = campaignStore.shiftMetrics.book?.active
+    ? { packed: 0, premium: 0 }
+    : undefined;
   flowStore.tickMaterialFlow(
     plantSeconds,
     effectiveProductionSpeed,
@@ -1602,6 +1615,20 @@ function unifiedGameTick(
     {
       labBench,
       planFeed: !isBenchmarkRuntime(),
+      onPacked: capacityWork
+        ? (kg, premium) => {
+            capacityWork.packed += kg;
+            if (premium) capacityWork.premium += kg;
+          }
+        : undefined,
+      processSample:
+        labBench && sieveCount > 0 && Number.isFinite(productionSpeed)
+          ? {
+              rate: productionSpeed,
+              sieveEfficiency: sieveTotal / sieveCount,
+              restHours: TEMPER_REST_MINUTES / 60,
+            }
+          : undefined,
       ...(stampContext
         ? { flourPenalty: (sources) => stampPenaltyFor(sources, stampContext) }
         : {}),
@@ -2019,6 +2046,8 @@ function unifiedGameTick(
     materialSessionId: latestFlow.sessionId,
     productionBatches: latestFlow.productionBatches,
     totalEnergyKw: totalEnergyKw * chronicleEffect.energyMultiplier,
+    capacityWork,
+    meterFlow: isBenchmarkRuntime() ? undefined : meterFlow(flowStore, latestFlow),
     averageQuality: latestProduction.metrics.quality,
     wasteKg: latestFlow.wasteKg,
     storageUtilization: getStorageUtilization(),

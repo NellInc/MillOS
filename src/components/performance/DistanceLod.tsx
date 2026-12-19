@@ -9,6 +9,8 @@ import React, {
 import { useFrame, type ThreeElements } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGraphicsStore } from '../../stores/graphicsStore';
+import { firstPersonPose } from '../../utils/firstPersonPose';
+import { visualTerm } from '../../runtime/visualTerms';
 
 /**
  * Distance level of detail, and the one switch that turns all of it off.
@@ -26,11 +28,54 @@ import { useGraphicsStore } from '../../stores/graphicsStore';
  * that band instead of swapping, through materials made by
  * `crossfadeLodMaterial`.
  */
-export const DISTANCE_LOD = { enabled: true };
+export const DISTANCE_LOD = { enabled: true, walkRows: 0 };
+const paintDetail = visualTerm('journeyLettering');
+const _centre = new THREE.Vector3();
+
+/** Ask the actual render frustum, including zoom and scale. The sum of
+ * top and bottom plane distances is a lower bound on the view height at
+ * the glyphs. Subtract a diameter for the nearest part of an oblique line.
+ * The resulting em estimate errs toward keeping the paint. Never overwrite
+ * a label's visibility: the dock, shop and operator own that separately. */
+export function cullDistantPaint(mesh: THREE.Mesh, fontSize: number) {
+  const original = mesh.intersectsFrustum;
+  const own = Object.hasOwn(mesh, 'intersectsFrustum');
+  let drawn = true;
+  const project: THREE.Mesh['intersectsFrustum'] = (frustum) => {
+    if (!original.call(mesh, frustum)) return false;
+    const rows = DISTANCE_LOD.walkRows;
+    if (
+      !rows ||
+      !DISTANCE_LOD.enabled ||
+      paintDetail.value <= 0 ||
+      mesh.castShadow ||
+      !('planes' in frustum)
+    )
+      return true;
+    const sphere = mesh.geometry.boundingSphere;
+    if (!sphere || sphere.radius <= 0) return true;
+    _centre.copy(sphere.center).applyMatrix4(mesh.matrixWorld);
+    const scale = mesh.matrixWorld.getMaxScaleOnAxis();
+    const [, , lower, upper] = frustum.planes;
+    const span =
+      lower.distanceToPoint(_centre) + upper.distanceToPoint(_centre) - 2 * sphere.radius * scale;
+    drawn = !(span > 0 && rows * fontSize * scale < span * (drawn ? 1.2 : 1.4));
+    return drawn;
+  };
+  mesh.intersectsFrustum = project;
+  return () => {
+    if (mesh.intersectsFrustum !== project) return;
+    if (own) mesh.intersectsFrustum = original;
+    else Reflect.deleteProperty(mesh, 'intersectsFrustum');
+  };
+}
 
 /** Mount once in the scene; mirrors the perf-debug flag into module state. */
 export function DistanceLodIsolation() {
   const disabled = useGraphicsStore((state) => state.graphics.perfDebug.disableDistanceLod);
+  useFrame(({ gl }) => {
+    DISTANCE_LOD.walkRows = firstPersonPose.active ? gl.domElement.height : 0;
+  });
   useEffect(() => {
     DISTANCE_LOD.enabled = !disabled;
     LOD_CROSSFADE_ENABLED.value = disabled ? 0 : 1;
@@ -40,6 +85,7 @@ export function DistanceLodIsolation() {
   useEffect(
     () => () => {
       DISTANCE_LOD.enabled = true;
+      DISTANCE_LOD.walkRows = 0;
       LOD_CROSSFADE_ENABLED.value = 1;
     },
     []

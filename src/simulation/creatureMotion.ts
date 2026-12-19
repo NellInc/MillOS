@@ -159,6 +159,21 @@ export function sampleHorseRest(time: number, seed: number, out: HorseRestPose):
   return out;
 }
 
+// Abrams pasture timing: quick attack, then a slower release back to rest.
+function cowFlick(t: number, start: number, duration: number) {
+  const u = (t - start) / duration;
+  if (u <= 0 || u >= 1) return 0;
+  const v = u < 0.29 ? u / 0.29 : (1 - u) / 0.71;
+  return v * v * (3 - 2 * v);
+}
+
+/** The paddock still owns feeding bouts, movement and the blend into each pose. */
+export function cowGrazeDepth(t: number) {
+  const low = 0.5 + 0.5 * Math.sin(0.5 * t);
+  const bite = 0.5 + 0.5 * Math.sin(5.1 * t + Math.sin(2.2 * t));
+  return 0.7 + low * (0.3 - 0.045 * bite);
+}
+
 /** Quiet dairy-herd life, sampled only from the existing owner's admitted time. */
 export const createCowRestPose = createHorseRestPose;
 export function sampleCowRest(time: number, seed: number, out: HorseRestPose): HorseRestPose {
@@ -172,12 +187,18 @@ export function sampleCowRest(time: number, seed: number, out: HorseRestPose): H
     onset *
     onset *
     (3 - 2 * onset);
-  const left = ((t % 17) - 3 - sampleAmbientSequence(identity, 82) * 3) / 1.1;
-  const right = ((t % 23) - 8 - sampleAmbientSequence(identity, 83) * 3) / 1.3;
-  if (left > 0 && left < 1) out.leftEar = Math.sin(left * Math.PI) ** 2;
-  if (right > 0 && right < 1) out.rightEar = Math.sin(right * Math.PI) ** 2;
-  const tail = ((t % 19) - 7 - sampleAmbientSequence(identity, 84) * 3) / 2.6;
-  if (tail > 0 && tail < 1) out.tail = Math.sin(tail * Math.PI) ** 2 * Math.sin(tail * Math.PI * 2);
+  const left = (t + sampleAmbientSequence(identity, 82) * 16) % 16;
+  const right = (t + sampleAmbientSequence(identity, 83) * 16) % 16;
+  out.leftEar = cowFlick(left, 1.15, 0.39) + cowFlick(left, 7.5, 0.47);
+  out.rightEar =
+    cowFlick(right, 4.8, 0.45) + cowFlick(right, 5.28, 0.34) + cowFlick(right, 12.5, 0.48);
+  // More quiet time between swishes in the herd than in the solo farm close-up.
+  const tail = (t + sampleAmbientSequence(identity, 84) * 24) % 24;
+  out.tail =
+    cowFlick(tail, 2.6, 1.22) -
+    0.46 * cowFlick(tail, 3.31, 1.04) -
+    cowFlick(tail, 13.2, 1.48) +
+    0.38 * cowFlick(tail, 14.16, 1.2);
   return out;
 }
 

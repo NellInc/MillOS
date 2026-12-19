@@ -91,6 +91,7 @@ const PROMPT_ICONS: Record<WorldInteractPrompt, LucideIcon> = {
   greet: Hand,
   windmillLesson: Wind,
   henhouseInspection: Egg,
+  controlRoom: ScanSearch,
   inspectMachine: ScanSearch,
 };
 

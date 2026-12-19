@@ -8,6 +8,10 @@ import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import type { BoxGeometry, Group, Mesh, MeshStandardMaterial, WebGLRenderer } from 'three';
 import ErrorBoundary from '../ErrorBoundary';
+import { onVisualTerm } from '../../runtime/visualTerms';
+import { pageStaticMerge } from '../performance/passBatches';
+import { fitStaticIslands, holdBatchMatrices } from '../performance/staticVisibility';
+import { rowSuffix, supplyLampRows, trackLampHost } from '../../shaders/lampRows';
 import {
   SURFACE_WETNESS,
   WET_GROUND_GLSL,
@@ -109,7 +113,7 @@ const lighting = evaluate(
 );
 const civic = evaluate(
   declarations('src/shaders/civicLampShadows.ts'),
-  { THREE, ...lighting },
+  { THREE, ...lighting, rowSuffix, supplyLampRows, trackLampHost },
   '{civicUnderlyingHooks,applyCivicLampShadows,CIVIC_SHADOW_ATLAS,CIVIC_SHADOW_KEY}'
 );
 const lamp = evaluate(
@@ -124,7 +128,20 @@ const lamp = evaluate(
 );
 const batching = evaluate(
   declarations('src/components/performance/StaticMeshBatch.tsx'),
-  { React, THREE, useEffect, useRef, mergeGeometries, ...surfaces, ...civic, ...lamp },
+  {
+    React,
+    THREE,
+    useEffect,
+    useRef,
+    mergeGeometries,
+    pageStaticMerge,
+    fitStaticIslands,
+    holdBatchMatrices,
+    onVisualTerm,
+    ...surfaces,
+    ...civic,
+    ...lamp,
+  },
   '{collectStaticBatchCandidates,createStaticMeshBatches,restoreBatches}'
 );
 const layer = evaluate(

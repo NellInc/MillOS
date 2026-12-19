@@ -27,7 +27,7 @@ import {
 } from '../ledger';
 import { ERAS, reachedEra } from '../plans';
 import { chronicleChance, weightedPick } from '../rng';
-import { scoreChronicle } from '../scoring';
+import { gradeSetback, scoreChronicle } from '../scoring';
 import {
   advanceTrial,
   challengeMedal,
@@ -391,6 +391,27 @@ describe('trials', () => {
 });
 
 describe('scoring', () => {
+  it('charges only sustained poor shifts and gives the mill a way back', () => {
+    expect(gradeSetback([1, 0, 2, 1, 1])).toBe(0);
+    expect(gradeSetback([1, 0, Number.NaN, 1])).toBe(1);
+    const slump = Array(12).fill(1);
+    expect(gradeSetback(slump)).toBe(3);
+    expect(gradeSetback([...slump, 2])).toBe(2);
+    expect(gradeSetback([...slump, 2, 3, 4])).toBe(0);
+    const score = (gradePoints: number[]) =>
+      scoreChronicle({
+        charter: DEFAULT_CHARTER,
+        trialMedals: ['gold'],
+        challengeMedals: [],
+        era: 'village',
+        gradePoints,
+        trainingMode: false,
+      });
+    expect(score(slump)).toMatchObject({ grades: 0, total: 3 });
+    expect(score([4, 4, 4, 1, 1, 1]).grades).toBe(4);
+    expect(score([1, 1, 1, 4, 4, 4]).grades).toBe(5);
+  });
+
   it('ranks a perfect hard chronicle at the top and a bare one at the bottom', () => {
     const top = scoreChronicle({
       charter: {

@@ -1,4 +1,6 @@
-import { useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { WalkSoundstage } from '../audio/walkSoundstage';
+import { firstPersonPose } from '../utils/firstPersonPose';
 import { useFrame, useThree } from '@react-three/fiber';
 import { audioManager } from '../utils/audioManager';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
@@ -17,6 +19,8 @@ export const SpatialAudioTracker: React.FC = () => {
   const lastCameraPosRef = useRef<[number, number, number]>([Infinity, Infinity, Infinity]);
   const previousFramePosRef = useRef<[number, number, number]>([Infinity, Infinity, Infinity]);
   const elapsedRef = useRef(0);
+  const walk = useMemo(() => new WalkSoundstage(), []);
+  useEffect(() => () => walk.clear(), [walk]);
   const lastGameTimeRef = useRef<number | null>(null);
   const lastWeatherRef = useRef<string | null>(null);
 
@@ -42,6 +46,13 @@ export const SpatialAudioTracker: React.FC = () => {
       Math.max(Math.abs(x - previous[0]), Math.abs(y - previous[1]), Math.abs(z - previous[2])) > 2;
     const first = !Number.isFinite(lastX);
     const refresh = due || jump || first;
+    if (refresh) {
+      walk.update(
+        firstPersonPose.active ? audioManager.walkOutput : null,
+        camera.position,
+        elapsedRef.current
+      );
+    }
 
     if (moved) {
       // Vehicle sources read the current listener every frame. Only background

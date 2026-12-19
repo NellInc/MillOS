@@ -59,17 +59,17 @@ const HAIKU = { label: 'Haiku 5.5 High', inputPer1M: 0.1, outputPer1M: 0.5, reco
 const LUNA = { label: 'Luna 6 High', inputPer1M: 0.1, outputPer1M: 0.5, recommended: true };
 const SOL = { label: 'Sol 6.1 High', inputPer1M: 2, outputPer1M: 10, recommended: false };
 const GEMINI = {
-  label: 'Gemini 3.8 Flash',
-  inputPer1M: 0.825,
-  outputPer1M: 4.125,
-  recommended: false,
+  label: 'Gemini 4 Helium (xhigh backup)',
+  inputPer1M: 0.3,
+  outputPer1M: 2.5,
+  recommended: true,
 };
 
 export const CLOUD_MODELS: Record<CloudBackend, CloudModel> = {
   haiku: { ...HAIKU, id: 'claude-haiku-5-5', provider: 'Anthropic', wire: 'anthropic' },
   luna: { ...LUNA, id: 'gpt-6-luna', provider: 'OpenAI', wire: 'openai' },
   sol: { ...SOL, id: 'gpt-6.1-sol', provider: 'OpenAI', wire: 'openai' },
-  gemini: { ...GEMINI, id: 'gemini-3.8-flash', provider: 'Google', wire: 'google' },
+  gemini: { ...GEMINI, id: 'gemini-4-helium', provider: 'Google', wire: 'google' },
   'openrouter-haiku': {
     ...HAIKU,
     id: 'anthropic/claude-haiku-5.5',
@@ -90,7 +90,7 @@ export const CLOUD_MODELS: Record<CloudBackend, CloudModel> = {
   },
   'openrouter-gemini': {
     ...GEMINI,
-    id: 'google/gemini-3.8-flash',
+    id: 'google/gemini-4-helium',
     provider: 'OpenRouter',
     wire: 'openrouter',
   },
@@ -108,6 +108,7 @@ export interface CloudResult {
 }
 
 const REQUEST_TIMEOUT_MS = 60000;
+const HELIUM_XHIGH_TIMEOUT_MS = 90000;
 const MAX_PROMPT_CHARS = 24000;
 const OPENROUTER_KEY_URL = 'https://openrouter.ai/api/v1/key';
 
@@ -261,7 +262,9 @@ export class CloudAIClient {
       ? this.keys[backend]
       : undefined;
     if (!key) throw keyedError('connectKey');
-    if (!isOpenRouterBackend(backend)) return this.request(backend, key, prompt, 4096);
+    // Gemini 4 Helium counts xhigh thinking tokens against maxOutputTokens; give 16384 headroom.
+    const maxTokens = backend === 'gemini' || backend === 'openrouter-gemini' ? 16384 : 4096;
+    if (!isOpenRouterBackend(backend)) return this.request(backend, key, prompt, maxTokens);
 
     // Match CABAL's one-paid-call-at-a-time browser session. The key limit can
     // change outside this tab, so recheck it inside the slot before each call.
@@ -283,7 +286,7 @@ export class CloudAIClient {
         ? this.keys[backend]
         : undefined;
       if (epoch !== this.epoch || verifiedKey !== key) throw keyedError('cancelledAfterChange');
-      return await this.request(backend, key, prompt, 4096);
+      return await this.request(backend, key, prompt, maxTokens);
     } finally {
       release();
     }
@@ -354,10 +357,14 @@ export class CloudAIClient {
     const epoch = this.epoch;
     const controller = new AbortController();
     this.controllers.add(controller);
-    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     const isHaiku = model.wire === 'anthropic';
     const isGoogle = model.wire === 'google';
     const isOpenRouter = model.wire === 'openrouter';
+    const isHeliumXhigh = isGoogle || model.id.startsWith('google/gemini-4-helium');
+    const timeout = setTimeout(
+      () => controller.abort(),
+      isHeliumXhigh ? HELIUM_XHIGH_TIMEOUT_MS : REQUEST_TIMEOUT_MS
+    );
     let billingUnverified = true;
     try {
       const response = await fetch(
@@ -400,7 +407,7 @@ export class CloudAIClient {
                     contents: [{ role: 'user', parts: [{ text: prompt }] }],
                     generationConfig: {
                       maxOutputTokens: maxTokens,
-                      thinkingConfig: { thinkingLevel: 'high' },
+                      thinkingConfig: { thinkingLevel: 'xhigh' },
                     },
                   }
                 : isOpenRouter
@@ -408,7 +415,9 @@ export class CloudAIClient {
                       model: model.id,
                       messages: [{ role: 'user', content: prompt }],
                       max_completion_tokens: maxTokens,
-                      reasoning: { effort: 'high' },
+                      reasoning: {
+                        effort: model.id.startsWith('google/gemini-4-helium') ? 'xhigh' : 'high',
+                      },
                       ...(model.id.startsWith('openai/')
                         ? { prompt_cache_options: { mode: 'explicit' } }
                         : {}),

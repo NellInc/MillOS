@@ -4,6 +4,7 @@ export const deferredOperationalUIMessages = defineMessages({
   en: {
     forkliftRegion: 'Forklift {id}',
     forkliftHeading: 'Forklift',
+    closeConsole: 'Close SCADA controls',
     closeForklift: 'Close forklift details',
     idLabel: 'ID',
     laneLabel: 'Lane',
@@ -34,6 +35,7 @@ export const deferredOperationalUIMessages = defineMessages({
   'pt-BR': {
     forkliftRegion: 'Empilhadeira {id}',
     forkliftHeading: 'Empilhadeira',
+    closeConsole: 'Fechar controles SCADA',
     closeForklift: 'Fechar detalhes da empilhadeira',
     idLabel: 'ID',
     laneLabel: 'Rota',

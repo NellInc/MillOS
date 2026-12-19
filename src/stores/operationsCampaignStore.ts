@@ -17,6 +17,8 @@ import {
 import { useTruckScheduleStore } from './truckScheduleStore';
 import { unifiedGameTickMessages } from '../systems/UnifiedGameTick.messages';
 import { UTILITY_ASSET_DEFINITIONS } from '../constants/utilityAssets';
+import { stepBook, readBook, type Book } from '../simulation/millTerms';
+import { stepMeter, validMeter, type ShiftMeter, type MeterFlow } from '../simulation/shiftMeter';
 import { energyTariffPerKwh } from '../utils/energyCalculations';
 import { getTagById } from '../scada/tagDatabase';
 import {
@@ -220,6 +222,8 @@ export interface ShiftCampaignMetrics extends CampaignEconomics, CampaignPurchas
    * was open. Absent on reports from before it; their review states no OEE.
    */
   oee?: ShiftOeeRecord;
+  meter?: ShiftMeter;
+  book?: Book;
 }
 
 export interface ShiftCampaignReport {
@@ -495,6 +499,8 @@ export interface CampaignTickContext {
   manifests: ReadonlyArray<MaterialManifest>;
   productionBatches: ReadonlyArray<ProductionBatch>;
   totalEnergyKw: number;
+  meterFlow?: MeterFlow;
+  capacityWork?: { packed: number; premium: number };
   averageQuality: number;
   wasteKg: number;
   storageUtilization: number;
@@ -3282,7 +3288,16 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
             context.clockMinuteOfDay !== undefined && Number.isFinite(context.clockMinuteOfDay)
               ? context.clockMinuteOfDay
               : elapsedMinutes % (24 * 60);
-          const energyCost = effectiveEnergyKw * energyTariffPerKwh(minuteOfDay) * deltaHours;
+          const tariff = energyTariffPerKwh(minuteOfDay);
+          const energyCost = effectiveEnergyKw * tariff * deltaHours;
+          if (context.meterFlow)
+            shiftMetrics.meter = stepMeter(
+              materialSessionChanged ? undefined : shiftMetrics.meter,
+              context.meterFlow,
+              deltaHours,
+              effectiveEnergyKw,
+              tariff
+            );
           const automationCost = 28 * deltaHours;
           // A changed physical session starts a new waste ledger even when its
           // counter already exceeds the previous reading. Same-session reload
@@ -3393,6 +3408,24 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
               ledger.stockHeld = (ledger.stockHeld ?? 0) + opening;
             }
 
+          // Credit only the work that happened during this window. A closed
+          // agreement pays once, even when a truck leaves at shift change.
+          if (shiftMetrics.book?.active) {
+            const { book, amount } = stepBook(shiftMetrics.book, elapsedMinutes, deltaMinutes, {
+              grain: context.meterFlow?.grainKg ?? 0,
+              screened: context.meterFlow?.screenedKg ?? 0,
+              shipped: shiftMetrics.dispatchedKg - state.shiftMetrics.dispatchedKg,
+              packed: context.capacityWork?.packed ?? 0,
+              premium: context.capacityWork?.premium ?? 0,
+              power: effectiveEnergyKw * deltaHours,
+            });
+            shiftMetrics.book = book;
+            for (const ledger of [economics, shiftMetrics]) {
+              if (amount > 0) ledger.revenue += amount;
+              else if (amount < 0) ledger.latePenalties -= amount;
+            }
+          }
+
           let reports = state.reports;
           let currentShiftKey = state.currentShiftKey ?? context.shiftKey;
           let currentShiftLabel = state.currentShiftKey
@@ -3440,7 +3473,9 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
             currentShiftKey = context.shiftKey;
             currentShiftLabel = context.shiftLabel;
             shiftStartedAtMinute = elapsedMinutes;
+            const carry = shiftMetrics.book;
             shiftMetrics = { ...ZERO_SHIFT_METRICS };
+            if (carry) shiftMetrics.book = { ...carry, closed: [] };
           }
 
           const constraints = makeConstraints(constraintInput, tickContext, incidentEffect);
@@ -3851,6 +3886,13 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
                   automaticActions: finiteNonNegative(restored.shiftMetrics.automaticActions, 0),
                   commitmentMinutes: finiteNonNegative(restored.shiftMetrics.commitmentMinutes, 0),
                   ...(oee ? { oee } : {}),
+                  book: readBook(
+                    restored.shiftMetrics.book,
+                    finiteNonNegative(restored.elapsedMinutes, 0)
+                  ),
+                  ...(validMeter(restored.shiftMetrics.meter)
+                    ? { meter: restored.shiftMetrics.meter }
+                    : {}),
                 };
               })()
             : { ...ZERO_SHIFT_METRICS, ...current.shiftMetrics },

@@ -19,7 +19,8 @@ export const routeMessages = defineMessages({
     traffic: '42 · Waiting for the road to clear',
     mill: '42 · Next stop: Mill. The lift will take you out.',
     meadow: '42 · Next stop: Meadow. The lift will take you out.',
-    exit: '42 · Arriving. Alighting by lift',
+    exitMill: '42 · Mill. Step-free exit by lift.',
+    exitMeadow: '42 · Meadow. Step-free exit by lift.',
   },
   'pt-BR': {
     liftUp: 'Elevador para a galeria de peneiração',
@@ -39,7 +40,8 @@ export const routeMessages = defineMessages({
     traffic: '42 · Aguardando a pista ficar livre',
     mill: '42 · Próxima parada: Moinho. Desembarque pela plataforma.',
     meadow: '42 · Próxima parada: Campina. Desembarque pela plataforma.',
-    exit: '42 · Chegamos. Desembarcando pela plataforma',
+    exitMill: '42 · Moinho. A plataforma desce até a calçada.',
+    exitMeadow: '42 · Campina. A plataforma desce até a calçada.',
   },
 });
 export const fpsInstructionsMessages = defineMessages({
@@ -112,6 +114,7 @@ export const interactPromptMessages = defineMessages({
     greet: 'Say hello',
     windmillLesson: 'Inside the windmill',
     henhouseInspection: 'Inspect the henhouse',
+    controlRoom: 'Open SCADA controls',
     inspectMachine: 'Look inside {name}',
   },
   'pt-BR': {
@@ -119,6 +122,7 @@ export const interactPromptMessages = defineMessages({
     greet: 'Cumprimentar',
     windmillLesson: 'Dentro do moinho',
     henhouseInspection: 'Inspecionar o galinheiro',
+    controlRoom: 'Abrir controles SCADA',
     inspectMachine: 'Ver o interior de {name}',
   },
 });

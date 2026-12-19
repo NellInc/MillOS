@@ -160,6 +160,7 @@ export function createCowRestMotion(model: THREE.Object3D) {
   geometry.setAttribute('normal', normals);
   mesh.geometry = geometry;
   const pose = createCowRestPose(),
+    delayed = createCowRestPose(),
     p = new THREE.Vector3(),
     n = new THREE.Vector3(),
     u = new THREE.Vector3(),
@@ -180,10 +181,14 @@ export function createCowRestMotion(model: THREE.Object3D) {
       lastTime = time;
       lastSeed = identity;
       sampleCowRest(time, identity, pose);
+      // The switch trails the dock. Sample the same clock twice so holds and
+      // frame-rate changes never introduce physics history or extra timers.
+      sampleCowRest(time - 0.24, identity, delayed);
       const admission = onset === null ? 0 : smooth(time - onset, 0, 0.7);
       for (const entry of entries) {
-        const { index, region, point, normal, weight: w } = entry,
-          amount = pose[region] * admission;
+        const { index, region, point, normal, weight: w } = entry;
+        const lag = region === 'tail' ? THREE.MathUtils.clamp((0.92 - point.y) / 0.65, 0, 1) : 0;
+        const amount = THREE.MathUtils.lerp(pose[region], delayed[region], lag) * admission;
         if (amount === 0) {
           positions.setXYZ(
             index,
@@ -208,7 +213,7 @@ export function createCowRestMotion(model: THREE.Object3D) {
           p.addScaledVector(u, w);
         } else {
           const theta =
-            region === 'tail' ? 0.18 * amount : (region === 'leftEar' ? -1 : 1) * 0.16 * amount;
+            region === 'tail' ? 0.14 * amount : (region === 'leftEar' ? -1 : 1) * 0.16 * amount;
           if (region === 'tail') pivot.set(0.11, 0.97, -0.82);
           else if (region === 'leftEar') pivot.set(0.19, 1.095, 0.52);
           else pivot.set(-0.19, 1.095, 0.65);
@@ -216,6 +221,9 @@ export function createCowRestMotion(model: THREE.Object3D) {
           u.set(-p.y, p.x, 0);
           angle = theta * w;
           gradient.multiplyScalar(theta);
+          // Include the spatial change of the angular delay in the normal.
+          if (lag > 0 && lag < 1)
+            gradient.y -= (0.14 * w * admission * (delayed.tail - pose.tail)) / 0.65;
         }
         n.addScaledVector(gradient, -u.dot(n) / (1 + gradient.dot(u)));
         if (region !== 'breath') {

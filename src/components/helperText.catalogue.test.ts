@@ -46,6 +46,7 @@ const ALLOWED_KEYS: Record<string, string> = {
   'AISettingsModal.messages.ts:llmOnlyExplanation': 'effect, on the LLM-only confirm step',
   'SCADAPanel.messages.ts:scadaDisabledBody': 'state: telemetry is off',
   'SCADAPanel.messages.ts:controlNote': "the note input's own label",
+  'SCADAPanel.messages.ts:readingNote': 'timestamp, tag and measured value in the operations log',
   'SCADAPanel.messages.ts:trendTableCaption': 'sr-only table caption',
   'SCADAPanel.messages.ts:faultSensorFailDescription': 'effect of the inject button',
   'SCADAPanel.messages.ts:faultSpikeDescription': 'effect of the inject button',
@@ -80,7 +81,7 @@ const ALLOWED_KEYS: Record<string, string> = {
 
 /** file -> DOM title attributes it may carry, and why */
 const ALLOWED_TITLES: Record<string, [count: number, reason: string]> = {
-  'SCADAPanel.tsx': [2, 'icon buttons; the title is the aria-label'],
+  'SCADAPanel.tsx': [4, 'icon buttons; the title is the aria-label'],
   'game/AchievementsPanel.tsx': [3, 'names what Reset, Confirm and Cancel act on'],
   'ui-new/MillOSMusicPlayer.tsx': [10, 'icon buttons and truncated track names'],
   'ui-new/dock/Dock.tsx': [2, 'the dock label (Dock.test pins it)'],
@@ -96,6 +97,17 @@ const ALLOWED_TITLES: Record<string, [count: number, reason: string]> = {
 const relative = (path: string) => path.slice(ROOT.length + 1);
 
 describe('component copy carries no helper text (D14)', () => {
+  it('keeps the four SCADA titles identical to their accessible labels', () => {
+    const source = readFileSync(join(ROOT, 'SCADAPanel.tsx'), 'utf8');
+    const controls = [...source.matchAll(/\btitle=\{([^\n]+)\}\s+aria-label=\{\1\}/g)];
+    expect(controls.map((match) => match[1]).sort()).toEqual([
+      "t('disableTelemetry')",
+      "t('logTag', { tag: tag.id })",
+      "t('openWorkspace')",
+      "t('trendTag', { tag: tag.id })",
+    ]);
+  });
+
   it('names no catalogue key like a hint unless it is listed with a reason', () => {
     const unlisted: string[] = [];
     for (const path of files.filter((file) => file.endsWith('.messages.ts'))) {

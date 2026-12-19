@@ -12,11 +12,19 @@ export const DISTANT_FACTORY_INTERIOR_LOD = {
 export function resolveFactoryInteriorDetailVisibility(
   currentlyVisible: boolean,
   cameraX: number,
-  cameraZ: number
+  cameraZ: number,
+  focalPixels?: number
 ): boolean {
-  const threshold = currentlyVisible
-    ? DISTANT_FACTORY_INTERIOR_LOD.hideDistance
-    : DISTANT_FACTORY_INTERIOR_LOD.showDistance;
+  // On foot the 75-degree lens projects much less detail. Even allowing
+  // 50 metres for the near end of the line, a 22 cm spout is below one
+  // pixel at this distance. Retain the original gate for overview cameras.
+  const hide =
+    focalPixels && focalPixels > 0
+      ? Math.min(DISTANT_FACTORY_INTERIOR_LOD.hideDistance, Math.max(130, 50 + 0.22 * focalPixels))
+      : DISTANT_FACTORY_INTERIOR_LOD.hideDistance;
+  const band =
+    DISTANT_FACTORY_INTERIOR_LOD.hideDistance - DISTANT_FACTORY_INTERIOR_LOD.showDistance;
+  const threshold = currentlyVisible ? hide : hide - band;
 
   return cameraX ** 2 + cameraZ ** 2 < threshold ** 2;
 }

@@ -85,6 +85,7 @@ const runBake = (): Promise<SharedTextureBakeResult> => {
     const busy = new Map<Worker, StartupTextureRecipeName>();
     let baked = 0;
     let seeded = 0;
+    let reusedRecipes = 0;
     let failed = 0;
     let workers = 0;
     let settled = false;
@@ -105,7 +106,7 @@ const runBake = (): Promise<SharedTextureBakeResult> => {
         elapsedMs: Math.round(now() - started),
         outcome,
       };
-      mark('millos:texture-bake-end', result);
+      mark('millos:texture-bake-end', { ...result, reusedRecipes });
       resolve(result);
     };
 
@@ -140,12 +141,13 @@ const runBake = (): Promise<SharedTextureBakeResult> => {
 
     const onMessage = (worker: Worker, data: unknown): void => {
       if (settled) return;
-      const message = data as { type?: unknown; textures?: unknown } | null;
+      const message = data as { type?: unknown; textures?: unknown; reused?: boolean } | null;
       if (message?.type === 'baked' && Array.isArray(message.textures)) {
         for (const entry of message.textures) {
           if (!isBakedTexture(entry)) continue;
           if (seedGeneratedTexture(entry.key, restoreGeneratedTexture(entry))) seeded += 1;
         }
+        if (message.reused) reusedRecipes++;
         baked += 1;
       } else {
         failed += 1;

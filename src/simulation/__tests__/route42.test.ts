@@ -18,6 +18,7 @@ import {
   leaveRoute,
   useRoutePrompt,
 } from '../../stores/route42Ride';
+import { useMotionPreferenceStore } from '../../stores/motionPreferenceStore';
 import { SEATED_EYE } from '../../stores/wheelchairMode';
 import { FIRST_PERSON_EYE_HEIGHT } from '../../utils/cameraNavigation';
 import {
@@ -102,6 +103,45 @@ describe('Route 42', () => {
       }
     }
   );
+  it.each(['reduce', 'system'] as const)('keeps free look on the inbound lift (%s)', (mode) => {
+    const camera = new PerspectiveCamera();
+    const pad = landing('meadow');
+    camera.position.set(pad.x, SEATED_EYE - 0.02, pad.z);
+    camera.rotation.set(0.25, Math.PI / 2, 0, 'YXZ');
+    const initial = camera.quaternion.clone();
+    const regular = sampleCommunityBus(8.7);
+    routeAvailable(true);
+    useMotionPreferenceStore.setState({ mode });
+    try {
+      carryPassenger(camera, SEATED_EYE);
+      expect(requestRoute()).toBe(true);
+      let board = false;
+      for (let i = 0; i < 4000; i++) {
+        route42.step(regular, 0.05, false);
+        const previous = camera.quaternion.clone();
+        carryPassenger(camera, SEATED_EYE);
+        if (route42.phase === 'board') {
+          board = true;
+          if (mode === 'reduce') expect(camera.quaternion.angleTo(initial)).toBeLessThan(1e-6);
+          expect(camera.quaternion.angleTo(previous)).toBeLessThan(0.14);
+        }
+        if (route42.phase === 'exit') {
+          expect(useRoutePrompt.getState().label).toBe('exitMill');
+          expect(camera.rotation.x).toBeCloseTo(mode === 'reduce' ? 0.25 : -0.06, 4);
+          camera.rotation.x += 0.2;
+          const paused = camera.quaternion.clone();
+          carryPassenger(camera, SEATED_EYE);
+          expect(camera.quaternion.angleTo(paused)).toBeLessThan(1e-6);
+          break;
+        }
+      }
+      expect(board).toBe(true);
+      expect(route42.phase).toBe('exit');
+    } finally {
+      useMotionPreferenceStore.setState({ mode: 'system' });
+    }
+  });
+
   it('keeps the wheel rims in view and restores the world projection on exit or interruption', () => {
     const camera = new PerspectiveCamera(70, 1, CAMERA_DEPTH.near, CAMERA_DEPTH.far);
     const projection = camera.projectionMatrix.clone();

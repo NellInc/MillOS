@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { trackLampHost, rowSuffix, supplyLampRows } from './lampRows';
 import {
   CIVIC_WORLD_LIGHTS,
   CIVIC_SHADOW_FACE_SIZE,
@@ -229,11 +230,14 @@ export function applyCivicLampShadows(material: THREE.Material): boolean {
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey;
   const baseKey = key.call(material);
+  const rows = CIVIC_SHADOW_ATLAS.value !== null;
+  if (rows) trackLampHost(material);
   const installed: Hook = function (this: THREE.Material, shader, renderer) {
     before.call(this, shader, renderer);
     injectCivicLampShadows(shader);
+    if (rows) supplyLampRows(shader, renderer);
   };
-  const installedKey: Key = () => `${baseKey}|${CIVIC_SHADOW_KEY}`;
+  const installedKey: Key = () => `${baseKey}|${CIVIC_SHADOW_KEY}${rows ? rowSuffix() : ''}`;
   hooks.set(material, { before, key, installed, installedKey });
   material.onBeforeCompile = installed;
   material.customProgramCacheKey = installedKey;

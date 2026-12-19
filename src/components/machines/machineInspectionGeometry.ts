@@ -43,7 +43,48 @@ const cellCentre = (value: number, start: number, pitch: number) =>
   start + (Math.floor((value - start) / pitch) + 0.5) * pitch;
 
 export function inspectionKernel() {
-  return new THREE.SphereGeometry(0.026, 6, 4).scale(1.5, 0.7, 0.7);
+  // One shared kernel. The ventral crease runs from the germ to the brush.
+  // Pinch just one meridian so the lobes catch the task light as stock rolls.
+  const positions = [-0.0385, 0, 0],
+    colors = [0.53, 0.34, 0.17],
+    indices: number[] = [];
+  const sides = 10;
+  let first = 1;
+  for (const [x, width] of [
+    [-0.031, 0.62],
+    [-0.016, 0.94],
+    [0.005, 1],
+    [0.023, 0.88],
+    [0.034, 0.51],
+  ]) {
+    for (let i = 0; i < sides; i++) {
+      const theta = (i * 2 * Math.PI) / sides;
+      const fold = i === 0;
+      positions.push(
+        x,
+        0.018 * width * Math.cos(theta) * (fold ? 0.54 : 1),
+        0.017 * width * Math.sin(theta)
+      );
+      if (fold) colors.push(0.48, 0.32, 0.17);
+      else if (x < -0.03) colors.push(0.8, 0.64, 0.43);
+      else colors.push(1, 0.97, 0.88);
+      const a = first + i,
+        b = first + ((i + 1) % sides);
+      if (first === 1) indices.push(0, b, a);
+      else indices.push(a - sides, b - sides, a, a, b - sides, b);
+    }
+    first += sides;
+  }
+  positions.push(0.0385, 0, 0);
+  colors.push(1, 1, 0.95);
+  for (let i = 0; i < sides; i++)
+    indices.push(first, first - sides + i, first - sides + ((i + 1) % sides));
+  const kernel = new THREE.BufferGeometry();
+  kernel.setIndex(indices);
+  kernel.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  kernel.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  kernel.computeVertexNormals();
+  return kernel;
 }
 
 export function kernelScale(kind: string, lane: number) {

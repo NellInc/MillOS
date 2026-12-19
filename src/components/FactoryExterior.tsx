@@ -1,3 +1,5 @@
+import { InstancedTreeField } from './scenery/InstancedFoliage';
+import { tide, disturbance, updateTide, WeirSpray, sprayLight } from './exterior/WaterDisturbance';
 import { getRiverbankHedgePosition } from './exterior/riverbankHedgeGrounding';
 import {
   createWestRiverLampGrounding,
@@ -225,6 +227,14 @@ import {
   FRONT_POND_RING,
   LAKE_APPROACH_PATH,
 } from '../constants/publicRealmLayout';
+import {
+  MILL_CYCLE_POST,
+  MILL_CYCLE_STAND,
+  MILL_LITTER_BIN,
+  MILL_NORTH_BORDER_X,
+  MILL_VERGE_LANTERNS,
+} from '../constants/meadowWay';
+import { addParkedCycles } from './scenery/commuterBicycle';
 import { generateMachineORM } from '../textures';
 import { createCheckpointGateState, stepCheckpointGate } from './exterior/checkpointLogic';
 import { PlotGeometry } from '../utils/authoredPlotGeometry';
@@ -265,7 +275,6 @@ import {
   RoadTunnel,
   RAIL_TUNNEL_TREES,
 } from './scenery/Tunnel';
-import { InstancedTreeField } from './scenery/InstancedFoliage';
 import {
   RAILWAY,
   RAILWAY_LEVELS,
@@ -4747,9 +4756,11 @@ export const WaterAnimationManager: React.FC = () => {
     WATER_VISUAL_TIME.value = phase.current.time;
     WATER_RIPPLE_DETAIL.value = useGraphicsStore.getState().graphics.quality === 'low' ? 0 : 1;
     if (waterMaterials.size === 0) return;
+    if (WATER_RIPPLE_DETAIL.value) updateTide(phase.current.time, _state?.camera?.position);
     const atmosphere = sampleAtmosphere(gameDay, gameTime, weather, _waterAtmosphere);
     const celestial = sampleCelestial(atmosphere, _waterCelestial);
     const daylight = atmosphere.daylight * atmosphere.lightMultiplier;
+    sprayLight.value = daylight;
 
     _waterZenith.copy(WATER_ZENITH_NIGHT).lerp(WATER_ZENITH_DAY, daylight);
     _waterHorizon.copy(WATER_HORIZON_NIGHT).lerp(WATER_HORIZON_DAY, daylight);
@@ -4974,6 +4985,8 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           : {}),
         uWaterFinish: WATER_POLISH_GAIN,
         uWaterCraft: WATER_CRAFT_GAIN,
+        uTide: tide,
+        uWakeTile: { value: disturbance },
         uBedDepth: { value: actualBedDepth },
         uTransmission: { value: actualBed ? 1 : 0 },
         uAbsorption: { value: new THREE.Vector3(...WATER_ABSORPTION) },
@@ -5121,6 +5134,8 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
         #include <fog_pars_fragment>
         uniform float uWaterFinish;
         uniform float uWaterCraft;
+        uniform float uTide;
+        uniform sampler2D uWakeTile;
         uniform float uBedDepth;
         uniform float uTransmission;
         uniform vec3 uAbsorption;
@@ -5294,6 +5309,19 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
                 uWaterCraft*uWaterFinish);
               opticalFoam = mix(opticalFoam,
                 clamp(aeration*.65+foot*.48+threads*.28,0.0,.96),uWaterCraft*uWaterFinish);
+            }
+            // Falling water accelerates. Equal intervals of flight time
+            // stretch into longer streaks towards the tail of the sheet.
+            if(uTide>0.){
+              float fallTime=sqrt(drop+.018)-travel*1.62;
+              vec2 sheetUV=vec2(across*11.+sin(fallTime*14.+across*3.)*.23,fallTime*4.);
+              float jet=millosWaterNoise(sheetUV);
+              float bubbles=millosWaterNoise(sheetUV*vec2(3.1,2.4)+jet);
+              float lace=smoothstep(.44,.79,jet*.6+bubbles*.4);
+              float roller=smoothstep(.71,.99,drop+.096*(bubbles-.5));
+              float froth=clamp(roller*.85+lace*(.16+.64*drop)+bubbles*drop*.18,0.,1.)*uTide*airDetail;
+              colour=mix(colour,vec3(.65,.78,.76),froth);
+              opticalFoam=max(opticalFoam,froth);
             }
             colour *= bodyLight;
             // A rounded crest catches the real sky/sun using its actual normal.
@@ -5606,6 +5634,37 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             slope *= mix(1.0, mix(${WATER_LANES.calm.toFixed(2)}, ${WATER_LANES.rough.toFixed(2)},
               smoothstep(0.32, 0.68, watLane)), min(uWatLanes, 1.0));
           }
+          // World-space ripples modulate both the reflected banks and the
+          // highlight. Blend out before the wavelength falls below two pixels.
+          float birdShade=0.;
+          float tideFootprint = max(fwidth(waterCoord.x),fwidth(waterCoord.y));
+          float tideGain = uTide*uRippleDetail*(1.-smoothstep(32.,54.,distance(cameraPosition,vWorldPosition)));
+          if(tideGain>0.){
+            vec2 site;
+            vec2 quadrant;
+            #ifdef MILLOS_WEIR_IMPACT
+              site=uWeirImpact.xy-vec2(0.,4.);
+              quadrant=vec2(1.);
+            #else
+              if(waterCoord.x>0.){ site=vec2(128.,125.); quadrant=vec2(0.,1.); }
+              else if(waterCoord.y>0.){ site=vec2(-144.,58.); quadrant=vec2(1.,0.); }
+              else { site=vec2(-144.,-45.); quadrant=vec2(0.); }
+            #endif
+            vec2 patchUV=(waterCoord-site)/12.;
+            float reach=max(abs(patchUV.x),abs(patchUV.y));
+            if(reach<.49){
+              vec4 wakeSample=textureLod(uWakeTile,(patchUV+.5+quadrant)*.5,0.);
+              float spread=tideGain*(1.-smoothstep(.40,.49,reach))*(1.-smoothstep(.08,.24,tideFootprint));
+              slope+=(wakeSample.rg-128./255.)*.44*spread;
+              birdShade=wakeSample.a*spread;
+              #ifdef MILLOS_WEIR_IMPACT
+                weirFoam=mix(weirFoam,1.,wakeSample.b*spread*.85);
+              #endif
+            }
+            float grain=tideGain*(1.-smoothstep(.015,.085,tideFootprint));
+            vec2 wind=waterCoord*vec2(24.,37.);
+            slope+=grain*(.009+.013*uWind)*vec2(sin(wind.x+wind.y*.38+uTime*4.3+rippleB*2.),cos(wind.y-wind.x*.3-uTime*5.2+rippleA*2.));
+          }
           vec3 normal = normalize(vWorldNormal + vec3(slope.x + rainSlope.x, 0.0, slope.y + rainSlope.y));
 
           vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
@@ -5896,6 +5955,12 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           #endif
           opticalFacing = abs(dot(normal,viewDirection));
           #ifdef MILLOS_WEIR_IMPACT
+          vec2 landing=waterCoord-uWeirImpact.xy;
+          if(tideGain>0. && abs(landing.x)<uWeirImpact.z && abs(landing.y)<1.6){
+            float turbulence=millosWaterNoise(landing*vec2(5.,8.)+vec2(0.,uTime*5.));
+            float bed=(1.-smoothstep(.06,.64+turbulence*.81,abs(landing.y)))*tideGain;
+            weirFoam=max(weirFoam,bed*(.56+turbulence*.44));
+          }
           opticalFoam = weirFoam;
           #endif
           opticalReflectance = reflectance;
@@ -5982,7 +6047,41 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             margin = millosNaturalWater(margin);
           }
           margin = mix(margin, colour, watShelfW * ${WATER_SHELF.lipLift.toFixed(2)});
-          colour = mix(margin, colour, shore);
+          // Warm silt and refracted light at the wet edge. Do not put a
+          // second bed over geometry visible through transmissive surfaces.
+          if(tideGain>0. && edge<.14 && uTransmission==0.){
+            vec2 grit=waterCoord+normal.xz*.22;
+            float sand=millosWaterNoise(grit*3.3);
+            float gravel=millosWaterNoise(grit*18.);
+            float sunNet=abs(sin(grit.x*6.+uTime*.74)+cos(grit.y*7.+uTime*.9+sand));
+            float caustic=(1.-smoothstep(.02,.21,sunNet))*(1.-smoothstep(.025,.12,tideFootprint));
+            vec3 shallows=mix(vec3(.082,.098,.065),vec3(.34,.25,.129),sand*.76+gravel*.24);
+            shallows*=bodyLight*(.85+caustic*uDaylight*.88);
+            colour=mix(colour,shallows,(1.-smoothstep(.0,.14,edge))*(1.-fresnel)*tideGain*.69);
+          }
+          colour = mix(margin, colour, shore)*(1.-.69*birdShade);
+          #ifdef MILLOS_CANAL_MOUTH
+            // Willow leaves sit on the displaced surface itself. Sparse cells
+            // drift with the canal; the local slope rocks the tip and midrib.
+            if(tideGain>0. && tideFootprint<.045){
+              vec2 downstream=waterCoord+vec2(0.,uTime*uDrift);
+              vec2 cell=floor(downstream*.63);
+              float seed=millosWaterNoise(cell+17.);
+              if(seed>.55){
+                vec2 leaf=downstream-cell/.63-vec2(.29+seed,.3+fract(seed*43.));
+                float spin=seed*31.+sin(uTime*.77+seed*16.)*.41+normal.z;
+                vec2 axis=vec2(cos(spin),sin(spin));
+                vec2 blade=vec2(dot(axis,leaf),dot(vec2(-axis.y,axis.x),leaf));
+                float line=abs(blade.y)+blade.x*blade.x*5.3;
+                float aa=max(.001,tideFootprint*.65);
+                float leafMask=1.-smoothstep(.024-aa,.024+aa,line);
+                float vein=1.-smoothstep(.001,.003+aa,abs(blade.y));
+                vec3 leafColour=mix(vec3(.24,.071,.019),vec3(.74,.43,.057),fract(seed*36.));
+                colour=mix(colour,(leafColour+vein*.075)*bodyLight,
+                  leafMask*tideGain*(1.-smoothstep(.014,.045,tideFootprint)));
+              }
+            }
+          #endif
 
           #endif
           colour = mix(uDeep * 0.92 * bodyLight * uBodyTint, colour, clamp(uOpacity, 0.0, 1.0));
@@ -6048,7 +6147,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
     // MANUALLY VERSIONED, never derived from time or randomness - see the
     // documented `Date.now()` cache-key bug. Bump this whenever the shader
     // source above changes or a stale cached program will be reused.
-    value.customProgramCacheKey = () => 'millos-unified-water-v45';
+    value.customProgramCacheKey = () => 'millos-unified-water-v46';
     value.userData.actualWaterBed = actualBed;
     if (weirImpact)
       value.onBeforeRender = (renderer, scene, camera) =>
@@ -6500,6 +6599,7 @@ function CanalRiverOutlet() {
   );
   return (
     <group name="canal-river-overflow">
+      {detailed && <WeirSpray />}
       {CANAL_OUTLET_STONES.map((stone, i) => (
         <OutletStone key={i} {...stone} />
       ))}
@@ -17045,25 +17145,32 @@ function createBusStopCivicCraftGeometry(): THREE.BufferGeometry {
   g.box([0.34, 0.44, 0.02], [fx, 1.48, fz + 0.095], timetableCream);
   g.box([0.46, 0.035, 0.11], [fx, 1.765, fz + 0.065], iron);
 
-  // Slatted heritage-green roadside litter bin at opposite south flank (+2.72, 0, +1.15).
-  const bx = 2.72;
-  const bz = 1.15;
-  g.add(new THREE.CylinderGeometry(0.27, 0.29, 0.06, 10).translate(bx, 0.07, bz), iron);
-  g.add(new THREE.CylinderGeometry(0.24, 0.22, 0.68, 10).translate(bx, 0.44, bz), heritageGreen);
-  g.add(new THREE.CylinderGeometry(0.26, 0.26, 0.05, 10).translate(bx, 0.79, bz), iron);
-  g.add(new THREE.CylinderGeometry(0.21, 0.27, 0.16, 10).translate(bx, 0.98, bz), iron);
+  // Keep the entire boarding line open past the south end. Shelter-local X
+  // runs south, local Z towards the road. Tuck the bin beside the rack.
+  const bx = MILL_LITTER_BIN.z - BUS_SHELTER_SITE.position[2];
+  const bz = BUS_SHELTER_SITE.position[0] - MILL_LITTER_BIN.x;
+  g.add(new THREE.CylinderGeometry(0.27, 0.28, 0.06, 12).translate(bx, 0.08, bz), iron);
+  g.add(new THREE.CylinderGeometry(0.22, 0.22, 0.68, 12).translate(bx, 0.44, bz), iron);
+  for (let i = 0; i < 16; i++) {
+    const turn = (i * Math.PI) / 8;
+    const x = bx + 0.226 * Math.sin(turn);
+    const z = bz + 0.226 * Math.cos(turn);
+    g.box([0.079, 0.674, 0.027], [x, 0.433, z], i % 3 ? heritageGreen : '#316551', turn);
+    if (i % 4 === 0) g.box([0.031, 0.14, 0.022], [x, 0.86, z], iron, turn);
+  }
+  g.add(new THREE.CylinderGeometry(0.26, 0.26, 0.05, 12).translate(bx, 0.79, bz), iron);
+  g.add(new THREE.CylinderGeometry(0.27, 0.27, 0.018, 12).translate(bx, 0.906, bz), brass);
+  g.add(new THREE.CylinderGeometry(0.16, 0.27, 0.15, 12).translate(bx, 0.986, bz), heritageGreen);
   g.add(new THREE.CylinderGeometry(0.04, 0.05, 0.05, 8).translate(bx, 1.08, bz), brass);
 
-  // Keep the bollard at the south corner, outside the lift approach.
+  // Guard the end of the cycle stand, clear of the through path.
   {
-    const cx = 3.15;
-    g.add(new THREE.CylinderGeometry(0.095, 0.115, 0.08, 10).translate(cx, 0.08, 1.68), iron);
-    g.add(new THREE.CylinderGeometry(0.062, 0.072, 0.78, 10).translate(cx, 0.51, 1.68), iron);
-    g.add(
-      new THREE.CylinderGeometry(0.074, 0.074, 0.06, 10).translate(cx, 0.76, 1.68),
-      enamelWhite
-    );
-    g.add(new THREE.SphereGeometry(0.068, 10, 8).translate(cx, 0.91, 1.68), iron);
+    const cx = MILL_CYCLE_POST.z - BUS_SHELTER_SITE.position[2];
+    const cz = BUS_SHELTER_SITE.position[0] - MILL_CYCLE_POST.x;
+    g.add(new THREE.CylinderGeometry(0.095, 0.115, 0.08, 10).translate(cx, 0.09, cz), iron);
+    g.add(new THREE.CylinderGeometry(0.062, 0.072, 0.78, 10).translate(cx, 0.51, cz), iron);
+    g.add(new THREE.CylinderGeometry(0.074, 0.074, 0.06, 10).translate(cx, 0.76, cz), enamelWhite);
+    g.add(new THREE.SphereGeometry(0.068, 10, 8).translate(cx, 0.91, cz), iron);
   }
 
   const geometry = g.finish();
@@ -17094,7 +17201,7 @@ function createBusTimetableTexture(): THREE.CanvasTexture | null {
   ctx.fillText('ROUTE 42 BUS TIMES', 128, 28);
   ctx.font = 'bold 12px monospace';
   ctx.fillStyle = '#e5cb85';
-  ctx.fillText('MILL GATE - STATION', 128, 49);
+  ctx.fillText('MILL GATE - MEADOW', 128, 49);
 
   // Planned times only: freight can hold the bus. The LED board reads
   // live service. Route 42 stands at the kerb from phase 1.1 to 1.9.
@@ -47346,7 +47453,7 @@ const PROPANE_ATEX_LENS_GEOMETRY = (() => {
  * `01-bus-shelter.png`, `metalness: 0`): two raised Cotswold-stone commuter garden
  * flowerbeds framing the bare mud median north (`z = 132.4..136.4`) and south
  * (`z = 144.6..148.6`) of the shelter pad, a 3-hoop cast-iron Sheffield commuter
- * cycle stand on flagstones (`[28.9, 0, 143.3]`), a weathered oak & heritage-green
+ * cycle stand on flagstones, a weathered oak & heritage-green
  * wayside fingerpost sign (`[28.8, 0, 131.6]`), and twin Victorian cast-iron
  * commuter lantern posts with live dusk lenses and `<ExteriorLampPool>`s.
  */
@@ -47379,7 +47486,7 @@ function createBusStopVergeCraftGeometry(): {
   ] as const) {
     for (let s = 0; s < count; s += 1) {
       const bz = zStart + s * 1.32;
-      const bx = 28.9;
+      const bx = bedIndex === 0 ? MILL_NORTH_BORDER_X : 28.9;
       g.box([1.14, 0.22, 1.24], [bx, 0.11, bz], stoneDark);
       g.box([1.22, 0.045, 1.3], [bx, 0.24, bz], stone);
       g.box([1.0, 0.06, 1.1], [bx, 0.27, bz], soil);
@@ -47408,10 +47515,10 @@ function createBusStopVergeCraftGeometry(): {
     }
   }
 
-  // 2. 3-Hoop Cast-Iron Sheffield Commuter Cycle Rack on dressed flagstones ([28.95, 0, 143.35])
-  const rx = 28.95;
-  const rz = 143.35;
-  g.box([1.82, 0.05, 1.16], [rx, 0.025, rz], stoneDark);
+  // The rack, both pairs of tyres, bin and bollard share one dressed flag.
+  // End it short of the planter lantern, clear of the sloping boarding lane.
+  const { x: rx, z: rz, top } = MILL_CYCLE_STAND;
+  g.box([2.37, top, 1.48], [29.165, top / 2, 142.965], stoneDark);
   for (const dx of [-0.55, 0, 0.55] as const) {
     for (const dz of [-0.34, 0.34] as const) {
       g.add(
@@ -47447,9 +47554,8 @@ function createBusStopVergeCraftGeometry(): {
     g.box([0.52, 0.035, 0.054], [fx + ox * cY, py, fz - ox * sY], oak, yaw);
   }
 
-  // 4. Twin Victorian Cast-Iron Bus-Stop Lantern Posts flanking the shelter ([28.35, 0, 136.18 / 144.05])
-  for (const lz of [136.18, 144.05] as const) {
-    const lx = 28.35;
+  // Twin cast-iron bus stop lanterns.
+  for (const [lx, lz] of MILL_VERGE_LANTERNS) {
     g.add(new THREE.CylinderGeometry(0.16, 0.21, 0.16, 10).translate(lx, 0.08, lz), stoneDark);
     g.add(new THREE.CylinderGeometry(0.062, 0.092, 2.48, 10).translate(lx, 1.38, lz), iron);
     for (const [y, radius, height] of [
@@ -47481,12 +47587,10 @@ function createBusStopVergeCraftGeometry(): {
   }
 
   // 5. Classic Crimson British Royal Mail Pillar Postbox (`[28.9, 0, 136.22]`),
-  // Two Parked Commuter Bicycles in Sheffield Rack (`[28.95, 0, 143.35]`),
+  // Two parked commuter bicycles in the Sheffield rack,
   // Real-Time Amber-LED Bus Arrival Display under front shelter eave (`[27.84, 2.38, 140.0]`),
   // Heritage Rear Pedestrian Guard Rail (`x = 30.18, z in [137.9..142.1]`), & Hanging Floral Baskets:
   const mailRed = '#b81d24';
-  const bikeSage = '#3c6e59';
-  const bikeOchre = '#c9822b';
   const wicker = '#a87d48';
   const geranium = '#cc3632';
 
@@ -47518,30 +47622,7 @@ function createBusStopVergeCraftGeometry(): {
     );
   g.round([pbx + 0.25, 0.728, pbz + 0.076], [0.022, 0.024, 0.02], '#dbb04a');
 
-  // 5b. Two parked commuter bicycles inside the 3-hoop Sheffield cycle rack (`[28.95, 0, 143.35]`)
-  for (const [dx, col, hasBasket] of [
-    [-0.55, bikeSage, true],
-    [0.55, bikeOchre, false],
-  ] as const) {
-    const bx = rx + dx;
-    const bz = rz;
-    for (const wz of [-0.46, 0.46] as const) {
-      g.add(
-        new THREE.TorusGeometry(0.28, 0.03, 6, 14)
-          .rotateY(Math.PI / 2)
-          .translate(bx + 0.12, 0.31, bz + wz),
-        iron
-      );
-    }
-    g.beam([bx + 0.12, 0.31, bz - 0.46], [bx + 0.12, 0.64, bz - 0.06], 0.028, col);
-    g.beam([bx + 0.12, 0.31, bz + 0.46], [bx + 0.12, 0.78, bz + 0.24], 0.028, col);
-    g.beam([bx + 0.12, 0.64, bz - 0.06], [bx + 0.12, 0.72, bz + 0.26], 0.028, col);
-    g.box([0.11, 0.05, 0.18], [bx + 0.12, 0.71, bz - 0.08], oak);
-    g.box([0.38, 0.04, 0.04], [bx + 0.12, 0.82, bz + 0.24], iron);
-    if (hasBasket) {
-      g.box([0.24, 0.18, 0.22], [bx + 0.12, 0.72, bz + 0.4], wicker);
-    }
-  }
+  addParkedCycles(g);
 
   // 5c. Slim Dark-Slate & Amber-LED Real-Time Bus Arrival Display suspended cleanly under front shelter fascia
   g.box([0.14, 0.26, 1.32], [27.88, 2.34, 140.0], iron);
@@ -47561,11 +47642,7 @@ function createBusStopVergeCraftGeometry(): {
   }
 
   // 5e. Twin hanging wicker floral baskets suspended from the Victorian lamppost scroll arms
-  for (const [lz, dir] of [
-    [136.18, 1],
-    [144.05, -1],
-  ] as const) {
-    const lx = 28.35;
+  for (const [lx, lz, dir] of MILL_VERGE_LANTERNS) {
     const bz = lz + dir * 0.36;
     g.beam([lx, 2.26, lz], [lx, 2.26, bz], 0.026, iron);
     g.add(new THREE.CylinderGeometry(0.012, 0.012, 0.18, 6).translate(lx, 2.15, bz), iron);
@@ -47868,7 +47945,7 @@ const BusStopVergeCraft: React.FC = React.memo(() => (
           fontWeight="bold"
           surface="painted"
         >
-          MILL GATE - STATION
+          MILL GATE - MEADOW
         </Text>
         <Text
           position={[0, -0.09, 0.056]}
@@ -47899,12 +47976,11 @@ const BusStopVergeCraft: React.FC = React.memo(() => (
     <group position={[28.4, 0.04, 140.0]}>
       <ExteriorLampPool radius={3.6} />
     </group>
-    <group position={[28.35, 0.04, 136.18]}>
-      <ExteriorLampPool radius={3.6} />
-    </group>
-    <group position={[28.35, 0.04, 144.05]}>
-      <ExteriorLampPool radius={3.6} />
-    </group>
+    {MILL_VERGE_LANTERNS.map(([x, z]) => (
+      <group key={z} position={[x, 0.04, z]}>
+        <ExteriorLampPool radius={3.6} />
+      </group>
+    ))}
     <group position={[28.35, 0.04, 151.1]}>
       <ExteriorLampPool radius={3.6} />
     </group>

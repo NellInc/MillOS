@@ -174,6 +174,28 @@ export const knowledgeStoreMessages = defineMessages({
       'A baker buys flour to a specification: enough protein for the product, a falling number that shows sound grain, and a known water absorption.',
     millingBakerNeedsArticle: `## Protein, Falling Number and Water\n\nProtein: bread flour needs plenty, because the gluten it forms holds the gas bubbles and keeps the loaf risen. Cakes and biscuits need less. Higher protein usually needs more water and a longer mix.\n\nFalling number: a flour and water paste is heated in a boiling water bath, and the seconds a stirrer takes to fall through it are the reading. A high number (for example, above 300 seconds) means little enzyme activity and sound grain; a low one (for example, below 250 seconds) means a lot, the mark of sprouted wheat. Too much activity makes sticky dough and a poor texture, and the enzymes cannot be taken back out of the flour. UK mills test the Hagberg Falling Number as wheat arrives.\n\nWater absorption: the water a flour takes to reach a set dough consistency on the farinograph, given as a percentage. A weak-gluten flour absorbs less, and holds that consistency for less time, than a strong one.`,
     millingBakerNeedsSeeInAction: 'Overview customer orders\nSCADA quality provenance',
+    didionTitle: 'Didion Milling: the earlier fires',
+    didionTooltip: 'The 2017 corn dust explosions in Cambria, Wisconsin.',
+    didionBrief:
+      'Five employees died in the 2017 dust explosions at Didion Milling. The US Chemical Safety Board found that repeated fires had come to seem routine.',
+    didionArticle:
+      '## What changed after the last fire?\n\nAt the corn mill in Cambria, Wisconsin, workers had seen fires before. The investigators went back through the records and found similar incidents over several years. Didion had investigated them poorly. The same problems kept recurring.\n\nRead a shift log with two questions in mind. When did the event end? What evidence shows that the cause was addressed? A time beside “cleared” answers only the first.',
+    didionSeeInAction: 'Safety panel: incident history',
+    bosleyTitle: 'Bosley: what kind of flour?',
+    bosleyTooltip: 'An explosion at a wood flour mill in Cheshire.',
+    bosleyBrief:
+      'Four people died in the explosion at Bosley Wood Flour Mill in July 2015. The fire that followed involved wood flour stored in a silo.',
+    bosleyArticle:
+      '## A word shared by two trades\n\nThe flour at Bosley was finely ground wood. A search for mill explosions can turn up this Cheshire case alongside grain mills such as Didion.\n\nThe Cheshire fire service records the explosion and describes the fire that followed. Its account places wood flour in a silo in that fire. It leaves the origin of the explosion open. A location in a fire report can tell us where the fire reached without telling us where it began.',
+    bosleySeeInAction: 'Safety panel: incident history',
+    automationBiasTitle: 'Automation bias',
+    automationBiasTooltip: 'How a silent display and a confident recommendation can both mislead.',
+    automationBiasBrief:
+      'An omission means missing an event because the system gave no warning. A commission error means following a bad recommendation despite evidence against it.',
+    automationBiasArticle:
+      '## Two readers, one display\n\nSkitka and colleagues compared people working alone with pairs. In their study the pairs were just as likely to make either kind of error. A second reader can share the first reader’s blind spot.\n\nImagine a proposal to ship a batch. The order asks for a higher grade than the batch record shows. If you accept because the partner recommends it, you have made a commission error. Which two records would you want beside the proposal?',
+    automationBiasSeeInAction: 'Overview: orders and batch quality',
+
     // milling-dust-explosions
     millingDustExplosionsTitle: 'Dust Explosions',
     millingDustExplosionsTooltip: 'Flour dust in a cloud, confined and lit, explodes.',
@@ -358,6 +380,29 @@ export const knowledgeStoreMessages = defineMessages({
     millingBakerNeedsArticle: `## Proteína, número de queda e água\n\nProteína: a farinha para pão precisa de bastante, porque o glúten que ela forma retém as bolhas de gás e mantém o pão crescido. Bolos e biscoitos precisam de menos. Mais proteína normalmente exige mais água e uma mistura mais longa.\n\nNúmero de queda: uma pasta de farinha e água é aquecida em banho-maria fervente, e os segundos que um agitador leva para atravessá-la são a leitura. Um número alto (por exemplo, acima de 300 segundos) indica pouca atividade enzimática e grão sadio; um baixo (por exemplo, abaixo de 250 segundos) indica muita, o sinal de trigo germinado. Atividade demais deixa a massa pegajosa e a textura ruim, e as enzimas não podem ser retiradas da farinha. Os moinhos do Reino Unido medem o número de queda de Hagberg quando o trigo chega.\n\nAbsorção de água: a água de que uma farinha precisa para atingir uma consistência de massa definida no farinógrafo, em porcentagem. Uma farinha de glúten fraco absorve menos, e mantém essa consistência por menos tempo, que uma de glúten forte.`,
     millingBakerNeedsSeeInAction:
       'Pedidos de clientes na Visão geral\nRastreabilidade da qualidade no SCADA',
+    didionTitle: 'Didion Milling: os incêndios anteriores',
+    didionTooltip: 'As explosões de poeira de milho em Cambria, Wisconsin, em 2017.',
+    didionBrief:
+      'Cinco funcionários morreram nas explosões de poeira na Didion Milling em 2017. Segundo o Conselho de Segurança Química dos EUA, os incêndios se tornaram tão frequentes que passaram a parecer normais.',
+    didionArticle:
+      '## O que mudou depois do último incêndio?\n\nNo moinho de milho de Cambria, Wisconsin, a equipe já tinha presenciado outros incêndios. Ao examinar os registros de vários anos, os investigadores encontraram ocorrências semelhantes. A Didion investigou mal esses episódios. Os mesmos problemas voltaram a acontecer.\n\nAo ler o diário de turno, faça duas perguntas. Quando terminou a ocorrência? Que evidência há de que a causa foi corrigida? O horário de encerramento só responde à primeira.',
+    didionSeeInAction: 'Painel de segurança: histórico de ocorrências',
+    bosleyTitle: 'Bosley: farinha de quê?',
+    bosleyTooltip: 'Uma explosão em um moinho de farinha de madeira em Cheshire.',
+    bosleyBrief:
+      'Quatro pessoas morreram na explosão no Bosley Wood Flour Mill em julho de 2015. O incêndio que se seguiu atingiu a farinha de madeira armazenada em um silo.',
+    bosleyArticle:
+      '## Uma palavra em duas indústrias\n\nA farinha de Bosley era madeira finamente moída. Uma busca por explosões em moinhos pode trazer esse caso de Cheshire ao lado de moinhos de grãos como o da Didion.\n\nO relato dos bombeiros de Cheshire registra a explosão e descreve o incêndio que veio depois. Menciona a farinha de madeira em um silo atingido pelo fogo. A origem da explosão fica em aberto. O local citado em um relato pode indicar até onde o fogo chegou sem dizer onde começou.',
+    bosleySeeInAction: 'Painel de segurança: histórico de ocorrências',
+    automationBiasTitle: 'Viés de automação',
+    automationBiasTooltip:
+      'Tanto uma tela sem alertas quanto uma recomendação categórica podem induzir ao erro.',
+    automationBiasBrief:
+      'Há erro de omissão quando um evento passa despercebido porque o sistema não alertou. Há erro de comissão quando se segue uma recomendação errada apesar das evidências em contrário.',
+    automationBiasArticle:
+      '## Duas pessoas, uma tela\n\nSkitka e colegas compararam pessoas que trabalhavam sozinhas com duplas. No estudo, as duplas tiveram a mesma probabilidade de cometer cada um dos dois tipos de erro que quem trabalhava só. Duas pessoas podem ter o mesmo ponto cego.\n\nImagine uma proposta de envio de um lote. O pedido exige qualidade superior à registrada para o lote. Aceitar só porque o parceiro recomendou seria um erro de comissão. Que dois registros você gostaria de ver ao lado da proposta?',
+    automationBiasSeeInAction: 'Visão geral: pedidos e qualidade do lote',
+
     // milling-dust-explosions
     millingDustExplosionsTitle: 'Explosões de poeira',
     millingDustExplosionsTooltip: 'Poeira de farinha em nuvem, confinada e inflamada, explode.',

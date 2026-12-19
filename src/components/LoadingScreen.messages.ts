@@ -2,6 +2,8 @@ import { defineMessages } from '../i18n';
 
 export const loadingScreenMessages = defineMessages({
   en: {
+    webglUnavailable:
+      'WebGL 2 is unavailable. Enable hardware acceleration or open MillOS in a browser with WebGL 2.',
     ready: 'Ready',
     couldNotFinish: 'Loading could not finish',
     preparing: 'Preparing the complete scene',
@@ -26,6 +28,8 @@ export const loadingScreenMessages = defineMessages({
     openLoadedScene: 'Open loaded scene (slow)',
   },
   'pt-BR': {
+    webglUnavailable:
+      'WebGL 2 indisponível. Ative a aceleração de hardware ou abra o MillOS em um navegador com WebGL 2.',
     ready: 'Pronto',
     couldNotFinish: 'Não foi possível concluir o carregamento',
     preparing: 'Preparando a cena completa',

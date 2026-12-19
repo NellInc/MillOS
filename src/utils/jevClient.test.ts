@@ -11,6 +11,8 @@ vi.mock('./webgpuClient', () => ({ webgpuClient: local }));
 
 import {
   advisoryProviders,
+  GEMINI_DECISIONS_ENDPOINT,
+  GEMINI_DECISIONS_MODEL,
   JEV_ENDPOINT,
   LOCAL_QUEUE_TOKENS,
   JEV_MAX_TEXT_LENGTH,
@@ -21,6 +23,8 @@ import {
   HAIKU_ADVISORY_ENDPOINT,
   isAdvisoryKeyValid,
   OPENAI_DECISIONS_ENDPOINT,
+  OPENROUTER_GEMINI_DECISIONS_MODEL,
+  OPENROUTER_V1_DECISIONS_ENDPOINT,
   requestJevAdvice,
 } from './jevClient';
 import { spendBudget } from './spendBudget';
@@ -411,8 +415,8 @@ describe('the on-device model on the same rubric as a five-way choice', () => {
     const originalWindow = window;
     vi.stubGlobal('window', { location: { hostname: 'www.millos.net' } });
     try {
-      expect(advisoryProviders(true)).toEqual(['jev', 'local']);
-      expect(advisoryProviders(false)).toEqual(['jev']);
+      expect(advisoryProviders(true)).toEqual(['gemini', 'jev', 'local']);
+      expect(advisoryProviders(false)).toEqual(['gemini', 'jev']);
     } finally {
       vi.stubGlobal('window', originalWindow);
     }
@@ -689,5 +693,70 @@ describe('advisory errors carry their key', () => {
     vi.spyOn(spendBudget, 'uncertain').mockImplementation(() => undefined);
     const error = await requestJevAdvice({ ...input(), signal: controller.signal }).catch((e) => e);
     expect(error.copy).toEqual({ catalog: 'jevClient', key: 'cancelledOrTimedOut' });
+  });
+});
+
+describe('Gemini Decision 2 on the frozen rubric (direct Gemini or OpenRouter key)', () => {
+  const geminiKey = `AIzaSy${'TestKeyOnly'.repeat(3)}`;
+  const geminiReply = (choice: string = JEV_QUEUES[0], includeModel?: string) => ({
+    ...(includeModel ? { model: includeModel } : {}),
+    answers: {
+      decision: {
+        type: 'choice',
+        choice,
+        confidence: 0.96,
+        probabilities: Object.fromEntries(JEV_QUEUES.map((q) => [q, q === choice ? 0.96 : 0.01])),
+      },
+    },
+    usage: { total_input_tokens: 240, total_output_tokens: 0 },
+  });
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(spendBudget, 'reserve').mockReturnValue(0);
+    for (const method of ['settle', 'reject', 'uncertain'] as const)
+      vi.spyOn(spendBudget, method).mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('routes AIza keys to Google Gemini Decisions and sk-or keys to OpenRouter /api/v1/decisions', async () => {
+    fetchMock.mockResolvedValueOnce(reply(geminiReply(JEV_QUEUES[0])));
+    const a1 = await requestJevAdvice({ ...input(), apiKey: geminiKey, provider: 'gemini' });
+    expect(a1.queue).toBe(JEV_QUEUES[0]);
+    const [url1, init1] = fetchMock.mock.calls[0];
+    expect(url1).toBe(GEMINI_DECISIONS_ENDPOINT);
+    expect(init1.headers).toEqual({
+      'x-goog-api-key': geminiKey,
+      'Content-Type': 'application/json',
+    });
+    const body1 = JSON.parse(init1.body);
+    expect(body1.model).toBe(GEMINI_DECISIONS_MODEL);
+    expect(body1.input).toBe(input().text);
+
+    fetchMock.mockResolvedValueOnce(
+      reply(geminiReply(JEV_QUEUES[1], OPENROUTER_GEMINI_DECISIONS_MODEL))
+    );
+    const a2 = await requestJevAdvice({ ...input(), apiKey: key, provider: 'gemini' });
+    expect(a2.queue).toBe(JEV_QUEUES[1]);
+    const [url2, init2] = fetchMock.mock.calls[1];
+    expect(url2).toBe(OPENROUTER_V1_DECISIONS_ENDPOINT);
+    expect(init2.headers).toEqual({
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+    });
+    const body2 = JSON.parse(init2.body);
+    expect(body2.model).toBe(OPENROUTER_GEMINI_DECISIONS_MODEL);
+    expect(body2.state).toBe(input().text);
+  });
+
+  it('accepts Gemini or OpenRouter keys for gemini provider, rejecting Anthropic/OpenAI keys', () => {
+    expect(isAdvisoryKeyValid('gemini', geminiKey)).toBe(true);
+    expect(isAdvisoryKeyValid('gemini', key)).toBe(true);
+    expect(isAdvisoryKeyValid('gemini', `sk-ant-api03-${'x'.repeat(30)}`)).toBe(false);
+    expect(isAdvisoryKeyValid('gemini', `sk-proj-${'x'.repeat(30)}`)).toBe(false);
   });
 });
