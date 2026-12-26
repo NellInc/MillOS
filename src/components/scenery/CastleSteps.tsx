@@ -15,13 +15,14 @@ import {
   CASTLE_STAIR_WIDTH,
   CASTLE_ROCK_SINK,
 } from '../../constants/castleAccess';
+import { CASTLE_COURT_BUILT, TERRACE_GATE_Z } from '../../constants/castleCourt';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import {
   ExteriorLampPool,
   ExteriorPointLight,
   EXTERIOR_LAMP_LENS_MATERIAL,
 } from '../exterior/ExteriorLighting';
-import { PlotGeometry } from '../../utils/authoredPlotGeometry';
+import { GardenPlot as PlotGeometry } from '../garden/gardenPlot';
 import { applyWorldSurface } from '../../utils/worldSurface';
 
 /** Keeps the stair-top lantern warm without clipping the adjacent limestone pier. */
@@ -117,8 +118,18 @@ export function createCastleStepsGeometry(segments = 128): THREE.BufferGeometry 
   profile.lineTo(16.6, 3.88);
   profile.lineTo(15.7, 3.88);
   profile.closePath();
+  // ART F5: the cheeks start below the ways through to the terrace and to the ramp's landing.
+  const short = new THREE.Shape();
+  short.moveTo(TERRACE_GATE_Z, 0);
+  short.lineTo(24.7, 0);
+  short.lineTo(24.7, 1.005);
+  short.lineTo(21.1, 2.38);
+  short.lineTo(20.2, 2.38);
+  short.lineTo(TERRACE_GATE_Z, cheekTopY(TERRACE_GATE_Z));
+  short.closePath();
   for (const side of [-1, 1]) {
-    const cheek = new THREE.ExtrudeGeometry(profile, { depth: 0.2, bevelEnabled: false, steps: 1 });
+    const outline = CASTLE_COURT_BUILT ? short : profile;
+    const cheek = new THREE.ExtrudeGeometry(outline, { depth: 0.2, bevelEnabled: false, steps: 1 });
     // profile x becomes local z, extrusion becomes local x.
     cheek.rotateY(-Math.PI / 2);
     cheek.translate(CASTLE_STAIR_X + side * (CASTLE_STAIR_WIDTH / 2) + (side > 0 ? 0.2 : 0), 0, 0);
@@ -375,10 +386,11 @@ export function createCastleStairwayCraftGeometry(segments = 128): THREE.BufferG
   };
 
   for (const cx of [5.42, 8.98] as const) {
+    const open = CASTLE_COURT_BUILT;
     // Upper landing behind existing top archway newel pedestals (z = 15.76..16.41)
-    addCopingCourse(cx, 15.76, 16.41, 1);
+    if (!open) addCopingCourse(cx, 15.76, 16.41, 1);
     // Upper sloped flight (z = 16.665..20.195)
-    addCopingCourse(cx, 16.665, 20.195, 5);
+    addCopingCourse(cx, open ? TERRACE_GATE_Z + 0.34 : 16.665, 20.195, 5);
     // Horizontal mid-landing (z = 20.205..21.095)
     addCopingCourse(cx, 20.205, 21.095, 1);
     // Lower sloped flight meeting foot-of-stair newel pier (z = 21.105..24.645)
@@ -446,7 +458,12 @@ export function createCastleStairwayCraftGeometry(segments = 128): THREE.BufferG
     { zStart: 20.15, zEnd: 16.69, posts: [20.06, 18.96, 17.86, 16.78] },
   ];
   for (const rx of [5.524, 8.876] as const) {
-    for (const flight of handrailFlights) {
+    for (const full of handrailFlights) {
+      // ART F5: the upper rail starts below the gate pier.
+      const flight =
+        CASTLE_COURT_BUILT && full.zEnd < 17
+          ? { zStart: full.zStart, zEnd: 17.36, posts: [20.06, 18.96, 17.86, 17.44] }
+          : full;
       const yCap = (z: number) => cheekTopY(z) + 0.076;
       const yRail = (z: number) => yCap(z) + 0.26;
       // Sloped forged dark-iron main handrail bar
@@ -535,10 +552,12 @@ export function createCastleStairwayCraftGeometry(segments = 128): THREE.BufferG
   // Diagonal counterparts to the existing lanterns at [9.05, 3.1, 20.65] & [5.35, 4.6, 16.15]:
   // LEFT mid-landing [5.38, 2.452, 20.65] and RIGHT upper-landing [9.02, 3.952, 16.15].
   const urnPlacements: readonly { x: number; baseY: number; z: number; seed: number }[] = [
-    { x: 5.38, baseY: 2.452, z: 20.65, seed: 0 },
+    // ART F5: over against the lantern, which has gone left.
+    { x: CASTLE_COURT_BUILT ? 9.02 : 5.38, baseY: 2.452, z: 20.65, seed: 0 },
     { x: 9.02, baseY: 3.952, z: 16.15, seed: 1 },
   ];
   for (const { x: ux, baseY, z: uz, seed } of urnPlacements) {
+    if (CASTLE_COURT_BUILT && seed) continue; // ART F5: the way through is here
     // Stepped limestone pedestal plinth & fluted urn vessel (max radius 0.166 m)
     b.box([0.25, 0.055, 0.25], [ux, baseY + 0.0275, uz], stoneDark);
     b.box([0.21, 0.045, 0.21], [ux, baseY + 0.0725, uz], stoneMid);

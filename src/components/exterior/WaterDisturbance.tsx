@@ -4,20 +4,32 @@ import * as THREE from 'three';
 import { createLinearDataTexture } from '../../utils/textureGenerator';
 import { WATER_VISUAL_TIME } from '../../utils/waterAppearance';
 import { CANAL_WEIR_IMPACT, CANAL_OUTLET } from './canalOutletGeometry';
-import { flights, birdTrack } from './Waterfowl';
+import { birdAt, birdsOf, type BirdPlace } from './Waterfowl';
+import { layBirdWake } from './waterfowlWake';
+import { FOWL_CLOCK } from './fowl/fowlClock';
+import { layFowlTide, moveFowlTiles, type FowlTide } from './fowl/fowlWater';
+import { artOn } from '../../runtime/artSwitches';
+import { visualTerm } from '../../runtime/visualTerms';
+import { CANAL_LOCK_ON } from '../../constants/canalLockLayout';
 
 // Four local 12 metre patches, not a simulation of the whole valley.
 // RG stores the disturbance normal, B stores entrained air, A the contact shadow. Reconstruct
 // emission positions at the instant of each stroke, so seeks and pauses
 // are exact, and old rings never turn with the bird.
 export const tide = { value: 1 };
-const tiles = [
+const tiles: [number, number][] = [
   [-144, -45],
-  [-144, 58],
+  // ART E8: 58 goes when E8 is on for good; the swans and their rings moved (Waterfowl.tsx).
+  [-144, CANAL_LOCK_ON ? -12 : 58],
   [128, 125],
   [CANAL_WEIR_IMPACT.position[0], CANAL_WEIR_IMPACT.position[1] - 4],
-] as const;
-const side = 128,
+];
+/** The V behind each bird (ART A17), over the entry's own switch: 0 leaves only the rings. */
+export const BIRD_WAKE = visualTerm('artA17wake');
+// ART A17: 128 goes when A17 is on for good; a V's crests are finer than the rings'.
+const side = artOn('A17') ? 192 : 128,
+  /** Texels to one of the rings' own, which were drawn at 128 to a patch. */
+  fine = side / 128,
   size = 2 * side,
   scale = side / 12;
 const bytes = new Uint8Array(size * size * 4);
@@ -29,14 +41,16 @@ disturbance.anisotropy = 1;
 disturbance.magFilter = disturbance.minFilter = THREE.LinearFilter;
 disturbance.wrapS = disturbance.wrapT = THREE.ClampToEdgeWrapping;
 let previous = -1,
-  lastMask = -1;
+  lastMask = -1,
+  // ART G5: where the birds' squares lie; a player who walks on while the game is paused moves them.
+  lastLaid = 0;
 function ring(tile: number, x: number, z: number, r: number, energy: number, air: number) {
   const ox = (tile % 2) * side,
     oy = (tile >> 1) * side;
   const u = (x - tiles[tile][0]) * scale + side / 2 - 0.5,
     v = (z - tiles[tile][1]) * scale + side / 2 - 0.5;
   const radius = r * scale,
-    span = radius + 2.5;
+    span = radius + 2.5 * fine;
   const loX = Math.max(1, Math.floor(u - span)),
     hiX = Math.min(side - 2, u + span);
   const hiY = Math.min(side - 2, v + span);
@@ -45,7 +59,7 @@ function ring(tile: number, x: number, z: number, r: number, energy: number, air
       const dx = i - u,
         dy = y - v,
         d = Math.sqrt(dx * dx + dy * dy),
-        q = d - radius;
+        q = (d - radius) / fine;
       const k = ((y + oy) * size + ox + i) * 4;
       if (Math.abs(q) < 2.5) {
         const f = (energy * q * (1 - 0.16 * q * q) ** 2) / Math.max(0.5, d);
@@ -56,9 +70,31 @@ function ring(tile: number, x: number, z: number, r: number, energy: number, air
       if (air > 0 && d < radius) field[k + 2] += air * (1 - d / radius);
     }
 }
-const paths = ([flights.bridge, flights.lock, flights.lake] as const).map((group) =>
-  group.map(([x, z, yaw, r, coat], i) => ({ x, z, yaw, r, ...birdTrack(x, z, coat === 'swan', i) }))
-);
+const swimmers = (['bridge', 'lock', 'lake'] as const).map(birdsOf);
+const place: BirdPlace = { x: 0, z: 0, heading: 0, speed: 0 };
+const patchOf = tiles.map(([x, z], i) => ({
+  field,
+  size,
+  side,
+  scale,
+  // World to texel: texel = (world - x0) * scale, before the quarter's own offset.
+  x0: x - 6 + 0.5 / scale,
+  z0: z - 6 + 0.5 / scale,
+  ox: (i % 2) * side,
+  oy: (i >> 1) * side,
+}));
+/** ART G5: the first three squares go with the birds; once G5 is on for good, `swimmers` and the still ones go. */
+const fowlTide: FowlTide = {
+  scale,
+  tiles,
+  patchOf: (i) => ({
+    ...patchOf[i],
+    x0: tiles[i][0] - 6 + 0.5 / scale,
+    z0: tiles[i][1] - 6 + 0.5 / scale,
+  }),
+  ring,
+  layWake: layBirdWake,
+};
 const [cx, cz] = CANAL_WEIR_IMPACT.position;
 const events = Array.from({ length: 72 }, (_, i) => ({
   x: cx + (((i * 0.618033989) % 1) - 0.5) * 7.62,
@@ -68,50 +104,70 @@ const events = Array.from({ length: 72 }, (_, i) => ({
   lateral: 0.52 * Math.sin(i * 34.7),
 }));
 const period = 2.65;
-export function updateTide(time: number, camera?: THREE.Vector3) {
+const clip = new THREE.Matrix4(),
+  frustum = new THREE.Frustum(),
+  // A patch, and a few metres more for a view that turns before the frame is drawn.
+  patch = new THREE.Sphere(new THREE.Vector3(), 12);
+/** Whether the viewer has any of these patches before them. */
+function inView(from: number, to: number, view?: THREE.Camera) {
+  for (let i = from; i < to; i++) {
+    patch.center.set(tiles[i][0], 0, tiles[i][1]);
+    if (!view || frustum.intersectsSphere(patch)) return true;
+  }
+  return false;
+}
+export function updateTide(time: number, camera?: THREE.Vector3, view?: THREE.Camera) {
   if (!tide.value) return;
-  const tick = Math.floor(time * 30);
-  let mask = 0;
-  for (let i = 0; i < 4; i++)
-    if (
-      !camera ||
-      (camera.x - tiles[i][0]) ** 2 + (camera.z - tiles[i][1]) ** 2 + camera.y ** 2 < 65 ** 2
-    )
-      mask |= 1 << i;
-  if (!mask || (previous === tick && mask === lastMask)) return;
+  const fowl = artOn('G5');
+  // The birds go by the shown hour and the weir by the water's own seconds.
+  const tick = Math.floor(time * 30) + (fowl ? Math.floor(FOWL_CLOCK.seconds * 30) * 1e-9 : 0);
+  if (view)
+    frustum.setFromProjectionMatrix(
+      clip.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse),
+      view.coordinateSystem,
+      view.reversedDepth
+    );
+  // The birds' squares move with them, seen or not.
+  const laid = fowl ? moveFowlTiles(fowlTide, camera) : 0;
+  let mask = laid && inView(0, 3, view) ? 16 : 0;
+  for (let i = fowl ? 3 : 0; i < 4; i++) {
+    const [x, z] = tiles[i];
+    if (camera && (camera.x - x) ** 2 + (camera.z - z) ** 2 + camera.y ** 2 >= 65 ** 2) continue;
+    if (inView(i, i + 1, view)) mask |= 1 << i;
+  }
+  if (!mask || (previous === tick && mask === lastMask && laid === lastLaid)) return;
   previous = tick;
   lastMask = mask;
-  const t = tick / 30;
+  lastLaid = laid;
+  const t = Math.floor(time * 30) / 30;
+  const vee = artOn('A17') ? BIRD_WAKE.value : 0;
   pixels.fill(0x00008080);
+  if (mask & 16) layFowlTide(fowlTide, vee);
   for (let j = 0; j < 3; j++)
     if (mask & (1 << j))
-      for (const b of paths[j]) {
-        const now = t * b.rate + b.phase;
-        const yaw = b.yaw + Math.sign(b.r) * (now - 0.88 * Math.sin(now) - b.atStart);
-        ring(
-          j,
-          b.x + b.r * (Math.cos(b.yaw) - Math.cos(yaw)),
-          b.z + b.r * (Math.sin(yaw) - Math.sin(b.yaw)),
-          Math.abs(b.r) * 0.92,
-          0,
-          -352
-        );
+      for (const b of swimmers[j]) {
+        birdAt(b, t, place);
+        ring(j, place.x, place.z, Math.abs(b.r) * 0.92, 0, -352);
         const phase = t * 2.52 + b.phase;
         for (let n = 0; n < 4; n++) {
           const age = ((phase / Math.PI - Math.floor(phase / Math.PI) + n) * Math.PI) / 2.52;
-          const a = (t - age) * b.rate + b.phase,
-            h = b.yaw + Math.sign(b.r) * (a - 0.88 * Math.sin(a) - b.atStart);
+          const a = (t - age) * b.rate + b.phase;
           const strength = (1 - age / 5) ** 2 * (0.34 + 0.66 * (1 - Math.cos(a)) * 0.5);
+          birdAt(b, t - age, place);
           ring(
             j,
-            b.x + b.r * (Math.cos(b.yaw) - Math.cos(h)),
-            b.z + b.r * (Math.sin(h) - Math.sin(b.yaw)),
+            place.x,
+            place.z,
             0.17 + age * 0.52,
-            123 * strength * Math.min(1, age * 6),
+            // Under a V the strokes' rings are only a stir in the water between its arms.
+            (vee > 0 ? 44 : 123) * strength * Math.min(1, age * 6),
             0
           );
         }
       }
+  if (vee > 0)
+    for (let j = 0; j < 3; j++)
+      if (mask & (1 << j)) for (const bird of swimmers[j]) layBirdWake(patchOf[j], bird, t, vee);
   if (mask & 8)
     for (const e of events) {
       const flight = (2 * e.lift) / 9.81;

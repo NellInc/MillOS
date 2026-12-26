@@ -1,0 +1,83 @@
+/* The teachers' guide. Everything else comes from landing.css. */
+.guide {
+  padding: 2.5rem 0 4rem;
+}
+.guide .container {
+  max-width: 46rem;
+}
+.guide h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 1.1;
+}
+.guide h2 {
+  margin: 2.5rem 0 0.75rem;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+}
+.guide li {
+  margin: 0.45rem 0;
+}
+.guide ul,
+.guide ol {
+  padding-left: 1.3rem;
+}
+.guide li a {
+  display: inline-block;
+  padding: 0.6rem 0;
+  color: var(--accent-cyan);
+  font-weight: 600;
+}
+.guide .btn {
+  margin-top: 1rem;
+}
+/* In the flow, so a header that wraps on a phone never covers the heading. */
+.guide-header {
+  position: static;
+}
+.guide-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem 1.25rem;
+}
+.guide-header nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+@page {
+  size: A4;
+  margin: 14mm;
+}
+@media print {
+  .guide-header,
+  .guide .btn {
+    display: none;
+  }
+  html,
+  body {
+    background: white;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  body * {
+    color: black !important;
+  }
+  .guide {
+    padding: 0;
+  }
+  .guide h2 {
+    margin-top: 1rem;
+    break-after: avoid;
+  }
+  .guide li {
+    margin: 0.25rem 0;
+    break-inside: avoid;
+  }
+  .guide li a {
+    padding: 0;
+  }
+}

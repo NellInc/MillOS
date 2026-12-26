@@ -1,21 +1,34 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { GraphicsQuality } from '../stores/graphicsStore';
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { useSafetyStore } from '../stores/safetyStore';
 import { useUIStore } from '../stores/uiStore';
 import { useAIConfigStore } from '../stores/aiConfigStore';
-import { selectClockHolder, useGameSimulationStore } from '../stores/gameSimulationStore';
+import {
+  isPlayerHold,
+  releasePlayerHolds,
+  selectClockHolder,
+  useGameSimulationStore,
+} from '../stores/gameSimulationStore';
 import { paceMessages } from '../simulation/pace.messages';
-import { STANDARD_GAME_SPEED } from '../simulation/pace';
 import { targetSlotHeld, walkMapOwnsSlot } from '../components/productionTargetSlot';
 import { audioManager } from '../utils/audioManager';
 import { useCameraStore, CAMERA_PRESETS } from '../components/CameraController';
 import { useMobileControlStore } from '../stores/mobileControlStore';
+import { shiftOwnsKey } from '../stores/walkShift';
+import { carriedOnWalk } from '../stores/walkPlace';
+import { workplaceHoldsNow } from '../stores/workplaceStore';
+import { copy as contractMessages } from '../components/ui-new/onboarding/MillBook.messages';
+import { escapeJustFreedMouse } from './walkMouse';
 import { getMobileDetection } from './useMobileDetection';
 import { cameraControllerMessages } from '../components/CameraController.messages';
 import type { ForkliftData, MachineData } from '../types';
 import { engageForkliftStop, releaseForkliftStop } from '../components/ui-new/panels/forkliftStop';
 import { formatFixed, translate } from '../i18n';
+import { useMillTour } from '../components/millTourPath';
+import { MODAL_SELECTOR } from '../components/ui/useModalDialogOpen';
+import { isBenchmarkRuntime } from '../runtime/runtimeMode';
+import { takePicture } from '../utils/takePicture';
 import { keyboardShortcutsMessages } from './useKeyboardShortcuts.messages';
 
 type KeyboardShortcutsMessages = typeof keyboardShortcutsMessages.en;
@@ -53,6 +66,24 @@ const stepSpeed = (speed: number, direction: 1 | -1): number => {
   const mark = direction > 0 ? Math.floor(tenths + 1e-6) + 1 : Math.ceil(tenths - 1e-6) - 1;
   return Math.min(20, Math.max(0, mark)) / 10;
 };
+
+/** Dock and keyboard share a single selection. Closing the outgoing panel
+ * must never clear the panel just opened in the same React batch. */
+export function usePanelWorkspace() {
+  const [panel, setPanel] = useState<'ai' | 'scada' | null>(null);
+  const setShowAIPanel = useCallback((open: boolean) => {
+    setPanel((current) => (open ? 'ai' : current === 'ai' ? null : current));
+  }, []);
+  const setShowSCADAPanel = useCallback((open: boolean) => {
+    setPanel((current) => (open ? 'scada' : current === 'scada' ? null : current));
+  }, []);
+  return {
+    showAIPanel: panel === 'ai',
+    showSCADAPanel: panel === 'scada',
+    setShowAIPanel,
+    setShowSCADAPanel,
+  };
+}
 
 interface KeyboardShortcutsConfig {
   showAIPanel: boolean;
@@ -197,7 +228,9 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
       // as the sidebar and the notifications list already assume.
       // Working if no shortcut acts while a modal dialog is open.
       if (
-        (e.target === document.body || e.target === document.documentElement) &&
+        (e.target === window ||
+          e.target === document.body ||
+          e.target === document.documentElement) &&
         document.querySelector('[role="dialog"][aria-modal="true"]')
       ) {
         return;
@@ -255,10 +288,16 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
 
       // Close panels on escape (use refs for values that change frequently)
       if (e.key === 'Escape') {
-        // Before the first click there is no pointer lock to release, so Esc
-        // is the only documented way back out of the first-person overlay.
+        // With the mouse captured, Escape only frees it, and this may be that
+        // press or its repeat. With the cursor already out it ends the walk,
+        // but never from a forklift's seat, the 42 or the lift: E leaves those.
         const ui = useUIStore.getState();
-        const leftWalk = ui.fpsMode && !document.pointerLockElement;
+        const leftWalk =
+          ui.fpsMode &&
+          !document.pointerLockElement &&
+          !e.repeat &&
+          !escapeJustFreedMouse() &&
+          !carriedOnWalk();
         if (leftWalk) ui.setFpsMode(false);
         // A cleared machine sounds its own close (App's selection effect), so
         // one press must not play it a second time here.
@@ -326,12 +365,8 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
         if (holder === null) {
           sim.holdClock('shortcut');
           setQualityNotification(msg('paused'));
-        } else if (holder === 'shortcut' || holder === 'player') {
-          sim.releaseClock(holder);
-          const after = useGameSimulationStore.getState();
-          if (after.gameSpeed === 0 && after.clockHolds.length === 0)
-            after.setGameSpeed(STANDARD_GAME_SPEED);
-          named = selectClockHolder(useGameSimulationStore.getState());
+        } else if (isPlayerHold(holder)) {
+          named = releasePlayerHolds();
           setQualityNotification(
             named === null ? msg('resumed') : translate(paceMessages, `heldBy_${named}`)
           );
@@ -428,6 +463,8 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
       // J - Toggle strategic overlay (floating priority text)
       if (key === 'j') {
         e.preventDefault();
+        // On a shift walk J is the shift's (MiniMap, WalkGuide), acted on or not.
+        if (useUIStore.getState().fpsMode && shiftOwnsKey()) return;
         audioManager.playClick();
         const current = useAIConfigStore.getState().showStrategicOverlay;
         useAIConfigStore.getState().setShowStrategicOverlay(!current);
@@ -481,6 +518,14 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
         useAIConfigStore.getState().setShowCostOverlay(!current);
         setQualityNotification(current ? msg('costsOff') : msg('costsOn'));
         scheduleNotificationClear(1500);
+        return;
+      }
+
+      // A handoff trial compares a shift with a forecast made at the rate it began with.
+      if (['+', '=', '-'].includes(key) && workplaceHoldsNow().lineRate !== null) {
+        e.preventDefault();
+        setQualityNotification(translate(contractMessages, 'rateHeld'));
+        scheduleNotificationClear(2500);
         return;
       }
 
@@ -628,6 +673,23 @@ export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
         setCameraPreset(0); // Overview preset
         setQualityNotification(msg('resetView'));
         scheduleNotificationClear(1500);
+        return;
+      }
+
+      // 9 - Save a picture of the view as it stands: orbiting, on foot or in a
+      // forklift's cab. Nothing moves and the mouse stays captured. A dialog
+      // that is not modal still has its own keys while the focus is in it.
+      // Working if one press on foot saves one file and the walk goes on.
+      if (e.key === '9') {
+        if (
+          isBenchmarkRuntime() ||
+          useMillTour.getState().shot >= 0 ||
+          document.querySelector(MODAL_SELECTOR) ||
+          (e.target instanceof Element && e.target.closest('[role="dialog"]'))
+        )
+          return;
+        e.preventDefault();
+        void takePicture();
         return;
       }
 

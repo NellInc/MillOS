@@ -18,6 +18,8 @@ export type Fortune = 'kind' | 'even' | 'hard';
 export type ChronicleMode = 'historical' | 'no_trials' | 'sandbox';
 /** 63 shifts (full) or 27 (short), D3. See `schedule.ts`. */
 export type ChronicleLength = 'full' | 'short';
+/** Whether the road and the wear a unit fails at are fixed, or drawn (finding GW1). */
+export type MillTemper = 'settled' | 'unsettled';
 
 export interface Charter {
   grain: GrainSupply;
@@ -31,6 +33,8 @@ export interface Charter {
    * state is unchanged by the option (plan item 4.2).
    */
   length?: ChronicleLength;
+  /** Stored only for an unsettled mill (simulation/unsettled.ts); absent is the settled one. */
+  mill?: MillTemper;
   /** Seed for every Chronicle draw. Fixed at signing. */
   seed: number;
 }
@@ -628,6 +632,8 @@ export interface Initiative {
   reason: string;
   reversible: boolean;
   reversed: boolean;
+  /** The shift it was reversed in. Absent before it was kept. */
+  reversedShift?: number;
 }
 
 // ---------------------------------------------------------------------------

@@ -269,7 +269,7 @@ export const AgentCockpit: React.FC = () => {
             >
               <Bot className="h-4 w-4" aria-hidden="true" /> {t('situationBrief')}
             </h3>
-            <p className="mt-1 text-[10px] leading-4 text-slate-300">
+            <p className="mt-1 text-[0.6875rem] leading-4 text-slate-300">
               {t('briefStatusLine', {
                 status:
                   briefData.status === undefined
@@ -279,11 +279,11 @@ export const AgentCockpit: React.FC = () => {
               })}
             </p>
           </div>
-          <span className="rounded border border-cyan-300/20 bg-cyan-400/10 px-2 py-1 text-[10px] font-semibold uppercase text-cyan-200">
+          <span className="rounded border border-cyan-300/20 bg-cyan-400/10 px-2 py-1 text-[0.6875rem] font-semibold uppercase text-cyan-200">
             {t('runtimeMode', { mode: brief.mode })}
           </span>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-2 text-[10px]">
+        <div className="mt-3 grid grid-cols-2 gap-2 text-[0.6875rem]">
           <BriefDatum icon={Gauge} label={t('revision')} value={brief.revision.slice(0, 13)} />
           <BriefDatum
             icon={ShieldCheck}
@@ -303,13 +303,13 @@ export const AgentCockpit: React.FC = () => {
         </h3>
         <div className="mt-2 space-y-1.5">
           {exceptions.length === 0 && activeObjections.length === 0 ? (
-            <p className="text-[10px] text-emerald-300">{t('noExceptions')}</p>
+            <p className="text-[0.6875rem] text-emerald-300">{t('noExceptions')}</p>
           ) : (
             <>
               {exceptions.slice(0, 4).map((item, index) => (
                 <p
                   key={`exception-${index}`}
-                  className={`rounded px-2 py-1.5 text-[10px] leading-4 ${
+                  className={`rounded px-2 py-1.5 text-[0.6875rem] leading-4 ${
                     record(item).severity === 'blocking'
                       ? 'bg-red-400/5 text-red-200'
                       : 'bg-amber-400/5 text-amber-100'
@@ -321,7 +321,7 @@ export const AgentCockpit: React.FC = () => {
               {activeObjections.map((objection) => (
                 <p
                   key={objection.id}
-                  className="rounded bg-violet-400/5 px-2 py-1.5 text-[10px] leading-4 text-violet-200"
+                  className="rounded bg-violet-400/5 px-2 py-1.5 text-[0.6875rem] leading-4 text-violet-200"
                 >
                   {t('objection', {
                     statement: t('objectionStatement', {
@@ -353,7 +353,7 @@ export const AgentCockpit: React.FC = () => {
             {pendingApprovals.map((pending) => (
               <div
                 key={pending.previewId}
-                className="rounded-lg border border-amber-300/20 bg-slate-950/70 p-2 text-[10px]"
+                className="rounded-lg border border-amber-300/20 bg-slate-950/70 p-2 text-[0.6875rem]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <strong className="text-amber-100">
@@ -379,7 +379,7 @@ export const AgentCockpit: React.FC = () => {
                       setReceipt(null);
                       setError(null);
                     }}
-                    className="min-h-11 flex-1 rounded-lg border border-cyan-400/30 bg-cyan-950/60 px-2 text-[11px] font-medium text-cyan-100 hover:bg-cyan-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-60"
+                    className="min-h-11 flex-1 rounded-lg border border-cyan-400/30 bg-cyan-950/60 px-2 text-[0.6875rem] font-medium text-cyan-100 hover:bg-cyan-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-60"
                   >
                     {t('inspectPendingPreview')}
                   </button>
@@ -401,7 +401,7 @@ export const AgentCockpit: React.FC = () => {
           <Command className="h-4 w-4" aria-hidden="true" /> {t('intentAndPlan')}
         </h3>
         <label
-          className="mt-3 block text-[10px] font-medium text-slate-300"
+          className="mt-3 block text-[0.6875rem] font-medium text-slate-300"
           htmlFor="agent-capability"
         >
           {t('capability')}
@@ -437,7 +437,7 @@ export const AgentCockpit: React.FC = () => {
               />
             ))}
             <label
-              className="block text-[10px] font-medium text-slate-300"
+              className="block text-[0.6875rem] font-medium text-slate-300"
               htmlFor="agent-command-reason"
             >
               {t('reason')}
@@ -484,7 +484,7 @@ export const AgentCockpit: React.FC = () => {
           <PreviewList title={t('effects')} items={preview.effects} />
           <CheckList title={t('preconditions')} items={preview.preconditions} />
           <CheckList title={t('invariants')} items={preview.invariants} />
-          <p className="mt-2 text-[10px] tabular-nums text-slate-300">
+          <p className="mt-2 text-[0.6875rem] tabular-nums text-slate-300">
             {t('cost', {
               compute: preview.cost.computeClass,
               latency: preview.cost.latencyClass,
@@ -496,7 +496,7 @@ export const AgentCockpit: React.FC = () => {
               {preview.problems.map((problem, index) => (
                 <p
                   key={`${problem.code}-${index}`}
-                  className="text-[10px] leading-4 text-amber-200"
+                  className="text-[0.6875rem] leading-4 text-amber-200"
                 >
                   {problem.code}: {t('agentText', { text: problem.message })}
                 </p>
@@ -504,7 +504,7 @@ export const AgentCockpit: React.FC = () => {
             </div>
           )}
           {committed ? (
-            <p className="mt-3 text-[10px] text-slate-300">{t('receiptIssued')}</p>
+            <p className="mt-3 text-[0.6875rem] text-slate-300">{t('receiptIssued')}</p>
           ) : (
             preview.status !== 'denied' && (
               <button
@@ -537,11 +537,11 @@ export const AgentCockpit: React.FC = () => {
             {t('executionReceipt')}
           </h3>
           {error ? (
-            <p role="alert" className="mt-2 text-[10px] leading-4 text-red-300">
+            <p role="alert" className="mt-2 text-[0.6875rem] leading-4 text-red-300">
               {t('agentText', { text: error })}
             </p>
           ) : receipt ? (
-            <div className="mt-2 space-y-1 text-[10px] leading-4 text-slate-300">
+            <div className="mt-2 space-y-1 text-[0.6875rem] leading-4 text-slate-300">
               <p>
                 {t('receiptStatus')}{' '}
                 <strong className="text-white">
@@ -581,7 +581,7 @@ export const AgentCockpit: React.FC = () => {
             <FileClock className="h-4 w-4 text-cyan-400" aria-hidden="true" />{' '}
             {t('causalWorkspace')}
           </h3>
-          <ol className="mt-2 space-y-1 text-[10px] tabular-nums text-slate-300">
+          <ol className="mt-2 space-y-1 text-[0.6875rem] tabular-nums text-slate-300">
             {array(record(trace.data).records).map((item, index) => {
               const event = record(item);
               return (
@@ -625,7 +625,7 @@ const SchemaField: React.FC<{
   const label = t('fieldLabel', { name, label: humanize(name) });
   if (Array.isArray(rules.enum)) {
     return (
-      <label className="block text-[10px] font-medium text-slate-300" htmlFor={id}>
+      <label className="block text-[0.6875rem] font-medium text-slate-300" htmlFor={id}>
         {label}
         <select
           id={id}
@@ -645,7 +645,7 @@ const SchemaField: React.FC<{
   }
   if (values.length > 0) {
     return (
-      <label className="block text-[10px] font-medium text-slate-300" htmlFor={id}>
+      <label className="block text-[0.6875rem] font-medium text-slate-300" htmlFor={id}>
         {label}
         <select
           id={id}
@@ -667,7 +667,7 @@ const SchemaField: React.FC<{
     );
   }
   return (
-    <label className="block text-[10px] font-medium text-slate-300" htmlFor={id}>
+    <label className="block text-[0.6875rem] font-medium text-slate-300" htmlFor={id}>
       {label}
       <input
         id={id}
@@ -695,8 +695,8 @@ const PreviewList: React.FC<{ title: string; items: string[] }> = ({ title, item
   const t = useT(agentCockpitMessages);
   return (
     <div className="mt-2">
-      <h4 className="text-[10px] font-semibold text-slate-300">{title}</h4>
-      <ul className="mt-1 list-inside list-disc text-[10px] leading-4 text-slate-300">
+      <h4 className="text-[0.6875rem] font-semibold text-slate-300">{title}</h4>
+      <ul className="mt-1 list-inside list-disc text-[0.6875rem] leading-4 text-slate-300">
         {items.map((item) => (
           <li key={item}>{t('agentText', { text: item })}</li>
         ))}
@@ -712,8 +712,8 @@ const CheckList: React.FC<{
   const t = useT(agentCockpitMessages);
   return (
     <div className="mt-2">
-      <h4 className="text-[10px] font-semibold text-slate-300">{title}</h4>
-      <ul className="mt-1 space-y-1 text-[10px] leading-4">
+      <h4 className="text-[0.6875rem] font-semibold text-slate-300">{title}</h4>
+      <ul className="mt-1 space-y-1 text-[0.6875rem] leading-4">
         {items.map((item) => (
           <li
             key={item.id}
@@ -737,7 +737,7 @@ const StatusBadge: React.FC<{ status: AgentCommandPreview['status'] }> = ({ stat
   const t = useT(agentCockpitMessages);
   return (
     <span
-      className={`rounded px-2 py-1 text-[10px] font-semibold uppercase ${status === 'ready' ? 'bg-emerald-400/10 text-emerald-300' : status === 'requires-approval' ? 'bg-violet-400/10 text-violet-200' : 'bg-red-400/10 text-red-200'}`}
+      className={`rounded px-2 py-1 text-[0.6875rem] font-semibold uppercase ${status === 'ready' ? 'bg-emerald-400/10 text-emerald-300' : status === 'requires-approval' ? 'bg-violet-400/10 text-violet-200' : 'bg-red-400/10 text-red-200'}`}
     >
       {t('previewStatus', { status })}
     </span>

@@ -93,6 +93,61 @@ describe('bell notices follow the language', () => {
     expect(row).not.toHaveTextContent(/You have 24 min/);
   });
 
+  // Seen at 12:58 on the first morning: the question line read "16 min" while
+  // the bell, for the same question, read "17 game minutes".
+  it('gives an open question the same minutes left as its line and its card', async () => {
+    await import('../../../systems/partnerProposalRuntime');
+    const { usePartnerProposalStore } = await import('../../../stores/partnerProposalStore');
+    const { useOperationsCampaignStore } = await import('../../../stores/operationsCampaignStore');
+    const before = {
+      proposals: usePartnerProposalStore.getState().proposals,
+      elapsedMinutes: useOperationsCampaignStore.getState().elapsedMinutes,
+    };
+    usePartnerProposalStore.setState({
+      proposals: [
+        {
+          id: 'p-open',
+          kind: 'commitment',
+          status: 'open',
+          raisedAtMinute: 170.6,
+          windowMinutes: 24,
+        },
+      ] as unknown as typeof before.proposals,
+    });
+    // 15.9 minutes left: a minute begun counts, and only once.
+    useOperationsCampaignStore.setState({ elapsedMinutes: 178.7 });
+    useUIStore.setState({
+      alerts: [
+        {
+          id: 'partner-proposal-p-open',
+          type: 'info',
+          title: 'Partner proposal',
+          message: 'stored',
+          timestamp: new Date(),
+          acknowledged: false,
+          copy: {
+            catalog: 'partnerProposals',
+            title: 'bellProposalTitle',
+            message: 'bellAsked',
+            params: { asked: 'bellCommitmentProposed', window: 24, number: 2, kg: 11500, late: 25 },
+          },
+        },
+      ],
+    });
+    try {
+      render(<StatusHUD />);
+      fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+      expect(screen.getByText(/You have 16 game minutes/)).toBeInTheDocument();
+      act(() => useOperationsCampaignStore.setState({ elapsedMinutes: 179.61 }));
+      expect(screen.getByText(/You have 15 game minutes/)).toBeInTheDocument();
+    } finally {
+      act(() => {
+        usePartnerProposalStore.setState({ proposals: before.proposals });
+        useOperationsCampaignStore.setState({ elapsedMinutes: before.elapsedMinutes });
+      });
+    }
+  });
+
   // Seen in a Portuguese capture: "Turno da manhã encerrado: nota D" was cut
   // to "Turno da manhã encerrado:" in the 320 px list. Titles wrap, as messages do.
   it('wraps a long notice title rather than cutting it', () => {

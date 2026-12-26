@@ -60,6 +60,12 @@ export interface TickContext {
 
 export type TickCallback = (ctx: TickContext) => void;
 
+/**
+ * Told how a critical callback is doing: how many running ticks in a row it has
+ * failed, with the error, or 0 once it has run clean again.
+ */
+export type CriticalTickReport = (id: string, failuresInARow: number, error?: unknown) => void;
+
 interface RegisteredCallback {
   id: string;
   callback: TickCallback;
@@ -102,6 +108,11 @@ class CentralTickSystemImpl {
   private lazyItemsPerFrame = DEFAULT_LAZY_ITEMS_PER_FRAME;
   private lazyEnabled = true; // Can disable for testing
 
+  // Failures in a row, per critical callback. A paused tick returns at once, so
+  // it neither adds to a count nor clears it.
+  private criticalFailures: Map<string, number> = new Map();
+  private criticalReport: CriticalTickReport | null = null;
+
   /**
    * Register a tick callback
    * @param id Unique identifier for this callback
@@ -128,6 +139,7 @@ class CentralTickSystemImpl {
    */
   unregister(id: string): void {
     this.callbacks.delete(id);
+    this.criticalRanClean(id);
     // Purge any already-queued lazy items so an unregistered callback cannot
     // fire one more time from the lazy queue on the next frame.
     this.lazyQueue = this.lazyQueue.filter((q) => q.callback.id !== id);
@@ -168,6 +180,29 @@ class CentralTickSystemImpl {
    */
   queueUpdate(updateFn: () => void): void {
     this.pendingUpdates.push(updateFn);
+  }
+
+  /** The live fault watch guards plant steps that can reach autosave. */
+  get guardingPlant(): boolean {
+    return this.criticalReport !== null;
+  }
+
+  /** The one listener for critical failures; returns its removal. */
+  watchCritical(report: CriticalTickReport): () => void {
+    this.criticalReport = report;
+    return () => {
+      if (this.criticalReport === report) this.criticalReport = null;
+    };
+  }
+
+  private criticalFailed(id: string, error: unknown): void {
+    const failures = (this.criticalFailures.get(id) ?? 0) + 1;
+    this.criticalFailures.set(id, failures);
+    this.criticalReport?.(id, failures, error);
+  }
+
+  private criticalRanClean(id: string): void {
+    if (this.criticalFailures.delete(id)) this.criticalReport?.(id, 0);
   }
 
   /**
@@ -249,10 +284,21 @@ class CentralTickSystemImpl {
 
       if (registered.priority < TICK_PRIORITY.HIGH || !this.lazyEnabled) {
         // Run critical callbacks immediately
+        const critical = registered.priority < TICK_PRIORITY.HIGH;
         try {
           registered.callback(ctx);
+          if (critical && gameSpeed > 0) this.criticalRanClean(registered.id);
         } catch (error) {
           console.error(`[CentralTick] Error in callback '${registered.id}':`, error);
+          if (critical && this.guardingPlant && registered.id === 'unified-game-tick') {
+            // Consume this wall-clock slot, but keep the committed tick count
+            // and do not run dependent callbacks for a rejected plant step.
+            this.tickCount--;
+            this.pendingUpdates.length = 0;
+            this.criticalFailed(registered.id, error);
+            return false;
+          }
+          if (critical) this.criticalFailed(registered.id, error);
         }
       } else {
         // Keep only the freshest pending context for each callback. If rendering
@@ -364,6 +410,7 @@ class CentralTickSystemImpl {
    */
   reset(): void {
     this.callbacks.clear();
+    for (const id of [...this.criticalFailures.keys()]) this.criticalRanClean(id);
     this.sortedCallbacks = [];
     this.needsSort = false;
     this.lastTickTime = 0;

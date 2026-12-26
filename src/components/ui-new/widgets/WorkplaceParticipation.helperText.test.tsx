@@ -8,6 +8,7 @@ import { useOperationsCampaignStore } from '../../../stores/operationsCampaignSt
 import { useUIStore } from '../../../stores/uiStore';
 import { useAnnouncementsStore } from '../../../stores/announcementsStore';
 import { fulfilFirstDelivery } from '../../../test/firstDelivery';
+import { reachSeasonStart } from '../../../test/seasonStart';
 import { setLocale } from '../../../i18n';
 import {
   WorkplaceAutomaticDemo,
@@ -40,7 +41,6 @@ afterEach(() => {
   cleanup();
   setLocale('en');
   vi.useRealTimers();
-  delete document.documentElement.dataset.millosStartupReady;
 });
 
 // D14: the owner's rule cuts helper text; the disclaimers live in About.
@@ -98,8 +98,8 @@ const TRIMMED = {
   },
   'pt-BR': {
     // The role name is set when the workplace is made (English here).
-    turnOnly: /^Somente \S+ pode registrar as decisões de função desta vez\.$/,
-    checks: /^Verificações do mandato: 0 de 3 conferem com o acordo atual\.$/,
+    turnOnly: /^Nesta vez, somente a função \S+ pode registrar as decisões\.$/,
+    checks: /^Verificações da autorização: 0 de 3 conferem com o acordo atual\.$/,
   },
 } as const;
 
@@ -169,7 +169,7 @@ describe('the cooperative participation surfaces carry no helper text', () => {
     ['pt-BR', 'Assumir a temporada cooperativa'],
   ] as const)('the running-season notice is its name and its button in %s', (locale, name) => {
     vi.useFakeTimers();
-    document.documentElement.dataset.millosStartupReady = 'true';
+    reachSeasonStart();
     setLocale(locale);
     render(<WorkplaceAutoplayStatus />);
     const takeover = screen.getByRole('button', { name });

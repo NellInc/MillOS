@@ -137,14 +137,14 @@ export const unifiedGameTickMessages = defineMessages({
     shiftLabel: (p: { shift: string }) => PT_SHIFT_LABELS[p.shift] ?? capitalise(p.shift),
     breakdownTitle: 'Pane de máquina',
     breakdownMessage: (p: BreakdownParams) =>
-      `${p.name} (${PT_MACHINE_TYPES[p.machineType] ?? machineTypeWords(p.machineType)}) entrou em pane por desgaste excessivo. Abra Visão geral do moinho, Manutenção: a ordem de serviço ${p.workOrderId} precisa do envio da equipe, da verificação do reparo e de um reinício controlado. Cada ordem de serviço aberta custa £${formatFixed(p.rate, 2, 'pt-BR')} por hora de jogo.`,
+      `${p.name} (${PT_MACHINE_TYPES[p.machineType] ?? machineTypeWords(p.machineType)}) entrou em pane por desgaste excessivo. Abra Visão geral do moinho, Manutenção: a ordem de serviço ${p.workOrderId} precisa do envio da unidade de serviço, da verificação do reparo e de um reinício controlado. Cada ordem de serviço aberta custa £${formatFixed(p.rate, 2, 'pt-BR')} por hora de jogo.`,
     wearWarningTitle: 'Alerta de desgaste',
     wearWarningMessage:
       '{name} atingiu o alerta de desgaste e está perdendo eficiência. Agende a manutenção antes que entre em pane: Visão geral do moinho, Manutenção e reparos.',
     orderForfeitedTitle: 'Pedido perdido',
     orderForfeitedMessage: (p: { customer: string }) =>
-      `O pedido de ${p.customer} ficou sem prazo e foi perdido. A multa foi lançada e o próximo programa pode ser aceito.`,
+      `O pedido da ${p.customer} estourou o prazo e foi perdido. A multa foi lançada e o próximo programa pode ser aceito.`,
     orderForfeitedUnreachableMessage: (p: { customer: string; minimum: number; best: number }) =>
-      `O pedido de ${p.customer} foi perdido: o melhor que a linha produz é ${formatFixed(p.best, 1, 'pt-BR')}, abaixo do mínimo de ${formatFixed(p.minimum, 0, 'pt-BR')}. A multa foi lançada e o próximo programa pode ser aceito.`,
+      `O pedido da ${p.customer} foi perdido: o melhor que a linha produz é ${formatFixed(p.best, 1, 'pt-BR')}, abaixo do mínimo de ${formatFixed(p.minimum, 0, 'pt-BR')}. A multa foi lançada e o próximo programa pode ser aceito.`,
   },
 });

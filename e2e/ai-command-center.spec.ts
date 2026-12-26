@@ -5,7 +5,7 @@ import { test, expect, Page } from '@playwright/test';
  * (GameInterface -> Dock -> ContextSidebar embeds <AICommandCenter embedded />).
  *
  * The legacy UIOverlay shell (and its ai-panel-toggle / ai-success-rate testids)
- * was removed; the canonical surface is the Dock's More menu, then "AI Partner".
+ * was removed; the canonical surface is the Dock's own "AI Partner" button.
  * The embedded panel renders a compact DEC count (data-testid ai-decisions-count)
  * inside a container ai-command-center. It has no CPU or MEM tile: the rules
  * layer has no such reading (review 10, F3).
@@ -26,8 +26,7 @@ async function dismissOnboarding(page: Page) {
 /** Open the AI Partner workspace via the dock and wait for its decision count to mount. */
 async function openAIPanel(page: Page) {
   await dismissOnboarding(page);
-  await page.getByRole('button', { name: 'More workspaces and view controls' }).click();
-  await page.getByRole('menuitem', { name: 'AI Partner I', exact: true }).click();
+  await page.getByRole('button', { name: 'AI Partner', exact: true }).click();
   await expect(page.getByTestId('ai-command-center')).toBeVisible({ timeout: 5000 });
   await expect(page.getByTestId('ai-decisions-count')).toBeVisible({ timeout: 5000 });
 }

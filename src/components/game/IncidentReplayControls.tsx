@@ -241,7 +241,7 @@ export const IncidentReplayControls: React.FC = () => {
               })}${frameLabel ? t('capturedAt', { time: frameLabel }) : ''}`}
               className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             />
-            <div className="flex justify-between text-[11px] tabular-nums text-slate-300 mt-0.5">
+            <div className="flex justify-between text-[0.6875rem] tabular-nums text-slate-300 mt-0.5">
               <span>
                 {t('frameNumber', { frame: formatFixed(safeIndex + 1, 0) })}
                 {frameLabel ? ` · ${frameLabel}` : ''}
@@ -260,14 +260,14 @@ export const IncidentReplayControls: React.FC = () => {
           </button>
         </div>
         {frameStatus.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] tabular-nums text-slate-300">
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[0.6875rem] tabular-nums text-slate-300">
             {frameStatus.map((entry) => (
               <span key={entry}>{entry}</span>
             ))}
           </div>
         )}
         {frameAlerts.length > 0 && (
-          <ul className="mt-1 space-y-0.5 text-[11px] text-slate-300">
+          <ul className="mt-1 space-y-0.5 text-[0.6875rem] text-slate-300">
             {frameAlerts.slice(0, LISTED_ITEMS).map((alert) => (
               <li key={alert.id}>
                 {alertText({ title: '', message: alert.message, copy: alert.copy }).message}

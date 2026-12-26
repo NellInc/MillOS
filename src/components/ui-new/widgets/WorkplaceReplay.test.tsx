@@ -219,8 +219,8 @@ describe('Matched plant replay interface', () => {
     try {
       setLocale('pt-BR');
       view.rerender(<WorkplaceReplay seed={17} validSeed navigate={navigate} />);
-      expect(screen.getAllByText(/Estatuto de encerramento:/)).toHaveLength(2);
-      expect(screen.getByText(/Este campo de encerramento omite/)).toBeInTheDocument();
+      expect(screen.getAllByText(/Estatuto final:/)).toHaveLength(2);
+      expect(screen.getByText(/Este campo final omite/)).toBeInTheDocument();
     } finally {
       setLocale('en');
       view.rerender(<WorkplaceReplay seed={17} validSeed navigate={navigate} />);

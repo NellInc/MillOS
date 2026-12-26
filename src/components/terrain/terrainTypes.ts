@@ -50,6 +50,13 @@ export interface TerrainRegion {
   channel: TerrainChannel;
   /** Shape and position of the region */
   shape: RegionShape;
+  /**
+   * Art E4: the part of the shape that is worn bare, where the region keeps more
+   * ground flat and clear than that. The whole shape if left out.
+   */
+  worn?: RegionShape;
+  /** A way kept bare by wheels: its own shape, not earth worn in patches (endStreet). */
+  kept?: boolean;
   /** Blend intensity (0-1), defaults to 1 */
   intensity?: number;
   /** Edge softness in world units for smooth transitions */

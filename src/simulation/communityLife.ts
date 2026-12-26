@@ -25,6 +25,43 @@ import { translate } from '../i18n';
 import { communityAgreementMessages } from './communityLife.messages';
 import { STANDARD_GAME_SPEED } from './pace';
 import { millCommuters, walkingLegMetres, walkTogether } from './millCommute';
+import { CLEAR_WAYS, faultWays } from './faultWays';
+import { padSteps, SCALE_WAY, WORK_POSTS, WORK_POSTS_ON } from '../constants/workPosts';
+import { BAKER_STAND, BAKER_WAY, LOAF_ON } from '../constants/loafPlaces';
+import {
+  SAMPLE_FACING,
+  SAMPLE_ROUND_ON,
+  SAMPLE_SECONDS,
+  SAMPLE_STAND,
+  SAMPLE_WAY,
+} from './sampleRound';
+import {
+  PACKING_VACUUM_ON,
+  VACUUM_AWAY_TASK,
+  VACUUM_SPELLS,
+  VACUUM_START,
+  VACUUM_TASK,
+  VACUUM_WAY,
+} from '../constants/packingVacuum';
+import { hallFloorHeight, hallFootHeight } from './hallFloor';
+import { placeOnPlan, walkRoute, type PoseSteps } from './routeWalking';
+import { createWalkState } from './footsteps';
+import { WALKING } from './walkStyles';
+import { courierSecond, createCourierWalk } from './courierWalking';
+import { walkInspection, type InspectionTrip } from './inspectionWalking';
+import { layPassengerTrips, placePassenger, type PassengerTrips } from './passengerWalking';
+import { marketRoster } from './marketDay';
+import { DOORS_OPEN, indoorDay, passageOpen, setPassages } from './doorways';
+import {
+  CART_REACH,
+  CART_X,
+  courierRound,
+  cyclistRound,
+  lastStop,
+  ROUNDS_ON,
+  type CourierRound,
+  type CyclistRound,
+} from './villageRounds';
 import type { MobilityAid } from './agreedAdjustments';
 import { QUIET_ROOM_BOOKINGS } from './agreedAdjustments';
 import {
@@ -36,6 +73,9 @@ import {
   TOWN_HALL_STEP_FREE_ROUTE,
   townHallToWorld,
 } from '../constants/accessibilityLayout';
+import { FLOUR_LAB_ON, FLOUR_LAB_TO_TEA, STAFF_TEA_TABLE } from '../constants/flourLab';
+import { TEA_ARRIVES, TEA_BREAK_ON, TEA_ROOTS, teaWay } from '../constants/teaBreak';
+import { PILLAR_BOX } from '../constants/villageStreets';
 
 export type CommunityActivity = 'working' | 'walking' | 'break' | 'idle';
 export interface CommunityStop {
@@ -76,7 +116,7 @@ export interface CommunityPose {
   seated: boolean;
   visible: boolean;
   /** Distance on the engineer's current out-and-back, retained across holds and replay. */
-  inspectionTrip?: { id: string; metres: number };
+  inspectionTrip?: InspectionTrip;
   /** Lift and saloon poses are off the street, even with the doors open. */
   aboard?: boolean;
   /** Distance along the front-row transfer, 0 on lift to 1 seated. */
@@ -89,6 +129,10 @@ export interface CommunityPose {
   departingDuty?: boolean;
   /** Cosmetic support cue; route positions and dwell times are unchanged. */
   seat?: { amount: number; support: number; position: Vec3Tuple; rotation: number };
+  /** C2: where each boot is, in the world (`routeWalking.ts`); absent for a chair user. */
+  steps?: PoseSteps;
+  /** C2: `rotation` is the body's own heading, turned in steps, not a heading to ease to. */
+  ownTurn?: boolean;
 }
 
 /** The west relief and the colleague who caught up. The catch-up point is
@@ -657,6 +701,7 @@ export function inspectionOrder(person: CommunityPerson, operations: CommunityOp
 // Separate the inspection from the repair. Follow the roller fronts and
 // the gap west of 102 to the sifter sightline or the packing aisle. Outside
 // silos retain the remote inspection post; never walk through the shell.
+// ART A21: this table goes when A21 is on for good (ENGINEER_WAYS takes its place).
 const inspectionRoutes = new Map<string, { points: number[][]; length: number }>();
 for (const bank of [
   SITE_LAYOUT.machines.rollerMills,
@@ -684,32 +729,82 @@ for (const bank of [
   }
 }
 
+/** C2: the same rounds, with the way each is looked at. */
+const plainRounds = new Map<string, { points: number[][]; length: number; turn: number }>();
+function plainInspectionRoute(id: string) {
+  const path = inspectionRoutes.get(id);
+  if (path && !plainRounds.has(id))
+    plainRounds.set(id, { ...path, turn: id.startsWith('rm-') ? Math.atan2(-1.6, -4.05) : PI });
+  return plainRounds.get(id);
+}
+
+/** Another round to follow in place of the open work order's (B5, `troubleVisit.ts`). */
+export interface InspectionVisit {
+  readonly target: string | undefined;
+  route(
+    id: string
+  ): { readonly points: number[][]; readonly length: number; readonly turn: number } | undefined;
+  /** The floor under a walker, m. */
+  floor(x: number, z: number): number;
+  /** C2: the floor under one boot, m; the hall's own when left out. */
+  foot?(x: number, z: number): number;
+}
+/** The engineer's own ways to a fault, clear of everything on the floor (`faultWays.ts`). */
+// ART C1: the stand on the floor behind the pad (z 34.05) goes when C1 is on for good.
+const ENGINEER_WAYS = CLEAR_WAYS
+  ? faultWays([-10, WORK_POSTS_ON ? WORK_POSTS.engineer.stand[2] : 34.05])
+  : null;
+const ENGINEER_VISIT: { -readonly [K in keyof InspectionVisit]: InspectionVisit[K] } | null =
+  ENGINEER_WAYS && {
+    target: undefined,
+    route: (id) => ENGINEER_WAYS.get(id),
+    floor: hallFloorHeight,
+  };
+
 export function followInspection(
   person: CommunityPerson,
   pose: CommunityPose,
   operations: CommunityOperationsSnapshot,
   hour: number,
   elapsedHours: number,
-  cut = false
+  cut = false,
+  visit?: InspectionVisit | null
 ) {
-  if (person.id !== 'mill-engineer') return;
+  if (person.id !== 'mill-engineer' && !visit) return;
+  if (!visit && ENGINEER_VISIT) {
+    ENGINEER_VISIT.target = inspectionOrder(person, operations)?.machineId;
+    visit = ENGINEER_VISIT;
+  }
   if (cut || pose.activity !== 'working' || pose.departingDuty) {
     pose.inspectionTrip = undefined;
     return;
   }
   const step = Math.max(0, elapsedHours) / WALK_HOURS_PER_METRE;
-  const target = inspectionOrder(person, operations)?.machineId;
+  const target = visit ? visit.target : inspectionOrder(person, operations)?.machineId;
   const period = MILL_ROUTINE_HOURS;
   const into = (((hour + person.phase) % period) + period) % period;
+  if (WALKING.value > 0) {
+    walkInspection(person, pose, {
+      target,
+      available: (person.stops[0].hours - into) / STANDARD_HOURS_PER_REAL_SECOND - 5,
+      elapsed: Math.max(0, elapsedHours) / STANDARD_HOURS_PER_REAL_SECOND,
+      route: visit ? (id) => visit.route(id) : plainInspectionRoute,
+      floor: visit ? visit.floor : undefined,
+      foot: visit ? (visit.foot ?? hallFootHeight) : undefined,
+    });
+    return;
+  }
+  // ART C2: the rest of this goes when C2 is on for good.
   // Back at the post before the normal four-second release-of-duty turn.
   const available = (person.stops[0].hours - into - standardSeconds(5)) / WALK_HOURS_PER_METRE;
   if (!pose.inspectionTrip && target && step > 0) {
-    const path = inspectionRoutes.get(target);
+    const path = visit ? visit.route(target) : inspectionRoutes.get(target);
     if (path && available > 2 * path.length) pose.inspectionTrip = { id: target, metres: 0 };
   }
   const trip = pose.inspectionTrip;
   if (!trip) return;
-  const path = inspectionRoutes.get(trip.id);
+  const own = visit?.route(trip.id);
+  const path = visit ? own : inspectionRoutes.get(trip.id);
   if (!path) {
     pose.inspectionTrip = undefined;
     return;
@@ -733,8 +828,9 @@ export function followInspection(
     }
     pose.position[0] = a[0] + (dx * distance) / length;
     pose.position[2] = a[1] + (dz * distance) / length;
+    if (visit) pose.position[1] = visit.floor(pose.position[0], pose.position[2]);
     if (trip.metres === path.length && outbound) {
-      pose.rotation = trip.id.startsWith('rm-') ? Math.atan2(-1.6, -4.05) : PI;
+      pose.rotation = own ? own.turn : trip.id.startsWith('rm-') ? Math.atan2(-1.6, -4.05) : PI;
     } else {
       pose.activity = 'walking';
       pose.task = 'Walking between duties';
@@ -901,9 +997,12 @@ const millLoop = (
   lane: number,
   seat: Vec3Tuple,
   job: string
-): CommunityStop[] =>
-  fitPeriod([
+): CommunityStop[] => {
+  // The way on to the pad; its outer point only where the aisle leaves room to turn into it.
+  const up = padSteps(work).filter(([, y, z]) => y > 0 || aisle - z > 0.6);
+  return fitPeriod([
     stop(work, PI, 0, job),
+    ...up.map(via),
     via([work[0], 0, aisle]),
     via([lane, 0, aisle]),
     via([lane, 0, seat[2]]),
@@ -911,7 +1010,9 @@ const millLoop = (
     via([lane, 0, seat[2]]),
     via([lane, 0, aisle]),
     via([work[0], 0, aisle]),
+    ...[...up].reverse().map(via),
   ]);
+};
 
 /** A forklift operator's day: the driving spell at the crew point (stops[0], the
  * stand beside the cab, where the forklift collects them), then a walk to their
@@ -927,6 +1028,31 @@ const forkliftOperatorRoutine = (site: (typeof FORKLIFT_CREW_SITES)[number]): Co
     stop(site.stand, site.standRotation, 0, `Driving ${site.tag}`),
     rest(site.bench, site.benchRotation, FORKLIFT_OPERATOR_REST_HOURS),
   ]);
+
+/**
+ * B4: the packer goes over the floor with the vacuum before his tea. `there` leads from
+ * his post to the drum; from the drum it is down off the pad and into his own lane.
+ */
+const vacuumRound = (there: readonly Vec3Tuple[], lane: number): CommunityStop[] =>
+  PACKING_VACUUM_ON
+    ? [
+        ...there.map(via),
+        ...VACUUM_SPELLS.map(([position, rotation, hours], i) => ({
+          ...stop(position, rotation, hours, VACUUM_TASK),
+          ...(i === 0 && { approachTask: 'Walking between duties' }),
+        })),
+        {
+          ...stop(VACUUM_START, VACUUM_SPELLS[0][1], standardSeconds(14), VACUUM_AWAY_TASK),
+          approachTask: VACUUM_AWAY_TASK,
+        },
+        // Its point on the floor only where the lane leaves room to turn into it, as at the mills.
+        ...[...VACUUM_WAY]
+          .reverse()
+          .filter(([, y, z]) => y > 0 || Math.abs(lane - z) > 0.6)
+          .map(via),
+        via([VACUUM_WAY[0][0], 0, lane]),
+      ]
+    : [];
 
 /** Closed, authored pedestrian circuits stay on the mill side of conveyors.
  * Working if sampled segments clear machine/belt footprints and vehicle lanes.
@@ -947,30 +1073,61 @@ const forkliftOperatorRoutine = (site: (typeof FORKLIFT_CREW_SITES)[number]): Co
  * (offering the tray to passers-by), chosen by this task in CommunityLife. */
 export const COMMUNITY_BAKERY_SERVING_TASK = 'Serving at the bakery';
 
+/** The longer way to the staff room meets nobody at this phase (flourLab.test.ts). */
+const FLOUR_TESTER_PHASE = 2.2;
 /** The quality technician works from a wheelchair at a bench set to seated
  * height, and takes tea at a table with no fixed chair at their place. Every
  * leg is on the level hall floor, clear of the raised process pads. */
-const QUALITY_BENCH_ROUTINE = fitPeriod([
-  stop(QC_BENCH.post, 0, 0, 'Testing flour samples at the quality bench'),
-  via([QC_BENCH.post[0], 0, 0.4]),
-  via([QC_BREAK_TABLE.place[0], 0, 0.4]),
-  stop(QC_BREAK_TABLE.place, 0, 0.8, 'Tea break', 'break', true),
-  via([QC_BREAK_TABLE.place[0], 0, 0.4]),
-  via([QC_BENCH.post[0], 0, 0.4]),
-]);
+// ART B18: the walk to the table on the hall floor goes when B18 is on for good.
+const QUALITY_BENCH_ROUTINE = fitPeriod(
+  FLOUR_LAB_ON
+    ? [
+        stop(QC_BENCH.post, 0, 0, 'Testing flour samples at the quality bench'),
+        ...FLOUR_LAB_TO_TEA.map((point) => via(point)),
+        stop(STAFF_TEA_TABLE.place, STAFF_TEA_TABLE.facing, 0.8, 'Tea break', 'break', true),
+        ...[...FLOUR_LAB_TO_TEA].reverse().map((point) => via(point)),
+      ]
+    : [
+        stop(QC_BENCH.post, 0, 0, 'Testing flour samples at the quality bench'),
+        via([QC_BENCH.post[0], 0, 0.4]),
+        via([QC_BREAK_TABLE.place[0], 0, 0.4]),
+        stop(QC_BREAK_TABLE.place, 0, 0.8, 'Tea break', 'break', true),
+        via([QC_BREAK_TABLE.place[0], 0, 0.4]),
+        via([QC_BENCH.post[0], 0, 0.4]),
+      ]
+);
 /** A packing operator who asked for a quiet room for breaks, in place of the
  * busy benches by the west wall. */
 /** A metre short of the room's door, on the open floor in front of it. */
 const QUIET_ROOM_APPROACH_Z = QUIET_ROOM.centre[2] - QUIET_ROOM.depth / 2 - 1;
+/** From the packing line to that floor: a metre off the inspection desk (its edge
+ * is at z -4.77) between the crews' two lanes, then north of the spill station. */
+const QUIET_ROOM_WAY: readonly Vec3Tuple[] = CLEAR_WAYS
+  ? [
+      ...(WORK_POSTS_ON ? padSteps(WORK_POSTS.packingQuiet.stand) : []),
+      [WORK_POSTS_ON ? WORK_POSTS.packingQuiet.stand[0] : 1, 0, -5.9],
+      [-7.6, 0, -5.9],
+      [-9.4, 0, -4.4],
+      [QUIET_ROOM.doorX, 0, -4.4],
+    ]
+  : // ART A21: goes when A21 is on for good (it runs through the desk)
+    [
+      [1, 0, -4.4],
+      [QUIET_ROOM.doorX, 0, -4.4],
+    ];
 const QUIET_ROOM_ROUTINE = fitPeriod([
-  stop([1, 0, -6.95], PI, 0, 'Checking the packing line'),
-  via([1, 0, -4.4]),
-  via([QUIET_ROOM.doorX, 0, -4.4]),
+  // ART C1: the stand on the floor before the pad goes when C1 is on for good.
+  stop(
+    WORK_POSTS_ON ? WORK_POSTS.packingQuiet.stand : [1, 0, -6.95],
+    PI,
+    0,
+    'Checking the packing line'
+  ),
+  ...QUIET_ROOM_WAY.map(via),
   via([QUIET_ROOM.doorX, 0, QUIET_ROOM_APPROACH_Z]),
   stop(QUIET_ROOM.seat, PI, 0.5, 'Break in the quiet room', 'break', true),
   via([QUIET_ROOM.doorX, 0, QUIET_ROOM_APPROACH_Z]),
-  via([QUIET_ROOM.doorX, 0, -4.4]),
-  via([1, 0, -4.4]),
+  ...[...QUIET_ROOM_WAY].reverse().map(via),
 ]);
 /** Game hours from the start of a loop to the dwell at `index` (no `distance`
  * yet: it is declared after the roster). */
@@ -993,6 +1150,60 @@ const QUIET_ROOM_PHASE = (() => {
   return (((breakAt - booked) % MILL_ROUTINE_HOURS) + MILL_ROUTINE_HOURS) % MILL_ROUTINE_HOURS;
 })();
 
+/** C4: the same day at the mill, with tea at the round table in the staff room. */
+const teaLoop = (
+  work: Vec3Tuple,
+  aisle: number,
+  lane: number,
+  seat: 'n' | 'e' | 's',
+  job: string
+): CommunityStop[] => {
+  const up = padSteps(work).filter(([, y, z]) => y > 0 || aisle - z > 0.6);
+  const there = [...up, [work[0], 0, aisle] as Vec3Tuple, [lane, 0, aisle], ...teaWay(seat, lane)];
+  const { x, z, yaw } = TEA_ROOTS[seat];
+  return fitPeriod([
+    stop(work, PI, 0, job),
+    ...(there as Vec3Tuple[]).map(via),
+    rest([x, 0, z], yaw),
+    ...(there as Vec3Tuple[]).reverse().map(via),
+  ]);
+};
+
+const TEA_DAYS: Readonly<Record<'n' | 'e' | 's', readonly CommunityStop[]>> = {
+  n: teaLoop(
+    WORK_POSTS_ON ? WORK_POSTS.millWest.stand : [-24, 0, 34.05],
+    34.2,
+    WORK_POSTS_ON ? -31.1 : -30.9,
+    'n',
+    'Checking the roller mill'
+  ),
+  e: teaLoop(
+    WORK_POSTS_ON ? WORK_POSTS.millEast.stand : [18, 0, 34.05],
+    35.6,
+    WORK_POSTS_ON ? -32.32 : -32.3,
+    'e',
+    'Adjusting the milling controls'
+  ),
+  s: teaLoop(
+    WORK_POSTS_ON ? WORK_POSTS.engineer.stand : [-10, 0, 34.05],
+    34.9,
+    WORK_POSTS_ON ? -31.71 : -31.6,
+    's',
+    'Equipment inspection'
+  ),
+};
+const teaAt = (stops: readonly CommunityStop[]) =>
+  hoursToDwell(
+    stops,
+    stops.findIndex((s) => s.task === 'Tea break')
+  );
+/** They come in file, the flour tester among them at the hour the laboratory sets. */
+const teaPhase = (seat: 'n' | 'e' | 's') => {
+  const sits =
+    teaAt(QUALITY_BENCH_ROUTINE) - FLOUR_TESTER_PHASE + standardSeconds(TEA_ARRIVES[seat]);
+  return (teaAt(TEA_DAYS[seat]) - sits + 2 * MILL_ROUTINE_HOURS) % MILL_ROUTINE_HOURS;
+};
+
 /** The two town hall clerks' lunch: out of the front door, along the landing,
  * down the ramp on the east side, off its foot landing behind the hall and up
  * the street.
@@ -1008,13 +1219,11 @@ function hallApproach(route: readonly Vec3Tuple[]) {
 // The chair starts at the deeper left landing. Approaching the central
 // sill and reversing there used to leave the casters over the top step.
 const [HALL_DOOR_WHEELCHAIR, ...HALL_CHAIR_APPROACH] = hallApproach(TOWN_HALL_CHAIR_ROUTE);
-const HALL_POSTBOX_STOP = villagePoint(10.6, 0, 25);
-const HALL_OFFICER_TO_FOUNTAIN: readonly Vec3Tuple[] = [
-  villagePoint(9.45, 0, 11.9),
-  villagePoint(6.6, 0, 11.9),
-  villagePoint(6.6, 0, 11.2),
-  villagePoint(2.4, 0, 11.2),
-];
+const HALL_POSTBOX_STOP = villagePoint(PILLAR_BOX.stand[0], 0, PILLAR_BOX.stand[1]);
+// From the stall to the post office across the road, or up the street as it was.
+const HALL_POSTBOX_WAY = PILLAR_BOX.way
+  ? villagePoint(PILLAR_BOX.way[0], 0, PILLAR_BOX.way[1])
+  : hallStreet(12);
 /** The front doorway (COMMUNITY_BUS_LAYOUT.doorway, 1.1 m to its right, 2.4 m ahead) at the stop. */
 const PASSENGER_DOOR: Vec3Tuple = [SHELTER_STEP.x, 0, SHELTER_STEP.z];
 
@@ -1061,25 +1270,52 @@ export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
     id: 'mill-operator-west',
     role: 'Operator',
     district: 'mill',
-    phase: 0,
+    phase: TEA_BREAK_ON ? teaPhase('n') : 0,
     machineId: 'rm-101',
-    stops: millLoop([-24, 0, 34.05], 34.2, -30.9, [-34, 0, -12.45], 'Checking the roller mill'),
+    // ART C1: the three stands behind the mill pad (z 34.05) go when C1 is on for good.
+    // ART C4: the three with tea on the benches by the west wall, and their phases, go when
+    // C4 is on for good.
+    stops: TEA_BREAK_ON
+      ? TEA_DAYS.n
+      : millLoop(
+          WORK_POSTS_ON ? WORK_POSTS.millWest.stand : [-24, 0, 34.05],
+          34.2,
+          WORK_POSTS_ON ? -31.1 : -30.9,
+          [-34, 0, -12.45],
+          'Checking the roller mill'
+        ),
   },
   {
     id: 'mill-operator-east',
     role: 'Operator',
     district: 'mill',
-    phase: 2.3,
+    phase: TEA_BREAK_ON ? teaPhase('e') : 2.3,
     machineId: 'rm-104',
-    stops: millLoop([18, 0, 34.05], 35.6, -32.3, [-34, 0, -8.45], 'Adjusting the milling controls'),
+    stops: TEA_BREAK_ON
+      ? TEA_DAYS.e
+      : millLoop(
+          WORK_POSTS_ON ? WORK_POSTS.millEast.stand : [18, 0, 34.05],
+          35.6,
+          WORK_POSTS_ON ? -32.32 : -32.3,
+          [-34, 0, -8.45],
+          'Adjusting the milling controls'
+        ),
   },
   {
     id: 'mill-engineer',
     role: 'Engineer',
     district: 'mill',
-    phase: 4.2,
+    phase: TEA_BREAK_ON ? teaPhase('s') : 4.2,
     machineId: 'rm-102',
-    stops: millLoop([-10, 0, 34.05], 34.9, -31.6, [-34, 0, -11.55], 'Equipment inspection'),
+    stops: TEA_BREAK_ON
+      ? TEA_DAYS.s
+      : millLoop(
+          WORK_POSTS_ON ? WORK_POSTS.engineer.stand : [-10, 0, 34.05],
+          34.9,
+          WORK_POSTS_ON ? -31.71 : -31.6,
+          [-34, 0, -11.55],
+          'Equipment inspection'
+        ),
   },
   {
     id: 'mill-quality',
@@ -1087,14 +1323,38 @@ export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
     district: 'mill',
     phase: 0.4,
     machineId: 'packer-2',
-    stops: fitPeriod([
-      stop(A.millInspection.position, PI, 0, 'Taking a flour sample'),
-      via([8, 0, -5.2]),
-      via([-33, 0, -5.2]),
-      rest([-34, 0, -4.45], PI / 2),
-      via([-33, 0, -5.2]),
-      via([8, 0, -5.2]),
-    ]),
+    // ART C1: the first of the two goes when C1 is on for good.
+    stops: !WORK_POSTS_ON
+      ? fitPeriod([
+          stop(A.millInspection.position, PI, 0, 'Taking a flour sample'),
+          via([8, 0, -5.2]),
+          via([-33, 0, -5.2]),
+          rest([-34, 0, -4.45], PI / 2),
+          via([-33, 0, -5.2]),
+          via([8, 0, -5.2]),
+        ])
+      : fitPeriod([
+          stop(WORK_POSTS.quality.stand, PI, 0, 'Taking a flour sample'),
+          ...padSteps(WORK_POSTS.quality.stand).map(via),
+          via([WORK_POSTS.quality.stand[0], 0, -5.2]),
+          ...(SAMPLE_ROUND_ON
+            ? [
+                ...SAMPLE_WAY.map(via),
+                stop(
+                  SAMPLE_STAND,
+                  SAMPLE_FACING,
+                  standardSeconds(SAMPLE_SECONDS),
+                  'Testing flour samples at the quality bench'
+                ),
+                ...[...SAMPLE_WAY].reverse().map(via),
+              ]
+            : []),
+          via([-33, 0, -5.2]),
+          rest([-34, 0, -4.45], PI / 2),
+          via([-33, 0, -5.2]),
+          via([WORK_POSTS.quality.stand[0], 0, -5.2]),
+          ...padSteps(WORK_POSTS.quality.stand).reverse().map(via),
+        ]),
   },
   {
     id: 'mill-packer',
@@ -1102,44 +1362,79 @@ export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
     district: 'mill',
     phase: 1.8,
     machineId: 'packer-0',
-    stops: fitPeriod([
-      stop(A.millPacking.position, PI, 0, 'Checking the packing line'),
-      via([-8, 0, -6.4]),
-      via([-33, 0, -6.4]),
-      rest([-34, 0, -7.55], PI / 2),
-      via([-33, 0, -6.4]),
-      via([-8, 0, -6.4]),
-    ]),
+    // ART C1: the first of the two goes when C1 is on for good.
+    stops: !WORK_POSTS_ON
+      ? fitPeriod([
+          stop(A.millPacking.position, PI, 0, 'Checking the packing line'),
+          ...vacuumRound(VACUUM_WAY, -6.9),
+          via([-8, 0, -6.4]),
+          via([-33, 0, -6.4]),
+          rest([-34, 0, -7.55], PI / 2),
+          via([-33, 0, -6.4]),
+          via([-8, 0, -6.4]),
+        ])
+      : fitPeriod([
+          stop(WORK_POSTS.packing.stand, PI, 0, 'Checking the packing line'),
+          ...(PACKING_VACUUM_ON
+            ? vacuumRound([SCALE_WAY[0], VACUUM_WAY[VACUUM_WAY.length - 1]], -6.9)
+            : SCALE_WAY.map(via)),
+          via([-11.3, 0, -6.4]),
+          via([-33, 0, -6.4]),
+          rest([-34, 0, -7.55], PI / 2),
+          via([-33, 0, -6.4]),
+          via([-11.3, 0, -6.4]),
+          ...[...SCALE_WAY].reverse().map(via),
+        ]),
   },
   {
     id: 'mill-supervisor',
     role: 'Supervisor',
     district: 'mill',
     phase: 0.7,
-    stops: fitPeriod([
-      stop([-33, 0, 8], PI / 2, 0, 'Reviewing the shift'),
-      // Overlooks the floor from its own lane rather than stepping across the others.
-      stop([-33, 0, 25], PI / 2, 1.1, 'Inspecting the milling floor'),
-      via([-33, 0, -3.55]),
-      rest([-34, 0, -3.55], PI / 2),
-      via([-33, 0, -3.55]),
-    ]),
+    // ART C1: the first of the two goes when C1 is on for good.
+    stops: !WORK_POSTS_ON
+      ? fitPeriod([
+          stop([-33, 0, 8], PI / 2, 0, 'Reviewing the shift'),
+          // Overlooks the floor from its own lane rather than stepping across the others.
+          stop([-33, 0, 25], PI / 2, 1.1, 'Inspecting the milling floor'),
+          via([-33, 0, -3.55]),
+          rest([-34, 0, -3.55], PI / 2),
+          via([-33, 0, -3.55]),
+        ])
+      : fitPeriod([
+          stop(WORK_POSTS.shiftDesk.stand, WORK_POSTS.shiftDesk.facing, 0, 'Reviewing the shift'),
+          via([-33, 0, WORK_POSTS.barrier.stand[2]]),
+          stop(WORK_POSTS.barrier.stand, PI / 2, 1.1, 'Inspecting the milling floor'),
+          via([-33, 0, WORK_POSTS.barrier.stand[2]]),
+          via([-33, 0, -3.55]),
+          rest([-34, 0, -3.55], PI / 2),
+          via([-33, 0, -3.55]),
+        ]),
   },
   {
     id: 'village-baker',
     role: 'Baker',
     district: 'village',
     phase: 0.1,
-    stops: [
-      stop(A.bakeryCustomer.position, PI / 2, 1.4, 'Setting out fresh bread'),
-      stop([-175.1, 0, 5], PI / 2, 0.7, COMMUNITY_BAKERY_SERVING_TASK),
-      stop([-177, 0, 5], PI, 0.3, 'A moment outside', 'idle'),
-      via([-175.1, 0, 5]),
-    ],
+    stops: LOAF_ON
+      ? // Behind the counter all day, face to the square, for whoever comes to buy.
+        [stop(BAKER_STAND.stand, BAKER_STAND.facing, 14, 'Setting out fresh bread')]
+      : // ART C13: these stops, and the approach below, go when C13 is on for good.
+        [
+          stop(
+            WORK_POSTS_ON ? WORK_POSTS.counter.stand : A.bakeryCustomer.position,
+            PI / 2,
+            1.4,
+            'Setting out fresh bread'
+          ),
+          stop([-175.1, 0, 5], PI / 2, 0.7, COMMUNITY_BAKERY_SERVING_TASK),
+          stop([-177, 0, 5], PI, 0.3, 'A moment outside', 'idle'),
+          via([-175.1, 0, 5]),
+        ],
     day: {
       ...COMMUNITY_OPENING_HOURS.shops,
       door: A.bakeryDoor.position,
-      approach: [[-175.1, 0, 5]],
+      approach: [LOAF_ON ? BAKER_WAY : [-175.1, 0, 5]],
     },
   },
   {
@@ -1170,7 +1465,14 @@ export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
       stop(A.allotmentGardener.position, 0, 1.2, 'Tending the vegetables'),
       via([-215.35, 0, 9]),
       via(A.allotmentGate.position),
-      stop([-206, 0, 9], -PI / 2, 0.4, 'Resting beside the allotment', 'idle'),
+      // ART C12: facing the street, to see the cyclist by. The -1 goes when C12 is on for good.
+      stop(
+        [-206, 0, 9],
+        ((ROUNDS_ON ? 1 : -1) * PI) / 2,
+        0.4,
+        'Resting beside the allotment',
+        'idle'
+      ),
       via(A.allotmentGate.position),
       via([-215.35, 0, 9]),
     ],
@@ -1224,7 +1526,7 @@ export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
     id: 'mill-quality-bench',
     role: 'Quality',
     district: 'mill',
-    phase: 1.15,
+    phase: FLOUR_LAB_ON ? FLOUR_TESTER_PHASE : 1.15,
     mobility: 'wheelchair',
     stops: QUALITY_BENCH_ROUTINE,
   },
@@ -1244,9 +1546,9 @@ export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
     mobility: 'wheelchair',
     stops: [
       stop(villagePoint(9.6, 0, 9.6), -PI / 2, 0.3, 'Buying lunch at the market stall', 'idle'),
-      via(hallStreet(12)),
+      via(HALL_POSTBOX_WAY),
       stop(HALL_POSTBOX_STOP, PI / 2, 0.12, "Posting the council's letters"),
-      via(hallStreet(12)),
+      via(HALL_POSTBOX_WAY),
     ],
     day: {
       open: 12,
@@ -1261,13 +1563,10 @@ export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
     district: 'village',
     phase: 0,
     mobility: 'long-cane',
-    // Round the market stall's south end and the square's bench, never across
-    // the foot of the town hall steps.
+    // The way to the stall and back takes half of the hour and a half: there was never time
+    // for a round by the fountain, whose way now leads through the hall's privet.
     stops: [
-      stop(villagePoint(9.45, 0, 10.6), -PI / 2, 0.3, 'Buying lunch at the market stall', 'idle'),
-      ...HALL_OFFICER_TO_FOUNTAIN.map(via),
-      stop(villagePoint(2.4, 0, 8.4), (-3 * PI) / 4, 0.25, 'A few minutes by the fountain', 'idle'),
-      ...[...HALL_OFFICER_TO_FOUNTAIN].reverse().map(via),
+      stop(villagePoint(9.45, 0, 10.6), -PI / 2, 0.6, 'Buying lunch at the market stall', 'idle'),
     ],
     day: {
       open: 13.75,
@@ -1280,6 +1579,8 @@ export const COMMUNITY_ROSTER: readonly CommunityPerson[] = [
   ...millCommuters(PASSENGER_DOOR, WALK_HOURS_PER_METRE),
   meadowErrand('meadow-bread', 0, 7, 16.5, 'Choosing a loaf', 'Looking over the bicycle'),
   meadowErrand('meadow-fruit', 2, 8.7, 18, 'Choosing fruit', 'Comparing the cheeses'),
+  // The market in the square (C10): at the end, like everybody new.
+  ...marketRoster(HALL_DOOR_WHEELCHAIR, HALL_CHAIR_APPROACH),
 ];
 
 export const communityHour = (hour: number): number =>
@@ -1540,7 +1841,9 @@ export function placeShuttleRider(
 const BENCH_ROOT_Y = A.busSeat.seatHeight! - 0.46;
 const PLATFORM_Y = SHELTER_STEP.top;
 /** Each commuter's own place on the shelter bench, and the kerb spot in front of it. */
-const COMMUTERS: Readonly<Record<string, { seat: CommunityStop; kerb: Vec3Tuple }>> = {
+const COMMUTERS: Readonly<
+  Record<string, { seat: CommunityStop; kerb: Vec3Tuple; round?: Vec3Tuple }>
+> = {
   'bus-arriving': {
     seat: stop([29.55, BENCH_ROOT_Y, 140.5], -PI / 2, 0, 'Resting at the shelter', 'break', true),
     kerb: [28.4, PLATFORM_Y, 140.5],
@@ -1548,6 +1851,8 @@ const COMMUTERS: Readonly<Record<string, { seat: CommunityStop; kerb: Vec3Tuple 
   'bus-departing': {
     seat: stop([29.55, BENCH_ROOT_Y, 139], -PI / 2, 0, 'Resting at the shelter', 'break', true),
     kerb: [28.4, PLATFORM_Y, 139],
+    // The straight line from the door to this seat runs through the shelter's front post.
+    round: CLEAR_WAYS ? [27.7, PLATFORM_Y, 138.7] : undefined,
   },
 };
 /** Bus phases: the alighting commuter steps off once the doors have opened; the
@@ -1559,15 +1864,17 @@ const STAND_AT = BUS_APPROACH_START;
 // Short acceleration/braking ramps preserve the path and timing with a bounded steady walk.
 // Working if endpoints have zero velocity and the middle remains a steady walk.
 const PASSENGER_RAMP = 0.12;
-const easedWalkHours = (from: Vec3Tuple, to: Vec3Tuple) =>
-  (distance(from, to) * WALK_HOURS_PER_METRE) / (1 - PASSENGER_RAMP);
+const metresRound = (from: Vec3Tuple, to: Vec3Tuple, round?: Vec3Tuple) =>
+  round ? distance(from, round) + distance(round, to) : distance(from, to);
+const easedWalkHours = (from: Vec3Tuple, to: Vec3Tuple, round?: Vec3Tuple) =>
+  (metresRound(from, to, round) * WALK_HOURS_PER_METRE) / (1 - PASSENGER_RAMP);
 /** Game hours a commuter takes from the bus door to the bench, or from the kerb
  * to the door. The steady middle of the eased walk runs at 1 / (1 - ramp) of
  * the mean pace, which is the walking speed. */
 export function communityPassengerWalkHours(id: string, leg: 'alight' | 'board') {
   const commuter = COMMUTERS[id] ?? COMMUTERS['bus-arriving'];
   return leg === 'alight'
-    ? easedWalkHours(PASSENGER_DOOR, commuter.seat.position)
+    ? easedWalkHours(PASSENGER_DOOR, commuter.seat.position, commuter.round)
     : easedWalkHours(commuter.kerb, PASSENGER_DOOR);
 }
 function easePassenger(t: number) {
@@ -1615,7 +1922,7 @@ const shuttleBays = Array.from({ length: 4 }, (_, run) => {
           start +
           (arriving ? ALIGHT_AT : BOARD_AT + communityPassengerWalkHours(person.id, 'board'));
         const stop = COMMUTERS[person.id];
-        next = arriving ? stop.seat.position : stop.kerb;
+        next = arriving ? (stop.round ?? stop.seat.position) : stop.kerb;
       } else continue;
       const turn = Math.atan2(next[0] - PASSENGER_DOOR[0], next[2] - PASSENGER_DOOR[2]) - PI / 2;
       riders.push({ id: person.id, hour, turn, walking: person.mobility !== 'wheelchair' });
@@ -1659,6 +1966,79 @@ export function shuttleCrossing(hour: number) {
   return peak;
 }
 
+/** Off the lift the two shelter passengers already walk at world height. */
+function shelterFloor(x: number, z: number) {
+  const rise = shelterStepMetres(x, z);
+  return LIFT_SILL + (PLATFORM_Y - LIFT_SILL) * smoothSeat(0.5 + rise / SHELTER_STEP.going);
+}
+
+const passengerTrips = new Map<string, PassengerTrips>();
+function passengerTripsOf(id: string): PassengerTrips {
+  let trips = passengerTrips.get(id);
+  if (!trips) {
+    trips = layPassengerTrips({
+      id,
+      door: PASSENGER_DOOR,
+      ...(COMMUTERS[id] ?? COMMUTERS['bus-arriving']),
+      boarding: communityPassengerWalkHours(id, 'board'),
+      off: ALIGHT_AT,
+      risen: STAND_AT + COMMUNITY_SEAT_RAMP.up + COMMUNITY_SEAT_RAMP.standing,
+      board: BOARD_AT,
+      floor: shelterFloor,
+    });
+    passengerTrips.set(id, trips);
+  }
+  return trips;
+}
+/** C2: the same two, their walks in steps (`passengerWalking.ts`). True when they are on one, or
+ * sitting down from it; riding, `samplePassenger` has them. */
+function walkPassenger(
+  id: string,
+  hour: number,
+  out: CommunityPose,
+  previousSeat: CommunityPose['seat']
+): boolean {
+  const p = sampleCommunityBus(hour).phase;
+  const role = commuterRole(id, hour);
+  const { alight, kerb, enter, front } = passengerTripsOf(id);
+  if (role === 'away' || (role === 'alight' && p < alight.begins)) return false;
+  if (role === 'board' && p >= enter.ends) return false;
+  const { seat } = COMMUTERS[id] ?? COMMUTERS['bus-arriving'];
+  out.visible = true;
+  out.seated = false;
+  out.activity = 'walking';
+  out.ownTurn = true;
+  if (role === 'alight' ? p >= alight.ends : p < kerb.begins) {
+    const { up, down } = COMMUNITY_SEAT_RAMP;
+    const amount =
+      role === 'alight'
+        ? smoothSeat((p - alight.ends) / down)
+        : 1 - smoothSeat((p - STAND_AT) / up);
+    for (let axis = 0; axis < 3; axis += 2)
+      out.position[axis] = front[axis] + (seat.position[axis] - front[axis]) * amount;
+    out.position[1] = BENCH_ROOT_Y;
+    out.rotation = seat.rotation;
+    out.steps = undefined;
+    out.seated = true;
+    out.activity = 'break';
+    out.task = seat.task;
+    setSeatCue(out, previousSeat, seat, amount, 1);
+    return true;
+  }
+  const trip = role === 'alight' ? alight : p < enter.begins ? kerb : enter;
+  placePassenger(out, trip, p, shelterFloor);
+  out.task =
+    trip === alight
+      ? 'Leaving the bus'
+      : trip === enter
+        ? 'Boarding the bus'
+        : p < kerb.ends
+          ? 'Walking to the kerb'
+          : 'Waiting for Route 42';
+  if (trip === kerb && p >= kerb.ends) out.activity = 'idle';
+  return true;
+}
+
 /** Two commuters: each steps off one run, sits on the bench with the same seat
  * ramps as the mill rests, and boards the next. Working if they only appear or
  * disappear in the open bus doorway and never pop between standing and seated. */
@@ -1669,11 +2049,12 @@ function samplePassenger(
   previousSeat: CommunityPose['seat']
 ) {
   const commuter = COMMUTERS[id] ?? COMMUTERS['bus-arriving'];
-  const { seat, kerb } = commuter;
+  const { seat, kerb, round } = commuter;
   const p = sampleCommunityBus(hour).phase,
     role = commuterRole(id, hour);
   let from: Vec3Tuple = PASSENGER_DOOR,
     to: Vec3Tuple = seat.position,
+    via: Vec3Tuple | undefined,
     t = 0,
     support = 0;
   out.visible = true;
@@ -1681,10 +2062,11 @@ function samplePassenger(
   out.rotation = seat.rotation;
   out.activity = 'idle';
   out.task = 'Waiting for Route 42';
-  const walk = (a: Vec3Tuple, b: Vec3Tuple, start: number) => {
+  const walk = (a: Vec3Tuple, b: Vec3Tuple, start: number, bend?: Vec3Tuple) => {
     from = a;
     to = b;
-    t = Math.max(0, Math.min(1, (p - start) / easedWalkHours(a, b)));
+    via = bend;
+    t = Math.max(0, Math.min(1, (p - start) / easedWalkHours(a, b, bend)));
     out.rotation = Math.atan2(b[0] - a[0], b[2] - a[2]);
     out.activity = 'walking';
   };
@@ -1702,15 +2084,20 @@ function samplePassenger(
     // Riding, or still on the bus: held in its doorway, out of sight.
     from = to = PASSENGER_DOOR;
     out.visible = false;
-    out.rotation = Math.atan2(seat.position[0] - from[0], seat.position[2] - from[2]);
+    out.rotation = Math.atan2(
+      (round ?? seat.position)[0] - from[0],
+      (round ?? seat.position)[2] - from[2]
+    );
     out.task = 'Riding Route 42';
   } else if (role === 'alight') {
-    walk(PASSENGER_DOOR, seat.position, ALIGHT_AT);
+    walk(PASSENGER_DOOR, seat.position, ALIGHT_AT, round);
     out.task = 'Leaving the bus';
     if (t >= 1)
-      seated(smoothSeat((p - ALIGHT_AT - easedWalkHours(from, to)) / COMMUNITY_SEAT_RAMP.down));
+      seated(
+        smoothSeat((p - ALIGHT_AT - easedWalkHours(from, to, round)) / COMMUNITY_SEAT_RAMP.down)
+      );
     else {
-      const segment = distance(from, to),
+      const segment = metresRound(from, to, round),
         window = Math.min(0.6, segment * 0.45),
         remaining = segment * (1 - easePassenger(t));
       if (remaining < window) {
@@ -1746,11 +2133,18 @@ function samplePassenger(
     }
   }
   const eased = easePassenger(t);
-  for (let i = 0; i < 3; i++) out.position[i] = from[i] + (to[i] - from[i]) * eased;
-  const rise = shelterStepMetres(out.position[0], out.position[2]);
-  // Off the lift the two shelter passengers already walk at world height.
-  const platform =
-    LIFT_SILL + (PLATFORM_Y - LIFT_SILL) * smoothSeat(0.5 + rise / SHELTER_STEP.going);
+  if (via && t < 1) {
+    // Round a bend: the same eased metres, measured along the two sides of it.
+    const first = distance(from, via),
+      metres = eased * (first + distance(via, to)),
+      past = metres > first,
+      a = past ? via : from,
+      b = past ? to : via,
+      along = past ? (metres - first) / distance(via, to) : metres / first;
+    for (let i = 0; i < 3; i++) out.position[i] = a[i] + (b[i] - a[i]) * along;
+    out.rotation = Math.atan2(b[0] - a[0], b[2] - a[2]);
+  } else for (let i = 0; i < 3; i++) out.position[i] = from[i] + (to[i] - from[i]) * eased;
+  const platform = shelterFloor(out.position[0], out.position[2]);
   // Seat support settles the root onto the bench height (WorkerModel adds the
   // bus floor offset back to the soles).
   out.position[1] = platform - (PLATFORM_Y - BENCH_ROOT_Y) * support;
@@ -1790,6 +2184,8 @@ export function sampleCommunityPerson(
   out.departingDuty = undefined;
   out.aboard = undefined;
   out.coachStep = out.coachPace = out.coachSide = out.bellReach = out.lapel = undefined;
+  out.ownTurn = undefined;
+  if (WALKING.value <= 0) out.steps = undefined;
   if (person.role === 'Cyclist') {
     const cycle = sampleCommunityCyclist(hour);
     out.position[0] = cycle.x;
@@ -1797,13 +2193,14 @@ export function sampleCommunityPerson(
     out.position[2] = cycle.z;
     out.rotation = cycle.rotation;
     out.activity = 'walking';
-    out.task = 'Cycling along the village street';
+    out.task = cycle.stopped >= 0 ? 'Stopping at the bakery' : 'Cycling along the village street';
     out.seated = false;
     out.visible = cycle.visible;
     return out;
   }
   if (person.id === 'village-courier') {
     const delivery = sampleCommunityDelivery(hour);
+    if (ROUNDS_ON) return placeCourier(out, delivery);
     out.position[0] = delivery.x;
     out.position[1] = 0;
     out.position[2] = delivery.z;
@@ -1820,25 +2217,37 @@ export function sampleCommunityPerson(
     out.seated = false;
     out.visible = delivery.visible;
     out.task = delivery.moving ? 'Moving the empty handcart' : 'Checking the empty return cart';
+    const trip = WALKING.value > 0 ? courierTrip(at) : null;
+    if (trip) {
+      placeOnPlan(out, trip.plan, courierSecond(trip, at));
+      // Hands off the cart before the turn away from it.
+      if (!delivery.moving && !delivery.cartGrip && courierTrip(at + COURIER_LETS_GO) !== trip)
+        out.activity = 'idle';
+    } else out.steps = undefined;
     return out;
   }
   if (person.district === 'bus') {
+    if (WALKING.value > 0 && walkPassenger(person.id, hour, out, previousSeat)) return out;
+    out.steps = undefined;
+    out.ownTurn = undefined;
+    // ART C2: only the ride itself is left of this when C2 is on for good.
     samplePassenger(person.id, hour, out, previousSeat);
     return out;
   }
   const h = communityHour(hour);
   if (person.day) {
-    const { open, close } = person.day;
+    // C15: a few steps indoors before the doorstep and after it, and the hours between them kept.
+    const inside = DOORS_OPEN ? indoorDay(person, dayStops(person)) : null;
+    const open = person.day.open - (inside?.before ?? 0);
+    const close = person.day.close + (inside?.after ?? 0);
     out.visible = h >= open && h < close;
-    sampleRoute(
-      person.district === 'commute' ? person.stops : villageDay(person),
-      Math.max(0, Math.min(close - open, h - open)),
-      false,
-      out,
-      previousSeat,
-      person.district === 'commute'
-    );
-    if (person.district === 'meadow' && out.task === 'At home') out.visible = false;
+    const into = Math.max(0, Math.min(close - open, h - open));
+    const stops = inside?.stops ?? dayStops(person);
+    if (WALKING.value > 0) walkRoute(person, stops, into, false, out, previousSeat, routeTrip);
+    // ART C2: goes when C2 is on for good.
+    else sampleRoute(stops, into, false, out, previousSeat, person.district === 'commute');
+    if (person.district === 'meadow' && out.task === 'At home')
+      out.visible = !!inside?.passages.some((passage) => passageOpen(passage, h) > 0);
     if (!out.visible) {
       out.activity = 'idle';
       out.task = 'At home';
@@ -1860,7 +2269,10 @@ export function sampleCommunityPerson(
   const period = routineDuration(person);
   const elapsed =
     ((((Number.isFinite(hour) ? hour : 12) + person.phase) % period) + period) % period;
-  sampleRoute(person.stops, elapsed, true, out, previousSeat, person.district === 'mill');
+  if (WALKING.value > 0)
+    walkRoute(person, person.stops, elapsed, true, out, previousSeat, routeTrip);
+  // ART C2: goes when C2 is on for good.
+  else sampleRoute(person.stops, elapsed, true, out, previousSeat, person.district === 'mill');
   if (person.mobility === 'wheelchair') seatInOwnChair(out);
   return out;
 }
@@ -1872,6 +2284,28 @@ export function sampleCommunityPerson(
 function seatInOwnChair(out: CommunityPose) {
   out.seated = true;
   out.seat = undefined;
+}
+
+/** C12: the courier at a door, at the cart, or on the way from one to the other. */
+function placeCourier(out: CommunityPose, delivery: CommunityDelivery) {
+  const { round } = delivery;
+  if (round) placeOnPlan(out, round.plan, round.on);
+  else {
+    out.position[0] = delivery.x;
+    out.position[1] = 0;
+    out.position[2] = delivery.z;
+    out.rotation = delivery.rotation;
+    out.steps = undefined;
+    out.ownTurn = undefined;
+  }
+  out.activity = round?.walking ? 'walking' : 'idle';
+  out.seated = false;
+  out.visible = delivery.visible;
+  out.task =
+    !round || round.does === 'haul' || round.does === 'let-go' || round.does === 'grasp'
+      ? 'On the round with the handcart'
+      : 'Taking the post to a door';
+  return out;
 }
 
 const villageDays = new WeakMap<CommunityPerson, readonly CommunityStop[]>();
@@ -1902,7 +2336,16 @@ function villageDay(person: CommunityPerson): readonly CommunityStop[] {
   return day;
 }
 
-/** Walk `stops` at `elapsed` game hours in; `loop` routes wrap, others hold the last stop. */
+const dayStops = (person: CommunityPerson) =>
+  person.district === 'commute' ? person.stops : villageDay(person);
+/** Somebody's ways through their door, in and out, through the day (C15). */
+export const doorsOf = (person: CommunityPerson) =>
+  (person.day && indoorDay(person, dayStops(person))?.passages) || [];
+/** Give the doors their day: who goes through each, and when. */
+export const layOutDoors = () => setPassages(COMMUNITY_ROSTER.flatMap(doorsOf));
+
+/** Walk `stops` at `elapsed` game hours in; `loop` routes wrap, others hold the last stop.
+ * ART C2: goes, with its call sites, when C2 is on for good. */
 function sampleRoute(
   stops: readonly CommunityStop[],
   elapsed: number,
@@ -2043,7 +2486,17 @@ export function communityStillHour(person: CommunityPerson, hour: number): numbe
   const h = communityHour(hour);
   if (person.role === 'Cyclist') {
     const { open, close } = COMMUNITY_ACTIVITY_HOURS.cycling;
+    // C12: on a foot at the bakery since the last stop there, not at the street end all day.
+    if (ROUNDS_ON && h >= open && h < close) return hour - Math.max(0, h - lastStop(h) - 1e-9);
     return h >= open && h < close ? hour - (h - open) : hour;
+  }
+  if (ROUNDS_ON && person.id === 'village-courier') {
+    const round = courierRound(h);
+    if (!round) return hour;
+    // At the end of what came before while she walks, and at the start of what she does standing:
+    // a hair to that side of the moment between, or rounding would choose the side.
+    const leaves = round.walking && round.begins > COMMUNITY_COURIER_SCHEDULE.start;
+    return hour - Math.max(0, h - round.begins + (leaves ? STILL_EPSILON : -1e-9));
   }
   stillScratch.seat = undefined;
   const pose = sampleCommunityPerson(person, hour, stillScratch);
@@ -2055,6 +2508,8 @@ export function communityStillHour(person: CommunityPerson, hour: number): numbe
   if (person.shuttle && !routeTrip.afterDwell) return hour - routeTrip.into - STILL_EPSILON;
   if (person.id === 'village-courier') {
     const s = COMMUNITY_COURIER_SCHEDULE;
+    const trip = WALKING.value > 0 ? courierTrip(h) : null;
+    if (trip) return hour - (h - trip.begins) - (trip.rested ? STILL_EPSILON : 0);
     const [start, fromDwell] =
       h < s.parked
         ? [s.start, false]
@@ -2071,7 +2526,9 @@ export function communityStillHour(person: CommunityPerson, hour: number): numbe
       pose.task === 'Leaving the bus'
         ? ALIGHT_AT
         : pose.task === 'Boarding the bus'
-          ? BOARD_AT
+          ? WALKING.value > 0
+            ? passengerTripsOf(person.id).enter.begins
+            : BOARD_AT
           : STAND_AT + COMMUNITY_SEAT_RAMP.up + COMMUNITY_SEAT_RAMP.standing;
     return hour - (p - start) - (start === ALIGHT_AT ? 0 : STILL_EPSILON);
   }
@@ -2199,9 +2656,36 @@ function walkCorner(from: Vec3Tuple, via: Vec3Tuple, to: Vec3Tuple, t: number) {
   };
 }
 
-export function sampleCommunityDelivery(hour: number) {
+const courierTrip = createCourierWalk({
+  ...COMMUNITY_COURIER_SCHEDULE,
+  entry: [COURIER_X, 0, COURIER_ENTRY_Z],
+  handle: [COURIER_X, 0, COURIER_PARK_Z],
+  side: COURIER_SIDE,
+  check: COURIER_INSPECT,
+});
+const courierSteps = createWalkState();
+const COURIER_LETS_GO = standardSeconds(1.2);
+
+export interface CommunityDelivery {
+  x: number;
+  z: number;
+  rotation: number;
+  cartX: number;
+  cartZ: number;
+  visible: boolean;
+  cartVisible: boolean;
+  moving: boolean;
+  delivered: boolean;
+  loaded: boolean;
+  cartGrip: 'push' | 'pull' | undefined;
+  /** C12: what the courier is at; null while away. */
+  round: CourierRound | null;
+}
+export function sampleCommunityDelivery(hour: number): CommunityDelivery {
   const h = communityHour(hour),
     s = COMMUNITY_COURIER_SCHEDULE;
+  // ART C12: the empty cart's one stand, and all below, goes when C12 is on for good.
+  if (ROUNDS_ON) return sampleRound(h);
   let handleZ = COURIER_PARK_Z,
     x = COURIER_X,
     z = COURIER_PARK_Z,
@@ -2247,6 +2731,14 @@ export function sampleCommunityDelivery(hour: number) {
     moving = true;
     cartGrip = 'pull';
   }
+  // C2: the same morning in steps, the cart starting and stopping with the hands on it.
+  const trip = WALKING.value > 0 ? courierTrip(h) : null;
+  if (trip) {
+    const at = trip.plan.sample(courierSecond(trip, h), courierSteps);
+    ({ x, z, yaw: rotation } = at);
+    moving = h > s.start && courierSecond(trip, h) < trip.plan.seconds;
+    if (cartGrip) handleZ = z;
+  }
   const cartZ = handleZ - CART_HANDLE;
   const window = h >= s.start && h < s.gone;
   return {
@@ -2261,6 +2753,47 @@ export function sampleCommunityDelivery(hour: number) {
     delivered: false,
     loaded: false,
     cartGrip,
+    round: null,
+  };
+}
+
+const roundSteps = createWalkState();
+/** C12: from door to door with letters, parcels and flowers. They stand for no order, so the
+ * cart is never `loaded` and nothing is `delivered`; what is on it is in `round`. */
+function sampleRound(h: number): CommunityDelivery {
+  const round = courierRound(h);
+  const away = COMMUNITY_STREET_END_Z;
+  if (!round)
+    return {
+      x: CART_X,
+      z: away,
+      rotation: h < COMMUNITY_COURIER_SCHEDULE.start ? PI : 0,
+      cartX: CART_X,
+      cartZ: away,
+      visible: false,
+      cartVisible: false,
+      moving: false,
+      delivered: false,
+      loaded: false,
+      cartGrip: undefined,
+      round,
+    };
+  const at = round.plan.sample(round.on, roundSteps);
+  const hauls = round.does === 'haul';
+  if (hauls) round.cartZ = at.z - CART_REACH[round.grip];
+  return {
+    x: at.x,
+    z: at.z,
+    rotation: at.yaw,
+    cartX: CART_X,
+    cartZ: round.cartZ,
+    visible: true,
+    cartVisible: true,
+    moving: round.walking,
+    delivered: false,
+    loaded: false,
+    cartGrip: hauls ? round.grip : undefined,
+    round,
   };
 }
 
@@ -2320,7 +2853,9 @@ export const COMMUNITY_CYCLE_SPEED_MPS =
  * The courier's morning cart stop ends before cycling hours begin. The rider
  * comes in from the street end at opening and leaves by it at closing.
  */
-export function sampleCommunityCyclist(hour: number) {
+export function sampleCommunityCyclist(hour: number): CyclistRound {
+  // ART C12: the 21 m up and down, and all below, goes when C12 is on for good.
+  if (ROUNDS_ON) return cyclistRound(communityHour(hour));
   const h = communityHour(hour),
     radius = CYCLE_RADIUS,
     straight = CYCLE_STRAIGHT,
@@ -2361,6 +2896,12 @@ export function sampleCommunityCyclist(hour: number) {
     rotation,
     visible: h >= open && h < close,
     pedalPhase: (travelled / 2.2) * Math.PI * 2,
+    lean: 0,
+    down: 0,
+    stopped: -1,
+    wave: 0,
+    waved: 0,
+    look: 0,
   };
 }
 

@@ -147,7 +147,7 @@ describe('SCADA alarm bell notices follow the language', () => {
     expect(alertText(filed).message).toContain('at or above');
     setLocale('pt-BR');
     try {
-      expect(alertText(filed).message).toContain('igual ou acima do');
+      expect(alertText(filed).message).toContain('igual ou superior ao');
     } finally {
       setLocale('en');
     }
@@ -167,7 +167,7 @@ describe('SCADA alarm bell notices follow the language', () => {
     setLocale('pt-BR');
     try {
       expect(alertText(returned).message).toContain('Voltou ao normal');
-      expect(alertText(returned).message).toContain('igual ou acima do');
+      expect(alertText(returned).message).toContain('igual ou superior ao');
     } finally {
       setLocale('en');
       useUIStore.setState({ alerts: [] });

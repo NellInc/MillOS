@@ -1,9 +1,21 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
-import { MapPin, ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
+import { MapPin, ChevronDown, ChevronUp, Flame, LocateFixed, Plus, Trash2 } from 'lucide-react';
 import { speedZoneName, useSafetyStore } from '../../stores/safetyStore';
 import { useUIStore } from '../../stores/uiStore';
+import { useForkliftDriveStore } from '../../stores/forkliftDriveStore';
+import { galleryLift } from '../../stores/galleryLift';
+import { useLogisticsLayoutStore } from '../../stores/logisticsLayoutStore';
+import { route42 } from '../../stores/route42Ride';
+import { useSpeedZoneDraft } from '../../stores/speedZoneDraft';
+import { drivenLogisticsRoute } from '../../simulation/logisticsRuntime';
+import {
+  busiestIncidentSpot,
+  zoneFromFields,
+  zoneTouchesRoute,
+} from '../../simulation/speedZonePlacement';
+import { firstPersonPose } from '../../utils/firstPersonPose';
 import { formatFixed, formatGrouped, useT } from '../../i18n';
 import { zoneCustomizationPanelMessages } from './ZoneCustomizationPanel.messages';
 
@@ -13,6 +25,19 @@ const formatZoneNumber = (value: number): string =>
     maximumFractionDigits: 2,
     useGrouping: false,
   });
+
+const toTenth = (value: number): number => {
+  const rounded = Math.round(value * 10) / 10;
+  return rounded === 0 ? 0 : rounded;
+};
+
+/** On foot at floor level: not driving, on the bus or up on the gallery. */
+const standingOnFloor = (): boolean =>
+  firstPersonPose.active &&
+  !useForkliftDriveStore.getState().drivenId &&
+  !route42.riding &&
+  !galleryLift.upstairs &&
+  !galleryLift.moving;
 
 export const ZoneCustomizationPanel: React.FC = () => {
   const reducedMotion = useReducedMotion();
@@ -30,6 +55,32 @@ export const ZoneCustomizationPanel: React.FC = () => {
   const addSpeedZone = useSafetyStore((state) => state.addSpeedZone);
   const removeSpeedZone = useSafetyStore((state) => state.removeSpeedZone);
   const theme = useUIStore((state) => state.theme);
+  const walking = useUIStore((state) => state.fpsMode);
+  const driving = useForkliftDriveStore((state) => state.drivenId !== null);
+  const busiest = busiestIncidentSpot(useSafetyStore((state) => state.incidentHeatMap));
+  const routePoints = useLogisticsLayoutStore((state) => state.layout.routes);
+  // The routes as driven, corners rounded, which is where the zone acts.
+  const routes = useMemo(
+    () =>
+      (['shipping', 'receiving'] as const).map(
+        (dock) => drivenLogisticsRoute(dock, routePoints[dock]).path
+      ),
+    [routePoints]
+  );
+  // What Add would add now. The floor draws it, with the zones already set,
+  // for as long as the form is open (ForkliftSystem).
+  const formOpen = expanded && showAddForm;
+  const { x: fieldX, z: fieldZ, radius: fieldRadius } = newZone;
+  const draft = useMemo(
+    () => zoneFromFields({ x: fieldX, z: fieldZ, radius: fieldRadius }),
+    [fieldX, fieldZ, fieldRadius]
+  );
+  useEffect(() => {
+    useSpeedZoneDraft.setState({ draft: formOpen ? draft : null });
+  }, [formOpen, draft]);
+  useEffect(() => () => useSpeedZoneDraft.setState({ draft: null }), []);
+  const placeAt = (x: number, z: number) =>
+    setNewZone((zone) => ({ ...zone, x: String(toTenth(x)), z: String(toTenth(z)) }));
   // Opening and closing the form, and removing a zone, unmount the control
   // that was pressed. Focus follows to its replacement once that has mounted.
   // Working if a keyboard user never lands on <body> while editing zones.
@@ -69,20 +120,18 @@ export const ZoneCustomizationPanel: React.FC = () => {
 
   const handleAddZone = () => {
     if (newZone.name.trim()) {
-      const x = Number.parseFloat(newZone.x);
-      const z = Number.parseFloat(newZone.z);
-      const r = Number.parseFloat(newZone.radius);
-      addSpeedZone({
-        name: newZone.name.trim(),
-        x: Number.isFinite(x) ? x : 0,
-        z: Number.isFinite(z) ? z : 0,
-        radius: Number.isFinite(r) ? Math.max(0.5, r) : 4,
-      });
+      addSpeedZone({ name: newZone.name.trim(), ...draft });
       setNewZone({ name: '', x: '0', z: '0', radius: '4' });
       setShowAddForm(false);
       focusNext.current = addButtonRef;
     }
   };
+
+  const placeButtonClass = `inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded px-2 text-xs transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+    theme === 'light'
+      ? 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+      : 'bg-slate-700 hover:bg-slate-600 text-white'
+  }`;
 
   return (
     <div
@@ -140,7 +189,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                         {zoneName}
                       </div>
                       <div
-                        className={`text-[11px] tabular-nums ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+                        className={`text-[0.6875rem] tabular-nums ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                       >
                         {t('zoneGeometry', {
                           x: formatZoneNumber(zone.x),
@@ -153,7 +202,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleRemoveClick(zone.id)}
-                        className="opacity-100 min-h-11 min-w-11 px-2 py-1 rounded text-[10px] font-semibold bg-red-700 hover:bg-red-600 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 transition-all motion-reduce:transition-none whitespace-nowrap"
+                        className="opacity-100 min-h-11 min-w-11 px-2 py-1 rounded text-[0.6875rem] font-semibold bg-red-700 hover:bg-red-600 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 transition-all motion-reduce:transition-none whitespace-nowrap"
                         title={t('confirmRemove', { name: zoneName })}
                         aria-label={t('confirmRemove', { name: zoneName })}
                       >
@@ -206,7 +255,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                   <div>
                     <label
                       htmlFor="zone-x"
-                      className={`text-[11px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+                      className={`text-[0.6875rem] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                     >
                       X
                     </label>
@@ -225,7 +274,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                   <div>
                     <label
                       htmlFor="zone-z"
-                      className={`text-[11px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+                      className={`text-[0.6875rem] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                     >
                       Z
                     </label>
@@ -244,7 +293,7 @@ export const ZoneCustomizationPanel: React.FC = () => {
                   <div>
                     <label
                       htmlFor="zone-radius"
-                      className={`text-[11px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+                      className={`text-[0.6875rem] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                     >
                       {t('radius')}
                     </label>
@@ -263,13 +312,46 @@ export const ZoneCustomizationPanel: React.FC = () => {
                     />
                   </div>
                 </div>
+                {((walking && !driving && standingOnFloor()) || busiest) && (
+                  <div className="flex flex-wrap gap-1">
+                    {walking && !driving && standingOnFloor() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (standingOnFloor()) placeAt(firstPersonPose.x, firstPersonPose.z);
+                        }}
+                        className={placeButtonClass}
+                      >
+                        <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
+                        {t('placeHere')}
+                      </button>
+                    )}
+                    {busiest && (
+                      <button
+                        type="button"
+                        onClick={() => placeAt(busiest.x, busiest.z)}
+                        className={placeButtonClass}
+                      >
+                        <Flame className="w-3.5 h-3.5" aria-hidden="true" />
+                        {t('placeBusiest')}
+                      </button>
+                    )}
+                  </div>
+                )}
                 {!newZone.name.trim() && (
                   <p
-                    className={`text-[11px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+                    className={`text-[0.6875rem] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                   >
                     {t('enterName')}
                   </p>
                 )}
+                {/* A fact about the zone, not a refusal: it can still be added. */}
+                <p
+                  role="status"
+                  className={`text-[0.6875rem] ${theme === 'light' ? 'text-amber-800' : 'text-amber-200'}`}
+                >
+                  {zoneTouchesRoute(draft, routes) ? '' : t('touchesNoRoute')}
+                </p>
                 <div className="flex gap-1">
                   <button
                     type="submit"

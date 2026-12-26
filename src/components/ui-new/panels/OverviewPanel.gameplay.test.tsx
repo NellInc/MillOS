@@ -1,7 +1,14 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useMaterialFlowStore, type ProductionBatch } from '../../../stores/materialFlowStore';
-import { useQCLabStore, type ContaminationAlert } from '../../../stores/qcLabStore';
+import {
+  BENCH_TEST_MINUTES,
+  stepLabBench,
+  useQCLabStore,
+  type ContaminationAlert,
+} from '../../../stores/qcLabStore';
+import { useOperationsCampaignStore } from '../../../stores/operationsCampaignStore';
+import { shipmentOrdersFrom } from '../../../simulation/shipmentPlan';
 import { setLocale } from '../../../i18n';
 import { BatchGenealogySection } from './OverviewPanel';
 
@@ -38,6 +45,16 @@ const alert = (batchId: string): ContaminationAlert => ({
   resolvedAt: null,
 });
 
+/** Run the bench for one whole test: a press only asks for it. */
+const runBench = () =>
+  act(() =>
+    stepLabBench(
+      BENCH_TEST_MINUTES,
+      shipmentOrdersFrom(useOperationsCampaignStore.getState().orders),
+      () => false
+    )
+  );
+
 const row = (id: string) => within(screen.getByText(id.toUpperCase()).closest('li')!);
 const disposition = (id: string) =>
   useMaterialFlowStore.getState().productionBatches.find((candidate) => candidate.id === id)
@@ -67,7 +84,10 @@ describe('Overview batch genealogy gameplay', () => {
     }));
     render(<BatchGenealogySection />);
 
-    fireEvent.click(row('held-bad').getByRole('button', { name: 'Retest and release' }));
+    fireEvent.click(row('held-bad').getByRole('button', { name: /^Retest and release/ }));
+    expect(useQCLabStore.getState().qcLab.testHistory).toHaveLength(0);
+    expect(row('held-bad').getByText('Awaiting test')).toBeInTheDocument();
+    runBench();
 
     expect(useQCLabStore.getState().qcLab.testHistory.at(-1)?.grade).toBe('FAIL');
     expect(disposition('held-bad')).toBe('hold');
@@ -86,7 +106,11 @@ describe('Overview batch genealogy gameplay', () => {
     }));
     render(<BatchGenealogySection />);
 
-    fireEvent.click(row('held-good').getByRole('button', { name: 'Retest and release' }));
+    fireEvent.click(
+      row('held-good').getByRole('button', { name: 'Retest and release · 6 min on the bench' })
+    );
+    expect(disposition('held-good')).toBe('hold');
+    runBench();
 
     expect(disposition('held-good')).toBe('released');
     expect(useQCLabStore.getState().qcLab.contaminationAlerts[0].resolved).toBe(true);

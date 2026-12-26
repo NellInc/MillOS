@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { artOn } from '../../runtime/artSwitches';
 import { STAGING_LAYOUT } from './palletStagingLayout';
 import { YARD_MAST } from './dockApronLayout';
 
@@ -11,7 +12,9 @@ import { YARD_MAST } from './dockApronLayout';
 // and no source or shadow-map count changes with time, stock or camera.
 const dockZ = SITE_LAYOUT.portals.shipping.centre[2];
 export const SHIPPING_TASK_LIGHT = {
-  mast: [30, 0, 35] as const,
+  // The foot gate opens at x 30.05 to 31.55 and lorries reach x 25.9.
+  // ART finYard: 30 goes when finYard is on for good.
+  mast: [artOn('finYard') ? 27.8 : 30, 0, 35] as const,
   pivotHeight: YARD_MAST.height,
   aimWorld: [
     STAGING_LAYOUT.shippingOrigin[0] + ((STAGING_LAYOUT.columns - 1) * STAGING_LAYOUT.pitchX) / 2,

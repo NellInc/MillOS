@@ -40,7 +40,7 @@ export const SiloLotReadings: React.FC<{ machineId: string }> = ({ machineId }) 
   const [fallingNumber, moisture] = readings.split('|').map(Number);
   return (
     <p
-      className="mt-2 font-mono tabular-nums text-[11px] text-slate-300"
+      className="mt-2 font-mono tabular-nums text-[0.6875rem] text-slate-300"
       data-testid="silo-lot-readings"
     >
       {t('siloReadings', {

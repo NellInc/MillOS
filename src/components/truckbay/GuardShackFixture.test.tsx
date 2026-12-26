@@ -13,12 +13,21 @@ import { pageStaticMerge } from '../performance/passBatches';
 import { fitStaticIslands, holdBatchMatrices } from '../performance/staticVisibility';
 import { rowSuffix, supplyLampRows, trackLampHost } from '../../shaders/lampRows';
 import {
+  OLD_PUDDLE_GLSL,
   SURFACE_WETNESS,
   WET_GROUND_GLSL,
   WET_PUDDLE_REFLECTION_GLSL,
 } from '../../shaders/surfaceWetness';
+import {
+  WET_CLOSED_SKY_GLSL,
+  WET_FIELD_GLSL,
+  WET_FLAGS,
+  WET_MIRROR_GLSL,
+} from '../../shaders/wetGround';
+import * as RAIN_COAT_MODULE from '../../shaders/rainCoat';
 import { visualTerm } from '../../runtime/visualTerms';
 import { injectCloudShadow } from '../../shaders/skyClouds';
+import * as SEASON_SHADE from '../../shaders/seasonShade';
 import { SHELTER_GLSL } from '../../simulation/rainShelters';
 import {
   CONCRETE_SLAB_GLSL,
@@ -26,7 +35,10 @@ import {
   SLAB_JOINT_PITCH,
   SLAB_JOINT_WIDTH,
 } from '../../utils/concreteSlab';
+import { GROUND_GRAIN_GLSL, GROUND_GRAIN_STRENGTH, groundGrainKind } from '../../utils/groundGrain';
+import { artOn } from '../../runtime/artSwitches';
 import { AGEING_BODY_GLSL, AGEING_PARS_GLSL } from '../../utils/surfaceAgeing';
+import { CLOSE_SURFACE, CLOTH_WEAVE_GLSL, LATTICE_HASH_GLSL } from '../../utils/surfaceClose';
 
 // One Three identity for R3F and unchanged source declarations. No GPU is created.
 const THREE = createRequire(import.meta.url)('three') as typeof import('three');
@@ -88,6 +100,10 @@ const surfaces = evaluate(
     SURFACE_WETNESS,
     WET_GROUND_GLSL,
     WET_PUDDLE_REFLECTION_GLSL,
+    OLD_PUDDLE_GLSL,
+    WET_CLOSED_SKY_GLSL,
+    WET_FIELD_GLSL,
+    WET_MIRROR_GLSL,
     injectCloudShadow,
     SHELTER_GLSL,
     CONCRETE_SLAB_GLSL,
@@ -98,12 +114,22 @@ const surfaces = evaluate(
     SLAB_JOINT_WIDTH,
     AGEING_BODY_GLSL,
     AGEING_PARS_GLSL,
+    GROUND_GRAIN_GLSL,
+    GROUND_GRAIN_STRENGTH,
+    groundGrainKind,
+    CLOSE_SURFACE,
+    CLOTH_WEAVE_GLSL,
+    LATTICE_HASH_GLSL,
+    ...SEASON_SHADE,
+    ...RAIN_COAT_MODULE,
+    WET_FLAGS,
+    artOn,
   },
   '{pinnedSurfaceProfile,applyWorldSurface,applyDeclinedWorldSurface,ownsOnlyWorldSurface,applyBatchWorldSurface,WORLD_SURFACE_STRENGTH,WORLD_SURFACE_CACHE_KEY,resolveSurfaceProfile,resolveBatchSurfaceProfile,WORLD_SURFACE_PROFILES}'
 );
 const layout = evaluate(
   declarations('src/constants/siteLayout.ts'),
-  {},
+  { artOn },
   '{SITE_LAYOUT,landmarkLocalToWorld}'
 );
 const lighting = evaluate(

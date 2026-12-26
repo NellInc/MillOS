@@ -60,6 +60,7 @@ import {
 } from '../../utils/concreteSlab';
 import { WORLD_SURFACE_STRENGTH } from '../../utils/worldSurface';
 import { injectCloudShadow } from '../../shaders/skyClouds';
+import { WET_CLOSED_SKY_GLSL } from '../../shaders/wetGround';
 import { GRASS_GRIT_CELL, SURFACE_GRIT_GLSL } from '../../utils/surfaceGrit';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -75,6 +76,17 @@ import { WATER_PROFILES } from '../../utils/waterAppearance';
 import { MILLOS_RIVER_CONFIG } from './splatMapGenerator';
 import { GRASS_BLADE_LEAN, GRASS_BLADE_LEAN_GLSL, GROUND_TINT, TER_BLADE } from './groundCharacter';
 import { visualTerm } from '../../runtime/visualTerms';
+import { artConst, artOn, artTerm } from '../../runtime/artSwitches';
+import {
+  bindSeason,
+  SEASON_KEY,
+  SEASON_PARS,
+  SEASON_TURF_SHADE,
+  SEASONS,
+} from '../../shaders/seasonShade';
+import { MEADOW_CALM_GLSL, MEADOW_TURF_GLSL } from './meadowColour';
+import { GROUND_GRAIN_GLSL, GROUND_GRAIN_STRENGTH } from '../../utils/groundGrain';
+import { SWARD_KEY, SWARD_PARS, SWARD_PLACE, SWARD_TONE } from './meadowSward';
 
 /** The ground character map's colour and wear (lush / dry, mown, worn earth). */
 const TER_GROUND = visualTerm('terGround');
@@ -254,8 +266,12 @@ function createTerrainUniforms(props: TerrainMaterialProps) {
     uTerSheen: TER_SHEEN,
     uTerLawnTone: TER_LAWN_TONE,
     uTerBlade: TER_BLADE,
+    // The warm meadow green (meadowColour.ts).
+    uArtA4: artTerm('A4'),
     // The worn-hardstanding term, declared in CONCRETE_SLAB_GLSL.
     uMatHardstanding: HARDSTANDING_STRENGTH,
+    // Chips and pores by your feet (ART D13).
+    uGroundGrain: GROUND_GRAIN_STRENGTH,
     uGrassScale: { value: props.grassScale ?? 10.0 },
     uAsphaltScale: { value: props.asphaltScale ?? 5.0 },
     uRoadScale: { value: props.roadScale ?? 8.0 },
@@ -266,6 +282,7 @@ function createTerrainUniforms(props: TerrainMaterialProps) {
     uBlendSharpness: { value: props.blendSharpness ?? 0.18 },
     // Shared by reference: the sky's frame loop drives it, nothing recompiles.
     uSurfaceWetness: SURFACE_WETNESS,
+    uWetLook: SURFACE_WETNESS.look,
     // The world-surface A/B switch, BY REFERENCE: measure:surfaces turns the
     // hardstanding slab grid off here and on the yard planes in the same frame.
     uSurfStrength: WORLD_SURFACE_STRENGTH,
@@ -331,6 +348,7 @@ const fragmentShaderPreamble = `
   ${WET_PUDDLE_REFLECTION_GLSL}
   ${CONCRETE_SLAB_GLSL}
   ${SURFACE_GRIT_GLSL}
+  ${GROUND_GRAIN_GLSL}
   uniform float uSurfStrength;
   uniform sampler2D uSplatMap;
   uniform vec3 uGrassColor;
@@ -367,6 +385,8 @@ const fragmentShaderPreamble = `
   uniform float uTerSheen;
   uniform float uTerLawnTone;
   uniform float uTerBlade;
+  ${artConst('uArtA4', 'A4')}
+  ${SEASON_PARS}
 
   varying vec3 vWorldPosition;
   varying vec3 vWorldNormal;
@@ -379,10 +399,15 @@ const fragmentShaderPreamble = `
   float gTerrainRoughness;
   float gTerrainAO;
   float gTerrainPuddle;
+  float gTerrainWetFilm = 0.0;
+  float gTerrainWetMargin = 0.0;
+  float gTerrainWetFoot = 0.0;
   float gTerrainGrassWeight;
   float gTerrainKept = 0.0;
   vec3 gTerrainNormalWorld;
 ${GRASS_BLADE_LEAN_GLSL}
+${MEADOW_TURF_GLSL}
+${MEADOW_CALM_GLSL}${SWARD_PARS}
   // Flat surface: normal straight up in tangent space, mid roughness, mid
   // height. Used for channels whose weight is too small to be worth a tap.
   const vec4 TERRAIN_FLAT_SURFACE = vec4(0.5, 0.5, 0.85, 0.5);
@@ -425,7 +450,7 @@ ${GRASS_BLADE_LEAN_GLSL}
     float terLush = mix(0.5, terChar.b, uTerGround);
     float terKept = clamp(terChar.a * 2.0 - 1.0, 0.0, 1.0) * uTerGround;
     gTerrainKept = terKept;
-    float terWear = clamp(1.0 - terChar.a * 2.0, 0.0, 1.0) * uTerGround;
+    float terWear = clamp(1.0 - terChar.a * 2.0, 0.0, 1.0) * uTerGround;${SWARD_PLACE}
     weights.a += weights.r * terWear;
     weights.r *= 1.0 - terWear;
 
@@ -551,6 +576,7 @@ ${GRASS_BLADE_LEAN_GLSL}
     vec3 macroTint = vec3(1.0);
     float grassBreak = 1.0;
     float ripe = 0.38;
+    float turfPatchy = 0.5;
 
     // Macro variation. A low-frequency control map at 175 world units, plus an
     // optional second tap at 38 units (rotated to decorrelate it), shared by all
@@ -617,15 +643,25 @@ ${GRASS_BLADE_LEAN_GLSL}
       // to the same spread the grass surface height channel had, so the 0.55
       // stays the value it was calibrated at when this cost its own tap.
       grassBreak = 1.0 + (macroFar.a - 0.5) * 0.55 * weights.r * uMacroAmount;
+      turfPatchy = macroFar.a;
     }
 
     // Green leaves reflect some blue as well as green. Without it the display
     // toe clips the blue channel to black and every sunny verge turns yellow.
     // Dry, exposed tufts tend to straw; shade keeps a cooler, deeper green.
     // Mix the pigments before splatting, so stone and soil keep their colours.
+    // ART A4: this step and the bare macroTint on grass go when A4 is on for good
+    vec3 meadow = albedoGrass;
     vec3 pasture = mix(vec3(0.59, 0.83, 0.35), vec3(1.16, 0.79, 0.16), ripe);
     albedoGrass.b += pasture.b * albedoGrass.g;
     albedoGrass.rg *= pasture.rg;
+    if (uArtA4 > 0.0) {
+      meadow = mix(meadow, meadowCalm(terTint, uTerLawnTone) * uGrassColor,
+        uArtA4 * meadowCalmAt(terFootprint, turfPatchy));
+      albedoGrass = mix(albedoGrass, meadowPasture(meadow, ripe), uArtA4);
+      if (uMacroAmount > 0.0)
+        macroTint = mix(macroTint, meadowMacro(macroTint), uArtA4 * weights.r);
+    }
     vec3 albedo =
       albedoGrass * weights.r +
       albedoAsphalt * weights.g +
@@ -654,7 +690,7 @@ ${GRASS_BLADE_LEAN_GLSL}
       albedo *= mix(vec3(1.0), hardTint, hardWeight);
     }
     float grassGrit = grassGritTone * 0.22 * weights.r * clamp(uSurfStrength, 0.0, 1.0);
-    albedo *= 1.0 + grassGrit;
+    albedo *= 1.0 + grassGrit;${SWARD_TONE}
 
     float blendedHeight = dot(
       vec4(surfGrass.a, surfAsphalt.a, surfRoad.a, surfDirt.a),
@@ -675,6 +711,12 @@ ${GRASS_BLADE_LEAN_GLSL}
 
     gTerrainAlbedo = albedo;
     gTerrainGrassWeight = weights.r;
+${
+  SEASONS
+    ? `    if (uSeasonCold.w > 0.5)
+      gTerrainAlbedo = mix(mix(albedo, seasonEarth(albedo, worldXZ), weights.a), seasonTurf(albedo, worldXZ), weights.r);`
+    : ''
+}
 
     vec4 channelRoughness = vec4(
       surfGrass.b, surfAsphalt.b, surfRoad.b, surfDirt.b
@@ -736,8 +778,33 @@ ${GRASS_BLADE_LEAN_GLSL}
       );
     }
 
+    // ART D13: the yard planes' and roads' own fine grain, where a pixel can hold it.
+    float grainPx = max(terFootprint.x, terFootprint.y);
+    float grainHard = (weights.g + weights.b) * uGroundGrain;
+    if (grainHard > TERRAIN_WEIGHT_EPS && grainPx < 0.014 && worldNormal.y > 0.8) {
+      vec3 grainTint;
+      float grainRough;
+      vec2 grainSlope;
+      millosGroundGrain(worldXZ, weights.g >= weights.b ? 3.0 : 2.0, grainPx, grainTint, grainRough, grainSlope);
+      gTerrainAlbedo *= mix(vec3(1.0), grainTint, grainHard);
+      gTerrainRoughness = clamp(gTerrainRoughness + grainRough * grainHard, 0.05, 1.0);
+      gTerrainNormalWorld = normalize(gTerrainNormalWorld - vec3(grainSlope.x, 0.0, grainSlope.y) * grainHard);
+    }
+
     gTerrainPuddle = 0.0;
-    if (uSurfaceWetness > 0.0) {
+    if (uWetLook > 0.5) {
+      // Rain as wetGround.ts has it: yard, road and worn earth keep water in
+      // the dips the yard slabs share, and wear a thin film between them.
+      float wetHard = (weights.g + weights.b + weights.a) * smoothstep(0.82, 0.97, worldNormal.y);
+      gTerrainWetFoot = max(terFootprint.x, terFootprint.y);
+      gTerrainWetFilm = wetHard * smoothstep(0.15, 0.78, uSurfaceWetness);
+      vec2 wetPools = millosWetPools(worldXZ, gTerrainWetFoot, uSurfaceWetness,
+        (weights.g + 0.62 * weights.b + 0.72 * weights.a) * step(0.05, wetHard), weights.g);
+      gTerrainPuddle = wetPools.x * wetHard;
+      gTerrainWetMargin = wetPools.y * wetHard;
+      gTerrainNormalWorld = normalize(mix(gTerrainNormalWorld, worldNormal, gTerrainPuddle));
+    } else if (uSurfaceWetness > 0.0) {
+      // ART A8: this branch goes when A8 is on for good.
       float puddleHard =
         clamp(weights.g + weights.b + weights.a * 0.45, 0.0, 1.0) *
         smoothstep(0.82, 0.97, worldNormal.y);
@@ -766,10 +833,21 @@ const fragmentShaderRoughnessReplace = `
   roughnessFactor = gTerrainRoughness;
   // Rain soaks the ground: darker albedo, glossier film. Inert while dry.
   vec3 terrainWetAlbedo = diffuseColor.rgb;
+  if (uWetLook > 0.5) {
+    if (uSurfaceWetness > 0.0) {
+      millosWetSoak(terrainWetAlbedo, 1.0, gTerrainGrassWeight, uSurfaceWetness);
+      roughnessFactor *= mix(1.0, WET_FILM_ROUGHNESS, gTerrainWetFilm);
+      roughnessFactor = mix(roughnessFactor, min(roughnessFactor, WET_MARGIN_ROUGHNESS), gTerrainWetMargin);
+      terrainWetAlbedo *= 1.0 - WET_BED_SHADE * gTerrainPuddle;
+      roughnessFactor = mix(roughnessFactor, 0.05, gTerrainPuddle);
+    }
+  } else {
+    // ART A8: this branch goes when A8 is on for good.
   millosWetGround( terrainWetAlbedo, roughnessFactor );
   if (gTerrainPuddle > 0.0) {
     terrainWetAlbedo *= 1.0 - 0.22 * gTerrainPuddle;
     roughnessFactor = mix(roughnessFactor, 0.06, gTerrainPuddle);
+  }
   }
   diffuseColor.rgb = terrainWetAlbedo;
 `;
@@ -794,11 +872,32 @@ const fragmentShaderNormalReplace = `
 `;
 
 // <aomap_fragment> is the first point at which reflectedLight is in scope.
+/**
+ * Turf in a hedge's shade was as black as oil, a twentieth of the turf beside it, while
+ * paving in the same shade was not: the sky is its only fill, and a sward's blades also
+ * hand on the light of the sunlit grass round them (finFields). By day only, and only
+ * what comes from all round, so sunlit turf, night and rain keep their tone.
+ * Rimed turf is pale already, and with this it went mint green (E17).
+ */
+const TURF_SHADE = artOn('finFields')
+  ? `
+  #if NUM_DIR_LIGHTS > 0
+    reflectedLight.indirectDiffuse *= 1.0 + vec3(1.5, 1.75, 1.35) * gTerrainGrassWeight${SEASONS ? ' * (1.0 - min(1.0, 1.5 * uSeasonCold.x))' : ''}
+      * smoothstep(0.05, 0.6, dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722)));
+  #endif`
+  : '';
+
 const fragmentShaderAOReplace = `
   float terrainAOFactor = mix(1.0, gTerrainAO, uAOIntensity);
-  reflectedLight.indirectDiffuse *= terrainAOFactor * millosTerrainSky;
+  reflectedLight.indirectDiffuse *= terrainAOFactor * millosTerrainSky;${TURF_SHADE}${SEASON_TURF_SHADE}
   reflectedLight.indirectSpecular *= terrainAOFactor;
   float dryGrass = gTerrainGrassWeight * (1.0 - uSurfaceWetness);
+  // A8: a wet sward is dark, not varnished: its blades still break the sky up.
+  if (uWetLook > 0.5) {
+    float wetGrass = gTerrainGrassWeight * uSurfaceWetness;
+    reflectedLight.directSpecular *= mix(1.0, 0.40, wetGrass);
+    reflectedLight.indirectSpecular *= mix(1.0, 0.36, wetGrass);
+  }
   if (dryGrass > 0.001) {
     reflectedLight.directSpecular *= mix(1.0, 0.18, dryGrass);
     reflectedLight.indirectSpecular *= mix(1.0, 0.30, dryGrass);
@@ -811,7 +910,22 @@ const fragmentShaderAOReplace = `
     float bladeSheen = pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 2.0);
     reflectedLight.directDiffuse *= 1.0 + vec3(0.16, 0.15, 0.06) * bladeSheen * dryGrass * uTerSheen;
   }
-  if (gTerrainPuddle > 0.0) {
+  if (uWetLook > 0.5) {
+    if (gTerrainWetFilm > 0.0) {
+      #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+        vec3 terrainWetSky = radiance;
+      #elif defined( USE_FOG )
+        vec3 terrainWetSky = fogColor;
+      #else
+        vec3 terrainWetSky = vec3(0.032, 0.048, 0.072);
+      #endif
+      millosWetMirror(
+        vWorldPosition, vec3(0.0, 1.0, 0.0), normalize(geometryViewDir * mat3(viewMatrix)),
+        gTerrainPuddle, gTerrainWetFilm, gTerrainWetFoot, terrainWetSky, reflectedLight.indirectSpecular
+      );${WET_CLOSED_SKY_GLSL && `\n      ${WET_CLOSED_SKY_GLSL}`}
+    }
+  } else if (gTerrainPuddle > 0.0) {
+    // ART A8: this branch goes when A8 is on for good.
     #ifdef USE_FOG
       vec3 puddleRaw = max(fogColor, vec3(0.028, 0.044, 0.068));
     #else
@@ -1003,6 +1117,11 @@ export function TerrainMaterial(props: TerrainMaterialProps) {
       // This is more reliable when combined with onBeforeCompile shader injection
     });
 
+    // The exterior terrain already uses all 16 fragment samplers on Metal.
+    // The hall's local emitters cannot reach it. Omit their texture and the
+    // indoor vertex field before three generates either shader prefix.
+    mat.defines = { ...mat.defines, MILLOS_NO_SPILL: 1, MILLOS_NO_HALL_CACHE: 1 };
+
     // Stable cache key - only changes when displacement config changes (not every frame!)
     // Everything added since is gated on uniform floats rather than #defines, so
     // there are still exactly two program variants and this key stays correct.
@@ -1014,13 +1133,15 @@ export function TerrainMaterial(props: TerrainMaterialProps) {
     // v16: ground character map (groundCharacter.ts), mown stripes, the
     // sun-warm gate replaced by a grazing sheen.
     // v17: the included concrete wear code changed (concreteSlab.ts, 2026-12-11).
-    mat.customProgramCacheKey = () => `terrain_v17_${hasDisplacementKey}_cloud1_meadow1_ridge1`;
+    mat.customProgramCacheKey = () =>
+      `terrain_v17_${hasDisplacementKey}_cloud1_meadow1_ridge1_grain1${SEASON_KEY}${artOn('finFields') ? '_shade1' : ''}${SWARD_KEY}`;
 
     // Inject custom shader code
     mat.onBeforeCompile = (shader) => {
       // Uniforms are shared BY REFERENCE, so textures that arrive later flip a
       // uniform without triggering a shader recompile.
       Object.assign(shader.uniforms, uniformsRef.current!);
+      bindSeason(shader.uniforms);
       injectTerrainShader(shader);
       injectCloudShadow(shader);
       injectWaterCaustics(shader, RIVER_BED_CAUSTICS, RIVER_BED_CAUSTIC_UNIFORMS);

@@ -41,13 +41,23 @@ describe('foliage shading injection', () => {
     expect(define).toBeGreaterThan(-1);
     expect(define).toBeLessThan(fragmentShader.indexOf('void main'));
     // fol8: the leaf scatter terms take the directional key only (folLampScatter).
-    expect(FOLIAGE_SHADING_VERSION).toBe('fol8');
+    // fol9: a sample outside a card's edge keeps a colour and a depth a card can have.
+    expect(FOLIAGE_SHADING_VERSION).toBe('fol9');
   });
 
   it('keeps lamp light out of the leaf scatter, by the key direction', () => {
     const { fragmentShader } = injected();
     expect(fragmentShader).toContain('directionalLights[ 0 ].direction');
     expect(fragmentShader).toContain('uniform float uFolLampScatter;');
+  });
+
+  it('reads no colour and no depth from beyond the edge of a card', () => {
+    const { fragmentShader } = injected();
+    expect(fragmentShader).toContain('clamp( diffuseColor.rgb, 0.0, 1.0 ) * vFolTint');
+    // Every use of the depth is held between 0 and 1, whatever the smoothing ran it out to.
+    const uses = fragmentShader.split('vFolDepth').length - 1;
+    const held = fragmentShader.match(/clamp\( vFolDepth(?: \* 1\.5)?, 0\.0, 1\.0 \)/g) ?? [];
+    expect(held.length).toBe(uses - 1);
   });
 
   it('puts a material under folCoverage with alpha to coverage on', async () => {

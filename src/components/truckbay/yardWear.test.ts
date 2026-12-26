@@ -1,15 +1,12 @@
 /**
  * Tyre tracks and oil stains on the truck yards are laid where the trucks
- * actually drive and stand, read from the real controller rather than placed
- * by eye. Every check here steps its own visit at the controller's 60 Hz,
- * independently of the 30 Hz trace the layout is built from.
+ * are seen to drive and stand (`lorryVisitPlan.ts`), rather than placed by eye.
+ * Every check here follows its own visit at 60 Hz, independently of the 30 Hz
+ * trace the layout is built from.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  createTruckController,
-  getTruckControllerPose,
-  stepTruckController,
-} from './truckController';
+import { lorryPlan, planPose, type LorryPose } from './lorryVisitPlan';
+import { createTruckController, getTruckControllerPose } from './truckController';
 import type { TruckAnimState } from './useTruckPhysics';
 import {
   DOCK_CHANNEL_SLAB,
@@ -50,26 +47,21 @@ interface VisitStep {
   readonly speed: number;
 }
 
-const simulateVisit = (dock: 'shipping' | 'receiving'): VisitStep[] => {
-  let state = createTruckController(dock);
+/** Both docks' visits are in the shipping yard's frame. */
+const drawnVisit = (dock: 'shipping' | 'receiving'): VisitStep[] => {
+  const plan = lorryPlan(dock, true);
   const steps: VisitStep[] = [];
-  for (let frame = 0; frame < 60 * 240; frame += 1) {
-    const result = stepTruckController(state, {
-      deltaSeconds: 1 / 60,
-      arrivalReady: false,
-      safetyHold: false,
-      serviceComplete: true,
-      speedMultiplier: 1,
-    });
-    steps.push({ pose: result.pose, speed: result.state.motion.speed });
-    state = result.state;
-    if (result.departedThisStep) break;
+  for (let t = 0; t < plan.gone; t += 1 / 60) {
+    const { x, z, yaw, trailerYaw, speed } = planPose(plan, t, {} as LorryPose);
+    const phase = t < plan.docked ? 'entering' : t < plan.pulls ? 'docked' : 'leaving';
+    const pose = { x, z, rotation: yaw, trailerAngle: trailerYaw - yaw, phase } as TruckAnimState;
+    steps.push({ pose, speed });
   }
   return steps;
 };
 
-const shippingVisit = simulateVisit('shipping');
-const receivingVisit = simulateVisit('receiving');
+const shippingVisit = drawnVisit('shipping');
+const receivingVisit = drawnVisit('receiving');
 const shipping = buildYardWearLayout('shipping');
 const receiving = buildYardWearLayout('receiving');
 
@@ -102,7 +94,7 @@ const allSamples = (layout: ReturnType<typeof buildYardWearLayout>) =>
   layout.tracks.flatMap((track) => track.samples);
 
 describe('truck-yard tyre tracks', () => {
-  it('lies on the wheel lines a 60 Hz visit actually drives', () => {
+  it('lies on the wheel lines a visit is seen to drive', () => {
     const distanceToWheel = contactGrid(shippingVisit);
     const samples = allSamples(shipping);
     expect(samples.length).toBeGreaterThan(400);
@@ -112,8 +104,11 @@ describe('truck-yard tyre tracks', () => {
 
   it('covers the U-turn and the back-in lane, and wears the lane hardest', () => {
     const samples = allSamples(shipping);
-    // The U-turn's apex: a 14 m arc about (6, 86) bottoms out at (6, 72).
-    expect(samples.some((s) => Math.hypot(s.x - 6, s.z - 72) < 1.5)).toBe(true);
+    // The U-turn's apex: as near the dock as the lorry comes before it changes into reverse.
+    const apex = shippingVisit
+      .filter(({ pose, speed }) => pose.phase === 'entering' && speed > 0)
+      .reduce((near, step) => (step.pose.z < near.pose.z ? step : near)).pose;
+    expect(samples.some((s) => Math.hypot(s.x - apex.x, s.z - apex.z) < 1.5)).toBe(true);
     // The back-in lane on the bay centreline, dual tyres either side.
     const lane = samples.filter(
       (s) => s.z > 68 && s.z < 100 && Math.abs(Math.abs(s.x) - 1.19) < 0.3
@@ -173,18 +168,12 @@ describe('truck-yard oil stains', () => {
 });
 
 describe('receiving yard wear', () => {
-  it('is the shipping yard turned half a revolution, as the controller turns the truck', () => {
-    const shippingSamples = allSamples(shipping);
-    const receivingSamples = allSamples(receiving);
-    expect(receivingSamples).toHaveLength(shippingSamples.length);
-    receivingSamples.forEach((sample, index) => {
-      expect(sample.x).toBeCloseTo(-shippingSamples[index].x, 6);
-      expect(sample.z).toBeCloseTo(-shippingSamples[index].z, 6);
-    });
+  it('lies under the lorry that is drawn there, turned half a revolution into its yard', () => {
+    const samples = allSamples(receiving);
+    expect(samples.length).toBeGreaterThan(400);
     const distanceToWheel = contactGrid(receivingVisit);
-    const worst = Math.max(...receivingSamples.map((s) => distanceToWheel(s.x, s.z)));
+    const worst = Math.max(...samples.map((s) => distanceToWheel(-s.x, -s.z)));
     expect(worst).toBeLessThan(0.35);
-    expect(receiving.stains).toHaveLength(shipping.stains.length);
   });
 
   it('matches the pose the controller reports for a docked receiving truck', () => {

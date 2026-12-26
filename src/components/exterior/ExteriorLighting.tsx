@@ -7,12 +7,25 @@ import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { getRuntimeMode } from '../../runtime/runtimeMode';
 import { getStartupSnapshot, startupDrawsOffscreen } from '../../utils/startupReadiness';
 import { logger } from '../../utils/logger';
+import { artOn } from '../../runtime/artSwitches';
 import { onVisualTerm } from '../../runtime/visualTerms';
+import { setWetLookLamps } from '../../shaders/wetGround';
 import {
   collectLampPrewarmObjects,
   createLampPrewarm,
   type LampPrewarmProgram,
 } from './lampPrewarm';
+import {
+  lampLightLevel,
+  lampsLightGround,
+  stepValleyLamps,
+  VALLEY_LAMPS,
+  ValleyLamps,
+  valleyLampStatus,
+} from './ValleyLamps';
+import type { LampLook } from './valleyLampList';
+import { WestWallLamps } from './WestWallLamps';
+import { FORECOURT_FINISH, setLampGlass } from './forecourtFinish';
 
 /** Working if the west walk has regularly spaced pools and no posts in its paving. */
 export const WEST_FACTORY_PATH = {
@@ -181,7 +194,11 @@ export const EXTERIOR_LAMP_LENS_MATERIAL = new THREE.MeshStandardMaterial({
   opacity: 0.88,
 });
 
-const LAMP_POOL_MATERIAL = new THREE.MeshBasicMaterial({
+// Its glass shows the burner of its own lamp (`lampField.ts`).
+if (VALLEY_LAMPS) EXTERIOR_LAMP_LENS_MATERIAL.userData.lampGlass = true;
+if (FORECOURT_FINISH.lanterns) setLampGlass(EXTERIOR_LAMP_LENS_MATERIAL, 0);
+
+export const LAMP_POOL_MATERIAL = new THREE.MeshBasicMaterial({
   color: '#ffb44a',
   map: createLampPoolTexture(true),
   transparent: true,
@@ -235,6 +252,10 @@ interface RegisteredPointLight {
 
 const pointLights = new Set<RegisteredPointLight>();
 
+/** What one lamp gives at the clock's level: all alike, or each in its turn (E11). */
+const lampLevel = (light: THREE.Light, level: number): number =>
+  VALLEY_LAMPS ? lampLightLevel(light, level) : level;
+
 /** Shared dimmer for building windows and lamp glass. No shader recompilation. */
 export const EXTERIOR_LAMP_LEVEL = { value: 0 };
 
@@ -246,7 +267,8 @@ export const EXTERIOR_LAMP_LEVEL = { value: 0 };
 export function applyLampGain(gain: { value: number }): void {
   for (const entry of pointLights) {
     if (entry.gain === gain)
-      entry.light.intensity = entry.baseIntensity * EXTERIOR_LAMP_LEVEL.value * gain.value;
+      entry.light.intensity =
+        entry.baseIntensity * lampLevel(entry.light, EXTERIOR_LAMP_LEVEL.value) * gain.value;
   }
 }
 
@@ -279,7 +301,12 @@ const showLamps = (shown: boolean): void => {
 
 interface LampInstrument {
   setLevelOverride: (level: number | null) => void;
-  status: () => { shown: boolean; prewarmed: boolean; lamps: number };
+  status: () => {
+    shown: boolean;
+    prewarmed: boolean;
+    lamps: number;
+    valley?: ReturnType<typeof valleyLampStatus>;
+  };
 }
 declare global {
   interface Window {
@@ -681,6 +708,7 @@ export const ExteriorLampDriver: React.FC = () => {
         shown: lampsShown,
         prewarmed: lampVariantsPrewarmed,
         lamps: pointLights.size,
+        ...(VALLEY_LAMPS ? { valley: valleyLampStatus() } : {}),
       }),
     };
     window.__MILLOS_LAMPS__ = instrument;
@@ -703,7 +731,9 @@ export const ExteriorLampDriver: React.FC = () => {
     // so nothing pops off mid-fade. Written on change only.
     const shown = target > 0 || level > LAMP_FADED_OUT;
     if (shown !== lampsShown) showLamps(shown);
+    const relit = VALLEY_LAMPS && stepValleyLamps(level);
     if (
+      !relit &&
       Math.abs(level - lastAppliedLevelRef.current) < 1e-5 &&
       pointLights.size === lastAppliedLightCountRef.current &&
       lampLevelOverride === null
@@ -713,18 +743,37 @@ export const ExteriorLampDriver: React.FC = () => {
     lastAppliedLevelRef.current = level;
     lastAppliedLightCountRef.current = pointLights.size;
     EXTERIOR_LAMP_LEVEL.value = level;
+    setWetLookLamps(level);
     EXTERIOR_LAMP_LENS_MATERIAL.emissiveIntensity = 0.08 + level * 2.65;
+    if (FORECOURT_FINISH.lanterns) setLampGlass(EXTERIOR_LAMP_LENS_MATERIAL, level);
     // Additive pools are deliberately restrained. At full night they should
     // reveal the road surface and fixture spacing without merging into a flat
     // amber carpet when several yard poles overlap.
     LAMP_POOL_MATERIAL.opacity = level * 0.29;
     // Skip the additive draw entirely while it would add nothing (clear days).
     LAMP_POOL_MATERIAL.visible = LAMP_POOL_MATERIAL.opacity > 0.002;
+    // With E11 the lamps light the ground themselves (ValleyLamps.tsx).
+    if (VALLEY_LAMPS && lampsLightGround()) LAMP_POOL_MATERIAL.visible = false;
     for (const entry of pointLights) {
-      entry.light.intensity = entry.baseIntensity * level * (entry.gain?.value ?? 1);
+      entry.light.intensity =
+        entry.baseIntensity * lampLevel(entry.light, level) * (entry.gain?.value ?? 1);
     }
   });
 
+  if (VALLEY_LAMPS)
+    return (
+      <>
+        {/* On B15's brick: before it that side was glass. */}
+        {artOn('B15') && <WestWallLamps />}
+        <ValleyLamps
+          glass={EXTERIOR_LAMP_LENS_MATERIAL}
+          pool={LAMP_POOL_MATERIAL}
+          lights={pointLights}
+          noHalo={NO_LAMP_GLOW}
+        />
+      </>
+    );
+  // ART E11: goes when E11 is on for good, with `ExteriorLampGlow` and the disc's `visible` rule.
   return <ExteriorLampGlow />;
 };
 
@@ -732,8 +781,11 @@ export const ExteriorLampPool: React.FC<{
   radius?: number;
   /** Optional source-plane geometry. The caller owns its lifetime. */
   geometry?: THREE.BufferGeometry;
-}> = ({ radius = 5, geometry }) => (
+  /** Its own strength and colour in the lamp field, where the yard's do not suit the place. */
+  look?: LampLook;
+}> = ({ radius = 5, geometry, look }) => (
   <mesh
+    {...(look && { userData: { lampLook: look } })}
     geometry={geometry ?? LAMP_POOL_GEOMETRY}
     material={LAMP_POOL_MATERIAL}
     dispose={geometry ? null : undefined}

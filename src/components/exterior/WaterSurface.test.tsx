@@ -232,11 +232,12 @@ it('keeps sub-metre counter-crossed ripples bounded and filtered in the actual w
   expect(water.fragmentShader).toContain('fwidth(phaseA), fwidth(phaseB), fwidth(phaseC)');
   expect(water.fragmentShader).toContain('rippleFilter.x * 0.0048');
   expect(water.fragmentShader).toContain('#ifdef MILLOS_FALLING_WATER');
-  const textures = Object.values(water.uniforms).filter((u) => u.value?.isTexture);
-  expect(textures).toHaveLength(1);
-  expect(textures[0].value).toBe(disturbance);
+  // The disturbance picture, and the sun's shadow map that tells where the water is lit (art entry E5).
+  const textures = Object.entries(water.uniforms).filter(([, u]) => u.value?.isTexture);
+  expect(textures.map(([name]) => name).sort()).toEqual(['uShadeMap', 'uWakeTile']);
+  expect(water.uniforms.uWakeTile.value).toBe(disturbance);
   expect(disturbance.colorSpace).toBe(THREE.NoColorSpace);
-  expect([disturbance.image.width, disturbance.image.height]).toEqual([256, 256]);
+  expect([disturbance.image.width, disturbance.image.height]).toEqual([384, 384]);
   expect((2 * Math.PI) / 7.3).toBeLessThan(1);
   expect((2 * Math.PI) / 11.7).toBeLessThan(0.6);
 });
@@ -818,11 +819,12 @@ it('opts only the receiving river into the shared weir landing and local hydraul
   expect(receiving.uniforms.uWeirFinish.value).toBe(1);
   expect(sheet.uniforms.uWeirFinish.value).toBe(1);
   expect(ordinary.uniforms.uWeirFinish.value).toBe(0);
-  const textures = Object.values(receiving.uniforms).filter((u) => u.value?.isTexture);
-  expect(textures).toHaveLength(1);
-  expect(textures[0].value).toBe(disturbance);
+  // The disturbance picture, and the sun's shadow map that tells where the water is lit (art entry E5).
+  const textures = Object.entries(receiving.uniforms).filter(([, u]) => u.value?.isTexture);
+  expect(textures.map(([name]) => name).sort()).toEqual(['uShadeMap', 'uWakeTile']);
+  expect(receiving.uniforms.uWakeTile.value).toBe(disturbance);
   expect(disturbance.colorSpace).toBe(THREE.NoColorSpace);
-  expect([disturbance.image.width, disturbance.image.height]).toEqual([256, 256]);
+  expect([disturbance.image.width, disturbance.image.height]).toEqual([384, 384]);
 });
 
 it('filters hydraulic detail and keeps it on the existing frozen clock and Low branch', () => {

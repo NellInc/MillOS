@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useMaterialFlowStore, type ProductionBatch } from '../../../stores/materialFlowStore';
-import { useQCLabStore } from '../../../stores/qcLabStore';
+import { BENCH_TEST_MINUTES, stepLabBench, useQCLabStore } from '../../../stores/qcLabStore';
+import { shipmentOrdersFrom } from '../../../simulation/shipmentPlan';
 import { MILL_RECIPES, useOperationsCampaignStore } from '../../../stores/operationsCampaignStore';
 import { setLocale } from '../../../i18n';
 import { BatchGenealogySection } from './OverviewPanel';
@@ -29,6 +30,16 @@ const batch = (id: string, qualityScore: number, awaitingTest = false): Producti
   qualityScore,
   ...(awaitingTest ? { awaitingTest } : {}),
 });
+
+/** Run the bench for one whole test: a press only asks for it. */
+const runBench = () =>
+  act(() =>
+    stepLabBench(
+      BENCH_TEST_MINUTES,
+      shipmentOrdersFrom(useOperationsCampaignStore.getState().orders),
+      () => false
+    )
+  );
 
 const row = (id: string) => within(screen.getByText(id.toUpperCase()).closest('li')!);
 
@@ -58,9 +69,10 @@ describe('the lab reads the order', () => {
       render(<BatchGenealogySection />);
       fireEvent.click(
         row('batch-00001').getByRole('button', {
-          name: locale === 'en' ? 'Test batch' : /Testar lote/,
+          name: locale === 'en' ? /^Test batch/ : /^Testar lote/,
         })
       );
+      runBench();
       const result = useQCLabStore.getState().qcLab.testHistory.at(-1)!;
       expect(result).toMatchObject({ orderId: 'order-001', minimumQuality: 95, passed: false });
       const shown = within(screen.getByRole('group', { name: new RegExp(result.id) }));
@@ -87,7 +99,7 @@ describe('the lab reads the order', () => {
     });
     render(<BatchGenealogySection />);
     expect(row('batch-00002').getByText('Awaiting test')).toBeInTheDocument();
-    expect(row('batch-00002').queryByRole('button', { name: 'Test batch' })).toBeNull();
+    expect(row('batch-00002').queryByRole('button', { name: /^Test batch/ })).toBeNull();
     fireEvent.click(row('batch-00002').getByRole('button', { name: 'Test first' }));
     expect(useQCLabStore.getState().qcLab.benchFirst).toBe('batch-00002');
   });

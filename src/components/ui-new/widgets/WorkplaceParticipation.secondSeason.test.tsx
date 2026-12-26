@@ -11,6 +11,8 @@ import { useAnnouncementsStore } from '../../../stores/announcementsStore';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
 import { endReplayClock } from '../../../simulation/workplaceReplayRuntime';
 import { fulfilFirstDelivery } from '../../../test/firstDelivery';
+import { reachSeasonStart } from '../../../test/seasonStart';
+import { markStartupReady } from '../../../utils/startupReadiness';
 
 beforeEach(() => {
   useWorkplaceAutoplay.getState().pause();
@@ -33,11 +35,10 @@ beforeEach(() => {
   useOperationsCampaignStore.setState(useOperationsCampaignStore.getInitialState(), true);
   useOperationsCampaignStore.getState().initializeCampaign();
   vi.useFakeTimers();
-  document.documentElement.dataset.millosStartupReady = 'true';
+  markStartupReady();
 });
 afterEach(() => {
   act(() => useWorkplaceAutoplay.getState().pause());
-  delete document.documentElement.dataset.millosStartupReady;
   vi.useRealTimers();
 });
 
@@ -71,7 +72,10 @@ it('a second default season arrives by itself once the first is archived', () =>
   expect(useWorkplaceStore.getState().startMission('toe-dip', 1).reasonCopy?.key).toBe(
     'firstDeliveryFirst'
   );
-  act(() => fulfilFirstDelivery());
+  act(() => {
+    fulfilFirstDelivery();
+    reachSeasonStart();
+  });
   play(() => workplace().campaign !== null);
   const first = workplace().seed;
   play(() => !useWorkplaceAutoplay.getState().running && workplace().campaign?.shift === 2);

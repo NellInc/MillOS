@@ -267,30 +267,35 @@ export interface SafetyMetrics {
   /** The plant clock at the last event; the card ages on it (absent in older saves). */
   lastIncidentClock?: PlantClock | null;
   daysSinceIncident: number;
+  /** Points the score has won back since they were lost (absent in older saves). */
+  regained?: number;
 }
+
+const counted = (value: number | undefined): number =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : 0;
+
+/** Points every event so far has cost, before any were won back. */
+const pointsLost = (metrics?: Partial<SafetyMetrics> | null): number =>
+  counted(metrics?.nearMisses) * 5 +
+  counted(metrics?.safetyStops) * 2 +
+  counted(metrics?.routeConflicts);
 
 /**
  * The one safety-score formula. The HUD and the Overview panel used to carry
  * their own copies and disagreed by the route-conflict term, so a single
  * conflict showed "99%" in the HUD next to "100%" in the panel.
  */
-export const computeSafetyScore = (metrics?: Partial<SafetyMetrics> | null): number => {
-  const rawNearMisses = metrics?.nearMisses;
-  const rawSafetyStops = metrics?.safetyStops;
-  const rawRouteConflicts = metrics?.routeConflicts;
-  const nearMisses =
-    typeof rawNearMisses === 'number' && Number.isFinite(rawNearMisses)
-      ? Math.max(0, rawNearMisses)
-      : 0;
-  const safetyStops =
-    typeof rawSafetyStops === 'number' && Number.isFinite(rawSafetyStops)
-      ? Math.max(0, rawSafetyStops)
-      : 0;
-  const routeConflicts =
-    typeof rawRouteConflicts === 'number' && Number.isFinite(rawRouteConflicts)
-      ? Math.max(0, rawRouteConflicts)
-      : 0;
-  return Math.max(0, Math.min(100, 100 - nearMisses * 5 - safetyStops * 2 - routeConflicts));
+export const computeSafetyScore = (metrics?: Partial<SafetyMetrics> | null): number =>
+  Math.max(0, Math.min(100, 100 - pointsLost(metrics) + counted(metrics?.regained)));
+
+/**
+ * Each day halves what is still held against the score, so it says how safe the
+ * plant is lately. The counts never fall, and on them alone a long game ended at
+ * 0% whatever the player did.
+ */
+const regainedByNextDay = (metrics: SafetyMetrics): number => {
+  const left = (100 - computeSafetyScore(metrics)) / 2;
+  return pointsLost(metrics) - (left < 1 ? 0 : left);
 };
 
 interface SafetyStore {
@@ -447,6 +452,7 @@ export const useSafetyStore = create<SafetyStore>()(
           safetyMetrics: {
             ...state.safetyMetrics,
             daysSinceIncident: state.safetyMetrics.daysSinceIncident + 1,
+            regained: regainedByNextDay(state.safetyMetrics),
           },
         })),
       recordNearMiss: () =>

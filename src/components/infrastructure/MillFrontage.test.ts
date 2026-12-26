@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { PERSONNEL_DOOR, PERSONNEL_DOORS } from '../../constants/accessibilityLayout';
+import { FRONT_DOOR } from '../../constants/frontEntrance';
 import { DockLabelBoard } from './OpenDockOpening';
+import { millSignGeometry, type SignSpec } from '../truckbay/millSigns';
 import { MachineType } from '../../types';
 import { type SpoutMachine, buildSpoutRoutes, SPOUT_PIPE_RADIUS } from '../flow/spoutRoutes';
 import { buildMillFrontage, buildGalleryCastings } from './MillFrontage';
@@ -70,17 +72,18 @@ describe('mill frontage', () => {
         group.position[2] - 2
       );
       sign.y = group.position[1];
-      const parts = group.children as Array<{
+      const parts = group.children.flat() as Array<{
         props: {
           position?: THREE.Vector3Tuple;
           geometry?: THREE.BufferGeometry;
           scale?: THREE.Vector3Tuple;
+          sign?: SignSpec;
         };
       }>;
       const solids: THREE.Box3[] = [],
         faces: number[] = [];
       for (const {
-        props: { position = [0, 0, 0], scale, geometry },
+        props: { position = [0, 0, 0], scale, geometry, sign: painted },
       } of parts) {
         const at = sign
           .clone()
@@ -93,7 +96,17 @@ describe('mill frontage', () => {
               .applyMatrix4(new THREE.Matrix4().makeScale(...scale))
               .translate(at)
           );
-        } else faces.push(at.z);
+        } else if (painted) {
+          // A signwritten board (A15): its letters lie on the side away from the glass.
+          const board = millSignGeometry(painted);
+          board.computeBoundingBox();
+          const out = Math.sign(position[2] * normal[2]);
+          const plate = board.boundingBox!.clone();
+          if (out < 0) plate.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI));
+          solids.push(plate.translate(at));
+          faces.push(out > 0 ? plate.max.z + 0.001 : plate.min.z - 0.001);
+          board.dispose();
+        }
       }
       const panes = buildFactoryGlazing();
       const frames = [...buildFactoryFacadeFrames(panes), ...buildFactoryGlazingBars(panes)].map(
@@ -132,9 +145,17 @@ describe('mill frontage', () => {
     'keeps the whole $id level landing and door clear',
     ({ x, wallZ, outward }) => {
       const { openingTop, landing } = PERSONNEL_DOOR;
-      const centre = new THREE.Vector3(x, openingTop / 2, wallZ + (outward * landing.depth) / 2);
-      const size = new THREE.Vector3(landing.width, openingTop, landing.depth);
-      expect(intrusions(new THREE.Box3().setFromCenterAndSize(centre, size))).toBeNull();
+      const clear = (width: number, top: number, from = 0, foot = 0) => {
+        const [depth, middle] = [landing.depth - from, (landing.depth + from) / 2];
+        const centre = new THREE.Vector3(x, (foot + top) / 2, wallZ + outward * middle);
+        const size = new THREE.Vector3(width, top - foot, depth);
+        expect(intrusions(new THREE.Box3().setFromCenterAndSize(centre, size))).toBeNull();
+      };
+      if (wallZ < 0) return clear(landing.width, openingTop);
+      // The front door's porch stands on its landing: 2 m wide and 2.2 m high through it, and the
+      // whole landing before it. Its mat is let in and stands 4 mm proud: no lip for a wheel.
+      clear(2 * FRONT_DOOR.half - 0.01, FRONT_DOOR.height - 0.01, 0, 0.005);
+      clear(landing.width, openingTop, FRONT_DOOR.porch.front + 0.1, 0.005);
     }
   );
 

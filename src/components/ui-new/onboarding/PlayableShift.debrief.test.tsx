@@ -11,6 +11,18 @@ import { createWorkplace } from '../../../simulation/bilateralWorkplace';
 import type { MaterialManifest, ProductionBatch } from '../../../stores/materialFlowStore';
 import { setLocale } from '../../../i18n';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
+import { signCapacity } from '../../../systems/millBook';
+import { takeContractsBook } from './contractsBookFocus';
+import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
+import {
+  compareProposal,
+  raiseProposals,
+  resolveProposal,
+  type PartnerProposal,
+  type PlantWorld,
+} from '../../../simulation/partnerProposals';
+import { capacityOffer } from '../../../simulation/capacityProposal';
+import { offer, type Booking } from '../../../simulation/millTerms';
 vi.mock('../../knowledge/LearningNote', () => ({ LearningNote: () => null }));
 
 // The debrief rendered from reports the real tickCampaign wrote.
@@ -100,6 +112,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   setLocale('en');
+  usePartnerProposalStore.getState().reset();
+  useGameSimulationStore.setState({ gameTime: 10 });
 });
 
 describe('shift debrief', () => {
@@ -118,6 +132,32 @@ describe('shift debrief', () => {
     ).toBeInTheDocument();
     // The headline is not the reasons again.
     expect(screen.getAllByText(/6,000 kg dispatched; net contribution/)).toHaveLength(1);
+  });
+
+  it('keeps a loss on one line with its sign', () => {
+    // Costs and no delivery: the first reason is a sentence that wraps in a narrow panel.
+    tick(240);
+    tick(9, { shiftKey: 'day-0-afternoon', shiftLabel: 'Afternoon' });
+    render(<ShiftDebrief />);
+    const line = screen.getAllByText(/net contribution/)[0].textContent ?? '';
+    expect(line).toMatch(/−\u2060£[\d,.]+ after/);
+    expect(line).not.toContain('−£');
+  });
+
+  it('offers one picture, of the newest closed shift, and none of the shift still open', () => {
+    const picture = () => screen.queryAllByRole('button', { name: 'Save picture', hidden: true });
+    tick(240);
+    const { unmount } = render(<ShiftDebrief />);
+    expect(picture()).toHaveLength(0);
+    unmount();
+    act(() => {
+      lateMorning();
+      tick(480, { shiftKey: 'day-0-night', shiftLabel: 'Night' });
+    });
+    expect(useOperationsCampaignStore.getState().reports.length).toBeGreaterThan(1);
+    render(<ShiftDebrief />);
+    expect(picture()).toHaveLength(1);
+    expect(picture()[0].closest('details')).toBeNull();
   });
 
   it('reads the same saved report in Brazilian Portuguese', () => {
@@ -156,6 +196,78 @@ describe('decisions in the debrief', () => {
     expect(screen.getAllByText('Shipping load is 0 of 5,000 kg.')[0].closest('details')).toBe(
       narration.closest('details')
     );
+  });
+});
+
+describe('an answer given on a card in the shift', () => {
+  /** The grid's contract as a card raised at minute 200, inside the late Morning. */
+  const plant = (unsigned: Booking[] = []): PlantWorld => ({
+    sessionId: 'session-1',
+    minute: 200,
+    units: [],
+    programme: { canAccept: false, programmeCount: 2, lastAcceptedBy: null, offer: null },
+    capacity: {
+      shiftStart: 0,
+      offers: [capacityOffer(offer('grid', 0, false), { kg: 5000, kwh: 400 })],
+      settledAt: null,
+      active: null,
+    },
+    capacitySettled: { signed: [], unsigned },
+  });
+  const card = () => raiseProposals(plant(), [], () => 'card-1')[0];
+  const show = (proposal: PartnerProposal) =>
+    act(() => usePartnerProposalStore.getState().setProposals([proposal], 1));
+  const NONE = /No choices were recorded this shift/;
+
+  it('is there with the time its result is due, and then with the result', () => {
+    const declined = resolveProposal(card(), 'no-contract', 'operator', 210, true);
+    lateMorning();
+    // The plant's clock as this campaign has it: day 1 begins at 10:00.
+    const { elapsedMinutes } = useOperationsCampaignStore.getState();
+    useGameSimulationStore.setState({ gameTime: 10 + elapsedMinutes / 60 });
+    render(<ShiftDebrief />);
+    expect(screen.getAllByText(NONE).length).toBeGreaterThan(0);
+    show(declined);
+    expect(
+      screen.getByText(
+        'You chose Sign nothing for the contract with Grid operator. The result is due at 15:30.'
+      )
+    ).toBeVisible();
+    expect(screen.queryByText(NONE)).toBeNull();
+    act(() => setLocale('pt-BR'));
+    expect(
+      screen.getByText(/^Você escolheu Não assinar .* O resultado sai às 15:30\.$/)
+    ).toBeVisible();
+    act(() => setLocale('en'));
+    const work = { grain: 0, packed: 0, shipped: 5000, power: 400, screened: 0, premium: 0 };
+    show(compareProposal(declined, plant([{ ...offer('grid', 210, false), work }]), 330));
+    expect(
+      screen.getByText('You turned down Grid operator. Signing would have earned £205.')
+    ).toBeVisible();
+    expect(screen.queryByText(/result is due/)).toBeNull();
+  });
+
+  it('says before that what stands if nobody answers', () => {
+    tick(200);
+    render(<ShiftDebrief />);
+    show(card());
+    expect(screen.getByRole('button', { name: /unless you answer in/ })).toHaveTextContent(
+      /^The contract with Grid operator · “Sign nothing” unless you answer in 24/
+    );
+    expect(screen.queryByText(/Partner plans/)).toBeNull();
+    act(() => setLocale('pt-BR'));
+    expect(screen.getByRole('button', { name: /se você não responder em/ })).toBeVisible();
+  });
+
+  it("claims none of the partner's own answers, nor one from another shift", () => {
+    lateMorning();
+    render(<ShiftDebrief />);
+    show(resolveProposal(card(), 'no-contract', 'nobody', 210, true));
+    expect(screen.queryByText(/result is due/)).toBeNull();
+    expect(screen.getAllByText(NONE).length).toBeGreaterThan(0);
+    const { endedAtMinute } = useOperationsCampaignStore.getState().reports[0];
+    show(resolveProposal(card(), 'no-contract', 'operator', endedAtMinute + 200, true));
+    expect(screen.queryByText(/result is due/)).toBeNull();
   });
 });
 
@@ -384,7 +496,7 @@ it.each(['mixed', 'incident'] as const)(
     if (mode === 'mixed') {
       expect(samples.en).toContain('Grade B allows 1 issue across open risks and late deliveries');
       expect(samples['pt-BR']).toContain(
-        'Nota B permite 1 ocorrência no total entre riscos abertos e entregas atrasadas'
+        'Nota B permite 1 problema no total entre riscos abertos e entregas atrasadas'
       );
     } else {
       expect(samples.en).toMatch(/Try next: acknowledge and mitigate Roller mill bearing overheat/);
@@ -393,3 +505,46 @@ it.each(['mixed', 'incident'] as const)(
     view.unmount();
   }
 );
+
+describe('a contract on offer beside the debrief', () => {
+  const contract = () => screen.queryByRole('button', { name: /^Contract on offer:/ });
+  const nextShift = () => tick(1, { shiftKey: 'day-0-night', shiftLabel: 'Night' });
+
+  it('waits for the second shift report, then names the buyer, the work and the fee', () => {
+    lateMorning();
+    render(<ShiftDebrief />);
+    expect(contract()).toBeNull();
+    act(nextShift);
+    expect(contract()).toHaveTextContent(
+      /^Contract on offer: .+\. .+ [\d,]+ kg in 120 min for £\d+\.$/
+    );
+    act(() => setLocale('pt-BR'));
+    expect(screen.getByRole('button', { name: /^Oferta de contrato:/ })).toBeInTheDocument();
+  });
+
+  it('opens the contracts book at that buyer', () => {
+    lateMorning();
+    nextShift();
+    render(<ShiftDebrief />);
+    const opened = vi.fn();
+    window.addEventListener('millos:open-operations-workspace', opened);
+    try {
+      fireEvent.click(contract()!);
+      expect(opened).toHaveBeenCalledTimes(1);
+      const buyer = takeContractsBook();
+      expect(buyer).not.toBeNull();
+      expect(signCapacity(buyer!)).toBe(true);
+    } finally {
+      window.removeEventListener('millos:open-operations-workspace', opened);
+    }
+  });
+
+  it('goes while a contract runs', () => {
+    lateMorning();
+    nextShift();
+    render(<ShiftDebrief />);
+    expect(contract()).not.toBeNull();
+    act(() => void signCapacity('grid'));
+    expect(contract()).toBeNull();
+  });
+});

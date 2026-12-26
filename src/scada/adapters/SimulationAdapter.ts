@@ -121,6 +121,62 @@ interface ActiveFault {
   elapsedPlantMs: number;
 }
 
+/**
+ * What a transmitter with this fault reads next, from the reading it gave last. The SCADA panel's
+ * hidden fault (faultExercise.ts) reads from here too, so it behaves as the lab's named buttons do.
+ */
+export function faultedReading(
+  fault: Pick<ActiveFault, 'tagId' | 'faultType' | 'severity'>,
+  tag: TagDefinition,
+  currentValue: number,
+  plantSeconds: number,
+  sampleIndex: number
+): { value: number; quality: Quality } {
+  // A transmitter saturates at its range limits.
+  const read = (value: number, quality: Quality) => ({
+    value: Math.max(tag.engLow, Math.min(tag.engHigh, value)),
+    quality,
+  });
+  const span = tag.engHigh - tag.engLow;
+  switch (fault.faultType) {
+    case 'sensor_fail':
+      return read(tag.engLow, 'BAD');
+
+    case 'spike':
+      // Spike to 90% of max
+      return read(tag.engLow + span * 0.9 * fault.severity, 'GOOD');
+
+    case 'drift':
+      // Accelerated drift: 0.1% of span per plant second, so it holds while
+      // paused (an immediate refresh passes 0) and keeps pace with 4x.
+      return read(currentValue + span * 0.001 * fault.severity * plantSeconds, 'GOOD');
+
+    case 'stuck':
+      // Value doesn't change (return current value exactly)
+      return read(currentValue, 'UNCERTAIN');
+
+    case 'noise':
+      // Increased noise, held with the clock like the drift
+      return read(
+        plantSeconds > 0
+          ? currentValue +
+              deterministicVariance(
+                idToSeed(`${fault.tagId}:fault`),
+                sampleIndex,
+                span * 0.05 * fault.severity
+              )
+          : currentValue,
+        'GOOD'
+      );
+
+    case 'communication':
+      return read(currentValue, 'STALE');
+
+    default:
+      return read(currentValue, 'GOOD');
+  }
+}
+
 export class SimulationAdapter implements IProtocolAdapter {
   private tags: Map<string, TagDefinition> = new Map();
   private values: Map<string, TagValue> = new Map();
@@ -609,10 +665,9 @@ export class SimulationAdapter implements IProtocolAdapter {
       // Handle faults first: a fault distorts the reading, so a held one
       // (which never reaches the panel) leaves the process beneath it alone.
       if (activeFault && !held) {
-        const faultResult = this.applyFault(activeFault, tag, newValue, plantSeconds);
-        // A transmitter saturates at its range limits.
-        newValue = Math.max(tag.engLow, Math.min(tag.engHigh, faultResult.value));
-        quality = faultResult.quality;
+        const reading = faultedReading(activeFault, tag, newValue, plantSeconds, this.sampleIndex);
+        newValue = reading.value;
+        quality = reading.quality;
       }
       // Exact conserved telemetry takes precedence over synthetic drift and
       // noise. Injected faults above still exercise the complete alarm path.
@@ -731,56 +786,6 @@ export class SimulationAdapter implements IProtocolAdapter {
     const next = current + (target - current) * lag;
     this.trackedBase.set(tagId, next);
     return next;
-  }
-
-  private applyFault(
-    fault: ActiveFault,
-    tag: TagDefinition,
-    currentValue: number,
-    plantSeconds: number
-  ): { value: number; quality: Quality } {
-    switch (fault.faultType) {
-      case 'sensor_fail':
-        return { value: tag.engLow, quality: 'BAD' };
-
-      case 'spike':
-        // Spike to 90% of max
-        return {
-          value: tag.engLow + (tag.engHigh - tag.engLow) * 0.9 * fault.severity,
-          quality: 'GOOD',
-        };
-
-      case 'drift': {
-        // Accelerated drift: 0.1% of span per plant second, so it holds while
-        // paused (an immediate refresh passes 0) and keeps pace with 4x.
-        const driftAmount = (tag.engHigh - tag.engLow) * 0.001 * fault.severity * plantSeconds;
-        return {
-          value: Math.min(tag.engHigh, currentValue + driftAmount),
-          quality: 'GOOD',
-        };
-      }
-
-      case 'stuck':
-        // Value doesn't change (return current value exactly)
-        return { value: currentValue, quality: 'UNCERTAIN' };
-
-      case 'noise': {
-        // Increased noise
-        const noiseAmount = (tag.engHigh - tag.engLow) * 0.05 * fault.severity;
-        return {
-          value:
-            currentValue +
-            deterministicVariance(idToSeed(`${fault.tagId}:fault`), this.sampleIndex, noiseAmount),
-          quality: 'GOOD',
-        };
-      }
-
-      case 'communication':
-        return { value: currentValue, quality: 'STALE' };
-
-      default:
-        return { value: currentValue, quality: 'GOOD' };
-    }
   }
 
   private applyCorrelations(value: number, tag: TagDefinition, correlatedTags: string[]): number {

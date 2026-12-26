@@ -8,8 +8,9 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { audioManager } from '../utils/audioManager';
 import { useAudioAnalyzerStore } from '../stores/audioAnalyzerStore';
+import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { useGraphicsStore } from '../stores/graphicsStore';
-import { useAudioInitialized } from './useAudioState';
+import { useAudioInitialized, useAudioState } from './useAudioState';
 
 // FFT configuration
 const FFT_SIZE = 128; // 64 bins (FFT_SIZE / 2)
@@ -37,13 +38,15 @@ export function useAudioReactive() {
   const connectedGainRef = useRef<AudioNode | null>(null);
 
   const updateFromFFT = useAudioAnalyzerStore((s) => s.updateFromFFT);
-  const updateFallback = useAudioAnalyzerStore((s) => s.updateFallback);
   const setFallbackMode = useAudioAnalyzerStore((s) => s.setFallbackMode);
+  const resetAnalyzer = useAudioAnalyzerStore((s) => s.reset);
   const enableAudioReactive = useGraphicsStore((s) => s.graphics.enableAudioReactive);
+  const isTabVisible = useGameSimulationStore((s) => s.isTabVisible);
   // The AudioContext only exists after the first user gesture. Re-running the
-  // init effect when it appears is what attaches the real analyser; otherwise
-  // a cold load stays on the simulated fallback for the whole session.
+  // init effect when it appears or when mute toggles avoids spinning a 30 Hz
+  // rAF + Zustand update loop while audio is muted, uninitialized, or hidden.
   const audioReady = useAudioInitialized();
+  const { muted } = useAudioState();
 
   // Calculate band levels from FFT data
   const calculateBandLevels = useCallback((dataArray: Uint8Array<ArrayBuffer>) => {
@@ -80,7 +83,7 @@ export function useAudioReactive() {
     return { bass, mid, treble };
   }, []);
 
-  // Animation loop
+  // Animation loop (active only when visible, unmuted, and analyzer is attached)
   const animate = useCallback(
     (time: number) => {
       // Throttle to target FPS
@@ -90,11 +93,9 @@ export function useAudioReactive() {
       }
       lastFrameTimeRef.current = time;
 
-      // Check if audio is muted - use fallback mode
       if (audioManager.muted || !analyzerRef.current || !dataArrayRef.current) {
+        rafIdRef.current = null;
         setFallbackMode(true);
-        updateFallback(time);
-        rafIdRef.current = requestAnimationFrame(animate);
         return;
       }
 
@@ -111,24 +112,11 @@ export function useAudioReactive() {
 
       rafIdRef.current = requestAnimationFrame(animate);
     },
-    [calculateBandLevels, updateFromFFT, updateFallback, setFallbackMode]
+    [calculateBandLevels, updateFromFFT, setFallbackMode]
   );
 
   // Initialize analyzer
   useEffect(() => {
-    if (!enableAudioReactive) {
-      // Clean up if disabled
-      if (rafIdRef.current) {
-        cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
-      return;
-    }
-
-    // One cleanup for every branch below. The no-context branch is the normal
-    // cold-load path (an AudioContext needs a user gesture), and returning
-    // without a cleanup there left a self-rescheduling 30 Hz loop running
-    // after unmount, one more per remount.
     const stopLoop = () => {
       if (rafIdRef.current) {
         cancelAnimationFrame(rafIdRef.current);
@@ -136,12 +124,20 @@ export function useAudioReactive() {
       }
     };
 
+    if (!enableAudioReactive || !isTabVisible || !audioReady || muted) {
+      stopLoop();
+      resetAnalyzer();
+      if (enableAudioReactive && (muted || !audioReady)) {
+        setFallbackMode(true);
+      }
+      return;
+    }
+
     const context = audioManager.getAudioContext();
     if (!context || context.state === 'closed') {
-      // No audio context yet - try fallback mode
+      stopLoop();
       setFallbackMode(true);
-      rafIdRef.current = requestAnimationFrame(animate);
-      return stopLoop;
+      return;
     }
 
     try {
@@ -159,20 +155,18 @@ export function useAudioReactive() {
 
       analyzerRef.current = analyzer;
       dataArrayRef.current = new Uint8Array(analyzer.frequencyBinCount);
+      setFallbackMode(false);
 
       // Start animation loop
       rafIdRef.current = requestAnimationFrame(animate);
     } catch {
-      // AudioReactive analyzer init failed - fallback to simulated mode
+      // AudioReactive analyzer init failed - pause cleanly instead of spinning idle rAF
+      stopLoop();
       setFallbackMode(true);
-      rafIdRef.current = requestAnimationFrame(animate);
     }
 
     return () => {
-      if (rafIdRef.current) {
-        cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
+      stopLoop();
       // Disconnect the analyzer from the persistent master gain. masterGain
       // lives for the whole session, so leaving the edge connected leaks the
       // AnalyserNode on every unmount/remount of an audio-reactive component.
@@ -187,7 +181,15 @@ export function useAudioReactive() {
       analyzerRef.current = null;
       dataArrayRef.current = null;
     };
-  }, [enableAudioReactive, audioReady, animate, setFallbackMode]);
+  }, [
+    enableAudioReactive,
+    isTabVisible,
+    audioReady,
+    muted,
+    animate,
+    setFallbackMode,
+    resetAnalyzer,
+  ]);
 
   return {
     isActive: enableAudioReactive,

@@ -253,7 +253,7 @@ describe('a chronicle saved before tempering', () => {
     setLocale('pt-BR');
     const local = localizedNotice(saved);
     expect(local.body).toBe(
-      'O secador leva a recepção à umidade de armazenagem, e a penalidade do ano úmido é suspensa.'
+      'O secador leva o grão recebido à umidade de armazenagem, e a penalidade do ano úmido é eliminada.'
     );
     expect(local.title).not.toBe(saved.title);
     const today = getEventDeck()

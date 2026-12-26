@@ -16,6 +16,7 @@ import {
   createLinearDataTexture,
 } from '../utils/textureGenerator';
 import { markSurfaceSubstrate } from '../utils/worldSurface';
+import { artOn } from '../runtime/artSwitches';
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -87,7 +88,82 @@ interface AshlarSample {
 const COURSES = 4;
 const BLOCKS = 3;
 
+/**
+ * finWater. The same stone, laid by a mason: courses of four heights, blocks of twelve
+ * lengths, 2 cm of joint, and tints a cart load of one quarry would have. The joints
+ * above are a hand wide with their bevels, over blocks all of one size in five colours,
+ * which read as toy bricks. A block is `[u0, u1, v0, v1]` in the tile; `u1` may pass 1.
+ */
+const LAID_COURSES: readonly (readonly [height: number, first: number, ...widths: number[]])[] = [
+  [0.42, 0.21, 0.86, 0.5, 0.64],
+  [0.33, 0.68, 0.46, 0.92, 0.62],
+  [0.4, 0.05, 0.74, 0.56, 0.7],
+  [0.35, 0.49, 1.0, 0.42, 0.58],
+];
+export const CANAL_LAID_BLOCKS: readonly (readonly [number, number, number, number])[] = (() => {
+  const blocks: [number, number, number, number][] = [];
+  let v = 0;
+  for (const [height, first, ...widths] of LAID_COURSES) {
+    let u = first / 2;
+    for (const width of widths) {
+      blocks.push([u, u + width / 2, v, v + height / 1.5]);
+      u += width / 2;
+    }
+    v += height / 1.5;
+  }
+  return blocks;
+})();
+const LAID_ON = artOn('finWater');
+/** Part of the maps' own names, so the two layings never share a stored picture. */
+const LAYING = LAID_ON ? 'v2' : 'v1';
+
+const sampleLaidAshlar = (u: number, v: number): AshlarSample => {
+  const wobble = tileFbm(u + 0.19, v + 0.63, 24, 2) - 0.5;
+  let index = 0;
+  let edgeDist = 0;
+  for (let i = 0; i < CANAL_LAID_BLOCKS.length; i++) {
+    const [u0, u1, v0, v1] = CANAL_LAID_BLOCKS[i];
+    if (v < v0 || v >= v1) continue;
+    const at = u < u0 ? u + 1 : u;
+    if (at < u0 || at >= u1) continue;
+    index = i;
+    edgeDist = Math.min((at - u0) * 2, (u1 - at) * 2, (v - v0) * 1.5, (v1 - v) * 1.5);
+  }
+  edgeDist += wobble * 0.007;
+  const t = clamp01((edgeDist - 0.0075) / 0.011);
+  const blockMask = t * t * (3 - 2 * t);
+  const grain = tileFbm(u + 0.13, v + 0.41, 20, 3);
+  const fine = tileFbm(u + 0.59, v + 0.17, 56, 2);
+  const weather = tileFbm(u + 0.37, v + 0.71, 6, 2);
+  const moss = clamp01((tileFbm(u + 0.73, v + 0.29, 10, 2) - 0.48) * 1.9);
+  const blockTone = (tileHash(index * 23 + 3, index * 11 + 19, 64) - 0.5) * 0.075;
+  const height =
+    blockMask * (0.62 + (grain - 0.5) * 0.3 + (fine - 0.5) * 0.14 + blockTone * 0.5) +
+    (1 - blockMask) * (0.3 + (fine - 0.5) * 0.08);
+  return {
+    height,
+    blockMask,
+    jointMask: 1 - blockMask,
+    paletteIndex: Math.floor(tileHash(index * 13 + 7, index * 17 + 23, 64) * 4.999),
+    blockTone,
+    grain,
+    weather,
+    moss,
+  };
+};
+
+/** The five tints drawn together, two parts in three of the way to their mean. */
+const LAID_PALETTE = ASHLAR_PALETTE.map(
+  (c) =>
+    c.map((v, k) => {
+      const mean = ASHLAR_PALETTE.reduce((sum, p) => sum + p[k], 0) / ASHLAR_PALETTE.length;
+      return v + (mean - v) * 0.62;
+    }) as [number, number, number]
+);
+
 const sampleCanalAshlar = (u: number, v: number): AshlarSample => {
+  // ART finWater: what follows goes when finWater is on for good, with ASHLAR's two counts.
+  if (LAID_ON) return sampleLaidAshlar(u, v);
   const rowFloat = v * COURSES;
   const row = Math.floor(rowFloat);
   const fv = rowFloat - row;
@@ -142,14 +218,14 @@ const sampleCanalAshlar = (u: number, v: number): AshlarSample => {
 };
 
 export const generateCanalMasonryColor = (size = 512): THREE.DataTexture =>
-  getTexture(`canal-masonry-color-v1-${size}`, () => {
+  getTexture(`canal-masonry-color-${LAYING}-${size}`, () => {
     const data = new Uint8Array(size * size * 4);
     for (let y = 0; y < size; y += 1) {
       for (let x = 0; x < size; x += 1) {
         const u = (x + 0.5) / size;
         const v = (y + 0.5) / size;
         const s = sampleCanalAshlar(u, v);
-        const base = ASHLAR_PALETTE[s.paletteIndex];
+        const base = (LAID_ON ? LAID_PALETTE : ASHLAR_PALETTE)[s.paletteIndex];
         const grainShift = (s.grain - 0.5) * 0.1 + s.blockTone;
         const weatherMul = 0.91 + s.weather * 0.16;
         // Subtle olive-damp lichen patina along weather streaks without muddying bright stone
@@ -178,7 +254,7 @@ export const generateCanalMasonryColor = (size = 512): THREE.DataTexture =>
   });
 
 export const generateCanalMasonryNormal = (size = 512): THREE.DataTexture =>
-  getTexture(`canal-masonry-normal-v1-${size}`, () => {
+  getTexture(`canal-masonry-normal-${LAYING}-${size}`, () => {
     const count = size * size;
     const heights = new Float32Array(count);
     for (let y = 0; y < size; y += 1) {
@@ -222,7 +298,7 @@ export const generateCanalMasonryNormal = (size = 512): THREE.DataTexture =>
   });
 
 export const generateCanalMasonryRoughness = (size = 512): THREE.DataTexture =>
-  getTexture(`canal-masonry-roughness-v1-${size}`, () => {
+  getTexture(`canal-masonry-roughness-${LAYING}-${size}`, () => {
     const data = new Uint8Array(size * size * 4);
     for (let y = 0; y < size; y += 1) {
       for (let x = 0; x < size; x += 1) {

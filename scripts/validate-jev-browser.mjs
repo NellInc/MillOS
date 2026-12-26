@@ -494,9 +494,8 @@ try {
     // The viewport can change before React switches the dock's click handler.
     const layout = width === 390 ? '[data-compact-layout]' : ':not([data-compact-layout])';
     await page.locator(`[data-testid="game-interface"]${layout}`).waitFor({ state: 'attached' });
-    // AI Partner lives in the dock's More menu (Dock.tsx), as in master-refinement.spec.
-    await page.getByRole('button', { name: 'More workspaces and view controls' }).click();
-    await page.getByRole('menuitem', { name: 'AI Partner I', exact: true }).click();
+    // AI Partner has its own dock button (Dock.tsx), as in master-refinement.spec.
+    await page.getByRole('button', { name: 'AI Partner', exact: true }).click();
     await page.getByRole('tab', { name: 'Advisory', exact: true }).click();
     const panel = page.getByRole('region', { name: 'Jev advisory' });
     const selected = panel.getByRole('radio', { name: /Gemini Decision 2/ });

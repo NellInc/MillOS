@@ -490,6 +490,53 @@ describe('forklift hydraulic lifecycle', () => {
   });
 });
 
+describe('the partner’s question tone', () => {
+  let manager: typeof import('./audioManager').audioManager;
+
+  beforeEach(async () => {
+    vi.stubGlobal('AudioContext', MockAudioContext);
+    vi.stubGlobal('requestIdleCallback', vi.fn());
+    MockAudioContext.instances = [];
+    vi.resetModules();
+    manager = (await import('./audioManager')).audioManager;
+    manager.muted = false;
+    manager.volume = 0.5;
+    await manager.resume();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const peak = (gain: MockGainNode) =>
+    Math.max(...vi.mocked(gain.gain.linearRampToValueAtTime).mock.calls.map(([level]) => level));
+
+  it('is one note, once for two questions in a tick, and softer than the win bell', () => {
+    const context = () => MockAudioContext.instances[0];
+    const before = context().oscillators.length;
+    manager.playQuestionTone();
+    manager.playQuestionTone();
+    expect(context().oscillators).toHaveLength(before + 1);
+    const note = peak(context().gains.at(-1)!);
+    // The mock context has no delay line, so the bell plays into a plain node.
+    vi.spyOn(
+      manager as unknown as { getPAReverbChain: () => unknown },
+      'getPAReverbChain'
+    ).mockReturnValue({ inputGain: new MockGainNode() });
+    const gains = context().gains.length;
+    manager.playCycleBell();
+    const bell = context()
+      .gains.slice(gains)
+      .filter((gain) => vi.mocked(gain.gain.linearRampToValueAtTime).mock.calls.length > 0)
+      .map(peak);
+    expect(note).toBeGreaterThan(0);
+    expect(note).toBeLessThan(Math.max(...bell) / 2);
+  });
+
+  it('is silent muted', () => {
+    manager.muted = true;
+    manager.playQuestionTone();
+    expect(MockAudioContext.instances[0]?.oscillators ?? []).toHaveLength(0);
+  });
+});
+
 describe('ambient one-shot schedulers', () => {
   let manager: typeof import('./audioManager').audioManager;
 

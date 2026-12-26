@@ -10,6 +10,7 @@ import {
   getServiceWorkerCacheStats,
   registerServiceWorker,
   registerServiceWorkerWithUpdatePolicy,
+  reportBuildOpened,
   SERVICE_WORKER_UPDATE_ACTIVE_MESSAGE,
   SERVICE_WORKER_UPDATE_WAITING_MESSAGE,
   serviceWorkerCachePrefix,
@@ -57,7 +58,7 @@ function executePublicWorker(
   const workerGlobal = {
     registration: { scope },
     location: { origin: new URL(scope).origin },
-    clients: { claim: vi.fn().mockResolvedValue(undefined) },
+    clients: { claim: vi.fn().mockResolvedValue(undefined), matchAll: async () => [] },
     skipWaiting: vi.fn().mockResolvedValue(undefined),
     addEventListener: (type: string, listener: (event: unknown) => void): void => {
       listeners.set(type, listener);
@@ -247,17 +248,18 @@ describe('service worker scope isolation', () => {
   });
 
   it('does not share cache prefixes across deployment scopes', () => {
-    expect(serviceWorkerCachePrefix('/')).toBe('millos-root-');
-    expect(serviceWorkerCachePrefix('/v0.20/')).toBe('millos-v0.20-');
+    expect(serviceWorkerCachePrefix('/')).toBe('mill-root-');
+    expect(serviceWorkerCachePrefix('/v0.20/')).toBe('mill-v0.20-');
     expect(serviceWorkerCachePrefix('/')).not.toBe(serviceWorkerCachePrefix('/v0.20/'));
   });
 
   it('executes the real worker and isolates cache diagnostics and clearing to its scope', async () => {
     const scope = 'https://mill.example/v0.30/';
-    const shellCache = 'millos-v0.30-shell-development';
+    const shellCache = 'mill-v0.30-shell-development';
+    // As the builds published up to December 2026 called theirs.
     const worldCache = 'millos-v0.30-world-development';
     const foreignVersionCache = 'millos-v0.20-shell-development';
-    const foreignRootCache = 'millos-root-shell-development';
+    const foreignRootCache = 'mill-root-shell-development';
     const harness = executePublicWorker(
       scope,
       new Map([
@@ -301,8 +303,8 @@ describe('service worker scope isolation', () => {
 });
 
 const SW_SCOPE = 'https://mill.example/v0.40/';
-const SW_SHELL = 'millos-v0.40-shell-development';
-const SW_OPTIONAL = 'millos-v0.40-optional-development';
+const SW_SHELL = 'mill-v0.40-shell-development';
+const SW_OPTIONAL = 'mill-v0.40-optional-development';
 const SW_ENTRY_ASSETS = {
   [`${SW_SCOPE}assets/main-DwV4wW66.js`]: SW_SHELL,
   [`${SW_SCOPE}assets/three-core-BUfJVMRh.js`]: SW_SHELL,
@@ -322,17 +324,24 @@ const SW_SHELL_HTML = `<!doctype html><html><head>
 
 interface NetworkWorkerHarness {
   dispatch: (type: string, event: Record<string, unknown>) => Promise<void>;
-  navigate: (url: string) => {
+  navigate: (
+    url: string,
+    resultingClientId?: string
+  ) => {
     response: Promise<Response>;
     settled: () => boolean;
     lifetime: () => Promise<unknown>;
   };
+  /** A page's request for one file; resolves once the worker has also stored it. */
+  load: (url: string, clientId: string) => Promise<Response>;
   cached: (cacheName: string, url: string) => Response | undefined;
+  cacheNames: () => string[];
 }
 
 function executeNetworkWorker(
   fetcher: (input: string | { url: string }, init?: RequestInit) => Promise<Response>,
-  initial: Record<string, Record<string, string>> = {}
+  initial: Record<string, Record<string, string>> = {},
+  registration: { waiting?: object } = {}
 ): NetworkWorkerHarness {
   const store = new Map<string, Map<string, Response>>();
   for (const [name, entries] of Object.entries(initial)) {
@@ -354,6 +363,8 @@ function executeNetworkWorker(
     caches: {
       keys: async () => [...store.keys()],
       delete: async (name: string) => store.delete(name),
+      match: async (request: string | { url: string }, options: { cacheName: string }) =>
+        store.get(options.cacheName)?.get(keyOf(request))?.clone(),
       open: async (name: string) => {
         if (!store.has(name)) store.set(name, new Map());
         const entries = store.get(name)!;
@@ -362,14 +373,18 @@ function executeNetworkWorker(
           put: async (request: string | { url: string }, response: Response) => {
             entries.set(keyOf(request), response);
           },
+          delete: async (request: string | { url: string }) => entries.delete(keyOf(request)),
           keys: async () => [...entries.keys()].map((url) => ({ url })),
         };
       },
     },
     self: {
-      registration: { scope: SW_SCOPE },
+      registration: { scope: SW_SCOPE, ...registration },
       location: { origin: new URL(SW_SCOPE).origin },
-      clients: { claim: vi.fn().mockResolvedValue(undefined) },
+      clients: {
+        claim: vi.fn().mockResolvedValue(undefined),
+        matchAll: vi.fn().mockResolvedValue([{ url: SW_SCOPE }]),
+      },
       skipWaiting: vi.fn().mockResolvedValue(undefined),
       addEventListener: (type: string, listener: (event: unknown) => void): void => {
         listeners.set(type, listener);
@@ -379,6 +394,22 @@ function executeNetworkWorker(
 
   return {
     cached: (cacheName, url) => store.get(cacheName)?.get(url),
+    cacheNames: () => [...store.keys()],
+    load: async (url, clientId) => {
+      const pending: Promise<unknown>[] = [];
+      let response!: Promise<Response>;
+      listeners.get('fetch')!({
+        request: { url, method: 'GET', mode: 'cors', headers: new Headers() },
+        clientId,
+        respondWith: (value: Promise<Response>) => {
+          response = value;
+        },
+        waitUntil: (value: Promise<unknown>) => pending.push(value),
+      });
+      const answer = await response;
+      await Promise.all(pending);
+      return answer;
+    },
     dispatch: async (type, event) => {
       const pending: Promise<unknown>[] = [];
       listeners.get(type)!({
@@ -387,12 +418,13 @@ function executeNetworkWorker(
       });
       await Promise.all(pending);
     },
-    navigate: (url) => {
+    navigate: (url, resultingClientId = '') => {
       const pending: Promise<unknown>[] = [];
       let response!: Promise<Response>;
       let done = false;
       listeners.get('fetch')!({
         request: { url, method: 'GET', mode: 'navigate', headers: new Headers() },
+        resultingClientId,
         respondWith: (value: Promise<Response>) => {
           response = value;
         },
@@ -498,6 +530,42 @@ describe('service worker offline shell', () => {
     expect(fetched.some((url) => url.includes('millos.net'))).toBe(false);
   });
 
+  // The cover waits for some of the game's JSON, so one stalled request held it.
+  it('answers a stored data file too when the network stalls', async () => {
+    vi.useFakeTimers();
+    const url = `${SW_SCOPE}textures/civic-square-lamp-depth.json`;
+    const network = deferredResponse();
+    const worker = executeNetworkWorker(() => network.promise, { [SW_SHELL]: { [url]: 'stored' } });
+    let body: string | undefined;
+    const loading = worker.load(url, 'page').then(async (response) => {
+      body = await response.text();
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    network.resolve(new Response('fresh'));
+    await loading;
+    expect(body).toBe('stored');
+  });
+
+  it("does not answer the next build's page with this build's data file", async () => {
+    vi.useFakeTimers();
+    const url = `${SW_SCOPE}textures/civic-square-lamp-depth.json`;
+    const network = deferredResponse();
+    const caches = warmShellCache(true);
+    caches[SW_SHELL][url] = 'stored';
+    const worker = executeNetworkWorker(
+      (input) =>
+        (typeof input === 'string' ? input : input.url) === url
+          ? network.promise
+          : Promise.resolve(new Response(SW_SHELL_HTML.replace('main-DwV4wW66', 'main-Next1234'))),
+      caches
+    );
+    await worker.navigate(SW_SCOPE, 'next-page').lifetime();
+    const loading = worker.load(url, 'next-page');
+    await vi.advanceTimersByTimeAsync(5000);
+    network.resolve(new Response('fresh'));
+    expect(await (await loading).text()).toBe('fresh');
+  });
+
   it('serves the complete cached shell when a navigation stalls, then refreshes it from the late response', async () => {
     vi.useFakeTimers();
     const network = deferredResponse();
@@ -588,7 +656,7 @@ describe('service worker offline shell', () => {
     // The .json is served network-first from the shell cache, so it must land there.
     expect(await worker.cached(SW_SHELL, lamp)?.text()).toBe(`body ${lamp}`);
     expect(worker.cached(SW_SHELL, quote)).toBeDefined();
-    expect(worker.cached('millos-v0.40-world-development', model)).toBeDefined();
+    expect(worker.cached('mill-v0.40-world-development', model)).toBeDefined();
     const fetched = fetcher.mock.calls.map(([input]) =>
       typeof input === 'string' ? input : input.url
     );
@@ -608,6 +676,143 @@ describe('service worker offline shell', () => {
 
     expect(fetcher).not.toHaveBeenCalled();
     expect(reply).toHaveBeenCalledWith({ cached: 0 });
+  });
+});
+
+// Install stores a build's entry files and nothing else, and the browser changes
+// over by itself once the last tab is closed. A player who then started with no
+// network met a cover that could not finish, where a whole game had been.
+describe('the build that last opened here', () => {
+  const OLD_SHELL = 'millos-v0.40-shell-old';
+  const OLD_WORLD = 'millos-v0.40-world-old';
+  const OLD_HTML = SW_SHELL_HTML.replace('main-DwV4wW66.js', 'main-OldOld12.js');
+  const panel = `${SW_SCOPE}assets/SCADAPanel-OldOld12.js`;
+  const texture = `${SW_SCOPE}textures/brick.webp`;
+  const depth = `${SW_SCOPE}textures/lamp-depth.json`;
+  const played = {
+    [OLD_SHELL]: {
+      [`${SW_SCOPE}index.html`]: OLD_HTML,
+      [`${SW_SCOPE}assets/main-OldOld12.js`]: 'old main',
+      [`${SW_SCOPE}assets/three-core-BUfJVMRh.js`]: 'three',
+      [`${SW_SCOPE}assets/main-H6np7miq.css`]: 'styles',
+      [depth]: 'old depth',
+    },
+    'millos-v0.40-optional-old': {
+      [`${SW_SCOPE}assets/recharts-AbCdEf12.js`]: 'charts',
+      [panel]: 'old panel',
+    },
+    [OLD_WORLD]: { [texture]: 'old brick' },
+  };
+  const served: Record<string, string> = {
+    [`${SW_SCOPE}index.html`]: SW_SHELL_HTML,
+    ...Object.fromEntries(Object.keys(SW_ENTRY_ASSETS).map((url) => [url, `asset ${url}`])),
+    [texture]: 'new brick',
+  };
+
+  /** This build installed and took over where these caches were. */
+  async function takeOver(before: Record<string, Record<string, string>>) {
+    const network = { up: true };
+    const fetcher = vi.fn(async (input: string | { url: string }) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (!network.up) throw new TypeError('Failed to fetch');
+      return url in served ? new Response(served[url]) : new Response('gone', { status: 404 });
+    });
+    const worker = executeNetworkWorker(fetcher, before);
+    await worker.dispatch('install', {});
+    await worker.dispatch('activate', {});
+    fetcher.mockClear();
+    return { worker, network, fetcher };
+  }
+  const opened = (cacheVersion: string) => {
+    const urls = Object.keys(SW_ENTRY_ASSETS);
+    return { data: { type: 'BUILD_OPENED', cacheVersion, entry: urls[0], urls } };
+  };
+  const text = async (response: Promise<Response>) => (await response).text();
+
+  it('opens again when a newer one took over and there is no network', async () => {
+    const { worker, network, fetcher } = await takeOver(played);
+    network.up = false;
+    expect(await text(worker.navigate(`${SW_SCOPE}?lang=en`, 'page').response)).toBe(OLD_HTML);
+    fetcher.mockClear();
+    expect(await text(worker.load(panel, 'page'))).toBe('old panel');
+    expect(await text(worker.load(texture, 'page'))).toBe('old brick');
+    expect(await text(worker.load(depth, 'page'))).toBe('old depth');
+    // On a network that goes nowhere each of those would have been a long wait.
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('opens again on a network that never answers', async () => {
+    const { worker, fetcher } = await takeOver(played);
+    vi.useFakeTimers();
+    fetcher.mockImplementation(() => new Promise<Response>(() => {}));
+    const navigation = worker.navigate(SW_SCOPE);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(navigation.settled()).toBe(true);
+    expect(await text(navigation.response)).toBe(OLD_HTML);
+  });
+
+  it('makes room once this build has opened, and not on another build’s word', async () => {
+    const { worker, network } = await takeOver(played);
+    await worker.dispatch('message', opened('old'));
+    expect(worker.cacheNames()).toEqual(expect.arrayContaining(Object.keys(played)));
+    await worker.dispatch('message', opened('development'));
+    expect(worker.cacheNames().sort()).toEqual([SW_OPTIONAL, SW_SHELL].sort());
+    network.up = false;
+    expect(await text(worker.navigate(SW_SCOPE).response)).toBe(SW_SHELL_HTML);
+  });
+
+  it('hands over the files the two share, and none that could have changed', async () => {
+    const { worker, network, fetcher } = await takeOver(played);
+    expect(await text(worker.load(panel, 'new page'))).toBe('old panel');
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await text(worker.load(texture, 'new page'))).toBe('new brick');
+    await worker.dispatch('message', opened('development'));
+    network.up = false;
+    expect(await text(worker.load(panel, 'new page'))).toBe('old panel');
+    expect(await text(worker.load(texture, 'new page'))).toBe('new brick');
+  });
+
+  it('is passed over when a file it opens from is missing', async () => {
+    const { worker, network } = await takeOver({
+      ...played,
+      'millos-v0.40-optional-old': { [panel]: 'old panel' },
+    });
+    network.up = false;
+    expect(await text(worker.navigate(SW_SCOPE).response)).toBe(SW_SHELL_HTML);
+  });
+
+  it('is kept whole over one that was installed later and never opened', async () => {
+    const { [OLD_WORLD]: world, ...rest } = played;
+    const { worker } = await takeOver({
+      ...rest,
+      'millos-v0.40-shell-unopened': { [`${SW_SCOPE}index.html`]: 'unopened' },
+      // Fetched by the older build while the later one was already installed.
+      [OLD_WORLD]: world,
+      'millos-v0.30-shell-elsewhere': { x: 'another scope' },
+    });
+    expect(worker.cacheNames().sort()).toEqual(
+      [...Object.keys(played), SW_SHELL, SW_OPTIONAL, 'millos-v0.30-shell-elsewhere'].sort()
+    );
+  });
+
+  it('is this one when a release is rolled back before it ever opened', async () => {
+    const { worker, network } = await takeOver({ ...warmShellCache(true), ...played });
+    expect(worker.cacheNames().sort()).toEqual([SW_OPTIONAL, SW_SHELL].sort());
+    network.up = false;
+    expect(await text(worker.navigate(SW_SCOPE).response)).toBe(SW_SHELL_HTML);
+  });
+
+  it('is never one that still waits to take over', async () => {
+    const worker = executeNetworkWorker(
+      async () => {
+        throw new TypeError('Failed to fetch');
+      },
+      { ...warmShellCache(true), 'millos-v0.40-shell-next': played[OLD_SHELL] },
+      { waiting: {} }
+    );
+    expect(await text(worker.navigate(SW_SCOPE).response)).toBe(SW_SHELL_HTML);
+    await worker.dispatch('message', opened('development'));
+    expect(worker.cacheNames()).toContain('millos-v0.40-shell-next');
   });
 });
 
@@ -885,6 +1090,83 @@ describe('service worker update policy', () => {
     expect(run.policy.warn).not.toHaveBeenCalled();
   });
 
+  it('offers a build found mid-session, and only that one', async () => {
+    const run = policyHarness(true);
+    const onNewVersion = vi.fn();
+    await registerServiceWorkerWithUpdatePolicy({ ...run.policy, onNewVersion });
+    expect(onNewVersion).not.toHaveBeenCalled();
+    run.openScene();
+    run.leaveWaiting();
+    run.findUpdate();
+    expect(onNewVersion).toHaveBeenCalledOnce();
+    expect(run.policy.reload).not.toHaveBeenCalled();
+
+    // Before the scene opens the build is taken at once, so there is nothing to offer.
+    const next = policyHarness(true);
+    onNewVersion.mockClear();
+    next.leaveWaiting();
+    await registerServiceWorkerWithUpdatePolicy({ ...next.policy, onNewVersion });
+    await vi.waitFor(() => expect(next.policy.reload).toHaveBeenCalledOnce());
+    expect(onNewVersion).not.toHaveBeenCalled();
+  });
+
+  // Offline the new one's files cannot be fetched, so taking it up would only
+  // load the one on this device twice.
+  it('keeps the build it has when a player starts offline with a new one waiting', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    try {
+      const run = policyHarness(true);
+      run.leaveWaiting();
+      await registerServiceWorkerWithUpdatePolicy(run.policy);
+      await run.settle();
+      expect(run.postMessage).not.toHaveBeenCalled();
+      expect(run.policy.reload).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(navigator, 'onLine');
+    }
+  });
+
+  it.each([false, true])('tells the worker what a build opened with (cut short: %s)', (cut) => {
+    const postMessage = vi.fn();
+    installServiceWorkerHarness({ controller: { postMessage } as unknown as ServiceWorker });
+    const script = document.head.appendChild(document.createElement('script'));
+    script.type = 'module';
+    script.src = '/assets/main-DwV4wW66.js';
+    const model = `${window.location.origin}/models/silo.glb`;
+    const entries = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+      { name: script.src, initiatorType: 'script', responseStatus: 200 },
+      { name: model, initiatorType: 'fetch', responseStatus: 200 },
+      { name: `${model}?gone`, initiatorType: 'fetch', responseStatus: 404 },
+      { name: `${window.location.origin}/Boogie%20Party.mp3`, initiatorType: 'audio' },
+      ...Array.from({ length: cut ? 996 : 1 }, () => ({
+        name: 'https://fonts.googleapis.com/css2?family=Inter',
+        initiatorType: 'link',
+      })),
+    ] as unknown as PerformanceEntryList);
+    reportBuildOpened();
+    entries.mockRestore();
+    script.remove();
+    const urls = [script.src, model];
+    expect(postMessage.mock.calls).toEqual([
+      [{ type: 'BUILD_OPENED', cacheVersion: 'development', entry: script.src, urls, cut }],
+    ]);
+    installServiceWorkerHarness({ controller: null });
+    expect(reportBuildOpened).not.toThrow();
+  });
+
+  // The browser lists 250 loaded files unless told otherwise; a start has more.
+  it.each([true, false])('has room for the whole list of files (controlled: %s)', async (on) => {
+    const room = vi.fn();
+    vi.stubGlobal('performance', Object.assign(performance, { setResourceTimingBufferSize: room }));
+    try {
+      await registerServiceWorkerWithUpdatePolicy(policyHarness(on).policy);
+      expect(room).toHaveBeenCalledWith(1000);
+    } finally {
+      Reflect.deleteProperty(performance, 'setResourceTimingBufferSize');
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('activates a waiting worker on an uncontrolled page without reloading it', async () => {
     const run = policyHarness(false);
     run.leaveWaiting();
@@ -918,6 +1200,13 @@ describe('service worker update policy', () => {
       expect(controllerPost).toHaveBeenCalledOnce();
       expect(controllerPost).toHaveBeenCalledWith({ type: 'CACHE_URLS', urls: [quote, lamp] });
       expect(run.policy.reload).not.toHaveBeenCalled();
+
+      // A scene that opened before there was a worker is reported to the first one.
+      run.openScene();
+      run.harness.container.dispatchEvent(new Event('controllerchange'));
+      expect(controllerPost).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: 'BUILD_OPENED' })
+      );
     } finally {
       entries.mockRestore();
     }
@@ -1111,7 +1400,7 @@ describe('public/sw.js fetch resilience', () => {
     const workerGlobal = {
       registration: { scope },
       location: { origin: new URL(scope).origin },
-      clients: { claim: vi.fn().mockResolvedValue(undefined) },
+      clients: { claim: vi.fn().mockResolvedValue(undefined), matchAll: async () => [] },
       skipWaiting: vi.fn().mockResolvedValue(undefined),
       addEventListener: (type: string, listener: (event: unknown) => void): void => {
         listeners.set(type, listener);
@@ -1260,7 +1549,7 @@ describe('public/sw.js fetch resilience', () => {
     await Promise.resolve();
 
     // Routed to optional cache (not shell) and cache.put must wait for body buffering.
-    expect(openedCaches).toEqual(['millos-v0.40-optional-development']);
+    expect(openedCaches).toEqual(['mill-v0.40-optional-development']);
     expect(putSpy).not.toHaveBeenCalled();
 
     resolveBody(new TextEncoder().encode('export default 1;').buffer);

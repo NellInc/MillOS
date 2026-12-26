@@ -14,6 +14,11 @@ import json
 import math
 import os
 
+if __package__:
+    from .metadata_snapshot import publish_metadata
+else:
+    from metadata_snapshot import publish_metadata
+
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "farm-windmill.json")
 
 
@@ -402,8 +407,7 @@ spec = [
     },
 ]
 
-with open(OUT, "w") as fh:
-    json.dump(spec, fh, indent=1)
+publish_metadata(OUT, json.dumps(spec, indent=1))
 print(f"\nWROTE {OUT}")
 for e in spec:
     pts = e["after"].get("points")

@@ -283,6 +283,8 @@ release (commit `a2662a8a`), enforced by `validate:community`. No earlier entry 
 that as a decision, so nothing here is superseded.
 Source: Nell, on whether to use Phonon for realtime TTS: "Do it please, and this is
 non-commercial so we can use 0.40." (2026-11-04; "0.40" read as the 40M models).
+Note, 2026-12-24: D-190 (proposed) replaces the sentence on when the first line downloads; the
+rest stands.
 
 ### D-026 · The dock is liquid glass whose tint follows the daylight · [Nell] · 2026-11-04
 
@@ -351,6 +353,9 @@ Source: Nell's "1 please." (2026-11-04, choosing the test); the bar is
 `scripts/local-router-tune/runs/prereg-severity-line.json`, the runs are
 `runs/browser-Qwen3.5-4B-q4f16_1-MLC-lane-healthy-severity-r{1..5}.json`, scored by
 `severity_score.py`; the wiring is `STRATEGIC_SEVERITY_LINE` in `src/utils/aiEngine.ts`.
+Note, 2026-12-24: D-193 (proposed) gives cloud models more facts and leaves the on-device
+prompt as it was measured. The default cloud model has been Gemini 4 Helium since 2026-12-19
+(D-192), not Haiku 5.5.
 
 ### D-029 · The loading bar counts every kind of startup work · [Nell] · 2026-11-06
 
@@ -710,6 +715,8 @@ instead of problems or pertinent updates.", "Doesn't sound very natural." (the P
 "packingLineVerified", "Doesn't mean anything, looks broken and shitty.";
 `src/components/game/shared.test.ts` (a nominal hour says nothing),
 `src/stores/__tests__/announcementsStore.rawKey.test.ts`.
+Note, 2026-12-24: D-157 (proposed) adds one soft tone when the partner asks something. The PA
+speaks no more than before.
 
 ### D-055 · The English PA voice is Bryony · [proposed] · 2026-11-07
 
@@ -905,6 +912,7 @@ and back exits run through docks a metre up; and on first-person walking passing
 the ramp. Tests: `accessibleEgress.test.ts`, `aiAccommodation.test.ts`,
 `capsuleWalk.routes.test.ts` (ramp and door walks), `agreedAdjustments.test.ts`,
 `firstPersonSpawn.sweep.test.tsx`, `civicLampShadows.test.ts`.
+Note, 2026-12-24: D-196 (proposed) lists past drills; the routes and the rule here stand.
 
 ### D-063 · Indoor sky visibility: an experiment, off by default · [proposed] · 2026-11-09
 
@@ -1175,6 +1183,8 @@ wear is added as a simulation feature, on in lab mode and in Practice, and off i
 play so that balance, saves, recipe thresholds and the gameplay tests are unchanged.
 Source: Nell, 2026-11-13: "FIX ALL ISSUES PLEASE"; `src/chronicle/modules.test.ts` (the pinned
 crop years and thresholds).
+Note, 2026-12-24: D-162 (proposed) lets a player choose chance of another kind when signing a
+charter; the settled mill is as this entry has it.
 
 ### D-076 · Conventions are chosen or offered, never inferred; direction is its own setting · [proposed] · 2026-11-13
 
@@ -1258,6 +1268,8 @@ wave log, rows 3a and 3d. Evidence: `docs/reviews/mechanics-20261112/`.
 Note, 2026-11-15: D-077 (another session's) bears on this: an agent's answer to a proposal
 through the handle is recorded as the agent's (`answerPartnerProposal(…, 'agent')`), never as
 the operator's.
+Note, 2026-12-24: D-158 (proposed) makes an exception of two kinds: unanswered, a contract is
+not signed and a programme stays the size it was.
 
 ### D-081 · The first floor decisions, as built · [proposed] · 2026-11-13
 
@@ -1309,6 +1321,8 @@ too).
 Note, 2026-11-15: D-075 (another session's, planned) adds seeded throughput and wear noise in
 lab mode and Practice and keeps it off in ordinary play, where the arms and ask evidence here
 were measured.
+Note, 2026-12-24: D-159 and D-160 (proposed) add two kinds that are asked, so four are:
+`commitment`, `intake`, `capacity` and `size`.
 
 ### D-083 · The Chronicle is tuned on the measured plant, and its fund is in the plant's currency · [proposed] · 2026-11-13
 
@@ -1356,6 +1370,7 @@ Correction (2026-11-14, review 2): the short Grid Winter is announced six shifts
 recovery are Regional, reached at shift 23 to 27), so it buys notice only; and a short chronicle cannot reach
 Federated (installs run one at a time), so an era scores as the share of its length's ladder:
 4 an era in 27 shifts, Regional 12, the same as Federated in 63 (`eraPoints`, `scoring.ts`).
+Note, 2026-12-24: D-173 (proposed) preselects the 27-shift form for a first Chronicle.
 
 ### D-085 · The Chronicle's documents state pace 30, and its copy is in both languages · [proposed] · 2026-11-13
 
@@ -1393,6 +1408,8 @@ Here cover releases Quality's bench only by a member qualified for it (`qualifie
 "Quality release" to Maintenance's authored list (`createWorkplace`). To settle: D-074 says the
 authored lists do not change, which this branch no longer matches, and whether a sign-off in
 practice may grant "Quality release" is open.
+Note, 2026-12-24: D-153 and D-155 (proposed) replace when the season starts and what it holds;
+the line at 1.0, the cover rule and the debrief stand.
 
 ### D-087 · In a solo season the player is one role · [proposed] · 2026-11-13
 
@@ -1481,6 +1498,8 @@ Why: savings reached the fund at 4.5%, so plans cost more than they saved.
 Unfinished: the wear credit is unproven (the control booked no parts either way).
 To reverse: `AVOIDED_COST_RATE` in `src/chronicle/engine.ts`; `src/chronicle/avoided.ts`.
 Source: the plan, D8, item 4.3; wave log 4b, 4c.
+Note, 2026-12-24: D-180 (proposed) takes the upkeep off the four protective works, which save
+no booked cost.
 
 ### D-092 · The federation's administrator is an offer the assembly may refuse · [proposed] · 2026-11-13
 
@@ -1737,6 +1756,8 @@ Source: the plan, D21; wave log "D15, D17, D21", plant tail.
 Note, 2026-11-15: D-077 (another session's) says nothing the agent handle does may stand for a
 person; to settle: whether the agent's pace command may still override a hold, the player's own
 pause included.
+Note, 2026-12-24: D-149 adds two pauses to the player's own, and D-152 settles the open
+question above for all of the player's pauses.
 
 ### D-107 · A tie in the assembly carries a move off a red line or a condition's step · [proposed] · 2026-11-13
 
@@ -1769,6 +1790,7 @@ Unfinished: an old save with a charter already signed keeps "charter signed" loc
 next signing.
 To reverse: `src/stores/achievementsStore.ts`.
 Source: the plan, items 1.14, 2.3; wave log 1a, 2b, plant tail.
+Note, 2026-12-24: D-195 (proposed) moves what the mill earns by itself to its own record.
 
 ### D-109 · N, B, L and M open the commitment, the bell, Safety and the Chronicle; the Production dock entry is gone · [proposed] · 2026-11-13
 
@@ -1780,6 +1802,7 @@ entry is removed: it opened the same panel as Overview, which is now the one ent
 D-050 and D-053 (`[Nell]`: Space, E, X, F) are untouched.
 To reverse: `WORKSPACE_KEYS` in `src/hooks/useKeyboardShortcuts.ts`; the dock items.
 Source: the plan, item 2.10; wave log 2b.
+Note, 2026-12-24: D-209 (proposed) gives J to the shift while one is walked.
 
 ### D-110 · An order is forfeited 240 game minutes past due · [proposed] · 2026-11-13
 
@@ -1820,6 +1843,8 @@ Why: autosave stops above 3,000,000 bytes, and the worst case reached that near 
 most over a chronicle, against a 750,000-byte budget.
 To reverse: `GENEALOGY_RETENTION` (`src/stores/materialFlowStore.ts`).
 Source: wave log "save", 3d.
+Note, 2026-12-24: D-167 (proposed) lets a refused save be moved on the player's own press, and
+D-172 brings back the reviews the save leaves out; version 2 and the three-day genealogy stand.
 
 ### D-112 · The silos feed only the line's plan · [proposed] · 2026-11-13
 
@@ -3273,3 +3298,2766 @@ On the real tick, seeds 101 through 108, the probe's upper medians for idle,
 attentive and skilled were 4, 31, 36 short and 1, 26, 40 full. The gaps rose
 from 24 to 27 and 22 to 25. Only idle scores moved. All 48 runs matched
 their earlier shift rows, trial results, eras and marks.
+
+### D-148 · The build of 23 and 24 December, and what in it is still Nell's to settle · [proposed] · 2026-12-24
+
+A review of the game, models, animation and environments left out, found 95 faults and gaps in
+25 ranked pieces of work (`_audit/opportunities-20261223/REVIEW.md`, `FINDINGS.md`). Nell
+answered it with "Get it all fixed please. All of it." and "Use your best judgment, thank you."
+(2026-12-23). The review's own recommendations therefore stand as the answers to its twelve
+questions.
+
+She ruled on nothing singly, so this entry and every one that cites it as its source (D-149 to
+D-213, D-215 and D-219) is hers to confirm or reverse.
+Source: Nell's two messages of 2026-12-23, quoted above; the review and its findings.
+
+### D-149 · The player may run on, stop after the shift, or pause for questions; all three start off · [proposed] · 2026-12-24
+
+Run on plays at 4x until a new question, a fault, a delivery or the shift's end, then returns
+to 1x; any hold and any pace the player picks also ends it. "Stop after this shift" and "Pause
+for questions" hold the clock, and both holds are the player's own: P or any pace releases
+them. A question holds once, on the tick it is raised, so a restored one never stops a running
+clock. Only "Pause for questions" is saved. Benchmarks and replays skip all three.
+
+Extends D-106, whose list of the player's own pauses now has these two as well. D-049 and D-061
+stand.
+
+Why: a shift is sixteen real minutes at 1x with one or two questions in it, and the only
+choices were to watch or to miss them.
+To reverse: the `stepPlayRhythm` call (`src/systems/playRhythm.ts`) and
+`PlayRhythmChoices.tsx`.
+Source: D-148; findings GW3, IA3 and IA4; `src/systems/__tests__/playRhythm.test.ts`.
+Note, 2026-12-26: D-347 (proposed) corrects the pace Run on returns to; the rest stands.
+
+### D-150 · The clock is the pace control · [proposed] · 2026-12-24
+
+The time on the desktop bar, and on a phone's top row, is a button that opens the five paces
+and the three choices of D-149. A hold that belongs to a feature still refuses a pace and is
+named in the menu. Overview and the phone panel keep their own pace buttons.
+
+Why: changing the pace took a trip to Overview.
+To reverse: put the plain time back in `StatusHUD.tsx` in place of `ClockMenu`.
+Source: D-148; finding IA3.
+
+### D-151 · The bar names a stopped line first, and shows the shift's net so far · [proposed] · 2026-12-24
+
+A stop or a drill reads "Line stopped" and an owed restart "Line ready to restart"; both open
+Safety and come before a changeover or a wait for a truck. The desktop bar also carries this
+shift's net so far, from the same calculation as the shift card. On a narrow bar the net gives
+way first, then safety, then the programme's figures. No fee or price was raised (D-083
+stands).
+
+Why: a stopped line could read as an ordinary changeover, and money was visible only once the
+shift had closed.
+To reverse: `lineHalt` and `HudShiftNet` in `StatusHUD.tsx`.
+Source: D-148; findings SC1 and FE9.
+
+### D-152 · An agent cannot lift any of the player's own pauses · [proposed] · 2026-12-24
+
+The agent's pace command refuses while any hold of the player's stands: P, a chosen pause, and
+the two of D-149. All are read through one function, `isPlayerHold`.
+
+Settles, for the player's own pauses, the question left open in D-106's note of 2026-11-15. A
+feature's hold can still be overridden by the agent.
+To reverse: the check in `runtimeCommandHandlers.ts`.
+Source: D-148; the clock lane's finding while building D-149.
+
+### D-153 · The season starts by itself and takes no control from the player but one · [proposed] · 2026-12-24
+
+While the cooperative season runs, the player and the partner can take the next programme,
+answer the early question, sign contracts and change the partner's policy. One lock stays: the
+customer of the order the season is bound to, while that order is open, because the season
+measures it. The lock names "Leave this season", and an agent meets the same one.
+
+Why: Nell, 4 October: "I want the AI to run everything by itself, but humans can take over, or
+influence." D-086 left that direction unsettled. The season keeps starting by itself, and what
+it held from the player goes.
+
+Measured over ten shifts on the real tick: 52 orders on time, none late, ten A and the same net
+as with no season (arm `season`), and 1.24 less with one season after another.
+To reverse: `src/simulation/workplaceHolds.ts`.
+Source: D-148; the review's question 1; `_contprompts/millos_owned_decisions_20261004.md:46`;
+findings FH2 and SC2; `UnifiedGameTick.defaultSeason.test.ts`.
+
+### D-154 · A handoff trial holds only what its forecast rests on · [proposed] · 2026-12-24
+
+The trial compares one shift's shipping with a forecast made from the order in hand, the stock
+and the line rate. Until that shift is measured it holds the customer, the next programme and
+the line rate: in the contracts book, in Settings and on the + and - keys. A setpoint written in
+SCADA still changes the rate, as an override the record shows. Contracts and the partner's
+policy stay free. Its review, the verdicts and any rest still owed hold nothing, because the
+shift is already in. A trial paused by a reload still holds.
+To reverse: `trialMeasuring` in `src/simulation/workplaceHolds.ts`.
+Source: D-148; finding FH2.
+
+### D-155 · The first season starts on the mill's clock · [proposed] · 2026-12-24
+
+It starts at the first shift boundary after the first delivery, once the game is open and its
+clock is running, and never while the player is on foot or a question of the partner's is open:
+then it waits for the next calm moment. The rules on the tour, the manual choice, benchmarks
+and a saved season stand.
+
+Why: it waited for a frame-rate signal that a slow machine may never give, so there the season
+came late or not at all. Supersedes D-086's start straight after the first delivery.
+To reverse: `defaultSeasonMayStart` in `src/simulation/workplaceAutoplay.ts`.
+Source: D-148; finding SC4.
+
+### D-156 · The Chronicle is offered on every debrief until a charter is signed · [proposed] · 2026-12-24
+
+From the first closed shift, every shift debrief offers the Mill Chronicle until the player
+signs. The first-delivery card is unchanged and benchmarks show nothing new. The season's own
+button is hidden while a season runs, since it would start nothing.
+
+Why: the offer showed only while the mill had no programme, which is no time at all once the
+partner takes the next one as the last closes.
+To reverse: `debriefLayers` and `offeredLayers` in `src/simulation/operationsPlay.ts`.
+Source: D-148; finding FH3.
+
+### D-157 · A question from the partner is seen and heard while there is time to answer it · [proposed] · 2026-12-24
+
+One line under the clock names what is asked and the time left, and opens the card. It never
+repeats a question already in view: the cards and the guide's button say when they are on
+screen. One soft tone sounds as a question arrives, never when sound is muted or the plant is
+paused, and none as the window closes (D-054, D-061).
+
+The early-programme card names the customer, the product and the due time; the grain card
+prints the grade each answer leaves and the strictest grade an open order needs. A standing
+instruction is no longer offered: over ten shifts declining every early programme nets 38,507
+and avoiding the peak tariff 40,102, against 42,593 with no instruction. One saved earlier
+still works, and the card now names it as the reason for its choice.
+
+Why: a question waited 48 real seconds behind a number on the bell and then answered itself.
+To reverse: `HudQuestion.tsx`, which also plays the tone, and `questionOnScreen.ts`.
+Source: D-148; findings FH1, IA1, SL1, FE4, FE5 and FE7; the plant harness.
+Note, 2026-12-26: D-347 (proposed) corrects which saved instructions still work; the rest stands.
+
+### D-158 · A card that would commit the mill to something new does nothing unless it is answered · [proposed] · 2026-12-24
+
+D-080 lets the partner's marked choice run when a card is not answered. Two kinds are an
+exception, contracts (D-159) and larger programmes (D-160): unanswered, the mill signs nothing
+and the programme stays as it was accepted. The record then says "No answer", and names neither
+the player nor the partner as having decided.
+
+Why: a plant that nobody is playing must not take on liabilities, and a run with no input must
+keep its figures (52 orders on time, none late, net 42,593.2, ten A).
+To reverse: `unansweredOptionId` in `capacityProposal.ts` and `sizeProposal.ts`.
+Source: D-148; findings FE1 and GW1.
+
+### D-159 · The partner brings capacity contracts to the player · [proposed] · 2026-12-24
+
+A new kind of card, `capacity`: one buyer at a time, the one that pays best by the forecast. It
+is raised once the forecast reaches 0.9 of the target, waits 24 game minutes, comes once a
+shift and once more after a contract settles, and never while one runs or during the guided
+first order. A buyer turned down is not brought again that shift. The record is exact, since
+the plant's own meters say whether the target was met.
+
+Over ten shifts nothing signed nets 42,593, the partner's advice followed 45,930 (15 of 18 met)
+and every card signed 46,065 (16 of 21); every arm ships and grades alike. That is close to one
+right answer, so by D-082 alone the partner might decide. It asks all the same, because
+deciding would mean signing penalties for a player who is away (D-158).
+
+A settled contract is told once, on the HUD and in the bell, with what it paid or what it
+missed. The forecast is weakest on milling contracts that run an hour.
+To reverse: the `capacity` entry of `PROPOSAL_KINDS`; `capacityProposal.ts`,
+`capacityRuntime.ts`, `contractResults.ts`.
+Source: D-148; findings FE1, FE2, FE3 and FH5; `MILLOS_PLANT_CONTRACTS_OUT` in
+`plantMeasure.playtest.test.ts`.
+
+### D-160 · A programme can be taken larger · [proposed] · 2026-12-24
+
+A new kind of card, `size`: the programme just accepted as it stands, or with 1.75 times the
+weight for the same customers, due times and rates. It comes once a programme while nothing of
+it is loaded, never on the guided first one, in a challenge, during a trial or on an order a
+season is bound to. The partner advises the larger one only where no order is forecast late and
+it nets more.
+
+At 1.25 and 1.5 nearly every programme could be larger, so there was little to decide; at 2 one
+in seventeen could. Over ten shifts, larger every time runs 11 orders late and grades fall to
+D, though it nets 45,817; larger only as advised, 3 cards of 16, runs none late and nets
+43,752, against 42,593.
+
+The goal line also says when an order is at risk, from the same dock forecast read more closely
+(`dockOutlook.ts`): the due time itself, not the partner's thirty-minute margin.
+To reverse: the `size` entry of `PROPOSAL_KINDS`; `sizeProposal.ts`, `dockOutlook.ts`.
+Source: D-148; findings GW1 and GP7; `--suite=size` of the plant harness.
+
+### D-161 · The partner remembers how decisions came out, and may raise how they are shared · [proposed] · 2026-12-24
+
+For each kind of card it keeps how the judged comparisons came out. At the end of a shift it
+may raise one matter, and only from a run of comparisons that say the same: two where it
+decided alone and another answer was better, two where an answer the two had agreed on did
+worse than its own, three where the player overruled it and did better, or five where the
+player took its advice and nothing beat it. The offer is to ask, or to stop asking, about that
+kind. An offer left alone goes at the next shift's end and waits for new evidence.
+
+Kinds whose record cannot name a better answer are left out. It shows all it holds, and can be
+wiped where it is shown. Pressed, an open card also says why its answer is marked and what
+would change it, both read from its own prices.
+
+In the Chronicle it may raise its own level the same way: to settle routine events once the
+player has taken its advice on five running, or to ask first once the player has reversed two of
+its initiatives running. No event is priced again afterwards, so these say what was answered or
+reversed, never who was right.
+
+D-058 [Nell] and D-100 allow no number about a person. This counts how answers on cards came
+out, the partner's as well as the player's, and makes no rating of either from them. Whether
+that keeps to her rule is hers to say. An older build drops this part of the save.
+To reverse: `partnerMemory.ts`, `partnerQuestions.ts` and `PartnerAgreements.tsx`;
+`src/chronicle/levelOffer.ts` for the Chronicle's; the saved fields are optional.
+Source: D-148; findings GW2, FE6 and FE8.
+
+### D-162 · An unsettled mill can be chosen when a charter is signed · [proposed] · 2026-12-24
+
+Two things the settled mill fixes are then left open. The road has a pace for each shift: 35
+shifts in 100 are quick and 35 slow, so trucks come about 66, 81 or 124 game minutes apart. And
+a worn unit may fail before its limit, at a wear drawn afresh after each service. The partner's
+cards then show a range and name the fact that is missing, and the player can ring the haulier.
+
+The settled mill stays the default and the score is worked out alike. Both chances are drawn
+from the charter's seed, so a reload finds the same road. Nothing of it runs in a settled mill,
+a benchmark, a capture, a replay or a trial.
+
+D-075 keeps chance out of ordinary play. This is an exception the player chooses, and
+everything that entry protects is unchanged in the settled mill. The review proposed uncertain
+stock and grain first; the dock sets this plant's tonnes, so uncertainty there moved nothing,
+and in truck times it does.
+To reverse: the choice in the charter form; `unsettled.ts`, `unsettledProposal.ts`,
+`unsettledRuntime.ts`.
+Source: D-148; finding GW1; `unsettled.playtest.test.ts`.
+
+### D-163 · A lost 3D view holds the mill, and the page reloads when it returns · [proposed] · 2026-12-24
+
+When the browser drops the 3D view the clock is held at once. If the view is not back in three
+seconds a card offers Reload. When it does return the page saves, and reloads by itself, at
+every graphics quality, only if that save worked. When it did not, the card stays and offers
+"Save a copy" before Reload. A canvas removed on purpose and a loss behind the loading cover
+are ignored; a benchmark logs an error and never reloads.
+
+After two such reloads within five minutes the page asks instead of reloading again, holds the
+clock and offers "Reload on Low graphics": a device that cannot hold the view would otherwise
+reload for ever.
+
+Why: the old rule reloaded only when no shared graphics resource was counted, so a mill
+switched from High to Medium stayed on a dead picture while its clock ran on.
+To reverse: `src/utils/viewLoss.ts` and its call in `App.tsx`.
+Source: D-148; finding PL3 and the defect beside it; seen in a real browser on 2026-12-24, in
+both languages.
+
+### D-164 · A plant whose update keeps failing stops and says so · [proposed] · 2026-12-24
+
+After three failed ticks in a row the clock is held, the reason goes to the console and one
+card offers Reload. Saving stops at the first failure and resumes after a clean tick, so a
+reload returns to the last good record. The card can be closed, so Reset Simulation can still
+be reached.
+
+Why: the tick writes the clock before the trucks, the orders and the Chronicle, so an error
+part-way let the clock run over a stopped mill.
+To reverse: `src/systems/plantFaultWatch.ts`, mounted by `PageTroubleCard.tsx`.
+Source: D-148; finding PL6.
+
+### D-165 · A new version is offered in the bell, and the build last played stays until it has opened · [proposed] · 2026-12-24
+
+A build found while playing files one notice in the bell with its own Reload: no voice, no
+banner, once per page. Panel files are fetched quietly once the scene has settled, never on
+data saving or a slow connection. A panel whose file is missing offers Reload when online, and
+offline says only that the player is offline.
+
+The service worker notes which page's scene last opened here and keeps that build's files until
+a newer build's scene has opened too, with every file it used in the caches, or for as long as
+a second tab has the game open. The page names the files it used; a list without the page's own
+script, or one the browser cut short, frees nothing. The worker looks for the files each time and
+trusts nothing it only remembers, because the browser stops an idle worker. It looks a file up by
+its address alone: a host may vary its answers by origin, as `vite preview` does, and the worker
+then held every file and found none. A worker that has
+been replaced lets nothing go, and where it cannot tell, it spares every newer build. A
+start with no network, on one that has not answered in four seconds, or with a server that says
+to come back later (429 and every 5xx), opens that page, and a file without a good answer comes
+from the older build's copy where there is one. When the
+older build's scene cannot open because a file of it has gone from the server, a slow or failing
+server no longer gets that build; a panel missed later costs only the panel. A player whose
+network always takes longer than four seconds stays on the older build until one start is
+answered in time.
+
+A device with no room for two builds keeps the older one until every missing file of the newer
+has been fetched again, then gives it up for the newer. A page of the next build that opens before its own worker is
+there gets its own models and textures, also where a name is unchanged. The worker already
+published knows none of this, so the first page of the new release leaves the note in that
+worker's caches itself.
+
+When the game's first file does not arrive at all, or the browser cannot run it, the first cover
+says that loading could not finish and offers Reload. Its bar used to move for ever.
+
+The worker's caches are now named `mill-<path>-<build>`. The workers of the archived releases
+v0.20 and v0.30, which run on the same site, delete every cache whose name begins `millos-`, so
+visiting one of them emptied the current game's offline copy.
+
+Why: the browser changes builds by itself once the last tab is closed, and a new build stores
+only its entry files as it installs. A player who then started offline met a cover that could
+not finish, where a whole game had been.
+To reverse: `newVersionNotice.ts`, `quietPanelFetch.ts`; `findOlderCaches`, `dropBuilds`,
+`buildOpened`, `pageBuild`, `storeLoadedFiles` and `cachedFallback` in `public/sw.js`;
+`loadedFiles` and `noteForPublishedWorker` in `serviceWorkerRegistration.ts`.
+Source: D-148; finding PL4; the reviews of the saved games, D-171; thirty-four change-overs and
+1,400 random ones played through the real worker on 2026-12-24 (`serviceWorkerBuilds.test.ts`
+keeps those that matter); the returning-player check (D-166) that same evening, whose offline
+start stopped at the first cover.
+
+### D-166 · The returning-player check reports and does not block · [proposed] · 2026-12-24
+
+CI plays the built game, reloads it, compares the order, the stock and the Chronicle's shift,
+and repeats offline (`npm run validate:returning-player`). The job cannot fail CI. It may block
+a release only after twenty passes in a row on `main`, with every earlier failure traced to the
+game and not to the hosted Mac, and after it has been seen to fail with the restore switched
+off.
+To reverse: the `returning-player` job in `.github/workflows/ci.yml`.
+Source: D-148; finding PL10.
+
+### D-167 · A save this build cannot read moves only when the player says so · [proposed] · 2026-12-24
+
+It still stops the clock and stays where it is. The player may now set the whole game aside and
+save this mill, go back to the save before it when there is one (D-170), or play on without
+saving. Loading a copy of a game (D-169) sets a refused save aside first. Setting aside is not
+offered while a part of the page that owns saved records has not loaded: a reload may still
+read the save. The same happens when the plant's record is read and another of the game, such as
+the Chronicle's, is not: a store that cannot read its record opens blank, and the next shift
+would have been saved over it.
+
+Each game set aside has a key of its own, `millos-physical-session-set-aside` and then the same
+with a number, and none is ever written over. It holds every record as the browser had it, not
+the plant's alone. Settings offers each back once a build can read it, trading it for the mill
+on screen. It goes by the game itself, so another tab's press never changes which one comes back,
+and the set-aside copy stays when it holds a small record of a later version that this build left
+out. An empty game is never set aside. Reset Simulation clears them all in one step with the
+game, so a page that dies in the middle of it leaves the whole game or none, and does so even in
+a browser that takes no write.
+
+Corrects D-111, which relied on a refused save never moving; a later build must look under
+these keys too. Why: the only way to save again was Reset, which erased everything.
+To reverse: `setAside` in `src/stores/savedShiftStore.ts` and `installPhysicalSession`;
+`setAsideKeyFor` in `src/stores/storage.ts`.
+Source: D-148; finding PL1; the review in D-171.
+
+### D-168 · Blocked storage means no storage, not a lost save · [proposed] · 2026-12-24
+
+Refused access, missing storage and a failing read are one case: the mill runs, and the bell
+says once that this browser is blocking storage, so progress will not be saved. Reset is not
+suggested, because it cannot help. Only a save that was read and refused stops the clock.
+To reverse: the first `try` in `installPhysicalSession`.
+Source: D-148; finding PL5.
+
+### D-169 · A copy of the game is one checked file · [proposed] · 2026-12-24
+
+Settings saves the whole game to one JSON file and loads it back. The file names its format,
+version and build and carries a checksum. Every record is read by its own store's reader before
+anything is written, and loading replaces every record or none: the game it replaces is kept
+aside until the new one is in place, so a page that dies half-way goes back to it at the next
+load. The records come from one list in `src/utils/gameCopy.ts`: keys, provider settings and
+device settings are never in it. A new saved store goes on that list or on the left-out list in
+`gameCopy.test.ts`, which fails until it does.
+
+A copy holds the list of finished Chronicles (D-175), so loading one replaces that list too.
+One of the small records beside the game that a later build wrote is left out, and the rest of
+the copy still loads.
+
+Why: a game lived in one browser only, and Safari deletes a site's storage after seven days of
+browser use without a visit.
+To reverse: remove `SavedGameSection`.
+Source: D-148; finding PL2.
+
+### D-170 · One previous good save is kept, and a game that keeps failing can always be left · [proposed] · 2026-12-24
+
+When a shift closes the whole game is kept as `millos-previous-save`, if everything the browser
+holds stays under 4,000,000 bytes. It is first read back as a reload would read it; one that
+cannot be read leaves the older copy in place and rings the bell. It brings the plant and the
+Chronicle back together.
+
+Two buttons stand wherever the saved game itself may be what fails: the card for a plant that
+keeps failing, the crash card, a loading cover that could not finish, the notice for a save this
+build cannot read, and Settings while the mill cannot be saved. One goes back to the previous
+save, the other opens a new game; both are there every time, because the previous save can hold
+the same fault. The failing game is first set aside whole (D-167). A browser with no room for
+that offers it as a file, and only then a new game without it. In Settings, where the mill still
+runs and only the browser is full, the game set aside or saved to the file is the mill on screen;
+elsewhere it is the last one stored. If the browser then holds a game of another tab that is in no
+file, nothing is removed: the press says so, and the next file is that game. Where no game is
+stored any more, nothing is asked. They are not shown when the cause is
+a missing file, which a reload mends.
+
+It is not offered in Settings at will: a rewind whenever the player likes would change the
+game, and is Nell's to decide. A full browser gives it up before the live save loses any room.
+To reverse: `keepAsPrevious` in `physicalSession.ts`; `wayBack` in `src/utils/savedGame.ts` and
+`WayBackButton.tsx`.
+Source: D-148; findings PL1 and PL2; the review in D-171; every record of a game spoilt in
+turn, and a page stopped at each write, on 2026-12-24.
+
+### D-171 · A game is saved whole and restored whole, and a save holds only what a load accepts · [proposed] · 2026-12-24
+
+The records beside the plant's, such as the Chronicle's and the orders', go into the browser
+only with the plant's own save, every five seconds and at each shift close: all of them, or none
+when the browser refuses one. A choice in the Chronicle used to be written at once and is now
+kept within five seconds, with the mill it was made in. So a reload never puts together a
+Chronicle of one minute and a plant of another. Each save also puts back a record that a tab of
+an older build has changed by itself. A game that is taken away for a new one also goes whole.
+
+If any part of a saved game cannot be put back, every store returns to what it held and the
+save counts as refused. A saved list of records may hold no empty entry and none without its
+identifying words (`SAVED_RECORD_LISTS`). The writer keeps the reader's own limits on size and
+on the number of values, so nothing is saved that a reload would refuse.
+
+Two pages can hold one game, and the plant's text in the browser says whose it is. Two tabs on
+the same paused mill hold the same text, so the one with something new to save adds a space at
+its end, and the other gives way. A page the Back button brings back reloads when another has played
+on since, but not when the browser holds no game any more: that page may be the last copy. A
+page whose save has been cleared says that the mill is no longer being saved. Neither writes
+anything.
+
+Why: reviewers who had not seen the work tried to break it on 2026-12-24, in four rounds, and
+each found ways a player could lose a game. Every one they found is repaired, with a test. A
+restore that failed half-way ran a mixture of two mills, and one empty entry in an edited copy
+stopped every later load.
+To reverse: `waiting`, `writeWaitingRecords` and `takeGameAway` in `src/stores/storage.ts`;
+`writeGame`, `stillOwner`, `restoreStores`, `checkSavedLists` and `countValues` in
+`physicalSession.ts`.
+Source: D-148; the reviews of the saved games, 2026-12-24.
+Note, 2026-12-26: D-354 (proposed) replaces the order in which the records are written, and `writeGame`; the
+rest stands.
+
+### D-172 · Older shift reviews come back from the campaign's own record · [proposed] · 2026-12-24
+
+The plant's record keeps the newest six shift reports (D-111's version 2, unchanged). A restore
+adds the older ones from `millos-autonomous-operations`, which already holds all twelve, when
+both records belong to the same game.
+
+Why: a reload lost half the reviews. Twelve in the plant's record broke both size budgets, and
+a smaller form for them would have been refused by the builds already released, which read
+version 2.
+To reverse: `withOlderReports` in `physicalSession.ts`.
+Source: D-148; the saves lane and the old build's refusal of the smaller form in a real
+browser, 2026-12-24.
+
+### D-173 · A first Chronicle is offered at 27 shifts · [proposed] · 2026-12-24
+
+The charter preselects 27 shifts until a Chronicle has been finished, then the length last
+finished. The full length says what it adds: 63 shifts, long enough to reach the last era.
+D-084's two lengths and their schedules stand.
+
+Why: a first run of about 7 hours at 1x is likelier to be finished than one of about 17.
+To reverse: the first choice in `src/components/chronicle/CharterScreen.tsx`.
+Source: D-148; the review's question 6; finding CS8.
+
+### D-174 · A Chronicle's results are told once, where the player looks · [proposed] · 2026-12-24
+
+A medal and a new era each give one line on the HUD and one row in the bell, both opening the
+Chronicle. The ending has a dialog of its own, which opens once when the last shift closes; it
+waits for stops, drills, replays and other dialogs, and benchmarks never show it. An ending
+from before this rule is filed and not announced.
+
+Why: medals and the ending could be seen only with the panel open.
+To reverse: `announceChronicleResults` and `endingDue` in `src/stores/chronicleStore.ts`;
+`ChronicleEnding.tsx`.
+Source: D-148; finding CS1.
+
+### D-175 · The last twelve finished Chronicles are kept, as ids and figures · [proposed] · 2026-12-24
+
+Each finished Chronicle leaves a small record (valley number, charter, score, rank, title,
+medals, era and epilogue slides), shown on the charter screen. It holds ids and never words, so
+it reads in either language, and every field is checked on load. Abandoned Chronicles are not
+kept.
+
+Epilogue message keys, `RANKS` titles and `CHARACTERS` ids are therefore saved data now: never
+rename or renumber them.
+
+The list has a saved record of its own, `millos-kept-chronicles`, because a build from before
+this change rewrites the Chronicle's record without the fields it does not know. A rollback
+still loses the partner's memory, which is part of the plant's record; no version was raised
+for it.
+
+Why: a new charter erased the last result.
+To reverse: `src/stores/keptChroniclesStore.ts` and its call in `chronicleStore.ts`;
+`src/chronicle/keptChronicles.ts`.
+Source: D-148; finding CS2.
+
+### D-176 · The epilogue tells what the mill achieved as well as what it chose · [proposed] · 2026-12-24
+
+Three further sections: the era reached, the best trial result and the last plan built. Each
+has variants, and a test fails if 300 seeded Chronicles never show one.
+
+Why: two runs with the same marks but different medals, plans and era ended in the same words.
+To reverse: `OUTCOME_EPILOGUE_SECTIONS` in `src/chronicle/epilogue.ts`.
+Source: D-148; finding CS3.
+
+### D-177 · A valley has a number that can be shared · [proposed] · 2026-12-24
+
+The charter's seed is shown as the valley number, can be typed in, and travels in a `?valley=`
+link with the charter's choices. A link fills in the charter and never signs it; one that makes
+no sense is ignored. The valley of the week follows from the Monday-to-Sunday date in UTC
+alone. The words say "same valley", never "same game": the same number and choices give the
+same crop years, crew and contractors, while the play still differs.
+To reverse: `src/chronicle/valley.ts`, `valleyPage.ts` and the Valley fields in
+`CharterScreen.tsx`.
+Source: D-148; finding GW4.
+
+### D-178 · Promises and rulings are listed beside the score, without points · [proposed] · 2026-12-24
+
+The Score tab lists the promises kept and broken and the rulings made. They earn and cost
+nothing.
+
+Why: they shape the mill's title and epilogue but could not be seen beside the result, and
+pricing them would turn conduct into a meter (rule 8 in CLAUDE.md's Chronicle section).
+To reverse: `ConductSection` in `src/components/chronicle/results.tsx`.
+Source: D-148; the review's question 7; finding CS9.
+
+### D-179 · A finished work is told once and can be gone and seen · [proposed] · 2026-12-24
+
+When a Chronicle plan finishes, the HUD names it and its place once and the bell keeps a row. A
+press flies the camera there, or on foot sets the walking map's destination. The cards of the
+machines it changed list it with its shift. `src/chronicle/workSites.ts` places each plan only
+where the game already ties it to something standing; the rest are on a second list, and a test
+fails for a plan on neither. It grants nothing (D-007) and adds no hint text (D-012), and it
+clears when the charter ends.
+
+Why: a player saved for several shifts to buy a work, and the mill never showed it.
+To reverse: the works loop in `src/stores/chronicleResults.ts`, the `FinishedWorks` lines on
+the cards and `useWorkGoals` in `WalkGuide.tsx`.
+Source: D-148; finding GW8.
+
+### D-180 · Chronicle prices follow what each answer does to the plant · [proposed] · 2026-12-24
+
+A point of grade is valued at 506 of net a shift in the wet year: ten shifts net 15,822 as the
+grain comes and 41,105 with it dried, five points apart. The four protective works, drainage,
+the generator, dust extraction and the haulage agreement, cost nothing to keep; their upkeep of
+3 to 9 a shift was more than the damage they prevent. Each plan's card says what it counts
+towards. A mill that owns them keeps more fund, so warm customers pay 0.12% of their revenue
+into it, not 0.18%.
+
+Answers that only slowed the line had no cost, since the dock sets the tonnes (D-082): they now
+cost fund or know-how. Two answers gained a mark for the growers, and a title needs a lead of
+one instead of two, so that every title can be earned; a test counts every path.
+To reverse: `src/chronicle/plans.ts`, `eventDeck.ts`, `stewardDeck.ts`, `record.ts`,
+`customers.ts` and `measuredPlant.ts`.
+Source: D-148; findings CS4, CS5 and CS6; the plant harness and the Chronicle probe.
+
+### D-181 · Mill School has a page of its own and keeps no record there · [proposed] · 2026-12-24
+
+It opens at `/school/` without loading the mill, one case by `?case=`, in English or
+Portuguese, and draws the game's own case component and words. `schoolGraph.test.ts` fails if
+it reaches three, the tick, sound, saves or `App`. Solved ticks last until the page closes: the
+game's record would bring in the save system and show one learner's work to the next on a
+shared computer. Print carries evidence and sources, never an answer, a verdict, a time or an
+instructor's note (D-008, D-100). The School in the game is unchanged.
+To reverse: the `school` input in `vite.config.ts`, its staging step and the links to it.
+Source: D-148; the review's question 11; finding GW5.
+
+### D-182 · The teachers' guide claims only what has been shown · [proposed] · 2026-12-24
+
+`public/landing/teachers.html` and `teachers.pt-BR.html` count decisions and not minutes,
+because no session has been timed. They say that the mill and its figures are invented, that no
+miller or instructor has piloted the cases, and that Mill School is not accredited, gives no
+certificate and is not safety training. That changes only when the Education gate in
+`docs/MILL_SCHOOL.md` closes.
+To reverse: the two pages and `src/school/teachersGuide.test.ts` together.
+Source: D-148; finding GW5.
+
+### D-183 · Spout runs are plain data, and the curves are drawn from them · [proposed] · 2026-12-24
+
+Where each spout runs and how long it is lives in `src/simulation/spoutRuns.ts`, which does not
+use three; `spoutRoutes.ts` builds the drawn curves from it. The material ledger reads its
+lengths, so Mill School can run the ledger without the 3D library. Against the old code, 44
+routes and 8,844 points differ by exactly 0.
+
+A three upgrade that measures curves differently will fail `spoutRuns.test.ts`: decide then
+which figure the plant keeps, since transit times rest on it.
+To reverse: build the runs inside `spoutRoutes.ts` again.
+Source: D-148; needed by D-181.
+
+### D-184 · A player's note is shown whole and leaves only when they press · [proposed] · 2026-12-24
+
+"Send a note" puts everything it would send in one editable box. It can go to the player's
+clipboard or to a prefilled GitHub issue, and nowhere else. The last error is kept in page
+memory only, and loses addresses, file paths, names and anything like a key before it is shown.
+`FEEDBACK_EMAIL` in `src/utils/playerNote.ts` is empty; filling it adds a mail link, which is
+Nell's to do.
+To reverse: the buttons in `ContextSidebar.tsx` and `MobilePanel.tsx`, and `rememberError` in
+`logger.ts`. Working if `NoteDialog.test.tsx` sees no request before a press.
+Source: D-148; the review's question 10; finding PL7.
+
+### D-185 · "What leaves your computer" is checked against the game · [proposed] · 2026-12-24
+
+The page (`public/landing/your-data.html`, `your-data.pt-BR.html`) names every outside address
+the game's security policy allows, and no other, and describes every heading in the message a
+connected AI gets. A change to `connect-src`, the cloud prompt or `strategicCadence.ts` updates
+both pages in the same edit.
+To reverse: the pages, their links and `src/config/yourDataPage.test.ts`. Working if a new
+address in the policy fails that test.
+Source: D-148; finding GW6.
+
+### D-186 · The front page promises only what the player decides · [proposed] · 2026-12-24
+
+It may show a decision only if the game puts it to the player by default
+(`defaultDelegationFor` says "ask") or the player starts it. Dispatch and incident scenes are
+out while the partner decides those (D-080, D-082).
+To reverse: the page and `src/config/frontPage.test.ts` together.
+Source: D-148; finding FH9.
+
+### D-187 · The current game ships only music from its catalogue · [proposed] · 2026-12-24
+
+`src/audio/millosSoundtrackCatalog.ts` is the one list. The build drops root MP3 files outside
+it and the bundle check reads the same list. The ten older tracks stay in `public/` because the
+sealed archives use them.
+To reverse: add a track to the catalogue. Working if a stray audio file in `dist/` fails the
+bundle check.
+Source: D-148; findings SL5 and SL9.
+
+### D-188 · The README's key table comes from the game · [proposed] · 2026-12-24
+
+The Controls section of `README.md` equals the keyboard-shortcuts dialog row for row;
+`src/config/publicWords.test.tsx` renders the dialog and compares. When a key changes, paste
+the block the failing test prints.
+To reverse: delete that test case.
+Source: D-148; finding GW7; the front lane, after finding the hand-written table stale.
+
+### D-189 · Master Volume reaches the music, and the music gives way to a voice or an alarm · [proposed] · 2026-12-24
+
+The music plays at its own setting times the square root of Master Volume, and Master at 0 is
+silence. Settings saved before this are converted when read, so nobody's music changes level
+unless their Master was already at 0. While the PA speaks or a stop's alarm sounds, the music
+falls to a third within 0.2 s and returns within half a second of the end.
+Unfinished: an iPhone ignores a page's volume for music, so there only Mute, Master at 0 and
+Music at 0 act. The usual way round it was left out until it can be tried on a real iPhone.
+To reverse: `src/audio/musicLevel.ts`; `updateMusicVolume` and `syncMusicDuck` in
+`audioManager.ts`.
+Source: D-148; finding SL3. Not yet heard by anyone.
+
+### D-190 · The PA voice is fetched when it is likely to be heard · [proposed] · 2026-12-24
+
+It loads at once if the browser already holds it. Otherwise it loads at the first machine
+warning, at the start of a stop or drill, or after five minutes of play with sound on. It never
+loads by itself on data saving or a 2g or 3g connection, and never while muted or in a
+benchmark. Playing a sample in Settings always loads it.
+
+Replaces one sentence of D-025, a `[Nell]` entry ("The first spoken line downloads about 54 MB
+per language"), so it is Nell's to ratify; the model, its pinned revision and the voices of
+D-061 stand. Two costs: the first line of a stop that comes without warning is captioned and
+not spoken, and a player on data saving hears no voice unless they play a sample.
+To reverse: load in `usePAVoiceLoading.ts` whenever the voice is audible.
+Source: D-148; finding SL4.
+
+### D-191 · A trial: the hall's hum falls as machines stop · [proposed] · 2026-12-24
+
+The shared hum falls with the share of roller mills, sifters and packers that are stopped, over
+about a second, to a fifth when all are. It tests whether a stopped machine can be heard from
+the overview before any new machine sounds are made.
+
+Keep it only if a person listening can tell "all running" from "mills stopped"; nobody has
+listened yet.
+To reverse: `src/audio/hallHum.ts`, `setHallHum` in `audioManager.ts` and its caller in
+`PAAnnouncementSystem.tsx`.
+Source: D-148; finding SL8.
+
+### D-192 · The default cloud model stays Gemini 4 Helium, and its hourly ceiling is shown · [proposed] · 2026-12-24
+
+Commit 13382f57 of 2026-12-19 changed the starting cloud model from the one D-028 names, and no
+entry recorded it. It is kept. AI settings now show beside each model the most an hour can
+cost: every reply at its longest, one plan every 45 seconds.
+
+A plan is asked for again only when a fact it rests on has changed, or after fifteen minutes;
+before, an unchanged plant asked 80 times an hour. The panel says when a request failed and
+why.
+To reverse: `llmBackend` in `aiConfigStore.ts`; `strategicCadence.ts`.
+Source: D-148; findings LS3 and LS6.
+
+### D-193 · A cloud model is told the orders and the open cards; the model on the device is not · [proposed] · 2026-12-24
+
+The cloud prompt also carries up to eight open orders, the running programme and up to five
+open cards with their answers. The on-device prompt is the same letter for letter, because
+D-028 [Nell] was measured on it. "What leaves your computer" says so (D-185).
+
+The card of a model's plan no longer shows a confidence figure: it was a constant in the code.
+An article that called it meaningful is corrected.
+To reverse: `strategicBrief.ts` and its call in `aiEngine.ts`.
+Source: D-148; findings LS2 and LS5.
+
+### D-194 · The on-device model is downloaded only when the player presses Download · [proposed] · 2026-12-24
+
+Choosing it shows the size (about 2.4 GB) and nothing more; before, choosing it, or an arrow
+key moving over it, began the download, and cancelling only put it off to the next visit.
+Cancel and Delete now last.
+
+Once ready, it says in the bell that it handles incidents and where to turn that off. An
+incident the partner is asking the player about is left to the player until the card closes.
+To reverse: the agreed mark in `aiConfigStore.ts`; the card check in `onDeviceOperator.ts`.
+Source: D-148; findings LS1 and LS4.
+
+### D-195 · Achievements belong to people; the mill keeps its own record · [proposed] · 2026-12-24
+
+Whatever a run with no input earns (First Bag, Century, Thousand, Zero Incidents, On Time,
+Grade A, Season Through) is filed under "Mill record" in the panel, with no notice. Every other
+group holds what a person did. Five are new: a pallet delivered by hand, a Meadow shift
+finished, a blocked drill route named beforehand, an early programme with every open order on
+time, and a buyer's contract met. Hold Cleared counts only the player's own release or recall.
+
+Maintenance Master counts a service only when the player's own log entry asked for it. A locked
+bar in an older save restarts from 0, because its count included the partner's services; one
+already earned stays earned.
+
+Extends D-108. Why: Century interrupted a new player 42 seconds in, the partner was earning the
+player's achievement, and nothing rewarded driving, walking or predicting.
+To reverse: the `category` values and the `own-services` basis in
+`src/stores/achievementsStore.ts`; the checks in `useAchievementTracker.ts`.
+Source: D-148; findings GP4 and FH5.
+
+### D-196 · Past drills are listed in the Safety panel and in the shift review · [proposed] · 2026-12-24
+
+The panel lists the last four finished drills: when, how many zones were clear, on their
+alternative, blocked or not reached, and which forklifts stood in the way. The review of a shift
+says the same of each drill that began in it. Both read the safety events the save already
+carries. The player's guess is kept on its drill.
+
+Extends D-062. Why: a forklift standing on the same route twice could not be seen. No "keep
+clear" rule was added: it would change how forklifts behave, and is Nell's to decide.
+To reverse: `src/systems/drillHistory.ts`, the list in `SafetyPanel.tsx` and the drill lines in
+`PlayableShift.tsx`.
+Source: D-148; finding GP5, first step.
+
+### D-197 · The bell reads by shape and word, not by colour, and no text is under 11 px · [proposed] · 2026-12-24
+
+A critical notice is an octagon, a warning a triangle, a success a tick; safety and information
+keep a plain dot. A row's main action shows its word beside its icon. No tooltip was added
+(D-097 stands).
+
+Interface text is sized in rem, so the interface scale in Settings enlarges all of it, and none
+is under 11 px at 100%. It was 8 to 10 px in 333 places, and the scale did not reach them.
+To reverse: `KIND_ICON` and the word in `src/components/ui-new/hud/BellNotice.tsx`; the two
+text-size rules in `eslint.config.js`.
+Source: D-148; findings IA9 and IA5.
+
+### D-198 · New surfaces are scanned for accessibility in the unit tests · [proposed] · 2026-12-24
+
+Each main surface has a test that mounts it on the real stores and passes it to
+`expectAccessible` (`src/test/axe.ts`), which fails on any WCAG A or AA rule that can be judged
+without drawing. Contrast and target size need a drawn page: `e2e/master-refinement.spec.ts`
+checks them before a release, now at phone size and with a question open as well.
+To reverse: the `*.axe.test.tsx` files and the `axe-core` line in `package.json`.
+Source: D-148; finding IA10.
+
+### D-199 · An incident's beacon stands by the machine that failed and is answered on foot · [proposed] · 2026-12-24
+
+A hot bearing, a packing shortage or a filter fault marks the machine it belongs to, by name;
+kinds that name no machine keep their old places. A walker in reach gets a prompt, and E, a
+click or the phone's button opens the incident's own card, or the Overview response when the
+partner has no card open. It answers nothing by itself. Directions lead only to beacons whose
+approach a test walks and wheels both ways; the high-water beacon stands in the river and has
+none.
+
+Why: every bearing beacon stood beside R.M. 101, whichever mill had failed, and on foot it
+could be looked at but not used.
+To reverse: `registerIncidentBeacon` and the 'incident' goal in `walkDirections.ts`;
+`src/constants/incidentPlaces.ts`.
+Source: D-148; findings BW2 and the misplaced beacon; `src/constants/incidentApproach.test.ts`.
+
+### D-200 · A test the player asks for takes the bench's time · [proposed] · 2026-12-24
+
+Test batch and Retest put the batch first on the lab bench for its six minutes. A retest
+settles the hold when it ends: a pass releases, a fail keeps the batch held. With Quality away
+it waits. Asking for a test of a batch already tested still counts, because the Chronicle's
+Inspection reads only tests a person asked for.
+
+Why: a held batch could be pressed to a pass at once, any number of times, so quality was never
+a decision.
+To reverse: have the Overview's buttons call `completeQCTest` directly. Working if a held batch
+stays held for six game minutes while another waits its turn.
+Source: D-148; finding GP3.
+
+### D-201 · Schedule books a service, Acknowledge only quietens · [proposed] · 2026-12-24
+
+Schedule books the unit's service for the next quiet spell and needs no further press.
+Acknowledge quietens the notice and leaves the warning open. The partner's service card is
+answered only by a service booked or begun, and its hour-later record waits for a booked one;
+if the unit fails first, it says the service did not run. A booked warning is not an ignored
+one; an acknowledged one that then fails is, so the bearing incident follows. A model's
+confidence no longer sets a priority.
+To reverse: `settle` and `servicedSince` in `partnerProposals.ts`; `wearWarningIgnored` in
+`breakdownStore.ts`.
+Source: D-148; finding GP1; `src/systems/__tests__/bookedService.test.ts`.
+
+### D-202 · The alert tone belongs to a breakdown, and a blocked forklift says one thing · [proposed] · 2026-12-24
+
+A forklift stopped by a blocked route files one sentence that names it, with no tone and no
+random wording. The tone plays once for a newly announced critical notice, once in all when
+several arrive together, and never for notices already in the bell at start-up.
+
+Why: fifty harmless stops sounded an alarm each while a breakdown sounded none.
+To reverse: `src/components/AlertSystem.tsx`. The four old message keys stay, so saved bells
+still read.
+Source: D-148; findings SL2 and IA6.
+
+### D-203 · The speed-zone form can take its place from the floor · [proposed] · 2026-12-24
+
+It offers Here (on foot, on the hall floor) and Busiest spot (the hottest cell of the incident
+map, when there is one) beside its number boxes. While it is open the saved zones and the one
+being typed are drawn on the floor. A zone that no forklift route crosses says so above Add,
+and can still be added. The incident map holds places, never people (D-008).
+To reverse: `ZoneCustomizationPanel.tsx` and `src/stores/speedZoneDraft.ts`.
+Source: D-148; finding GP2.
+
+### D-204 · The first card asks one thing at a time, and the desktop dock names the AI partner · [proposed] · 2026-12-24
+
+The first delivery's card shows one stage at a time: the lesson, the guess, the wait, the
+verdict. On a desktop the AI partner has the dock place SCADA had, with the number of open
+questions; SCADA is in More and on the O key. A phone's dock keeps its four places and carries
+the count on Overview. The Overview has a row that jumps to its six sections, and a player who
+returns is told once where the mill stands.
+
+Why: the partner is how the floor is played (D-080), and its panel was two presses away behind
+a number.
+To reverse: `firstDeliveryStages.ts`; the dock list in `Dock.tsx`; `OverviewJumpRow.tsx`;
+`reorientAfterRestore.ts`.
+Source: D-148; findings FH4, FH6, FH8, IA8 and SC3.
+
+### D-205 · A phone may be played upright, from the overview camera · [proposed] · 2026-12-24
+
+The notice that asks to turn the phone also offers "Continue upright", remembered on that
+device. The screen is then laid out in one column over the overview camera. On foot, or at a
+forklift's wheel, the game asks again to turn the phone.
+To reverse: the choice in `uiStore.ts`; `src/components/mobile/upright*`.
+Source: D-148; findings IA2 and IA7.
+Note, 2026-12-26: a phone held sideways and a small window have the same column under the
+clock and the bell: a stop's title, Release and guidance, the partner's question, the last
+result, and an announcement with no room beside the clock. It ends above the dock; a row with
+no room waits out of sight, the last first, and never a stop's title or Release. Only a stop's
+red border lies over what the player opens. Held sideways, the music player folds to one
+button, the season's notice stands right of the dock, and the movement pad and the driving
+buttons keep their size at any interface scale.
+
+### D-206 · The player can save a picture of the mill and of a result · [proposed] · 2026-12-24
+
+Key 9 and "Save picture" in More save the view without the panels; "Tour the mill and valley"
+stands beside it. A closed shift and a finished Chronicle each offer a picture of the result,
+1200 pixels wide and at most 1600 tall. A picture goes to the device's own share sheet or its
+downloads, and nowhere else.
+
+Key 9 was free; P holds the clock.
+To reverse: the key in `useKeyboardShortcuts.ts`, the two More entries, `sharePicture.ts` and
+`resultPicture.ts`.
+Source: D-148; findings FH7 and BW10.
+
+### D-207 · The words tell the time left, the case behind a problem and one meaning of middlings · [proposed] · 2026-12-24
+
+The Chronicle's overview says when the shift closes and how long is left. An alarm flood and a
+record where another answer did better link to the Mill School case about each, and closing the
+case returns to the same row. The Datalinks search reads the articles and the cases, below
+matches in a title, and a search never reveals a Chronicle note that is still locked. In
+English "middlings" means only what the smooth rolls grind; the feed is "bran and shorts".
+To reverse: each stands alone, in `ChronicleOverview.tsx`, `caseReturn.ts`, `Datalinks.tsx` and
+the message files.
+Source: D-148; findings CS7, CS10, LS7, LS8, SL6 and SL7.
+Note, 2026-12-26: D-353 (proposed) narrows where the link to the case about the partner stands; the rest stands.
+
+### D-208 · Escape frees the mouse and keeps the player's place · [proposed] · 2026-12-24
+
+On a walk one Escape, or a lost window, frees the mouse and nothing else: the player stays
+where they are, in a cab or on a ride too, with drag controls. A click on the floor takes the
+mouse back. A second Escape, or V, ends the walk, and V later returns to the last place stood,
+on the right floor, beside a forklift and never in its cab. The place lasts for the page.
+Changing the wheelchair setting happens on the spot.
+
+Why: reading a panel cost the player their place, and sometimes the forklift they were driving.
+To reverse: `handleUnlock` in `FirstPersonController.tsx` and the calls to
+`src/stores/walkPlace.ts`.
+Source: D-148; finding BW1.
+
+### D-209 · J belongs to the walking shift and never ends it · [proposed] · 2026-12-24
+
+At the gate J clocks in, with the map open or shut. During a shift the key is the shift's own
+and no longer toggles the strategic overlay. Only the labelled button ends a shift. On a walk
+the comma key switches between the walking map and the Fleet Map.
+
+Why: one key both started a shift and threw it away, and the Fleet Map had no key on a walk.
+Extends D-109, which put the overlay on J.
+To reverse: `shiftOwnsKey` in `walkShift.ts` and the key handler in `MiniMap.tsx`.
+Source: D-148; finding BW3.
+
+### D-210 · One look speed and inversion for every way of looking · [proposed] · 2026-12-24
+
+Look speed (0.5 to 2, starting at 1) and vertical inversion stand beside the wheelchair switch
+in Settings and apply to the captured mouse, drag, arrow keys and phone. They are kept by Reset
+Simulation, because they belong to the player and not to the plant.
+To reverse: take `LookSettings` out of `SettingsPanel.tsx` and restore the pointer-lock
+library's `pointerSpeed`.
+Source: D-148; finding BW4.
+
+### D-211 · A forklift says why it is held or cannot be boarded · [proposed] · 2026-12-24
+
+In the cab one line says whether the forklift is giving way to someone on foot, stopped by a
+wall or held by another vehicle. Beside one that cannot be boarded the reason shows. A stop or
+drill is announced elsewhere and not repeated. The words are about the vehicle, never a figure
+about a person (D-100).
+To reverse: `driverHold.ts` and the refusal line in the walking controls.
+Source: D-148; finding BW5.
+
+### D-212 · Chronicle decisions show on a walk whenever the cursor is free · [proposed] · 2026-12-24
+
+They still wait while the mouse is captured. The walk's keys are named once, in
+`src/components/walkKeys.messages.ts`, for the key list, the shortcuts dialog and the note.
+To reverse: the deferral condition in `GameInterface.tsx`.
+Source: D-148; finding BW7 and the walking lane.
+
+### D-213 · On foot the job, the round and the train are found by walking to them · [proposed] · 2026-12-24
+
+A forklift's job followed on the Fleet Map is also a place on the walking map: the forklift,
+then the pickup, then the drop. The Meadow round goes to the roller mill most worth checking
+instead of always RM101, compares the feed with the current, and leaves its finding in the
+shift review as tags and figures. The dining car is boarded with E beside the standing coach,
+and the map offers it only in the station area, train or no train, so nobody is left without a
+way in.
+To reverse: `WalkGuide.tsx`, `MiniMap.tsx`, `walkShift.ts` and `coachBoarding.ts`.
+Source: D-148; findings BW6, BW8 and BW9.
+
+### D-214 · The unused machine textures stay out of a release · [proposed] · 2026-12-24
+
+`public/textures/machines` and `public/textures/compressed` (18 MB of the 200 MB a release may
+weigh) belong to `enableMachineTextures`, which no quality setting turns on. They stay in the
+repository and out of the build, and the loader asks for none of them.
+
+Why: no player was meant to see them, but v0.20 had the flag on at High and saves its settings
+under the same key, so a player who came from there got the external belt and floor pictures in
+this version too.
+To reverse: `SHIP_MACHINE_TEXTURES` in `src/constants/machineTextureShipping.ts`, together with
+the setting that wants the set.
+Source: the hold in `graphicsStore.ts`; the art job of 24 December, whose choices Nell delegated.
+
+### D-215 · The Simulation Lab can hide a fault to find · [proposed] · 2026-12-24
+
+"Find a hidden fault" makes one instrument on one running machine read wrong, drawn from a seed,
+and names only the machine. The player looks through its readings and trends, then names the
+instrument and the kind of fault. The answer sets the panel's reading against the true one. There
+is one answer and no score (D-008).
+
+The machine is named because a search through every trend in the mill would be a chore. The fault
+is on the panel's own copy of the readings: the plant, its alarms, the PA (D-054) and the stored
+history keep the true one, because a fault injected by name can trip a machine.
+To reverse: `src/scada/faultExercise.ts`, `src/components/FaultExercise.tsx` and its line in
+`SCADAPanel.tsx`.
+Source: D-148; finding GP6.
+
+### D-216 · New art goes in behind a switch and stays only if it wins blind · [proposed] · 2026-12-24
+
+Every entry of the art report (`_audit/art-opportunities-2026-12-23`) has a switch in
+`src/runtime/artSwitches.ts`. Two judges who do not know which picture is new compare the game
+with the switch off and on, with the sides swapped between them. An entry goes on (`SHIPPED`)
+when it won at least one picture, lost none, and had more votes for the new than for the old.
+A plain repair that no picture can show goes on when a test shows the fault with it off and gone
+with it on.
+
+Why: D-136 asks for a win, and a tie stays off. With a switch each entry can be taken out again
+with one word until Nell has looked. `?terms=none` shows the game without any of them, and
+`?terms=none,F4` with one.
+To reverse an entry: take its name out of `SHIPPED`.
+Source: D-064 and D-136; Nell's "Fix everything please. EVERYTHING. Use your best judgment."
+(24 December 2026), which left the choices to the art job.
+
+### D-217 · The parish church is built in code, and a lychgate leads to it · [proposed] · 2026-12-24
+
+St Mary's is a small parish church with a west tower and slate spire, a steep nave, a lower
+chancel and a south porch. It keeps the stone, blue slate, rose window and churchyard of the
+church it replaces (D-004). Its painted windows are dark by day and glow with the village lamps
+at night, and add no light of their own. An oak and slate lychgate stands in the street
+wall, on the path to the porch, so nothing stands in front of the west door and the rose. Corner
+stones on the village's own buildings stand at most 5 cm proud (school 3 cm, church 1.5 cm).
+
+Why: the old church read as a house with toothed corners. Both judges chose the new one in all
+four pictures, and the school's corners in all three.
+To reverse: `F4` and `A14` in `SHIPPED`. They belong together: with `A14` alone the old church
+keeps its toothed corners.
+Source: entries F4 and A14.
+
+### D-218 · The hall has brick walls at the back and the west, and glass to the east · [proposed] · 2026-12-24
+
+The back and west sides have brick walls 4.24 m high with arched windows, limewashed inside over
+a green dado; the front and the east have a waist-high brick base under the glass. The east side
+keeps its glass because trains pass low there, and the evening sun is high enough in the west to
+come in over the wall. One brick serves the frontage, the walls, the base and the docks, in
+courses of 0.16 m laid by world position. No brick hangs through the ceiling any more, and the
+tour starts inside the hall, at [-34, 10.5, 42] looking at [2, 3.5, 25].
+
+Why: from every side the mill read as a glasshouse with machines in it, and the walks along its
+sides had nothing beside them. Both judges chose the walls in all six pictures and the ceiling in
+all three. Blinds and shapes behind the upper glass were tried in the game and dropped.
+The gables' geometry (`A2gables`) is a plain repair: a stepped gable had triangles without area
+or normal, and `frontageRepairs.test.ts` finds none left anywhere in the frontage.
+To reverse: `B15` (walls), `A6` (ceiling and tour) and `A2gables` in `SHIPPED`.
+Source: entries B15, A6 and A2.
+
+### D-219 · A new mill's first shifts have three aims · [proposed] · 2026-12-24
+
+From the first closed shift to the seventh, the shift review lists three: the first delivery, the
+first contract paid and a second buyer. Once all are met it says what those shifts came to and
+offers the Chronicle's charter there. The list goes when a charter is signed. It is read from the
+saved shift reports, so nothing more is kept; the seven are counted by the reports' own minutes,
+because a save may hold only the last six.
+
+Why: between the eight-minute opening and a campaign of seven hours or more, nothing said what to
+try next. The last two aims take the player: an offer nobody answers is not signed (D-158), so a
+mill left to itself never finishes them.
+To reverse: `src/simulation/firstShifts.ts` and its place in `ShiftDebrief`.
+Source: D-148; the first step of the review's idea "A first week at the mill". Seven shifts are
+under three days on the mill's own clock, so it says shifts.
+
+### D-220 · Each numbered roller mill is a bank of three real machines · [proposed] · 2026-12-24
+
+R.M. 101 to 104 are each drawn as three roller mills of real size on one kerbed plinth, with one
+number, one desk and one set of controls. The plant still counts four mills, and nothing about
+what they make changes. The floor round the banks stays clear of racks, benches and pallets.
+
+Why: one cabinet per mill was as big as a van and looked like none of the machines in a real
+mill. Both judges chose the banks in all four pictures.
+To reverse: `B11` in `SHIPPED`.
+Source: entry B11.
+
+### D-221 · People walk in steps · [proposed] · 2026-12-24
+
+Everybody on a route turns in small steps, gathers way, stops and turns again, on footprints
+planned from the one clock (D-122), so pause and rewind show the same body. There are four walks
+(stroll, hurry, roll, amble), given out by person. A walker may go up to 1.07 times 1.25 m/s to
+make up a turn or a start, so nobody's hours move. The quiet-break route runs at z -5.9, between
+the desk and the tester's lane, and the west operator's barrier has a marked gap.
+
+Why: people slid, spun on the spot and walked through a barrier and a table. Of sixteen votes
+fifteen were for the new walk.
+To reverse: `C2` (steps) and `A21` (ways) in `SHIPPED`.
+Source: entries C2 and A21.
+
+### D-222 · The two great docks are walls with a door in them · [proposed] · 2026-12-24
+
+The openings at the shipping and receiving ends of the hall were open to the sky. Each is now a
+wall of the hall's own brick, 1.5 m inside the arch, with windows, tall green folding doors and one
+rolling door. The door, the trailer's doors and the dock plate are drawn over the whole of a
+truck's stop from its own service clock (D-122). Nothing that decides a delivery reads them. The
+dock boards hang 1.15 m lower, so they read whole under the canopy, and the wall lamps' light on the
+brick is a drawn layer that follows the yard lamps, not a new light (D-014).
+
+Why: goods came and went through a hole in the building. Both judges chose the new docks in all
+nine pictures.
+To reverse: `B14` and `A15dock` in `SHIPPED`.
+Source: entries B14 and A15.
+
+### D-223 · A working yard and traffic on the valley roads · [proposed] · 2026-12-24
+
+The front yard has a flat trailer being loaded, people at work on it and parked cars. Five cars, the
+farm's tractor and a bicycle drive the valley roads, the forecourt and the station car park. They keep
+right (D-023), read the lorry, the coach and people on foot, and give way to them. They change
+nothing in the plant, the forklifts or the crew. The two western car bays stay empty for the mill
+cat's round. A forklift the player leaves in the front yard drives home by itself round the trailer
+(`src/simulation/vehicles/frontYardWay.ts`); before, it could be stuck by the gate even without it.
+
+Why: the roads were empty but for one lorry and one coach. Both judges chose the new yard in all four
+pictures.
+To reverse: `D7` in `SHIPPED`.
+Source: entry D7.
+
+### D-224 · Green lawns that run up into the hills · [proposed] · 2026-12-24
+
+The village lawns are a warm, quiet green: the blue that had been added to the turf is out. The lawn
+runs up into the hills in uneven tongues, with its own turf, light, shade and wetness, where a hard
+line used to stand. The near hills now take the sun's shadows, so trees and the viaduct cast on them.
+
+Why: the lawns were teal and brown, and the hills began at a ruled edge. Both judges chose the new
+country in all seven pictures.
+To reverse: `A4` and `E1` in `SHIPPED`. `E1` alone looks worse at the join, so they go together.
+Source: entries A4 and E1.
+
+### D-225 · Faces, heads and cloth · [proposed] · 2026-12-24
+
+A face keeps the light and the hue of its owner's own hands: no light on a face may add green or
+blue that the hands do not get. A bald head has a round crown and a fringe above the ears. In the
+coach only the stop-request lamp glows, by its own flag and never by how pale a surface is. All
+cloth shares one 1.28 mm twill, leather has its own grain, and a dock door's leaf is flat with
+straight run-off.
+
+Why: faces went green or blue in shade while the hands beside them stayed warm, bald heads were cut
+flat, laces and shirt buttons glowed in the coach, and thick stripes ran over every shirt. Both
+judges chose the new people in all 14 pictures.
+To reverse: `A3` (skin), `A11` (heads), `A10` (the glow in the coach) and `A12` (cloth) in
+`SHIPPED`.
+Source: entries A3, A10, A11 and A12.
+
+### D-226 · Engine No. 14, WHEATEAR · [proposed] · 2026-12-24
+
+The branch train's engine is a small tank engine with an open cab, real motion, a fire and a crew of
+two in railway caps. Her name, a small bird and a mill's word, is painted on her plates and not
+translated. The crew are anonymous and seen only from near by. Her steam and all village smoke are
+worked out from the drawing clock (D-122), and every chimney shares one draw. Firelight after dark
+is laid on the paint, with no new lamp (D-014).
+
+Why: the engine had no rods, nobody drove her, and her steam was one solid white ball. Both judges
+chose the new engine and smoke in all four pictures.
+To reverse: `D10` in `SHIPPED`.
+Source: entry D10.
+
+### D-227 · Riverside Station is open · [proposed] · 2026-12-24
+
+A booking hall, a tea counter and a waiting room stand between the forecourt and platform 1, with
+real windows, five people and a clock on plant time. The way through is step-free by the ramp. Past
+88 m the panes close to the old dark or lamplit glass and nothing behind them is drawn. On platform
+1 the porters' barrow, the litter bin and the departures board make room for the new door. Nobody
+sells a ticket, and boarding the train is as it was.
+
+Why: the station was a solid block with painted windows, and its platform door was shut behind a
+stack of luggage. Both judges chose the open station in all four pictures.
+To reverse: `F6` in `SHIPPED`.
+Source: entry F6.
+
+### D-228 · The mill yard has three grounds and planted beds · [proposed] · 2026-12-24
+
+Granite setts lie by the hall's walls, tarmac where vehicles drive, concrete everywhere else, with
+wear and mended patches where the wheels go. Planted beds with a kerb stand along the fences. The
+setts keep out of every driving, walking and step-free route (D-023, D-058, D-062). Road centre
+lines are white, in the tunnels too; yellow belongs to the yard.
+
+Why: one grey sheet ran from the hall to the road, and close to it was a blur. Both judges chose the
+new ground in all six pictures.
+To reverse: `D20` (grounds and beds), `D13` (the ground close to) and `D16` (road lines) in
+`SHIPPED`.
+Source: entries D20, D13 and D16.
+
+### D-229 · A machine in trouble shows it · [proposed] · 2026-12-24
+
+A fault can be seen from across the hall: smoke from the open door, flour on the floor, a caution
+board, and somebody who comes to look. It reads the machine's own state and changes nothing in the
+plant. Whoever visits a sifter walks at z 26.3, between the pads and the hose reels. Smoke in the
+hall is made up to 1.9 times brighter as the lamps come on, so it still shows after dark; the
+train's steam and the village's chimneys are as they were.
+
+Why: a machine with a fault looked like a healthy one with a red lamp. Both judges chose the new
+trouble in all four pictures.
+To reverse: `B5` in `SHIPPED`.
+Source: entry B5.
+
+### D-230 · The forklift fits its driver, and swings round its front wheels · [proposed] · 2026-12-24
+
+The roof stands 20 cm higher and the driver sits lower, holds the wheel in both hands and has a floor
+under the boots. The lamp is small and always amber, and a blue spot on the floor goes ahead of the
+way it moves; the old lamp's blue and red are gone. With a load it backs out in a curve and swings
+round its front wheels in about five seconds, the rear wheels steering, and the nose dips as the load
+comes on.
+
+**This changes one sentence of D-060 [Nell]**, which says a forklift "backs 1.6 m straight out, then
+turns". Only the drawing changed: trips, deliveries and the plant's figures are the same. It also
+closes what D-069 left open: at full lock the rear tyres no longer cut the counterweight.
+
+Why: the driver's hat stood through the roof, the hands hung in the air, and a truck with a tonne of
+flour spun on the spot like a toy. Both judges chose the new one in all five pictures.
+To reverse: `D1` (cab, driver, lamp) and `D3` (the swing and the dip) in `SHIPPED`.
+Source: entries D1 and D3.
+
+### D-231 · Rooms behind the village's windows, and a school with a yard · [proposed] · 2026-12-24
+
+Behind the windows of the town hall, the school, the pub and the cottages are rooms with depth, some
+curtained, some dark, some lit. The sixteen room pictures are painted in code when the first such
+window is built, so nothing is downloaded. The school has a paved yard, a slate roof and its board's
+own hours, 9:00 to 15:30, with a bell that is pulled six times. The bell rings only when the clock is
+seen to run over the hour, never for a loaded save, and it never starts the sound by itself. The
+farmhouse has a porch, a bench and shutters that fit its windows.
+
+Why: windows were dark holes with loose slats behind them, or four copies of one glowing card, and
+the school stood in mud. Both judges chose the new ones in all eight pictures.
+To reverse: `F3` (rooms) and `F8` (school yard and farmhouse) in `SHIPPED`.
+Source: entries F3 and F8.
+
+### D-232 · Things stay whole close to · [proposed] · 2026-12-24
+
+On foot, in a cab and on the 42 the view begins 20 cm from the eye instead of 80, and people keep
+about 70 cm between themselves and the player. The eye in the forklift's seat is at 1.55 m, below the
+roof bars. Seen from the air nothing changes, so the far ground keeps its depth.
+
+Why: a hen at your feet was a hollow ring, and a shopkeeper you spoke to had no face. Both judges
+chose the new view in all four pictures.
+To reverse: `A20` in `SHIPPED`.
+Source: entry A20.
+
+### D-233 · Trees with real limbs, and a drainage mill between village and canal · [proposed] · 2026-12-24
+
+Every oak, birch, beech, willow, lime and pollard a visitor walks among has real limbs, bark and
+sprays of small leaves, and hands over spray by spray to far versions cut from the same tree. A far
+trunk ends inside its crown. Eight limes and eight pollard willows line the canal, and a small smock
+drainage mill with a scoop wheel stands by a field drain. One place decides the leaves' season
+(`src/components/scenery/valleyTrees/leafSeason.ts`). The leaf-cloud crowns of D-132 stay in the
+distance.
+
+Why: fine branching trees stood among round green clouds on bare poles, and far trunks were cut off
+flat below their crowns. Both judges chose the new trees in all seven pictures, and every set view
+draws 300,000 to 745,000 triangles fewer.
+To reverse: `E2` and `A5` in `SHIPPED`.
+Source: entries E2 and A5. Builds on D-132.
+
+### D-234 · The narrowboat sails and the lock works · [proposed] · 2026-12-24
+
+The narrowboat loads sacks at the wharf, goes through the working lock and comes back, and the lock
+fills and empties as she passes. The canal has a higher pound south of the lock, two turning bays,
+and lawns at the lock. People can walk the lock's sides and nobody walks through its gates. Her
+place is worked out from the hour on the drawing clock (D-122); she carries no grain of the
+plant's, and no figure reads her. The canal's banks are solid now, so the walking map's way to the
+village goes over the step-free bridge; it had led through the water.
+
+Why: the boat never moved and the lock's gates stood in the water for nothing. Both judges chose
+the working lock in all four pictures. The painted cabin is still to come.
+To reverse: `E8` in `SHIPPED`.
+Source: entry E8, first half.
+
+### D-235 · Wheat fields people can stand beside · [proposed] · 2026-12-24
+
+The open grass east of the silo yard and over the railway is wheat, and four hill holdings the
+opening view looks at always are. The fields follow the same year as the farm's plots; a game
+without a charter stays in late summer gold. No wheat stands within 2 m of a tree trunk. They are
+scenery: they make no grain, and neither the plant nor the farm reads them.
+
+Why: the mill's only wheat was one small plot on ribbed brown soil, and the land round the silos
+and the bakery was bare lawn. Both judges chose the new fields in three pictures; the opening view
+was a tie, because the near hill read like sand (being mended with the hills).
+To reverse: `E7` in `SHIPPED`.
+Source: entry E7.
+
+### D-236 · You can see the mills work · [proposed] · 2026-12-24
+
+The roller mills' doors have windows. The rolls and the wheat behind them move with the mill's own
+state and the line's rate (D-114), on the drawing clock, and stand when it stops. Grain is seen
+only through glass: the coloured signal that ran over solid pipes is not drawn. Low keeps shut
+doors.
+
+Why: a running mill and a stopped one looked the same, and grain shone through steel. Both judges
+chose the new mills in three pictures and split on the fourth.
+To reverse: `B3` in `SHIPPED`.
+Source: entry B3.
+
+### D-237 · Ride along · [proposed] · 2026-12-24
+
+A lorry, forklift, train, bus, bicycle, boat, tractor or walker can be clicked and ridden along
+with: the camera settles behind, keeps out of walls and never swings faster than 43 degrees a
+second. Film goes from one journey to the next, and is off until the player turns it on. Any
+touch, wheel or key hands the view back. Someone sitting in a vehicle is ridden as that vehicle,
+and a ride ends at a tunnel's mouth. It moves the view only, never the plant.
+
+Why: there was no way to stay with anything that moves. Both judges chose the ride in all three
+films. Not built: a still-picture mode with its own hour and weather, because some forty parts
+read the plant's hour directly and the choice would move the plant's clock and the save.
+To reverse: `H3` in `SHIPPED`.
+Source: entry H3.
+
+### D-238 · One printed mill sack, and a packing line that goes somewhere · [proposed] · 2026-12-24
+
+The mill has one printed sack (`src/utils/millSack.ts`). Its shape stays (D-066); a coloured band
+tells the flour, and semolina is printed CORNMEAL (D-102). The same sack is seen at the packers, on
+the belt, at the robot, in the store, on the forklift and in the open lorry. The packing belt is
+drawn at 1.25 m a second at line rate 1 instead of 5: only the drawing and the sound read it. At the
+shipping end the sacks go through a curtain into a lift, and an arm stacks the shipping station's
+own pallet from its real progress (D-060). The front walk and the pallet watcher go by x -22, round
+the lift.
+
+Why: sacks shrank to nothing at the belt's end, ran faster than a person can run, and had
+four different looks between the packer and the lorry; red blocks stood across the rollers. Both
+judges chose the new line in all seven pictures.
+To reverse: `A13` (the bed and the barrier) and `B2` (the sack, the belt and the lift) in
+`SHIPPED`.
+Source: entries A13 and B2.
+
+### D-239 · What stands on the hall floor is solid · [proposed] · 2026-12-24
+
+Everything that stands on the hall floor stops a walker and a driven forklift. A hose reel, a spill
+kit and the pallet wrapper give back 10 to 30 cm where a marked walk passes (`GIVES_WAY` in
+`hallWalkingSolids.ts`), so no marked way is shut.
+
+Why: the player walked through tonnes of flour and saw the sacks cut open. Both judges chose the
+solid stack.
+To reverse: `A24` in `SHIPPED`.
+Source: entry A24.
+
+### D-240 · The lake lies below its banks · [proposed] · 2026-12-24
+
+The lake's water stands 24 cm below the lawn, and the shore runs down to it as part of the ground,
+with the lawn's own turf and light. One constant holds the level, `LAKE_BASIN.waterLevel`: birds,
+boats, fish, lilies, the piers and the reeds read it. The decks stay level with the lawn. The lime
+mats beside the roads are gone: the lawn grows up to the kerb, bare earth has a ragged edge that
+fades into the grass, and long grass in four shapes stands in place of the lime tufts.
+
+Why: the water lay above the lawn behind a raised rim of mud, and mats and slabs of earth with cut
+edges lay on the grass. Both judges chose the new ground in all four pictures.
+To reverse: `E4` in `SHIPPED`.
+Source: entry E4.
+
+### D-241 · The road tunnels are lined and lit · [proposed] · 2026-12-24
+
+Both road tunnels have a concrete lining, a kerb and nine lamps a side. The lamps are painted into
+the lining and stay on all day: they are not lights and cost none. The tunnel is black from 54 m in,
+before the place where the lorries are put back (68 m) and before the hill begins (79 m). Nothing
+grows inside, and the road has one centre line.
+
+Why: the bores were bare black walls with a hillside or a blue panel at the end, long grass across
+the road and a second centre line, beside a sign that says TUNNEL LIGHTS ON. Both judges chose the
+new tunnels in all four pictures.
+To reverse: `A9` in `SHIPPED`.
+Source: entry A9.
+
+### D-242 · The coaches carry people, and the mill has a goods wagon · [proposed] · 2026-12-24
+
+The coaches have clear panes, lamps and ten passengers. From about 60 m a pane closes to a dark or
+a lamplit window, so the train costs no more from afar than it did. The passengers are the game's
+own people, sat down once and joined into one body a coach; they are made one at a time when
+somebody comes within 150 m. Behind every other pair of trains (4, 6, 12, 14, 20 and 22 o'clock)
+runs a goods wagon in the mill's colours with its sacks. It is for show: it carries no grain of
+the plant's. Train paint has no rain streaks, because a train is washed.
+
+Why: the coaches were empty boxes with a painted window strip, and the railway beside the mill had
+nothing to do with it. Both judges chose the new coaches and the new wagon in all eight pictures.
+To reverse: `D15` (coaches) and `E8wagon` (the wagon) in `SHIPPED`.
+Source: entries D15 and E8, second half.
+
+### D-243 · A flour laboratory in the hall, and tea in the staff room · [proposed] · 2026-12-24
+
+The test bench stands in a glazed laboratory: boarded to bench height, tiled floor, jars of flour
+and grain, a dough mixer, a test oven and cut loaves. The technician sieves, scoops, weighs and
+writes. Tea is taken at a round table in the staff room, with one side kept free of chairs for a
+wheelchair; there is no tea on the hall floor. The way to tea (`FLOUR_LAB_TO_TEA`) keeps clear of
+the forklifts' lane and of the packing line's end.
+
+Why: the bench was a table alone on open floor, and a mill allows no food or drink there. Both
+judges chose the laboratory in all three pictures.
+To reverse: `B18` in `SHIPPED`.
+Source: entry B18.
+
+### D-244 · The staff rooms, the gallery and the quiet room made again · [proposed] · 2026-12-24
+
+The staff room's lamps have a bulb and a lit inside, its chairs are jointed and its tables have
+uneven grain. The gallery has round rails that close at the lift gate, and a call post in front of
+them. The quiet room has a window with a blind, oak slats, a reading lamp, a carpet and a level
+doorway. The hand pallet truck, the sieving and silk benches and the sample cabinet are new.
+
+Why: sealed lampshades, chair backs in the air, square rails and a grey box to rest in. Both judges
+chose the new rooms in all four pictures.
+To reverse: `B19` in `SHIPPED`.
+Source: entry B19.
+
+### D-245 · The cats have a day of their own · [proposed] · 2026-12-24
+
+The tabby keeps the plant's clock: the bakery door at 06:42, the well until 12:48, the west yard,
+the gatehouse, and the visitors' bench overnight. It walks, jumps, washes, stretches and curls up,
+and it never goes into the hall, because flour is food. It is still a grey tabby with white paws and
+green eyes (D-004), slimmer than it was and with a white bib. The farm's ginger cat is one curled
+body, asleep on top of the bale at the barn's corner, where a visitor can see it. Both are
+modelled in our own code (D-121).
+
+Why: the tabby sat on one stone all day and the ginger was a sausage with an oval head. Both judges
+chose the new cats in all four pictures.
+To reverse: `G3` in `SHIPPED`.
+Source: entry G3.
+
+### D-246 · The truck wash stands in the truck yard · [proposed] · 2026-12-24
+
+The truck wash has left the flats' garden for the front truck yard. It has its own drained pad with
+a way in and a way out, and wears the mill's green, cream and gold. The mill's own lorry goes through
+three turning brushes and two arches of spray. The painted TRUCK STAGING has moved to x -20, z 65,
+clear of the bay. The wash is for show: the plant's figures do not know it.
+
+Why: a bright blue wash stood on the flats' patio, where no road reaches. Both judges chose the new
+place in all four pictures.
+To reverse: `D8` in `SHIPPED`.
+Source: entry D8.
+
+### D-247 · The taco truck has a kitchen · [proposed] · 2026-12-24
+
+La Molinita (D-056) is a red and cream coach-built van with a grille, round lamps, clear glass and
+a hatch that opens on a tiled, lit kitchen. After dark the kitchen's light falls on the shelf, the
+awning and the ground, painted there and not from a new light. Nobody serves in it yet.
+
+Why: the hatch was a black hole and the front a flat slab. Both judges chose the new van in all four
+pictures.
+To reverse: `D17` in `SHIPPED`.
+Source: entry D17.
+
+### D-248 · One family of garden plants · [proposed] · 2026-12-24
+
+Climbers, shrubs, beds, window boxes, pots, urns, baskets and barrels have real leaves and layered
+flowers. They are read out of the old shapes, place, size and colour, so every bed keeps the planting
+its author gave it, and three instanced meshes draw them all (`GardenField.ts`). They share the
+trees' wind, night and seasons: when the trees are bare there are no flowers. The allotment's
+cabbages are modelled. The petrol station's cactuses stay. The square's lamp shadows were baked
+again without the old leaves.
+
+Why: green lumps with jewel-shaped petals stood beside grass and hedges with real leaves. Both
+judges chose the new plants in all four pictures, and every view draws fewer triangles.
+To reverse: `E3` in `SHIPPED`, together with the lamp shadow files in `public/textures/` and
+`CIVIC_SHADOW_ASSET_VERSION`.
+Source: entry E3.
+
+### D-249 · Everybody in the valley is somebody · [proposed] · 2026-12-24
+
+The 34 people of the crew, the town, the station and the farm have a look chosen by hand
+(`workerCast.ts`): one of eight figures, height, stoop, skin, hair, beard, glasses and clothes. The
+figures come from one smooth map of the two bodies the game had, so every walk, seat, aid and glove
+still fits and nothing new is downloaded. People at a wheel, at a desk or in a wheelchair keep
+their height. These are looks, never figures about a person (D-008, D-100).
+
+Why: everybody was one of two bodies with another shirt. Both judges chose the new people in three
+pictures and split on the fourth.
+To reverse: `C8` in `SHIPPED`. The old miller now wears a brown warehouse coat in place of his
+hi-vis vest; he keeps his helmet and ear defenders.
+Source: entry C8.
+
+### D-250 · Feet and wheels touch the ground · [proposed] · 2026-12-24
+
+One set of soft dark patches lies under feet, hooves and wheels and along the underside of lorries,
+cars and the train. It asks the one sun map whether a spot is sunlit and is fainter there; a foot's
+patch pales as the foot lifts. It is one draw and no new light (D-014). The pigs have a wallow with
+a rim, pools and hoof prints, and mud to the belly.
+
+Why: people, animals and vehicles seemed to hover, above all in the shade. Both judges chose the new
+picture in all eight.
+To reverse: `A25` (people and vehicles) and `G8` (animals and the wallow) in `SHIPPED`.
+Source: entries A25 and G8.
+
+### D-251 · A glow that does not wash out the stone · [proposed] · 2026-12-24
+
+On High and Ultra the glow is added to the picture, no longer screened, and closes softly on a most
+that follows the daylight: 0.035 by day, 0.45 at night (`sceneGlow.ts`). A lamp keeps its halo and a
+sunlit wall is not fogged by its own light. A pixel that is not a number counts as black before it
+enters the glow, so one bad triangle no longer blacks out half the screen.
+
+Why: in low sun the castle, the clock's face and the sun itself went pink under a haze. Both judges
+chose the new light in all four pictures.
+To reverse: `A1` (the mixing) and `A2` (the check) in `SHIPPED`.
+Source: entries A1 and A2.
+
+### D-252 · The last light stays amber · [proposed] · 2026-12-24
+
+The sun's colour follows its height and its strength follows how much of it is left, so after sunset
+the light fades amber and never turns back to white. Under a closed sky the old colour stands.
+
+Why: the silos were gold at 17:45 and silver at 18:05 under an orange sky. Both judges chose the new
+light in all three pictures.
+To reverse: `A19` in `SHIPPED`.
+Source: entry A19.
+
+### D-253 · Far rails stay whole · [proposed] · 2026-12-24
+
+The bright top of a rail is never drawn thinner than one point of the picture; what it gains in
+width it gives back in shine. The station's painted handrails lose their gloss from 14 m.
+
+Why: the lines to the tunnel broke into rows of white dots that crawled as the camera moved. Both
+judges chose the new rails in all three pictures.
+To reverse: `A22` in `SHIPPED`.
+Source: entry A22.
+
+### D-254 · One wind over the valley · [proposed] · 2026-12-24
+
+One field of gusts moves over the land (`gustField.ts`), and wheat, grass, crowns, willow strands and
+flags each read it where they stand, so a gust can be followed across the valley. Its strength
+follows the weather, its direction is fixed. The castle's pennants and the parish flags are cloth.
+
+Why: everything swayed on the spot, and the willow hardly moved in a storm. Both judges chose the
+new wind in all four pictures.
+To reverse: `E6` in `SHIPPED`.
+Source: entry E6.
+
+### D-255 · Late-summer wild flowers · [proposed] · 2026-12-24
+
+Loosestrife, iris leaves, ferns, harebells and others grow in drifts by the lake, on the hut's bank,
+in the meadow and in the wood. The bluebells, daffodils and marsh marigolds have gone, because the
+valley opens in late summer. The lake's stones are dull, half sunk and ringed with long grass.
+
+Why: leaves turned black from behind, and polished stones seemed to float. Both judges chose the new
+planting in all four pictures.
+To reverse: `E15` in `SHIPPED`.
+Source: entry E15.
+
+### D-256 · The flats' floors end at the front wall · [proposed] · 2026-12-24
+
+The floor bands, the roof edge and the balconies of both blocks of flats end at the front wall; the
+largest piece passes it by 9.5 cm.
+
+Why: they stuck out metres past the corner, with sky between the roof's edge and the wall. Both
+judges chose the new front in all three pictures.
+To reverse: `A14flats` in `SHIPPED`.
+Source: entry A14, second half.
+
+### D-257 · Rain makes the ground dark, and water lies in pools · [proposed] · 2026-12-24
+
+Rain darkens concrete, tarmac, stone, gravel, setts and grass; it no longer paints pale fog on them.
+Stone keeps 60% of its light and grass 80%, so lawns stay green. Water stands in sharp-edged pools
+against the slab joints and mirrors the hall, the clock tower, the silos and the yard's lamps. It
+does not mirror lorries, pallets, people or trees, and in the village a pool shows the sky only.
+Gravel and cobbles drain, so they hardly shine. New paving outside a still batch needs both
+`markWetGround` and `ref={soakGround}`.
+
+Why: by day the wet yard looked like snow, and at night it was striped like a zebra. Both judges
+chose the new ground in all four pictures.
+To reverse: `A8` in `SHIPPED`.
+Source: entry A8.
+
+### D-258 · The square is closed by real fronts · [proposed] · 2026-12-24
+
+Four new houses stand round the market square: a bookshop, the post office with a way through under
+it, tea rooms and an ironmonger. The three old shops keep their places and their signs (D-004).
+Garden walls, a railing before the church, a wharf arch and a pub gateway close the gaps; the church
+stays in view down the high street. The town hall is faced in fine cream stone. The Meadow row has
+tiled roofs, back doors and yards. Yards are closed solids with their gates shut: nobody walks in,
+and no walk, stall or step-free way crosses one. Every shop door on the square and every walk round
+it stays open.
+
+Why: three small shops stood in a field round a square, and the backs of the houses were blank.
+Both judges chose the new square in all four pictures.
+To reverse: `F2` in `SHIPPED`.
+Source: entry F2.
+
+### D-259 · The yard has its own tractor, and trailers are hollow · [proposed] · 2026-12-24
+
+The mill's own yard tractor, with a driver, works a real round between three bays with two trailers:
+it backs under, couples, pulls round, backs into the free bay and sets down. It runs on plant time,
+never faster than twice, and stops for a safety stop and for anyone within 4 m. The shunted trailers
+are empty and stand with their doors folded back, so nobody takes them for a load the plant has not
+made (D-002, D-060). The lorry at the dock opens on its load's own kilograms, in whole pallets. A
+trailer's legs stay down while the tractor carries its nose, as with a real lifting fifth wheel. From
+inside the hall the tractor takes its plain shape beyond 28 m, outside beyond 75 m. Its way fills
+x -86 to -48.3, z 21 to 79.4: nothing solid may stand there.
+
+Why: the trailers were closed blocks, the dock's leveller led into a blank wall, and nothing in the
+yard ever moved. Both judges chose the new yard in all four pictures.
+To reverse: `D5` in `SHIPPED`.
+Source: entry D5.
+
+### D-260 · The grain pipes are drawn as a mill draws them · [proposed] · 2026-12-24
+
+Under the roof the pipes run as a fan of slim steel spouts from receivers on a beam down to each mill
+bank and packer, each into the plant's own mouth. What the plant reads (which machine feeds which, how
+far, how fast) stays in `simulation/spoutRuns.ts` and does not follow the drawing, so a drawn pipe may
+be longer or shorter than the length the plant reckons with. The slim pipes beside the plant's eleven
+are steel only: they carry no reading, no glass and no sound.
+
+Why: the old pipes ran level across the hall and turned in square bends, where grain would lie still.
+Both judges chose the new pipes in all four pictures.
+To reverse: `B9` in `SHIPPED`.
+Source: entry B9.
+
+### D-261 · The mill's bell strikes at noon and at every change of shift · [proposed] · 2026-12-25
+
+The clock tower has an open belfry, 1.28 m taller than the glazed lantern it replaces, with one brass
+bell. It strikes the hour at 06:00, 12:00, 14:00 and 22:00, the first stroke on the hour, only while
+the plant's own clock runs over that hour: it is silent after a jump in time, during a pause and when
+the sound is muted. The tower's pigeons rise at the first stroke, turn over the yard and settle again;
+they are not drawn from inside the hall. Nothing in the plant reads the bell.
+
+Why: the tower was the mill's landmark and did nothing. Both judges chose the new tower in all four
+pictures. Nobody has listened to the bell yet, only looked at it.
+To reverse: `F9` in `SHIPPED`.
+Source: entry F9.
+
+### D-262 · Every working clock tells the plant's time, and the station's are lit · [proposed] · 2026-12-25
+
+All clock faces share one dial and one pair of hands (`src/components/clocks/`) that read the plant's
+own clock. The station's outdoor clocks light up on the lamps' hours (D-044). One clock to a room.
+
+Why: clocks in one view told different times, and some stood still. Both judges chose the new clocks
+in all four pictures.
+To reverse: `A18` in `SHIPPED`.
+Source: entry A18.
+
+### D-263 · The old mill's ironwork stands in the west bay, with an iron stair · [proposed] · 2026-12-25
+
+A lined-out flywheel, a line shaft with its belts, a stone crane and two millstones stand on a railed
+stone floor in the hall's west bay. They have no caption (D-012). They turn on the plant's clock
+(D-122), stop with the pause and run down after an emergency stop. A cast iron spiral stair beside
+them climbs to the gallery and is walked with no key; the lift stays the equal step-free way (D-058),
+and its car comes to the floor the visitor is on.
+
+Why: the bay was bare concrete, and nothing in the hall said that a mill has stood here since steam.
+Both judges chose the new bay in all three pictures.
+To reverse: `B20` in `SHIPPED`.
+Source: entry B20.
+
+### D-264 · The camera flies between views instead of cutting · [proposed] · 2026-12-25
+
+Changing a set view sends the camera along a real way: over the yard, and between yard and hall
+through a glazed bay of the end wall, whose glass melts for a quarter of a second. Dock doors count as
+shut. Ways across the whole site, over 185 m or with no clear way, dissolve. The longest flight takes
+3.8 seconds; any key, click or wheel ends one at once. The air before the side bays of both end walls
+(x 22 to 37 either side, z 25 to 75, y 5 to 16) must stay clear.
+
+Why: the old flight ran low through walls and lorries, then stood still. The first version lost one of
+its five routes to the old one; it was planned again, and both judges then chose it on all four routes
+shown.
+To reverse: `H1` in `SHIPPED`.
+Source: entry H1.
+
+### D-265 · A minute without a save rings a warning, and scene parts hand over only data · [proposed] · 2026-12-25
+
+When the paced autosave fails for a minute, whatever the cause, the bell rings one warning, and the
+first good save takes it away. A scene part that registers for saves and replays can hand over data
+only: one that hands over a function does not compile.
+
+Why: from 15:34 on 24 December one function in the laboratory worker's cue stopped every save and
+every guided replay, and would have refused older saves. The game went on, with no more than an aside
+in the bell. The warning of D-111 covers a save that is too large, not one that fails.
+To reverse: `FAILED_SAVES_BEFORE_WARNING` (`src/utils/physicalSession.ts`) and `SavedData`
+(`src/simulation/workplaceReplayRuntime.ts`).
+Source: D-148; found while playing the finished game.
+
+### D-266 · A swimming bird lays a V on the water · [proposed] · 2026-12-25
+
+The four white geese that sat still on the lake and at the lock have gone. The swans keep the water,
+and the click boxes and the honk move with them; this replaces the part of D-144 that put the geese in
+their place. Behind each swimming bird a V is drawn into the ripples from the bird's own track, so it
+bends when the bird turns, catches the sky on its crests and fades out. The village and East ponds have
+no ripple square, so their ducks lay no V, and neither does Low.
+
+Why: green spikes stood behind every bird, and the geese never moved. Both judges chose the new water
+in all four pictures.
+To reverse: `A17` in `SHIPPED`. The V alone: the term `artA17wake`.
+Source: entry A17.
+
+### D-267 · The lake mirrors its own shore, and water knows where the sun reaches it · [proposed] · 2026-12-25
+
+The lake's picture of the windmill, barn, farmhouse, silos, hall, trees and bank is worked out inside
+the lake's own draw, by the hour and with lit windows at night: nothing is drawn twice. It is a list of
+shapes, so people, vehicles, the pier and any new building do not appear in it until they are added to
+`lakeShore.ts`. The gold net and the sparkle need the sun: water in the sun's shadow map, under a storm
+or at night shows neither. The river's live picture stays on High and Ultra, inside its old allowance,
+and follows the viewer (D-134).
+
+Why: the lake reflected a plain sky whatever stood on its bank, and sunlight danced on water under a
+bridge. Both judges chose the new water in all four pictures.
+To reverse: `E5` in `SHIPPED`. The mirrored shore alone: the term `artE5shore`.
+Source: entry E5.
+
+### D-268 · Doors, plates and belts are made, not printed · [proposed] · 2026-12-25
+
+The packers' and sifters' fronts are folded steel doors in real frames, with a dark seam round each
+leaf, under one smooth paint; the tile grid printed on them has gone. Name plates are drawn in the shape
+of the plate they land on, at 2 mm a texel or finer. Belts run in open lattice frames with idlers and a
+return strand, their legs under the channels. The silos stand on posts with real feet and anchor chairs
+and have an outlet with a slide gate. The two yard balers are dark green, and the telemetry hut has pale
+panels and glazed windows.
+
+Why: every front was one flat box with a pattern on it, and letters were stepped. Both judges chose the
+new machines in all four pictures.
+To reverse: `B10` in `SHIPPED`.
+Source: entry B10. Follows D-016.
+
+### D-269 · Every lamp in the valley lights what stands beside it · [proposed] · 2026-12-25
+
+The painted pools of light under the lamps have gone. About 660 lamps that stand still now light the
+walls, benches, cars, flowers, people and paving near them, each falling off with distance and stopped
+by buildings; at most ten count in one three-metre patch of ground. They are read from one list in the
+margin of the square's shadow picture, so there is no new light, shadow map, pass or texture (D-014).
+Lamps that move (train, lorries, forklifts, the boat) keep their old light. The hours stay (D-044);
+inside the hour of the fade the lamps come on one by one, outward from the square. Leaves take a third
+of a lamp's light. Ten swan-necked lamps wash the mill's west wall. The stars are round and pass
+behind the clouds, and the moon has seas and a phase. New lamps go into `valleyLampList.ts`; nobody
+paints light on the ground or a wall (`lampsLightGround()`).
+
+Why: orange discs lay over the foot of every post and bench, and nothing beside a lamp was lit by it.
+Both judges chose the new night in all four pictures.
+To reverse: `E11` in `SHIPPED`.
+Source: entry E11.
+
+### D-270 · Pack Line 1 is a ring packer with a pallet line of its own · [proposed] · 2026-12-25
+
+The first packer is a turning ring of eight spouts. Each sack is hung empty, filled, closed, carried
+over the main belt on a low roller bridge, stacked by the arm, wrapped on a turntable and sent down in
+a lift. All of it is one function of one number that only that packer's own rate moves, so it stops when
+the packer stops. The plant still counts the same three packers with the same names, places, lamps and
+rates (D-060), and no figure changes. The line shows one sack every 1.6 s at line rate 1: a picture of
+the rate, not a count of sacks. The three packers' screens show the plant's bags packed today, the same
+on all three, until the plant keeps a count for each. Wrapped loads wear creased film, and the two
+stretch wrappers that stood out in the yards have gone.
+
+Why: three closed cabinets rocked one sack each, the arm and the wrapper stood dead still, and the
+screens said 0000. Both judges chose the new line in all four pictures.
+To reverse: `B1` in `SHIPPED`. It needs `A13` and `B2`.
+Source: entry B1.
+
+### D-271 · After dark the hall is lit from within, and its windows light the yard · [proposed] · 2026-12-25
+
+Warm light climbs the roof steel, the ceiling and the inner columns, strongest near its lamps and
+falling off between them, so it is not the flat amber that D-128 took out. The light that the windows
+throw on the yard is worked out in each lit surface from the shape of the glass; it replaces the sheet
+of window light and the outside wash of the lamp rows. The bays come on in turn between 17.5 and 18.5
+(D-044). There are no blinds at night: they read as grey cards. The steel inside is lit up to 2.4
+times as much as the camera goes from 20 to 80 m outside, because the haze takes the rest; that is a
+liberty, and one number (`HALL_NIGHT_PLAN.far.gain`) takes it out.
+
+Why: from the valley the mill was a dark shed at night. Seven of eight votes went to the new hall.
+To reverse: `B16` in `SHIPPED`.
+Source: entry B16.
+
+### D-272 · The farm animals live by the clock and notice people · [proposed] · 2026-12-25
+
+Hens, pigs, cows and sheep have one day, a function of the hour, the weather and the seconds that pass
+(`simulation/farmDay.ts`). The hens go up their ramp one after another from 18:15; at night most cows
+lie down, in a finished shape and not a sunk standing one. In rain the cows go under a new lean-to in
+the paddock, which counts as a roof for the rain and has a lantern. Hens part before a walker, and a
+cow turns her head and steps aside. The crow leaves the scarecrow's hat and comes back. Animals never
+stand in a wall, a post or each other. A leap of the clock puts each where it would be, and so does
+reduced motion, without steps. The trough stands on the road side.
+
+Why: the animals slid about at one pace all day and night, stood in the rain and saw nobody. The first
+pictures lost the night view; both judges chose all four of the second round.
+To reverse: `G1` in `SHIPPED`.
+Source: entry G1.
+
+### D-273 · Every day in the valley has its weather, for looks only · [proposed] · 2026-12-25
+
+`simulation/weatherCalendar.ts` is a pure function of the game day and hour: fair and broken days,
+grey mornings, showers, wet evenings, never more than two dry days together. The first three days are
+fixed (a shower with a rainbow, a grey morning, a wet evening). A front comes out of the west, rains
+and leaves, and light, fog, wind, wet ground and people's umbrellas follow it. Nothing is saved, and no
+rate, order or sum reads it. Rain parks the combines that can be seen for whole two-hour circuits, so
+the plant's own count of cuts and tonnes stays. The storm stays the severe-rain incident's alone; it
+builds in nine game minutes and clears in ten. Lightning is light inside the cloud, without a bolt: at
+most three swells, 0.42 s or more apart, and none with reduced motion. Benchmark and picture pages keep
+the weather of their address.
+
+Why: the weather flipped from one state to another, and most games never saw any. Both judges chose
+the new weather in all four pictures.
+To reverse: `E10` in `SHIPPED`.
+Source: entry E10.
+
+### D-274 · One step-free walk goes round the whole valley · [proposed] · 2026-12-25
+
+A loop of 1.4 km joins village, canal, pond, meadow, bus stop, wheat, windmill, barn, farmhouse, lake
+and mill front. It crosses the valley road at one zebra by the Meadow stop and the side road at two:
+the lake walk's (D-047) and one south of the bus stop. It never enters the yards. Each fingerpost stands
+in sight of the last; its words are painted signs, in English, and are not translated. A stile always
+stands beside an open gate, never instead of one. The lookout is left out until the hill can be reached
+without crossing the receiving yard.
+
+Why: footpaths ended in lawns and at road edges. Both judges chose the new paths in all four pictures.
+To reverse: `E9` in `SHIPPED`.
+Source: entry E9.
+
+### D-275 · Bran and shorts leave the mill loose, in a feed merchant's tanker · [proposed] · 2026-12-25
+
+A steel bin on legs stands over a lane in the front yard. A polished tanker of HOLLOWAY FARM FEEDS backs
+under it, its driver climbs down and works the spout, and it leaves full. What it carries is the plant's
+own `byproductKg`, only read: everything made is in the bin, on board or gone. It is sent for when 450 kg
+wait and the road is clear, and a stopped line stops the filling. It gives way to the lorries, the coach,
+the valley's cars and anybody on foot. Flour is still sold in sacks alone, and no plant figure changes.
+
+Why: the yard had no bright vehicle at work, and millfeed was counted without ever leaving. Both judges
+chose the new yard in all four pictures.
+To reverse: `D19` in `SHIPPED`.
+Source: entry D19.
+
+### D-276 · Many small draws can reach the GPU as one; that stays off until a quiet run holds 60 · [proposed] · 2026-12-25
+
+`performance/drawPack.ts` sends each class of small draws once, and `performance/casterPack.ts` does the same for
+the sun's shadow map. Both are finished and tested, and authored at 0 (`drawPack`, `drawCasters`, D-136), so
+nothing that ships is drawn through them. Temporal AA and motion blur stay optional on every preset: none has yet
+held 60 FPS with both on.
+
+Two parts of the same work are on. A merge now casts one fixed shape in which corners at the same spot are one
+vertex (`castOf` in `passBatches.ts`), where it used to be chosen again whenever the sun had moved six degrees.
+And the stars and the farm lights are not drawn while nothing of them shows. Neither changes the picture: in a
+native Metal test the shadow map of the overview matched in all 4,194,304 texels.
+
+Why: on Low the main thread is the limit, at some 1,300 draws a frame. On a busy Mac, in pairs on one page, the
+pack took 8 to 19 % off the time between frames in seven views. Choosing the faces again cost 15 to 27 ms in one
+frame, and up to 75 ms on a busy Mac.
+To reverse: leave the two packs at 0. `routeCasterCache` at 0 has every merge cast as it is drawn.
+Source: `_contprompts/millos_temporal_rendering_20261225.md`.
+
+### D-277 · People in the mill work at things · [proposed] · 2026-12-25
+
+Every post in the hall has one real thing within arm's reach and a job of 24 to 34 seconds at it: the
+mill hands work the setting wheel and the controls, the engineer listens at the bearings with a rod,
+the tester probes a sack, the packers steady a sack on the scale and shake out empty ones, the
+supervisor keeps the shift book. The three mill hands step up on to the pad and stand at their machine.
+The rounds stop at eight instrument posts beside the green walkways; they are props and show no figure.
+The places are plain data in `constants/workPosts.ts`, and no plant figure reads them. The colleague in
+the wheelchair has a job of their own, in front of the lap (D-058). The two in the gallery stand up in
+turn, so the screens are never alone, and sit down again at an alarm.
+
+Why: people moved open hands in empty air, three metres from any machine. Both judges chose the new
+jobs in all four strips.
+To reverse: `C1` in `SHIPPED`.
+Source: entry C1.
+
+### D-278 · By day the floor lights the hall's machines · [proposed] · 2026-12-25
+
+The sun's light now comes back from where it lands: from the slab behind the front glass and from the
+six patches under the roof windows, worked out from the sun's own direction and strength. The sun
+patches stay the brightest thing on the floor and only the shade beside them is quieter. Lamp colour
+(D-063) and the one shadow light (D-014) stay as they are, and nothing is drawn for it. A first plan
+lifted the machines evenly and lost, eight votes of eight: they looked lit apart from the room.
+
+A figure in D-271 is out of date: the steel inside the hall is lit up to 3.9 times as much from afar at
+night, not 2.4, since the plan was tuned again on 25 December.
+
+Why: at noon the bare floor by the glass was the brightest thing in the hall and the machines were dull.
+Both judges chose the new light in all four pictures.
+To reverse: `B22` in `SHIPPED`.
+Source: entry B22.
+
+### D-279 · The packing floor has flour on it, and somebody cleans it up · [proposed] · 2026-12-25
+
+Pale flour lies round the three packers, with boot prints, trolley lines and cleaned strokes in it, and
+on the sacks and the clothes of the two who pack. It never lies on ledges or machine tops: a mill keeps
+those clean. It takes the place of three even dust rings. The hand spouts have a dust hood with a pipe,
+and a small puff at a filling spout is drawn away in about a second (none on Low). The packer of PACK
+LINE 1 vacuums by PACK LINE 2 every four hours; it is not the person at PACK LINE 2, whose round holds
+an agreed adjustment. The blue squares that floated over the hall have gone, and dust near the eye is a
+faint glow. All of it is drawn only: no store or rate reads it.
+
+Why: nothing in the hall showed that it makes flour, and blue squares hung in the air. Both judges chose
+the new floor in all four pictures.
+To reverse: `B4` in `SHIPPED`.
+Source: entry B4.
+
+### D-280 · Every head is worked out in code, with a resting mood · [proposed] · 2026-12-25
+
+Everybody's head comes from about twenty numbers of shape (`workers/face/`), not from the exported model:
+lips, lids, ears, folds by age, thirteen cuts of hair, brows, beards and moustaches, fitted work glasses and
+wire spectacles. There is no download, and three drawings of each head keep it cheap from afar. The 34 of the
+cast are written by hand; anybody else gets a face of their own that is always the same. A mood is a look
+only: nothing changes it and nothing reads it (D-008, D-100).
+
+Why: people had wide, childlike heads with a snub nose and slab hair. Both judges chose the new heads in all
+four pictures.
+To reverse: `C6` in `SHIPPED`.
+Source: entry C6.
+
+### D-281 · A newcomer first sees the wheat, then the mill · [proposed] · 2026-12-25
+
+Somebody with no saved interface and no saved plant on this computer, who opens the plain address, sees nine
+seconds in the wheat at 17:30, the windmill and the mill behind it, melting into the working view. Any key,
+click or wheel ends it. The film changes only the hour that is drawn (`runtime/openingHour.ts`): the plant's
+clock and the first shift are the same with it or without it. Returning players, deep links, benchmark pages
+and automated browsers do not see it; reduced motion and slow machines get a standing picture of four seconds.
+`?opening=1` plays it for anybody, `?opening=0` for nobody. The wheat field is the guide's first stop.
+
+The main view stays where it is. A view from further east, with open sky behind the clock tower and the castle
+beside the elevator (the camera choice D-144 left to Nell), was tried and lost: both judges kept the old one in
+both pictures.
+
+Why: a newcomer's first picture was a row of silos. Both judges chose the film in all three pairs.
+To reverse: `F1` in `SHIPPED`.
+Source: entry F1.
+
+### D-282 · The mill has a front door · [proposed] · 2026-12-25
+
+The step-free door at x 37 (D-062) stands in a brick porch with an arch, a canopy and three lanterns. Its green
+double doors are 1.9 m clear instead of 1.0 m, open by themselves for whoever comes near, and stand open in a
+drill. A level brick path leads there from the coach stop, past two beds, a bench and two tubs. It takes the
+place of D-062's painted green walk and corner bollards at the front, and of the commuters' painted way. The
+landing, the refuge, the assembly point, the drill's route and the guide line stay where they were; the porch
+stands 0.14 m into the landing's width at either side. The back door is unchanged.
+
+Why: visitors found the mill by a steel side door between two bollards. Both judges chose the new door in all
+three pictures and in the strip of a wheelchair user going in.
+To reverse: `B23` in `SHIPPED`.
+Source: entry B23.
+
+### D-283 · The mill has pigeons, and the harvest has rooks and gulls · [proposed] · 2026-12-25
+
+Two flocks live on the silos' ledges and the dock canopies, one to each dock. They come down to spilt grain, go
+up together when a lorry, a forklift or a walker comes near, and stay home at night and in rain. Rooks and gulls
+work the stubble behind the first field's combine. They read the yard and nothing in the plant reads them; they
+keep no store and are in no save. With reduced motion the pigeons sit at home and the field birds are left out.
+
+Why: a mill yard without a bird looked unlived in. Both judges chose the birds in all three pictures and in the
+strip of a lorry leaving.
+To reverse: `G2` in `SHIPPED`.
+Source: entry G2.
+
+### D-284 · The village's stones are dry by day, and give their light back · [proposed] · 2026-12-25
+
+By day the setts lose the polish they were given for lamps and rain, and are paler where the sun lies on them
+(`shaders/drySetts.ts`). In the village's streets every surface in shade gets a warm light back from the sunlit
+paving; it goes with the sun and with rain (`shaders/pavingBounce.ts`). Low bakes the soft contact shade once at
+load, as Medium does, since Low has no sun shadow. The rows of the sun's shadow map are slanted along the walls,
+so a ledge's shadow is one clean line, and in a clear sky the shadow's edge never widens into the dotted filter
+(`shaders/shadowEdge.ts`). It is the same one shadow light (D-014). Whoever reads the sun's map does so through
+`directionalShadowMatrix`.
+
+Why: at noon half the street burnt out to white, the town hall was grey green, and window sills cast rows of
+teeth. Both judges chose the new light in all eleven pictures.
+To reverse: `A7`, `E13` and `E14` in `SHIPPED`.
+Source: entries A7, E13, E14.
+
+### D-285 · The market, the food truck and the café have people · [proposed] · 2026-12-25
+
+Four stallholders, one of them in a wheelchair behind a low counter, weigh, wrap and hand over; five shoppers
+buy, carry, stop and chat. These nine are in the village roster and so have doors, rounds and world cards. A cook,
+a server, a smith, a teacher, a lock keeper, a dock hand, waiting passengers and a man with old keys in the castle
+court are only drawn at their work. Sellers draw a sheet over the counter when they go home. The seller in the
+wheelchair is known to `mobilityAidFor()` as a regular service, not as an agreed adjustment, so the world card says
+nothing about it (D-058). No plant figure reads any of them.
+
+Why: the stalls, the truck's hatch, the kiosk, the forge and the school had nobody at them. Both judges chose the
+people in all four pictures.
+To reverse: `C10` in `SHIPPED`.
+Source: entry C10.
+
+### D-286 · A forklift's driver has hands, sleeves and a dash · [proposed] · 2026-12-25
+
+From the seat the player sees gloved hands closed round the wheel, sleeves with a reflective band, a lap, two
+dials that move and lift levers that a hand reaches for. The hands turn with the wheel. The front posts are
+narrower, and the view begins 12 cm from the eye instead of 20, so that nothing is cut open. The dials carry no
+words (D-012). From outside, the forks have thickness and the floor plate stands on a step. The hands and the
+lap are built and drawn only for the forklift the player drives.
+
+Why: the truck was driven by nobody, and the wheel turned by itself. Both judges chose the new seat in all three
+pairs.
+To reverse: `D2` in `SHIPPED`.
+Source: entry D2.
+
+### D-287 · No board floats in the hall · [proposed] · 2026-12-25
+
+The see-through boards under the roof and before the dock walls are gone on every quality. Each dock's state
+stands on a small amber lamp board on its wall, wired to the signal lamp. Each forklift wears its number in
+paint; its name floats over it only while it is pointed at or selected. The other figures the boards showed
+(production, silos, mills, sifters, bags) are not put on new signs: they are in the panels.
+
+Why: a mill has painted signs and lamps, not holograms, and the boards hid windows and machines. Both judges
+chose the new hall in all four pictures.
+To reverse: `B8` in `SHIPPED`.
+Source: entry B8.
+
+### D-288 · Dawn has its own colours, and each part of the day one event · [proposed] · 2026-12-25
+
+This takes the place of D-043 ("Dawn mirrors dusk"). Dawn is rose and lilac over silver water, with a pale gold
+band where the sun will rise. Low mist lies on still water from 04:15 to 07:30 in dry, calm weather. The sky
+takes gold from 16:00 until sunset under a clear sky. The hours before dawn stay dark (D-037), and the lamps
+keep their hours (D-044 [Nell]).
+
+Each part of the day has one event: a vapour trail at first light, rooks leaving at seven, a red kite at noon,
+2,400 starlings over the silos before sunset, a falling star now and then at night. Reduced motion shows none.
+The hill town's lit windows follow the hour: 42 % at supper, 30 % at 22:00, 5 % at 03:00, 26 % at 06:00.
+
+Why: 06:00 was 18:00 played backwards, with the same orange sky. Seven of the eight votes went to the new sky or
+a tie; one judge preferred the old orange lake, for its clearer water.
+To reverse: `E12` in `SHIPPED`.
+Source: entry E12.
+
+### D-289 · Grain comes in an open tipper and goes down through a grate · [proposed] · 2026-12-25
+
+The receiving lorry is a rigid eight-wheeler with an open body. It tips its wheat over a steel grate in the
+ground before the dock, and the heap goes down through the bars. It stands where the old lorry stood and keeps
+its hours, so no plant figure knows of the change. The receiving forklift fetches empty sacks and film from a
+store at the dock door. A yard hand sweeps up at the grate from 06:00 to 20:00; that is drawn only. The
+haulier's badge shows an ear of wheat where it showed beans.
+
+Why: grain came in a closed box lorry and was carried off on pallets, which is how flour leaves a mill, not how
+wheat reaches one. Both judges chose the new intake in all three pairs.
+To reverse: `D6` in `SHIPPED`.
+Source: entry D6.
+
+### D-290 · People come and go through doors that open · [proposed] · 2026-12-25
+
+Whoever lives or works in the village now starts and ends the day in a room behind a door: they walk up to it,
+a hand opens it, they step over the sill, and it closes behind them. The town hall's leaves are powered and open
+by themselves (D-143). Every stop out of doors keeps its hour; the steps inside come before it and after it. The
+shops' lamps are lit by day too, so that an open door shows a room.
+
+The seven shops on the square open for the player as well, on to a small lobby. No prompt says so (D-012). With
+reduced motion the doors stay shut and people cut from stop to stop, as before.
+
+Why: people used to appear on a doorstep before a shut door, and vanish there at night. Both judges chose the
+new doors in all four films.
+To reverse: `C15` in `SHIPPED`; it needs `F2`, whose fronts carry the shops' doors.
+Source: entry C15.
+
+### D-291 · The mill is laid in brick of life size · [proposed] · 2026-12-25
+
+The hall, its gables, piers and dock wall wear one brick picture at true size: English bond, rows of long sides
+and rows of short ends by turns, 8 cm a course, in narrow lime joints. Corners, copings and arches are cut to it.
+Lamps light the brick where they hang, instead of a painted glow. Rain darkens brick by a third and stone trim by
+a fifth; the gallery indoors stays dry. The dock canopy is an iron frame built in code, shallow enough that the
+dock's sign can be read, and the model file it had goes in the clean-up. Meadow Way and the square keep their own
+brick.
+
+Why: the bricks were twice life size, bright orange beside maroon, and the hall's corners were blank dark slabs,
+so the great hall looked like a toy. Both judges chose the new brick in all seven pictures.
+To reverse: `finBrick` in `SHIPPED`.
+Source: finishing step fin-brick (critics' lists `walls`).
+
+### D-292 · Riverside Station is finished by a joiner, a mason and an iron founder · [proposed] · 2026-12-25
+
+Sashes stand in their openings with glass in them, the canopy has boards, whole cast brackets and a cut valance,
+the roof has small clay tiles, and the platforms have flags, an edge of separate stones and a warning strip. The
+strip has no studs, because they would shimmer. The station wears the mill's brick. Plaster is calm lime with
+dirt only under beams and at its foot. By day window glass mirrors a drawn sky, tree line and ground, not the
+real scene; by lamplight, and from inside, it is plain glass. Painted letters and posters lie in the shade of
+what they are on.
+
+Why: bars floated in open holes, brackets were loose scraps, and tiles and joints were far too large. Both judges
+chose the new station in all thirteen pictures.
+To reverse: `finStation` in `SHIPPED`.
+Source: finishing step fin-station (critics' list `station`).
+
+### D-293 · Somebody meets a newcomer at the gate · [proposed] · 2026-12-25
+
+The first walk that starts from a view of the whole mill begins on the path outside the front gate, facing a
+colleague in a yellow coat who waves, points and leads the way through the front door to R.M. 101. This happens
+once. It never happens when the player has brought the camera down to a place of their own. If the player falls
+behind she waits, points again, and after about 15 s goes on by herself. From then on she stands on the bricks by
+the front door and lifts a hand to whoever comes. She speaks no words and no prompt explains her (D-012). She stands outside the plant's roster: no order, forklift or colleague
+changes for her, and she has no name.
+
+The browser keeps one mark, `millos-welcomed`, so that she knows a returning player. The page about the
+player's data names it.
+
+Why: a newcomer on foot started in an empty yard and had nothing to follow. Both judges chose the new start in
+all four pictures and films. A real newcomer has not been watched yet: the walk was tested with a scripted player.
+To reverse: `C16` in `SHIPPED`.
+Source: entry C16.
+
+### D-294 · The hall's floor carries what stands on it, and the sack arm works in a fence · [proposed] · 2026-12-25
+
+Every pallet, bench, desk and scale has a soft dark contact with the floor. The belts are 0.88 m wide with dark rubber,
+guide rails and close-set legs, and meet in curves of tapered rollers; sacks run at the same places and speed as
+before. Sacks lie each a little differently, pallets come in four woods, and full stacks wear film. Loose stacks,
+carts and jacks stand in three painted bays, with a way about 10 m wide through the floor. The arm at the shipping end
+stands inside a fence with a gate and a red stop. The forklift's side stays open between two light-curtain posts,
+because a marked walk and a truck lane run there: the fence stops people, not forklifts.
+
+Why: things seemed to float, the belts had no believable frame, and a machine arm swung over an open floor. Both
+judges chose the new floor in every picture.
+To reverse: `finFloor` in `SHIPPED`. One part alone: its number in `LEFT_OUT` of `src/constants/floorFinish.ts`.
+Source: finishing step fin-floor (critics' list `hall`).
+
+### D-295 · The far range is English moor · [proposed] · 2026-12-25 · supersedes D-127 in part
+
+Three long, rounded ridges lie one behind the other. The highest is 72 m and none may pass 80 m; there is no rock, no
+snow and no pointed summit. Oak and ash stand in copses and along the hedges, and firs grow only in two
+straight-edged forestry blocks. The hill town has brick, buff, cream and stone walls under slate and brown tiles;
+the hill barns are tarred boards and stone. `atmHills` stays off, as D-127 says.
+
+Why: the valley, its village and its canal are English, and snow peaks behind them said Austria. Readers had
+credited the peaks with depth, so the three ridges and the air between them must stay countable from the tower
+and the farm. Both judges chose the new hills in every picture.
+To reverse: `finHills` in `SHIPPED`; the snow range stays in `alpineRange.ts` until the clean-up.
+Source: finishing step fin-hills (critics' list `country`).
+
+### D-296 · The village has one kind of street · [proposed] · 2026-12-25
+
+Dark setts for wheels with two paler tracks, a channel, a kerb course, and flags along the houses, all flush, so that
+a wheelchair crosses anywhere. The churchyard is grass with gravel ways and seventeen lettered headstones.
+Fifty-one small lamps on the ground are left out; one pattern of tall iron post remains, with the wall lamps, the
+square's festoon and the ramp's lights. Stone walls and low hedges bound the gardens, with gaps where people walk. The
+pillar box stands beside the post office.
+
+Why: paving changed without a reason, small lamps stood everywhere, and yard walls were blank slabs. Both judges
+chose the new streets in five of six pictures; over the square in the evening they were split.
+To reverse: `finStreets` in `SHIPPED`.
+Source: finishing step fin-streets (critics' list `village`).
+
+### D-297 · The petrol station, the food truck and the railway's tunnel are finished · [proposed] · 2026-12-25
+
+Pumps have a nozzle in a holster, a looped hose and labels, and oil spots and tyre marks lie before them. The shop's front
+glass lost its mirror, which showed as a blue disc. The food truck serves filled tacos on paper at round tables under a strip light.
+The railway tunnel darkens inward to black under soot, with 27 trees and scrub on the hill over it; the hill keeps
+its shape. Outdoor lamps have clear grey glass by day. Troughs and baskets hold real flowers, and the notice on
+posts reads "Trains" from across the forecourt.
+
+Why: the forecourt was clean grey card, lamps glowed cream at noon, and the tunnel's mouth was paler than its brick. Both judges
+chose it in every picture.
+To reverse: `finForecourt` in `SHIPPED`.
+Source: finishing step fin-forecourt (critics' list `station`).
+
+### D-298 · The mill's dust plant stands on the roof · [proposed] · 2026-12-25
+
+The sifters' air leaves through one duct to two collectors, a fan house and a stack on the west side of the roof,
+well below the clock tower. The stack gives a white wisp of clean damp air while a mill or a sifter works. It is
+never dust, and it is not a plant figure.
+
+Why: a flour mill lives by its dust extraction, and the roof showed none of it. Both judges chose it in all four
+pictures.
+To reverse: `B21` in `SHIPPED`.
+Source: entry B21.
+
+### D-299 · The mill changes shift three times a day · [proposed] · 2026-12-25
+
+At 06:00, 14:00 and 22:00, the plant's own hours, five people walk in from the station through the front gate while five others
+leave. At R.M. 103 the one who goes and the one who comes read down the page together, and the clipboard changes
+hands. After the dawn change two wait at the coach stop and take the first coach. Nobody of these crews is on the plant's
+roster: no lorry, forklift, saved game or plant figure depends on them. No announcement is made and no figure about a
+person is shown (D-054). They walk at an ordinary pace in ones and twos, so that it reads as going home and not as
+a drill (D-010), and they pass a wheelchair at 0.85 m or more (D-058). With reduced motion only those who stand are
+drawn.
+
+Cost: for about five minutes of game time at each change, a view of the gate draws about 100 things and 70,000
+triangles more; people farther than 26 m throw no shadow. No frame time was measured.
+
+Why: the mill ran day and night and nobody ever arrived or left. Both judges chose it in all four films.
+To reverse: `C9` in `SHIPPED`.
+Source: entry C9.
+
+### D-300 · A working boat carries the mill's sacks through the lock · [proposed] · 2026-12-25
+
+The narrowboat is built anew: a slim black hull 2.16 m wide, painted cabin panels, an open hold and a curved tiller.
+Each day a hand crane lowers four trays of sacks into it at the wharf; it goes up through the lock and is unloaded at the
+landing. Three people work it, because the lock's leaves swing in pairs and nobody crosses while a gate is
+open; one of them is the valley's own lock keeper. All of it follows the game clock and is scenery: no plant figure reads the sacks. The canal's
+head has a feeder arch and rushes.
+
+Why: the old boat was too broad and squat, had no hold, and lay there without a purpose. Both judges chose the
+new one in every picture and film.
+To reverse: `E8boat` in `SHIPPED`; it needs `E8`.
+Source: entry E8, second half.
+
+### D-301 · A flock and a sheepdog behind the barn · [proposed] · 2026-12-25
+
+Twelve sheep, one of them dark, live in a post-and-rail field on the green behind the barn, and are the farm's
+only sheep: the four that stood in the farm yard are gone. They graze, lie down and move together by the hour. A
+collie, modelled and rigged in code (D-121), turns them across the field at 09:30 and 14:30 and folds them at
+17:00. On foot the gate stands open, and the dog comes when it is called. A jump of the clock puts flock and dog
+where that hour has them (D-122). With reduced motion nobody is seen to walk.
+
+Why: the farm had four sheep that stood still, and no work to watch. Both judges chose the flock.
+To reverse: `G4` in `SHIPPED`.
+Source: entry G4.
+
+### D-302 · The valley has rare days, and says nothing about them · [proposed] · 2026-12-25
+
+About one game day in six is special: a harvest supper or a fair in the market square, a balloon over the valley
+at dawn, or geese going south. The day comes from the day number, the weather and the season, so a saved game
+always has the same ones and nothing about them is saved. No alert, prompt or line of text says so. Guests are
+anonymous adults; player and walkers go round the tables and the roundabout. Picture and benchmark pages have
+none unless the visual term `rareDay` asks for one. The north half of the square stays free for them.
+
+Why: every day in the valley was the same day. Both judges chose the supper and the fair.
+To reverse: `E18` in `SHIPPED`.
+Source: entry E18.
+
+### D-303 · Cloud gathers, and the sun is in the sky · [proposed] · 2026-12-25
+
+Fair-weather cloud is one photographed cumulus laid in five rows that grow smaller towards the horizon, gather
+into banks and leave clear sky between them. It drifts four times as fast as before, so an hour moves it. The sun
+is a small bright disc in the dome itself, and cloud can cross it.
+
+Why: two sheets of cloud cut from a small repeating noise lay evenly over the whole sky, and the sun was a flat
+pale ball in front of everything.
+To reverse: `finSky` in `SHIPPED`, which also carries the next entry.
+Source: finishing round finSky, place country-3.
+
+### D-304 · What stands in the rain gets wet · [proposed] · 2026-12-25
+
+`weatherWet` on an outdoor material now does what it says: rain darkens it, in streaks on walls and with a shine on
+roofs, and it stays dry under a roof or the eaves. Puddles in the yard mirror the truck wash, the gate hut and the
+dock canopy, softly while it rains. Flags hold water by their own lie. Mark every outdoor material, because the
+first material of a merged batch decides for all of it.
+
+Why: about three hundred outdoor materials had asked for rain and none got it.
+To reverse: `finSky` in `SHIPPED`.
+Source: finishing round finSky, places rain-1, rain-2 and rain-3.
+
+### D-305 · A lorry's visit is drawn to its own timetable · [proposed] · 2026-12-25
+
+The plant's lorry keeps its route, its speeds and its seconds. The picture follows a second timetable of the same
+length (`lorryVisitPlan.ts`): the lorry brakes for a closed arm, stands, rolls on to the weighbridge, stands, turns
+and backs in. The receiving lorry turns before the footbridge and drives out beside the ramp, where it used to go
+through both. Docked, ready and gone fall in the same plant second, to within 0.05 s, so no plant figure knows of
+it. A forklift the player has left before the drawn lorry holds the plant's lorry too, and the bell names it. The
+cab is rounded and has a driver, and the gate sign gives the lorries' real limit, 10 MPH.
+
+Why: lorries swept through a gate arm, a footbridge and a ramp at an even speed, with nobody at the wheel.
+To reverse: `D4` (cab and stops) and `A23` (the receiving route) in `SHIPPED`.
+Source: entries D4 and A23.
+
+### D-306 · The bakery on Meadow Way is a room · [proposed] · 2026-12-25
+
+The bakery has a real opening behind a projecting shop window. Behind it stand the counter, the baker, a brick oven
+with its fire in, two tables and sacks of the mill's own flour, between tiled and plastered walls. There is no new
+light: oven and lamps are baked in, and the baker borrows a little of the room's light by night.
+
+Why: the room had outdoor brick on its walls and ceiling, and its window was a painted panel.
+To reverse: `F7` in `SHIPPED`.
+Source: entry F7.
+
+### D-307 · Each shop on Meadow Way has a window of its own trade · [proposed] · 2026-12-25
+
+The baker, the cycle shop and the cheese shop have projecting windows with real glass; the greengrocer has an open
+stall. Behind each stand its own goods before its own wall, painted in code on the sheet the signs already use.
+Everything stays inside the ground that already stopped a walker. The goods are drawn within 90 m.
+
+Why: the same shelf of plain boxes was painted behind all four shops.
+To reverse: `F10` in `SHIPPED`.
+Source: entry F10.
+
+### D-308 · The water birds have a day, and the canal has a mirror · [proposed] · 2026-12-25
+
+Two swans swim the canal's lower reach and two the lake; mallards cross the lake, dabble and come out to preen; geese
+graze the bank; the village's white ducks come to bread. At dusk they settle and by 22:00 they sleep. Bread is
+thrown by clicking the bucket, the basket, the seed box or the water; no words say so (D-012). The canal mirrors
+its quay, houses, willow and lamps from one small picture taken in the game: take it again when those change.
+
+Why: every swan and duck turned on the spot in a small circle, by day and by night, and the canal mirrored nothing.
+To reverse: `G5` in `SHIPPED`.
+Source: entry G5.
+
+### D-309 · The yards are poured, kerbed and worn, not cracked all over · [proposed] · 2026-12-25
+
+The net of cracks is out of the shared tarmac and concrete picture; single cracks and patches are drawn where a
+yard cracks. Both lorry yards end in a kerb and channel with grass behind it. The receiving dock's paint is white,
+with a yellow box and the red line, worn by wheels, and lane dashes follow the lorries round the bend. The lorry
+park is tarmac like the lane beside it, with a slot drain between, and each bay is worn in its own way.
+
+Why: closed cells of cracks lay over every paving and showed most in low sun, grass faded into concrete over 3 m,
+and lines in five colours crossed in one dock.
+To reverse: `finPaving` in `SHIPPED`; it needs `D20` for the park.
+Source: finishing round finPaving, places walls-1, walls-4, walls-5 and walls-10.
+
+### D-310 · People notice you, and wait like people · [proposed] · 2026-12-25
+
+Walk up to somebody and they turn the head, nod or smile, and go back to the job: at most two heads at once, and
+nobody greets again within 13 seconds. A camera that cuts to somebody is not greeted, and the first-person greeting
+comes first. Whoever waits or sits has small habits that suit their body and aids (D-058). A passenger hails the
+coach, and a forklift driver who stops for somebody raises a hand. All of it runs on the drawn clock (D-122).
+
+Why: people looked through the player, and stood like posts at the stop and on the bench. Both judges chose the new
+films in all seven pairs.
+To reverse: `C3` in `SHIPPED`.
+Source: entry C3.
+
+### D-311 · In a stop, people stop too · [proposed] · 2026-12-25
+
+When the plant stops, people finish the movement, take their hands off the work, stand and breathe, look at the
+machine that stopped and now and then at one another. Nobody leaves the spot, so a stop does not look like the
+drill's evacuation. The lamps' half of the entry is still being built.
+
+Why: in an emergency stop people froze in the middle of a movement with their hands still in the machine.
+To reverse: `B6people` in `SHIPPED`.
+Source: entry B6, the people's half.
+
+### D-312 · The milling floor's machines wear their paint as paint · [proposed] · 2026-12-25
+
+The roller mills' doors are dark green instead of cream, so that the windows stand out; the bonnet stays cream and
+only the hand wheels are bright brass. Every part takes the shine of what its colour stands for, through
+`dressLivery`. The pipes above lie further apart, strapped to a bar on the gallery's edge. Cabinets have doors, slots
+and a warning plate, and round cables lie in the trays.
+
+Why: every surface shone like the same plastic, the pipes ran in one white sheaf, and cabinets and trays were blank
+boxes. Both judges chose the new floor in all six pictures.
+To reverse: `finMills` in `SHIPPED`; one part alone by its number in `LEFT_OUT` (`src/constants/millFinish.ts`).
+Source: finishing round finMills, places hall-2, hall-3 and hall-9.
+
+### D-313 · People keep their tools in their hands · [proposed] · 2026-12-25
+
+The foreman's clipboard, the engineer's tablet and the tester's carrier of six jars are life-size and stay in the left
+hand while their owner walks, stands, works or sits; the right hand stays free for work and doors. At a job for two
+hands the carrier stands by the left boot, and a seated person has the board on the lap.
+
+Why: tools were the size of a playing card and sat behind the fingers, and walking people held an empty palm out.
+Both judges chose the new hands in two of four pictures and split on the other two.
+To reverse: `C5` in `SHIPPED`.
+Source: entry C5.
+
+### D-314 · Coats, aprons and gloves are made like clothes · [proposed] · 2026-12-25
+
+The tester's and the millers' coats are one piece from collar to hem, with lapels, a full row of buttons and closed
+fronts. Aprons have a bib, straps, a tape with a bow and a pocket, and close over the legs. Gloves end in a cuff that
+stands off the wrist; the tester's are blue. Trousers vary from person to person, and the courier wears a cap, a
+jacket and a satchel instead of a hall helmet. Skin is unchanged.
+
+Why: coats were faceted chests with a seam at the waist, aprons fell in two flaps over dark trousers, and white gloves
+melted into the sleeve. Both judges chose the new clothes in all four pictures.
+To reverse: `C7` in `SHIPPED`.
+Source: entry C7.
+
+### D-315 · The fire drill's exits show lit running-figure signs, not marks on the floor · [proposed] · 2026-12-25
+
+Over each of the four exits hangs a lit green sign with the running figure. While the drill waits for an exit its
+sign swells and fades every 1.6 s with an amber lamp along its foot; once the exit is checked the sign holds bright
+with a green lamp. The discs, wedges and words that stood on the floor are gone. The way to each exit is now a painted
+green band with pale edges and arrowheads that takes the hall's light, red as before where a stopped forklift stands on
+it. What the drill checks, its order and its times are unchanged (D-010, D-062). With reduced motion the signs do not
+pulse.
+
+Why: the old marks were game markers lying on a factory floor. Both judges chose the signs.
+To reverse: `A16` in `SHIPPED`.
+Source: entry A16.
+
+### D-316 · Four people have tea together at the round table · [proposed] · 2026-12-25
+
+For about 73 s of every four-hour loop the flour tester, the old miller, the engineer and the east operator have tea
+in the staff room. The engineer pours, the old miller tells the one about the fish, everybody laughs and drinks, and
+whoever comes up to a chair is looked at and shown in. Gloves and hard hats come off and the hats rest on laps. The
+west side of the table has no chair and stays free for a wheelchair (D-057, D-058). Three people have new hours for it
+and no longer sit on the benches by the west wall; no plant figure, forklift or alert depends on where they are. At
+the pub the sitter takes the big mug, drinks and puts it back. With reduced motion the four sit still over their mugs.
+With the new hours four short greetings in passing no longer happen in the hall (about a second each); the three greet
+the flour tester near tea instead.
+
+Why: a colleague sat alone beside a full pot, and the mug at the pub was never touched. Both judges chose the tea.
+To reverse: `C4` in `SHIPPED`. It needs `B18`, whose table it is.
+Source: entry C4.
+
+### D-317 · The mill's signs are deep green, cream and gold · [proposed] · 2026-12-25
+
+The gate boards, dock numbers and boards, workshop, barriers and vehicles carry one livery: deep green ground, cream
+letters, a gilt line and the wheat badge. The hut says GATEHOUSE at both gates. What warns stays yellow and black, or
+red. The gate board stands taller so that it clears the roof; no other shape changed (D-004). The gable board took the
+livery too, though the entry does not name it.
+
+Why: every sign had colours and lettering of its own. Both judges chose the livery.
+To reverse: `D14` in `SHIPPED`.
+Source: entry D14.
+
+### D-318 · Iron railings on the old fence line · [proposed] · 2026-12-25
+
+Green iron railings with cast posts and panelled gate piers stand where the bare rails stood, at the same height, and
+stop a walker at the same places (D-035). Within 15 m the bars are iron; beyond it one see-through sheet stands for
+them, on every quality level, while rails and posts stay iron. The keypad stands on its own post, the tyre check is a
+chequered steel deck, and the diesel shelter has a proper edge, posts and lamps. The back yard's bollards and lamp
+masts moved off the deck and out of the shelter's roof.
+
+Why: the fence was three bare rails with nothing at the joints, and the keypad hung in the air. Both judges chose the
+railings.
+To reverse: `D18` in `SHIPPED`.
+Source: entry D18.
+
+### D-319 · The farm's animals are breeds, each with a coat, eyes and young of its own · [proposed] · 2026-12-25
+
+The three cows are a Friesian, a red and white Ayrshire and a polled Belted Galloway, 1.07, 1 and 0.9 of the old size;
+the five hens are five breeds, the three pigs three, the sheep have three fleeces. Every coat is one an English farm
+has, painted in code (D-005), and the first of each kind keeps the coat people know (D-004). They blink, and the hair
+hangs and swings. A calf, three piglets and five chicks keep by their mothers; the two lambs belong to ewes that G4
+moved to their own field, so they are not seen. The barn horse stands at the hitching rail, world (66.5, 121.35), with
+a clear yard before him. Hens are not drawn past 105 m nor chicks past 45 m.
+
+Why: every animal of a kind was the same animal, with painted eyes. Both judges chose the breeds.
+To reverse: `G7` in `SHIPPED`. It needs `G1`, whose lively animals it dresses.
+Source: entry G7.
+
+### D-320 · What hangs or grows in the wrong place is put right · [proposed] · 2026-12-25
+
+The hall's cable trunking is slim and painted with the column it is screwed to; it was orange, so that it read as
+trunking in the interior view, and too big for what it is. All ten fire alarms sit on arms clamped to the window bars.
+The lamp by the weighbridge stands north of the office instead of in it (D-044 sets the lamps' hours, not their
+places), nothing grows through the weighbridge's island or the petrol station's lay-by, and the disabled bay is painted
+where its cars stand (D-058). The green board made for the loading arch gives way to D14's badge, which is on.
+
+Why: lamps came out of roofs, alarms hung in the air and flowers grew out of concrete. Both judges chose the repairs.
+To reverse: `A15` in `SHIPPED`.
+Source: entry A15.
+
+### D-321 · The petrol station has real roofs, and its stone dinosaur lies at the way in · [proposed] · 2026-12-25
+
+Canopy and shop have level grey sheet roofs inside a red kerb with a cream top, with a gutter and outlets; the shop's
+carries a cooling unit, two vents and a hatch. The dinosaur lies on the verge where drivers come in, and stops a
+walker there; it lay by the shop's side wall, out of sight.
+
+Why: from above, the red roof looked like creased card. Both judges chose the roofs.
+To reverse: `D11` in `SHIPPED`.
+Source: entry D11.
+
+### D-322 · The bus shelter and the petrol shop have clear glass · [proposed] · 2026-12-25
+
+Clear by day (D-128), with a faint streak of sky, a little dust at the foot and darker edges; the shelter has a row of
+small safety marks. The shelves, the counter and the people behind are seen in their own colours.
+
+Why: a milky film lay over all of it. Both judges chose the clear glass.
+To reverse: `F11` in `SHIPPED`.
+Source: entry F11.
+
+### D-323 · The hay racks hold hay · [proposed] · 2026-12-25
+
+Both racks hold a loose heap of separate stalks that stick out between the bars, hang over the rail and slope down to
+the tray. They held smooth yellow balls. The sheep's rack has the same hay but is not drawn
+(`SHOW_EXTENDED_FARM_WAYSIDES`).
+
+Why: the balls looked like eggs. Both judges chose the hay.
+To reverse: `G10` in `SHIPPED`.
+Source: entry G10.
+
+### D-324 · The staff rooms are lit by their own lamps · [proposed] · 2026-12-25
+
+Every hanging lamp throws a round pool on its table, table tops keep the light off the floor, and corners and ceiling
+are dim. It is worked out per pixel in the shader the rooms already share: no light source was added (D-057, D-014).
+The hall's lamps reach into the rooms at a quarter of their strength, a twentieth on the ceiling, because they have no
+walls in them. The rooms are about a quarter darker than they were. The notices on the board carry real lettering and
+name roles only (D-058). The quiet room is a panelled cabin in the machines' dark green, in its old place and still
+closed, with a bench and a peg rail on the lane side. A mirror shows a still picture of its own room; people are not in it.
+
+Why: the rooms looked the same at noon and at night, and flat at both. Both judges chose the new rooms in all pictures.
+To reverse: `finRooms` in `SHIPPED`.
+Source: finishing round of the staff rooms (hall 6, 12, 13).
+
+### D-325 · The inn has a steep thatch, the smithy a real fire, and the fountain sits lower · [proposed] · 2026-12-25
+
+The inn's roof rises to 9 m at 44 degrees, with a raised ridge and scalloped edge, and its chimney with it; the walls,
+the place and the colours stay. The judges chose this thatch at 32 degrees; the entry asked for about 50, and the lead
+took the steeper one from the builder's own pictures. The fountain stands 0.855 m lower, so that the water is seen over
+its rim from a bench. The board by the inn's door says PUB OPEN until the last guest is in. The delivered models are
+mended in code as they load, so no file grows. A part can be left out alone in `LEFT_OUT` (`constants/pubFinish.ts`).
+
+Why: the roof had no edge, the forge no fire and the fountain hid its own water. Both judges chose the new square.
+To reverse: `finPub` in `SHIPPED`; the lamps' shadow map (`civic-square-lamp-depth`) was baked with it on.
+Source: finishing round of the village (6, 9, 14).
+
+### D-326 · The canal has grass banks and dressed stone, and the lake a broken mist · [proposed] · 2026-12-25
+
+Turf runs up to just under a coping of single stones, over a wall of laid ashlar; quay walls stay where people moor, sit
+or pass. Flag irises, bulrushes and lilies stand where rods with gold balls stood. Both rowing boats are one clinker
+hull. The plane tree by the yard stands 19 m further on: its crown filled the view of the mill from the path. The farm
+lane crosses the river's arch between parapets, and the road bridge rests on piers. At dawn the mist lies in low wisps
+and is nearly gone by 07:15.
+
+Why: the canal was a trench in a lawn, and the mist a white sheet. Both judges chose the new banks, boats and dawn.
+To reverse: `finWater` in `SHIPPED`.
+Source: finishing round of the country (7, 8, 9, 13).
+
+### D-327 · The yard's gatehouse has a room in it, and the staged stock wears film · [proposed] · 2026-12-25
+
+The gatehouse is a timber booth on brick with a gatekeeper, a lamp and a key board behind real glass; the room is unlit
+geometry with baked day and lamp colours, so it needs no light. The clock tower's side windows are louvres and it stands
+on two brick piers. Every loaded pallet in the dispatch box has a clear film hood; count and places of the real stock are
+unchanged (D-060). The blowers are fans, and the silo sheet has flat zinc flakes. The staging lamp stands 2.2 m west, out
+of the walkway. The four wheat pipes lie on trestles; the pipes did not move, because their length times the grain is
+what they carry.
+
+Why: the yard's huts were boxes with painted windows, and lamps stood in the way. Both judges chose the new yard.
+To reverse: `finYard` in `SHIPPED`.
+Source: finishing round of the walls and yard (6 to 9, 11 to 13).
+
+### D-328 · A quarter of the bran goes to the farm next door · [proposed] · 2026-12-25
+
+This qualifies D-275. Of the plant's own `byproductKg` the feed merchant's tanker is told of three quarters
+(`merchantBran`), and the farm of one quarter (`FARM_BRAN_SHARE`): it runs down a chute on the hall's east side into the
+farm's trailer, and at 600 kg the farm's tractor takes it through a field gate of its own in the front railing (x 72 to
+76.8, z 85) to a trough at the cattle's rail. Both only read; no kilo is seen to leave twice and no figure changes. The
+farm has one tractor, so D7's tractor with the bales stays away, and a sixth car and a third bay at the station keep the
+road as busy as it was. The wheat cleaner in the hall is a picture of a step the figures already hold: it counts
+nothing, and nobody selects or repairs it.
+
+Why: cleaning was missing from what a visitor sees, and the farm had no tie to the mill. Both judges chose it.
+To reverse: `B24` in `SHIPPED`.
+Source: entry B24.
+
+### D-329 · The mill keeps marks of its own past, and the old wheel has its engine · [proposed] · 2026-12-25
+
+Photographs gather on the staff room's wall for things the mill did, a rowan planted when the first programme is
+delivered grows by the front gate, the barn's doors carry a chalk stroke for each shift and an ear for each harvest, and
+a mended mill or packer keeps a riveted plate. All of it is read from what the game already saves; an empty save shows
+none. They mark the work and never a person's score (D-008, D-100) and have no captions (D-012). The photographs are cut
+from the front page's pictures (`public/landing/media`): a new crop or name there changes the wall. The old wheel is
+driven by an engine with a cylinder, a rod and a governor.
+
+Why: a mill of fifty days looked like one of the first morning. Both judges chose the marks and the engine.
+To reverse: `B25` in `SHIPPED`. The engine needs `B20`.
+Source: entry B25.
+
+### D-330 · A heron, a kingfisher and an otter live on the river · [proposed] · 2026-12-25
+
+They follow one fixed day that depends on the hour alone. The heron fishes in the shallows below the lookout and on the
+lip of the weir, the kingfisher dives from a stake and brings its fish to the lookout's rail, and the otter comes at dusk
+and dawn and eats on a stone. Frogs leap in when a walker comes near, and fish leave rings on every quality tier. Irises
+and lilies in the ponds are flowers with petals. Each animal is one skin and one draw, and none is drawn from the set views.
+
+Why: the river's sign named three animals that did not exist. Both judges chose the river with them.
+To reverse: `G6` in `SHIPPED`.
+Source: entry G6.
+
+### D-331 · On foot the player has a body, and a walk starts and stops like one · [proposed] · 2026-12-25
+
+Looking down shows boots, trousers, vest and gloves with a shadow, or knees, footplate and rims in the wheelchair
+setting. The paces stay as they were (`utils/walkingPace.ts`); a walk takes about a quarter of a second to start and to stop, and the eye dips
+at most 2 cm at a step, never up. The dip has a tick box on the card before a walk and is off with reduced motion and in
+the wheelchair. A hand only shows what E or a click would do, and does nothing itself (D-050). The body is nobody: no
+skin, no hair. The footfall sounds go through the game's own volume and mute.
+
+Why: the player was a gliding eye with no feet. Both judges chose the body in all five pictures of the second round.
+To reverse: `H2` in `SHIPPED`.
+Source: entry H2.
+
+### D-332 · A loaf can be followed from the mill to the pub's table · [proposed] · 2026-12-25
+
+Twelve game minutes after the Riverside Bakers order has really left the dock, a carrier brings four of the mill's sacks
+to the bakery. They are carried in one by one, bread comes out, and four neighbours buy a wrapped loaf each. One loaf
+goes to the pub's table, where whoever sits there eats of it, and one to the tea rooms. In the laboratory the tester now
+pours her flour into the sieve the technician holds out, and he tests that very flour. The story reads the campaign's
+own record of a fulfilled order and writes nothing: no goods, no money, no saved data. A load that would come before 7:27
+or after 16:12 comes the next morning. The baker stands behind her counter for good, facing the square, and the sacks
+that always lay by her door are gone. The bakery has no bay tree, because she stands where it grew.
+
+Why: the flour left the gate and was never seen again. Both judges chose the new side in all four strips and pictures.
+To reverse: `C13` in `SHIPPED`; the tin in the laboratory also needs `B18` and `C1`.
+Source: entry C13.
+
+### D-333 · The village's shops keep hours, and their goods and plants are real shapes · [proposed] · 2026-12-25
+
+Ten minutes after closing a shop on the square goes dark and one small bulb stays on at the back; the flats above keep
+their warm windows. Bread, tins and boxes stand on real shelves instead of a painted wall, and what lies in the window
+is lit by the way it faces. Pots, beds and baskets grow in different habits, no flower wider than 9 cm; one of the two
+allotment beds is leeks. The flour sacks at the bakery and the harvest stall carry the mill's print. The way under the
+post office is a brick vault with folded gates and a lantern, and keeps its 2.4 m without a step (D-058). The square's
+batches hold 27,000 triangles more; no draw was added.
+
+Why: the shops glowed all night, their goods were a blurred picture, and every plant was the same ball with plate-sized
+flowers. Both judges chose the new side in all nine pictures.
+To reverse: `finShops` in `SHIPPED`; the lamps' shadow map (`civic-square-lamp-depth`) was baked with it on.
+Source: finishing round of the village (1, 3, 7, 8, 10).
+
+### D-334 · The farm's fields are closed by hedges, and its lane is a worn track · [proposed] · 2026-12-25
+
+The corn has hedges all round with stubble up to them, and the pasture behind the barn is a second closed field. The
+paved lane with its brick walls is two worn ruts between rails, and every gate leaves room to pass. Bales are loose
+straw built in code, so the haybale model is no longer fetched. The scarecrow wears an old coat and a sack for a head
+at a person's height, not a pumpkin at three metres. The harvester's cab is 22 cm higher, so its driver sees out.
+Lawn blades are a few centimetres long, petals are a third greyer by day and lose their colour at night, and ripe wheat
+is pale in low sun instead of orange. This changes parts of the farm that D-005 pinned; each can be taken back alone.
+
+Why: the corn lay open on a lawn, grass blades were as long as a forearm, and the scarecrow stood taller than the
+harvester. Both judges chose the new side in all nine pictures.
+To reverse: `finFields` in `SHIPPED`.
+Source: finishing round of the country (6, 10, 11, 12, 14).
+
+### D-335 · The main view stands about as high as the roof · [proposed] · 2026-12-26
+
+The overview camera moves from [-61, 32, 132] through 45 degrees to [-55.2, 22.4, 123.3] through 51, aimed at [12, 6.4, 0].
+From there the clock tower hides the elevator's head and the castle, so the lantern and its bell have only sky behind
+them, and the hall is about as large as before. This replaces the paragraph of D-281 that keeps the main view where it
+was, and answers what D-144 left to Nell (the castle behind the tower): it is hers to turn back with one word.
+
+The judges saw it from 1.9 m nearer and 0.4 m lower. It was moved so that an upright phone still takes in more than 100 m
+of the mill (D-205), which draws everything 1.4 per cent smaller; the small office's roof stays just under the picture. At
+ten in the morning the two lorries on the yard road are cut at the picture's edges a little more than before.
+
+Why: in the most seen picture of the game the tower's outline was muddled by what stood behind it. Two earlier places
+lost or tied; both judges chose this one at 10:00, 17:15 and 22:00.
+To reverse: `F1view` in `SHIPPED`.
+Source: entry F1.
+
+### D-336 · The castle's court is closed and its climb ends at a telescope · [proposed] · 2026-12-25
+
+The north end of the court is a five-bay arcade with a bell-cote and an oak door; before it stand a swan fountain, clipped
+trees and the guide with two listeners. Right of the head of the steps a walled terrace with a balustrade ends the climb.
+Whoever stands at its telescope sees the mill and the river near, with no key and no words; the lens goes back as they step
+away. The terrace is on the right because the timber viaduct crosses the view on the left; the lake lies behind a wooded
+knoll and cannot be seen from there. Banners and shields are dull cloth with folds, no longer part of the shining stone.
+What the castle is (D-004) has not changed.
+
+Why: the court was open at the back, the climb ended at a wall and the flags shone like tin. Both judges chose the new side.
+To reverse: `F5` (court and terrace), `F12` (cloth) in `SHIPPED`.
+Source: entries F5 and F12.
+
+### D-337 · The wheat can be seen on its way into the elevator · [proposed] · 2026-12-25
+
+The elevator's legs are cased steel with long windows, and buckets run up one and down the other, full while the pit's belt
+brings wheat. They start 5 s after the belt and run on until the leg is clear. Two covered troughs level with the paving
+join both grates to the elevator. Nothing in the plant's figures reads this. The plinth and the trough's rising end are
+solid to somebody on foot. By night the windows are lit from inside.
+
+Why: the wheat went into a hole and nobody saw it leave. Both judges chose the working elevator.
+To reverse: `B12` in `SHIPPED`; it needs `D6` for the wheat's clock.
+Source: entry B12.
+
+### D-338 · A real stop dims the hall by a quarter and lights a beacon on every machine bank · [proposed] · 2026-12-25
+
+The four beams that swept the whole hall are gone. In a stop the work lights go down by 24%, an amber lamp turns on each
+bank of mills and on each packer, and it lights only what stands near it: once round in 4.4 s, which is 0.45 passes a second
+at one place. After CLEAR EMERGENCY the lights come half way back, after RESTART LINE all the way (D-096). A drill takes the
+lights down by 12% and never lights the beacons: it is a check of the exits (D-010).
+
+Why: a stop could not be felt, and a hall washed in amber lost all eight blind votes. Both judges chose the lamps on the
+machines.
+To reverse: `B6lights` in `SHIPPED`.
+Source: entry B6, the half about the lights.
+
+### D-339 · The still cars have glass, seats, plates and twelve paints · [proposed] · 2026-12-25
+
+The cars at the station and on the lay-by are the valley's own cars opened up. Their round toy shape stays (D-004). A whole
+car park is one body, one sheet of glass and one shade, and one plain shape past 52 m. The cars stay left-hand drive,
+because the valley keeps right (D-023).
+
+Why: the windows were painted on. Both judges chose the glass.
+To reverse: `D9` in `SHIPPED`.
+Source: entry D9.
+
+### D-340 · Bins, wayside signs, the bridge's lanterns and the hen house are made of parts · [proposed] · 2026-12-25
+
+The bins have slats that can be counted, the signs stand on two capped posts with a battened back, and the two lanterns by
+the canal bridge have a glazed cage with a lit pane at night. The hen house is weathered brown instead of orange: its own
+picture is repainted once as it loads. Old grey benches stand among the new ones.
+
+Why: they were single blocks in one colour. Both judges chose the new side.
+To reverse: `E16` in `SHIPPED`.
+Source: entry E16.
+
+### D-341 · The petrol shop sells things that can be recognised · [proposed] · 2026-12-25
+
+The slush turns in clear tanks, the grill, the till and the coffee machine have their parts, and menus, magazines and signs
+carry words. DEAD DINO stands on both long walls. The slush ledge of the old counter is gone.
+
+Why: the shop was full of white boxes and bars instead of words. Both judges chose the new shop.
+To reverse: `F13` in `SHIPPED`.
+Source: entry F13.
+
+### D-342 · Bees, butterflies, moths, fireflies and sparrows, each at their hours · [proposed] · 2026-12-25
+
+Bees fly from the skep, butterflies and bumble bees go from bed to bed, moths circle the lanterns, five small swarms of
+fireflies glow over the still waters on summer nights, and six sparrows bathe in the fountain. Each kind has its hours,
+season and weather on the one clock. They are drawn a little larger than life and never beyond 42 m. Fireflies that fly and
+flash do not live in England: the entry asked for them, and they can go alone (visual term `artG9fireflies` at 0).
+
+Why: nothing small moved in the gardens or over the water. Both judges chose the new side.
+To reverse: `G9` in `SHIPPED`.
+Source: entry G9.
+
+### D-343 · The cyclist and the courier make a real round · [proposed] · 2026-12-25
+
+The cyclist rides the whole village ring once an hour from 11 to 18, stops with a foot down and waves. The courier starts at
+nine with a red handcart and carries one thing at a time to four doors, where it stays until evening. No flour, order or
+delivery is claimed: these are scenery and the delivery record stays empty. A changed rule: under reduced motion the courier
+is also held at the start of taking a thing out or putting it down, because body and thing would move then, and the cyclist
+is held at the last bakery stop.
+
+Why: both went back and forth on one street with empty hands. Both judges chose the round.
+To reverse: `C12` in `SHIPPED`.
+Source: entry C12.
+
+### D-344 · A fire in the Chronicle can be seen: smoke at one joint, never flame · [proposed] · 2026-12-25
+
+The duct fire of the Chronicle is a sprung joint of the sifters' extraction duct (x -6.4, y 17.45, z 18.7), with grey smoke
+that spreads under the roof and paint that scorches over about 50 seconds. No flame, ember or glow, and nothing within 5 m
+of a work post. While it is being answered the smoke turns to white damp; when it is closed the duct is wiped clean. The
+scorch is not saved. With no fire nothing is mounted.
+
+Why: a fire was only a line of text. Both judges chose the smoke by day.
+To reverse: `B7` in `SHIPPED`; it needs `B21`, whose duct it is.
+Source: entry B7.
+
+### D-345 · The hall's walkways are worn green paint, and every floor slab has its own shade · [proposed] · 2026-12-25
+
+The walkways are solid green paint worn through to the concrete where people walk (`constants/hallFootPaths.ts`), in place of
+a see-through film. Every 5 m slab differs a little from its neighbours, and cracks start at corners and columns. This
+replaces what D-135, D-142 and D-144 say about the walkways; the rest of them stands.
+
+Why: the walkways turned white in the sun and the floor was one even speckle. Both judges chose the painted floor.
+To reverse: `B17` in `SHIPPED`.
+Source: entry B17.
+
+### D-346 · A partner's card settles while the clock stands, and never outlives what it offers · [proposed] · 2026-12-26
+
+A card that events have overtaken goes away on the next tick, also while the clock is held and during a handoff trial, so
+"Pause for questions" ends with its question. During a trial an open card keeps the minutes it had left. A programme card
+goes when the shift change alters its size, and comes back at the new one. One contract card is open at a time, and while
+it waits it follows its forecast: when a truck has gone, the laboratory holds dispatch or an incident stops it, the card
+and its row in the bell change their advice. A card names a standing instruction only while the instruction decides.
+
+Why: an overtaken card stayed open and its answer did nothing, a programme priced at 11,500 kg was booked at 13,500, and
+a contract card still said "sign" with no truck left to carry the order.
+To reverse: `settleOpen` and `holdPartnerProposals` (`src/systems/partnerProposalRuntime.ts`), `resized`,
+`repriceOnForecast` and `markAgain` (`src/simulation/partnerProposals.ts`).
+Source: D-148; the parallel review of 25 December (`_audit/opportunities-20261223/RESULTS.md`).
+
+### D-347 · Two earlier entries said less than the game does · [proposed] · 2026-12-26
+
+Supersedes one sentence each of D-149 and D-157; the rest of both stands. D-149 says Run on returns to 1x. It returns to
+the pace the player had before it, and to 1x only when that was already the fastest. D-157 says a saved standing
+instruction still works. The two that lost money, to decline early programmes and to avoid the peak tariff, go back to the
+partner's own rule when an older save opens. The code and its tests are as they were; only these sentences change.
+
+Source: D-148; `src/systems/playRhythm.ts`, `retired` in `src/simulation/millTerms.ts` and their tests.
+
+### D-348 · Flour that is recalled takes its grain out of the books · [proposed] · 2026-12-26
+
+"Stock held" is the cost of the grain on the site. Flour scrapped by a recall now leaves it, as flour that ships does, so a
+recall costs the shift its grain as well as £0.18 a kilogram to be rid of it. The answer "Recall now" shows that full price.
+Two totals are added to the save. In an older save both start at nothing, so no earlier recall is charged.
+
+Why: the net after a recall was about £0.67 a kilogram too high, and the card's price for it too low.
+To reverse: `grainScrapped` in `src/stores/operationsCampaignStore.ts` and `heldBySupplierAlerts` in
+`src/systems/incidentRuntime.ts`.
+Source: D-148; the parallel review of 25 December.
+
+### D-349 · A plant incident ends when its cause does · [proposed] · 2026-12-26
+
+A hot bearing the plant raised is over once its mill is repaired, and its answers are priced over the repair time left, not
+over two hours. "Test first" after a supplier's notice asks the laboratory to test the held lots again, and asks until it
+has taken them. A recovery challenge keeps its own incident. At an incident that has its answer the prompt reads
+"Follow up", not "Respond".
+
+Why: the sign and the effect stood for an hour or more at a mill that was running again, and "Test first" tested nothing.
+To reverse: `endRepairedBearings`, `incidentMinutes` and `retestSupplierHolds` (`src/systems/incidentRuntime.ts`).
+Source: D-148; the parallel review of 25 December.
+
+### D-350 · A handoff trial still counts once the season's order has gone · [proposed] · 2026-12-26
+
+When the order of the running season has been delivered, a trial begun then links to the mill's next open order, and with no
+open order it does not start and says why. Under team consent the crew settles on one verdict when the trial is over: stop if
+any role withholds its consent, otherwise what the player says. Only a trial that measures the plant holds it; a workshop or
+a pilot does not.
+
+Why: such a trial measured nothing, and then no vote could finish its review, which held the plant's clock for good. The
+same happened when the player said stop or amend and the crew would adopt.
+To reverse: `linkedMission` (`src/stores/workplaceStore.ts`) and `authoredSeasonCommand`
+(`src/simulation/bilateralWorkplace.ts`).
+Source: D-148; the parallel review of 25 December.
+
+### D-351 · What can stop a save or a start says so, and has a way out · [proposed] · 2026-12-26
+
+D-265's warning now rings for a missing part of the scene too, since then no save is even tried, and a part that arrives
+late finishes a restore that was waiting for it. A tab in the background writes nothing more, so it no longer takes the game
+from the tab the player just opened. Where the browser has no room to set a refused save aside, a file is offered (D-170).
+A data file the scene opens with has the same four seconds as the page (D-165), and a stylesheet that fails to arrive alone
+is asked for up to five times.
+
+Why: each of these left the player with a game that was not being saved, a cover that did not lift, or a page without looks.
+To reverse: each stands alone, in `src/utils/physicalSession.ts`, `public/sw.js` and `index.html`.
+Source: D-148; the parallel review of 25 December.
+
+### D-352 · The safety score is about lately · [proposed] · 2026-12-26
+
+A blocked-route stop costs the score what it always did. Each game day halves what is still held against it, so three days
+without a stop bring one stop back to 100. The counts on the Stops card and in the report stay as they are.
+
+Why: the score could only fall. Fifteen stops, over however many weeks, left 0% for good, whatever the player did about them.
+To reverse: `regainedByNextDay` in `src/stores/safetyStore.ts`.
+Source: D-148; the parallel review of 25 December.
+
+### D-353 · Practice is offered where the partner was followed and wrong · [proposed] · 2026-12-26
+
+"Practise checking the partner" stands on a record only where the player took the answer the partner marked and another did
+better. Supersedes the place D-207 gave that link; the rest of D-207 stands. In Settings the wheelchair box works on a
+walk, as D-208 says, and the movement of the view at each step has its own box there; a full reset keeps that choice with
+the other comfort settings.
+
+Why: the link also stood where the player had overruled the partner and the partner was right, which is the opposite lesson.
+To reverse: `PartnerProposalCards.tsx`; `SettingsPanel.tsx`.
+Source: D-148; the parallel review of 25 December.
+
+### D-354 · A failed step of the plant is undone whole, and a save is written behind a journal · [proposed] · 2026-12-26
+
+A tick that throws now puts back every store, clock and waiting save it had touched, and its
+notices and telemetry never leave it. It is tried again half a second later. Three failures in
+a row still stop the mill (D-164), and one that cannot be undone stops it at once. Every change
+to a notice waits for the end of the step, in the order the step made it: a card that rings and
+is settled in one step does not come back unread.
+
+The records beside the plant are now written first. What they replaced is noted under
+`millos-loading-undo`, and the plant's own record, written last, closes the save. A page that
+dies in between puts the old records back at its next start, before any store reads them; if it
+cannot, that page plays without saving and the bell says so. Supersedes D-171's order, which
+wrote the plant first, and its `writeGame`; the rest of D-171 stands.
+
+The dock's forecast now has a stopped line packing nothing, the load already on the truck, and
+an order leaving the queue at the minute it is given up, all inside `projectDock`. The workplace
+forecast reads the same schedule.
+
+Why: the code audit Nell asked of Codex on 26 December, and told it to repair, reproduced each of
+these: after one failed tick the orders ran 15 seconds behind the clock for good, an empty and
+stopped mill was promised 5,000 kg, and a delivery was promised after its order had lapsed.
+To reverse: `src/systems/plantStep.ts` and `plantCheckpoint.ts`; `writeWaitingRecords` and
+`undoAutosave` in `src/stores/storage.ts`; `projectDock` in `partnerProposals.ts`.
+Source: that audit, findings H1 to H5, built by the Codex session. Written up here by the
+gameplay session, which added the order of the notices (`plantStep.bellOrder.test.ts`).
+
+### D-355 · Depth of field keeps the place you look at sharp and softens the country behind it · [proposed] · 2026-12-26
+
+It stays off on every preset. Switched on, the focus is on what the view turns round, and never nearer than 12 m, which is
+where it is on foot and in a seat. Whatever lies 200 m before or behind that gets all of the blur, 3 pixels on a picture
+1080 lines high. So the mill, the hall or the village stays sharp and the hills go soft.
+
+Why: its numbers were written as if in other units. The library read them as a focus 2 cm from the eye and a blur of a
+fifth of a pixel, so the whole picture, near and far alike, lost a little sharpness and nothing stood out.
+To reverse: leave it off, or set `softness` to 0 in `FOCUS` (`src/components/environment/focus.ts`).
+Source: Nell, 25 December 2026 ("Fix all these issues please."); `_contprompts/millos_temporal_rendering_20261225.md`.

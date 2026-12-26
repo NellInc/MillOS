@@ -396,18 +396,33 @@ describe('splat map over SPLAT_BOUNDS', () => {
     }
   });
 
-  it('paints dirt verges beside the roads, never on them', () => {
-    expect(dominant(sample(8.5, 160))).toBe('dirt');
-    expect(dominant(sample(31.5, 160))).toBe('dirt');
-    expect(dominant(sample(-8.5, -160))).toBe('dirt');
-    expect(dominant(sample(-31.5, -160))).toBe('dirt');
-    // Road keeps priority over the verges where they meet.
+  it('wears the lawn to earth here and there along the roads, never on them', () => {
+    // Since E4 earth is worn outward from the kerb in tongues; there is no slab of it.
+    for (const [x, from] of [
+      [10, 110],
+      [29.5, 110],
+      [-10, -210],
+      [-29.5, -210],
+    ]) {
+      const earth = Array.from({ length: 100 }, (_, i) => sample(x, from + i).dirt);
+      expect(Math.max(...earth), `beside x ${x}`).toBeGreaterThan(0.3);
+      expect(earth.filter((share) => share < 0.05).length).toBeGreaterThan(15);
+    }
+    for (const [x, z] of [
+      [8.5, 160],
+      [31.5, 160],
+      [-8.5, -160],
+      [-31.5, -160],
+    ])
+      expect(dominant(sample(x, z))).toBe('grass');
+    // The road itself stays clear.
     expect(sample(20, 160).dirt).toBeLessThan(0.05);
     expect(sample(-20, -160).dirt).toBeLessThan(0.05);
   });
 
-  it('keeps the truck bay apron outside the surfaced yard', () => {
-    expect(dominant(sample(-25, 112))).toBe('dirt');
+  it('brings the lawn up to the truck bay apron, outside the surfaced yard', () => {
+    expect(dominant(sample(-25, 112))).toBe('grass');
+    expect(sample(-25, 112).dirt).toBeLessThan(0.05);
     // The yard itself (priority 15) must still win.
     expect(dominant(sample(0, 80))).toBe('asphalt');
   });
@@ -417,9 +432,9 @@ describe('splat map over SPLAT_BOUNDS', () => {
     expect(dominant(sample(-99, 140))).toBe('asphalt');
     expect(dominant(sample(120, 50))).toBe('asphalt');
     expect(sample(-88, 150).dirt).toBeGreaterThan(0.1);
-    // The lot's east kerb now meets Riverside station's paved forecourt, so its
-    // worn margin is read on the west side, and the forecourt is asphalt.
-    expect(sample(106, 50).dirt).toBeGreaterThan(0.1);
+    // The lot's east kerb now meets Riverside station's paved forecourt, which is
+    // asphalt; on its west side the lawn comes up to the kerb.
+    expect(dominant(sample(106, 50))).toBe('grass');
     expect(dominant(sample(136.75, 50))).toBe('asphalt');
     expect(sample(-88, 160).grass).toBeGreaterThan(0.95);
   });
@@ -535,9 +550,16 @@ describe('terrain-owned close surface detail', () => {
     // cannot carry the blade ridges and shadows at this scale.
     expect(fineEnergy / (size * size)).toBeGreaterThan(2.5);
     expect(transparent).toBe(0);
+    // Blades a few centimetres long (finFields) step from texel to texel everywhere; the
+    // seam may step no more than the turf inside it.
+    const middle = size / 2;
     for (const channel of [0, 1, 2] as Channel[]) {
-      expect(columnDelta(data, size, channel, size - 1, 0)).toBeLessThan(2);
-      expect(rowDelta(data, size, channel, size - 1, 0)).toBeLessThan(2);
+      expect(columnDelta(data, size, channel, size - 1, 0)).toBeLessThan(
+        1.15 * columnDelta(data, size, channel, middle - 1, middle)
+      );
+      expect(rowDelta(data, size, channel, size - 1, 0)).toBeLessThan(
+        1.15 * rowDelta(data, size, channel, middle - 1, middle)
+      );
     }
   });
 });

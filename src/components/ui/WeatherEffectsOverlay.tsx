@@ -139,7 +139,7 @@ export const WeatherEffectsOverlay: React.FC = () => {
           initial={reduceMotion ? false : { opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={reduceMotion ? { duration: 0 } : undefined}
-          className="absolute top-20 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2 millos-glass rounded-full"
+          className="absolute top-[var(--upright-top,5rem)] left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2 millos-glass rounded-full"
         >
           {getWeatherIcon()}
           <div className="flex flex-col">
@@ -147,7 +147,7 @@ export const WeatherEffectsOverlay: React.FC = () => {
               {t('warning', { type: weatherAlert.type })}
             </span>
             <span
-              className={`text-[10px] ${
+              className={`text-[0.6875rem] ${
                 weatherAlert.severity === 'high'
                   ? 'text-red-400'
                   : weatherAlert.severity === 'medium'

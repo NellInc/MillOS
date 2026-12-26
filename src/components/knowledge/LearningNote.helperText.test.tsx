@@ -23,7 +23,7 @@ describe('learning note and VCP panel without pointers or explainers', () => {
     setLocale(locale);
     render(<LearningNote entryId="batch-quality" />);
     fireEvent.click(screen.getByText(summary));
-    expect(screen.getByText(/^(See it in|Veja na prática em) .+\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^(See it in|Veja na prática:) .+\.$/)).toBeInTheDocument();
     expect(screen.queryByText(pointer)).toBeNull();
   });
 

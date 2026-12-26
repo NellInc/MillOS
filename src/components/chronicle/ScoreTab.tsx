@@ -1,35 +1,44 @@
 import { localizedMillCharacter } from '../../chronicle/record';
-import { localizedEpilogue } from '../../chronicle/epilogue';
-import { getTrials } from '../../chronicle/trials';
+import { epilogueSlides } from '../../chronicle/epilogue';
+import { readCharterChoice } from '../../chronicle/valley';
+import { useOperationsCampaignStore } from '../../stores/operationsCampaignStore';
+import {
+  challengeBlockReason,
+  RECOVERY_CHALLENGE_TARGET_KG,
+  RECOVERY_CHALLENGE_WINDOW_MINUTES,
+} from '../../simulation/operationsPlay';
+import { messages as overviewMessages } from './ChronicleOverview.messages';
+import { getTrials, MEDAL_POINTS } from '../../chronicle/trials';
 import { trialsFor } from '../../chronicle/schedule';
 import { formatGrouped, useT } from '../../i18n';
 import { messages } from './ScoreTab.messages';
 import { useEffect, useRef, useState } from 'react';
-import { Medal as MedalIcon } from 'lucide-react';
 import { currentScore, type ChronicleState } from '../../chronicle/engine';
 import { gradeSetback, RANKS } from '../../chronicle/scoring';
-
-import type { Medal } from '../../chronicle/types';
 import { useChronicleStore } from '../../stores/chronicleStore';
+import { chroniclePictureWords } from '../../utils/pictureWords';
+import { ResultPictureButton } from '../ui-new/ResultPictureButton';
+import {
+  ConductSection,
+  CopyValleyLink,
+  EpilogueList,
+  medalClass,
+  medalKey,
+  MedalTag,
+  useRankLabel,
+} from './results';
+import { resultsMessages } from './results.messages';
 import { BUTTON, CHIP, ProgressBar, Section } from './shared';
-
-const MEDAL_CLASS: Record<Medal, string> = {
-  gold: 'text-amber-300',
-  silver: 'text-slate-200',
-  bronze: 'text-orange-300',
-};
-const MEDAL_KEY: Record<Medal, 'm22' | 'm23' | 'm24'> = {
-  gold: 'm22',
-  silver: 'm23',
-  bronze: 'm24',
-};
-const medalClass = (medal: Medal) =>
-  Object.prototype.hasOwnProperty.call(MEDAL_CLASS, medal) ? MEDAL_CLASS[medal] : 'text-slate-200';
-const medalKey = (medal: Medal): 'm22' | 'm23' | 'm24' =>
-  Object.prototype.hasOwnProperty.call(MEDAL_KEY, medal) ? MEDAL_KEY[medal] : 'm24';
 
 export function ScoreTab({ state }: { state: ChronicleState }) {
   const t = useT(messages);
+  const overview = useT(overviewMessages);
+  const results = useT(resultsMessages);
+  const rankOf = useRankLabel();
+  const available = useOperationsCampaignStore(
+    (s) =>
+      state.status === 'active' && state.challengeMedals.length === 0 && !challengeBlockReason(s)
+  );
   const abandon = useChronicleStore((s) => s.abandon);
   const [confirming, setConfirming] = useState(false);
   // Asking and declining swap the buttons out from under the focus: follow it.
@@ -58,31 +67,26 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
     [t('m7'), score.training],
   ];
   const character = localizedMillCharacter(state);
-  const rankLabels: Record<string, string> = {
-    'a sack-carrier': t('x25'),
-    'an apprentice miller': t('x26'),
-    'a journeyman miller': t('x27'),
-    'a master miller': t('x28'),
-    'a millwright of renown': t('x29'),
-    'a steward of the cooperative': t('x30'),
-    'a founder of the federation': t('x31'),
-    'the keeper of the millstream': t('x32'),
-    'the spirit of the millstream': t('x33'),
-  };
-  const rankLabel = Object.prototype.hasOwnProperty.call(rankLabels, score.rank)
-    ? rankLabels[score.rank]
-    : score.rank;
+  const rankLabel = rankOf(score.rank);
   const currentRankIndex = RANKS.findIndex((entry) => entry.title === score.rank);
   const currentRankMin = currentRankIndex >= 0 ? RANKS[currentRankIndex].min : 0;
   const nextRank =
     currentRankIndex >= 0 && currentRankIndex + 1 < RANKS.length
       ? RANKS[currentRankIndex + 1]
       : null;
-  const nextRankLabel = nextRank
-    ? Object.prototype.hasOwnProperty.call(rankLabels, nextRank.title)
-      ? rankLabels[nextRank.title]
-      : nextRank.title
-    : null;
+  const nextRankLabel = nextRank ? rankOf(nextRank.title) : null;
+  const choice = readCharterChoice(state.charter);
+  const bronzeTotal = formatGrouped(score.total + MEDAL_POINTS.bronze);
+  const replay =
+    score.challenges === 0
+      ? t('replayChallenge', { total: bronzeTotal })
+      : state.trials.some((trial) => trial.id === 'inspection' && trial.phase === 'failed')
+        ? t('replayInspection')
+        : state.wetPromise
+          ? t(state.wetPromise.route === 'meters' ? 'replayDry' : 'replayMeters')
+          : state.charter?.mode === 'historical'
+            ? t('replayWet')
+            : t(state.charter?.length === 'short' ? 'replayFull' : 'replayShort');
   const largestLine = Math.max(1, ...lines.map(([, value]) => Math.abs(value)));
   return (
     <div className="space-y-3">
@@ -94,7 +98,7 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
         )}
         {state.status !== 'ended' && nextRank && nextRankLabel && (
           <div data-testid="score-next-rank" className="mt-2 space-y-1">
-            <div className="flex items-baseline justify-between gap-2 text-[11px] tabular-nums text-slate-300">
+            <div className="flex items-baseline justify-between gap-2 text-[0.6875rem] tabular-nums text-slate-300">
               <span>{t('nextRankTarget', { rank: nextRankLabel })}</span>
               <span className="shrink-0 text-cyan-200">
                 {formatGrouped(score.total)} / {formatGrouped(nextRank.min)}
@@ -109,6 +113,15 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
               label={t('nextRankLabel')}
             />
           </div>
+        )}
+        {available && (
+          <p className="mt-2 text-xs leading-5 text-amber-200">
+            {t('challenge', {
+              total: bronzeTotal,
+              hours: RECOVERY_CHALLENGE_WINDOW_MINUTES / 60,
+              kg: formatGrouped(RECOVERY_CHALLENGE_TARGET_KG),
+            })}
+          </p>
         )}
         <table className="mt-2 w-full text-xs">
           <caption className="sr-only">{state.status === 'ended' ? t('m8') : t('m9')}</caption>
@@ -133,16 +146,22 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
         </table>
       </Section>
 
+      <ConductSection state={state} />
+
       {state.status === 'ended' && (
         <Section title={t('m12')}>
-          <ol className="space-y-2 text-xs leading-5">
-            {localizedEpilogue(state).map((entry) => (
-              <li key={entry.id}>
-                <span className="font-semibold text-white">{entry.title}. </span>
-                <span className="text-slate-200">{entry.text}</span>
-              </li>
-            ))}
-          </ol>
+          <EpilogueList slides={epilogueSlides(state)} />
+          <p className="mt-2 text-sm text-cyan-200">{replay}</p>
+          <ResultPictureButton
+            kind="chronicle"
+            words={() =>
+              chroniclePictureWords(
+                state,
+                results('scoreAndRank', { score: formatGrouped(score.total), rank: rankLabel })
+              )
+            }
+            className={`${BUTTON} mt-2 flex w-full items-center justify-center gap-2`}
+          />
         </Section>
       )}
 
@@ -155,12 +174,7 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
                 <li key={trial.id} className="flex items-center justify-between gap-2">
                   <span className="text-white">{trial.title}</span>
                   {progress?.medal ? (
-                    <span
-                      className={`inline-flex items-center gap-1 capitalize ${medalClass(progress.medal)}`}
-                    >
-                      <MedalIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                      {t(medalKey(progress.medal))}
-                    </span>
+                    <MedalTag medal={progress.medal} />
                   ) : (
                     <span className="tabular-nums text-slate-300">
                       {progress?.phase === 'failed'
@@ -174,6 +188,14 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
               );
             })}
           </ul>
+          {state.wetPromise && (
+            <p className="mt-2 text-xs leading-5 text-cyan-200">
+              {overview(state.wetPromise.route === 'meters' ? 'wetMeters' : 'wetDry', {
+                kg: formatGrouped(Math.round(state.wetPromise.kg)),
+                shift: state.wetPromise.shift,
+              })}
+            </p>
+          )}
         </Section>
       )}
 
@@ -190,6 +212,14 @@ export function ScoreTab({ state }: { state: ChronicleState }) {
       )}
 
       <Section title={t('m4')}>
+        {state.charter && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-auto tabular-nums text-white">
+              {results('valleyNumbered', { number: String(state.charter.seed) })}
+            </span>
+            {choice && <CopyValleyLink seed={state.charter.seed} choice={choice} />}
+          </div>
+        )}
         {confirming ? (
           <div className="flex flex-wrap gap-2">
             <button type="button" className={BUTTON} onClick={abandon}>

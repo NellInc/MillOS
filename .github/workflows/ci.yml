@@ -54,6 +54,24 @@ jobs:
       - name: Generate and check agent manifest
         run: npm run agent:manifest && npm run agent:manifest:check
 
+  assurance:
+    name: Companion and release checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.23.4'
+          cache: npm
+      - run: npm ci
+      - name: Test companion with in-memory credentials and stub provider
+        run: HOME="$(mktemp -d)" npm run test:chatgpt
+      - name: Test release promotion
+        run: node --test scripts/release-assembly.node-check.mjs
+
   test-shard:
     name: Test (shard ${{ matrix.shard }}/4)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
@@ -83,7 +101,7 @@ jobs:
           VITEST_MAX_WORKERS: '2'
         run: npm test -- --coverage --coverage.reporter=lcov --shard=${{ matrix.shard }}/4
 
-      - name: Upload shard coverage
+      - name: Upload shard SCADA coverage
         if: success()
         uses: actions/upload-artifact@v7
         with:
@@ -98,23 +116,24 @@ jobs:
     needs: [test-shard]
     timeout-minutes: 10
     steps:
-      - name: Download shard coverage
+      - name: Download shard SCADA coverage
         uses: actions/download-artifact@v8
         with:
           pattern: lcov-shard-*
           path: coverage-shards
 
-      - name: Merge LCOV coverage
+      - name: Merge SCADA LCOV coverage
         run: |
           mkdir -p coverage
           find coverage-shards -name 'lcov.info' -print | sort | xargs -r cat > coverage/lcov.info
 
-      - name: Upload coverage
+      - name: Upload SCADA coverage
         uses: codecov/codecov-action@v6
         if: success()
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage/lcov.info
+          flags: scada
           fail_ci_if_error: false
 
   build-assembly:
@@ -150,16 +169,7 @@ jobs:
       - name: Record built assembly checksum
         id: dist-checksum
         run: |
-          digest=$(node --input-type=module <<'NODE'
-          import { createHash } from 'node:crypto';
-          import { readdirSync, readFileSync, statSync } from 'node:fs';
-          const files = readdirSync('dist', { recursive: true }).sort()
-            .filter((file) => statSync(`dist/${file}`).isFile());
-          const entries = files.map((file) => [file,
-            createHash('sha256').update(readFileSync(`dist/${file}`)).digest('hex')]);
-          console.log(createHash('sha256').update(JSON.stringify(entries)).digest('hex'));
-          NODE
-          )
+          digest=$(node scripts/release-assembly.mjs digest "$GITHUB_SHA" "$GITHUB_RUN_ID")
           echo "sha256=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Upload build artifacts
@@ -167,6 +177,7 @@ jobs:
         with:
           name: dist
           path: dist/
+          if-no-files-found: error
           include-hidden-files: true
           retention-days: 7
 
@@ -198,19 +209,7 @@ jobs:
           path: dist/
 
       - name: Verify built assembly checksum
-        run: |
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          import { createHash } from 'node:crypto';
-          import { readdirSync, readFileSync, statSync } from 'node:fs';
-          const files = readdirSync('dist', { recursive: true }).sort()
-            .filter((file) => statSync(`dist/${file}`).isFile());
-          const entries = files.map((file) => [file,
-            createHash('sha256').update(readFileSync(`dist/${file}`)).digest('hex')]);
-          const digest = createHash('sha256').update(JSON.stringify(entries)).digest('hex');
-          assert.equal(digest, process.env.MILLOS_CI_DIST_SHA256);
-          console.log(`Verified Linux-built assembly: ${digest}`);
-          NODE
+        run: node scripts/release-assembly.mjs accept "$GITHUB_SHA" "$GITHUB_RUN_ID"
 
       - name: Cache pinned Chromium for Jev UI acceptance
         id: playwright-cache
@@ -249,6 +248,14 @@ jobs:
           node scripts/validate-jev-browser.mjs --metal-renderer --software-compositor --backend-logging --cold-render-attribution \
             2>&1 | tee test-results/jev-browser/backend-browser.log
 
+      - name: Publish receipt only after browser acceptance
+        uses: actions/upload-artifact@v7
+        with:
+          name: accepted-assembly
+          path: accepted.json
+          if-no-files-found: error
+          retention-days: 7
+
       # Run only after the actual world failed, preserving that failed check.
       # Working if bare resize/target readback distinguishes a backend failure
       # from an assembly interaction without providing substitute acceptance.
@@ -263,6 +270,64 @@ jobs:
         with:
           name: jev-browser
           path: test-results/jev-browser/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  returning-player:
+    # Reports, and blocks nothing: `continue-on-error` keeps CI green when it
+    # fails, and no job may name it in `needs`. The deploy waits for this whole
+    # workflow to finish, so it runs beside Build and its limit is Build's.
+    # Before it may block a release, all of these must be true:
+    #   1. It has passed on 20 runs of main in a row on this runner.
+    #   2. Every failure before those 20 was traced to the game, not to the
+    #      hosted Mac's graphics or its start-up time.
+    #   3. It has been seen to fail with the restore switched off
+    #      (installPhysicalSession not called).
+    # Then delete `continue-on-error` and make deploys need it.
+    name: Returning player (reports only)
+    runs-on: macos-26
+    needs: build-assembly
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22.23.4'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download the built assembly from this workflow run
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - name: Restore pinned Chromium
+        id: playwright-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-chromium-${{ hashFiles('package-lock.json') }}
+
+      - name: Install pinned Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --no-shell chromium
+
+      - name: Play, reload and compare, then reload offline
+        run: npm run validate:returning-player
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: returning-player
+          path: test-results/returning-player/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -292,3 +357,6 @@ jobs:
 
       - name: Run tests
         run: npm test --if-present
+
+      - name: Test certificate trust in the suite's disposable PKI
+        run: npm run test:trust

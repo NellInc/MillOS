@@ -1,9 +1,10 @@
 import { staticSunAtlas } from './staticSunAtlas';
 import { coveredBatch } from './staticVisibility';
-import { civicUnderlyingHooks } from '../../shaders/civicLampShadows';
+import { CIVIC_SOURCE_VECTORS, civicUnderlyingHooks } from '../../shaders/civicLampShadows';
 import * as THREE from 'three';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
 import { ownsOnlyWorldSurface } from '../../utils/worldSurface';
+import { createSpots } from './spots';
 
 const lights = visualTerm('routeLightBlocks');
 const colour = visualTerm('routeColourPages');
@@ -57,13 +58,21 @@ export function batchLightBlocks(renderer: THREE.WebGLRenderer) {
         if (!entry || typeof entry.setValue !== 'function') continue;
         const original = entry.setValue;
         const own = Object.hasOwn(entry, 'setValue');
+        const civic = name === 'civicSources';
         let frame = -1;
         let previous: unknown;
         const write: Uniform['setValue'] = (gl, value, textures) => {
           // Nested reflections have their own render state arrays. Coming
           // back from a reflection must upload the outer view again.
           const current = renderer.info.render.frame;
-          if (active && frame === current && previous === value) return;
+          // WebGL retains this immutable atlas lookup on the linked program.
+          // All camera-dependent or substituted arrays still expire each frame.
+          if (
+            active &&
+            previous === value &&
+            (frame === current || (civic && value === CIVIC_SOURCE_VECTORS))
+          )
+            return;
           original.call(entry, gl, value, textures);
           frame = active ? current : -1;
           previous = value;
@@ -161,19 +170,17 @@ function intersectsPage(box: THREE.Box3) {
 }
 const point = new THREE.Vector3();
 
-// The map moves with the viewer. Cache the caster index stream instead of
+// The map moves with the viewer. Cache what a merge casts instead of
 // reprojecting old depth texels: positions and shadow matrices stay exact.
 const cache = visualTerm('routeCasterCache');
-const sun = new THREE.Vector3();
-const target = new THREE.Vector3();
-const localSun = new THREE.Vector3();
-const inverse = new THREE.Matrix4();
-const a = new THREE.Vector3();
-const b = new THREE.Vector3();
-const c = new THREE.Vector3();
 const casters = new Set<(scene: THREE.Scene) => void>();
 const swapped: THREE.Mesh[] = [];
 const originals: THREE.BufferGeometry[] = [];
+const spots = createSpots();
+/** Corners read for one map. The merges left over cast as they are drawn until a later one. */
+const READ_CORNERS = 131_072;
+let toRead = 0;
+let unread = false;
 
 /** Three r186 takes the colour render list before entering the shadow pass.
  * Its depth pass reads object.geometry independently. Scope substitutions to
@@ -225,14 +232,14 @@ export function installCasterCache(renderer: THREE.WebGLRenderer) {
       swapped.length
     )
       return render.call(map, sources, scene, camera);
-    sun
-      .setFromMatrixPosition(light.matrixWorld)
-      .sub(target.setFromMatrixPosition(light.target.matrixWorld));
-    if (sun.lengthSq() < 1e-8) return render.call(map, sources, scene, camera);
+    toRead = READ_CORNERS;
+    unread = false;
     try {
       for (const prepare of casters) prepare(scene);
       if (
         architecture.value > 0 &&
+        // Buildings are joined once, so all of them have to be there.
+        !unread &&
         eyes.get(renderer) === camera &&
         !renderer.xr.isPresenting &&
         !multipleViews(camera)
@@ -260,6 +267,49 @@ export function installCasterCache(renderer: THREE.WebGLRenderer) {
   };
 }
 
+/**
+ * What a merge casts: each spot its corners stand at once, for a face's normal, colour and
+ * place on a map mean nothing to a shadow, and each face that has an area. `offsets` gets
+ * where each page of the merge begins in it.
+ *
+ * The faces turned to the sun stay in, and the depth draw culls them. To leave them out
+ * they had to be chosen again, for every merge in one frame, whenever the sun had moved six
+ * degrees: 15 to 27 ms each time. And with the spots shared, keeping them costs the GPU nothing.
+ */
+function castOf(
+  geometry: THREE.BufferGeometry,
+  count: number,
+  pageSize: number,
+  offsets: Uint32Array
+): THREE.BufferGeometry {
+  const position = geometry.getAttribute('position');
+  const source = geometry.index;
+  const faces = new Uint32Array(count);
+  let kept = 0;
+  spots.begin(count);
+  for (let i = 0; i < count; i += 3) {
+    if (i % pageSize === 0) offsets[i / pageSize] = kept;
+    if (i + 2 >= count) break;
+    for (let k = 0; k < 3; k++) {
+      const v = source ? source.getX(i + k) : i + k;
+      faces[kept + k] = spots.at(position.getX(v), position.getY(v), position.getZ(v));
+    }
+    const a = faces[kept];
+    const b = faces[kept + 1];
+    const c = faces[kept + 2];
+    if (a !== b && b !== c && c !== a) kept += 3;
+  }
+  offsets[offsets.length - 1] = kept;
+  const depth = new THREE.BufferGeometry();
+  depth.setAttribute('position', new THREE.BufferAttribute(spots.places().slice(), 3));
+  // The last number of sixteen bits would end a strip.
+  const Stream = spots.count <= 65_535 ? Uint16Array : Uint32Array;
+  depth.setIndex(new THREE.BufferAttribute(new Stream(faces.subarray(0, kept)), 1));
+  depth.boundingSphere = geometry.boundingSphere?.clone() ?? null;
+  depth.boundingBox = geometry.boundingBox?.clone() ?? null;
+  return depth;
+}
+
 function cacheCaster(
   mesh: THREE.Mesh,
   geometry: THREE.BufferGeometry,
@@ -267,9 +317,6 @@ function cacheCaster(
   pageSize: number,
   current: () => boolean
 ) {
-  const position = geometry.getAttribute('position');
-  const source = geometry.index;
-  const axis = new THREE.Vector3();
   const offsets = new Uint32Array(Math.ceil(count / pageSize) + 1);
   let depth: THREE.BufferGeometry | undefined;
   function prepare(scene: THREE.Scene) {
@@ -286,53 +333,20 @@ function cacheCaster(
     let parent = mesh.parent;
     while (parent && parent !== scene && parent.visible) parent = parent.parent;
     if (parent !== scene) return;
-    inverse.copy(mesh.matrixWorld).invert();
-    localSun.copy(sun).transformDirection(inverse);
-    if (localSun.lengthSq() < 0.99) return;
     if (!depth) {
-      depth = new THREE.BufferGeometry();
-      // The depth proxy dies with its source. Share the existing GPU position
-      // buffer; only the sun-dependent index prefix belongs to this pass.
-      depth.setAttribute('position', position);
-      depth.setIndex(
-        new THREE.BufferAttribute(
-          position.count < 65535 ? new Uint16Array(count) : new Uint32Array(count),
-          1
-        )
-      );
-      depth.boundingSphere = geometry.boundingSphere?.clone() ?? null;
-      depth.boundingBox = geometry.boundingBox?.clone() ?? null;
-    }
-    if (axis.dot(localSun) < 0.995) {
-      // Unit directions differ by at most 0.1 within this cone. Only omit
-      // triangles whose front-facing dot exceeds 0.12: the stock BackSide
-      // depth draw rejects them throughout the cone. Retain grazing faces.
-      const stream = depth.index!;
-      let cursor = 0;
-      for (let i = 0; i < count; i += 3) {
-        if (i % pageSize === 0) offsets[i / pageSize] = cursor;
-        const x = source ? source.getX(i) : i;
-        const y = source ? source.getX(i + 1) : i + 1;
-        const z = source ? source.getX(i + 2) : i + 2;
-        a.fromBufferAttribute(position, x);
-        b.fromBufferAttribute(position, y).sub(a);
-        c.fromBufferAttribute(position, z).sub(a);
-        b.cross(c);
-        if (b.dot(localSun) > 0.12 * b.length()) continue;
-        stream.array[cursor++] = x;
-        stream.array[cursor++] = y;
-        stream.array[cursor++] = z;
+      if (toRead <= 0) {
+        unread = true;
+        return;
       }
-      offsets[offsets.length - 1] = cursor;
-      depthSizes.set(depth, cursor);
-      stream.needsUpdate = true;
-      axis.copy(localSun);
+      toRead -= count;
+      depth = castOf(geometry, count, pageSize, offsets);
     }
     swapped.push(mesh);
     originals.push(geometry);
     mesh.geometry = depth;
   }
   casters.add(prepare);
+  // What it casts goes when it does.
   geometry.addEventListener('dispose', () => {
     casters.delete(prepare);
     depth?.dispose();
@@ -362,22 +376,17 @@ export function pageStaticMerge(mesh: THREE.Mesh, displacement = 0, triangles: 1
   const buffer = 'data' in positions ? positions.data : positions;
   const version = buffer.version;
   const indexVersion = index?.version;
-  // Neither the page bounds nor the sun cone remains valid after edits.
+  // Neither the page bounds nor what it casts remains valid after edits.
   const current = () =>
     geometry.attributes.position === positions &&
     buffer.version === version &&
     geometry.index === index &&
     index?.version === indexVersion;
   // Small masonry batches share the directional depth packet too. They need
-  // no page table or colour hooks, only the exact live caster index prefix.
+  // no page table or hooks, only what they cast.
   if (count < pageSize * 4) {
-    if (mesh.castShadow && mesh.userData.staticBatch && count >= 144) {
-      const ranges = cacheCaster(mesh, geometry, count, pageSize, current);
-      mesh.onBeforeShadow = () => {
-        const offsets = ranges();
-        if (offsets) mesh.geometry.setDrawRange(0, offsets[offsets.length - 1]);
-      };
-    }
+    if (mesh.castShadow && mesh.userData.staticBatch && count >= 144)
+      cacheCaster(mesh, geometry, count, pageSize, current);
     return;
   }
   const cachedOffsets = mesh.castShadow
@@ -569,11 +578,9 @@ function hidden(box: THREE.Box3) {
   return false;
 }
 
-// A page can drop triangles, never add any. Its full bounds are safe as
-// a target behind a wall, but the page itself must never provide cover.
-function safeDrawHooks(mesh: THREE.Mesh, target: boolean) {
-  if (!Object.hasOwn(mesh, 'onBeforeRender') && !Object.hasOwn(mesh, 'onAfterRender')) return true;
-  if (!target || !mesh.userData.staticBatch) return false;
+/** Whether all that its draw hooks do is leave out the pages that are not in view. */
+export function isPaged(object: THREE.Object3D): boolean {
+  const mesh = object as THREE.Mesh;
   const hooks = pageHooks.get(mesh);
   return (
     !!hooks &&
@@ -581,6 +588,13 @@ function safeDrawHooks(mesh: THREE.Mesh, target: boolean) {
     mesh.onBeforeRender === hooks.before &&
     mesh.onAfterRender === hooks.after
   );
+}
+
+// A page can drop triangles, never add any. Its full bounds are safe as
+// a target behind a wall, but the page itself must never provide cover.
+function safeDrawHooks(mesh: THREE.Mesh, target: boolean) {
+  if (!Object.hasOwn(mesh, 'onBeforeRender') && !Object.hasOwn(mesh, 'onAfterRender')) return true;
+  return target && !!mesh.userData.staticBatch && isPaged(mesh);
 }
 
 function rigid(item: Items[number], target = false) {
@@ -633,7 +647,8 @@ function wallFaces(g: THREE.BufferGeometry) {
 // render item for cover. Never use this volume to reject a draw: every
 // rejection below still needs a real, closed, front-facing wall.
 const millEnvelope = new THREE.Box3(new THREE.Vector3(-48, -2, -58), new THREE.Vector3(48, 42, 58));
-export function compactFacadeDraws(items: Items, camera: THREE.Camera) {
+/** `others`: draws of the same view that a caller keeps in a list of its own. */
+export function compactFacadeDraws(items: Items, camera: THREE.Camera, others?: Items) {
   if (!('isPerspectiveCamera' in camera) || camera.reversedDepth || multipleViews(camera)) return;
   eye.setFromMatrixPosition(camera.matrixWorld);
   if (eye.z < 60 || eye.y > 16) return;
@@ -641,7 +656,16 @@ export function compactFacadeDraws(items: Items, camera: THREE.Camera) {
   planes.setFromProjectionMatrix(clip);
   if (!planes.intersectsBox(millEnvelope)) return;
   coneCount = 0;
+  addWalls(items);
+  if (others) addWalls(others);
+  if (!coneCount) return;
+  dropCovered(items);
+  if (others) dropCovered(others);
+}
+
+function addWalls(items: Items) {
   for (const item of items) {
+    if (coneCount >= 16) break;
     const mesh = item.object as THREE.Mesh;
     const g = item.geometry;
     const m = item.material;
@@ -674,9 +698,10 @@ export function compactFacadeDraws(items: Items, camera: THREE.Camera) {
       addFace(g, start, mesh.matrixWorld);
       if (coneCount >= 16) break;
     }
-    if (coneCount >= 16) break;
   }
-  if (!coneCount) return;
+}
+
+function dropCovered(items: Items) {
   let write = 0;
   for (const item of items) {
     const mesh = item.object as THREE.Mesh;
@@ -696,6 +721,23 @@ export function compactFacadeDraws(items: Items, camera: THREE.Camera) {
     items[write++] = item;
   }
   items.length = write;
+}
+
+/**
+ * The same pass for a caller about to take draws out of the list (`drawPack.ts`),
+ * walls among them. Once a frame: with its view struck off, the shadow pass does
+ * not look again for walls that have gone.
+ */
+export function coverOutside(
+  renderer: THREE.WebGLRenderer,
+  items: Items,
+  camera: THREE.Camera,
+  others?: Items
+) {
+  if (outsideEyes.get(renderer) !== camera || facadeCover.value <= 0) return;
+  if (renderer.capabilities?.logarithmicDepthBuffer) return;
+  outsideEyes.delete(renderer);
+  compactFacadeDraws(items, camera, others);
 }
 
 // Three r186 has already sorted the colour list when shadowMap.render starts.
@@ -785,7 +827,6 @@ export function compactRouteDraws(items: Items, camera: THREE.Camera) {
 }
 
 const architecture = visualTerm('routeArchitecture');
-const depthSizes = new WeakMap<THREE.BufferGeometry, number>();
 type Volume = Parameters<THREE.Mesh['intersectsFrustum']>[0];
 
 function solidCaster(mesh: THREE.Mesh) {
@@ -820,18 +861,16 @@ function uploadSpan(stream: THREE.BufferAttribute, first: number, end: number) {
 }
 
 // Concatenate the exact position streams only for equal model matrices.
-// Rebuild the index prefix on a changed sun cone or frustum membership.
 // Material colour, normals and UVs have no role in an opaque depth draw.
 function stonePacket(members: THREE.Mesh[]) {
   let vertices = 0,
     indices = 0;
   const parts = members.map((mesh) => {
-    const g = mesh.geometry,
-      pos = g.getAttribute('position');
-    const part = { mesh, g, base: vertices, version: -1, inPass: false };
-    vertices += pos.count;
-    indices += g.index!.count;
-    return part;
+    const g = mesh.geometry;
+    const start = indices;
+    const part = { mesh, g, base: vertices, start, end: (indices += g.index!.count) };
+    vertices += g.getAttribute('position').count;
+    return { ...part, inPass: false, seen: false, written: false };
   });
   const points = new Float32Array(vertices * 3);
   for (const p of parts) points.set(p.g.attributes.position.array, p.base * 3);
@@ -847,37 +886,33 @@ function stonePacket(members: THREE.Mesh[]) {
   proxy.name = 'architecture-depth';
   proxy.matrixWorld.copy(members[0].matrixWorld);
   proxy.castShadow = true;
+  // Every building keeps its place in the stream. One at either end that the map does not see
+  // is left out of the draw; one between others that are seen is folded to a point, which covers
+  // nothing. So a building that comes or goes costs what it is, not all that stand after it.
   proxy.intersectsFrustum = (frustum: Volume) => {
-    let changed = false;
+    let low = indices;
+    let high = 0;
     for (const p of parts) {
-      const v = p.inPass && p.mesh.intersectsFrustum(frustum) ? p.g.index!.version : -1;
-      if (v !== p.version) {
-        changed = true;
-        p.version = v;
-      }
+      p.seen = p.inPass && p.mesh.intersectsFrustum(frustum);
+      if (!p.seen) continue;
+      low = Math.min(low, p.start);
+      high = p.end;
     }
-    if (changed) {
-      let n = 0;
-      let first = indices;
-      let end = 0;
-      for (const p of parts) {
-        if (p.version < 0) continue;
-        const source = p.g.index!.array;
-        const count = depthSizes.get(p.g)!;
-        for (let i = 0; i < count; i++, n++) {
-          const value = p.base + source[i];
-          if (stream.array[n] === value) continue;
-          stream.array[n] = value;
-          first = Math.min(first, n);
-          end = n + 1;
-        }
-      }
-      g.setDrawRange(0, n);
-      // Dropping a trailing building only changes the draw count. Keep the
-      // old tail resident, including any dirty span still awaiting upload.
-      uploadSpan(stream, first, end);
+    let first = indices;
+    let end = 0;
+    for (const p of parts) {
+      if (p.seen === p.written || p.start < low || p.end > high) continue;
+      p.written = p.seen;
+      const source = p.g.index!.array;
+      if (p.seen)
+        for (let i = p.start; i < p.end; i++) stream.array[i] = p.base + source[i - p.start];
+      else stream.array.fill(p.base, p.start, p.end);
+      first = Math.min(first, p.start);
+      end = p.end;
     }
-    return g.drawRange.count > 0 && g.drawRange.count !== Infinity;
+    uploadSpan(stream, first, end);
+    g.setDrawRange(Math.min(low, high), Math.max(0, high - low));
+    return high > low;
   };
   return {
     proxy,

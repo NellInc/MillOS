@@ -6,7 +6,17 @@ interface MobileDetectionResult {
   isCompactLayout: boolean;
   isTouchDevice: boolean;
   isLandscape: boolean;
+  isUpright: boolean;
 }
+
+const NO_WINDOW: MobileDetectionResult = {
+  isMobile: false,
+  isSmallScreen: false,
+  isCompactLayout: false,
+  isTouchDevice: false,
+  isLandscape: false,
+  isUpright: false,
+};
 
 /**
  * A touchscreen laptop has touch but steers with a mouse or trackpad; giving it
@@ -21,71 +31,44 @@ function primaryPointerIsCoarse(): boolean {
 }
 
 /**
- * Hook to detect if the user is on a mobile/touch device and orientation.
+ * Mobile detection state now, for use outside React components.
  * - isTouchDevice: true if device supports touch input
  * - isSmallScreen: true when the viewport width is below 768px
  * - isMobile: true when the primary pointer is touch and either dimension is below 768px
  * - isCompactLayout: true for a narrow viewport or handheld landscape device
- * - isLandscape: true if device is in landscape orientation
+ * - isLandscape: true if a touch device is in landscape orientation
+ * - isUpright: true for a phone or small tablet that is not in landscape
  */
+export function getMobileDetection(): MobileDetectionResult {
+  if (typeof window === 'undefined') return NO_WINDOW;
+  const isTouchDevice =
+    'ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+  const isLandscape = isTouchDevice && window.innerWidth > window.innerHeight;
+  const isSmallScreen = window.innerWidth < 768;
+  const isMobile =
+    isTouchDevice &&
+    primaryPointerIsCoarse() &&
+    Math.min(window.innerWidth, window.innerHeight) < 768;
+  return {
+    isTouchDevice,
+    isMobile,
+    isSmallScreen,
+    isCompactLayout: isSmallScreen || isMobile,
+    isLandscape,
+    isUpright: isMobile && !isLandscape,
+  };
+}
+
+const KEYS = Object.keys(NO_WINDOW) as (keyof MobileDetectionResult)[];
+
+/** The same state in a component, kept current as the window is resized or turned. */
 export function useMobileDetection(): MobileDetectionResult {
-  const [state, setState] = useState<MobileDetectionResult>(() => {
-    // SSR-safe initial state
-    if (typeof window === 'undefined') {
-      return {
-        isMobile: false,
-        isSmallScreen: false,
-        isCompactLayout: false,
-        isTouchDevice: false,
-        isLandscape: false,
-      };
-    }
-    const hasTouchSupport =
-      'ontouchstart' in window ||
-      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
-    const isLandscape = window.innerWidth > window.innerHeight;
-    const isSmallScreen = window.innerWidth < 768;
-    const isMobile =
-      hasTouchSupport &&
-      primaryPointerIsCoarse() &&
-      Math.min(window.innerWidth, window.innerHeight) < 768;
-    return {
-      isTouchDevice: hasTouchSupport,
-      isMobile,
-      isSmallScreen,
-      isCompactLayout: isSmallScreen || isMobile,
-      isLandscape: hasTouchSupport && isLandscape,
-    };
-  });
+  const [state, setState] = useState(getMobileDetection);
 
   useEffect(() => {
-    const hasTouchSupport =
-      'ontouchstart' in window ||
-      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
-
     const handleResize = () => {
-      const isLandscape = window.innerWidth > window.innerHeight;
-      const isSmallScreen = window.innerWidth < 768;
-      const isMobile =
-        hasTouchSupport &&
-        primaryPointerIsCoarse() &&
-        Math.min(window.innerWidth, window.innerHeight) < 768;
-      const next: MobileDetectionResult = {
-        isTouchDevice: hasTouchSupport,
-        isMobile,
-        isSmallScreen,
-        isCompactLayout: isSmallScreen || isMobile,
-        isLandscape: hasTouchSupport && isLandscape,
-      };
-      setState((prev) =>
-        prev.isTouchDevice === next.isTouchDevice &&
-        prev.isMobile === next.isMobile &&
-        prev.isSmallScreen === next.isSmallScreen &&
-        prev.isCompactLayout === next.isCompactLayout &&
-        prev.isLandscape === next.isLandscape
-          ? prev
-          : next
-      );
+      const next = getMobileDetection();
+      setState((prev) => (KEYS.every((key) => prev[key] === next[key]) ? prev : next));
     };
 
     // Initial check
@@ -105,35 +88,4 @@ export function useMobileDetection(): MobileDetectionResult {
   }, []);
 
   return state;
-}
-
-/**
- * Non-hook version for use outside React components.
- * Returns current mobile detection state.
- */
-export function getMobileDetection(): MobileDetectionResult {
-  if (typeof window === 'undefined') {
-    return {
-      isMobile: false,
-      isSmallScreen: false,
-      isCompactLayout: false,
-      isTouchDevice: false,
-      isLandscape: false,
-    };
-  }
-  const hasTouchSupport =
-    'ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
-  const isLandscape = window.innerWidth > window.innerHeight;
-  const isSmallScreen = window.innerWidth < 768;
-  const isMobile =
-    hasTouchSupport &&
-    primaryPointerIsCoarse() &&
-    Math.min(window.innerWidth, window.innerHeight) < 768;
-  return {
-    isTouchDevice: hasTouchSupport,
-    isMobile,
-    isSmallScreen,
-    isCompactLayout: isSmallScreen || isMobile,
-    isLandscape: hasTouchSupport && isLandscape,
-  };
 }

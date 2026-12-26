@@ -41,10 +41,17 @@ export type BusRoadUse =
  * render loop, so whichever moves second in a frame sees the first's move.
  * With no `CommunityLife` mounted there is no bus, and 'none' holds no truck.
  */
-const southRoad: { bus: BusRoadUse } = { bus: 'none' };
+const southRoad: { bus: BusRoadUse; hour: number } = { bus: 'none', hour: NaN };
 
-export function publishBusRoadUse(use: BusRoadUse): void {
+/** `hour` is the timetable's own, which falls behind the day's while the bus waits. */
+export function publishBusRoadUse(use: BusRoadUse, hour = NaN): void {
   southRoad.bus = use;
+  southRoad.hour = hour;
+}
+
+/** The timetable's hour, or NaN with no bus. Read by the valley's cars (art entry D7). */
+export function currentBusHour(): number {
+  return southRoad.hour;
 }
 
 export function currentBusRoadUse(): BusRoadUse {

@@ -2,6 +2,7 @@ import {
   GAS_STATION_SITE,
   landmarkLocalToWorld,
   SITE_LAYOUT,
+  STATION_MASCOT,
   VILLAGE_ALLOTMENT,
   VILLAGE_HOME_PLOTS,
 } from '../constants/siteLayout';
@@ -11,11 +12,53 @@ import {
   CANAL_VERGE_SOLIDS,
 } from '../constants/publicRealmLayout';
 import { RIVERBANK_HEDGE_TRANSLATION_XZ } from '../components/exterior/riverbankHedgeGrounding';
+import { CANAL_OUTLET_WALLS } from '../constants/canalOutletWalls';
+import { FARM_FIELD_SOLIDS, FARM_HEDGES } from '../constants/farmFields';
 import { LIFT_GATE, LIFT_JAMBS } from '../constants/galleryLayout';
+import { drainageMillSolids } from '../constants/drainageMill';
+import { OLD_MILL_SOLIDS } from '../constants/oldMillLayout';
+import { WORK_POST_SOLIDS } from '../constants/workPosts';
 import { MEADOW_ROW_SOLIDS, MILL_STOP_FITTINGS, WAY_SOLIDS } from '../constants/meadowWay';
+import { MEADOW_YARD_SOLIDS } from '../constants/meadowYards';
+import { MEADOW_BAKERY_SOLIDS } from '../constants/meadowBakery';
+import { PIPE_BRIDGE_SOLIDS } from '../constants/pipeBridge';
 import { galleryLift } from '../stores/galleryLift';
 import { facilityWalkingSolids } from '../components/facilities/facilityLayout';
+import { FLOUR_LAB_ON, flourLabSolids } from '../constants/flourLab';
+import { ROOM_FINISH_ON, quietRoomSolids } from '../constants/quietRoomLayout';
 import { PERSONNEL_DOOR, PERSONNEL_DOORS } from '../constants/accessibilityLayout';
+import { artOn } from '../runtime/artSwitches';
+import { VALLEY_WALK_SOLIDS } from '../constants/valleyWalk';
+import { FIELD_SHELTER_WALLS } from '../simulation/farmDay';
+import { parishChurchSolids } from '../constants/parishChurchLayout';
+import { SQUARE_HOUSES, SQUARE_NEW_SOLIDS, onHouse } from '../components/village/square/squarePlan';
+import { DOORS_OPEN, roundTheLobby } from '../simulation/doorways';
+import { VILLAGE_CAR_SOLIDS, villagePickupBlocks } from '../simulation/villageCars';
+import { SQUARE_WALL_SOLIDS } from '../components/village/square/squareWallsPlan';
+import { YARD_BEDS } from '../components/truckbay/yardGroundLayout';
+import { ENTRANCE_SOLIDS, FRONT_DOOR } from '../constants/frontEntrance';
+import { yardShuntBlocks } from '../components/truckbay/yardShuntNow';
+import { millLorryBlocks } from '../components/truckbay/truckWashNow';
+import { BRAN_SOLIDS, FIELD_GATE } from '../constants/branLayout';
+import { FEED_BIN_SOLIDS } from '../constants/feedTankerLayout';
+import { GRAIN_ELEVATOR_SOLIDS } from '../constants/grainElevatorLayout';
+import { valleyTrafficBlocks } from '../components/yardLife/valleyTrafficNow';
+import { TRUCK_WASH_SOLIDS } from '../constants/truckWashLayout';
+import { GARAGE_SOLIDS } from '../constants/garageLayout';
+import { BREAD_RACK_SOLID } from '../constants/breadRackPlace';
+import { MARKET_SOLIDS } from '../constants/marketLayout';
+import { rareDayBlocks } from '../constants/rareDayGround';
+import { TACO_TRUCK_SOLIDS } from '../constants/tacoTruckSite';
+import { FLAT_TRAILER_RECT, YARD_CAR_RECTS } from '../constants/yardLifeLayout';
+import { SHEEP_FIELD_SOLIDS } from '../constants/sheepField';
+import {
+  ALLOTMENT_FRONT_FENCE_GONE,
+  PLOT_HEDGE,
+  PLOT_HEDGES,
+  PLOT_WALL_HALF,
+  PLOT_WALLS,
+} from '../constants/villageStreets';
+import { WEST_YARD_SOLIDS } from '../constants/westYardLayout';
 
 /**
  * WALKING SOLIDS THE OTHER PREDICATES DO NOT KNOW.
@@ -177,9 +220,10 @@ export const PERIMETER_FENCE_RUNS: readonly (readonly [
       [minX, maxZ],
       [-gateX, maxZ],
     ],
+    // With the farm's field gate in it, this one stops there and the last goes on (ART B24).
     [
       [gateX, maxZ],
-      [maxX, maxZ],
+      [artOn('B24') ? FIELD_GATE.from : maxX, maxZ],
     ],
     [
       [minX, minZ],
@@ -201,6 +245,14 @@ export const PERIMETER_FENCE_RUNS: readonly (readonly [
       [maxX, minZ],
       [maxX, maxZ],
     ],
+    ...(artOn('B24')
+      ? ([
+          [
+            [FIELD_GATE.to, maxZ],
+            [maxX, maxZ],
+          ],
+        ] as const)
+      : []),
   ];
 })();
 
@@ -243,6 +295,14 @@ export const STATION_SHOP_LOCAL = {
     { id: 'snack-endcap', minX: -13.62, maxX: -13.08, minZ: 0.45, maxZ: 1.65 },
   ],
 } as const;
+
+/** The middles of the forecourt canopy's posts, in the station's own metres. */
+const STATION_CANOPY_POSTS = [
+  [-6, -4],
+  [-6, 4],
+  [6, -4],
+  [6, 4],
+] as const;
 
 /**
  * The village's civic buildings' ground-level wall rings, in each delivered
@@ -473,12 +533,13 @@ export const LANDSCAPE_HEDGE_ROWS: readonly {
   }
   const rural = (start: [number, number], end: [number, number], width = 1.5) =>
     rows.push({ start, end, width });
-  rural([53, 144], [51, 161]);
-  rural([51, 161], [53, 180]);
-  rural([53, 180], [70.5, 181]);
-  rural([79.5, 181], [98, 180]);
-  rural([98, 180], [99, 163]);
-  rural([99, 163], [97, 145]);
+  for (const [start, end] of PLOT_HEDGES)
+    rows.push({
+      start: villageToWorld(...start),
+      end: villageToWorld(...end),
+      width: PLOT_HEDGE.width,
+    });
+  for (const { start, end, width } of FARM_HEDGES) rural([...start], [...end], width);
   rural([-234, -77], [-239, -35], 1.8);
   rural([-239, -26], [-241, 14], 1.8);
   rural([-241, 24], [-237, 66], 1.8);
@@ -627,6 +688,8 @@ export function villageAllotmentLocalSolids(): WalkingSolid[] {
       maxZ: a.sideMaxZ,
     });
     for (const z of a.endZ) {
+      // ART finStreets: this fence has gone where the square's garden wall stands behind it.
+      if (ALLOTMENT_FRONT_FENCE_GONE && z > 0) continue;
       const [inner, outer] = [side * a.gateHalfWidth, side * (a.sideX + a.sideHalfThickness)];
       solids.push({
         id: `allotment-end-${z < 0 ? 'west' : 'east'}-${name}`,
@@ -680,6 +743,9 @@ export const HALL_WALL_DEPTH = 0.55;
  * (systems/accessibleEgress.ts). `hallWalls.test.ts` holds these runs to the
  * plinth segments the shell draws.
  */
+/** The front personnel door stands in a porch, with two wide leaves (ART B23). */
+const hasPorch = (door: { wallZ: number }) => artOn('B23') && door.wallZ > 0;
+
 export function hallWallSolids(): WalkingSolid[] {
   const half = HALL_WALL_DEPTH / 2;
   const { minX, maxX, minZ, maxZ } = SITE_LAYOUT.factory.bounds;
@@ -690,11 +756,10 @@ export function hallWallSolids(): WalkingSolid[] {
     const gaps: [number, number][] = [[centre - portal.halfWidth, centre + portal.halfWidth]];
     if (front)
       for (const door of PERSONNEL_DOORS)
-        if (Math.sign(door.wallZ) === Math.sign(portal.centre[2]))
-          gaps.push([
-            door.x - PERSONNEL_DOOR.clearWidth / 2,
-            door.x + PERSONNEL_DOOR.clearWidth / 2,
-          ]);
+        if (Math.sign(door.wallZ) === Math.sign(portal.centre[2])) {
+          const clear = hasPorch(door) ? FRONT_DOOR.clearHalf : PERSONNEL_DOOR.clearWidth / 2;
+          gaps.push([door.x - clear, door.x + clear]);
+        }
     gaps.sort((a, b) => a[0] - b[0]);
     let start = front ? minX : minZ;
     const runs: [number, number][] = [];
@@ -727,7 +792,9 @@ export function hallWallSolids(): WalkingSolid[] {
   // Each personnel door's frame and its leaf, as StepFreeExits draws them: the
   // jambs run the frame's depth through the plinth, and the leaf stands open
   // 90 degrees outward, hinged at the east jamb, clear of the 1.0 m opening.
+  // The front door's leaves fold back along its lining, which the wall's own gap covers.
   for (const door of PERSONNEL_DOORS) {
+    if (hasPorch(door)) continue;
     const depth = PERSONNEL_DOOR.depth / 2;
     const jambOuter = PERSONNEL_DOOR.openingHalfWidth + 0.02;
     const inner = PERSONNEL_DOOR.clearWidth / 2;
@@ -757,6 +824,26 @@ export function hallWallSolids(): WalkingSolid[] {
 const HALL_WALLS: readonly WalkingSolid[] = hallWallSolids();
 
 /**
+ * What stops a forklift: the walls, and the front door's outer edges, so that the two
+ * wide leaves people come in by (ART B23) are no wider for a truck than the steel door was.
+ */
+const FORKLIFT_WALLS: readonly WalkingSolid[] = [
+  ...HALL_WALLS,
+  ...PERSONNEL_DOORS.filter(hasPorch).flatMap((door) =>
+    [-1, 1].map((side) => {
+      const [a, b] = [PERSONNEL_DOOR.clearWidth / 2, FRONT_DOOR.half].map((u) => door.x + side * u);
+      return {
+        id: `hall-door-${door.id}-forklift-stop`,
+        minX: Math.min(a, b),
+        maxX: Math.max(a, b),
+        minZ: door.wallZ - HALL_WALL_DEPTH / 2,
+        maxZ: door.wallZ + HALL_WALL_DEPTH / 2,
+      };
+    })
+  ),
+];
+
+/**
  * True when a body of `radius` at (x, z) would overlap a hall wall. For a
  * driven forklift, which treats the walls as walkers do (report 04 P6).
  */
@@ -764,7 +851,7 @@ export function hallWallBlocks(x: number, z: number, radius: number): boolean {
   if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius < 0) {
     return false;
   }
-  for (const box of HALL_WALLS)
+  for (const box of FORKLIFT_WALLS)
     if (
       x + radius > box.minX &&
       x - radius < box.maxX &&
@@ -793,6 +880,40 @@ function buildWalkingObstacles(): WalkingSolid[] {
   for (const box of villageAllotmentLocalSolids())
     solids.push(worldBox(`village-${box.id}`, box, (x, z) => villageToWorld(...toAllotment(x, z))));
   solids.push(...perimeterSolids());
+  // The mill yard's kerbed planted strips (ART D20).
+  if (artOn('D20')) solids.push(...YARD_BEDS);
+  // The front door's porch, tubs and bench (ART B23).
+  if (artOn('B23')) solids.push(...ENTRANCE_SOLIDS);
+  // The feet of the bridge under the wheat pipes (ART finYard, made to B9's pipes).
+  if (artOn('finYard') && artOn('B9')) solids.push(...PIPE_BRIDGE_SOLIDS);
+  // The flat trailer standing in the front yard, and the crew's cars (ART D7).
+  if (artOn('D7'))
+    solids.push(
+      { id: 'yard-flat-trailer', ...FLAT_TRAILER_RECT },
+      ...YARD_CAR_RECTS.map((rect, i) => ({ id: `yard-car-${i}`, ...rect }))
+    );
+  // The boxes, stacks and sheeted trailer of the west yard (ART endYard).
+  if (artOn('D7') && artOn('endYard')) solids.push(...WEST_YARD_SOLIDS);
+  // The grain elevator's concrete, and the trough that climbs into it (ART B12).
+  if (artOn('B12')) solids.push(...GRAIN_ELEVATOR_SOLIDS);
+  // The legs of the bran bin over its lane, and the driver's post (ART D19).
+  if (artOn('D19')) solids.push(...FEED_BIN_SOLIDS);
+  // The bran hopper's legs, the farm's trough and the field gate's leaves (ART B24).
+  if (artOn('B24')) solids.push(...BRAN_SOLIDS);
+  // The truck wash's two rows of columns; its lane is open (ART D8).
+  if (artOn('D8')) solids.push(...TRUCK_WASH_SOLIDS);
+  // The garage's walls, its shut door, and what stands in it; one doorway is open (ART D12).
+  if (artOn('D12')) solids.push(...GARAGE_SOLIDS);
+  // The valley walk's posts, benches, gates and stiles (ART E9).
+  if (artOn('E9')) solids.push(...VALLEY_WALK_SOLIDS);
+  // The taco truck, which had no solid while it was a shell (ART D17).
+  if (artOn('D17') || artOn('C10')) solids.push(...TACO_TRUCK_SOLIDS);
+  // The market's counters and the fountain (ART C10).
+  if (artOn('C10')) solids.push(...MARKET_SOLIDS);
+  // The bakers' bread at the end of the bread stall (ART C14).
+  if (artOn('C14')) solids.push(BREAD_RACK_SOLID);
+  // The sheep field's rails, its fold and its trough; gate and fold stand open (ART G4).
+  if (artOn('G4')) solids.push(...SHEEP_FIELD_SOLIDS);
   const toStation = groupToParent(GAS_STATION_SITE.position, STATION_SHOP_LOCAL.yaw);
   solids.push(
     ...STATION_SHOP_LOCAL.solids.map((box) => worldBox(`station-shop-${box.id}`, box, toStation)),
@@ -807,14 +928,31 @@ function buildWalkingObstacles(): WalkingSolid[] {
       'station-shop-vending',
       { minX: -10.035, maxX: -9.065, minZ: -5.82, maxZ: -5 },
       toStation
+    ),
+    // The canopy's four posts, in the crash collars that stand round their feet.
+    ...STATION_CANOPY_POSTS.map(([x, z], i) =>
+      worldBox(
+        `station-canopy-post-${i}`,
+        { minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 },
+        toStation
+      )
     )
   );
+  // The stone dinosaur on its plinth at the way in (ART D11).
+  if (artOn('D11')) {
+    const { x, z, yaw, halfX, halfZ } = STATION_MASCOT;
+    solids.push(turnedSolid('station-mascot', ...toStation(x, z), yaw, halfX, halfZ));
+  }
   solids.push(
     ...villageCivicSolids(),
     ...hedgeSolids(),
     ...CANAL_VERGE_SOLIDS,
+    ...(artOn('endWater') ? CANAL_OUTLET_WALLS : []),
     ...WAY_SOLIDS,
-    ...MEADOW_ROW_SOLIDS
+    ...MEADOW_ROW_SOLIDS,
+    ...(artOn('F2') ? MEADOW_YARD_SOLIDS : []),
+    ...(artOn('F7') ? MEADOW_BAKERY_SOLIDS : []),
+    ...VILLAGE_CAR_SOLIDS
   );
   for (const [name, x, z, width, depth] of MILL_STOP_FITTINGS)
     solids.push({
@@ -851,6 +989,21 @@ function buildWalkingObstacles(): WalkingSolid[] {
   // The staff facilities in the hall: walls with their doorways left open,
   // the open door leaves and the larger fittings (facilityLayout.ts).
   solids.push(...facilityWalkingSolids(), ...LIFT_JAMBS, LIFT_GATE);
+  if (FLOUR_LAB_ON) solids.push(...flourLabSolids());
+  if (ROOM_FINISH_ON) solids.push(...quietRoomSolids());
+  if (artOn('B20')) solids.push(...OLD_MILL_SOLIDS);
+  // C1: the rounds' instrument posts and the shift desk (none while C1 is off).
+  solids.push(...WORK_POST_SOLIDS);
+  if (artOn('E2')) solids.push(...drainageMillSolids());
+  // The cattle shelter's stone walls; its front is open (ART G1).
+  if (artOn('G1'))
+    for (const box of FIELD_SHELTER_WALLS)
+      solids.push(
+        worldBox(`farm-shelter-${box.id}`, box, (x, z) => {
+          const [wx, , wz] = landmarkLocalToWorld(SITE_LAYOUT.landmarks.farm, [x, 0, z]);
+          return [wx, wz];
+        })
+      );
   return solids;
 }
 
@@ -859,7 +1012,12 @@ function villageCivicSolids(): WalkingSolid[] {
   const solids: WalkingSolid[] = [];
   for (const { name, asset, position, rotation } of VILLAGE_CIVIC_PLACEMENTS) {
     const toVillage = groupToParent(position, rotation);
-    for (const box of VILLAGE_CIVIC_WALLS[asset])
+    // ART F4: when F4 is on for good, the church's walls in VILLAGE_CIVIC_WALLS go.
+    let walls: readonly LocalRect[] = VILLAGE_CIVIC_WALLS[asset];
+    if (asset === 'church' && artOn('F4')) walls = parishChurchSolids();
+    // ART A14: when A14 is on for good, the school's four corner piers go; the new stones are joinery.
+    if (asset === 'school' && artOn('A14')) walls = walls.filter((box) => box.id === 'walls');
+    for (const box of walls)
       solids.push(
         worldBox(`village-${name}-${box.id}`, box, (x, z) => villageToWorld(...toVillage(x, z)))
       );
@@ -869,7 +1027,12 @@ function villageCivicSolids(): WalkingSolid[] {
   for (const placement of VILLAGE_SHOP_PLACEMENTS) {
     const { yaw, scale } = villageShopPose(placement);
     const toVillage = groupToParent(placement.position, yaw);
-    for (const box of VILLAGE_CIVIC_WALLS.shop) {
+    // C15: a step into the shop, where the wall was one block to the back.
+    const shop = placement.name === 'general-store' ? 'provisions' : placement.name;
+    const front = VILLAGE_CIVIC_WALLS.shop[0].maxZ;
+    for (const box of DOORS_OPEN
+      ? roundTheLobby(shop, VILLAGE_CIVIC_WALLS.shop[0], front)
+      : VILLAGE_CIVIC_WALLS.shop) {
       const [vx, vz] = toVillage(
         ((box.minX + box.maxX) / 2) * scale,
         ((box.minZ + box.maxZ) / 2) * scale
@@ -887,6 +1050,42 @@ function villageCivicSolids(): WalkingSolid[] {
       );
     }
   }
+  if (artOn('F2')) {
+    for (const box of SQUARE_WALL_SOLIDS)
+      solids.push(worldBox(`village-wall-${box.id}`, box, villageToWorld));
+    for (const box of SQUARE_NEW_SOLIDS.flatMap((solid) =>
+      DOORS_OPEN ? roundTheLobby(solid.house, solid) : solid
+    )) {
+      const house = SQUARE_HOUSES[box.house];
+      const middle = onHouse(house, (box.minX + box.maxX) / 2, (box.minZ + box.maxZ) / 2);
+      const size = house.scale * village.scale;
+      solids.push(
+        turnedSolid(
+          `village-square-${box.id}`,
+          ...villageToWorld(...middle),
+          house.yaw + village.rotation[1],
+          ((box.maxX - box.minX) / 2) * size,
+          ((box.maxZ - box.minZ) / 2) * size
+        )
+      );
+    }
+  }
+  // ART finStreets: the walls round the village plots that had none.
+  PLOT_WALLS.forEach(([a, c], i) => {
+    const h = PLOT_WALL_HALF;
+    solids.push(
+      worldBox(
+        `village-plot-wall-${i}`,
+        {
+          minX: Math.min(a[0], c[0]) - h,
+          maxX: Math.max(a[0], c[0]) + h,
+          minZ: Math.min(a[1], c[1]) - h,
+          maxZ: Math.max(a[1], c[1]) + h,
+        },
+        villageToWorld
+      )
+    );
+  });
   return solids;
 }
 
@@ -915,6 +1114,9 @@ function hedgeSolids(): WalkingSolid[] {
     ),
     ...EXTERIOR_HEDGE_ROWS.map(({ id, start, end, width }) =>
       hedgeRowSolid(`hedge-${id}`, start, end, width)
+    ),
+    ...FARM_FIELD_SOLIDS.map(({ id, start, end, width }) =>
+      hedgeRowSolid(`farm-${id}`, start, end, width)
     ),
   ];
 }
@@ -987,5 +1189,17 @@ export function walkingObstacleAt(x: number, z: number, radius = 0.4): WalkingSo
  * the controllers' machine `collides`, so the three of them agree.
  */
 export function walkingObstacleBlocks(x: number, z: number, radius = 0.4): boolean {
-  return walkingObstacleAt(x, z, radius) !== null;
+  // Art entry D5: the yard tractor and its trailers, wherever they are now.
+  return (
+    walkingObstacleAt(x, z, radius) !== null ||
+    yardShuntBlocks(x, z, radius) ||
+    // Art entry D8: the mill's own lorry, wherever it is on its line.
+    millLorryBlocks(x, z, radius) ||
+    // Art entries D7 and D19: the cars, the farm's tractor, the bicycle and the feed tanker.
+    valleyTrafficBlocks(x, z, radius) ||
+    // Art entry E18: the tables or the roundabout in the square, on the day they are there.
+    rareDayBlocks(x, z, radius) ||
+    // endLife: the pickup by the pond, while it is there.
+    villagePickupBlocks(x, z, radius)
+  );
 }

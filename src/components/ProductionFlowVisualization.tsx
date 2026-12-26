@@ -15,6 +15,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { DataFlowLine } from './DataFlowLine';
 import { MachineData } from '../types';
+import { artOn } from '../runtime/artSwitches';
 import { buildSpoutRoutes, type SpoutRoute } from './flow/spoutRoutes';
 
 // Process accents stay distinct without competing with actual status beacons.
@@ -23,6 +24,9 @@ export const PROCESS_FLOW_COLORS = {
   'mills-to-sifters': '#78b5aa',
   'sifters-to-packers': '#c3b88c',
 } as const;
+
+/** The long glasses show what runs in the pipes (B3), so the steel between them is only steel. */
+const GLASS_SHOWS_THE_FLOW = artOn('B3');
 
 type ZoneKey = keyof typeof PROCESS_FLOW_COLORS;
 
@@ -73,7 +77,11 @@ export function isProcessFlowActive(
   );
 }
 
-export const ProductionFlowVisualization: React.FC = () => {
+/** ART B3: goes when B3 is on for good, with the coloured light it slid along solid pipes. */
+export const ProductionFlowVisualization: React.FC = () =>
+  GLASS_SHOWS_THE_FLOW ? null : <PipeSignals />;
+
+const PipeSignals: React.FC = () => {
   const reducedMotion = useReducedMotion();
   const graphicsQuality = useGraphicsStore((state) => state.graphics.quality);
   const { machines, productionSpeed } = useProductionStore(

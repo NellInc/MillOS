@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { installFrameTransforms } from './staticVisibility';
 import { batchLightBlocks, installCasterCache } from './passBatches';
+import { createDrawPack, type DrawPack } from './drawPack';
 import { firstPersonPose } from '../../utils/firstPersonPose';
+import { getStartupSnapshot } from '../../utils/startupReadiness';
+import { getRuntimeMode } from '../../runtime/runtimeMode';
 import { visualTerm } from '../../runtime/visualTerms';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -58,13 +60,43 @@ function isStructuralLight(light: THREE.Light): boolean {
  */
 const RESWEEP_INTERVAL_MS = 500;
 const sceneBlocks = visualTerm('sceneLightBlocks');
+/**
+ * Frames an opened world may take to certify that it runs smoothly before the draw pack
+ * begins all the same. A slow device opens without a certificate, and needs the pack most.
+ */
+const CERTIFY_FRAMES = 300;
+
+declare global {
+  interface Window {
+    /** Benchmark only: what the draw pack holds, and why it left the rest alone. */
+    __MILLOS_DRAW_PACK__?: DrawPack;
+  }
+}
 
 export function PunctualLightIsolation() {
   const scene = useThree((state) => state.scene);
   const gl = useThree((state) => state.gl);
   const batches = useMemo(() => batchLightBlocks(gl), [gl]);
-  useEffect(() => installFrameTransforms(scene), [scene]);
-  useEffect(() => installCasterCache(gl), [gl]);
+  const pack = useRef<DrawPack | null>(null);
+  // One effect for two wrappers of the renderer's `render`: separate ones would come off
+  // in the order they went on, and the first could not take itself out of the chain.
+  useEffect(() => {
+    const uncache = installCasterCache(gl);
+    let waited = 0;
+    const created = createDrawPack(gl, scene, () => {
+      // What it builds would hold off the certificate, which waits for new programs to end.
+      const { opened, ready } = getStartupSnapshot();
+      return ready || (opened && ++waited > CERTIFY_FRAMES);
+    });
+    pack.current = created;
+    if (getRuntimeMode().benchmark) window.__MILLOS_DRAW_PACK__ = created;
+    return () => {
+      pack.current = null;
+      if (window.__MILLOS_DRAW_PACK__ === created) delete window.__MILLOS_DRAW_PACK__;
+      created.dispose();
+      uncache();
+    };
+  }, [gl, scene]);
   useEffect(() => batches.dispose, [batches]);
   const disablePunctualLights = useGraphicsStore(
     (state) => state.graphics.perfDebug.disablePunctualLights
@@ -80,6 +112,7 @@ export function PunctualLightIsolation() {
     if (firstPersonPose.active || sceneBlocks.value > 0)
       batches.update(camera, firstPersonPose.active);
     else batches.dispose();
+    pack.current?.update(firstPersonPose.active ? null : camera);
     if (!disablePunctualLights) return;
     const now = clock.elapsedTime * 1000;
     if (now < nextSweepAt.current) return;

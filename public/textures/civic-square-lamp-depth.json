@@ -573,18 +573,8 @@
   "objects": [
     {
       "name": "static-merge:community-authored-static:0:0",
-      "vertices": 23073,
+      "vertices": 22233,
       "instances": 1
-    },
-    {
-      "name": "tree-trunks",
-      "vertices": 648,
-      "instances": 17
-    },
-    {
-      "name": "parkland-scaffold-branches",
-      "vertices": 249,
-      "instances": 17
     },
     {
       "name": "",
@@ -592,23 +582,63 @@
       "instances": 1
     },
     {
-      "name": "static-batch:authored-factory-exterior:0:71",
+      "name": "proc-flora-ptgGraniteBoulder-PtgGraniteBoulderBody_1-0",
+      "vertices": 294,
+      "instances": 2
+    },
+    {
+      "name": "valley-tree-oak-bole",
+      "vertices": 6630,
+      "instances": 3
+    },
+    {
+      "name": "valley-tree-beech-bole",
+      "vertices": 5976,
+      "instances": 3
+    },
+    {
+      "name": "valley-tree-birch-bole",
+      "vertices": 2742,
+      "instances": 4
+    },
+    {
+      "name": "valley-tree-birchTall-bole",
+      "vertices": 2484,
+      "instances": 1
+    },
+    {
+      "name": "valley-tree-willow-bole",
+      "vertices": 2772,
+      "instances": 2
+    },
+    {
+      "name": "valley-tree-rowan-bole",
+      "vertices": 2916,
+      "instances": 4
+    },
+    {
+      "name": "valley-tree-lime-bole",
+      "vertices": 3264,
+      "instances": 4
+    },
+    {
+      "name": "valley-walk-posts",
+      "vertices": 14888,
+      "instances": 1
+    },
+    {
+      "name": "static-batch:authored-factory-exterior:0:67",
       "vertices": 1622,
       "instances": 1
     },
     {
-      "name": "static-merge:authored-factory-exterior:1:32",
-      "vertices": 545424,
-      "instances": 1
-    },
-    {
-      "name": "static-merge:authored-factory-exterior:2:0",
-      "vertices": 214566,
+      "name": "static-merge:authored-factory-exterior:1:31",
+      "vertices": 727053,
       "instances": 1
     },
     {
       "name": "TownhallBody",
-      "vertices": 15310,
+      "vertices": 15542,
       "instances": 1
     },
     {
@@ -622,8 +652,13 @@
       "instances": 1
     },
     {
+      "name": "flag-parish",
+      "vertices": 133,
+      "instances": 1
+    },
+    {
       "name": "PubBody",
-      "vertices": 11853,
+      "vertices": 16195,
       "instances": 1
     },
     {
@@ -633,27 +668,12 @@
     },
     {
       "name": "SchoolBody",
-      "vertices": 9624,
-      "instances": 1
-    },
-    {
-      "name": "ShopBody",
-      "vertices": 10472,
-      "instances": 1
-    },
-    {
-      "name": "ShopBody",
-      "vertices": 10472,
-      "instances": 1
-    },
-    {
-      "name": "ShopBody",
-      "vertices": 11512,
+      "vertices": 10872,
       "instances": 1
     },
     {
       "name": "",
-      "vertices": 20472,
+      "vertices": 49680,
       "instances": 1
     },
     {
@@ -688,18 +708,18 @@
     },
     {
       "name": "duckpond-natural-water-and-retained-bank",
-      "vertices": 13164,
+      "vertices": 13932,
       "instances": 1
     },
     {
       "name": "",
       "vertices": 510,
-      "instances": 10
+      "instances": 11
     },
     {
       "name": "",
       "vertices": 333,
-      "instances": 10
+      "instances": 11
     },
     {
       "name": "civic-lamp-housings",
@@ -712,62 +732,62 @@
       "instances": 1
     },
     {
-      "name": "tree-trunks",
-      "vertices": 720,
+      "name": "square-trim",
+      "vertices": 90753,
       "instances": 1
     },
     {
-      "name": "tree-crown-branches",
-      "vertices": 182,
+      "name": "square-brick",
+      "vertices": 3431,
       "instances": 1
     },
     {
-      "name": "tree-trunks",
-      "vertices": 648,
-      "instances": 2
-    },
-    {
-      "name": "tree-crown-branches",
-      "vertices": 210,
-      "instances": 2
+      "name": "village-door-rooms",
+      "vertices": 15958,
+      "instances": 1
     },
     {
       "name": "static-merge:authored-village:0:6",
-      "vertices": 324,
+      "vertices": 216,
       "instances": 1
     },
     {
       "name": "static-merge:authored-village:0:8",
-      "vertices": 144,
+      "vertices": 96,
       "instances": 1
     },
     {
       "name": "static-merge:authored-village:0:9",
-      "vertices": 144,
+      "vertices": 96,
       "instances": 1
     },
     {
       "name": "static-merge:authored-village:0:10",
-      "vertices": 391179,
+      "vertices": 206103,
       "instances": 1
     },
     {
-      "name": "static-merge:authored-village:0:15",
-      "vertices": 144,
+      "name": "static-merge:authored-village:0:11",
+      "vertices": 53670,
       "instances": 1
     },
     {
       "name": "static-merge:authored-village:0:16",
-      "vertices": 770178,
+      "vertices": 96,
       "instances": 1
     },
     {
       "name": "static-merge:authored-village:0:17",
-      "vertices": 24720,
+      "vertices": 389082,
       "instances": 1
     },
     {
       "name": "static-merge:authored-village:0:18",
+      "vertices": 17492,
+      "instances": 1
+    },
+    {
+      "name": "static-merge:authored-village:0:19",
       "vertices": 96636,
       "instances": 1
     },
@@ -788,154 +808,154 @@
     },
     {
       "name": "town-hall-ramp-rails",
-      "vertices": 59616,
+      "vertices": 45120,
       "instances": 1
     }
   ],
   "exclusions": {
-    "alphaOrMoving": 52
+    "alphaOrMoving": 70
   },
   "dynamicLocalShadows": false,
-  "inputSha256": "bb4fde954d645746d316802acd7f22cd5b20f85ae53de7cd16086152b8a4cb30",
-  "atlasSha256": "1e551f2663a0e4563470522aca8f58fc01512c8350f6d0bb30f9b91218cf63b6",
+  "inputSha256": "fec3151852995fe7b6c4ffbfdf07f82d9f19df4ee922d6377f359e29fb8abbeb",
+  "atlasSha256": "c350371a2db04f6d4fb64e525a5b44fa18d8af0cd255a4d98af577c1321defb6",
   "bakerSha256": "ababf470229a528d5dbb4f7b0a9c7a6fcad0869122b3a781bde5adc4e886bad2",
-  "vertices": 2346630,
-  "triangles": 832859,
-  "elapsedSeconds": 21.4,
+  "vertices": 1971978,
+  "triangles": 722506,
+  "elapsedSeconds": 18.24,
   "sourceReceipts": [
     {
       "id": "hall-west",
-      "blockedRays": 80376,
+      "blockedRays": 80148,
       "rays": 98304
     },
     {
       "id": "hall-east",
-      "blockedRays": 80222,
+      "blockedRays": 80054,
       "rays": 98304
     },
     {
       "id": "hall-sign",
-      "blockedRays": 67270,
+      "blockedRays": 67248,
       "rays": 98304
     },
     {
       "id": "post-left",
-      "blockedRays": 64257,
+      "blockedRays": 67858,
       "rays": 98304
     },
     {
       "id": "post-fountain",
-      "blockedRays": 77348,
+      "blockedRays": 79328,
       "rays": 98304
     },
     {
       "id": "post-garden",
-      "blockedRays": 57664,
+      "blockedRays": 61250,
       "rays": 98304
     },
     {
       "id": "post-right",
-      "blockedRays": 58261,
+      "blockedRays": 65570,
       "rays": 98304
     },
     {
       "id": "shed-wall",
-      "blockedRays": 61386,
+      "blockedRays": 64283,
       "rays": 98304
     },
     {
       "id": "hall-verge",
-      "blockedRays": 88748,
+      "blockedRays": 88679,
       "rays": 98304
     },
     {
       "id": "hall-front-west",
-      "blockedRays": 84505,
+      "blockedRays": 84092,
       "rays": 98304
     },
     {
       "id": "hall-front-east",
-      "blockedRays": 78346,
+      "blockedRays": 76462,
       "rays": 98304
     },
     {
       "id": "hall-side-near",
-      "blockedRays": 95354,
+      "blockedRays": 95342,
       "rays": 98304
     },
     {
       "id": "hall-side-far",
-      "blockedRays": 85038,
+      "blockedRays": 84748,
       "rays": 98304
     },
     {
       "id": "fountain-border",
-      "blockedRays": 51257,
+      "blockedRays": 50563,
       "rays": 98304
     },
     {
       "id": "tree-inner",
-      "blockedRays": 31565,
+      "blockedRays": 32883,
       "rays": 98304
     },
     {
       "id": "gate-inner",
-      "blockedRays": 41907,
+      "blockedRays": 53303,
       "rays": 98304
     },
     {
       "id": "gate-outer",
-      "blockedRays": 41744,
+      "blockedRays": 57881,
       "rays": 98304
     },
     {
       "id": "shed-bed-west",
-      "blockedRays": 43596,
+      "blockedRays": 44992,
       "rays": 98304
     },
     {
       "id": "shed-bed-east",
-      "blockedRays": 35075,
+      "blockedRays": 35561,
       "rays": 98304
     },
     {
       "id": "tree-middle",
-      "blockedRays": 34149,
+      "blockedRays": 37397,
       "rays": 98304
     },
     {
       "id": "tree-near",
-      "blockedRays": 31385,
+      "blockedRays": 36134,
       "rays": 98304
     },
     {
       "id": "verge-near",
-      "blockedRays": 25254,
+      "blockedRays": 38648,
       "rays": 98304
     },
     {
       "id": "hall-front-window--4.3",
-      "blockedRays": 52720,
+      "blockedRays": 52158,
       "rays": 98304
     },
     {
       "id": "hall-front-window-4.3",
-      "blockedRays": 55901,
+      "blockedRays": 55588,
       "rays": 98304
     },
     {
       "id": "hall-side-window-16.8",
-      "blockedRays": 51591,
+      "blockedRays": 51590,
       "rays": 98304
     },
     {
       "id": "hall-side-window-20",
-      "blockedRays": 54331,
+      "blockedRays": 54310,
       "rays": 98304
     },
     {
       "id": "hall-side-window-23.2",
-      "blockedRays": 51056,
+      "blockedRays": 50844,
       "rays": 98304
     }
   ],
@@ -945,27 +965,26 @@
       "public/models/village/postbox.glb": "ac9e7fddafe4149bbf67a5874785818145921439d3e4b65896d252d945a7952c",
       "public/models/village/pub.glb": "264503aa7bedbc7f97bac7bfbfdb7dac37318521242ce550555e42d1a1496cdc",
       "public/models/village/school.glb": "25800bdb52961af6af800f349c2cbb58dd5f443da5f2d9f9f49e968900b4c468",
-      "public/models/village/shop.glb": "b848a6891f417f62d36b6c051897e3196618139a4c005931d72930d0eaa4a4e4",
       "public/models/village/townhall.glb": "1ee31130f14d3366795f7cd6f719976be6ae54c5a2fea7a934b055ec87dd8cd8",
       "public/models/village/wishingwell.glb": "ec3e3e54ecfe0d2ba7b74f95e9dc7724a3f15c90e769ff29c2dbed966c933240"
     },
     "villageGardenPositions": [
-      "cfce6fd22b6eb0248051372e02a1f36610a96bb82d10a0d7e309f217685bc115",
+      "e13291d67d6a9e13330216ac185ac17cc41559ac497d3b5b67c02e241c32521e",
       "58878f3dbe581bc21eefe9f8176f21b6352b7abcb3d35fde50c083fc48c318f6",
-      "42dda835e1fb6db156bb81a79f2974b27e42796b03cc85f480d5325758914266",
-      "897093d75cdb3d3c97fc505e89826e0d77d8f1722a3db90c35702bb5b4c672ea",
+      "e09bbe9542d51ad7aa23c7fd154bc75f0a53f409afe8804f008a8ecee25b66ee",
+      "cb6b96e89763221781d9c3b954cfad2acbe30477039659975cc4d36eeb9d7d40",
       "32c990fd18097bb1d80eb7c4306ae2e14aaf7f387c8178fe686298adcf132870",
-      "a63ecfa88e4cf44238456736edaba66338b4553b9936780f61f98f704d092148",
-      "58a078423f0bdd1a765ace6c7f9906875c1a658b6f2842dd18e147b22372e212",
+      "6bbfbbe5249620d507f61f1dece501d3c7ed37d564314e8c8dd0ab3d9ba570ca",
+      "4a4d71b186c78312cf329e8e0e5e79844e77a0112ff067af9c2f91843bd12288",
       "0e3b36611bb21694e2937379c8e732e2e66e39e141ab598c3c38a966b7f95464",
-      "c7f96e8bd0261bf67d06cd3a25585e0b44d6da28a54d3d9c5383f6019f453343",
-      "4589064b24e052faa99bd27e6a80486b8480f2add488caf122862cc5cca42c50",
+      "af1085e215b4683daa3089ecd9fcff112c72fccdf61915834b9514aa1cfb49b9",
+      "4d9055f6d3d008025a168225b5ff45ad616d476d34a3cfca032ee05f9b9a2536",
       "3a3cda642438e77b89ba59ef0987d54b2a38addcd790cedeaea68540459954c7",
-      "e0f42fa5c157bdba273fbbb5478ae9440931bc02b66000b061384b26277026d4",
-      "5c042acb730bd16d1889d3cd0cd5d542640fdabe1edc2cba16b956db0c466a51",
+      "35ff88af9b76526c995d962973775c3aaa1f8c11c96e885d2aaacf684eb8a91b",
+      "c36d980b85c6831f2163c5b8f4b0d4cbfd55e60db407799cddaee0b0d142932e",
       "5ade559333214fe102d81f90fe82dfef11824c3545aea0765960062ff1911664",
-      "b9fa42f2a8140de5880fcb9b75def343402d72202a75857bd0da3ae738268612",
-      "e4e6adc351b460e2bb37f89e0b52cace9dbff25e3afcc1cf7fe019d74e409904"
+      "a2a600ada635bd2f5bb7e563dd1016f14f27924519d0333d07d0f879198ea067",
+      "55de0db4b56520f75a768c4a6633a609b357c11b7ad7b4581125b4abfc7eaa27"
     ],
     "townHallHedgePositions": "0f55a0e257b1841f6046a3484bbf2fdd340611c8b931bfcc29422b8d22f4641b",
     "townHallRamp": "937fba34a19251b6c37bd09e2ec7225b1c0dab12d8399a1e73e27f9154524c76"

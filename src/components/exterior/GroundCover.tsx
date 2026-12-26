@@ -1,24 +1,35 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import {
-  FOLIAGE_ALPHA_TEST,
-  generateMeadowAtlas,
-  MEADOW_CELL_PAD,
-  MEADOW_CELLS,
-} from '../../textures/foliage';
+import { MEADOW_CELL_PAD, MEADOW_CELLS } from '../../textures/foliage';
+import { lightBothSides } from '../scenery/bothSides';
 import { applyWindShader } from '../scenery/WindDriver';
+import { applyFoliageShading, FOLIAGE_SHADING_VERSION } from '../scenery/foliageShading';
 import {
-  applyFoliageCoverage,
-  applyFoliageShading,
-  FOLIAGE_SHADING_VERSION,
-} from '../scenery/foliageShading';
+  GROUND_COVER_FADE,
+  GROUND_COVER_REACH,
+  groundCoverMaterial,
+  withReachFade,
+} from '../scenery/groundCoverMaterial';
 import { encodeFoliageDepth } from '../scenery/leafCloud';
 import { useVegetationDensity } from '../scenery/InstancedFoliage';
 import { composeWorldSurface } from '../../utils/worldSurface';
 import { onVisualTerm } from '../../runtime/visualTerms';
-import { getLandmarkBounds, SITE_LAYOUT } from '../../constants/siteLayout';
-import { onRealmWalk } from '../../constants/publicRealmLayout';
+import {
+  GAS_STATION_SITE,
+  getLandmarkBounds,
+  SITE_LAYOUT,
+  STATION_LAYBY,
+} from '../../constants/siteLayout';
+import { inMeadowRow } from '../../constants/meadowWay';
+import {
+  FRONT_POND_APPROACH,
+  inRealmPath,
+  onRealmWalk,
+  type RealmPath,
+} from '../../constants/publicRealmLayout';
+import { canalBankFooting, canalBankHeight } from '../../constants/canalBanks';
+import { DOORS_OPEN } from '../../simulation/doorways';
 import {
   getDistanceToRiver,
   MILLOS_RIVER_CONFIG,
@@ -36,9 +47,25 @@ import {
   treeSiteClear,
 } from './ExteriorVegetation';
 import { clearOfFarm } from './floraPlanting';
+import { canalBankTufts } from './canalBankTufts';
+import { kerbTufts } from './kerbTufts';
 import { canalEastBankSections, canalFootingRects } from './canalOutletGeometry';
-import { lakeShorelineFactor } from './organicLakeGeometry';
-import { grassAlbedoAt, GRASS_PALETTE, groundCharacterAt } from '../terrain/groundCharacter';
+import { LAKE_SUNK, lakeShorelineFactor } from './organicLakeGeometry';
+import { LAKE_BASIN } from '../terrain/lakeBasin';
+import { GRASS_PALETTE, groundCharacterAt } from '../terrain/groundCharacter';
+import { meadowAlbedoAt, meadowClumpTint } from '../terrain/meadowColour';
+import { artOn } from '../../runtime/artSwitches';
+import { inFarmPlot, inWideWheat } from '../wheat/wideFields';
+import { onCornGround } from '../../constants/farmFields';
+import { PERIMETER_KERB_CROSSINGS } from './perimeterKerbLayout';
+import { useArtSwitch } from '../../runtime/useArtSwitch';
+import { walkDrifts } from '../scenery/valleyWalk/walkDrifts';
+import { RAIL_RIDGE_ON, railRidgeAt } from '../../constants/railRidge';
+import { leanOnRidge, ridgeGrass, ridgeTufts } from './railRidge';
+import { roadRidgeAt } from '../../constants/roadRidge';
+import { roadRidgeTufts } from './roadRidge';
+import { byLakeTable, hemTufts, lawnTufts, onHem } from './lawnTufts';
+import { sampleSceneryGroundHeight } from '../environment/foothillGround';
 
 /** The meadow grass's linear albedo, which the atlas's grass is authored to. */
 const MEADOW_LINEAR = new THREE.Color(GRASS_PALETTE.meadow);
@@ -74,8 +101,7 @@ const SIZE: Record<GroundCoverKind, readonly [number, number, number, number]> =
   fern: [0.9, 1.35, 0.55, 0.85],
 };
 
-export const GROUND_COVER_REACH = 85;
-export const GROUND_COVER_FADE = 58;
+export { GROUND_COVER_FADE, GROUND_COVER_REACH };
 /** How far ahead of the camera, along its view, the drawn disc is centred. */
 export const LOOK_AHEAD = 32;
 
@@ -122,6 +148,11 @@ export function createGroundCoverClump(cell: number): THREE.BufferGeometry {
 const REED_GREENS = ['#55663a', '#6b7a42', '#41593a', '#5f6e3c'].map((hex) => new THREE.Color(hex));
 const REED_DRY_TIP = new THREE.Color('#9a8f5c');
 const REED_HEAD = new THREE.Color('#5a4631');
+/** ART finWater: reeds grow out of a tuft of mud and old roots at the water's face. */
+const ROOTED = artOn('finWater');
+const REED_MUD = new THREE.Color('#1f1b12');
+/** The ponds' water stands at this height (`Pond`). */
+const POND_LEVEL = 0.15;
 
 /**
  * A reed and rush clump as real blades: fourteen tapering, arching strips of
@@ -153,12 +184,15 @@ export function createReedClump(): THREE.BufferGeometry {
     const rows = 3;
     for (let row = 0; row < rows; row++) {
       const t = row / (rows - 1);
-      const half = row === rows - 1 ? 0.0015 : width * (1 - t * 0.8);
-      const x = rootX + Math.sin(yaw) * bend * t * t;
-      const z = rootZ + Math.cos(yaw) * bend * t * t;
+      const half = row === rows - 1 ? 0.0015 : width * (ROOTED && row === 0 ? 0.42 : 1 - t * 0.8);
+      // Close together at the root, and apart from there up.
+      const gather = ROOTED ? 0.45 + 0.55 * t : 1;
+      const x = rootX * gather + Math.sin(yaw) * bend * t * t;
+      const z = rootZ * gather + Math.cos(yaw) * bend * t * t;
       const y = height * (t - 0.12 * t * t);
       c.copy(base).multiplyScalar(0.72 + 0.4 * t);
       c.lerp(REED_DRY_TIP, dry * t * t);
+      if (ROOTED && row === 0) c.lerp(REED_MUD, 0.8);
       for (const side of [-1, 0, 1]) {
         position.push(
           x + Math.cos(yaw) * half * side,
@@ -213,6 +247,27 @@ export function createReedClump(): THREE.BufferGeometry {
     const hi = head.getIndex();
     if (hi) for (let k = 0; k < hi.count; k++) index.push(first + hi.getX(k));
     head.dispose();
+  }
+  if (ROOTED) {
+    // The tuft itself: a low lump of mud that stands a hand clear of the water.
+    const first = position.length / 3;
+    const sides = 6;
+    for (const [r, y] of [
+      [0.27, -0.25],
+      [0.13, 0.11],
+    ])
+      for (let k = 0; k < sides; k++) {
+        const a = (k / sides) * Math.PI * 2;
+        const out = r * (0.75 + 0.5 * hash2(k * 2.1, r * 9));
+        position.push(Math.cos(a) * out, y + 0.03 * hash2(k, 6.6), Math.sin(a) * out);
+        color.push(REED_MUD.r, REED_MUD.g, REED_MUD.b);
+      }
+    position.push(0, 0.17, 0);
+    color.push(REED_MUD.r * 1.5, REED_MUD.g * 1.5, REED_MUD.b * 1.3);
+    for (let k = 0; k < sides; k++) {
+      const [a, b] = [first + k, first + ((k + 1) % sides)];
+      index.push(a, a + sides, b, b, a + sides, b + sides, a + sides, first + 2 * sides, b + sides);
+    }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
@@ -330,6 +385,18 @@ function cellOpen(x: number, z: number): boolean {
   if (x > VILLAGE.minX - 3 && x < VILLAGE.maxX + 3 && z > VILLAGE.minZ - 3 && z < VILLAGE.maxZ + 3)
     return false;
   if (!clearOfFarm(x, z, 3)) return false;
+  // Nothing grows in a road tunnel: the regions round it end at z 230, the bore does not.
+  if (
+    artOn('A9') &&
+    Object.values(SITE_LAYOUT.roadTunnels).some(
+      ({ position: [tx, , tz] }) => Math.abs(x - tx) < 9.5 && (z - tz) * Math.sign(tz) > -12
+    )
+  )
+    return false;
+  // Read once, as the page loads: no long grass or flowers in the wheat.
+  if (artOn('E7') && (inWideWheat(x, z, 2) || inFarmPlot(x, z))) return false;
+  // Nor in the stubble round it (finFields).
+  if (onCornGround(x, z)) return false;
   if (getDistanceToRiver(x, z, MILLOS_RIVER_CONFIG) < MILLOS_RIVER_CONFIG.width / 2 + 4)
     return false;
   return MILLOS_TERRAIN_REGIONS.every(
@@ -338,6 +405,41 @@ function cellOpen(x: number, z: number): boolean {
       signedDistanceToShape(x, z, region.shape) > regionClearance(region) + 3.5
   );
 }
+
+/**
+ * On the parked cars' strip by the petrol station or the throat that joins it to the
+ * access road (`createStationAccessSurface`), or near enough for a clump to reach over them.
+ */
+export const onStationLayby = (x: number, z: number): boolean =>
+  (Math.abs(x - STATION_LAYBY.x) < STATION_LAYBY.width / 2 + 0.6 &&
+    Math.abs(z - STATION_LAYBY.z) < STATION_LAYBY.depth / 2 + 0.6) ||
+  (Math.abs(x + 63) < 2.5 + 0.6 && z > STATION_LAYBY.z && z < GAS_STATION_SITE.access.centreZ);
+
+/** finFields: every clump is weighed where it stands, not by the middle of its 4 m square. */
+const WEIGHED = artOn('finFields');
+/** Every footway the planting keeps off: the realm's walks, and those `onRealmWalk` never heard of. */
+const OTHER_WALKS: readonly RealmPath[] = [
+  ...PERIMETER_KERB_CROSSINGS,
+  ...FRONT_POND_APPROACH.map(
+    ({ start, end, width }): RealmPath => ({
+      start: [start[0], start[2]],
+      end: [end[0], end[2]],
+      width,
+    })
+  ),
+];
+export const onAnyWalk = (x: number, z: number, margin: number): boolean =>
+  onRealmWalk(x, z, margin) || OTHER_WALKS.some((p) => inRealmPath(x, z, p, margin));
+/** How much of the long grass's own thickness stands here, 0 to 1: `driftAt`'s 0.5 to 0.66. */
+const thickness = (x: number, z: number) =>
+  THREE.MathUtils.clamp((driftAt(x, z) - 0.5) / 0.16, 0, 1);
+/** Corners of a cell, from its middle, in half cells. */
+const CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
+] as const;
 
 /** Per clump, `STRIDE` floats: x, y, z, width, height, yaw, tint r, g, b. */
 export type GroundCoverPlacements = Record<GroundCoverKind, Float32Array>;
@@ -357,12 +459,16 @@ interface CoverBase {
   water: Uint8Array;
 }
 let coverBase: Record<GroundCoverKind, CoverBase> | null = null;
+/** Whether `coverBase` was tinted to the A4 meadow: a switch places it again. */
+let coverWarm = false;
 
 /** Numeric key of an 8 m trunk bin (no string keys in the per-cell loop). */
 const trunkBinKey = (bx: number, bz: number) => (bx + 4096) * 8192 + (bz + 4096);
 
 function groundCoverBase(): Record<GroundCoverKind, CoverBase> {
-  if (coverBase) return coverBase;
+  const warm = artOn('A4');
+  if (coverBase && coverWarm === warm) return coverBase;
+  coverWarm = warm;
   const out: Record<GroundCoverKind, number[]> = {
     longGrass: [],
     wildflowers: [],
@@ -435,12 +541,18 @@ function groundCoverBase(): Record<GroundCoverKind, CoverBase> {
     heightScale = 1,
     turf?: THREE.Color
   ) => {
-    if (!water && onFooting(x, z)) return;
+    // finWater: the banks cover the towpath's gravel, and grass stands on them.
+    if (!water && onFooting(x, z) && canalBankHeight(x, z) === null) return;
     const [w0, w1, h0, h1] = SIZE[kind];
     // Tinted by the turf it stands in: the card's mean
     // matches the meadow palette, so the tint is the ground's departure from it.
     if (turf) albedo.copy(turf);
-    else grassAlbedoAt(x, z, albedo);
+    else meadowAlbedoAt(x, z, albedo);
+    // endHills: a bank turned from the sun is darker than the card upright on it, and some
+    // of it bears nothing; nor does the ground at a picnic table. 1 while the switch is off.
+    const bank = water ? 1 : byLakeTable(x, z) ? 0 : ridgeGrass(x, z);
+    if (bank <= 0) return;
+    if (bank < 1) albedo.multiplyScalar(bank);
     outX[kind].push(x);
     outZ[kind].push(z);
     outWater[kind].push(water ? 1 : 0);
@@ -448,17 +560,36 @@ function groundCoverBase(): Record<GroundCoverKind, CoverBase> {
       x,
       0,
       z,
-      w0 + (w1 - w0) * hash2(r, x),
+      (w0 + (w1 - w0) * hash2(r, x)) *
+        (WEIGHED && !water ? 0.5 + 0.5 * Math.min(1, heightScale) : 1),
       (h0 + (h1 - h0) * hash2(z, r)) * heightScale,
       hash2(x + r, z) * Math.PI * 2,
-      THREE.MathUtils.clamp(albedo.r / MEADOW_LINEAR.r, 0.75, 1.35),
-      THREE.MathUtils.clamp(albedo.g / MEADOW_LINEAR.g, 0.75, 1.35),
-      THREE.MathUtils.clamp(albedo.b / MEADOW_LINEAR.b, 0.75, 1.35)
+      ...(warm
+        ? meadowClumpTint(albedo)
+        : // ART A4: goes when A4 is on for good
+          [
+            THREE.MathUtils.clamp(albedo.r / MEADOW_LINEAR.r, 0.75, 1.35),
+            THREE.MathUtils.clamp(albedo.g / MEADOW_LINEAR.g, 0.75, 1.35),
+            THREE.MathUtils.clamp(albedo.b / MEADOW_LINEAR.b, 0.75, 1.35),
+          ])
     );
+    // The tint above stops at 0.7: the rest of the bank's shade goes on behind it.
+    if (bank < 1) {
+      const row = out[kind];
+      for (let k = row.length - 3; k < row.length; k++) row[k] *= bank;
+    }
   };
 
   const CELL = 4;
   const R = SITE_LAYOUT.world.radius;
+  // Four cells share a corner, so each is asked about once.
+  const corners = new Map<number, boolean>();
+  const cornerOpen = (x: number, z: number): boolean => {
+    const key = x * 4096 + z;
+    let open = corners.get(key);
+    if (open === undefined) corners.set(key, (open = cellOpen(x, z)));
+    return open;
+  };
   for (let cx = -R; cx < R; cx += CELL)
     for (let cz = -R; cz < R; cz += CELL) {
       const mx = cx + CELL / 2;
@@ -466,8 +597,19 @@ function groundCoverBase(): Record<GroundCoverKind, CoverBase> {
       // Cheapest tests first: most cells fail the drift, before the site test.
       const trunk = nearestTrunk(mx, mz);
       const shade = trunk < 7.5;
-      const density = shade ? 0.55 : THREE.MathUtils.clamp((driftAt(mx, mz) - 0.5) / 0.16, 0, 1);
-      if (density <= 0 || !cellOpen(mx, mz)) continue;
+      let density = shade ? 0.55 : THREE.MathUtils.clamp((driftAt(mx, mz) - 0.5) / 0.16, 0, 1);
+      // Where the drift, or the ground that may carry it, ends inside this square.
+      let border = false;
+      if (WEIGHED && !shade) {
+        for (const [i, j] of CORNERS)
+          density = Math.max(density, thickness(mx + (i * CELL) / 2, mz + (j * CELL) / 2));
+        if (density <= 0) continue;
+        let open = cellOpen(mx, mz) ? 1 : 0;
+        for (const [i, j] of CORNERS)
+          if (cornerOpen(mx + (i * CELL) / 2, mz + (j * CELL) / 2)) open++;
+        if (!open) continue;
+        border = open < 5;
+      } else if (density <= 0 || !cellOpen(mx, mz)) continue;
       // The ground character, read once at the cell's centre: a cell well
       // inside mown lawn or worn earth is skipped whole, a cell well inside
       // meadow takes the centre's reading and turf for every clump, and only
@@ -475,16 +617,34 @@ function groundCoverBase(): Record<GroundCoverKind, CoverBase> {
       const centre = groundCharacterAt(mx, mz);
       if (centre.wear > 0.65 || centre.kept > 0.85) continue;
       const settled = centre.wear < 0.35 && centre.kept < 0.15;
-      if (settled) grassAlbedoAt(mx, mz, cellTurf);
+      if (settled) meadowAlbedoAt(mx, mz, cellTurf);
       const turf = settled ? cellTurf : undefined;
       // Cells by a walk, water or hut are tested per clump.
-      const careful = onRealmWalk(mx, mz, 4) || !treeSiteClear(mx, mz, 3.5);
+      const careful =
+        (WEIGHED ? onAnyWalk(mx, mz, 4.5) : onRealmWalk(mx, mz, 4)) || !treeSiteClear(mx, mz, 3.5);
       const nearLakePaths = onLakeFootRing(mx, mz, LAKE_PATH_VERGE + 3);
       const count = Math.round(density * 30);
       for (let k = 0; k < count; k++) {
         const x = cx + hash2(mx + k * 1.7, mz) * CELL;
         const z = cz + hash2(mz - k * 2.3, mx) * CELL;
-        if (careful && (onRealmWalk(x, z, 0.8) || !treeSiteClear(x, z, 0.8))) continue;
+        // It thins and sinks into the turf over its last strides, whatever ends it.
+        const bole = shade ? nearestTrunk(x, z) : Infinity;
+        let own = 1;
+        if (WEIGHED) {
+          own = thickness(x, z);
+          if (shade) own = Math.max(own, 1 - THREE.MathUtils.smoothstep(bole, 4, 7.4));
+          if (hash2(x + 3.3, z - 1.7) * (shade ? 1 : density) > own + 0.06) continue;
+        }
+        if (
+          careful &&
+          ((WEIGHED
+            ? onAnyWalk(x, z, 0.8 + 0.9 * hash2(z + 9.1, x)) // no edge ruled along the path
+            : onRealmWalk(x, z, 0.8)) ||
+            !treeSiteClear(x, z, 0.8))
+        )
+          continue;
+        // C15: nothing grows on the shop floors, now that a door there opens.
+        if (DOORS_OPEN && inMeadowRow(x, z)) continue;
         // The lake loop and its approach turn keep a mown verge: tufts left in
         // the strip between them read as litter on the lawn (`water`, D-141).
         if (nearLakePaths && onLakeFootRing(x, z, LAKE_PATH_VERGE)) continue;
@@ -493,11 +653,23 @@ function groundCoverBase(): Record<GroundCoverKind, CoverBase> {
         const { kept, wear, lush } = settled ? centre : groundCharacterAt(x, z);
         if (wear > 0.5 || kept > 0.7) continue;
         if (kept > 0.3 && hash2(x * 0.7, z * 1.3) > ((0.7 - kept) / 0.4) * 0.45) continue;
-        const heightScale = (lush > 0.6 ? 1.15 : lush < 0.35 ? 0.8 : 1) * (kept > 0.3 ? 0.7 : 1);
+        let heightScale = (lush > 0.6 ? 1.15 : lush < 0.35 ? 0.8 : 1) * (kept > 0.3 ? 0.7 : 1);
+        if (WEIGHED) {
+          if (border) {
+            // Asked a random stride away, so the ground's own edge is a ragged one.
+            const a = hash2(x, z) * Math.PI * 2,
+              far = 2.4 * hash2(z, x + 4.4);
+            if (!cellOpen(x + Math.cos(a) * far, z + Math.sin(a) * far)) continue;
+            own *= 0.55;
+          }
+          heightScale *= 0.42 + 0.58 * THREE.MathUtils.smoothstep(own, 0.05, 0.75);
+        }
+        // A15: nothing grows through the tarmac the parked cars stand on, or leans over its edge.
+        if (artOn('A15') && onStationLayby(x, z)) continue;
         const r = k * 0.37 + 0.11;
-        if (shade && nearestTrunk(x, z) < 7.5) {
+        if (bole < 7.5) {
           // Under the crowns: ferns among shorter grass, none against the bole.
-          if (nearestTrunk(x, z) < 1.1) continue;
+          if (bole < 1.1) continue;
           push(hash2(x, z + 5) < 0.55 ? 'fern' : 'longGrass', x, z, r, false, heightScale, turf);
           continue;
         }
@@ -520,7 +692,11 @@ function groundCoverBase(): Record<GroundCoverKind, CoverBase> {
     for (let k = 0; k < ring; k++) {
       if (valueNoise(k / 4, radius) < 0.5) continue;
       const angle = (k / ring) * Math.PI * 2 + hash2(k, radius) * 0.2;
-      const reach = radius - 1.6 + hash2(radius, k) * 1.2;
+      // ART finWater: the wider belt goes when finWater is on for good. It reached under the
+      // coping (half a metre in from the rim) and stood out in open water.
+      const reach = ROOTED
+        ? radius - 1.3 + hash2(radius, k) * 0.55
+        : radius - 1.6 + hash2(radius, k) * 1.2;
       const x = position[0] + Math.cos(angle) * reach;
       const z = position[2] + Math.sin(angle) * reach;
       if (onRealmWalk(x, z, 0.6)) continue;
@@ -598,6 +774,30 @@ function groundCoverBase(): Record<GroundCoverKind, CoverBase> {
     }
   }
 
+  if (artOn('E9')) walkDrifts(push);
+  if (artOn('finPaving')) kerbTufts(push);
+  if (artOn('finWater')) canalBankTufts(push);
+  if (artOn('endFarm'))
+    roadRidgeTufts((kind, x, z, r, height, light) => {
+      const row = out[kind];
+      const from = row.length + 6;
+      push(kind, x, z, r, false, height);
+      for (let k = from; k < row.length; k++) row[k] *= light;
+    });
+  if (artOn('endHills')) {
+    // Lit from above they stand paler than the turf, and by themselves they read as spots.
+    const low = new THREE.Color();
+    const sunk =
+      (share: number): typeof push =>
+      (kind, x, z, r, water, heightScale) => {
+        meadowAlbedoAt(x, z, low);
+        push(kind, x, z, r, water, heightScale, low.multiplyScalar(share));
+      };
+    ridgeTufts(sunk(0.46));
+    hemTufts(sunk(0.66));
+    lawnTufts(sunk(0.66), (x, z) => onAnyWalk(x, z, 0.7) || !treeSiteClear(x, z, 0.5));
+  }
+
   coverBase = Object.fromEntries(
     GROUND_COVER_KINDS.map((kind) => [
       kind,
@@ -619,14 +819,39 @@ function groundCoverBase(): Record<GroundCoverKind, CoverBase> {
  */
 export function groundCoverPlacements(segments: number): GroundCoverPlacements {
   const base = groundCoverBase();
-  const waterLine = SITE_LAYOUT.datum.water - 0.25;
+  const pondLine = SITE_LAYOUT.datum.water - 0.25;
+  // Reeds stand in no more than 0.32 m of the lake's water, wherever its level is.
+  const lakeLine = LAKE_SUNK ? LAKE_BASIN.waterLevel - 0.32 : pondLine;
   return Object.fromEntries(
     GROUND_COVER_KINDS.map((kind) => {
       const { data, x, z, water } = base[kind];
       const placed = data.slice();
       for (let i = 0; i < x.length; i++) {
-        const ground = sampleTerrainGroundHeight(x[i], z[i], segments);
+        const lawn = sampleTerrainGroundHeight(x[i], z[i], segments);
+        // finWater: a clump by the canal stands on its bank (null while the switch is off).
+        const bank = canalBankFooting(x[i], z[i]);
+        // endHills: and one on the railway's hillside, on that (null while the switch is off).
+        // endFarm: the same on the hillside the roads go into.
+        const ridge = railRidgeAt(x[i], z[i]) ?? roadRidgeAt(x[i], z[i]);
+        const hill =
+          artOn('endHills') && onHem(x[i], z[i])
+            ? sampleSceneryGroundHeight(x[i], z[i], segments) - SITE_LAYOUT.datum.terrain
+            : lawn;
+        const ground = Math.max(
+          lawn,
+          hill,
+          bank === null ? lawn : bank - SITE_LAYOUT.datum.terrain,
+          ridge === null ? lawn : ridge - SITE_LAYOUT.datum.terrain
+        );
+        const inLake = Math.hypot(x[i] - LAKE_BASIN.x, z[i] - LAKE_BASIN.z) < 25;
+        const waterLine = inLake ? lakeLine : pondLine;
         placed[i * STRIDE + 1] = (water[i] ? Math.max(ground, waterLine) : ground) - 0.03;
+        if (ROOTED && water[i] && ground < waterLine) {
+          // Up to where its roots are seen: the tips stay as high as they were.
+          const lift = (inLake ? LAKE_BASIN.waterLevel : POND_LEVEL) - 0.05 - (waterLine - 0.03);
+          placed[i * STRIDE + 1] += lift;
+          placed[i * STRIDE + 4] = Math.max(0.3, placed[i * STRIDE + 4] - lift);
+        }
       }
       return [kind, placed];
     })
@@ -634,50 +859,6 @@ export function groundCoverPlacements(segments: number): GroundCoverPlacements {
 }
 
 // --- material --------------------------------------------------------------
-
-let groundCoverMaterialOnce: THREE.MeshStandardMaterial | null = null;
-
-/** The one ground-cover material, its atlas painted on first mount, never at import. */
-function groundCoverMaterial(): THREE.MeshStandardMaterial {
-  if (groundCoverMaterialOnce) return groundCoverMaterialOnce;
-  const material = new THREE.MeshStandardMaterial({
-    map: generateMeadowAtlas(512),
-    roughness: 0.9,
-    metalness: 0,
-    alphaTest: FOLIAGE_ALPHA_TEST,
-    side: THREE.DoubleSide,
-  });
-  applyWindShader(material, {
-    heightRef: 0.7,
-    strengthScale: 1,
-    cacheKey: 'millos_groundcover_v1',
-  });
-  applyFoliageShading(material);
-  withReachFade(material);
-  composeWorldSurface(material, 'vegetation', {
-    cacheKey: `millos_groundcover_v1_${FOLIAGE_SHADING_VERSION}`,
-    worldRest: true,
-  });
-  groundCoverMaterialOnce = applyFoliageCoverage(material);
-  return material;
-}
-
-/** Shrink each clump to nothing over its last metres of reach, about its
- *  root, so the drawn disc has no edge. */
-function withReachFade(material: THREE.MeshStandardMaterial) {
-  const host = material.onBeforeCompile;
-  material.onBeforeCompile = (shader, renderer) => {
-    host.call(material, shader, renderer);
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <project_vertex>',
-      `{
-  vec4 folCoverRoot = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
-  transformed *= 1.0 - smoothstep( ${GROUND_COVER_FADE.toFixed(1)}, ${GROUND_COVER_REACH.toFixed(1)}, distance( folCoverRoot.xyz, cameraPosition ) );
-}
-#include <project_vertex>`
-    );
-  };
-}
 
 let reedMaterialOnce: THREE.MeshStandardMaterial | null = null;
 
@@ -699,11 +880,13 @@ function reedMaterial(): THREE.MeshStandardMaterial {
     strengthScale: 1.2,
     cacheKey: 'millos_groundcover_reeds_v1',
   });
-  applyFoliageShading(material);
+  applyFoliageShading(material, 'grass');
   withReachFade(material);
+  if (artOn('E15')) lightBothSides(material);
   composeWorldSurface(material, 'vegetation', {
-    cacheKey: `millos_groundcover_reeds_v1_${FOLIAGE_SHADING_VERSION}`,
+    cacheKey: `millos_groundcover_reeds_v1_${FOLIAGE_SHADING_VERSION}${artOn('E15') ? '_sides' : ''}`,
     worldRest: true,
+    overrides: { weatherWet: artOn('A8') },
   });
   reedMaterialOnce = material;
   return material;
@@ -809,6 +992,9 @@ export function binGroundCover(placements: Float32Array, lean = 0): GroundCoverF
       const h = Math.sin(placements[p + 5] * 91.7) * 43758.5453;
       quaternion.multiply(tilt.setFromAxisAngle(across, lean * (h - Math.floor(h))));
     }
+    // endHills: on the railway's hillside a clump grows out of the slope, its root in it.
+    if (RAIL_RIDGE_ON && leanOnRidge(placements[p], placements[p + 2], quaternion))
+      position.y -= 0.1;
     scale.set(placements[p + 3], placements[p + 4], placements[p + 3]);
     matrix.compose(position, quaternion, scale).toArray(matrices, slot * 16);
     colors.set(placements.subarray(p + 6, p + 9), slot * 3);
@@ -911,7 +1097,9 @@ const fieldsBySegments = new Map<number, Record<GroundCoverKind, GroundCoverFiel
 
 /** Each plant's binned field at the heights of the `segments` grid, kept per grid. */
 function groundCoverFields(segments: number): Record<GroundCoverKind, GroundCoverField> {
-  const cached = fieldsBySegments.get(segments);
+  // Negative while the clumps carry the A4 meadow's tint.
+  const key = artOn('A4') ? -segments : segments;
+  const cached = fieldsBySegments.get(key);
   if (cached) return cached;
   const placements = groundCoverPlacements(segments);
   const fields = Object.fromEntries(
@@ -920,7 +1108,7 @@ function groundCoverFields(segments: number): Record<GroundCoverKind, GroundCove
       binGroundCover(placements[kind], kind === 'reeds' ? REED_LEAN : 0),
     ])
   ) as Record<GroundCoverKind, GroundCoverField>;
-  fieldsBySegments.set(segments, fields);
+  fieldsBySegments.set(key, fields);
   return fields;
 }
 
@@ -1026,7 +1214,12 @@ export function GroundCover() {
   // Placed and binned only on a tier that draws ground cover, once per
   // terrain grid: tiers that share a grid share the fields.
   const segments = getTerrainGridSegments(quality);
-  const fields = useMemo(() => (drawn ? groundCoverFields(segments) : null), [segments, drawn]);
+  const warm = useArtSwitch('A4');
+  const fields = useMemo(
+    () => (drawn ? groundCoverFields(segments) : null),
+    // `groundCoverFields` reads the switch itself; `warm` only asks again.
+    [segments, drawn, warm]
+  );
   const group = useRef<THREE.Group>(null);
   // Subscribed again once the group exists: the listener is called at once
   // with the term's current value, so a value set before placement is applied.
@@ -1042,7 +1235,7 @@ export function GroundCover() {
     <group name="flora-ground-cover" ref={group}>
       {GROUND_COVER_KINDS.map((kind, index) => (
         <GroundCoverKindMesh
-          key={`${kind}-${density}`}
+          key={`${kind}-${density}${warm ? '-warm' : ''}`}
           kind={kind}
           field={fields[kind]}
           capacity={Math.max(1, Math.round(CAPACITY[kind] * density))}

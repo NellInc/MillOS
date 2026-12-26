@@ -134,7 +134,7 @@ const VCLDiffPanelBody: React.FC = () => {
             <GitCompare className="w-4 h-4 text-cyan-400" aria-hidden="true" />
             <span className="text-xs font-medium text-cyan-300">{t('title')}</span>
             {hasChanges && (
-              <span className="px-1.5 py-0.5 rounded-full bg-green-500/20 text-[10px] tabular-nums text-green-300">
+              <span className="px-1.5 py-0.5 rounded-full bg-green-500/20 text-[0.6875rem] tabular-nums text-green-300">
                 {t('changeCount', { count: changeCount })}
               </span>
             )}
@@ -165,9 +165,9 @@ const VCLDiffPanelBody: React.FC = () => {
               {/* Previous */}
               <div>
                 <div className="flex items-center gap-1 mb-1">
-                  <span className="text-[10px] text-red-300 uppercase">{t('previous')}</span>
+                  <span className="text-[0.6875rem] text-red-300 uppercase">{t('previous')}</span>
                 </div>
-                <div className="font-mono text-[10px] text-slate-300 bg-slate-800/50 rounded p-2 break-all">
+                <div className="font-mono text-[0.6875rem] text-slate-300 bg-slate-800/50 rounded p-2 break-all">
                   {prevChars.map((char, i) => (
                     <span key={i} className={removed.has(i) ? 'bg-red-500/30 text-red-200' : ''}>
                       {char}
@@ -179,10 +179,10 @@ const VCLDiffPanelBody: React.FC = () => {
               {/* Current */}
               <div>
                 <div className="flex items-center gap-1 mb-1">
-                  <span className="text-[10px] text-green-300 uppercase">{t('current')}</span>
+                  <span className="text-[0.6875rem] text-green-300 uppercase">{t('current')}</span>
                   <ArrowRight className="w-2.5 h-2.5 text-slate-400" aria-hidden="true" />
                 </div>
-                <div className="font-mono text-[10px] text-slate-200 bg-slate-800/50 rounded p-2 break-all">
+                <div className="font-mono text-[0.6875rem] text-slate-200 bg-slate-800/50 rounded p-2 break-all">
                   {currChars.map((char, i) => (
                     <span key={i} className={added.has(i) ? 'bg-green-500/30 text-green-200' : ''}>
                       {char}
@@ -194,8 +194,8 @@ const VCLDiffPanelBody: React.FC = () => {
           ) : (
             <div className="text-center py-4">
               <RefreshCw className="w-5 h-5 text-slate-400 mx-auto mb-2" aria-hidden="true" />
-              <p className="text-[10px] text-slate-300">{t('waiting')}</p>
-              <div className="font-mono text-[10px] text-slate-300 bg-slate-800/50 rounded p-2 mt-2 break-all">
+              <p className="text-[0.6875rem] text-slate-300">{t('waiting')}</p>
+              <div className="font-mono text-[0.6875rem] text-slate-300 bg-slate-800/50 rounded p-2 mt-2 break-all">
                 {currentVCL || t('noVcpYet')}
               </div>
             </div>

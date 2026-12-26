@@ -97,7 +97,7 @@ describe('replay kilogram figures, fourteenth pass', () => {
       '1,250.0 kg dispatched; 4,750.0 kg full commitment remaining. Agreed target 4,800.0 kg; deferred 1,200.0 kg.'
     );
     act(() => setLocale('pt-BR'));
-    expect(screen.getByText(/^Ponto de controle: Bakery/)).toHaveTextContent('6.000,0 kg');
+    expect(screen.getByText(/^Ponto salvo: Bakery/)).toHaveTextContent('6.000,0 kg');
     expect(screen.getByText(/kg expedidos;/)).toHaveTextContent('1.250,0 kg expedidos');
   });
 });

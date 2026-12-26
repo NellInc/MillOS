@@ -48,7 +48,7 @@ describe('a deferred AI card on the plant clock', () => {
   });
 
   const deferOne = () => {
-    const filed = generateContextAwareDecision();
+    const filed = generateContextAwareDecision('maintenance');
     expect(filed).not.toBeNull();
     useProductionStore.getState().recordDecisionResponse(filed!.id, 'deferred');
     return filed!;

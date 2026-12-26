@@ -22,7 +22,10 @@ const PRESET_ICONS = [
  * Compact pop-out camera preset menu for mobile.
  * Shows a small camera button that expands to show preset options.
  */
-export const CameraPresetMenu: React.FC = () => {
+export const CameraPresetMenu: React.FC<{
+  /** In the upright phone's column, beside the music player, not in the corner. */
+  inRow?: boolean;
+}> = ({ inRow = false }) => {
   const t = useT(cameraPresetMenuMessages);
   const tPreset = useT(cameraControllerMessages);
   const reducedMotion = useReducedMotion();
@@ -76,11 +79,17 @@ export const CameraPresetMenu: React.FC = () => {
 
   return (
     <div
-      className="pointer-events-auto relative z-10"
-      style={{
-        marginTop: 'max(8px, env(safe-area-inset-top))',
-        marginRight: 'max(8px, env(safe-area-inset-right))',
-      }}
+      // In the column its list opens over the cards below (z-40), under a
+      // Chronicle decision (z-50).
+      className={`pointer-events-auto relative ${inRow ? 'z-[46] shrink-0' : 'z-10'}`}
+      style={
+        inRow
+          ? undefined
+          : {
+              marginTop: 'max(8px, env(safe-area-inset-top))',
+              marginRight: 'max(8px, env(safe-area-inset-right))',
+            }
+      }
     >
       {/* Outside-tap backdrop: dismisses the menu when tapping elsewhere.
           Sits below the button/menu (z-0) so it catches taps outside only. */}
@@ -164,14 +173,16 @@ export const CameraPresetMenu: React.FC = () => {
             style={{
               // Preserve both the top trigger and bottom navigation in short
               // landscape viewports; the options scroll within this envelope.
-              maxHeight:
-                'calc(100dvh - 12rem - max(8px, env(safe-area-inset-top)) - env(safe-area-inset-bottom))',
+              // In the column: from under the stack to the dock.
+              maxHeight: inRow
+                ? 'calc(100dvh - var(--upright-stack, 12rem) - 0.75rem - var(--upright-floor, 5.625rem))'
+                : 'calc(100dvh - 12rem - max(8px, env(safe-area-inset-top)) - env(safe-area-inset-bottom))',
             }}
             className="absolute right-0 top-14 z-10 flex flex-col millos-glass rounded-xl overflow-hidden min-w-[140px]"
           >
             {/* Header */}
             <div className="shrink-0 px-3 py-2 border-b border-slate-700/50">
-              <span className="text-[10px] text-slate-300 uppercase tracking-wider">
+              <span className="text-[0.6875rem] text-slate-300 uppercase tracking-wider">
                 {t('header')}
               </span>
             </div>

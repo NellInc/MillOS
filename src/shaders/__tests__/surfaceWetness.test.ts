@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SURFACE_WETNESS, dampSurfaceWetness, wetGroundResponse } from '../surfaceWetness';
 import { sampleAtmosphere } from '../../simulation/atmosphere';
+import { wetGravel } from '../../components/scenery/waySurfaces';
+import { MeshStandardMaterial } from 'three';
 import { readFileSync } from 'node:fs';
 
 describe('wet exterior ground', () => {
@@ -19,6 +21,23 @@ describe('wet exterior ground', () => {
     expect(rain.roughness).toBeLessThan(0.6);
     const storm = wetGroundResponse(sampleAtmosphere(0, 12, 'storm').wetness);
     expect(storm.roughness).toBeLessThan(rain.roughness);
+  });
+
+  it('takes the gravel of Meadow Way along, by degrees', () => {
+    const gravel = new MeshStandardMaterial();
+    const look = (weather: 'clear' | 'cloudy' | 'rain' | 'storm') => {
+      wetGravel(gravel, sampleAtmosphere(0, 12, weather).wetness);
+      return [gravel.color.r, gravel.roughness].map((x) => Number(x.toFixed(6)));
+    };
+    expect(look('clear')).toEqual([1, 0.92]);
+    expect(look('cloudy')).toEqual([1, 0.92]);
+    expect(look('rain')).toEqual([0.79, 0.53]);
+    expect(look('storm')).toEqual([0.79, 0.37]);
+    wetGravel(gravel, 0.45);
+    expect(gravel.color.r).toBeCloseTo(0.895, 6);
+    // The path follows the ground, not the word for the weather.
+    const way = readFileSync('src/components/scenery/MeadowWay.tsx', 'utf8');
+    expect(way).toContain('wetGravel(a.ground.material, SURFACE_WETNESS.value)');
   });
 
   it('wets and dries over seconds, never in one frame', () => {

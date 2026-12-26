@@ -26,8 +26,25 @@ import { useWorkplaceStore } from '../../../stores/workplaceStore';
 import { projectWorkplace } from '../../../simulation/bilateralWorkplace';
 import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
 import { proposalDecisionView } from '../../../simulation/partnerProposalDecision';
+import type { AIDecision } from '../../../types';
 
 const BUILD_ID = typeof __MILLOS_BUILD_ID__ === 'string' ? __MILLOS_BUILD_ID__ : 'development';
+
+/** Top-level status and confidence remain for v1 readers. Neither proves execution. */
+function decisionViewV2(decision: AIDecision) {
+  const plan = decision.id.startsWith('strategic-');
+  const input = decision.advisory?.input;
+  return {
+    schemaVersion: 2,
+    kind: plan ? 'advisory' : 'rule',
+    state: plan ? 'recorded' : decision.status,
+    confidence: null,
+    execution: plan ? 'not-applicable' : 'unverified',
+    receipt: null,
+    recordedAt: decision.gameClock ?? null,
+    input: input ?? null,
+  };
+}
 
 /**
  * Read each domain owner once and project only canonical operational fields.
@@ -141,6 +158,7 @@ export function captureMillOSAgentState(now = new Date()): AgentDomainCapture {
           type: decision.type,
           action: decision.action,
           confidence: finite(decision.confidence),
+          decisionViewV2: decisionViewV2(decision),
           impact: decision.impact,
           machineId: decision.machineId ?? null,
           status: decision.status,
@@ -151,7 +169,22 @@ export function captureMillOSAgentState(now = new Date()): AgentDomainCapture {
         // The partner's proposals (plan 3.0) read as decisions, so decision.respond
         // answers them: 'accepted' runs the partner's choice, 'rejected' the other
         // answer of two, 'modified' the option named in modifiedAction.
-        ...usePartnerProposalStore.getState().proposals.map(proposalDecisionView),
+        ...usePartnerProposalStore.getState().proposals.map((proposal) => {
+          const view = proposalDecisionView(proposal);
+          const receipt = proposal.resolution;
+          return {
+            ...view,
+            decisionViewV2: {
+              schemaVersion: 2,
+              kind: 'proposal',
+              state: view.status,
+              confidence: null,
+              execution: receipt ? (receipt.ran ? 'executed' : 'not-executed') : 'unverified',
+              receipt: receipt ? view.response : null,
+              input: null,
+            },
+          };
+        }),
       ],
     }),
     material: asJson({

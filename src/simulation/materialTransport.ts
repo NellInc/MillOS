@@ -1,12 +1,12 @@
 import { SITE_LAYOUT } from '../constants/siteLayout';
 import { MachineType } from '../types';
 import {
-  buildSpoutRoutes,
-  createMachineSpoutRoute,
+  buildSpoutRuns,
+  createSpoutRun,
   type PipeRouteFamily,
   type SpoutMachine,
-  type SpoutRoute,
-} from '../components/flow/spoutRoutes';
+  type SpoutRun,
+} from './spoutRuns';
 
 /** Explicit simulation assumptions, metres per material-clock second. */
 export const MATERIAL_TRANSPORT_SPEEDS: Record<PipeRouteFamily, number> = {
@@ -22,7 +22,7 @@ export interface TransportConnection {
 
 export interface MaterialTransportRoute extends TransportConnection {
   readonly provenance: 'rendered' | 'modeled' | 'unresolved';
-  readonly route: SpoutRoute | null;
+  readonly route: SpoutRun | null;
   readonly lengthMetres: number | null;
   readonly transitSeconds: number | null;
 }
@@ -51,10 +51,7 @@ export function resolveMaterialTransport(
 ): MaterialTransportRoute[] {
   const byId = new Map(machines.map((machine) => [machine.id, machine]));
   const rendered = new Map(
-    buildSpoutRoutes(machines).map((route) => [
-      `${route.fromMachineId}>${route.toMachineId}`,
-      route,
-    ])
+    buildSpoutRuns(machines).map((route) => [`${route.fromMachineId}>${route.toMachineId}`, route])
   );
   const mills = machines.filter(({ type }) => type === MachineType.ROLLER_MILL);
   const packers = machines.filter(({ type }) => type === MachineType.PACKER);
@@ -72,8 +69,7 @@ export function resolveMaterialTransport(
         : to?.type === MachineType.PACKER
           ? packers.findIndex(({ id }) => id === toMachineId)
           : mills.findIndex(({ id }) => id === fromMachineId);
-    const route =
-      visibleRoute ?? (from && to ? createMachineSpoutRoute(from, to, Math.max(0, lane)) : null);
+    const route = visibleRoute ?? (from && to ? createSpoutRun(from, to, Math.max(0, lane)) : null);
     const speed =
       route && Object.prototype.hasOwnProperty.call(speeds, route.family)
         ? speeds[route.family]

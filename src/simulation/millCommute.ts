@@ -5,6 +5,7 @@ import {
   landmarkLocalToWorld,
   type Vec3Tuple,
 } from '../constants/siteLayout';
+import { roundStops } from '../constants/workPosts';
 import { mobilityAidFor } from './agreedAdjustments';
 import type { CommunityPerson, CommunityPose, CommunityStop } from './communityLife';
 
@@ -176,8 +177,9 @@ export function millCommuters(busDoor: Vec3Tuple, hoursPerMetre: number): Commun
       const lane = side * 35.95;
       // The receiving crew crosses the west walkway at z=-34, even
       // when a cab is held off its timetable. Stay south of that strip.
-      const near: Vec3Tuple = [lane, 0, relief ? -24 : 18];
-      const far: Vec3Tuple = [lane, 0, relief ? -12 : 30];
+      const [nearZ, farZ] = roundStops(side, relief);
+      const near: Vec3Tuple = [lane, 0, nearZ];
+      const far: Vec3Tuple = [lane, 0, farZ];
       const turn: Vec3Tuple = [lane, 0, z];
       const route = returning ? [far, near] : [near, far];
       const laps = Math.max(1, Math.floor(hours / 1.5));

@@ -12,7 +12,10 @@
  */
 
 import * as THREE from 'three';
+import { artOn } from '../../runtime/artSwitches';
+import { LAKE_SUNK } from '../exterior/organicLakeGeometry';
 import { sampleLakeBasinHeight, sampleLakeBankHeight } from './lakeBasin';
+import { lakeEdgeEarthAt, wornEarthAt } from './wornEarth';
 import {
   TerrainChannel,
   TerrainRegion,
@@ -30,6 +33,7 @@ import {
   RAILWAY_STRAIGHT_CORRIDOR,
 } from '../../constants/railwayLayout';
 import { RAILWAY_ROAD, railwayRoadCentreline } from '../../constants/railwayRoadLayout';
+import { LANE_EARTH, LANE_HALF, LANE_WEST } from '../../constants/villageStreets';
 
 /**
  * Calculate signed distance to a shape (negative = inside, positive = outside)
@@ -161,6 +165,15 @@ export const regionClearance = (region: TerrainRegion): number =>
   region.clearance ?? region.edgeSoftness ?? 0;
 
 /**
+ * How the valley road meets its verge. finPaving: tarmac has an edge; the grass and
+ * the relief keep the 2 m margin they had.
+ * ART finPaving: the soft one goes when finPaving is on for good.
+ */
+const VALLEY_ROAD_EDGE = artOn('finPaving')
+  ? ({ edgeSoftness: 0.15, clearance: 2 } as const)
+  : ({ edgeSoftness: 2 } as const);
+
+/**
  * MillOS terrain regions - defines what material goes where
  *
  * Edge softness is deliberately generous (2-3.5 world units). The shader
@@ -191,13 +204,26 @@ export const MILLOS_TERRAIN_REGIONS: TerrainRegion[] = [
   // ============================================
   // TRUCK BAY YARD - Dark asphalt
   // ============================================
-  {
-    channel: TerrainChannel.ASPHALT,
-    shape: { type: 'rect', x: 0, z: 80, width: 60, height: 60 },
-    intensity: 1,
-    edgeSoftness: 2.5,
-    priority: 15,
-  },
+  // finPaving: cut sharp under its own kerb, like the perimeter. It stops half a metre
+  // short of the poured yard's end at z 110, so that no texel's ramp runs out past the
+  // kerb; the yard's own plane covers that half metre.
+  // ART finPaving: the 2.5 m soft edge goes when finPaving is on for good.
+  artOn('finPaving')
+    ? {
+        channel: TerrainChannel.ASPHALT,
+        shape: { type: 'rect', x: 0, z: 79.75, width: 60, height: 59.5 },
+        intensity: 1,
+        edgeSoftness: 0,
+        clearance: 2.5,
+        priority: 15,
+      }
+    : {
+        channel: TerrainChannel.ASPHALT,
+        shape: { type: 'rect', x: 0, z: 80, width: 60, height: 60 },
+        intensity: 1,
+        edgeSoftness: 2.5,
+        priority: 15,
+      },
 
   // ============================================
   // FRONT ROAD - Truck approach from south
@@ -206,7 +232,7 @@ export const MILLOS_TERRAIN_REGIONS: TerrainRegion[] = [
     channel: TerrainChannel.ROAD,
     shape: { type: 'rect', x: 20, z: 160, width: 16, height: 140 },
     intensity: 1,
-    edgeSoftness: 2,
+    ...VALLEY_ROAD_EDGE,
     priority: 20,
   },
 
@@ -217,7 +243,7 @@ export const MILLOS_TERRAIN_REGIONS: TerrainRegion[] = [
     channel: TerrainChannel.ROAD,
     shape: { type: 'rect', x: -20, z: -160, width: 16, height: 140 },
     intensity: 1,
-    edgeSoftness: 2,
+    ...VALLEY_ROAD_EDGE,
     priority: 20,
   },
 
@@ -309,6 +335,19 @@ export const MILLOS_TERRAIN_REGIONS: TerrainRegion[] = [
   // Station yard gravel under the platforms, their ramps and the crossing.
   {
     channel: TerrainChannel.DIRT,
+    // West of the platforms' back wall it is lawn: worn there, the rectangle's two
+    // ends were brown yards of their own, one between the lake path and the ramp.
+    worn: {
+      type: 'rect',
+      x: (RAILWAY_STATION.platform1.minX + RAILWAY_STATION.platform2.maxX + 1.5) / 2,
+      z: (RAILWAY_STATION.platform1.minZ + RAILWAY_STATION.platform1.maxZ) / 2,
+      width: RAILWAY_STATION.platform2.maxX + 1.5 - RAILWAY_STATION.platform1.minX,
+      height:
+        RAILWAY_STATION.platform1.maxZ -
+        RAILWAY_STATION.platform1.minZ +
+        2 * RAILWAY_STATION.rampLength +
+        6,
+    },
     shape: {
       type: 'rect',
       x: (RAILWAY_STATION.forecourt.minX + RAILWAY_STATION.platform2.maxX + 1.5) / 2,
@@ -446,6 +485,35 @@ export const MILLOS_TERRAIN_REGIONS: TerrainRegion[] = [
     edgeSoftness: 4,
     priority: 12,
   },
+  // The lane out of the village, going under the grass at its far end, with grass between
+  // its two wheel tracks (endStreet).
+  ...(LANE_WEST
+    ? (
+        [
+          [TerrainChannel.DIRT, 0, LANE_EARTH.length - 2, LANE_HALF, 0.92, 13],
+          [TerrainChannel.DIRT, LANE_EARTH.length - 3, LANE_EARTH.length, LANE_HALF, 0.6, 13],
+          [TerrainChannel.GRASS, 1, LANE_EARTH.length, 0.1, 0.42, 14],
+        ] as const
+      ).map(([channel, from, to, halfWidth, intensity, priority]) => ({
+        channel,
+        shape: {
+          type: 'path' as const,
+          points: LANE_EARTH.slice(from, to).map(
+            ([x, z]) =>
+              [
+                x + SITE_LAYOUT.landmarks.village.position[0],
+                z + SITE_LAYOUT.landmarks.village.position[2],
+              ] as const
+          ),
+          halfWidth,
+        },
+        intensity,
+        edgeSoftness: 0.6,
+        clearance: 0.5,
+        priority,
+        kept: true,
+      }))
+    : []),
 ];
 
 /**
@@ -456,10 +524,13 @@ export function generateSplatMap(
   resolution: number = 1024,
   bounds: TerrainBounds = SPLAT_BOUNDS
 ): THREE.DataTexture {
+  const site = regions === MILLOS_TERRAIN_REGIONS && bounds === SPLAT_BOUNDS;
   const data =
-    regions === MILLOS_TERRAIN_REGIONS && resolution === 1024 && bounds === SPLAT_BOUNDS
+    site && resolution === 1024
       ? getMillosSplatData()
-      : paintSplatData(regions, resolution, bounds);
+      : site && artOn('E4') && 1024 % resolution === 0
+        ? shrinkSplatData(getMillosSplatData(), resolution)
+        : paintSplatData(regions, resolution, bounds);
 
   // Blend weights are DATA, never colour - createLinearDataTexture states that
   // explicitly instead of relying on THREE.DataTexture's NoColorSpace default.
@@ -477,6 +548,39 @@ export function generateSplatMap(
   return texture;
 }
 
+/** The site's splat for the smaller maps of Medium and Low: each texel the mean
+ * of its square, so a ragged edge stays ragged instead of being struck out. The
+ * yard's edge is cut sharp under a kerb that hides one map's own ramp and no
+ * more, so a texel there takes the mean of its own side only. */
+function shrinkSplatData(from: Uint8Array, size: number): Uint8Array {
+  const wide = 1024;
+  const factor = wide / size;
+  const [{ shape: yard }, { shape: truckYard }] = MILLOS_TERRAIN_REGIONS;
+  const twoYards = artOn('finPaving');
+  const outOfYard = (x: number, y: number, resolution: number) => {
+    const { worldX, worldZ } = pixelToWorld(x, y, resolution, SPLAT_BOUNDS);
+    const out = signedDistanceToShape(worldX, worldZ, yard);
+    return twoYards ? Math.min(out, signedDistanceToShape(worldX, worldZ, truckYard)) : out;
+  };
+  const texel = (SPLAT_BOUNDS.maxX - SPLAT_BOUNDS.minX) / size;
+  const to = new Uint8Array(size * size * 4);
+  const sum = [0, 0, 0, 0];
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const out = outOfYard(x, y, size);
+      let n = 0;
+      sum.fill(0);
+      for (let j = y * factor; j < (y + 1) * factor; j++)
+        for (let i = x * factor; i < (x + 1) * factor; i++) {
+          if (Math.abs(out) < texel && outOfYard(i, j, wide) > 0 !== out > 0) continue;
+          n++;
+          for (let k = 0; k < 4; k++) sum[k] += from[(j * wide + i) * 4 + k];
+        }
+      for (let k = 0; k < 4; k++) to[(y * size + x) * 4 + k] = Math.round(sum[k] / n);
+    }
+  return to;
+}
+
 let millosSplatData: Uint8Array | null = null;
 
 /**
@@ -486,15 +590,20 @@ let millosSplatData: Uint8Array | null = null;
  */
 export function getMillosSplatData(): Uint8Array {
   if (!millosSplatData)
-    millosSplatData = paintSplatData(MILLOS_TERRAIN_REGIONS, 1024, SPLAT_BOUNDS);
+    millosSplatData = paintSplatData(MILLOS_TERRAIN_REGIONS, 1024, SPLAT_BOUNDS, artOn('E4'));
   return millosSplatData;
 }
 
 function paintSplatData(
   regions: TerrainRegion[],
   resolution: number,
-  bounds: TerrainBounds
+  bounds: TerrainBounds,
+  /** Art E4: earth worn from the kerbs outward, not rectangles of it (`wornEarth.ts`). */
+  worn = false
 ): Uint8Array {
+  const hard = regions.filter(
+    ({ channel }) => channel === TerrainChannel.ROAD || channel === TerrainChannel.ASPHALT
+  );
   // Create RGBA buffer (4 bytes per pixel)
   const data = new Uint8Array(resolution * resolution * 4);
 
@@ -513,11 +622,13 @@ function paintSplatData(
   for (const region of sortedRegions) {
     const edgeSoftness = region.edgeSoftness ?? 0;
     const intensity = region.intensity ?? 1;
+    const earth = worn && region.channel === TerrainChannel.DIRT && !region.kept;
+    const shape = (worn && region.worn) || region.shape;
 
     // Restrict painting to the pixels this region can reach. `pixelToWorld`
     // samples pixel centres, so the inverse is (world - min)/span * res - 0.5;
     // an extra world unit of pad absorbs the ellipse SDF's approximation.
-    const worldBox = shapeWorldBounds(region.shape);
+    const worldBox = shapeWorldBounds(shape);
     const pad = edgeSoftness + 1;
     const spanX = bounds.maxX - bounds.minX;
     const spanZ = bounds.maxZ - bounds.minZ;
@@ -532,7 +643,7 @@ function paintSplatData(
     for (let py = minPy; py <= maxPy; py++) {
       for (let px = minPx; px <= maxPx; px++) {
         const { worldX, worldZ } = pixelToWorld(px, py, resolution, bounds);
-        const dist = signedDistanceToShape(worldX, worldZ, region.shape);
+        const dist = signedDistanceToShape(worldX, worldZ, shape);
 
         // Skip if clearly outside (beyond edge softness)
         if (dist > edgeSoftness) continue;
@@ -545,6 +656,12 @@ function paintSplatData(
         } else {
           // In the soft edge zone
           blend = intensity * (1 - dist / edgeSoftness);
+        }
+        if (earth) {
+          let toHard = Infinity;
+          for (const paved of hard)
+            toHard = Math.min(toHard, signedDistanceToShape(worldX, worldZ, paved.shape));
+          blend = Math.min(1, blend * 1.15) * wornEarthAt(worldX, worldZ, dist, toHard);
         }
 
         if (blend <= 0) continue;
@@ -585,7 +702,7 @@ function paintSplatData(
             newR = (data[idx + 0] / 255) * keepRatio;
             newG = (data[idx + 1] / 255) * keepRatio;
             newB = (data[idx + 2] / 255) * keepRatio;
-            newA = blend;
+            newA = earth ? blend + (data[idx + 3] / 255) * keepRatio : blend;
             break;
         }
 
@@ -597,8 +714,27 @@ function paintSplatData(
       }
     }
   }
+  if (worn) paintLakeEdge(data, resolution, bounds);
 
   return data;
+}
+
+/** The sunk lake's beaches and wet line, laid into the lawn round it. */
+function paintLakeEdge(data: Uint8Array, resolution: number, bounds: TerrainBounds): void {
+  const { position, size } = SITE_LAYOUT.exteriorFeatures.lake;
+  const px = (x: number) =>
+    Math.floor(((x - bounds.minX) / (bounds.maxX - bounds.minX)) * resolution);
+  const py = (z: number) =>
+    Math.floor(((z - bounds.minZ) / (bounds.maxZ - bounds.minZ)) * resolution);
+  for (let j = py(position[2] - size[1] * 0.7); j <= py(position[2] + size[1] * 0.7); j++) {
+    for (let i = px(position[0] - size[0] * 0.7); i <= px(position[0] + size[0] * 0.7); i++) {
+      const { worldX, worldZ } = pixelToWorld(i, j, resolution, bounds);
+      const earth = lakeEdgeEarthAt(worldX, worldZ);
+      const at = (j * resolution + i) * 4;
+      for (let k = 0; k < 4; k++)
+        data[at + k] = Math.round(data[at + k] * (1 - earth) + (k === 3 ? 255 * earth : 0));
+    }
+  }
 }
 
 /**
@@ -1095,7 +1231,10 @@ export function sampleTerrainGroundHeight(
   if (basin !== undefined) return basin - SITE_LAYOUT.datum.terrain;
   const grid = sampleTerrainGridHeight(x, z, segments, config);
   const bank = sampleLakeBankHeight(x, z);
-  return bank === undefined ? grid : Math.max(grid, bank - SITE_LAYOUT.datum.terrain);
+  if (bank === undefined) return grid;
+  // The sunk lake's bank is the ground itself, cut below the lawn (art E4).
+  if (LAKE_SUNK) return bank - SITE_LAYOUT.datum.terrain;
+  return Math.max(grid, bank - SITE_LAYOUT.datum.terrain);
 }
 
 /** Original raw grid, also used by the river. The basin is a local assembly

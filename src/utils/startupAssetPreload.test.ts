@@ -22,7 +22,8 @@ import {
   resetStartupWorldAssetPreloadForTests,
   startupAssetManifest,
 } from './startupAssetPreload';
-import { GENERATED_ASSET_PATHS, MODEL_PATHS } from './modelLoader';
+import { CREATURE_ASSET_PATHS, GENERATED_ASSET_PATHS, MODEL_PATHS } from './modelLoader';
+import { artTerm, type ArtEntry } from '../runtime/artSwitches';
 import {
   BUSINESS_BRANDS,
   CIVIC_PRIVET_TEXTURE_URL,
@@ -81,17 +82,63 @@ describe('startup world asset preload', () => {
     }
   });
 
+  it('downloads the old church only while the one built in code (F4) is off', () => {
+    const term = artTerm('F4');
+    const was = term.value;
+    try {
+      term.value = 1;
+      expect(startupAssetManifest('medium').models).not.toContain(GENERATED_ASSET_PATHS.church);
+      term.value = 0;
+      expect(startupAssetManifest('medium').models).toContain(GENERATED_ASSET_PATHS.church);
+    } finally {
+      term.value = was;
+    }
+  });
+
+  const models = GENERATED_ASSET_PATHS;
+  it.each<[ArtEntry, string[]]>([
+    ['B10', [models.machineMillUnit, models.machineSifterUnit, models.machinePackerUnit]],
+    ['B9', [models.spoutingColumnUnit, models.spoutingCrossbeamUnit]],
+    ['B2', [models.flourSackUnit]],
+    ['B14', [models.dockLevelerLip, models.dockLevelerPlate, models.dockDoorFrame]],
+    ['B14', [models.yardSafetyMirrorBody]],
+    ['E2', [models.parkTrunkUnit, models.parkCanopyZeroUnit, models.parkCanopyOneUnit]],
+    ['E2', [models.parkCanopyTwoUnit, models.oakTrunkUnit, models.birchTrunkUnit]],
+    ['E8', [models.lockGateStructure]],
+    ['D17', [models.foodTruck]],
+    ['F2', [models.shop]],
+    ['G3', [CREATURE_ASSET_PATHS.cat]],
+    ['finFields', [models.haybale]],
+  ])('downloads what %s builds in code only while it is off: %s', (entry, paths) => {
+    const term = artTerm(entry);
+    const was = term.value;
+    try {
+      term.value = 1;
+      const fetched = startupAssetManifest('medium').models;
+      expect(paths.filter((path) => fetched.includes(path))).toEqual([]);
+      term.value = 0;
+      expect(startupAssetManifest('medium').models).toEqual(expect.arrayContaining(paths));
+    } finally {
+      term.value = was;
+    }
+  });
+
+  it('downloads the spouts’ flange on Low only with the great spouts (B9), which Low mounts', () => {
+    const term = artTerm('B9');
+    const was = term.value;
+    try {
+      term.value = 1;
+      expect(startupAssetManifest('low').models).toContain(models.spoutingFlangeUnit);
+      term.value = 0;
+      expect(startupAssetManifest('low').models).not.toContain(models.spoutingFlangeUnit);
+    } finally {
+      term.value = was;
+    }
+  });
+
   it('covers the late village waves the cold-load trace discovered one re-render at a time', () => {
     const manifest = startupAssetManifest('medium');
-    for (const id of [
-      'pub',
-      'school',
-      'forge',
-      'shop',
-      'postbox',
-      'duckpond',
-      'birchTrunkUnit',
-    ] as const)
+    for (const id of ['pub', 'school', 'forge', 'postbox', 'duckpond'] as const)
       expect(manifest.models).toContain(GENERATED_ASSET_PATHS[id]);
     expect(manifest.models).toContain(WORKER_ASSET_PATHS.masculine);
     for (const url of [
@@ -136,9 +183,6 @@ describe('startup world asset preload', () => {
     const detailOnly: readonly string[] = [
       MODEL_PATHS.forklift,
       GENERATED_ASSET_PATHS.forkliftChassisUnit,
-      GENERATED_ASSET_PATHS.spoutingFlangeUnit,
-      GENERATED_ASSET_PATHS.spoutingColumnUnit,
-      GENERATED_ASSET_PATHS.spoutingCrossbeamUnit,
     ];
     for (const path of detailOnly) {
       expect(medium).toContain(path);
@@ -168,6 +212,8 @@ describe('startup world asset preload', () => {
         '../constants/civicSquareLighting',
         '../constants/mineralTextureUrls',
         '../constants/worldAssetUrls',
+        // A leaf: it imports only the table of visual terms.
+        '../runtime/artSwitches',
         './dracoLoader',
         './modelLoader',
         '@react-three/fiber',

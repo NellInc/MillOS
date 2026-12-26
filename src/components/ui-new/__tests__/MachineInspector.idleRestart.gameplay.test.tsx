@@ -68,7 +68,7 @@ describe('MachineInspector on a unit restored idle (a restart cut short by a rel
     useProductionStore.setState({ machines: [idle] });
     act(() => setLocale('pt-BR'));
     render(<MachineInspector machine={idle} />);
-    expect(screen.getByText(/Reiniciar unidade.*de volta à operação/)).toBeTruthy();
+    expect(screen.getByText(/Reiniciar máquina.*de volta em operação/)).toBeTruthy();
   });
 
   it('is not shown while the restart runs, or while a facility stop holds the unit', () => {

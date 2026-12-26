@@ -3,13 +3,31 @@ import { GeneratedGeometrySurface } from '../models/GeneratedGeometrySurface';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
+import { buildSafetyRails } from '../../constants/hallBarriers';
 import { GALLERY_DECK_TOP, LIFT_HALF_ENTRY, LIFT_X } from '../../constants/galleryLayout';
 import { ControlRoom } from './ControlRoom';
 import { CONTROL_ROOM } from '../../constants/galleryLayout';
 import { GalleryLift } from './GalleryLift';
+import { OldMill } from './oldMill/OldMill';
+import { MendedPlates } from '../memory/MendedPlates';
+import { openStairGate } from './oldMill/spiralStairGeometry';
 import { ProcessScreen } from './ProcessScreen';
+import { ROOF_MASK_GLSL, ROOF_REFLECTION_GLSL } from './roofMask';
+import { JOINT_RELIEF_GLSL } from './jointRelief';
+import { applyHallDistance } from '../../shaders/hallDistance';
+import {
+  WORKED_SLAB_GLSL_COMMON,
+  WORKED_SLAB_ROUGHNESS_GLSL,
+  WORKED_SUN_GLSL,
+  WORN_PAINT,
+  applyWornPaint,
+  coatOver,
+  workedSlabGlsl,
+} from '../../textures/workedFloor';
+import { workedFloorTexture } from '../../textures/workedFloorMap';
 import { buildGalleryDeck, buildProcessPads } from './hallDressingLayout';
 import { MillFrontage, GalleryCastings } from './MillFrontage';
+import { clearOfDustPlant } from './roofDustPlant';
 import {
   ROOF_PITCH,
   ROOF_HALF_CENTRE,
@@ -66,10 +84,46 @@ import { FLOOR_GRIT_CELL, SURFACE_GRIT_GLSL } from '../../utils/surfaceGrit';
 import { createColorDataTexture } from '../../utils/textureGenerator';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
+import { artOn } from '../../runtime/artSwitches';
+import { MILL_LIVERY } from '../../constants/millLivery';
+import { yardBlue } from '../../utils/yardLivery';
+import { addPullCord } from '../conveyors/pullCord';
+import { useArtSwitch } from '../../runtime/useArtSwitch';
+import { HallInside } from './HallInside';
+import { glazingOverWalls, lowWindowGlass } from './hallWalls';
+import { NIGHT_GLASS_BODY, NIGHT_GLASS_PARS } from './nightGlass';
+import { HALL_AFTER_DARK } from '../../shaders/hallAfterDark';
+import { MILL_BANK_BOLLARDS, MILL_BANKS_ON } from '../../constants/millBank';
 import { SUN_OCCLUDED_DEFINE } from '../../shaders/interiorLighting';
+import {
+  addPalletTruck,
+  addSampleCabinet,
+  addSievingBench,
+  addSilkBench,
+  fineParts,
+  finishFineParts,
+} from './hallPropCraft';
+import { NearDetail } from './NearDetail';
+import { addRoundRails } from './roundRails';
 import { WelfareRoofPlantGalleryCraft } from './WaveDLInteriorCraft';
+import { floorOn } from '../../constants/floorFinish';
+import { FloorDrains } from './floorDrains';
+import { paintArmBox } from '../conveyors/armFenceCraft';
+import { ARM_FENCE } from '../../constants/armFence';
+import { paintPalletBays } from './palletBays';
+import { addFirePoint, addSackBench, PACKING_FIRE_POINT } from './packingFloorProps';
+import { addClosingBench } from './packingBench';
 import { OfficeRoofPlantGalleryCraft } from './WaveDMInteriorCraft';
 
+/**
+ * The mill's sacks are all one printed sack, and the loads this file drew as
+ * plain boxes stand in `hallSackPlan.ts` (`FLOOR_CRAFT_LOADS`) with the rest.
+ */
+const PRINTED_SACKS = artOn('B2');
+/** Hall props made to be looked at close to. ART B19: the plain boxes go when it is on for good. */
+const HALL_PROPS_ON = artOn('B19');
+/** The lift's gate opens at x 16, so with B19 on this sign hangs on the rail east of it. */
+const HIGH_NOISE_SIGN_X = HALL_PROPS_ON ? 18.7 : 16.01;
 const SHOW_EXTENDED_AISLE_CRAFT: boolean = false;
 // Keep the optional dock and console meshes independent of the lighting switch.
 // Comparisons must be able to mount the exact same surfaces on both arms.
@@ -155,7 +209,14 @@ const PORTAL_BOLLARD = createPortalBollardGeometry();
  * the signage: it is the only surface in the file that needs its own UV budget,
  * and the signs must not inherit anything set on it.
  */
+// A quad has all four vertices outside the light volume. Sample the baked
+// field at metre intervals on the slab while keeping its UVs and one draw.
 const FLOOR_PLANE = new THREE.PlaneGeometry(1, 1);
+let sampledSlab: THREE.PlaneGeometry | undefined;
+export function slabGeometry(): THREE.PlaneGeometry {
+  if (!THREE.ShaderLib.standard.uniforms.hallOrbit) return FLOOR_PLANE;
+  return (sampledSlab ??= new THREE.PlaneGeometry(1, 1, FLOOR_WIDTH, FLOOR_DEPTH));
+}
 
 // ===========================================================================
 // TEXTURE BANDING
@@ -238,7 +299,12 @@ const FLOOR_MACRO = getFloorMacroMaps();
  * the eight-centimetre relief. Disable its joints and repeated wear corridor;
  * the detail sampler contributes concrete grain alone.
  */
-const FLOOR_DETAIL_ALBEDO = band(generateConcrete(512, 512, false, false), 1, 1, { anisotropy: 8 });
+// ART B17: goes when B17 is on for good, with `estimateLinearLuminance`, `FLOOR_WORK`'s
+// grain and `floorWearGlsl` (the worked slab draws its own, `textures/workedFloor.ts`).
+const WORKED = artOn('B17');
+const FLOOR_DETAIL_ALBEDO = WORKED
+  ? null
+  : band(generateConcrete(512, 512, false, false), 1, 1, { anisotropy: 8 });
 
 /**
  * Mean linear luminance of the detail tile.
@@ -272,11 +338,28 @@ function estimateLinearLuminance(texture: THREE.Texture): number {
 }
 
 const FLOOR_DETAIL_UNIFORMS = {
-  uFloorDetail: { value: FLOOR_DETAIL_ALBEDO },
+  uSlabRelief: {
+    get value() {
+      return useGraphicsStore.getState().graphics.enableJointRelief ? 1 : 0;
+    },
+  },
+  uJointPitch: { value: FLOOR_JOINT_PITCH },
+  uFloorNight: EXTERIOR_LAMP_LEVEL,
+  uFloorReflection: {
+    get value() {
+      const g = useGraphicsStore.getState().graphics;
+      return g.enableLightShafts && !g.perfDebug.disableLightShafts ? 1 : 0;
+    },
+  },
+  ...(FLOOR_DETAIL_ALBEDO
+    ? {
+        uFloorDetail: { value: FLOOR_DETAIL_ALBEDO },
+        uFloorDetailPivot: { value: estimateLinearLuminance(FLOOR_DETAIL_ALBEDO) },
+      }
+    : { uWorkedFloor: { value: workedFloorTexture() } }),
   uFloorDetailRepeat: {
     value: new THREE.Vector2(FLOOR_JOINT_TILES_X, FLOOR_JOINT_TILES_Z),
   },
-  uFloorDetailPivot: { value: estimateLinearLuminance(FLOOR_DETAIL_ALBEDO) },
   uFloorDetailStrength: { value: 0.8 },
   /** Eight-centimetre joint, kept subordinate to the machinery and its shadows. */
   uFloorJointHalf: { value: 0.004 },
@@ -323,7 +406,8 @@ export const FLOOR_WORK = {
  */
 const FLOOR_WORK_DUST_KEEP = FLOOR_WEAR.mapDustKeep.toFixed(2);
 
-const FLOOR_PROGRAM_CACHE_KEY = 'millos-floor-detail-v6';
+// Both optional treatments are uniform switches on the same slab program.
+const FLOOR_PROGRAM_CACHE_KEY = WORKED ? 'millos-floor-detail-v7' : 'millos-floor-detail-v6';
 
 /**
  * Blend the tiled grain into the macro slab.
@@ -349,13 +433,20 @@ uniform float uFloorDetailStrength;
 uniform float uFloorJointHalf;
 uniform float uFloorJointRelief;
 uniform float uHalFloorWork;
+uniform float uFloorNight;
+uniform float uSlabRelief;
+uniform float uJointPitch;
+uniform float uFloorReflection;
+${ROOF_MASK_GLSL}
 uniform sampler2D uHalFloorWorkMap;
-${SURFACE_GRIT_GLSL}
-${FLOOR_WEAR_GLSL_COMMON}`
+${WORKED ? WORKED_SLAB_GLSL_COMMON : `${SURFACE_GRIT_GLSL}\n${FLOOR_WEAR_GLSL_COMMON}`}`
       )
       .replace(
         '#include <map_fragment>',
-        `#include <map_fragment>
+        WORKED
+          ? `#include <map_fragment>${workedSlabGlsl(JOINT_RELIEF_GLSL, FLOOR_WORK_DUST_KEEP)}`
+          : // ART B17: goes when B17 is on for good
+            `#include <map_fragment>
 float halFw = clamp( uHalFloorWork, 0.0, 1.0 );
 float halWear = clamp( uHalFloorWear, 0.0, 1.0 );
 vec3 halWork = texture2D( uHalFloorWorkMap, vMapUv ).rgb * halFw;
@@ -383,11 +474,13 @@ float halStone = ( step( 0.86, halStoneH ) - step( 0.93, halStoneH ) * 1.8 )
   * ( 1.0 - smoothstep( 0.22, 0.4, length( fract( halStoneP ) - 0.5 ) ) );
 float halStoneFade = 1.0 - smoothstep( ${(FLOOR_WORK.stoneCell * 0.35).toFixed(4)}, ${(FLOOR_WORK.stoneCell * 0.8).toFixed(4)}, halFoot );
 {
-  vec3 millosGrain = texture2D( uFloorDetail, vMapUv * uFloorDetailRepeat ).rgb;
+  ${JOINT_RELIEF_GLSL}
+  vec3 millosGrain = textureGrad( uFloorDetail, slabUv, slabDx, slabDy ).rgb;
   float millosLum = dot( millosGrain, vec3( 0.2126, 0.7152, 0.0722 ) );
   float millosRatio = 1.0 + ( millosLum / uFloorDetailPivot - 1.0 )
     * mix( uFloorDetailStrength, ${FLOOR_WORK.detailStrength.toFixed(2)}, halFw );
   diffuseColor.rgb *= clamp( millosRatio, 0.35, 1.8 );
+  diffuseColor.rgb *= 1. - .38 * slabOcclusion;
   diffuseColor.rgb *= 1.0 + halFw * ( halSand * ${FLOOR_WORK.sandSwing.toFixed(2)} * halSandFade
     - 0.45 * halPore * halPoreFade + 0.16 * halStone * halStoneFade );
   // CLOSE-RANGE GRIT (surfaceGrit.ts). The macro map is ~8 cm a texel and the
@@ -409,10 +502,17 @@ ${floorWearGlsl()}`
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
+        WORKED
+          ? `#include <roughnessmap_fragment>${WORKED_SLAB_ROUGHNESS_GLSL}`
+          : // ART B17: goes when B17 is on for good
+            `#include <roughnessmap_fragment>
 roughnessFactor = mix( roughnessFactor, ${FLOOR_WORK.dustRoughness.toFixed(2)}, clamp( halWork.r * 1.3, 0.0, 1.0 ) );
 roughnessFactor = mix( roughnessFactor, 0.82, halWork.g * 0.7 );
 ${FLOOR_WEAR_ROUGHNESS_GLSL}`
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        WORKED ? `#include <aomap_fragment>\n${WORKED_SUN_GLSL}` : '#include <aomap_fragment>'
       )
       // EXPANSION-JOINT RELIEF.
       //
@@ -438,6 +538,11 @@ ${FLOOR_WEAR_ROUGHNESS_GLSL}`
   vec3 millosBitangent = normalize( ( viewMatrix * vec4( 0.0, 0.0, -1.0, 0.0 ) ).xyz );
   normal = normalize( normal + millosTangent * millosTilt.x + millosBitangent * millosTilt.y );
 }`
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `${ROOF_REFLECTION_GLSL}
+#include <opaque_fragment>`
       );
   };
   material.customProgramCacheKey = () => FLOOR_PROGRAM_CACHE_KEY;
@@ -499,7 +604,8 @@ const MATERIALS = {
     normalMap: band(FLOOR_AGGREGATE_NORMAL, FLOOR_JOINT_TILES_X, FLOOR_JOINT_TILES_Z, {
       anisotropy: 8,
     }),
-    normalScale: new THREE.Vector2(0.28, 0.28),
+    // ART B17: 0.28 goes when B17 is on for good: it broke every reflection into ripples, like water
+    normalScale: new THREE.Vector2(WORKED ? 0.12 : 0.28, WORKED ? 0.12 : 0.28),
     roughness: 0.44,
     metalness: 0,
     envMapIntensity: 2.08,
@@ -1065,7 +1171,8 @@ export const GLAZING_V5_DESIGN = {
   /** Linear albedo of the glass body: what it absorbs shows as cool green-grey. */
   body: [0.13, 0.17, 0.16] as const,
   /** Night: share of lights with a part-drawn blind, and the blind's hall-lit radiance (linear). */
-  nightBlindShare: 0.2,
+  // ART B16: none. Before a warm hall they are flat cards hung in the glass.
+  nightBlindShare: artOn('B16') ? 0 : 0.2,
   // 0.42 read as flat white cards; half the blinds are now lit fabric,
   // half unlit backs (dark bays), and the fabric lets a little hall through.
   // At night no pane may be brighter than the lit hall behind it.
@@ -1418,7 +1525,7 @@ float halNoise( vec2 p ) {
   float d = halHash( vec3( i + vec2( 1.0, 1.0 ), 0.0 ) );
   return mix( mix( a, b, f.x ), mix( c, d, f.x ), f.y );
 }
-`;
+${NIGHT_GLASS_PARS}`;
 
 const vec3glsl = (v: readonly [number, number, number]) =>
   `vec3( ${glsl(v[0])}, ${glsl(v[1])}, ${glsl(v[2])} )`;
@@ -1588,7 +1695,7 @@ if ( uHalGlazing > 0.001 ) {
   float halCovB = 1.0 - ( 1.0 - halCov ) * ( 1.0 - halBlind );
   halCol3 = ( halCov * halCol3 + ( halCovB - halCov ) * halBlindCol ) / max( halCovB, 1e-4 );
   gl_FragColor = mix( halV4, vec4( halCol3, halCovB ), halS );
-}
+${NIGHT_GLASS_BODY}}
 `;
 
 MATERIALS.glass.userData.glazingFresnel = GLAZING_FRESNEL_STRENGTH;
@@ -1603,6 +1710,7 @@ MATERIALS.glass.onBeforeCompile = (shader) => {
   shader.uniforms.uHalGlassDirt = GLAZING_V5_DIRT;
   shader.uniforms.uHalGlassHorizon = GLAZING_V5_HORIZON;
   shader.uniforms.uHalGlassClear = GLAZING_V6;
+  if (NIGHT_GLASS_BODY) shader.uniforms.uHallAfterDark = HALL_AFTER_DARK;
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\n${GLAZING_VERTEX_PARS}\n${HAL_GLAZING_PARS}`)
     .replace(
@@ -1817,7 +1925,10 @@ const SHELL_SURFACES: readonly [
       meso: 0.38,
       mesoFadeMetres: 90,
       objectSpace: 1,
-      slabPitch: 2.4,
+      // ART A13: every section is an instance of its own, so the shader's sections count from
+      // its middle and split each panel there into a pale and a dark half. The real ones are
+      // geometry (`buildSafetyRailParts`).
+      slabPitch: artOn('A13') ? 0 : 2.4,
       slabJoint: 0.6,
       slabTone: 0.12,
       lichen: 0,
@@ -2089,7 +2200,17 @@ roughnessFactor = mix( roughnessFactor, roughnessFactor * 0.7, halWet );`
 export const HAL_DECK_PLATE = visualTerm('halDeckPlate');
 
 /** Bump by hand when the GLSL below changes. */
-const HAL_DECK_PLATE_CACHE_KEY = 'hal-deck-plate-v4';
+const HAL_DECK_PLATE_CACHE_KEY = floorOn(11) ? 'hal-deck-plate-v5' : 'hal-deck-plate-v4';
+/** Studs fade before they are a few pixels wide, and worn steel is dull: bright tops made white pin-pricks. */
+const DECK_STUDS = floorOn(11)
+  ? {
+      fade: [0.15, 0.45],
+      bareRoughness: 0.55,
+      bareMetal: 0.5,
+      chequer: 0.35,
+      chequerShade: '0.0175',
+    }
+  : { fade: [0.35, 0.9], bareRoughness: 0.36, bareMetal: 0.9, chequer: 1, chequerShade: '0.05' }; // ART finFloor: goes when finFloor is on for good
 
 export const DECK_PLATE = {
   /** Lozenge pitch, lozenge half-length and half-width (cell units), relief (m). */
@@ -2114,7 +2235,7 @@ export const DECK_PLATE = {
   paint: [0.064, 0.078, 0.073] as const,
   paintRoughness: 0.62,
   bare: [0.3, 0.31, 0.32] as const,
-  bareRoughness: 0.36,
+  bareRoughness: DECK_STUDS.bareRoughness,
   /**
    * The lozenges' sheen at a distance: alternate cells face the light
    * differently, which from the gallery camera reads as a fine chequer. Drawn
@@ -2122,8 +2243,8 @@ export const DECK_PLATE = {
    * moire), a roughness swing and a small alternating tilt.
    */
   chequer: 0.1,
-  chequerRoughness: 0.14,
-  chequerTilt: 0.07,
+  chequerRoughness: 0.14 * DECK_STUDS.chequer,
+  chequerTilt: 0.07 * DECK_STUDS.chequer,
   /** The worldSurface metal profile's macro drift, ledge dust and meso on the deck, plate on. */
   surfMacro: 0.02,
   surfDust: 0,
@@ -2187,7 +2308,7 @@ vec2 halDg = ( -6.0 * halDt * ( 1.0 - halDt ) / 0.3 )
 // Height gradient per metre of slab, in world x and z.
 vec2 halDgrad = vec2( halDg.x - halDs * halDg.y, halDs * halDg.x + halDg.y ) * 0.70711
   * ${glsl(p.relief / p.pitch)};
-float halDFade = 1.0 - smoothstep( ${glsl(p.pitch * 0.35)}, ${glsl(p.pitch * 0.9)}, halDfoot );
+float halDFade = 1.0 - smoothstep( ${glsl(p.pitch * DECK_STUDS.fade[0])}, ${glsl(p.pitch * DECK_STUDS.fade[1])}, halDfoot );
 // Plates and their seams.
 vec2 halDpl = ( halDx - vec2( ${glsl(p.origin[0])}, ${glsl(p.origin[1])} ) ) / vec2( ${glsl(p.plate[0])}, ${glsl(p.plate[1])} );
 vec2 halDse = abs( fract( halDpl + 0.5 ) - 0.5 ) * vec2( ${glsl(p.plate[0])}, ${glsl(p.plate[1])} );
@@ -2206,7 +2327,7 @@ vec2 halDcw = max( vec2( fwidth( halDcq.x ), fwidth( halDcq.y ) ), vec2( 1e-4 ) 
 vec2 halDci = 2.0 * ( abs( fract( ( halDcq - 0.5 * halDcw ) * 0.5 ) - 0.5 )
   - abs( fract( ( halDcq + 0.5 * halDcw ) * 0.5 ) - 0.5 ) ) / halDcw;
 float halDchq = -halDci.x * halDci.y * ( 1.0 - halDFade );
-vec3 halDpaint = vec3( ${p.paint.map(glsl).join(', ')} ) * ( 1.0 + ( halDid - 0.5 ) * ${glsl(p.plateSwing)} ) * ( 1.0 + 0.05 * halDchq )
+vec3 halDpaint = vec3( ${p.paint.map(glsl).join(', ')} ) * ( 1.0 + ( halDid - 0.5 ) * ${glsl(p.plateSwing)} ) * ( 1.0 + ${DECK_STUDS.chequerShade} * halDchq )
   * mix( 1.0, mix( 0.9, 1.06, halDh ), halDFade ) * ( 1.0 - 0.6 * halDseam ) * ( 1.0 - ${glsl(p.walkDarken)} * halDwalk );
 diffuseColor.rgb = mix( diffuseColor.rgb, halDpaint, halDp );
 diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${p.bare.map(glsl).join(', ')} ), halDbare );`
@@ -2222,7 +2343,7 @@ roughnessFactor += ${glsl(p.chequerRoughness)} * halDchq * halDp;`
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
 metalnessFactor = mix( metalnessFactor, 0.0, halDp );
-metalnessFactor = mix( metalnessFactor, 0.9, halDbare );`
+metalnessFactor = mix( metalnessFactor, ${glsl(DECK_STUDS.bareMetal)}, halDbare );`
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -2286,6 +2407,8 @@ SHELL_SURFACES.forEach(([material, profile, overrides]) => {
 
 applyRoofWeathering(MATERIALS.roof, undefined);
 applyDeckPlate(MATERIALS.gallery);
+applyHallDistance(MATERIALS.floor);
+applyHallDistance(MATERIALS.plinth);
 
 /**
  * Worn floor paint (2026-12-12, fidelity judge c8 forklift: "the yellow walkway
@@ -2298,17 +2421,33 @@ applyDeckPlate(MATERIALS.gallery);
  * flat paint. Instanced, so no batch is involved; no draw call is added.
  */
 export const FLOOR_PAINT_CACHE_KEY = 'hal-floor-paint-v1';
-applyFloorPaintWear(MATERIALS.safetyPaint, {
-  wear: visualTerm('halPaintWear'),
-  plane: 'xz',
-  cacheKey: `${FLOOR_PAINT_CACHE_KEY}-line`,
-});
-applyFloorPaintWear(MATERIALS.walkway, {
-  wear: visualTerm('halPaintWear'),
-  plane: 'xz',
-  film: true,
-  cacheKey: `${FLOOR_PAINT_CACHE_KEY}-film`,
-});
+if (WORKED) {
+  // Solid coats, worn through to the slab where people walk and trucks cross.
+  MATERIALS.walkway.color.set(WORN_PAINT.green);
+  MATERIALS.walkway.opacity = 1;
+  for (const material of [MATERIALS.walkway, MATERIALS.safetyPaint]) {
+    material.roughness = WORN_PAINT.roughness;
+    material.envMapIntensity = 1;
+    applyWornPaint(coatOver(material), {
+      plane: 'xz',
+      lane: material === MATERIALS.walkway,
+      cacheKey: `hal-worn-paint-v1-${material === MATERIALS.walkway ? 'lane' : 'line'}`,
+    });
+  }
+} else {
+  // ART B17: goes when B17 is on for good
+  applyFloorPaintWear(MATERIALS.safetyPaint, {
+    wear: visualTerm('halPaintWear'),
+    plane: 'xz',
+    cacheKey: `${FLOOR_PAINT_CACHE_KEY}-line`,
+  });
+  applyFloorPaintWear(MATERIALS.walkway, {
+    wear: visualTerm('halPaintWear'),
+    plane: 'xz',
+    film: true,
+    cacheKey: `${FLOOR_PAINT_CACHE_KEY}-film`,
+  });
+}
 
 ROOF_SPACE_OCCLUSION.forEach((weights, material) => {
   applyRoofSpaceOcclusion(material as THREE.MeshStandardMaterial, weights, undefined);
@@ -2920,6 +3059,21 @@ export function buildFactoryRoofEnvelope(): { panels: BoxInstance[]; kerbs: BoxI
  */
 export function buildFactoryRoofTrim(): BoxInstance[] {
   const height = SITE_LAYOUT.factory.bounds.maxY;
+  if (artOn('A6')) {
+    // One plate to each half, up the pitch and close under the deck. Level, it was inside the deck
+    // at the eaves and came out of the lining halfway up, with a blunt end in mid-air.
+    const drop = 0.36 + ROOF_PURLIN_CLEARANCE + 0.09;
+    return ([-1, 1] as const).flatMap((side) =>
+      [-49.4, 49.4].map(
+        (z): BoxInstance => ({
+          position: [side * ROOF_HALF_CENTRE, ROOF_DECK_TOP - drop / Math.cos(ROOF_PITCH), z],
+          scale: [FLOOR_WIDTH / 2, 0.18, 0.22],
+          rotation: [0, 0, roofSlope(side)],
+        })
+      )
+    );
+  }
+  // ART A6: the level plates go when A6 is on for good.
   return [
     { position: [0, height - 0.15, -49.4], scale: [FLOOR_WIDTH, 0.18, 0.22] },
     { position: [0, height - 0.15, 49.4], scale: [FLOOR_WIDTH, 0.18, 0.22] },
@@ -3309,6 +3463,22 @@ export function buildFactoryGlazing(): BoxInstance[] {
           add(Math.max(left, doorRight + 0.2), right, sill, PERSONNEL_DOOR.openingTop);
           continue;
         }
+        // The other light of the door's bay has the same rail, or it stops at the middle post.
+        // ART finFloor: goes when finFloor is on for good.
+        if (
+          floorOn(11) &&
+          front &&
+          !crosses &&
+          PERSONNEL_DOORS.some(
+            ({ x, wallZ }) =>
+              Math.sign(wallZ) === Math.sign(portal.centre[2]) && Math.abs(x - centre) < 9.55
+          )
+        ) {
+          add(left, right, sill, PERSONNEL_DOOR.openingTop);
+          add(left, right, PERSONNEL_DOOR.openingTop, SITE_LAYOUT.datum.mezzanine - 0.3);
+          add(left, right, SITE_LAYOUT.datum.mezzanine, head);
+          continue;
+        }
         const bottom = crosses ? openingTop : sill;
         add(left, right, bottom, SITE_LAYOUT.datum.mezzanine - 0.3);
         add(left, right, Math.max(bottom, SITE_LAYOUT.datum.mezzanine), head);
@@ -3385,6 +3555,36 @@ const GLAZING_MULLION = { width: 0.08, depth: 0.12 } as const;
 /** Transom: inside the glass (no sunlit top to break into dashes at 90 m). */
 const GLAZING_TRANSOM = { height: 0.08, depth: 0.07 } as const;
 
+// ART finFloor: goes when finFloor is on for good; each pane shared out its own height
+const LEVEL_BARS = floorOn(11);
+/**
+ * Heights of a pane's cross bars. A pane cut short by a door or a dock takes the
+ * bars of the tallest pane that ends at the same height in the same wall, so one
+ * line runs along the window.
+ */
+function transomLevels(pane: BoxInstance, panes: readonly BoxInstance[]): number[] {
+  const { axis } = glazingDivisions(pane);
+  const normal = 2 - axis;
+  const top = pane.position[1] + pane.scale[1] / 2;
+  const bottom = top - pane.scale[1];
+  let whole = pane;
+  if (LEVEL_BARS)
+    for (const other of panes)
+      if (
+        glazingDivisions(other).axis === axis &&
+        Math.abs(other.position[normal] - pane.position[normal]) < 0.01 &&
+        Math.abs(other.position[1] + other.scale[1] / 2 - top) < 0.01 &&
+        other.scale[1] > whole.scale[1] + 0.01
+      )
+        whole = other;
+  const { rows } = glazingDivisions(whole);
+  const foot = whole.position[1] - whole.scale[1] / 2;
+  return Array.from(
+    { length: rows - 1 },
+    (_, j) => foot + ((j + 1) * whole.scale[1]) / rows
+  ).filter((y) => y > bottom + 0.3 && y < top - 0.3);
+}
+
 const glazingDivisions = (pane: BoxInstance) => {
   const axis = pane.scale[0] > pane.scale[2] ? 0 : 2;
   return {
@@ -3401,15 +3601,36 @@ const glazingDivisions = (pane: BoxInstance) => {
  */
 export function buildFactoryGlazingLights(panes: readonly BoxInstance[]): BoxInstance[] {
   return panes.flatMap((pane) => {
-    const { axis, columns } = glazingDivisions(pane);
+    const { axis, columns, rows } = glazingDivisions(pane);
     const width = pane.scale[axis] / columns;
-    return Array.from({ length: columns }, (_, i) => {
+    const lights = Array.from({ length: columns }, (_, i) => {
       const position: [number, number, number] = [...pane.position];
       const scale: [number, number, number] = [...pane.scale];
       position[axis] = pane.position[axis] - pane.scale[axis] / 2 + (i + 0.5) * width;
       scale[axis] = width;
       return { position, scale };
     });
+    if (!LEVEL_BARS) return lights;
+    // The glass shares a light into equal rows. Where the bars are not at equal
+    // heights the light is cut at them, each piece ending inside its bar.
+    const bottom = pane.position[1] - pane.scale[1] / 2;
+    const levels = transomLevels(pane, panes);
+    if (
+      levels.length === rows - 1 &&
+      levels.every((y, j) => Math.abs(y - bottom - ((j + 1) * pane.scale[1]) / rows) < 0.01)
+    )
+      return lights;
+    const cuts = [bottom, ...levels, bottom + pane.scale[1]];
+    return lights.flatMap(({ position, scale }) =>
+      levels.concat(0).map((_, j) => {
+        const from = cuts[j] + (j > 0 ? 0.03 : 0);
+        const to = cuts[j + 1] - (j < levels.length ? 0.03 : 0);
+        return {
+          position: [position[0], (from + to) / 2, position[2]] as [number, number, number],
+          scale: [scale[0], to - from, scale[2]] as [number, number, number],
+        };
+      })
+    );
   });
 }
 
@@ -3417,7 +3638,7 @@ export function buildFactoryGlazingLights(panes: readonly BoxInstance[]): BoxIns
 export function buildFactoryGlazingBars(panes: readonly BoxInstance[]): BoxInstance[] {
   const bars: BoxInstance[] = [];
   for (const pane of panes) {
-    const { axis, columns, rows } = glazingDivisions(pane);
+    const { axis, columns } = glazingDivisions(pane);
     const normal = 2 - axis;
     const [width, height] = [pane.scale[axis], pane.scale[1]];
     // Into the opening frame at each end (its members stand 0.14 m outside the
@@ -3430,10 +3651,10 @@ export function buildFactoryGlazingBars(panes: readonly BoxInstance[]): BoxInsta
       scale[normal] = GLAZING_MULLION.depth;
       bars.push({ position, scale });
     }
-    for (let j = 1; j < rows; j++) {
+    for (const level of transomLevels(pane, panes)) {
       const position: [number, number, number] = [...pane.position];
       const scale: [number, number, number] = [0, GLAZING_TRANSOM.height, 0];
-      position[1] = pane.position[1] - height / 2 + (j * height) / rows;
+      position[1] = level;
       scale[axis] = width + 0.1;
       scale[normal] = GLAZING_TRANSOM.depth;
       bars.push({ position, scale });
@@ -3651,7 +3872,7 @@ function mergeCapRuns(runs: CapRun[], acrossTolerance: number): CapRun[] {
 export function buildCurtainWallCaps(panes: readonly BoxInstance[]): BoxInstance[] {
   const runs: CapRun[] = [];
   for (const pane of panes) {
-    const { axis, columns, rows } = glazingDivisions(pane);
+    const { axis, columns } = glazingDivisions(pane);
     const normalAxis = 2 - axis;
     const plane = pane.position[normalAxis];
     const key = `${normalAxis}:${plane.toFixed(3)}`;
@@ -3673,7 +3894,7 @@ export function buildCurtainWallCaps(panes: readonly BoxInstance[]): BoxInstance
       });
     }
     const horizontals = [y - height / 2 - 0.07, y + height / 2 + 0.07];
-    for (let j = 1; j < rows; j++) horizontals.push(y - height / 2 + (j * height) / rows);
+    horizontals.push(...transomLevels(pane, panes));
     for (const level of horizontals) {
       runs.push({
         key,
@@ -4081,6 +4302,9 @@ function FactoryShell() {
   const roofEnvelope = useMemo(buildFactoryRoofEnvelope, []);
   const roofPanels = roofEnvelope.panels;
 
+  // The dust plant's fan house takes the place of one small fan on the deck.
+  // ART B21: that fan (ROOFTOP_PLANT) and its two filters go when B21 is on for good.
+  const dustPlant = useArtSwitch('B21');
   const roofDetails = useMemo<readonly BoxInstance[]>(() => {
     const result: BoxInstance[] = [...buildFactoryRoofTrim()];
 
@@ -4089,13 +4313,17 @@ function FactoryShell() {
     // there is nothing to read as a light well.
     result.push(...roofEnvelope.kerbs, ...roofStructure.glazingBars);
 
-    result.push(...buildFactoryParapetCopeChamfers(), ...buildFactoryRooftopPlantTrim());
+    const plantTrim = buildFactoryRooftopPlantTrim();
+    result.push(
+      ...buildFactoryParapetCopeChamfers(),
+      ...(dustPlant ? plantTrim.filter(clearOfDustPlant) : plantTrim)
+    );
 
     // Last, so `halShellForm` 0 can drop them (formBase).
     result.push(...buildFactoryRidge());
 
     return result;
-  }, [roofEnvelope, roofStructure]);
+  }, [roofEnvelope, roofStructure, dustPlant]);
 
   // The end bays' 60 mm roof-plane bracing is drawn as wires (sub-pixel members).
   const steelDetails = useMemo(buildFactoryRoofSteelDetails, []);
@@ -4156,11 +4384,24 @@ function FactoryShell() {
     () => ({ lights: buildFactoryRoofGlazing(), ridgeY: deckPoint(1, -ROOF_HALF_CENTRE).y }),
     []
   );
-  const rooftopPlant = useMemo(buildFactoryRooftopPlant, []);
+  const rooftopPlant = useMemo(() => {
+    const units = buildFactoryRooftopPlant();
+    return dustPlant ? units.filter(clearOfDustPlant) : units;
+  }, [dustPlant]);
 
-  const windows = useMemo(buildFactoryGlazing, []);
+  // ART B15: solid walls at the back and on the west side, a base under the rest.
+  const solidWalls = useArtSwitch('B15');
+  // The frontage's brick turns the corner itself, where a folded post hid the gap.
+  const brickCorners = useArtSwitch('finBrick');
+  const windows = useMemo(
+    () => (solidWalls ? glazingOverWalls(buildFactoryGlazing()) : buildFactoryGlazing()),
+    [solidWalls]
+  );
   const facadeBase = useMemo(() => buildFactoryFacadeFrames(windows).length, [windows]);
-  const windowLights = useMemo(() => buildFactoryGlazingLights(windows), [windows]);
+  const windowLights = useMemo(
+    () => [...buildFactoryGlazingLights(windows), ...(solidWalls ? lowWindowGlass() : [])],
+    [windows, solidWalls]
+  );
   // The 80 mm intermediate mullions and transoms: sub-pixel from outside, drawn as wires.
   const glazingBars = useMemo(() => buildFactoryGlazingBars(windows), [windows]);
   const facadeAccents = useMemo(
@@ -4168,12 +4409,12 @@ function FactoryShell() {
       ...buildFactoryFacadeFrames(windows),
       ...buildCurtainWallCaps(windows),
       ...buildFactoryRainwaterGoods(),
-      ...buildFactoryCornerPosts(),
-      ...buildFactoryPlinthFlashing(),
+      ...(brickCorners ? [] : buildFactoryCornerPosts()), // ART finBrick: goes
+      ...(solidWalls ? [] : buildFactoryPlinthFlashing()), // ART B15: goes
       ...buildFactoryCopings(),
       ...buildFactoryEavesCornice(),
     ],
-    [windows]
+    [windows, solidWalls, brickCorners]
   );
 
   return (
@@ -4187,12 +4428,17 @@ function FactoryShell() {
     // is what turns the clerestory bays into real bands of sunlight on the slab
     // instead of a uniformly shadowed interior.
     <group name="persistent-factory-wall-envelope">
-      <InstancedBoxes
-        instances={lowerWallSegments}
-        material={MATERIALS.plinthWall}
-        castShadow
-        receiveShadow
-      />
+      {solidWalls ? (
+        <HallInside />
+      ) : (
+        // ART B15: the concrete plinth goes when B15 is on for good.
+        <InstancedBoxes
+          instances={lowerWallSegments}
+          material={MATERIALS.plinthWall}
+          castShadow
+          receiveShadow
+        />
+      )}
       <GableInfill />
       <InstancedBoxes
         instances={parapetSegments}
@@ -4301,15 +4547,22 @@ function drawIdentityLettering(
   height: number,
   lettersOnly: boolean
 ) {
-  context.fillStyle = lettersOnly ? '#000000' : '#14242a';
+  // ART D14: the slate field and the teal letters go when D14 is on for good.
+  const livery = artOn('D14');
+  context.fillStyle = lettersOnly ? '#000000' : yardBlue('#14242a');
   context.fillRect(0, 0, width, height);
+  if (livery && !lettersOnly) {
+    context.strokeStyle = MILL_LIVERY.gold;
+    context.lineWidth = 5;
+    context.strokeRect(17, 17, width - 34, height - 34);
+  }
   context.font = '600 148px Inter, Arial, sans-serif';
   context.textBaseline = 'middle';
   const wordWidth = context.measureText('MillOS').width;
   const start = (width - wordWidth) / 2;
-  context.fillStyle = '#edf4f1';
+  context.fillStyle = livery ? MILL_LIVERY.cream : '#edf4f1';
   context.fillText('Mill', start, height / 2);
-  context.fillStyle = '#3ab0a5';
+  context.fillStyle = livery ? MILL_LIVERY.gold : '#3ab0a5';
   context.fillText('OS', start + context.measureText('Mill').width, height / 2);
 }
 
@@ -4570,6 +4823,59 @@ export function buildZoneSignPlacements(): {
   }));
 }
 
+/**
+ * What the zone signs hang on (`endHall`): two rails across the wall from column
+ * to column, short arms out to the board, and a steel edge round it. More boxes
+ * of the portal frames' own draw.
+ */
+export function buildZoneSignFixings(): BoxInstance[] {
+  const parts: BoxInstance[] = [];
+  const columnFace = FLOOR_WIDTH / 2 - 0.66;
+  const columns = FACTORY_SIDE_COLUMN_Z;
+  const spans = new Map<string, { side: number; from: number; to: number }>();
+  for (const { position, width, height } of buildZoneSignPlacements()) {
+    const [x, y, z] = position;
+    const side = Math.sign(x);
+    const board = Math.abs(x);
+    // Behind the board, so that its face stays the front of everything.
+    const edge = side * (board + 0.03);
+    for (const s of [-1, 1]) {
+      parts.push({ position: [edge, y + (s * height) / 2, z], scale: [0.09, 0.07, width + 0.14] });
+      parts.push({ position: [edge, y, z + (s * width) / 2], scale: [0.086, height, 0.07] });
+    }
+    parts.push({
+      position: [side * (board + 0.035), y, z],
+      scale: [0.05, height - 0.04, width - 0.04],
+    });
+    for (const s of [-1, 1]) {
+      const railY = y + s * height * 0.34;
+      const from = board + 0.05;
+      const to = columnFace - 0.02;
+      for (const u of [-0.36, 0, 0.36])
+        parts.push({
+          position: [side * ((from + to) / 2), railY, z + u * width],
+          scale: [to - from + 0.04, 0.07, 0.07],
+        });
+      // The rail reaches the columns either side of the board, or runs on past the last one.
+      const low = columns.filter((c) => c <= z - width / 2 + 0.6).at(-1) ?? z - width / 2;
+      const high = columns.find((c) => c >= z + width / 2 - 0.6) ?? z + width / 2 + 0.3;
+      const key = `${side} ${railY.toFixed(3)}`;
+      const known = spans.get(key);
+      spans.set(key, {
+        side,
+        from: Math.min(low, known?.from ?? low) - 0.3,
+        to: Math.max(high, known?.to ?? high) + 0.3,
+      });
+    }
+  }
+  for (const [key, { side, from, to }] of spans)
+    parts.push({
+      position: [side * (columnFace - 0.05), Number(key.split(' ')[1]), (from + to) / 2],
+      scale: [0.1, 0.13, to - from],
+    });
+  return parts;
+}
+
 function ZoneWayfindingSigns() {
   const resources = useMemo(
     () =>
@@ -4674,8 +4980,18 @@ export function buildFactoryPortalFrames(): BoxInstance[] {
   ];
 }
 
+/** The service doors have their own lining and head in the wall (`serviceDoorway.ts`). */
+const isServiceFrame = ({ position: [x] }: BoxInstance) => Math.abs(x) > 35;
+
 function PortalFrames() {
-  const frames = useMemo(buildFactoryPortalFrames, []);
+  const frames = useMemo(() => {
+    // ART endFloor: the filter's other half goes when endFloor is on for good, and with
+    // it the six service boxes in `buildFactoryPortalFrames`.
+    const portals = artOn('endFloor')
+      ? buildFactoryPortalFrames().filter((box) => !isServiceFrame(box))
+      : buildFactoryPortalFrames();
+    return artOn('endHall') ? [...portals, ...buildZoneSignFixings()] : portals;
+  }, []);
   const bollards = useMemo(
     () =>
       [
@@ -4737,15 +5053,8 @@ export function buildSafetyStations(): BoxInstance[] {
   ];
 }
 
-/** The four aisle upstands flanking the milling and packing pads. */
-export function buildSafetyRails(): BoxInstance[] {
-  return [
-    { position: [-28, 0.55, SITE_LAYOUT.factory.zones.packing], scale: [0.18, 1.1, 9] },
-    { position: [24, 0.55, SITE_LAYOUT.factory.zones.packing], scale: [0.18, 1.1, 9] },
-    { position: [-30, 0.55, SITE_LAYOUT.factory.zones.milling + 1], scale: [0.18, 1.1, 11] },
-    { position: [23, 0.55, SITE_LAYOUT.factory.zones.milling + 1], scale: [0.18, 1.1, 11] },
-  ];
-}
+/** The four aisle upstands flanking the milling and packing pads: where they stand. */
+export { buildSafetyRails };
 
 /** Precast section of an aisle upstand: nominal length, open joint, cast foot height. */
 const RAIL_SECTION_PITCH = 2.4;
@@ -5509,9 +5818,65 @@ export function buildWalkwayEdges(lanes = buildWalkwayLanes()): BoxInstance[] {
   return edges;
 }
 
+/** The painted crossing past the end of the west mill barrier, where the mill
+ * crews leave the machines for the west aisle: bars across the way they walk.
+ * The aisle's own line (x -31) runs on between two of them. */
+export function buildBarrierCrossing(): BoxInstance[] {
+  return [-33.6, -32.6, -31.6, -30.6, -29.6, -28.6].map((x) => ({
+    position: [x, FLOOR_LAYERS.wornSecondary, 35.05],
+    scale: [0.5, 0.012, 2.6],
+  }));
+}
+
+/** Where the lane at the packers' end stops short of the robot's cage and goes on behind it, x. */
+const CAGE_GAP = [ARM_FENCE.westX - 0.4, ARM_FENCE.eastX + 0.4] as const;
+
+/**
+ * The lanes with the robot's cage (`finFloor`, part 10) left out of them. There is no way
+ * round it to paint: north of it run the forklift's lane and the way marked beside that,
+ * south of it stands the vacuum.
+ */
+export function buildWalkwayLanesRoundCage(): BoxInstance[] {
+  return buildWalkwayLanes().flatMap((lane) => {
+    const { position, scale } = lane;
+    const [from, to] = [position[0] - scale[0] / 2, position[0] + scale[0] / 2];
+    const across = Math.abs((ARM_FENCE.southZ + ARM_FENCE.northZ) / 2 - position[2]);
+    if (across > scale[2] / 2 || from > CAGE_GAP[0] || to < CAGE_GAP[1]) return [lane];
+    return [
+      [from, CAGE_GAP[0]],
+      [CAGE_GAP[1], to],
+    ].map(([a, b]) => ({
+      position: [(a + b) / 2, position[1], position[2]] as const,
+      scale: [b - a, scale[1], scale[2]] as const,
+    }));
+  });
+}
+
+/** A bar across the lane at each of those two ends, between its edge lines. */
+export function buildCageBars(): BoxInstance[] {
+  const lane = buildWalkwayLanes()[2];
+  const inside = lane.scale[2] - 2 * (WALKWAY_EDGE_INSET + WALKWAY_EDGE_WIDTH);
+  return [CAGE_GAP[0] - WALKWAY_EDGE_WIDTH / 2, CAGE_GAP[1] + WALKWAY_EDGE_WIDTH / 2].map((x) => ({
+    position: [x, FLOOR_LAYERS.wornSecondary, lane.position[2]],
+    scale: [WALKWAY_EDGE_WIDTH, 0.012, inside],
+  }));
+}
+
 function FloorWayfinding() {
-  const walkways = useMemo(buildWalkwayLanes, []);
-  const walkwayEdges = useMemo(() => buildWalkwayEdges(walkways), [walkways]);
+  const caged = floorOn(10);
+  const walkways = useMemo(
+    () => (caged ? buildWalkwayLanesRoundCage() : buildWalkwayLanes()),
+    [caged]
+  );
+  const crossing = useArtSwitch('A21');
+  const walkwayEdges = useMemo(
+    () => [
+      ...buildWalkwayEdges(walkways),
+      ...(caged ? buildCageBars() : []),
+      ...(crossing ? buildBarrierCrossing() : []),
+    ],
+    [walkways, caged, crossing]
+  );
   const plinths = useMemo(buildProcessPads, []);
 
   return (
@@ -5639,8 +6004,52 @@ export function buildProcessGallery(): {
   return { deck, supports, rails };
 }
 
+/** The gallery's guard rail in round pipe, from the same list of bars (B19). */
+export function buildRoundGalleryRails(
+  bars: readonly BoxInstance[],
+  fine?: PlotGeometry
+): THREE.BufferGeometry {
+  const { door, halfDoor } = CONTROL_ROOM;
+  const plot = new PlotGeometry();
+  addRoundRails(plot, bars, '#ffffff', {
+    deckTop: GALLERY_DECK_TOP,
+    middle: [0, SITE_LAYOUT.factory.zones.sifting],
+    gates: [
+      // The lift's steel returns stand in the ends of its gate.
+      { x: LIFT_X - LIFT_HALF_ENTRY, clear: 0.12 },
+      { x: LIFT_X + LIFT_HALF_ENTRY, clear: 0.12 },
+      { x: door - halfDoor },
+    ],
+    fine,
+  });
+  // The yellow is the material's own.
+  const geometry = plot.finish({ keepIndices: true });
+  geometry.deleteAttribute('color');
+  return geometry;
+}
+
 function ElevatedProcessGallery() {
-  const { deck, supports, rails } = useMemo(buildProcessGallery, []);
+  const stair = useArtSwitch('B20');
+  const mended = useArtSwitch('B25');
+  const { deck, supports, rails } = useMemo(() => {
+    const gallery = buildProcessGallery();
+    return stair ? { ...gallery, rails: openStairGate(gallery.rails) } : gallery;
+  }, [stair]);
+  const round = useMemo(() => {
+    if (!HALL_PROPS_ON) return null;
+    const fine = new PlotGeometry();
+    const pipes = buildRoundGalleryRails(rails, fine);
+    const feet = fine.finish({ keepIndices: true });
+    feet.deleteAttribute('color');
+    return { pipes, feet };
+  }, [rails]);
+  useEffect(
+    () => () => {
+      round?.pipes.dispose();
+      round?.feet.dispose();
+    },
+    [round]
+  );
   return (
     <group name="sifter-process-gallery">
       <GalleryCastings glow={FACTORY_FIXTURE_GLOW_MATERIAL} />
@@ -5651,7 +6060,28 @@ function ElevatedProcessGallery() {
         castShadow
         receiveShadow
       />
-      <InstancedBoxes instances={rails} material={MATERIALS.galleryRail} receiveShadow />
+      {round ? (
+        <>
+          <mesh
+            name="gallery-round-rails"
+            geometry={round.pipes}
+            material={MATERIALS.galleryRail}
+            receiveShadow
+            dispose={null}
+          />
+          <NearDetail
+            name="gallery-rail-feet"
+            geometry={round.feet}
+            material={MATERIALS.galleryRail}
+            within={7}
+          />
+        </>
+      ) : (
+        // ART B19: the square bars go when B19 is on for good.
+        <InstancedBoxes instances={rails} material={MATERIALS.galleryRail} receiveShadow />
+      )}
+      {stair && <OldMill />}
+      {mended && <MendedPlates />}
     </group>
   );
 }
@@ -5728,6 +6158,11 @@ function createSifterMezzanineCraftGeometry(): THREE.BufferGeometry {
   // (x = -7 and +7, z = 19.6), clear of all three plansifters and the front walkway.
   for (const bx of [-7, 7] as const) {
     const bz = sifterZ - 0.4;
+    if (HALL_PROPS_ON) {
+      const at = [bx, deckTop, bz] as const;
+      addSievingBench(g, at, bx > 0 ? 1 : 0, fineParts('gallery', at));
+      continue;
+    }
     // Four tubular steel legs + lower cross-brace
     for (const lx of [-0.72, 0.72] as const) {
       for (const lz of [-0.34, 0.34] as const) {
@@ -6147,36 +6582,40 @@ function createSifterMezzanineCraftGeometry(): THREE.BufferGeometry {
   const bwx = -6.8;
   const bwz = sifterZ + 1.85;
   addAntiFatigueMat(bwx, bwz + 0.68, 1.48, 0.56);
-  for (const dx of [-0.72, 0.72] as const) {
-    for (const dz of [-0.32, 0.32] as const) {
-      g.box([0.055, 0.84, 0.055], [bwx + dx, deckTop + 0.42, bwz + dz], tealCabinet);
+  if (HALL_PROPS_ON)
+    addSilkBench(g, [bwx, deckTop, bwz], fineParts('gallery', [bwx, deckTop, bwz]));
+  else {
+    for (const dx of [-0.72, 0.72] as const) {
+      for (const dz of [-0.32, 0.32] as const) {
+        g.box([0.055, 0.84, 0.055], [bwx + dx, deckTop + 0.42, bwz + dz], tealCabinet);
+      }
     }
+    g.box([1.62, 0.05, 0.78], [bwx, deckTop + 0.86, bwz], stainless);
+    g.box([1.48, 0.04, 0.62], [bwx, deckTop + 0.24, bwz], steelFrame);
+    // Clamped wooden bolting-sieve frame, cream nylon bolting-silk roll & brass mesh-tension gauge on workbench
+    g.box([0.58, 0.08, 0.46], [bwx - 0.34, deckTop + 0.925, bwz], boardWarm);
+    g.box([0.48, 0.03, 0.36], [bwx - 0.34, deckTop + 0.945, bwz], brassSieve);
+    g.add(
+      new THREE.CylinderGeometry(0.085, 0.085, 0.44, 12)
+        .rotateX(Math.PI / 2)
+        .translate(bwx + 0.28, deckTop + 0.96, bwz - 0.08),
+      flourCream
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.028, 0.028, 0.5, 8)
+        .rotateX(Math.PI / 2)
+        .translate(bwx + 0.28, deckTop + 0.96, bwz - 0.08),
+      boardWarm
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.04, 10).translate(
+        bwx + 0.56,
+        deckTop + 0.91,
+        bwz + 0.14
+      ),
+      brassSieve
+    );
   }
-  g.box([1.62, 0.05, 0.78], [bwx, deckTop + 0.86, bwz], stainless);
-  g.box([1.48, 0.04, 0.62], [bwx, deckTop + 0.24, bwz], steelFrame);
-  // Clamped wooden bolting-sieve frame, cream nylon bolting-silk roll & brass mesh-tension gauge on workbench
-  g.box([0.58, 0.08, 0.46], [bwx - 0.34, deckTop + 0.925, bwz], boardWarm);
-  g.box([0.48, 0.03, 0.36], [bwx - 0.34, deckTop + 0.945, bwz], brassSieve);
-  g.add(
-    new THREE.CylinderGeometry(0.085, 0.085, 0.44, 12)
-      .rotateX(Math.PI / 2)
-      .translate(bwx + 0.28, deckTop + 0.96, bwz - 0.08),
-    flourCream
-  );
-  g.add(
-    new THREE.CylinderGeometry(0.028, 0.028, 0.5, 8)
-      .rotateX(Math.PI / 2)
-      .translate(bwx + 0.28, deckTop + 0.96, bwz - 0.08),
-    boardWarm
-  );
-  g.add(
-    new THREE.CylinderGeometry(0.055, 0.055, 0.04, 10).translate(
-      bwx + 0.56,
-      deckTop + 0.91,
-      bwz + 0.14
-    ),
-    brassSieve
-  );
 
   // 11d. Second Wheeled Stainless Cyclonic Flour-Dust Vacuum Collector beside south guardrail (`x = +4.4, z = sifterZ + 4.78`)
   const vx2 = 4.4;
@@ -6412,25 +6851,29 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
   const boardWarm = '#9b744b';
   const drainDark = '#1c2227';
 
+  // ART B11: whatever `pad` draws goes when B11 is on for good. The banks stand on clear
+  // floor, so these pieces are drawn into a plot that is never built.
+  const pad = MILL_BANKS_ON ? new PlotGeometry() : g;
+
   // 1. Three Stainless Roller-Gap Calibration & Middlings QC Consoles on the milling pad
   // between RM101/RM102 (-16.2), RM102/RM103 (-1.8), and RM103/RM104 (+11.4), z = 27.55.
   for (const cx of [-16.2, -1.8, 11.4] as const) {
     const cz = 27.55;
     // Bolted dark-steel floor plinth & dual upright stanchions
-    g.box([0.96, 0.06, 0.56], [cx, padTop + 0.02, cz], steelDark);
+    pad.box([0.96, 0.06, 0.56], [cx, padTop + 0.02, cz], steelDark);
     for (const dx of [-0.36, 0.36] as const) {
-      g.box([0.075, 0.9, 0.075], [cx + dx, padTop + 0.48, cz], steelDark);
+      pad.box([0.075, 0.9, 0.075], [cx + dx, padTop + 0.48, cz], steelDark);
     }
-    g.box([0.78, 0.05, 0.42], [cx, padTop + 0.28, cz], steelDark);
+    pad.box([0.78, 0.05, 0.42], [cx, padTop + 0.28, cz], steelDark);
     // Brushed stainless operator QC workbench deck (y = padTop + 0.92..0.97)
-    g.box([1.06, 0.055, 0.62], [cx, padTop + 0.945, cz], stainless);
+    pad.box([1.06, 0.055, 0.62], [cx, padTop + 0.945, cz], stainless);
     // Rear cream NEMA roller-load ammeter & tachometer instrument riser hood
-    g.box([0.86, 0.42, 0.2], [cx, padTop + 1.18, cz + 0.19], nemaCream);
-    g.box([0.9, 0.04, 0.24], [cx, padTop + 1.4, cz + 0.19], steelDark);
+    pad.box([0.86, 0.42, 0.2], [cx, padTop + 1.18, cz + 0.19], nemaCream);
+    pad.box([0.9, 0.04, 0.24], [cx, padTop + 1.4, cz + 0.19], steelDark);
     // Recessed dark-slate gauge bezel & red mushroom E-stop facing -Z (aisle; backlit SCADA screen mounted 5 mm proud in JSX)
-    g.box([0.52, 0.2, 0.02], [cx - 0.1, padTop + 1.22, cz + 0.085], hmiDark);
-    g.box([0.1, 0.1, 0.025], [cx + 0.28, padTop + 1.14, cz + 0.085], safetyYellow);
-    g.add(
+    pad.box([0.52, 0.2, 0.02], [cx - 0.1, padTop + 1.22, cz + 0.085], hmiDark);
+    pad.box([0.1, 0.1, 0.025], [cx + 0.28, padTop + 1.14, cz + 0.085], safetyYellow);
+    pad.add(
       new THREE.CylinderGeometry(0.032, 0.032, 0.044, 10)
         .rotateX(Math.PI / 2)
         .translate(cx + 0.28, padTop + 1.14, cz + 0.062),
@@ -6439,7 +6882,7 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
     // Three stainless flour-middlings test cups filled with pale cream flour + brass feeler gauge
     for (let c = 0; c < 3; c += 1) {
       const cupX = cx - 0.34 + c * 0.18;
-      g.add(
+      pad.add(
         new THREE.CylinderGeometry(0.065, 0.058, 0.085, 12).translate(
           cupX,
           padTop + 1.015,
@@ -6447,7 +6890,7 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
         ),
         stainless
       );
-      g.add(
+      pad.add(
         new THREE.CylinderGeometry(0.056, 0.056, 0.02, 10).translate(
           cupX,
           padTop + 1.055,
@@ -6457,26 +6900,29 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
       );
     }
     // Brass roll-gap calibration feeler gauge bar & operator clipboard on right side
-    g.box([0.18, 0.024, 0.045], [cx + 0.14, padTop + 0.985, cz - 0.14], brass, 0.25);
-    g.box([0.22, 0.02, 0.28], [cx + 0.34, padTop + 0.985, cz - 0.1], boardWarm, -0.15);
-    g.box([0.18, 0.024, 0.22], [cx + 0.34, padTop + 0.99, cz - 0.1], flourCream, -0.15);
+    pad.box([0.18, 0.024, 0.045], [cx + 0.14, padTop + 0.985, cz - 0.14], brass, 0.25);
+    pad.box([0.22, 0.02, 0.28], [cx + 0.34, padTop + 0.985, cz - 0.1], boardWarm, -0.15);
+    pad.box([0.18, 0.024, 0.22], [cx + 0.34, padTop + 0.99, cz - 0.1], flourCream, -0.15);
   }
 
   // 2. Recessed Galvanized Floor Washdown Drain Trench running parallel to the north
   // curb of the milling pad (z = 26.05, x in [-28.5, +22.5], 10 slotted grate bays).
-  const drainZ = 26.05;
-  g.box([51.0, 0.012, 0.34], [-3.0, 0.006, drainZ], drainDark);
-  for (const dz of [-0.155, 0.155] as const) {
-    g.box([51.0, 0.018, 0.032], [-3.0, 0.009, drainZ + dz], stainless);
-  }
-  for (let bay = 0; bay < 10; bay += 1) {
-    const bx = -28.5 + bay * 5.1;
-    g.box([0.08, 0.018, 0.32], [bx, 0.009, drainZ], stainless);
-    for (let rib = 1; rib <= 8; rib += 1) {
-      g.box([0.055, 0.016, 0.27], [bx + rib * 0.56, 0.008, drainZ], '#6f7c84');
+  if (!floorOn(7)) {
+    // ART finFloor: goes when finFloor is on for good (`floorDrains.tsx`)
+    const drainZ = 26.05;
+    g.box([51.0, 0.012, 0.34], [-3.0, 0.006, drainZ], drainDark);
+    for (const dz of [-0.155, 0.155] as const) {
+      g.box([51.0, 0.018, 0.032], [-3.0, 0.009, drainZ + dz], stainless);
     }
+    for (let bay = 0; bay < 10; bay += 1) {
+      const bx = -28.5 + bay * 5.1;
+      g.box([0.08, 0.018, 0.32], [bx, 0.009, drainZ], stainless);
+      for (let rib = 1; rib <= 8; rib += 1) {
+        g.box([0.055, 0.016, 0.27], [bx + rib * 0.56, 0.008, drainZ], '#6f7c84');
+      }
+    }
+    g.box([0.08, 0.018, 0.32], [22.5, 0.009, drainZ], stainless);
   }
-  g.box([0.08, 0.018, 0.32], [22.5, 0.009, drainZ], stainless);
 
   // 3. Four Yellow-and-Black Tubular Steel Milling-Pad Corner Crash Hoops
   for (const hx of [-29.05, 23.05] as const) {
@@ -6528,25 +6974,25 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
   const matCharcoal = '#20262a';
   const rcX = -16.6;
   const rcZ = 29.85;
-  g.box([1.84, 0.03, 1.12], [rcX, padTop + 0.015, rcZ], matCharcoal);
+  pad.box([1.84, 0.03, 1.12], [rcX, padTop + 0.015, rcZ], matCharcoal);
   for (const dx of [-0.66, 0.66] as const) {
-    g.box([0.1, 0.56, 0.86], [rcX + dx, padTop + 0.3, rcZ], millTeal);
-    g.box([0.14, 0.08, 0.92], [rcX + dx, padTop + 0.06, rcZ], steelDark);
+    pad.box([0.1, 0.56, 0.86], [rcX + dx, padTop + 0.3, rcZ], millTeal);
+    pad.box([0.14, 0.08, 0.92], [rcX + dx, padTop + 0.06, rcZ], steelDark);
     for (const dz of [-0.22, 0.22] as const) {
-      g.box([0.13, 0.1, 0.18], [rcX + dx, padTop + 0.58, rcZ + dz], oakTop);
+      pad.box([0.13, 0.1, 0.18], [rcX + dx, padTop + 0.58, rcZ + dz], oakTop);
     }
   }
-  g.box([1.42, 0.06, 0.68], [rcX, padTop + 0.16, rcZ], steelDark);
+  pad.box([1.42, 0.06, 0.68], [rcX, padTop + 0.16, rcZ], steelDark);
   // Twin precision fluted steel grinding rollers resting horizontally on the notched oak chocks
   for (const dz of [-0.22, 0.22] as const) {
-    g.add(
+    pad.add(
       new THREE.CylinderGeometry(0.145, 0.145, 1.38, 16)
         .rotateZ(Math.PI / 2)
         .translate(rcX, padTop + 0.72, rcZ + dz),
       rollerSteel
     );
     for (const sx of [-0.76, 0.76] as const) {
-      g.add(
+      pad.add(
         new THREE.CylinderGeometry(0.055, 0.055, 0.22, 10)
           .rotateZ(Math.PI / 2)
           .translate(rcX + sx, padTop + 0.72, rcZ + dz),
@@ -6559,12 +7005,12 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
   // at [-3.8, padTop, 30.0] (clear of cart-rm102 [-5, 27.45] and spill-kit [-1.2, 32.2]).
   const qcX = -3.8;
   const qcZ = 30.0;
-  g.box([1.56, 0.024, 1.18], [qcX, padTop + 0.012, qcZ + 0.18], matCharcoal);
-  g.box([1.28, 0.84, 0.64], [qcX, padTop + 0.48, qcZ], millTeal);
-  g.box([1.34, 0.055, 0.7], [qcX, padTop + 0.93, qcZ], oakTop);
+  pad.box([1.56, 0.024, 1.18], [qcX, padTop + 0.012, qcZ + 0.18], matCharcoal);
+  pad.box([1.28, 0.84, 0.64], [qcX, padTop + 0.48, qcZ], millTeal);
+  pad.box([1.34, 0.055, 0.7], [qcX, padTop + 0.93, qcZ], oakTop);
   for (const cx of [-0.52, 0.52] as const) {
     for (const cz of [-0.24, 0.24] as const) {
-      g.add(
+      pad.add(
         new THREE.CylinderGeometry(0.05, 0.05, 0.06, 8)
           .rotateZ(Math.PI / 2)
           .translate(qcX + cx, padTop + 0.05, qcZ + cz),
@@ -6574,11 +7020,11 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
   }
   // Four recessed stainless drawer pulls on the roll-cab front (+Z facing walkway)
   for (let d = 0; d < 4; d += 1) {
-    g.box([1.08, 0.03, 0.03], [qcX, padTop + 0.24 + d * 0.17, qcZ + 0.335], stainless);
+    pad.box([1.08, 0.03, 0.03], [qcX, padTop + 0.24 + d * 0.17, qcZ + 0.335], stainless);
   }
   // Nested brass laboratory test-sieve stack, flour sample jars & red oiler can on the oak top
   for (let s = 0; s < 3; s += 1) {
-    g.add(
+    pad.add(
       new THREE.CylinderGeometry(0.115, 0.115, 0.065, 14).translate(
         qcX - 0.38,
         padTop + 0.99 + s * 0.068,
@@ -6588,7 +7034,7 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
     );
   }
   for (const dx of [0.02, 0.22] as const) {
-    g.add(
+    pad.add(
       new THREE.CylinderGeometry(0.06, 0.06, 0.16, 10).translate(
         qcX + dx,
         padTop + 1.04,
@@ -6596,7 +7042,7 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
       ),
       flourCream
     );
-    g.add(
+    pad.add(
       new THREE.CylinderGeometry(0.062, 0.062, 0.03, 10).translate(
         qcX + dx,
         padTop + 1.13,
@@ -6605,7 +7051,7 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
       steelDark
     );
   }
-  g.add(
+  pad.add(
     new THREE.CylinderGeometry(0.05, 0.07, 0.15, 10).translate(
       qcX + 0.46,
       padTop + 1.03,
@@ -6620,8 +7066,8 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
   const ltZ = 29.6;
   for (const cx of [-0.46, 0.46] as const) {
     for (const cz of [-0.26, 0.26] as const) {
-      g.box([0.05, 0.84, 0.05], [ltX + cx, padTop + 0.48, ltZ + cz], steelDark);
-      g.add(
+      pad.box([0.05, 0.84, 0.05], [ltX + cx, padTop + 0.48, ltZ + cz], steelDark);
+      pad.add(
         new THREE.CylinderGeometry(0.045, 0.045, 0.05, 8)
           .rotateZ(Math.PI / 2)
           .translate(ltX + cx, padTop + 0.045, ltZ + cz),
@@ -6629,34 +7075,41 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
       );
     }
   }
-  g.box([1.02, 0.05, 0.6], [ltX, padTop + 0.24, ltZ], millTeal);
-  g.box([1.04, 0.055, 0.62], [ltX, padTop + 0.88, ltZ], stainless);
+  pad.box([1.02, 0.05, 0.6], [ltX, padTop + 0.24, ltZ], millTeal);
+  pad.box([1.04, 0.055, 0.62], [ltX, padTop + 0.88, ltZ], stainless);
   // Red steel tool chest & yellow grease drum on the service trolley
-  g.box([0.48, 0.26, 0.26], [ltX - 0.2, padTop + 1.04, ltZ], dangerRed);
-  g.add(
+  pad.box([0.48, 0.26, 0.26], [ltX - 0.2, padTop + 1.04, ltZ], dangerRed);
+  pad.add(
     new THREE.CylinderGeometry(0.14, 0.14, 0.34, 12).translate(ltX + 0.24, padTop + 0.44, ltZ),
     safetyYellow
   );
 
   // 8. South-curb recessed galvanized washdown floor drain trench (z = 33.65, x in [-28.5, +22.5])
   // mirroring the north drain along the walkway side of the milling pad.
-  const southDrainZ = 33.65;
-  g.box([51.0, 0.012, 0.32], [-3.0, 0.006, southDrainZ], drainDark);
-  for (const dz of [-0.145, 0.145] as const) {
-    g.box([51.0, 0.018, 0.03], [-3.0, 0.009, southDrainZ + dz], stainless);
-  }
-  for (let bay = 0; bay < 10; bay += 1) {
-    const bx = -28.5 + bay * 5.1;
-    g.box([0.08, 0.018, 0.3], [bx, 0.009, southDrainZ], stainless);
-    for (let rib = 1; rib <= 8; rib += 1) {
-      g.box([0.055, 0.016, 0.25], [bx + rib * 0.56, 0.008, southDrainZ], '#6f7c84');
+  if (!floorOn(7)) {
+    // ART finFloor: goes when finFloor is on for good (`floorDrains.tsx`)
+    const southDrainZ = 33.65;
+    g.box([51.0, 0.012, 0.32], [-3.0, 0.006, southDrainZ], drainDark);
+    for (const dz of [-0.145, 0.145] as const) {
+      g.box([51.0, 0.018, 0.03], [-3.0, 0.009, southDrainZ + dz], stainless);
     }
+    for (let bay = 0; bay < 10; bay += 1) {
+      const bx = -28.5 + bay * 5.1;
+      g.box([0.08, 0.018, 0.3], [bx, 0.009, southDrainZ], stainless);
+      for (let rib = 1; rib <= 8; rib += 1) {
+        g.box([0.055, 0.016, 0.25], [bx + rib * 0.56, 0.008, southDrainZ], '#6f7c84');
+      }
+    }
+    g.box([0.08, 0.018, 0.3], [22.5, 0.009, southDrainZ], stainless);
   }
-  g.box([0.08, 0.018, 0.3], [22.5, 0.009, southDrainZ], stainless);
 
   // 9. Low yellow-and-charcoal tubular machine-front protection bollards on the south pad edge (z = 33.05)
-  for (const bx of [-26.35, -22.2, -12.35, -7.65, 1.65, 6.35, 15.65, 20.35] as const) {
-    const bz = 33.05;
+  // (B11: off the banks' front corners, clear of the inspection round at z 32.9.)
+  const bollards = MILL_BANKS_ON
+    ? MILL_BANK_BOLLARDS.map(({ x }) => x)
+    : [-26.35, -22.2, -12.35, -7.65, 1.65, 6.35, 15.65, 20.35];
+  for (const bx of bollards) {
+    const bz = MILL_BANKS_ON ? 31.35 : 33.05;
     g.box([0.16, 0.035, 0.16], [bx, padTop + 0.015, bz], steelDark);
     g.add(
       new THREE.CylinderGeometry(0.052, 0.055, 0.68, 10).translate(bx, padTop + 0.36, bz),
@@ -6688,15 +7141,15 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
   const mbZ = 29.85;
   for (const dx of [-0.56, 0.56] as const) {
     for (const dz of [-0.26, 0.26] as const) {
-      g.box([0.055, 0.82, 0.055], [mbX + dx, padTop + 0.41, mbZ + dz], steelDark);
+      pad.box([0.055, 0.82, 0.055], [mbX + dx, padTop + 0.41, mbZ + dz], steelDark);
     }
   }
-  g.box([1.22, 0.045, 0.62], [mbX, padTop + 0.24, mbZ], millTeal);
-  g.box([1.28, 0.055, 0.68], [mbX, padTop + 0.85, mbZ], stainless);
-  g.box([0.2, 0.14, 0.18], [mbX - 0.42, padTop + 0.94, mbZ + 0.14], millTeal); // bench vise
-  g.box([0.38, 0.14, 0.24], [mbX + 0.22, padTop + 0.94, mbZ - 0.05], dangerRed); // red tool tray
+  pad.box([1.22, 0.045, 0.62], [mbX, padTop + 0.24, mbZ], millTeal);
+  pad.box([1.28, 0.055, 0.68], [mbX, padTop + 0.85, mbZ], stainless);
+  pad.box([0.2, 0.14, 0.18], [mbX - 0.42, padTop + 0.94, mbZ + 0.14], millTeal); // bench vise
+  pad.box([0.38, 0.14, 0.24], [mbX + 0.22, padTop + 0.94, mbZ - 0.05], dangerRed); // red tool tray
   for (const bx2 of [-0.08, 0.04] as const) {
-    g.add(
+    pad.add(
       new THREE.TorusGeometry(0.068, 0.022, 6, 12)
         .rotateX(Math.PI / 2)
         .translate(mbX + bx2, padTop + 0.9, mbZ + 0.08),
@@ -6707,22 +7160,28 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
   // 10c. Brushed-stainless wheeled flour-sample bin & moisture-check cart on the west pad flank (`[-14.2, padTop, 32.1]`)
   const sbX = -14.2;
   const sbZ = 32.1;
-  g.box([0.64, 0.04, 0.48], [sbX, padTop + 0.08, sbZ], steelDark);
-  g.box([0.58, 0.56, 0.44], [sbX, padTop + 0.38, sbZ], stainless);
-  g.box([0.62, 0.045, 0.48], [sbX, padTop + 0.68, sbZ], millTeal);
-  g.beam(
-    [sbX - 0.3, padTop + 0.68, sbZ - 0.18],
-    [sbX - 0.44, padTop + 0.96, sbZ - 0.18],
-    0.024,
-    steelDark
-  );
-  g.beam(
-    [sbX - 0.3, padTop + 0.68, sbZ + 0.18],
-    [sbX - 0.44, padTop + 0.96, sbZ + 0.18],
-    0.024,
-    steelDark
-  );
-  g.box([0.028, 0.028, 0.38], [sbX - 0.44, padTop + 0.96, sbZ], steelDark);
+  if (HALL_PROPS_ON) {
+    // With the mills in banks this body is not drawn, so its castors and knobs aren't either.
+    if (!MILL_BANKS_ON)
+      addSampleCabinet(pad, [sbX, padTop, sbZ], fineParts('milling', [sbX, padTop, sbZ]));
+  } else {
+    pad.box([0.64, 0.04, 0.48], [sbX, padTop + 0.08, sbZ], steelDark);
+    pad.box([0.58, 0.56, 0.44], [sbX, padTop + 0.38, sbZ], stainless);
+    pad.box([0.62, 0.045, 0.48], [sbX, padTop + 0.68, sbZ], millTeal);
+    pad.beam(
+      [sbX - 0.3, padTop + 0.68, sbZ - 0.18],
+      [sbX - 0.44, padTop + 0.96, sbZ - 0.18],
+      0.024,
+      steelDark
+    );
+    pad.beam(
+      [sbX - 0.3, padTop + 0.68, sbZ + 0.18],
+      [sbX - 0.44, padTop + 0.96, sbZ + 0.18],
+      0.024,
+      steelDark
+    );
+    pad.box([0.028, 0.028, 0.38], [sbX - 0.44, padTop + 0.96, sbZ], steelDark);
+  }
 
   // 10d. High-voltage arc-flash rubber floor mat & yellow forklift crash-guard barrier rail behind
   // `mcc-milling` (`[-15, 0, 25.34]`, z in [25.0, 25.68]), seated cleanly at z = 24.38 / 23.62
@@ -6776,35 +7235,35 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
   // and Stainless Operator Shift-Log & Bag-Tag Lectern Stand (`[+0.6, padTop, 32.0]`)
   const amX = -12.2;
   const amZ = 28.95;
-  g.box([0.24, 0.035, 0.24], [amX, padTop + 0.018, amZ], steelDark);
-  g.box([0.07, 1.02, 0.07], [amX, padTop + 0.52, amZ], steelDark);
-  g.add(
+  pad.box([0.24, 0.035, 0.24], [amX, padTop + 0.018, amZ], steelDark);
+  pad.box([0.07, 1.02, 0.07], [amX, padTop + 0.52, amZ], steelDark);
+  pad.add(
     new THREE.CylinderGeometry(0.036, 0.036, 0.38, 10)
       .rotateX(Math.PI / 2)
       .translate(amX, padTop + 0.92, amZ),
     safetyYellow
   );
   for (const dz of [-0.12, 0.12] as const) {
-    g.add(
+    pad.add(
       new THREE.CylinderGeometry(0.024, 0.024, 0.09, 8)
         .rotateZ(Math.PI / 2)
         .translate(amX - 0.055, padTop + 0.92, amZ + dz),
       brass
     );
   }
-  g.add(
+  pad.add(
     new THREE.CylinderGeometry(0.055, 0.055, 0.03, 12)
       .rotateZ(Math.PI / 2)
       .translate(amX - 0.03, padTop + 1.04, amZ),
     steelDark
   );
-  g.add(
+  pad.add(
     new THREE.CylinderGeometry(0.044, 0.044, 0.034, 12)
       .rotateZ(Math.PI / 2)
       .translate(amX - 0.035, padTop + 1.04, amZ),
     flourCream
   );
-  g.add(
+  pad.add(
     new THREE.TorusGeometry(0.14, 0.022, 8, 16)
       .rotateY(Math.PI / 2)
       .translate(amX + 0.06, padTop + 0.62, amZ),
@@ -6814,12 +7273,12 @@ function createRollerAisleFloorCraftGeometry(): THREE.BufferGeometry {
   // Operator Shift-Log & Flour-Lot Clipboard Stand between spill-kit (-1.2) and RM103 (+4)
   const lsX = 0.6;
   const lsZ = 32.0;
-  g.box([0.46, 0.04, 0.42], [lsX, padTop + 0.02, lsZ], steelDark);
-  g.box([0.065, 1.04, 0.065], [lsX, padTop + 0.54, lsZ], steelDark);
-  g.box([0.52, 0.04, 0.42], [lsX, padTop + 1.06, lsZ], stainless);
-  g.box([0.28, 0.024, 0.34], [lsX - 0.06, padTop + 1.095, lsZ], boardWarm, 0.12);
-  g.box([0.22, 0.028, 0.28], [lsX - 0.06, padTop + 1.1, lsZ], flourCream, 0.12);
-  g.box([0.1, 0.06, 0.16], [lsX + 0.16, padTop + 1.11, lsZ - 0.04], millTeal);
+  pad.box([0.46, 0.04, 0.42], [lsX, padTop + 0.02, lsZ], steelDark);
+  pad.box([0.065, 1.04, 0.065], [lsX, padTop + 0.54, lsZ], steelDark);
+  pad.box([0.52, 0.04, 0.42], [lsX, padTop + 1.06, lsZ], stainless);
+  pad.box([0.28, 0.024, 0.34], [lsX - 0.06, padTop + 1.095, lsZ], boardWarm, 0.12);
+  pad.box([0.22, 0.028, 0.28], [lsX - 0.06, padTop + 1.1, lsZ], flourCream, 0.12);
+  pad.box([0.1, 0.06, 0.16], [lsX + 0.16, padTop + 1.11, lsZ - 0.04], millTeal);
 
   // 10g. South Walkway Conveyor-Edge Safety Threshold Striping & Guard Bollards
   // framing the open aisle right against `shipping-conveyor` (`z = 36.20`, keeping worker path
@@ -6895,7 +7354,7 @@ function RollerAisleFloorCraft() {
         dispose={null}
       />
       {/* Backlit SCADA display screens on the 3 Roller-Mill QC consoles (5 mm proud facing -Z) */}
-      {ROLLER_QC_CONSOLE_XS.map((cx, index) => (
+      {(MILL_BANKS_ON ? [] : ROLLER_QC_CONSOLE_XS).map((cx, index) => (
         <ProcessScreen
           key={`roller-qc-scada-${index}`}
           geometry={UNIT_PLANE}
@@ -7469,9 +7928,21 @@ function createMachineryZoneCraftGeometries(): {
   // 2. ZONE 2 ROLLER MILLS FRONT OPERATOR AISLE CRAFT (`padTop = 0.16 m` / `y = 0`)
   // =========================================================================
 
+  // ART B11: 2a, 2b, 2c and 2e go when B11 is on for good. The banks stand on clear floor,
+  // so these pieces are drawn into plots that are never built.
+  const milling = (() => {
+    if (!MILL_BANKS_ON) return { m, h, addLocal };
+    const matte = new PlotGeometry();
+    const hardware = new PlotGeometry();
+    const place: typeof addLocal = (origin, yaw, geo, colour, target = hardware) =>
+      addLocal(origin, yaw, geo, colour, target);
+    return { m: matte, h: hardware, addLocal: place };
+  })();
+
   // 2a. Milling Master Calibration & Granulation QC Bench in the open bay between
   // RM101 and RM102 (`[-19.65, padTop, 29.55]`, strictly clear of red hose & workers)
   {
+    const { m, h } = milling;
     const bx = -19.65;
     const bz = 29.55;
     // Charcoal ribbed anti-fatigue rubber mat with safety-yellow bevelled edges in front (+Z)
@@ -7617,6 +8088,7 @@ function createMachineryZoneCraftGeometries(): {
   // 2b. Heavy Steel A-Frame Spare Corrugated Mill-Roll Cradle bolted near the MCC
   // cabinet & red tool chest (`[-13.90, padTop, 29.18]`, clear of hose & aisles)
   {
+    const { m, h } = milling;
     const rx = -13.9;
     const rz = 29.18;
     // Charcoal protective rubber base pad seated flush on milling pad
@@ -7699,6 +8171,7 @@ function createMachineryZoneCraftGeometries(): {
   // 2c. Bolted Stainless Grain-Dust Blowdown & Ear-Protection PPE Dispenser Post
   // near the mill-side of the south trench drain (`[-17.90, padTop, 32.95]`)
   {
+    const { m, h } = milling;
     const px = -17.9;
     const pz = 32.95;
     // Bolted dark-steel flange base with safety-yellow trim
@@ -7788,6 +8261,7 @@ function createMachineryZoneCraftGeometries(): {
   // Weight Blocks & Oil-Can Caddy parked cleanly along RM101's east flank
   // (`[-21.30, padTop, 30.65]`, clear of RM101 motor, QC bench, and red hose)
   {
+    const { m, addLocal } = milling;
     const origin: readonly [number, number, number] = [-21.3, padTop, 30.65];
     const yaw = 0.34;
     // Twin dark-rubber heavy wheels seated on padTop + steel hubs and axle
@@ -9121,8 +9595,8 @@ function createPackerPadCraftGeometry(): THREE.BufferGeometry {
   const nemaCream = '#dfd8c8';
   const hmiDark = '#182226';
   const safetyYellow = '#eab308';
-  const kraftPaper = '#d6c7aa';
-  const kraftBand = '#2b6a75';
+  // The empty sacks' paper and band. ART B2: the second pair goes when B2 is on for good.
+  const [kraftPaper, kraftBand] = PRINTED_SACKS ? ['#e9dfc8', '#1c5f68'] : ['#d6c7aa', '#2b6a75'];
   const threadWhite = '#f4f2ec';
   const boardWarm = '#9b744b';
   const drainDark = '#1c2227';
@@ -9154,7 +9628,16 @@ function createPackerPadCraftGeometry(): THREE.BufferGeometry {
 
   // 2. Twin Empty Paper Flour-Sack Dispenser & Bag-Stitching Thread Stands
   // centered cleanly between packer-0/1 (-4.1) and packer-1/2 (+3.9), z = -11.6.
-  for (const sx of [-4.1, 3.9] as const) {
+  const madeBenches = floorOn(8);
+  if (madeBenches)
+    for (const sx of [-4.1, 3.9])
+      addSackBench(g, [sx, padTop, -11.6], {
+        tidy: sx > 0,
+        paper: kraftPaper,
+        band: kraftBand,
+      });
+  // ART finFloor: these go when finFloor is on for good
+  for (const sx of madeBenches ? [] : [-4.1, 3.9]) {
     const sz = -11.6;
     // Welded steel frame legs & base feet
     for (const dx of [-0.46, 0.46] as const) {
@@ -9186,9 +9669,12 @@ function createPackerPadCraftGeometry(): THREE.BufferGeometry {
     }
   }
 
-  // 3. Four Yellow-and-Black Tubular Packing-Pad Corner Crash Hoops
+  // 3. Yellow-and-Black Tubular Crash Hoops on the pad's aisle corners. The belt
+  // guards the rear corners: a hoop there stood up through it (z -16).
+  // ART A13: the pair at -16.05 goes when A13 is on for good
+  const hoopRows: readonly number[] = artOn('A13') ? [-7.95] : [-7.95, -16.05];
   for (const hx of [-12.55, 12.55] as const) {
-    for (const hz of [-7.95, -16.05] as const) {
+    for (const hz of hoopRows) {
       const signX = hx < 0 ? 1 : -1;
       for (const ox of [0, signX * 0.72] as const) {
         g.box([0.16, 0.035, 0.16], [hx + ox, padTop + 0.012, hz], steelDark);
@@ -9211,19 +9697,22 @@ function createPackerPadCraftGeometry(): THREE.BufferGeometry {
   // raised sanitary packing pad (z = -8.25, x in [-11.5, +11.5], y = padTop + 0.006),
   // clear of the packer anti-fatigue mats (z <= -9.8), corner crash hoops (|x| >= 11.83),
   // and the packing operators standing on the main floor outside the pad edge (z = -7.1).
-  const drainZ = -8.25;
-  g.box([23.0, 0.012, 0.34], [0, padTop + 0.006, drainZ], drainDark);
-  for (const dz of [-0.155, 0.155] as const) {
-    g.box([23.0, 0.018, 0.032], [0, padTop + 0.009, drainZ + dz], stainless);
-  }
-  for (let bay = 0; bay < 6; bay += 1) {
-    const bx = -11.5 + bay * (23 / 6);
-    g.box([0.08, 0.018, 0.32], [bx, padTop + 0.009, drainZ], stainless);
-    for (let rib = 1; rib <= 7; rib += 1) {
-      g.box([0.055, 0.016, 0.27], [bx + rib * 0.48, padTop + 0.008, drainZ], '#6f7c84');
+  if (!floorOn(7)) {
+    // ART finFloor: goes when finFloor is on for good (`floorDrains.tsx`)
+    const drainZ = -8.25;
+    g.box([23.0, 0.012, 0.34], [0, padTop + 0.006, drainZ], drainDark);
+    for (const dz of [-0.155, 0.155] as const) {
+      g.box([23.0, 0.018, 0.032], [0, padTop + 0.009, drainZ + dz], stainless);
     }
+    for (let bay = 0; bay < 6; bay += 1) {
+      const bx = -11.5 + bay * (23 / 6);
+      g.box([0.08, 0.018, 0.32], [bx, padTop + 0.009, drainZ], stainless);
+      for (let rib = 1; rib <= 7; rib += 1) {
+        g.box([0.055, 0.016, 0.27], [bx + rib * 0.48, padTop + 0.008, drainZ], '#6f7c84');
+      }
+    }
+    g.box([0.08, 0.018, 0.32], [11.5, padTop + 0.009, drainZ], stainless);
   }
-  g.box([0.08, 0.018, 0.32], [11.5, padTop + 0.009, drainZ], stainless);
 
   // 5. Zone 4 Packing Floor Ergonomics, QC Batch-Traceability Desk, Hand Pallet-Jack & Fire Station
   // (02-packing-logistics.png, seated flush on main floor y = 0 clear of operators z = -7.1 & pallet stacks):
@@ -9265,89 +9754,105 @@ function createPackerPadCraftGeometry(): THREE.BufferGeometry {
   g.box([0.12, 0.16, 0.12], [qx + 0.42, 1.06, qz - 0.12], steelDark);
 
   // 5c. Parked Safety-Yellow & Charcoal Hand Pallet-Jack beside pallet staging bay (`[+6.4, 0, -4.4]`, facing +X)
-  const pjx = 6.4;
-  const pjz = -4.4;
-  for (const dz of [-0.22, 0.22] as const) {
-    g.box([1.22, 0.06, 0.15], [pjx + 0.32, 0.08, pjz + dz], safetyYellow); // twin tapered forks
+  // ART finFloor: goes when finFloor is on for good. It stood in the way, a plain-box copy of the made trucks.
+  if (!floorOn(5)) {
+    const pjx = 6.4;
+    const pjz = -4.4;
+    for (const dz of [-0.22, 0.22] as const) {
+      g.box([1.22, 0.06, 0.15], [pjx + 0.32, 0.08, pjz + dz], safetyYellow); // twin tapered forks
+      g.add(
+        new THREE.CylinderGeometry(0.04, 0.04, 0.1, 10)
+          .rotateX(Math.PI / 2)
+          .translate(pjx + 0.82, 0.04, pjz + dz),
+        steelDark
+      );
+    }
+    g.box([0.28, 0.46, 0.62], [pjx - 0.36, 0.28, pjz], safetyYellow); // hydraulic pump housing
     g.add(
-      new THREE.CylinderGeometry(0.04, 0.04, 0.1, 10)
-        .rotateX(Math.PI / 2)
-        .translate(pjx + 0.82, 0.04, pjz + dz),
+      new THREE.CylinderGeometry(0.065, 0.065, 0.42, 10).translate(pjx - 0.36, 0.56, pjz),
       steelDark
     );
+    for (const dz of [-0.14, 0.14] as const) {
+      g.add(
+        new THREE.CylinderGeometry(0.09, 0.09, 0.055, 12)
+          .rotateX(Math.PI / 2)
+          .translate(pjx - 0.38, 0.09, pjz + dz),
+        steelDark
+      );
+    }
+    // Angled tubular drawbar & T-handle
+    g.beam([pjx - 0.38, 0.44, pjz], [pjx - 0.72, 1.18, pjz], 0.026, steelDark);
+    g.box([0.04, 0.04, 0.36], [pjx - 0.72, 1.18, pjz], safetyYellow);
   }
-  g.box([0.28, 0.46, 0.62], [pjx - 0.36, 0.28, pjz], safetyYellow); // hydraulic pump housing
-  g.add(
-    new THREE.CylinderGeometry(0.065, 0.065, 0.42, 10).translate(pjx - 0.36, 0.56, pjz),
-    steelDark
-  );
-  for (const dz of [-0.14, 0.14] as const) {
-    g.add(
-      new THREE.CylinderGeometry(0.09, 0.09, 0.055, 12)
-        .rotateX(Math.PI / 2)
-        .translate(pjx - 0.38, 0.09, pjz + dz),
-      steelDark
-    );
-  }
-  // Angled tubular drawbar & T-handle
-  g.beam([pjx - 0.38, 0.44, pjz], [pjx - 0.72, 1.18, pjz], 0.026, steelDark);
-  g.box([0.04, 0.04, 0.36], [pjx - 0.72, 1.18, pjz], safetyYellow);
 
   // 5d. Floor-bolted Red Fire-Extinguisher & Spill-Control Station near west checkweigher apron (`[-11.8, 0, -5.8]`)
   const fx2 = -11.8;
   const fz2 = -5.8;
-  g.box([0.62, 0.05, 0.56], [fx2, 0.025, fz2], dangerRed);
-  g.add(
-    new THREE.CylinderGeometry(0.11, 0.11, 0.64, 12).translate(fx2 - 0.12, 0.36, fz2),
-    dangerRed
-  );
-  g.add(
-    new THREE.CylinderGeometry(0.04, 0.06, 0.12, 10).translate(fx2 - 0.12, 0.72, fz2),
-    steelDark
-  );
-  g.box([0.24, 0.44, 0.24], [fx2 + 0.15, 0.26, fz2], safetyYellow); // compact spill-absorbent bin
+  if (floorOn(8)) {
+    // Out of the way, behind the crash hoop.
+    addFirePoint(g, [PACKING_FIRE_POINT.x, PACKING_FIRE_POINT.y, PACKING_FIRE_POINT.z]);
+  } else {
+    // ART finFloor: goes when finFloor is on for good
+    g.box([0.62, 0.05, 0.56], [fx2, 0.025, fz2], dangerRed);
+    g.add(
+      new THREE.CylinderGeometry(0.11, 0.11, 0.64, 12).translate(fx2 - 0.12, 0.36, fz2),
+      dangerRed
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.04, 0.06, 0.12, 10).translate(fx2 - 0.12, 0.72, fz2),
+      steelDark
+    );
+    g.box([0.24, 0.44, 0.24], [fx2 + 0.15, 0.26, fz2], safetyYellow); // compact spill-absorbent bin
+  }
 
   // 5e. East-flank Bag-Sewing & Reject-Sack Hold Rack + Shrink-Wrap Core Caddy (`[+11.55, padTop, -11.4]`),
   // mirroring the west checkweigher cleanly clear of packer-2 (x <= 9.35) & east corner crash hoops
   const ex = 11.55;
   const ez = -11.4;
-  for (const dx of [-0.46, 0.46] as const) {
-    for (const dz of [-0.34, 0.34] as const) {
-      g.box([0.055, 0.94, 0.055], [ex + dx, padTop + 0.47, ez + dz], steelDark);
+  if (artOn('endFloor')) addClosingBench(g, [ex, padTop, ez]);
+  else {
+    // ART endFloor: goes when endFloor is on for good
+    for (const dx of [-0.46, 0.46] as const) {
+      for (const dz of [-0.34, 0.34] as const) {
+        g.box([0.055, 0.94, 0.055], [ex + dx, padTop + 0.47, ez + dz], steelDark);
+      }
     }
+    g.box([0.96, 0.045, 0.72], [ex, padTop + 0.24, ez], steelDark);
+    g.box([1.04, 0.055, 0.78], [ex, padTop + 0.95, ez], stainless);
+    // Three stacked stencilled 25 kg kraft flour sacks held for re-stitching on lower & upper shelves
+    for (let s = 0; s < 2; s += 1) {
+      g.box([0.54, 0.19, 0.4], [ex - 0.14, padTop + 0.36 + s * 0.2, ez], kraftPaper, s * 0.05);
+      g.box([0.55, 0.045, 0.16], [ex - 0.14, padTop + 0.41 + s * 0.2, ez], kraftBand, s * 0.05);
+    }
+    // ART C1: a printed sack lies here instead (work/PostThings.tsx); this goes when C1 is on for good.
+    if (!artOn('C1')) {
+      g.box([0.52, 0.18, 0.38], [ex - 0.16, padTop + 1.07, ez + 0.04], kraftPaper, -0.08);
+      g.box([0.53, 0.045, 0.15], [ex - 0.16, padTop + 1.12, ez + 0.04], kraftBand, -0.08);
+    }
+    // Twin upright shrink-wrap rolls on cardboard cores tucked on the +X side of the table
+    for (const dz of [-0.16, 0.16] as const) {
+      g.add(
+        new THREE.CylinderGeometry(0.085, 0.085, 0.46, 12).translate(
+          ex + 0.3,
+          padTop + 1.21,
+          ez + dz
+        ),
+        threadWhite
+      );
+      g.add(
+        new THREE.CylinderGeometry(0.032, 0.032, 0.52, 10).translate(
+          ex + 0.3,
+          padTop + 1.21,
+          ez + dz
+        ),
+        boardWarm
+      );
+    }
+    // Upright bag-closer stitching head post on the -Z rear corner
+    g.box([0.055, 0.62, 0.055], [ex - 0.38, padTop + 1.26, ez - 0.28], steelDark);
+    g.box([0.24, 0.22, 0.16], [ex - 0.28, padTop + 1.48, ez - 0.28], nemaCream);
+    g.box([0.1, 0.14, 0.12], [ex - 0.16, padTop + 1.46, ez - 0.28], kraftBand);
   }
-  g.box([0.96, 0.045, 0.72], [ex, padTop + 0.24, ez], steelDark);
-  g.box([1.04, 0.055, 0.78], [ex, padTop + 0.95, ez], stainless);
-  // Three stacked stencilled 25 kg kraft flour sacks held for re-stitching on lower & upper shelves
-  for (let s = 0; s < 2; s += 1) {
-    g.box([0.54, 0.19, 0.4], [ex - 0.14, padTop + 0.36 + s * 0.2, ez], kraftPaper, s * 0.05);
-    g.box([0.55, 0.045, 0.16], [ex - 0.14, padTop + 0.41 + s * 0.2, ez], kraftBand, s * 0.05);
-  }
-  g.box([0.52, 0.18, 0.38], [ex - 0.16, padTop + 1.07, ez + 0.04], kraftPaper, -0.08);
-  g.box([0.53, 0.045, 0.15], [ex - 0.16, padTop + 1.12, ez + 0.04], kraftBand, -0.08);
-  // Twin upright shrink-wrap rolls on cardboard cores tucked on the +X side of the table
-  for (const dz of [-0.16, 0.16] as const) {
-    g.add(
-      new THREE.CylinderGeometry(0.085, 0.085, 0.46, 12).translate(
-        ex + 0.3,
-        padTop + 1.21,
-        ez + dz
-      ),
-      threadWhite
-    );
-    g.add(
-      new THREE.CylinderGeometry(0.032, 0.032, 0.52, 10).translate(
-        ex + 0.3,
-        padTop + 1.21,
-        ez + dz
-      ),
-      boardWarm
-    );
-  }
-  // Upright bag-closer stitching head post on the -Z rear corner
-  g.box([0.055, 0.62, 0.055], [ex - 0.38, padTop + 1.26, ez - 0.28], steelDark);
-  g.box([0.24, 0.22, 0.16], [ex - 0.28, padTop + 1.48, ez - 0.28], nemaCream);
-  g.box([0.1, 0.14, 0.12], [ex - 0.16, padTop + 1.46, ez - 0.28], kraftBand);
 
   const geometry = g.finish();
   geometry.name = 'packer-pad-craft';
@@ -9619,22 +10124,52 @@ function createConveyorAisleCraftGeometry(): THREE.BufferGeometry {
   }
 
   // 3. Main Conveyor south-rail Emergency Pull-Cord E-Stop switches & tensioned safety cable
-  const ez = -14.34;
+  // Within reach of the belt it stops: the slim one's edge is at z -15.56.
+  const ez = floorOn(4) ? -15.12 : -14.34;
   for (const ex of [-19.5, -13.5, -7.5, -1.5, 4.5] as const) {
     g.box([0.06, 0.96, 0.06], [ex, 0.48, ez], steelDark);
     g.box([0.18, 0.22, 0.14], [ex, 0.96, ez + 0.04], dangerRed);
     g.box([0.08, 0.08, 0.05], [ex, 0.96, ez + 0.12], safetyYellow);
   }
-  g.beam([-19.5, 0.96, ez + 0.08], [4.5, 0.96, ez + 0.08], 0.022, dangerRed);
+  // B2: the cord stops either side of the packers' spurs (sackLift.ts), each end
+  // made off to a short post.
+  // ART B2: the single run goes when B2 is on for good
+  const cordRuns = PRINTED_SACKS
+    ? ([
+        [-19.5, -9.02],
+        [-7.98, -1.02],
+        [0.02, 4.5],
+      ] as const)
+    : ([[-19.5, 4.5]] as const);
+  for (const [from, to] of cordRuns) {
+    if (artOn('B10')) {
+      // Through an eye on every switch it passes, and off at a switch or a short post.
+      const switches = [-19.5, -13.5, -7.5, -1.5, 4.5].filter((ex) => ex >= from && ex <= to);
+      const stops = [...new Set([from, ...switches, to])].map(
+        (ex) => [ex, 0.96, ez + (switches.includes(ex) ? 0.165 : 0.125)] as const
+      );
+      addPullCord(g, stops, { cord: dangerRed, steel: galv });
+    } else {
+      // ART B10: goes when B10 is on for good
+      g.beam([from, 0.96, ez + 0.08], [to, 0.96, ez + 0.08], 0.022, dangerRed);
+    }
+  }
+  if (PRINTED_SACKS)
+    for (const ex of [-9.02, -7.98, -1.02, 0.02] as const) {
+      g.box([0.04, 1, 0.04], [ex, 0.5, ez + 0.08], steelDark);
+      g.box([0.07, 0.07, 0.05], [ex, 0.96, ez + 0.08], galv);
+    }
 
   // 4. Shipping Conveyor west tail-end forklift crash-guard hoop (x = -14.55, z in [36.9, 39.1], flush with belt width)
+  // ART B2: the hoop goes when B2 is on for good; the sack lift stands there
   const cx = -14.55;
-  for (const pz of [36.9, 37.63, 38.37, 39.1] as const) {
+  const hoopPosts = PRINTED_SACKS ? [] : [36.9, 37.63, 38.37, 39.1];
+  for (const pz of hoopPosts) {
     g.box([0.18, 0.04, 0.18], [cx, 0.02, pz], steelDark);
     g.add(new THREE.CylinderGeometry(0.055, 0.055, 0.88, 10).translate(cx, 0.45, pz), safetyYellow);
     g.add(new THREE.CylinderGeometry(0.058, 0.058, 0.13, 10).translate(cx, 0.68, pz), steelDark);
   }
-  for (const ry of [0.42, 0.84] as const) {
+  for (const ry of PRINTED_SACKS ? [] : [0.42, 0.84]) {
     g.add(
       new THREE.CylinderGeometry(0.042, 0.042, 2.32, 10)
         .rotateX(Math.PI / 2)
@@ -9688,13 +10223,20 @@ function createConveyorAisleCraftGeometry(): THREE.BufferGeometry {
   // 6. East Transfer Conveyor (CONVEYOR_LAYOUT.transfer: x in [28.2, 31.8], z in [-16, +38]):
   // West-rail Emergency Pull-Cord E-Stop stanchions, pallet-staging forklift crash-guard
   // bumper rail, and overhead Stainless Optical Bag-Counter & Diverter Portal Arch (z = +4.2).
-  const txRail = 28.02;
+  const slim = floorOn(4);
+  const txRail = slim ? 29.12 : 28.02;
   for (const ez2 of [-10, -2, 6, 14, 22] as const) {
     g.box([0.06, 0.96, 0.06], [txRail, 0.48, ez2], steelDark);
     g.box([0.14, 0.22, 0.18], [txRail - 0.04, 0.96, ez2], dangerRed);
     g.box([0.05, 0.08, 0.08], [txRail - 0.12, 0.96, ez2], safetyYellow);
   }
-  g.beam([txRail - 0.08, 0.96, -10], [txRail - 0.08, 0.96, 22], 0.022, dangerRed);
+  if (artOn('B10')) {
+    const eyes = [-10, -2, 6, 14, 22].map((ez2) => [txRail - 0.165, 0.96, ez2] as const);
+    addPullCord(g, eyes, { cord: dangerRed, steel: galv });
+  } else {
+    // ART B10: goes when B10 is on for good
+    g.beam([txRail - 0.08, 0.96, -10], [txRail - 0.08, 0.96, 22], 0.022, dangerRed);
+  }
 
   // Yellow-and-black forklift crash-guard rail protecting the transfer conveyor beside pallet staging
   const fxRail = 27.45;
@@ -9720,15 +10262,15 @@ function createConveyorAisleCraftGeometry(): THREE.BufferGeometry {
 
   // Stainless Optical Bag-Counter & Diverter Portal Arch spanning cleanly over the transfer belt (z = +4.2)
   const az = 4.2;
-  for (const ax of [27.78, 32.12] as const) {
+  for (const ax of slim ? [29.3, 30.7] : [27.78, 32.12]) {
     g.box([0.24, 0.05, 0.28], [ax, 0.025, az], steelDark);
     g.box([0.14, 2.32, 0.16], [ax, 1.18, az], stainless);
   }
-  g.box([4.58, 0.22, 0.24], [29.95, 2.38, az], stainless);
+  g.box([slim ? 1.62 : 4.58, 0.22, 0.24], [slim ? 30 : 29.95, 2.38, az], stainless);
   g.box([1.18, 0.34, 0.28], [29.95, 2.44, az], hmiDark);
   g.box([0.96, 0.12, 0.3], [29.95, 2.48, az], ledGreen);
   // Twin overhead optical scanner heads aimed cleanly down at passing flour sacks
-  for (const ox of [29.35, 30.55] as const) {
+  for (const ox of slim ? [29.8, 30.2] : [29.35, 30.55]) {
     g.box([0.16, 0.16, 0.18], [ox, 2.2, az], steelDark);
     g.box([0.08, 0.04, 0.08], [ox, 2.11, az], safetyYellow);
   }
@@ -9833,6 +10375,9 @@ function createStagingHallFloorCraftGeometries(): {
   const brass = '#c29a3e';
   const boardWarm = '#936c42';
 
+  if (floorOn(5)) paintPalletBays(m);
+  if (floorOn(10)) paintArmBox(m);
+
   const addEurPallet = (cx: number, cy: number, cz: number, yaw = 0) => {
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
@@ -9863,6 +10408,7 @@ function createStagingHallFloorCraftGeometries(): {
     courses: number,
     options: { wrapped?: boolean; accent?: string; yaw?: number; activeTop?: boolean } = {}
   ) => {
+    if (PRINTED_SACKS) return; // ART B2: this function and its calls go when B2 is on for good
     const baseYaw = options.yaw ?? 0;
     const accent = options.accent ?? kraftTeal;
     addEurPallet(cx, 0, cz, baseYaw);
@@ -10052,53 +10598,63 @@ function createStagingHallFloorCraftGeometries(): {
   }
 
   // 2. Parked Manual Hydraulic Safety-Orange Pallet Jack in Bay 1 entry lane ([+2.15, 0, 20.25], yaw -0.35)
-  const pjX = 2.15;
-  const pjZ = 20.25;
-  const pjYaw = -0.35;
-  const addJackPart = (geo: THREE.BufferGeometry, colour: string, target: PlotGeometry = h) => {
-    target.add(geo.rotateY(pjYaw).translate(pjX, 0, pjZ), colour);
-  };
-  // Twin tapered safety-orange forks extending toward -X (toward the pallets) + tandem load rollers
-  for (const lz of [-0.22, 0.22] as const) {
-    addJackPart(new THREE.BoxGeometry(1.18, 0.062, 0.16).translate(-0.26, 0.085, lz), jackOrange);
-    addJackPart(
-      new THREE.CylinderGeometry(0.042, 0.042, 0.11, 10)
-        .rotateX(Math.PI / 2)
-        .translate(-0.74, 0.042, lz),
-      matCharcoal,
-      m
+  if (HALL_PROPS_ON)
+    addPalletTruck(
+      h,
+      [2.15, 0, 20.25],
+      Math.PI / 2 - 0.35,
+      jackOrange,
+      fineParts('staging', [2.15, 0, 20.25])
     );
-  }
-  // Hydraulic pump housing, lift ram cylinder & dual steering wheels at +X end
-  addJackPart(new THREE.BoxGeometry(0.28, 0.44, 0.62).translate(0.42, 0.28, 0), jackOrange);
-  addJackPart(
-    new THREE.CylinderGeometry(0.068, 0.068, 0.42, 12).translate(0.42, 0.56, 0),
-    stainless
-  );
-  addJackPart(
-    new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12).translate(0.42, 0.78, 0),
-    steelDark
-  );
-  for (const lz of [-0.14, 0.14] as const) {
+  else {
+    const pjX = 2.15;
+    const pjZ = 20.25;
+    const pjYaw = -0.35;
+    const addJackPart = (geo: THREE.BufferGeometry, colour: string, target: PlotGeometry = h) => {
+      target.add(geo.rotateY(pjYaw).translate(pjX, 0, pjZ), colour);
+    };
+    // Twin tapered safety-orange forks extending toward -X (toward the pallets) + tandem load rollers
+    for (const lz of [-0.22, 0.22] as const) {
+      addJackPart(new THREE.BoxGeometry(1.18, 0.062, 0.16).translate(-0.26, 0.085, lz), jackOrange);
+      addJackPart(
+        new THREE.CylinderGeometry(0.042, 0.042, 0.11, 10)
+          .rotateX(Math.PI / 2)
+          .translate(-0.74, 0.042, lz),
+        matCharcoal,
+        m
+      );
+    }
+    // Hydraulic pump housing, lift ram cylinder & dual steering wheels at +X end
+    addJackPart(new THREE.BoxGeometry(0.28, 0.44, 0.62).translate(0.42, 0.28, 0), jackOrange);
     addJackPart(
-      new THREE.CylinderGeometry(0.095, 0.095, 0.06, 12)
-        .rotateX(Math.PI / 2)
-        .translate(0.44, 0.095, lz),
-      matCharcoal,
-      m
+      new THREE.CylinderGeometry(0.068, 0.068, 0.42, 12).translate(0.42, 0.56, 0),
+      stainless
     );
-  }
-  // Angled A-frame drawbar & ergonomic orange loop handle with red release lever
-  for (const lz of [-0.07, 0.07] as const) {
     addJackPart(
-      new THREE.BoxGeometry(0.032, 0.84, 0.032).rotateZ(-0.34).translate(0.6, 0.82, lz),
+      new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12).translate(0.42, 0.78, 0),
       steelDark
     );
+    for (const lz of [-0.14, 0.14] as const) {
+      addJackPart(
+        new THREE.CylinderGeometry(0.095, 0.095, 0.06, 12)
+          .rotateX(Math.PI / 2)
+          .translate(0.44, 0.095, lz),
+        matCharcoal,
+        m
+      );
+    }
+    // Angled A-frame drawbar & ergonomic orange loop handle with red release lever
+    for (const lz of [-0.07, 0.07] as const) {
+      addJackPart(
+        new THREE.BoxGeometry(0.032, 0.84, 0.032).rotateZ(-0.34).translate(0.6, 0.82, lz),
+        steelDark
+      );
+    }
+    addJackPart(new THREE.BoxGeometry(0.044, 0.044, 0.36).translate(0.74, 1.2, 0), jackOrange);
+    addJackPart(new THREE.BoxGeometry(0.03, 0.12, 0.03).translate(0.72, 1.13, 0.14), jackOrange);
+    addJackPart(new THREE.BoxGeometry(0.03, 0.12, 0.03).translate(0.72, 1.13, -0.14), jackOrange);
+    addJackPart(new THREE.BoxGeometry(0.035, 0.035, 0.14).translate(0.73, 1.12, 0), dangerRed);
   }
-  addJackPart(new THREE.BoxGeometry(0.044, 0.044, 0.36).translate(0.74, 1.2, 0), jackOrange);
-  addJackPart(new THREE.BoxGeometry(0.03, 0.12, 0.03).translate(0.72, 1.13, 0.14), jackOrange);
-  addJackPart(new THREE.BoxGeometry(0.03, 0.12, 0.03).translate(0.72, 1.13, -0.14), jackOrange);
-  addJackPart(new THREE.BoxGeometry(0.035, 0.035, 0.14).translate(0.73, 1.12, 0), dangerRed);
 
   // 3. Foreground-Midground Stainless Flour-Lot QC Sampling & Bagged-Weight Log Table
   // seated at `[-3.05, 0, 22.92]` with ribbed anti-fatigue rubber mat at `[-3.05, 0, 23.76]`
@@ -10239,6 +10795,30 @@ const STAGING_HALL_HARDWARE_MATERIAL = applyWorldSurface(
   'painted',
   { indoorBounce: 0.85 }
 );
+
+/** The small parts of the props the floor craft stands about the hall (B19). */
+function HallPropDetail() {
+  const parts = useMemo(finishFineParts, []);
+  useEffect(() => () => parts.forEach(({ geometry }) => geometry.dispose()), [parts]);
+  const paint = {
+    gallery: SIFTER_MEZZANINE_CRAFT_MATERIAL,
+    milling: ROLLER_AISLE_FLOOR_CRAFT_MATERIAL,
+    staging: STAGING_HALL_MATTE_MATERIAL,
+  };
+  return (
+    <group name="hall-prop-detail">
+      {parts.map(({ at, craft, geometry }) => (
+        <NearDetail
+          key={at}
+          name={`hall-prop-detail-${at}`}
+          geometry={geometry}
+          material={paint[craft]}
+          within={17}
+        />
+      ))}
+    </group>
+  );
+}
 
 function StagingHallFloorCraft() {
   return (
@@ -10830,48 +11410,51 @@ function createReceivingBayAndNorthAisleCraftGeometries(): {
     addEurPallet(7.55, p * 0.148, -30.5, (p % 2 === 0 ? 1 : -1) * 0.03);
   }
   // Parked manual hydraulic safety-orange pallet jack in East Bay lane (`[5.45, 0, -32.0], yaw 0.42`)
-  const pjX = 5.45;
-  const pjZ = -32.0;
-  const pjYaw = 0.42;
-  const addJackPart = (geo: THREE.BufferGeometry, colour: string, target: PlotGeometry = h) => {
-    target.add(geo.rotateY(pjYaw).translate(pjX, 0, pjZ), colour);
-  };
-  for (const lz of [-0.22, 0.22] as const) {
-    addJackPart(new THREE.BoxGeometry(1.18, 0.062, 0.16).translate(0.26, 0.085, lz), jackOrange);
+  if (HALL_PROPS_ON) addPalletTruck(h, [5.45, 0, -32.0], 0.42 - Math.PI / 2, jackOrange);
+  else {
+    const pjX = 5.45;
+    const pjZ = -32.0;
+    const pjYaw = 0.42;
+    const addJackPart = (geo: THREE.BufferGeometry, colour: string, target: PlotGeometry = h) => {
+      target.add(geo.rotateY(pjYaw).translate(pjX, 0, pjZ), colour);
+    };
+    for (const lz of [-0.22, 0.22] as const) {
+      addJackPart(new THREE.BoxGeometry(1.18, 0.062, 0.16).translate(0.26, 0.085, lz), jackOrange);
+      addJackPart(
+        new THREE.CylinderGeometry(0.042, 0.042, 0.11, 10)
+          .rotateX(Math.PI / 2)
+          .translate(0.74, 0.042, lz),
+        matCharcoal,
+        m
+      );
+    }
+    addJackPart(new THREE.BoxGeometry(0.28, 0.44, 0.62).translate(-0.42, 0.28, 0), jackOrange);
     addJackPart(
-      new THREE.CylinderGeometry(0.042, 0.042, 0.11, 10)
-        .rotateX(Math.PI / 2)
-        .translate(0.74, 0.042, lz),
-      matCharcoal,
-      m
+      new THREE.CylinderGeometry(0.068, 0.068, 0.42, 12).translate(-0.42, 0.56, 0),
+      stainless
     );
-  }
-  addJackPart(new THREE.BoxGeometry(0.28, 0.44, 0.62).translate(-0.42, 0.28, 0), jackOrange);
-  addJackPart(
-    new THREE.CylinderGeometry(0.068, 0.068, 0.42, 12).translate(-0.42, 0.56, 0),
-    stainless
-  );
-  addJackPart(
-    new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12).translate(-0.42, 0.78, 0),
-    steelDark
-  );
-  for (const lz of [-0.14, 0.14] as const) {
     addJackPart(
-      new THREE.CylinderGeometry(0.095, 0.095, 0.06, 12)
-        .rotateX(Math.PI / 2)
-        .translate(-0.44, 0.095, lz),
-      matCharcoal,
-      m
-    );
-  }
-  for (const lz of [-0.07, 0.07] as const) {
-    addJackPart(
-      new THREE.BoxGeometry(0.032, 0.84, 0.032).rotateZ(0.34).translate(-0.6, 0.82, lz),
+      new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12).translate(-0.42, 0.78, 0),
       steelDark
     );
+    for (const lz of [-0.14, 0.14] as const) {
+      addJackPart(
+        new THREE.CylinderGeometry(0.095, 0.095, 0.06, 12)
+          .rotateX(Math.PI / 2)
+          .translate(-0.44, 0.095, lz),
+        matCharcoal,
+        m
+      );
+    }
+    for (const lz of [-0.07, 0.07] as const) {
+      addJackPart(
+        new THREE.BoxGeometry(0.032, 0.84, 0.032).rotateZ(0.34).translate(-0.6, 0.82, lz),
+        steelDark
+      );
+    }
+    addJackPart(new THREE.BoxGeometry(0.044, 0.044, 0.36).translate(-0.74, 1.2, 0), jackOrange);
+    addJackPart(new THREE.BoxGeometry(0.035, 0.035, 0.14).translate(-0.73, 1.12, 0), dangerRed);
   }
-  addJackPart(new THREE.BoxGeometry(0.044, 0.044, 0.36).translate(-0.74, 1.2, 0), jackOrange);
-  addJackPart(new THREE.BoxGeometry(0.035, 0.035, 0.14).translate(-0.73, 1.12, 0), dangerRed);
 
   // =========================================================================
   // 5. NORTH CONVEYOR & PROCESS-AISLE ENGINEERING CRAFT (Shot 2 Hero Zone!)
@@ -11392,6 +11975,7 @@ function createPackingStagingAndShippingApronCraftGeometries(): {
     courses: number,
     options: { wrapped?: boolean; strapped?: boolean; accent?: string; yaw?: number } = {}
   ) => {
+    if (PRINTED_SACKS) return; // ART B2: this function and its calls go when B2 is on for good
     const baseYaw = options.yaw ?? 0;
     const accent = options.accent ?? kraftTeal;
     addEurPallet(cx, 0, cz, baseYaw);
@@ -11833,56 +12417,62 @@ function createPackingStagingAndShippingApronCraftGeometries(): {
   });
 
   // 2c. Parked Safety-Yellow Manual Hand Pallet-Truck (`[8.75, 0, 44.60]`, yaw 0.38)
-  const ptX = 8.75;
-  const ptZ = 44.6;
-  const ptYaw = 0.38;
-  const addTruckPart = (geo: THREE.BufferGeometry, colour: string, target: PlotGeometry = h) => {
-    target.add(geo.rotateY(ptYaw).translate(ptX, 0, ptZ), colour);
-  };
-  // Twin tapered safety-yellow forks extending toward -Z (toward the staged pallet pair)
-  for (const lx of [-0.22, 0.22] as const) {
+  if (HALL_PROPS_ON) addPalletTruck(h, [8.75, 0, 44.6], 0.38, safetyYellow);
+  else {
+    const ptX = 8.75;
+    const ptZ = 44.6;
+    const ptYaw = 0.38;
+    const addTruckPart = (geo: THREE.BufferGeometry, colour: string, target: PlotGeometry = h) => {
+      target.add(geo.rotateY(ptYaw).translate(ptX, 0, ptZ), colour);
+    };
+    // Twin tapered safety-yellow forks extending toward -Z (toward the staged pallet pair)
+    for (const lx of [-0.22, 0.22] as const) {
+      addTruckPart(
+        new THREE.BoxGeometry(0.16, 0.062, 1.18).translate(lx, 0.085, -0.26),
+        safetyYellow
+      );
+      addTruckPart(
+        new THREE.CylinderGeometry(0.042, 0.042, 0.11, 10)
+          .rotateZ(Math.PI / 2)
+          .translate(lx, 0.042, -0.74),
+        matCharcoal,
+        m
+      );
+    }
+    // Hydraulic pump housing, lift ram cylinder & dual steering wheels at +Z end
+    addTruckPart(new THREE.BoxGeometry(0.62, 0.44, 0.28).translate(0, 0.28, 0.42), safetyYellow);
     addTruckPart(
-      new THREE.BoxGeometry(0.16, 0.062, 1.18).translate(lx, 0.085, -0.26),
-      safetyYellow
+      new THREE.CylinderGeometry(0.068, 0.068, 0.42, 12).translate(0, 0.56, 0.42),
+      stainless
     );
     addTruckPart(
-      new THREE.CylinderGeometry(0.042, 0.042, 0.11, 10)
-        .rotateZ(Math.PI / 2)
-        .translate(lx, 0.042, -0.74),
-      matCharcoal,
-      m
-    );
-  }
-  // Hydraulic pump housing, lift ram cylinder & dual steering wheels at +Z end
-  addTruckPart(new THREE.BoxGeometry(0.62, 0.44, 0.28).translate(0, 0.28, 0.42), safetyYellow);
-  addTruckPart(
-    new THREE.CylinderGeometry(0.068, 0.068, 0.42, 12).translate(0, 0.56, 0.42),
-    stainless
-  );
-  addTruckPart(
-    new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12).translate(0, 0.78, 0.42),
-    steelDark
-  );
-  for (const lx of [-0.14, 0.14] as const) {
-    addTruckPart(
-      new THREE.CylinderGeometry(0.095, 0.095, 0.06, 12)
-        .rotateZ(Math.PI / 2)
-        .translate(lx, 0.095, 0.44),
-      matCharcoal,
-      m
-    );
-  }
-  // Angled A-frame drawbar & safety-yellow ergonomic loop handle with red release lever
-  for (const lx of [-0.07, 0.07] as const) {
-    addTruckPart(
-      new THREE.BoxGeometry(0.032, 0.84, 0.032).rotateX(0.34).translate(lx, 0.82, 0.6),
+      new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12).translate(0, 0.78, 0.42),
       steelDark
     );
+    for (const lx of [-0.14, 0.14] as const) {
+      addTruckPart(
+        new THREE.CylinderGeometry(0.095, 0.095, 0.06, 12)
+          .rotateZ(Math.PI / 2)
+          .translate(lx, 0.095, 0.44),
+        matCharcoal,
+        m
+      );
+    }
+    // Angled A-frame drawbar & safety-yellow ergonomic loop handle with red release lever
+    for (const lx of [-0.07, 0.07] as const) {
+      addTruckPart(
+        new THREE.BoxGeometry(0.032, 0.84, 0.032).rotateX(0.34).translate(lx, 0.82, 0.6),
+        steelDark
+      );
+    }
+    addTruckPart(new THREE.BoxGeometry(0.36, 0.044, 0.044).translate(0, 1.2, 0.74), safetyYellow);
+    addTruckPart(
+      new THREE.BoxGeometry(0.03, 0.12, 0.03).translate(-0.14, 1.13, 0.72),
+      safetyYellow
+    );
+    addTruckPart(new THREE.BoxGeometry(0.03, 0.12, 0.03).translate(0.14, 1.13, 0.72), safetyYellow);
+    addTruckPart(new THREE.BoxGeometry(0.14, 0.035, 0.035).translate(0, 1.12, 0.73), dangerRed);
   }
-  addTruckPart(new THREE.BoxGeometry(0.36, 0.044, 0.044).translate(0, 1.2, 0.74), safetyYellow);
-  addTruckPart(new THREE.BoxGeometry(0.03, 0.12, 0.03).translate(-0.14, 1.13, 0.72), safetyYellow);
-  addTruckPart(new THREE.BoxGeometry(0.03, 0.12, 0.03).translate(0.14, 1.13, 0.72), safetyYellow);
-  addTruckPart(new THREE.BoxGeometry(0.14, 0.035, 0.035).translate(0, 1.12, 0.73), dangerRed);
 
   // 2d. Heavy Yellow/Black Forklift Corner Crash Guardrail & Overhead Convex Traffic Mirror
   // guarding the dock-apron east flank (`corner = [5.10, 0, 45.85]`, clear of channel `x <= 4.5`)
@@ -14343,60 +14933,63 @@ function createShippingDeckAndSifterNorthGalleryCraftGeometries(): {
     const sx = 17.08;
     const sz = bz;
     const sYaw = -0.02;
-    addWeatheredEurPallet(sx, 0, sz, sYaw);
-    const courseH = 0.215;
-    const courses = 5;
-    for (let c = 0; c < courses; c += 1) {
-      const cy = 0.146 + c * courseH + courseH * 0.5;
-      const cyaw = sYaw + ((c % 3) - 1) * 0.015;
-      const cCos = Math.cos(cyaw);
-      const cSin = Math.sin(cyaw);
-      const cpt = (lx: number, ly: number, lz: number): [number, number, number] => [
-        sx + lx * cCos + lz * cSin,
-        ly,
-        sz - lx * cSin + lz * cCos,
-      ];
-      const even = c % 2 === 0;
-      const shadeA = even ? kraftCream : kraftOat;
-      const shadeB = even ? kraftOat : kraftCream;
-      if (even) {
-        for (const lz of [-0.24, 0.24] as const) {
-          for (const lx of [-0.28, 0.28] as const) {
-            m.box([0.52, 0.195, 0.42], cpt(lx, cy, lz), lx < 0 ? shadeA : shadeB, cyaw);
-            m.box([0.22, 0.052, 0.432], cpt(lx, cy + 0.015, lz), kraftTeal, cyaw);
+    // ART B2: this block goes when B2 is on for good
+    if (!PRINTED_SACKS) {
+      addWeatheredEurPallet(sx, 0, sz, sYaw);
+      const courseH = 0.215;
+      const courses = 5;
+      for (let c = 0; c < courses; c += 1) {
+        const cy = 0.146 + c * courseH + courseH * 0.5;
+        const cyaw = sYaw + ((c % 3) - 1) * 0.015;
+        const cCos = Math.cos(cyaw);
+        const cSin = Math.sin(cyaw);
+        const cpt = (lx: number, ly: number, lz: number): [number, number, number] => [
+          sx + lx * cCos + lz * cSin,
+          ly,
+          sz - lx * cSin + lz * cCos,
+        ];
+        const even = c % 2 === 0;
+        const shadeA = even ? kraftCream : kraftOat;
+        const shadeB = even ? kraftOat : kraftCream;
+        if (even) {
+          for (const lz of [-0.24, 0.24] as const) {
+            for (const lx of [-0.28, 0.28] as const) {
+              m.box([0.52, 0.195, 0.42], cpt(lx, cy, lz), lx < 0 ? shadeA : shadeB, cyaw);
+              m.box([0.22, 0.052, 0.432], cpt(lx, cy + 0.015, lz), kraftTeal, cyaw);
+            }
           }
-        }
-      } else {
-        for (const lx of [-0.36, 0, 0.36] as const) {
-          for (const lz of [-0.23, 0.23] as const) {
-            m.box([0.33, 0.195, 0.43], cpt(lx, cy, lz), lz < 0 ? shadeB : shadeA, cyaw);
-            m.box([0.342, 0.052, 0.18], cpt(lx, cy + 0.015, lz), kraftTeal, cyaw);
+        } else {
+          for (const lx of [-0.36, 0, 0.36] as const) {
+            for (const lz of [-0.23, 0.23] as const) {
+              m.box([0.33, 0.195, 0.43], cpt(lx, cy, lz), lz < 0 ? shadeB : shadeA, cyaw);
+              m.box([0.342, 0.052, 0.18], cpt(lx, cy + 0.015, lz), kraftTeal, cyaw);
+            }
           }
         }
       }
+      const topY = 0.146 + courses * courseH;
+      const wrapH = (courses - 1) * courseH;
+      const wrapY = 0.146 + courseH * 0.6 + wrapH * 0.5;
+      const wCos = Math.cos(sYaw);
+      const wSin = Math.sin(sYaw);
+      const wPt = (lx: number, ly: number, lz: number): [number, number, number] => [
+        sx + lx * wCos + lz * wSin,
+        ly,
+        sz - lx * wSin + lz * wCos,
+      ];
+      m.box([1.14, wrapH, 0.94], [sx, wrapY, sz], wrapFilm, sYaw);
+      // Outbound shipping barcode manifest backing tag facing `-Z` (dielectric CanvasTexture mounted 5 mm proud in JSX)
+      m.box([0.3, 0.22, 0.018], wPt(0.16, wrapY + 0.06, -0.482), paperWhite, sYaw);
+      // Safety-yellow polyester strapping bands over top & perimeter (5 mm radial stagger)
+      const strapH = topY - 0.14;
+      const strapMidY = 0.14 + strapH * 0.5;
+      for (const lx of [-0.32, 0.32] as const) {
+        h.box([0.036, 0.014, 0.98], wPt(lx, topY + 0.008, 0), safetyYellow, sYaw);
+        h.box([0.036, strapH, 0.014], wPt(lx, strapMidY, 0.488), safetyYellow, sYaw);
+        h.box([0.036, strapH, 0.014], wPt(lx, strapMidY, -0.488), safetyYellow, sYaw);
+      }
+      h.box([1.156, 0.034, 0.952], [sx, 0.146 + courses * courseH * 0.52, sz], safetyYellow, sYaw);
     }
-    const topY = 0.146 + courses * courseH;
-    const wrapH = (courses - 1) * courseH;
-    const wrapY = 0.146 + courseH * 0.6 + wrapH * 0.5;
-    const wCos = Math.cos(sYaw);
-    const wSin = Math.sin(sYaw);
-    const wPt = (lx: number, ly: number, lz: number): [number, number, number] => [
-      sx + lx * wCos + lz * wSin,
-      ly,
-      sz - lx * wSin + lz * wCos,
-    ];
-    m.box([1.14, wrapH, 0.94], [sx, wrapY, sz], wrapFilm, sYaw);
-    // Outbound shipping barcode manifest backing tag facing `-Z` (dielectric CanvasTexture mounted 5 mm proud in JSX)
-    m.box([0.3, 0.22, 0.018], wPt(0.16, wrapY + 0.06, -0.482), paperWhite, sYaw);
-    // Safety-yellow polyester strapping bands over top & perimeter (5 mm radial stagger)
-    const strapH = topY - 0.14;
-    const strapMidY = 0.14 + strapH * 0.5;
-    for (const lx of [-0.32, 0.32] as const) {
-      h.box([0.036, 0.014, 0.98], wPt(lx, topY + 0.008, 0), safetyYellow, sYaw);
-      h.box([0.036, strapH, 0.014], wPt(lx, strapMidY, 0.488), safetyYellow, sYaw);
-      h.box([0.036, strapH, 0.014], wPt(lx, strapMidY, -0.488), safetyYellow, sYaw);
-    }
-    h.box([1.156, 0.034, 0.952], [sx, 0.146 + courses * courseH * 0.52, sz], safetyYellow, sYaw);
 
     // East slot (`x = 18.34, z = 45.10`): Neat 4-high empty weathered timber Euro-pallet stack
     for (let p = 0; p < 4; p += 1) {
@@ -14694,7 +15287,7 @@ function createShippingDeckAndSifterNorthGalleryCraftGeometries(): {
   // 2c. Twin Mezzanine North-Rail Mounted Safety & Zone Placard Backing Frames
   // (`x = +5.34` & `x = +16.01`, `z = 14.565`, clipped cleanly onto outside `-Z` face of north
   // guardrail `z = 14.65`; SSR-safe CanvasTexture faces mounted 6 mm proud at `z = 14.545` in JSX)
-  for (const px of [5.34, 16.01] as const) {
+  for (const px of [5.34, HIGH_NOISE_SIGN_X] as const) {
     const pz = sifterZ - 5.435; // 14.565
     // Framed dark-steel sign backing plate (`1.54 x 0.44 x 0.028`) + safety-yellow outer trim lip
     h.box([1.58, 0.48, 0.018], [px, deckTop + 0.86, pz + 0.009], safetyYellow);
@@ -14789,50 +15382,66 @@ const SHIPPING_DECK_SIFTER_NORTH_GALLERY_HARDWARE_MATERIAL = applyWorldSurface(
   { indoorBounce: 0.85, datum: GALLERY_DECK_TOP }
 );
 
-const SHIPPING_DISPATCH_PLACARD_TEXTURE = createShippingAndGalleryPlacardTexture(
-  'SHIPPING DISPATCH',
-  'OUTBOUND BOL & PALLET LABEL CHECK-OUT',
-  '#1f6a72',
-  '#eab308'
-);
-const SHIPPING_DISPATCH_PLACARD_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'shipping-dispatch-header-placard',
-  color: SHIPPING_DISPATCH_PLACARD_TEXTURE ? '#ffffff' : '#1f6a72',
-  map: SHIPPING_DISPATCH_PLACARD_TEXTURE,
-  roughness: 0.62,
-  metalness: 0,
-});
+let _shippingDeckPlacardMaterials: {
+  dispatch: THREE.MeshStandardMaterial;
+  zone3: THREE.MeshStandardMaterial;
+  highNoise: THREE.MeshStandardMaterial;
+} | null = null;
 
-const SIFTER_ZONE3_PLACARD_TEXTURE = createShippingAndGalleryPlacardTexture(
-  'ZONE 3 · PLANSIFTER DECK',
-  'ELEVATED SIFTING GALLERY  |  SWL 500 KG/M2',
-  '#1f6a72',
-  '#eab308'
-);
-const SIFTER_ZONE3_PLACARD_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'sifter-north-rail-zone3-placard',
-  color: SIFTER_ZONE3_PLACARD_TEXTURE ? '#ffffff' : '#1f6a72',
-  map: SIFTER_ZONE3_PLACARD_TEXTURE,
-  roughness: 0.62,
-  metalness: 0,
-});
-
-const SIFTER_HIGH_NOISE_PLACARD_TEXTURE = createShippingAndGalleryPlacardTexture(
-  'HIGH NOISE · EAR PROTECTION',
-  'HEARING PROTECTION MANDATORY ON GALLERY',
-  '#b45309',
-  '#eab308'
-);
-const SIFTER_HIGH_NOISE_PLACARD_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'sifter-north-rail-high-noise-placard',
-  color: SIFTER_HIGH_NOISE_PLACARD_TEXTURE ? '#ffffff' : '#b45309',
-  map: SIFTER_HIGH_NOISE_PLACARD_TEXTURE,
-  roughness: 0.62,
-  metalness: 0,
-});
+function getShippingDeckPlacardMaterials() {
+  if (!_shippingDeckPlacardMaterials) {
+    const dispatchTex = createShippingAndGalleryPlacardTexture(
+      'SHIPPING DISPATCH',
+      'OUTBOUND BOL & PALLET LABEL CHECK-OUT',
+      '#1f6a72',
+      '#eab308'
+    );
+    const zone3Tex = createShippingAndGalleryPlacardTexture(
+      'ZONE 3 · PLANSIFTER DECK',
+      'ELEVATED SIFTING GALLERY  |  SWL 500 KG/M2',
+      '#1f6a72',
+      '#eab308'
+    );
+    const highNoiseTex = createShippingAndGalleryPlacardTexture(
+      'HIGH NOISE · EAR PROTECTION',
+      'HEARING PROTECTION MANDATORY ON GALLERY',
+      '#b45309',
+      '#eab308'
+    );
+    _shippingDeckPlacardMaterials = {
+      dispatch: new THREE.MeshStandardMaterial({
+        name: 'shipping-dispatch-header-placard',
+        color: dispatchTex ? '#ffffff' : '#1f6a72',
+        map: dispatchTex,
+        roughness: 0.62,
+        metalness: 0,
+      }),
+      zone3: new THREE.MeshStandardMaterial({
+        name: 'sifter-north-rail-zone3-placard',
+        color: zone3Tex ? '#ffffff' : '#1f6a72',
+        map: zone3Tex,
+        roughness: 0.62,
+        metalness: 0,
+      }),
+      highNoise: new THREE.MeshStandardMaterial({
+        name: 'sifter-north-rail-high-noise-placard',
+        color: highNoiseTex ? '#ffffff' : '#b45309',
+        map: highNoiseTex,
+        roughness: 0.62,
+        metalness: 0,
+      }),
+    };
+  }
+  return _shippingDeckPlacardMaterials;
+}
 
 function ShippingDeckAndSifterNorthGalleryCraft() {
   const SHIPPING_DECK_SIFTER_NORTH_GALLERY_CRAFT = get_SHIPPING_DECK_SIFTER_NORTH_GALLERY_CRAFT();
+  const {
+    dispatch: SHIPPING_DISPATCH_PLACARD_MATERIAL,
+    zone3: SIFTER_ZONE3_PLACARD_MATERIAL,
+    highNoise: SIFTER_HIGH_NOISE_PLACARD_MATERIAL,
+  } = getShippingDeckPlacardMaterials();
   const deckTop = SITE_LAYOUT.datum.mezzanine - 0.15;
   const northRailPlacardZ = SITE_LAYOUT.factory.zones.sifting - 5.455; // 14.545 (6 mm proud of backing face 14.551)
 
@@ -14883,7 +15492,7 @@ function ShippingDeckAndSifterNorthGalleryCraft() {
         name="sifter-north-rail-high-noise-placard"
         geometry={UNIT_PLANE}
         material={SIFTER_HIGH_NOISE_PLACARD_MATERIAL}
-        position={[16.01, deckTop + 0.86, northRailPlacardZ]}
+        position={[HIGH_NOISE_SIGN_X, deckTop + 0.86, northRailPlacardZ]}
         rotation={[0, Math.PI, 0]}
         scale={[1.46, 0.38, 1]}
         receiveShadow
@@ -14901,7 +15510,8 @@ function ShippingDeckAndSifterNorthGalleryCraft() {
         dispose={null}
       />
       {/* Shipping-dock wrapped outbound flour pallet DISPATCH LOT barcode manifest label (5 mm proud on -Z) */}
-      <group position={[17.08, 0, 45.1]} rotation={[0, -0.02, 0]}>
+      {/* ART B2: goes when B2 is on for good */}
+      <group position={[17.08, 0, 45.1]} rotation={[0, -0.02, 0]} visible={!PRINTED_SACKS}>
         <mesh
           name="shipping-east-pallet-manifest-label"
           geometry={UNIT_PLANE}
@@ -17889,6 +18499,7 @@ function createShippingWestAndReceivingEastDockCraftGeometries(): {
       yaw: number,
       withWrap: boolean
     ) => {
+      if (PRINTED_SACKS) return; // ART B2: this function and its calls go when B2 is on for good
       addChamferedOakPallet(sx, baseY, sz, yaw);
       const courseH = 0.2;
       const startY = baseY + 0.146;
@@ -18391,50 +19002,66 @@ const SHIPPING_WEST_RECEIVING_EAST_DOCK_HARDWARE_MATERIAL = applyWorldSurface(
   { indoorBounce: 0.85 }
 );
 
-const SHIPPING_WEST_WORKSTATION_PLACARD_TEXTURE = createShippingAndGalleryPlacardTexture(
-  'OUTBOUND QA · BAY W',
-  'VERIFY PALLET SEAL  |  WRAP & STRAP',
-  '#1f6a72',
-  '#eab308'
-);
-const SHIPPING_WEST_WORKSTATION_PLACARD_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'shipping-west-outbound-qa-placard',
-  color: SHIPPING_WEST_WORKSTATION_PLACARD_TEXTURE ? '#ffffff' : '#1f6a72',
-  map: SHIPPING_WEST_WORKSTATION_PLACARD_TEXTURE,
-  roughness: 0.62,
-  metalness: 0,
-});
+let _shippingWestPlacardMaterials: {
+  workstation: THREE.MeshStandardMaterial;
+  safety: THREE.MeshStandardMaterial;
+  stanchion: THREE.MeshStandardMaterial;
+} | null = null;
 
-const SHIPPING_WEST_SAFETY_PLACARD_TEXTURE = createShippingAndGalleryPlacardTexture(
-  'DOCK SAFETY · CHOCK WHEELS',
-  'ENGAGE LOCKS & CHOCK BEFORE LOADING',
-  '#b45309',
-  '#eab308'
-);
-const SHIPPING_WEST_SAFETY_PLACARD_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'shipping-west-dock-safety-placard',
-  color: SHIPPING_WEST_SAFETY_PLACARD_TEXTURE ? '#ffffff' : '#b45309',
-  map: SHIPPING_WEST_SAFETY_PLACARD_TEXTURE,
-  roughness: 0.62,
-  metalness: 0,
-});
-
-const RECEIVING_EAST_STANCHION_PLACARD_TEXTURE = createShippingAndGalleryPlacardTexture(
-  'RECEIVING BAY E',
-  'SAMPLE BEFORE TIP  |  CHECK MOISTURE',
-  '#1f6a72',
-  '#eab308'
-);
-const RECEIVING_EAST_STANCHION_PLACARD_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'receiving-east-bay-e-placard',
-  color: RECEIVING_EAST_STANCHION_PLACARD_TEXTURE ? '#ffffff' : '#1f6a72',
-  map: RECEIVING_EAST_STANCHION_PLACARD_TEXTURE,
-  roughness: 0.62,
-  metalness: 0,
-});
+function getShippingWestPlacardMaterials() {
+  if (!_shippingWestPlacardMaterials) {
+    const workstationTex = createShippingAndGalleryPlacardTexture(
+      'OUTBOUND QA · BAY W',
+      'VERIFY PALLET SEAL  |  WRAP & STRAP',
+      '#1f6a72',
+      '#eab308'
+    );
+    const safetyTex = createShippingAndGalleryPlacardTexture(
+      'DOCK SAFETY · CHOCK WHEELS',
+      'ENGAGE LOCKS & CHOCK BEFORE LOADING',
+      '#b45309',
+      '#eab308'
+    );
+    const stanchionTex = createShippingAndGalleryPlacardTexture(
+      'RECEIVING BAY E',
+      'SAMPLE BEFORE TIP  |  CHECK MOISTURE',
+      '#1f6a72',
+      '#eab308'
+    );
+    _shippingWestPlacardMaterials = {
+      workstation: new THREE.MeshStandardMaterial({
+        name: 'shipping-west-outbound-qa-placard',
+        color: workstationTex ? '#ffffff' : '#1f6a72',
+        map: workstationTex,
+        roughness: 0.62,
+        metalness: 0,
+      }),
+      safety: new THREE.MeshStandardMaterial({
+        name: 'shipping-west-dock-safety-placard',
+        color: safetyTex ? '#ffffff' : '#b45309',
+        map: safetyTex,
+        roughness: 0.62,
+        metalness: 0,
+      }),
+      stanchion: new THREE.MeshStandardMaterial({
+        name: 'receiving-east-bay-e-placard',
+        color: stanchionTex ? '#ffffff' : '#1f6a72',
+        map: stanchionTex,
+        roughness: 0.62,
+        metalness: 0,
+      }),
+    };
+  }
+  return _shippingWestPlacardMaterials;
+}
 
 function ShippingWestAndReceivingEastDockCraft() {
   const SHIPPING_WEST_RECEIVING_EAST_DOCK_CRAFT = get_SHIPPING_WEST_RECEIVING_EAST_DOCK_CRAFT();
+  const {
+    workstation: SHIPPING_WEST_WORKSTATION_PLACARD_MATERIAL,
+    safety: SHIPPING_WEST_SAFETY_PLACARD_MATERIAL,
+    stanchion: RECEIVING_EAST_STANCHION_PLACARD_MATERIAL,
+  } = getShippingWestPlacardMaterials();
   const screenProud = 0.02; // 6 mm proud of angled console bezel front face (+0.014)
 
   return (
@@ -18502,6 +19129,7 @@ function ShippingWestAndReceivingEastDockCraft() {
           key={`shipping-west-pallet-tag-${index}`}
           position={[tag.x, 0, 47.0]}
           rotation={[0, tag.yaw, 0]}
+          visible={!PRINTED_SACKS} // ART B2: these four tags go when B2 is on for good
         >
           <mesh
             geometry={UNIT_PLANE}
@@ -19449,50 +20077,66 @@ const PACKING_WALL_STAGING_FLOOR_HARDWARE_MATERIAL = applyWorldSurface(
   { indoorBounce: 0.85 }
 );
 
-const PACKING_LOTO_PLACARD_TEXTURE = createShippingAndGalleryPlacardTexture(
-  'ZONE 4 · LOTO & PPE STATION',
-  'HIGH NOISE · HEARING PROTECTION',
-  '#b45309',
-  '#eab308'
-);
-const PACKING_LOTO_PLACARD_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'packing-wall-loto-ppe-placard',
-  color: PACKING_LOTO_PLACARD_TEXTURE ? '#ffffff' : '#b45309',
-  map: PACKING_LOTO_PLACARD_TEXTURE,
-  roughness: 0.62,
-  metalness: 0,
-});
+let _packingWallPlacardMaterials: {
+  loto: THREE.MeshStandardMaterial;
+  podium: THREE.MeshStandardMaterial;
+  mccZone2: THREE.MeshStandardMaterial;
+} | null = null;
 
-const BATCH_QA_PODIUM_PLACARD_TEXTURE = createShippingAndGalleryPlacardTexture(
-  'BATCH QA · MILLING HALL',
-  'SIEVE CHECK · LOT TICKET RELEASE',
-  '#1f6a72',
-  '#eab308'
-);
-const BATCH_QA_PODIUM_PLACARD_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'staging-batch-qa-podium-placard',
-  color: BATCH_QA_PODIUM_PLACARD_TEXTURE ? '#ffffff' : '#1f6a72',
-  map: BATCH_QA_PODIUM_PLACARD_TEXTURE,
-  roughness: 0.62,
-  metalness: 0,
-});
-
-const MCC_ZONE2_STANCHION_PLACARD_TEXTURE = createShippingAndGalleryPlacardTexture(
-  'ZONE 2 · MILLING & STAGING',
-  'CO2 FIRE POINT · CLEAR ACCESS',
-  '#991b1b',
-  '#eab308'
-);
-const MCC_ZONE2_STANCHION_PLACARD_MATERIAL = new THREE.MeshStandardMaterial({
-  name: 'staging-mcc-zone2-stanchion-placard',
-  color: MCC_ZONE2_STANCHION_PLACARD_TEXTURE ? '#ffffff' : '#991b1b',
-  map: MCC_ZONE2_STANCHION_PLACARD_TEXTURE,
-  roughness: 0.62,
-  metalness: 0,
-});
+function getPackingWallPlacardMaterials() {
+  if (!_packingWallPlacardMaterials) {
+    const lotoTex = createShippingAndGalleryPlacardTexture(
+      'ZONE 4 · LOTO & PPE STATION',
+      'HIGH NOISE · HEARING PROTECTION',
+      '#b45309',
+      '#eab308'
+    );
+    const podiumTex = createShippingAndGalleryPlacardTexture(
+      'BATCH QA · MILLING HALL',
+      'SIEVE CHECK · LOT TICKET RELEASE',
+      '#1f6a72',
+      '#eab308'
+    );
+    const mccZone2Tex = createShippingAndGalleryPlacardTexture(
+      'ZONE 2 · MILLING & STAGING',
+      'CO2 FIRE POINT · CLEAR ACCESS',
+      '#991b1b',
+      '#eab308'
+    );
+    _packingWallPlacardMaterials = {
+      loto: new THREE.MeshStandardMaterial({
+        name: 'packing-wall-loto-ppe-placard',
+        color: lotoTex ? '#ffffff' : '#b45309',
+        map: lotoTex,
+        roughness: 0.62,
+        metalness: 0,
+      }),
+      podium: new THREE.MeshStandardMaterial({
+        name: 'staging-batch-qa-podium-placard',
+        color: podiumTex ? '#ffffff' : '#1f6a72',
+        map: podiumTex,
+        roughness: 0.62,
+        metalness: 0,
+      }),
+      mccZone2: new THREE.MeshStandardMaterial({
+        name: 'staging-mcc-zone2-stanchion-placard',
+        color: mccZone2Tex ? '#ffffff' : '#991b1b',
+        map: mccZone2Tex,
+        roughness: 0.62,
+        metalness: 0,
+      }),
+    };
+  }
+  return _packingWallPlacardMaterials;
+}
 
 function PackingWallAndStagingFloorCraft() {
   const PACKING_WALL_STAGING_FLOOR_CRAFT = get_PACKING_WALL_STAGING_FLOOR_CRAFT();
+  const {
+    loto: PACKING_LOTO_PLACARD_MATERIAL,
+    podium: BATCH_QA_PODIUM_PLACARD_MATERIAL,
+    mccZone2: MCC_ZONE2_STANCHION_PLACARD_MATERIAL,
+  } = getPackingWallPlacardMaterials();
   const readoutProud = 0.048; // 8 mm proud of tilted indicator housing front face (+0.040)
 
   return (
@@ -19616,7 +20260,7 @@ export function OptimizedFactoryInfrastructure({ showZones }: OptimizedFactoryIn
   return (
     <group name="optimized-factory-infrastructure" dispose={null}>
       <mesh
-        geometry={FLOOR_PLANE}
+        geometry={slabGeometry()}
         material={MATERIALS.floor}
         position={[0, 0, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -19635,9 +20279,11 @@ export function OptimizedFactoryInfrastructure({ showZones }: OptimizedFactoryIn
       <RollerAisleFloorCraft />
       {SHOW_EXTENDED_AISLE_CRAFT && <MachineryZoneCraft />}
       <PackerPadCraft />
+      {floorOn(7) && <FloorDrains />}
       <ShippingStagingCraft />
       <ConveyorAisleCraft />
       <StagingHallFloorCraft />
+      {HALL_PROPS_ON && <HallPropDetail />}
       {(SHOW_EXTENDED_AISLE_CRAFT || SHOW_INSTRUMENT_BAYS) && (
         <group name="instrument-bays">
           <ReceivingBayAndNorthAisleCraft />

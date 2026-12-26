@@ -44,11 +44,24 @@ export class ModbusAdapter {
   // Map tagId to Modbus configuration
   private tagConfigMap = new Map<string, ModbusTagConfig>();
 
+  // Per-slave transport circuit breaker (avoids N * 5000ms sequential timeouts)
+  private slaveCircuitOpenUntil = new Map<number, number>();
+  private readonly circuitCooldownMs = 5000;
+  private readonly coalesceReads: boolean;
+  private readonly maxRegisterBatchSpan = 125;
+  private readonly maxBitBatchSpan = 2000;
+  private readonly maxBatchGap = 16;
+
+  // Reusable 4-byte conversion scratch buffer
+  private readonly float32Buf = new ArrayBuffer(4);
+  private readonly float32View = new DataView(this.float32Buf);
+
   private attempted = false;
 
-  constructor(host: string, port: number = 502) {
+  constructor(host: string, port: number = 502, options?: { coalesceReads?: boolean }) {
     this.host = host;
     this.port = port;
+    this.coalesceReads = options?.coalesceReads ?? false;
     this.client = this.createClient();
   }
 
@@ -82,6 +95,7 @@ export class ModbusAdapter {
       this.connected = true;
       this.reconnectAttempts = 0;
       this.lastError = undefined;
+      this.slaveCircuitOpenUntil.clear();
 
       console.log(`[ModbusAdapter] Connected to ${this.host}:${this.port}`);
     } catch (err) {
@@ -131,35 +145,245 @@ export class ModbusAdapter {
   }
 
   /**
-   * Read values for multiple tags
+   * Read values for multiple tags. Preserves per-tag wire reads by default to
+   * satisfy strict per-register device/contract expectations, with per-slave
+   * transport circuit breaking; set `{ coalesceReads: true }` or call
+   * `readValuesCoalesced()` to merge contiguous/bounded-gap registers into bulk
+   * Modbus reads (up to 125 regs / 2000 coils) with automatic 0x02 fallback.
    */
   async readValues(tagIds: string[]): Promise<TagValue[]> {
-    const results: TagValue[] = [];
+    if (this.coalesceReads) {
+      return this.readValuesCoalesced(tagIds);
+    }
 
+    const results: TagValue[] = [];
     for (const tagId of tagIds) {
-      const config = this.tagConfigMap.get(tagId);
+      const config = this.tagConfigMap.get(tagId) ?? this.parseTagId(tagId);
       if (!config) {
-        // Try to parse from tag ID
-        const parsed = this.parseTagId(tagId);
-        if (parsed) {
-          const value = await this.readTag(parsed);
-          results.push(value);
-        } else {
-          results.push({
-            tagId,
-            value: 0,
-            quality: 'BAD',
-            timestamp: Date.now()
-          });
-        }
+        results.push({
+          tagId,
+          value: 0,
+          quality: 'BAD',
+          timestamp: Date.now()
+        });
+        continue;
+      }
+
+      const now = Date.now();
+      const openUntil = this.slaveCircuitOpenUntil.get(config.slaveId) ?? 0;
+      if (openUntil > now) {
+        results.push({
+          tagId: config.tagId,
+          value: 0,
+          quality: 'BAD',
+          timestamp: now
+        });
         continue;
       }
 
       const value = await this.readTag(config);
       results.push(value);
+      if (value.quality === 'GOOD') {
+        this.slaveCircuitOpenUntil.delete(config.slaveId);
+      } else if (!this.client.isOpen) {
+        this.slaveCircuitOpenUntil.set(config.slaveId, Date.now() + this.circuitCooldownMs);
+      }
     }
 
     return results;
+  }
+
+  /**
+   * Bulk-coalesced read across contiguous/bounded-gap addresses per
+   * (slaveId, registerType), falling back to individual reads on device-level
+   * exceptions (e.g. Modbus 0x02 Illegal Data Address).
+   */
+  async readValuesCoalesced(tagIds: string[]): Promise<TagValue[]> {
+    const results: TagValue[] = new Array(tagIds.length);
+    interface ResolvedEntry {
+      index: number;
+      config: ModbusTagConfig;
+      span: number;
+    }
+    const groups = new Map<string, ResolvedEntry[]>();
+
+    for (let i = 0; i < tagIds.length; i++) {
+      const tagId = tagIds[i];
+      const config = this.tagConfigMap.get(tagId) ?? this.parseTagId(tagId);
+      if (!config) {
+        results[i] = {
+          tagId,
+          value: 0,
+          quality: 'BAD',
+          timestamp: Date.now()
+        };
+        continue;
+      }
+      const span =
+        config.registerType === 'coil' || config.registerType === 'discrete'
+          ? 1
+          : Math.max(1, config.count);
+      const key = `${config.slaveId}:${config.registerType}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = [];
+        groups.set(key, group);
+      }
+      group.push({ index: i, config, span });
+    }
+
+    for (const entries of groups.values()) {
+      const slaveId = entries[0].config.slaveId;
+      const registerType = entries[0].config.registerType;
+      const now = Date.now();
+      const openUntil = this.slaveCircuitOpenUntil.get(slaveId) ?? 0;
+      if (openUntil > now) {
+        for (const entry of entries) {
+          results[entry.index] = {
+            tagId: entry.config.tagId,
+            value: 0,
+            quality: 'BAD',
+            timestamp: now
+          };
+        }
+        continue;
+      }
+
+      entries.sort((a, b) => a.config.address - b.config.address);
+      const isBit = registerType === 'coil' || registerType === 'discrete';
+      const maxSpan = isBit ? this.maxBitBatchSpan : this.maxRegisterBatchSpan;
+
+      // Build coalesced contiguous/bounded-gap batches respecting Modbus PDU limits
+      const batches: { start: number; end: number; items: ResolvedEntry[] }[] = [];
+      for (const entry of entries) {
+        const entryStart = entry.config.address;
+        const entryEnd = entryStart + entry.span;
+        const current = batches[batches.length - 1];
+        if (
+          current &&
+          entryStart - current.end <= this.maxBatchGap &&
+          Math.max(current.end, entryEnd) - current.start <= maxSpan
+        ) {
+          current.end = Math.max(current.end, entryEnd);
+          current.items.push(entry);
+        } else {
+          batches.push({ start: entryStart, end: entryEnd, items: [entry] });
+        }
+      }
+
+      let slaveTripped = false;
+      for (const batch of batches) {
+        if (slaveTripped) {
+          const ts = Date.now();
+          for (const item of batch.items) {
+            results[item.index] = {
+              tagId: item.config.tagId,
+              value: 0,
+              quality: 'BAD',
+              timestamp: ts
+            };
+          }
+          continue;
+        }
+
+        if (batch.items.length === 1) {
+          const item = batch.items[0];
+          const val = await this.readTag(item.config);
+          results[item.index] = val;
+          if (val.quality === 'BAD' && !this.client.isOpen) {
+            this.slaveCircuitOpenUntil.set(slaveId, Date.now() + this.circuitCooldownMs);
+            slaveTripped = true;
+          }
+          continue;
+        }
+
+        try {
+          this.client.setID(slaveId);
+          const count = batch.end - batch.start;
+          const ts = Date.now();
+          if (registerType === 'holding' || registerType === 'input') {
+            const resp =
+              registerType === 'holding'
+                ? await this.client.readHoldingRegisters(batch.start, count)
+                : await this.client.readInputRegisters(batch.start, count);
+            const rawAll = Array.from(resp.data);
+            this.slaveCircuitOpenUntil.delete(slaveId);
+            for (const item of batch.items) {
+              const offset = item.config.address - batch.start;
+              const slice = rawAll.slice(offset, offset + item.span);
+              results[item.index] = {
+                tagId: item.config.tagId,
+                value: this.convertValue(slice, item.config),
+                quality: 'GOOD',
+                timestamp: ts
+              };
+            }
+          } else {
+            const resp =
+              registerType === 'coil'
+                ? await this.client.readCoils(batch.start, count)
+                : await this.client.readDiscreteInputs(batch.start, count);
+            this.slaveCircuitOpenUntil.delete(slaveId);
+            for (const item of batch.items) {
+              const offset = item.config.address - batch.start;
+              results[item.index] = {
+                tagId: item.config.tagId,
+                value: resp.data[offset],
+                quality: 'GOOD',
+                timestamp: ts
+              };
+            }
+          }
+        } catch (err) {
+          this.lastError = err instanceof Error ? err.message : String(err);
+          if (this.isTransportError(err)) {
+            console.error(
+              `[ModbusAdapter] Transport failure for slave ${slaveId} (${registerType} ${batch.start}+${batch.end - batch.start}):`,
+              err
+            );
+            this.slaveCircuitOpenUntil.set(slaveId, Date.now() + this.circuitCooldownMs);
+            slaveTripped = true;
+            const ts = Date.now();
+            for (const item of batch.items) {
+              results[item.index] = {
+                tagId: item.config.tagId,
+                value: 0,
+                quality: 'BAD',
+                timestamp: ts
+              };
+            }
+          } else {
+            // Device-level exception (e.g. Modbus 0x02 Illegal Data Address across a gap):
+            // fall back cleanly to individual reads so valid tags still succeed.
+            for (const item of batch.items) {
+              results[item.index] = await this.readTag(item.config);
+            }
+          }
+        }
+      }
+    }
+
+    return results;
+  }
+
+  private isTransportError(err: unknown): boolean {
+    if (!this.client.isOpen) return true;
+    if (!err || typeof err !== 'object') return false;
+    const e = err as { errno?: string; code?: string; modbusCode?: number; message?: string };
+    // Modbus protocol exception codes (1..11) are device-level, not transport disconnects.
+    if (typeof e.modbusCode === 'number') return false;
+    const code = e.errno || e.code || '';
+    if (
+      code === 'ETIMEDOUT' ||
+      code === 'ECONNRESET' ||
+      code === 'ECONNREFUSED' ||
+      code === 'EPIPE' ||
+      code === 'EHOSTUNREACH'
+    ) {
+      return true;
+    }
+    const msg = e.message || '';
+    return /Timed out|Port Not Open|Connection closed/i.test(msg);
   }
 
   /**
@@ -376,31 +600,25 @@ export class ModbusAdapter {
    * Convert two 16-bit registers to 32-bit float
    */
   private toFloat32(high: number, low: number, byteSwap = false): number {
-    const buffer = new ArrayBuffer(4);
-    const view = new DataView(buffer);
-
     if (byteSwap) {
-      view.setUint16(0, low, false);
-      view.setUint16(2, high, false);
+      this.float32View.setUint16(0, low, false);
+      this.float32View.setUint16(2, high, false);
     } else {
-      view.setUint16(0, high, false);
-      view.setUint16(2, low, false);
+      this.float32View.setUint16(0, high, false);
+      this.float32View.setUint16(2, low, false);
     }
 
-    return view.getFloat32(0, false);
+    return this.float32View.getFloat32(0, false);
   }
 
   /**
    * Convert 32-bit float to two 16-bit registers
    */
   private float32ToRegisters(value: number, byteSwap = false): number[] {
-    const buffer = new ArrayBuffer(4);
-    const view = new DataView(buffer);
+    this.float32View.setFloat32(0, value, false);
 
-    view.setFloat32(0, value, false);
-
-    const high = view.getUint16(0, false);
-    const low = view.getUint16(2, false);
+    const high = this.float32View.getUint16(0, false);
+    const low = this.float32View.getUint16(2, false);
 
     return byteSwap ? [low, high] : [high, low];
   }

@@ -8,7 +8,7 @@ export const learningNoteMessages = defineMessages({
   },
   'pt-BR': {
     whyItMatters: 'Por que isso importa: {title}',
-    seeItIn: 'Veja na prática em {places}.',
+    seeItIn: 'Veja na prática: {places}.',
     readFullEntry: 'Ler artigo completo',
   },
 });

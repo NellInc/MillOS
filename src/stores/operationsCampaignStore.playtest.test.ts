@@ -85,15 +85,15 @@ describe('PLAYTEST-14: kilograms in the campaign narration are grouped', () => {
       'en',
       'Shipping load is 1,200 of 5,000 kg.',
       '5,000 kg left the shipping bay.',
-      'allocated 6,000 kg',
+      '6,000 kg shipped',
     ],
     [
       'pt-BR',
       'A carga de expedição está em 1.200 de 5.000 kg.',
       '5.000 kg saíram da doca de expedição.',
-      'alocou 6.000 kg',
+      '6.000 kg expedidos',
     ],
-  ] as const)('in %s', (locale, loading, dispatched, allocated) => {
+  ] as const)('in %s', (locale, loading, dispatched, counted) => {
     setLocale(locale);
     tick(1);
     tick(1, { dispatchLoad: { ...context().dispatchLoad, status: 'loading', loadedKg: 1200 } });
@@ -109,7 +109,7 @@ describe('PLAYTEST-14: kilograms in the campaign narration are grouped', () => {
     expect(messages()).toContain(dispatched);
     const [manifest, batch] = flourShipment('shipping-0006', 6000);
     tick(1, { manifests: [manifest], productionBatches: [batch] });
-    expect(messages().some((message) => message.includes(allocated))).toBe(true);
+    expect(messages().some((message) => message.includes(counted))).toBe(true);
   });
 });
 

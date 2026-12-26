@@ -32,6 +32,13 @@ import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { cutLakeBasinFromTerrain } from './lakeBasin';
 import { getGroundCharacterTexture } from './groundCharacter';
+import { artOn } from '../../runtime/artSwitches';
+
+/**
+ * How steep the bare earth's lumps stand. ART endWater: at full height a low sun turned every
+ * path's edge into black speckle; the 0.95 goes when endWater is on for good.
+ */
+const EARTH_RELIEF = artOn('endWater') ? 0.3 : 0.95;
 
 interface TerrainGroundProps {
   debug?: boolean;
@@ -329,7 +336,13 @@ export const TerrainGround = React.memo(function TerrainGround({
           asphaltScale={10 / 3}
           roadScale={10 / 3}
           dirtScale={4.5}
-          normalStrength={[1.0, 0.24, 0.2, 0.95]}
+          // ART endGround: the 0.24 and 0.2 go when endGround is on for good.
+          normalStrength={[
+            1.0,
+            artOn('endGround') ? 0.07 : 0.24,
+            artOn('endGround') ? 0.08 : 0.2,
+            EARTH_RELIEF,
+          ]}
           roughnessRemap={[1.0, 0.95, 0.86, 1.0]}
           aoIntensity={0.92}
           blendSharpness={0.18}

@@ -41,20 +41,32 @@ it.each([
   render(<EmergencyOverlay />);
   act(() => raise());
   const banner = screen.getByTestId('emergency-banner');
-  expect(banner.className).toMatch(/\bsm:top-16\b/);
+  expect(banner.className).toMatch(/(^|\s)top-16\b/);
 });
 
-// On a phone the compact HUD's bell row runs from the safe-area top to 48 px
-// below it; the banner at top-4 covered it. Working if, below the sm
-// breakpoint, the banner starts under the bell row and the guidance under it.
-it('places the phone banner under the bell row, and its guidance under the banner', () => {
-  render(<EmergencyOverlay />);
+// On a phone, and in any small window, the words are rows of the column under
+// the clock and the bell (src/index.css, data-stop-words): on fixed places the
+// guidance hid the red title wherever the title wrapped. The column reads the
+// title first, then the rest, so all of them are siblings in one box; the border
+// is a box of its own, because it alone lies over what the player opens.
+// Working if the way out is never drawn over the title, nor over an open menu.
+it('keeps the title, the guidance and Release together, apart from the border', () => {
+  const { container } = render(<EmergencyOverlay />);
   act(() => useSafetyStore.setState({ forkliftEmergencyStop: true }));
   const banner = screen.getByTestId('emergency-banner');
-  expect(banner.className).toContain('top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)]');
-  expect(banner.className).not.toMatch(/(^|\s)top-4(\s|$)/);
-  const guidance = banner.nextElementSibling as HTMLElement;
-  expect(guidance.className).toContain('top-[calc(max(0.75rem,env(safe-area-inset-top))+7rem)]');
+  const words = container.querySelector('[data-stop-words]')!;
+  expect([...words.children]).toEqual([banner, banner.nextElementSibling]);
+  expect(words).toContainElement(screen.getByRole('button', { name: 'Release forklift stop' }));
+  // The view keeps the room of a forklift stop's guidance in a low window.
+  expect(words).toHaveAttribute('data-stop-words', 'forklifts');
+  const layer = (element: Element) => Number(/z-\[(\d+)\]/.exec(element.className)?.[1]);
+  const border = [...container.children].find(
+    (child) => child !== words && /inset-0/.test(child.className)
+  )!;
+  expect(border).not.toContainElement(banner);
+  expect(layer(border)).toBe(60);
+  // Under the dock and its menu (z-50), the inspector (z-40) and the bell's list.
+  expect(layer(words)).toBeLessThan(40);
 });
 
 // Seen on a landscape phone: STOP FORKLIFTS pressed in the Safety sheet put the
@@ -74,23 +86,13 @@ it('steps the banner and guidance aside while a phone sheet is open', () => {
   expect(screen.getByRole('button', { name: 'Release forklift stop' })).toBeInTheDocument();
 });
 
-// Seen on a landscape phone (844 x 390): wide enough for sm, so the banner took
-// top-16 and covered the soundtrack card's controls (64 to 117 px). On a short
-// screen it drops into the clear centre, above the guidance at bottom-28.
-it('drops the banner below the soundtrack card on a short screen', () => {
+// Under 80rem across the music player's bar reaches the banner's place, so the
+// banner starts below it. Counted in rem, which no media query does: large
+// interface text takes the room just as a smaller window does.
+it('starts below the music player in a window with no room beside it', () => {
   render(<EmergencyOverlay />);
   act(() => useSafetyStore.setState({ forkliftEmergencyStop: true }));
-  const banner = screen.getByTestId('emergency-banner');
-  expect(banner.className).toContain(
-    '[@media(min-width:640px)_and_(max-height:480px)]:top-[7.5rem]'
+  expect(screen.getByTestId('emergency-banner').className).toContain(
+    'top-[clamp(4rem,calc((80rem-100vw)*1000),8rem)]'
   );
-  // At top-32 the Portuguese forklift guidance (two lines) rose into the
-  // banner; a wider guidance then ran over the walk D-pad. The banner is
-  // compact there instead (120 to about 146 px), the guidance unchanged.
-  const pill = banner.firstElementChild as HTMLElement;
-  expect(pill).toHaveClass('[@media(max-height:480px)]:py-1');
-  expect(pill.querySelector('span')).toHaveClass('[@media(max-height:480px)]:text-xs');
-  const guidance = (banner.nextElementSibling as HTMLElement).firstElementChild;
-  expect(guidance).toHaveClass('max-w-md');
-  expect(guidance!.parentElement!.className).not.toContain('36rem');
 });

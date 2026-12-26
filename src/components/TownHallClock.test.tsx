@@ -11,6 +11,8 @@ vi.mock('./models/GeneratedModel', async (importOriginal) => ({
 }));
 vi.mock('./scenery/VillageSignage', () => ({ VillageNameboard: () => null }));
 vi.mock('./shared/SceneText', () => ({ SceneText: () => null }));
+// The parish flag (art entry E6) flies on the render loop, which this page has not.
+vi.mock('./scenery/ClothFlags', () => ({ ClothFlags: () => null }));
 // The independent privet texture suspends in jsdom. This check concerns the
 // live clock siblings, not the hedge's separately tested asset-loading path.
 vi.mock('./scenery/VillageGardens', async (importOriginal) => ({

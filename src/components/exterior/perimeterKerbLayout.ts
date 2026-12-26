@@ -1,6 +1,8 @@
 import { WORLD_REALM_PATHS, type RealmPath } from '../../constants/publicRealmLayout';
 import { MILLOS_TERRAIN_REGIONS, signedDistanceToShape } from '../terrain/splatMapGenerator';
 import { TerrainChannel } from '../terrain/terrainTypes';
+import { FIELD_GATE_CROSSING } from '../../constants/branLayout';
+import { artOn } from '../../runtime/artSwitches';
 
 /**
  * THE KERB ALONG THE SITE HARDSTANDING'S EDGE.
@@ -69,6 +71,8 @@ export const PERIMETER_KERB_CROSSINGS: readonly RealmPath[] = [
   { start: [95, 85], end: [120, 92], width: 2.5 },
   // Path to the east pond, from the yard's corner (end: `EAST_POND_APPROACH`).
   { start: [100, -85], end: [108.2, -80], width: 1.8 },
+  // The farm's way in to the bran chute, through its field gate (ART B24).
+  ...(artOn('B24') ? [FIELD_GATE_CROSSING] : []),
   // No parking-lot road: it ran into the south-east corner and stopped there.
   // The railway road (D-047) that replaced it passes 2.1 m outside the
   // corner and 0.7 m outside the south kerb, so the kerb runs unbroken.
@@ -94,6 +98,9 @@ export interface PerimeterKerbRun {
   readonly outward: 1 | -1;
   readonly from: number;
   readonly to: number;
+  /** Where the raised kerb starts and stops, when not with its channel (a corner). */
+  readonly kerbFrom?: number;
+  readonly kerbTo?: number;
 }
 
 const perimeter = MILLOS_TERRAIN_REGIONS[0];
@@ -190,11 +197,109 @@ const runsAlong = (
 export function buildPerimeterKerbRuns(crossings?: readonly RealmPath[]): PerimeterKerbRun[] {
   const { minX, maxX, minZ, maxZ } = PERIMETER_KERB_RECT;
   const { kerbOuter, channelInner } = PERIMETER_KERB_SECTION;
-  return [
+  const runs = [
     ...runsAlong('east', maxX, 1, minZ - kerbOuter, maxZ + kerbOuter, crossings),
     ...runsAlong('west', minX, -1, minZ - kerbOuter, maxZ + kerbOuter, crossings),
     ...runsAlong('south', maxZ, 1, minX - channelInner, maxX + channelInner, crossings),
     ...runsAlong('north', minZ, -1, minX - channelInner, maxX + channelInner, crossings),
+  ];
+  // finPaving: the two lorry yards that stand out past the fence have the same kerb.
+  return artOn('finPaving') ? [...runs.flatMap(meetTruckYard), ...truckYardKerbRuns()] : runs;
+}
+
+/** Half the poured lorry yards' width, and how far out they end. */
+const TRUCK_YARD = { x: 30, end: 110 } as const;
+/**
+ * Where the way in from the front gate crosses the front line, and the kerb stops: at the
+ * brick path and the fork beside it (B23, `PATH_FORK`), or at the walk that was there before
+ * (`MILL_FENCE_WALK`). From `channelEast` the flush channel runs on before the fork's bricks.
+ */
+const FRONT_PATH = artOn('B23')
+  ? { west: 30.87, channelEast: 32.95, east: 35.26 }
+  : { west: 33.38, channelEast: 35.22, east: 35.22 }; // goes when B23 is on for good
+
+/** Bring a perimeter run up to the lorry yard's kerb, and up to the brick path. */
+function meetTruckYard(run: PerimeterKerbRun): PerimeterKerbRun[] {
+  if (run.side !== 'north' && run.side !== 'south') return [run];
+  const face = TRUCK_YARD.x + PERIMETER_KERB_SECTION.kerbInner;
+  const near = (value: number) => Math.abs(Math.abs(value) - face) < 0.6;
+  const { channelEast, east } = FRONT_PATH;
+  if (run.side === 'south' && run.to > 0) {
+    // What there is between the yard and the path, `truckYardKerbRuns` lays.
+    if (run.to < east) return [];
+    if (run.from > east && run.from < east + 5)
+      return [{ ...run, from: channelEast, kerbFrom: east }];
+  }
+  return [{ ...run, from: near(run.from) ? face : run.from, to: near(run.to) ? -face : run.to }];
+}
+
+/**
+ * The kerbs round the two lorry yards, the front one's laid out and the back one's the
+ * same turned half round. They stop where the lorries' ways leave the yard: the road,
+ * and the tongue of tarmac a trailer lines up on. The front gate's path runs beside
+ * the east kerb and crosses none of it.
+ */
+function truckYardKerbRuns(): PerimeterKerbRun[] {
+  const { x, end } = TRUCK_YARD;
+  const { channelInner, kerbInner, kerbOuter } = PERIMETER_KERB_SECTION;
+  const inner = PERIMETER_KERB_RECT.maxZ;
+  const front: PerimeterKerbRun[] = [
+    ...([1, -1] as const).map(
+      (outward): PerimeterKerbRun => ({
+        side: outward > 0 ? 'east' : 'west',
+        line: outward * x,
+        outward,
+        // The path's bricks cross the corner east of the front yard.
+        from: inner + (outward > 0 ? 0 : channelInner),
+        to: end + kerbOuter,
+        kerbFrom: inner + kerbOuter,
+        kerbTo: end + kerbOuter,
+      })
+    ),
+    ...(
+      [
+        [-x - channelInner, -3.75, -x - kerbInner, -3.75],
+        [3.75, 11.8, 3.75, 11.8],
+        [28.2, x + channelInner, 28.2, x + kerbInner],
+      ] as const
+    ).map(
+      ([from, to, kerbFrom, kerbTo]): PerimeterKerbRun => ({
+        side: 'south',
+        line: end,
+        outward: 1,
+        from,
+        to,
+        kerbFrom,
+        kerbTo,
+      })
+    ),
+  ];
+  const turned = { east: 'west', west: 'east', south: 'north', north: 'south' } as const;
+  // The front line is kerbed from the yard's corner to the way in. The brick path (B23)
+  // bends in over the channel's place, so there only the upstand runs up to it.
+  const toPath: PerimeterKerbRun = {
+    side: 'south',
+    line: inner,
+    outward: 1,
+    from: x + kerbInner,
+    to: artOn('B23') ? x + kerbInner + 0.02 : FRONT_PATH.west,
+    kerbFrom: x + kerbInner,
+    kerbTo: FRONT_PATH.west,
+  };
+  return [
+    ...front,
+    toPath,
+    ...front.map(
+      (run): PerimeterKerbRun => ({
+        side: turned[run.side],
+        line: -run.line,
+        outward: run.outward > 0 ? -1 : 1,
+        from: -run.to,
+        to: -run.from,
+        kerbFrom: -run.kerbTo!,
+        kerbTo: -run.kerbFrom!,
+      })
+    ),
   ];
 }
 
@@ -209,8 +314,11 @@ export function kerbRunBoxes(run: PerimeterKerbRun): {
   const turnsCorner = run.side === 'north' || run.side === 'south';
   // A north/south kerb that reaches a corner runs on to the side kerb's face.
   const kerbFrom =
-    turnsCorner && run.from <= minX - channelInner + corner ? minX - kerbInner : run.from;
-  const kerbTo = turnsCorner && run.to >= maxX + channelInner - corner ? maxX + kerbInner : run.to;
+    run.kerbFrom ??
+    (turnsCorner && run.from <= minX - channelInner + corner ? minX - kerbInner : run.from);
+  const kerbTo =
+    run.kerbTo ??
+    (turnsCorner && run.to >= maxX + channelInner - corner ? maxX + kerbInner : run.to);
   const block = (inner: number, outer: number, top: number, from: number, to: number) => {
     const along = (from + to) / 2;
     const length = to - from;
@@ -246,6 +354,14 @@ export function inPerimeterKerbFootprint(x: number, z: number, margin = 0): bool
     x <= PERIMETER_KERB_RECT.maxX + reach &&
     z >= PERIMETER_KERB_RECT.minZ - reach &&
     z <= PERIMETER_KERB_RECT.maxZ + reach
+  ) {
+    return true;
+  }
+  if (
+    artOn('finPaving') &&
+    Math.abs(x) <= TRUCK_YARD.x + reach &&
+    Math.abs(z) >= PERIMETER_KERB_RECT.maxZ &&
+    Math.abs(z) <= TRUCK_YARD.end + reach
   ) {
     return true;
   }

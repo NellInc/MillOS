@@ -10,12 +10,13 @@
  * five festoon bulbs that were already on the truck. The faces are paint:
  * they carry no emissive term, so at night the board is as dark as the truck.
  */
-import { useEffect, useLayoutEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DECAL_OFFSET } from '../../constants/renderLayers';
+import { lampLitCopy, lampLitMaterial } from '../../utils/lampLitCopy';
 import { EXTERIOR_LAMP_LENS_MATERIAL, EXTERIOR_LAMP_LEVEL } from './ExteriorLighting';
 import {
   TACO_BOARD,
@@ -66,8 +67,14 @@ function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 
 /** A plane `w` x `h` facing +z, its UVs spanning one atlas region. */
-function regionPlane(region: TacoSignRegion, w: number, h: number): THREE.BufferGeometry {
-  const plane = new THREE.PlaneGeometry(w, h);
+function regionPlane(
+  region: TacoSignRegion,
+  w: number,
+  h: number,
+  across = 1,
+  up = 1
+): THREE.BufferGeometry {
+  const plane = new THREE.PlaneGeometry(w, h, across, up);
   const uv = plane.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) {
     const [u, v] = tacoAtlasUv(region, uv.getX(i), uv.getY(i));
@@ -129,12 +136,17 @@ function menuLeafMatrix(side: -1 | 1): THREE.Matrix4 {
     .multiply(new THREE.Matrix4().makeRotationZ(tilt));
 }
 
-function buildPaintFaces(): THREE.BufferGeometry {
-  const [, h, w] = TACO_VALANCE.size;
+/** The valance's painted face, in as many squares as its light needs. */
+function valanceFace(across = 1, up = 1): THREE.BufferGeometry {
+  const [thick, h, w] = TACO_VALANCE.size;
   const [vx, vy, vz] = TACO_VALANCE.centre;
-  const valance = regionPlane('valance', w, h)
+  return regionPlane('valance', w, h, across, up)
     .rotateY(-Math.PI / 2)
-    .translate(vx - TACO_VALANCE.size[0] / 2 - TACO_BOARD.standoff, vy, vz);
+    .translate(vx - thick / 2 - TACO_BOARD.standoff, vy, vz);
+}
+
+function buildPaintFaces(): THREE.BufferGeometry {
+  const valance = valanceFace();
   const menus = ([-1, 1] as const).map((side) => {
     const [faceH, faceW] = TACO_MENU_BOARD.face;
     const offset = TACO_MENU_BOARD.board[0] / 2 + TACO_BOARD.standoff;
@@ -219,7 +231,52 @@ function buildLenses(): THREE.BufferGeometry {
   );
 }
 
-export function TacoTruckSign() {
+/** Lifts what hangs on the truck; the A-frame menu, all of it under a metre, stays put. */
+const MENU_TOP = 1.2;
+function raised(geometry: THREE.BufferGeometry, by: number): THREE.BufferGeometry {
+  if (!by) return geometry;
+  const p = geometry.getAttribute('position');
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > MENU_TOP) p.setY(i, p.getY(i) + by);
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/** What the festoon under it gives the valance, per bulb: a third of what the board gets. */
+const FESTOON_POWER = 0.034;
+
+/**
+ * The two goosenecks' light on the painted board under them (D17). They hang behind the
+ * valance, so the words on that are read by the coloured bulbs strung along its foot.
+ */
+function buildLamplight(paint: THREE.BufferGeometry, by: number): THREE.BufferGeometry {
+  const foot = TACO_BOARD.bottomY + by;
+  const [, high, wide] = TACO_VALANCE.size;
+  const strip = prepared(
+    raised(valanceFace(Math.round(wide / 0.075), Math.round(high / 0.075)), by)
+  );
+  const parts = [
+    lampLitCopy(
+      [paint],
+      TACO_BOARD_LAMPS_Z.map((z) => ({
+        at: [TACO_BOARD.x - TACO_LAMP.reach, lampHeadBottom() + by, z] as const,
+        power: 0.5,
+      })),
+      { keep: ({ x, y }) => y > foot && x < TACO_BOARD.x }
+    ),
+    lampLitCopy(
+      [strip],
+      TACO_FESTOON.z.map((z) => ({
+        at: [TACO_FESTOON.x - 0.24, TACO_FESTOON.bulbY + by + 0.04, z] as const,
+        power: FESTOON_POWER,
+      }))
+    ),
+  ];
+  strip.dispose();
+  return merged(parts);
+}
+
+/** `raise` lifts the roof board, valance and festoon, for the taller truck of D17. */
+export function TacoTruckSign({ raise = 0 }: { raise?: number }) {
   const atlas = useTexture(TACO_SIGN_ATLAS.url);
   useLayoutEffect(() => {
     atlas.colorSpace = THREE.SRGBColorSpace;
@@ -229,11 +286,28 @@ export function TacoTruckSign() {
 
   const geometry = useMemo(
     () => ({
-      paint: buildPaintFaces(),
-      frame: buildFrame(),
-      lenses: buildLenses(),
+      paint: raised(buildPaintFaces(), raise),
+      frame: raised(buildFrame(), raise),
+      lenses: raised(buildLenses(), raise),
     }),
-    []
+    [raise]
+  );
+  // ART D17: with the old truck the board stays as dark as it was.
+  const lamplight = useMemo(
+    () => (raise ? buildLamplight(geometry.paint, raise) : null),
+    [geometry, raise]
+  );
+  const light = useRef<THREE.Mesh>(null);
+  const lit = useMemo(
+    () => (raise ? lampLitMaterial('taco-sign-lamplight', atlas) : null),
+    [atlas, raise]
+  );
+  useEffect(
+    () => () => {
+      lamplight?.dispose();
+      lit?.dispose();
+    },
+    [lamplight, lit]
   );
   const materials = useMemo(() => {
     const paint = {
@@ -275,6 +349,10 @@ export function TacoTruckSign() {
   );
 
   useFrame(() => {
+    if (lit && light.current) {
+      lit.opacity = EXTERIOR_LAMP_LEVEL.value;
+      light.current.visible = lit.opacity > 0.002;
+    }
     const glow = TACO_FESTOON.day + EXTERIOR_LAMP_LEVEL.value * TACO_FESTOON.night;
     if (bulbs[0].emissiveIntensity === glow) return;
     for (const bulb of bulbs) bulb.emissiveIntensity = glow;
@@ -300,12 +378,22 @@ export function TacoTruckSign() {
         geometry={geometry.lenses}
         material={EXTERIOR_LAMP_LENS_MATERIAL}
       />
+      {lamplight && lit && (
+        <mesh
+          ref={light}
+          name="taco-sign-lamplight"
+          geometry={lamplight}
+          material={lit}
+          visible={false}
+          userData={{ noStaticBatch: true }}
+        />
+      )}
       {TACO_FESTOON.z.map((z, i) => (
         <mesh
           key={z}
           geometry={BULB}
           material={bulbs[i]}
-          position={[TACO_FESTOON.x, TACO_FESTOON.bulbY, z]}
+          position={[TACO_FESTOON.x, TACO_FESTOON.bulbY + raise, z]}
         />
       ))}
     </group>

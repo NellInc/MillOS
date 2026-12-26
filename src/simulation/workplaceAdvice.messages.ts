@@ -102,7 +102,7 @@ export const workplaceAdviceMessages = defineMessages({
     qualityQuestionOpen:
       'Quais verificações de lote e de origem sustentam a liberação, e que nova evidência exigiria uma retenção? Uma visualização não pode certificar um lote.',
     qualityQuestionHeld:
-      'Qual verificação qualificada de lote ou de origem é necessária antes de reconsiderar a liberação? Um voto da equipe não pode suspender uma retenção.',
+      'Qual verificação qualificada de lote ou de origem é necessária antes de reconsiderar a liberação? Uma votação da equipe não pode suspender uma retenção.',
     machineFact: 'Na captura: {processing}/{total} máquinas marcadas como processando.',
     machineUnavailable: 'Não há fatos de máquinas capturados utilizáveis.',
     maintenanceQuestion:
@@ -117,27 +117,27 @@ export const workplaceAdviceMessages = defineMessages({
     collectionUnavailable: 'Não há fatos de coleta capturados utilizáveis.',
     coordinatorQuestion:
       'Verifique com a Qualidade a compatibilidade do material, a capacidade livre e o horário da coleta. Uma carga pronta ainda precisa de um comprovante de saída real.',
-    predictionHigher: 'Faixa do estoque intermediário inteiramente acima do trabalho comum',
+    predictionHigher: 'Faixa do estoque intermediário inteiramente acima do trabalho normal',
     predictionOverlap: 'Nenhuma separação clara entre as faixas de ensaque',
-    predictionLower: 'Faixa do estoque intermediário inteiramente abaixo do trabalho comum',
+    predictionLower: 'Faixa do estoque intermediário inteiramente abaixo do trabalho normal',
     predictionUnsure: 'Não temos certeza; vamos manter a pergunta em aberto',
     evidenceHigher:
-      'Toda a faixa de ensaque modelada do estoque intermediário fica acima do trabalho comum.',
+      'Toda a faixa de ensaque simulada do estoque intermediário fica acima do trabalho normal.',
     evidenceLower:
-      'Toda a faixa de ensaque modelada do estoque intermediário fica abaixo do trabalho comum.',
+      'Toda a faixa de ensaque simulada do estoque intermediário fica abaixo do trabalho normal.',
     evidenceOverlap:
-      'As faixas de ensaque modeladas se sobrepõem ou ficam a até 0,01 kg uma da outra. Elas não estabelecem uma ordem clara.',
+      'As faixas de ensaque simuladas se sobrepõem ou ficam a até 0,01 kg uma da outra. Elas não estabelecem uma ordem clara.',
     evidenceUnavailable:
       'Este ensaio não tem evidências pareadas suficientes para comparar as faixas de ensaque.',
     reflectionUnavailable:
-      'Mantenham a previsão em aberto até que as duas alternativas tenham evidências utilizáveis.',
+      'Mantenham o palpite em aberto até que as duas alternativas tenham evidências utilizáveis.',
     reflectionUnsure:
-      'Deixamos a previsão em aberto. Usem estas faixas para discutir o que testar em seguida.',
-    reflectionSupport: 'Estas faixas de ensaque modeladas sustentam nossa previsão.',
-    reflectionDiffer: 'Estas faixas de ensaque modeladas divergem da nossa previsão.',
+      'Deixamos o palpite em aberto. Usem estas faixas para discutir o que testar em seguida.',
+    reflectionSupport: 'Estas faixas de ensaque simuladas sustentam nosso palpite.',
+    reflectionDiffer: 'Estas faixas de ensaque simuladas divergem do nosso palpite.',
     questionUnavailable: 'Qual fato ausente precisa ser verificado antes de outro ensaio?',
     questionOverlap:
-      'Que limite comum poderia impedir que o ritmo extra acrescente estoque ensacado? Verifiquem juntos o abastecimento, as máquinas e as disposições de qualidade.',
+      'Que limite comum poderia impedir que o ritmo extra acrescentasse estoque ensacado? Verifiquem juntos o abastecimento, as máquinas e as decisões de qualidade.',
     questionDifference:
       'Qual premissa de abastecimento, de máquina ou de ritmo explica a diferença, e o que verificaríamos antes de mudar o acordo de trabalho?',
   },

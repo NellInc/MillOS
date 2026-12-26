@@ -83,7 +83,7 @@ describe('Safety panel: reset, then restart', () => {
     const record = screen.getByRole('list', { name: 'Drill record' });
     expect(record.textContent).toContain('Front Service Egress: own route clear, Day 1, 10:30');
     expect(record.textContent).toContain(
-      'Back Service Egress: verified by the East Service Egress route, FLT01 on its own, Day 1, 10:33'
+      'Back Service Egress: verified by the East Service Egress route, own route blocked by FLT01, Day 1, 10:33'
     );
     expect(record.textContent).toContain('West Service Egress: not verified');
   });

@@ -3,6 +3,7 @@
 // Voices run on audioManager's shared context and master bus, so mute, volume,
 // hidden-tab silence and the audio-reactive analyser all apply to them.
 import { audioManager } from './audioManager';
+import { playEffect } from '../audio/effects';
 
 type CritterType =
   | 'cat'
@@ -29,9 +30,8 @@ const safeDisconnect = (node: AudioNode | null | undefined): void => {
 
 export const playCritterSound = (type: CritterType) => {
   if (audioManager.muted) return;
-  // Every caller is a click handler, so this user gesture may create or resume
-  // the shared context.
-  void audioManager.resume().catch(() => undefined);
+  // The flock and farm also call from their own motion. Only gestures may wake audio.
+  if (navigator.userActivation?.isActive) void audioManager.resume().catch(() => undefined);
   const ctx = audioManager.getAudioContext();
   const out = audioManager.getAnalyzerMasterGain();
   if (!ctx || !out || ctx.state === 'closed') return;
@@ -39,6 +39,7 @@ export const playCritterSound = (type: CritterType) => {
   const t = ctx.currentTime;
   if (!Number.isFinite(t)) return;
 
+  if (type !== 'bell' && playEffect(out, type, 0.19, 0.93 + Math.random() * 0.14)) return;
   const createdNodes: AudioNode[] = [];
   const detachOnEnd = (node: OscillatorNode, gainNode: GainNode) => {
     node.onended = () => {

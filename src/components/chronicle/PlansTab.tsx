@@ -1,7 +1,9 @@
 import { formatGrouped } from '../../i18n';
 import { getEras, getImprovements } from '../../chronicle/plans';
 import { getForecasts } from '../../chronicle/forecasts';
-import { frontPreparedByPlan, getFronts } from '../../chronicle/longNight';
+import { getEventDeck } from '../../chronicle/eventDeck';
+import { getFronts } from '../../chronicle/longNight';
+import { planLinks } from '../../chronicle/planLinks';
 import { getCropYears } from '../../chronicle/cropYears';
 import { localizedTraitLabel } from '../../chronicle/contractors';
 import { useT, createTranslator, getLocale } from '../../i18n';
@@ -66,8 +68,32 @@ export function effectSummary(plan: ImprovementDefinition): string {
     );
   }
   if (plan.knowHowPerShift) parts.push(t('p20', { value: formatGrouped(plan.knowHowPerShift) }));
-  parts.push(t('p21', { value: formatGrouped(plan.upkeep) }));
+  parts.push(plan.upkeep > 0 ? t('p21', { value: formatGrouped(plan.upkeep) }) : t('noUpkeep'));
   return parts.join(', ');
+}
+
+/**
+ * What else a plan counts towards. A sandbox has no long night and draws no
+ * events. The contracts a plan opens are `PlanBuyer`'s line on the same card.
+ */
+export function linkSummary(plan: ImprovementDefinition, sandbox: boolean): string {
+  const t = createTranslator(messages, getLocale());
+  const links = planLinks(plan.id);
+  let text = '';
+  if (!sandbox) {
+    if (links.front) text += t('preparesNight', { front: getFronts()[links.front].subject });
+    const answered = new Set(links.answers.map((answer) => answer.eventId));
+    for (const event of answered.size ? getEventDeck() : [])
+      if (answered.has(event.id)) text += t('answersEvent', { event: event.title });
+  }
+  if (links.plans.length)
+    text += t('opensPlans', {
+      plans: getImprovements()
+        .filter((other) => links.plans.includes(other.id))
+        .map((other) => other.label)
+        .join(', '),
+    });
+  return text;
 }
 
 const PLAN_SCIENCE_GUIDE: Readonly<Record<string, string>> = {
@@ -110,7 +136,7 @@ export function PlansTab({ state }: { state: ChronicleState }) {
           </ul>
         )}
         {installing && (
-          <p id={`${heldId}-installing`} role="status" className="text-[11px] text-amber-200">
+          <p id={`${heldId}-installing`} role="status" className="text-[0.6875rem] text-amber-200">
             {t('m1')}
           </p>
         )}
@@ -151,9 +177,6 @@ export function PlansTab({ state }: { state: ChronicleState }) {
               const progress = state.improvements.find((p) => p.id === plan.id);
               const block =
                 availability === 'planned' ? localizedInstallBlockReason(state, plan.id) : null;
-              // The four plans the long night counts; a sandbox has no long night.
-              const prepares =
-                state.charter?.mode === 'sandbox' ? null : frontPreparedByPlan(plan.id);
               return (
                 <article
                   key={plan.id}
@@ -171,12 +194,10 @@ export function PlansTab({ state }: { state: ChronicleState }) {
                       {plan.label}
                       <span className="font-normal text-slate-300">
                         : {effectSummary(plan)}
-                        {prepares
-                          ? t('preparesNight', { front: getFronts()[prepares].subject })
-                          : ''}
+                        {linkSummary(plan, state.charter?.mode === 'sandbox')}
                       </span>
                     </h4>
-                    <span className="text-[11px] tabular-nums text-slate-300">
+                    <span className="text-[0.6875rem] tabular-nums text-slate-300">
                       {availability === 'installed'
                         ? t('m8')
                         : availability === 'installing' && progress?.completesShift !== null
@@ -254,7 +275,7 @@ export function PlansTab({ state }: { state: ChronicleState }) {
                     <p
                       id={`${heldId}-${plan.id}`}
                       role="status"
-                      className="mt-1 text-[11px] text-amber-200"
+                      className="mt-1 text-[0.6875rem] text-amber-200"
                     >
                       {block}
                     </p>

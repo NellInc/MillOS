@@ -26,7 +26,7 @@ export const aiConfigStoreMessages = defineMessages({
     webgpuUnavailable:
       'O WebGPU não está disponível neste navegador. Use um navegador compatível com WebGPU ou um modelo em nuvem BYOK.',
     initializingDownload: 'Iniciando o download do modelo...',
-    localCoreOnline: 'Núcleo neural local on-line',
+    localCoreOnline: 'Núcleo neural local online',
     modelLoadFailed:
       'Não foi possível carregar o modelo. Tente novamente ou use um modelo em nuvem BYOK.',
     modelLostReloading: 'A GPU descartou o modelo local. Recarregando-o deste dispositivo.',

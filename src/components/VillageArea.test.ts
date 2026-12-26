@@ -251,7 +251,9 @@ describe('village square edge feather', () => {
       `uniform vec4 uVillagePavingRegions[${VILLAGE_PAVED_AREAS.length}]`
     );
     expect(shader.fragmentShader).toContain('abs(vLocalPos - region.xy) - region.zw');
-    expect(VILLAGE_GROUND_MATERIAL.customProgramCacheKey()).toBe('villageCobble_feather_v4');
+    expect(VILLAGE_GROUND_MATERIAL.customProgramCacheKey()).toBe(
+      'villageCobble_feather_v4_dry_streets1'
+    );
   });
 
   it('uses metre-scaled cobbles on the actual ground geometry', () => {

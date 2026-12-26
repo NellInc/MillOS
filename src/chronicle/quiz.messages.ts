@@ -61,12 +61,11 @@ const portuguese: Record<string, QuizCopy> = {
     option3: 'O tamanho do exército',
   },
   'q-nilometer-2': {
-    prompt: 'Por que o nilômetro da ilha de Elephantine era especialmente importante?',
+    prompt: 'Por que o nilômetro da ilha de Elefantina era especialmente importante?',
     option0: 'Era o único nilômetro construído em pedra',
     option1: 'Ficava ao lado do palácio real',
     option2: 'Media as marés do Mediterrâneo',
-    option3:
-      'Elephantine marcava a fronteira sul, permitindo medir ali primeiro a subida das águas',
+    option3: 'Elefantina marcava a fronteira sul, permitindo medir ali primeiro a subida das águas',
   },
   'q-nomarchs-1': {
     prompt: 'No Egito antigo, o que era um nomo?',
@@ -105,7 +104,7 @@ const portuguese: Record<string, QuizCopy> = {
     option3: 'Dezesseis',
   },
   'q-watermills-2': {
-    prompt: 'No moinho de água de Vitruvius, como a energia da roda chegava à mó?',
+    prompt: 'No moinho de água de Vitrúvio, como a energia da roda chegava à mó?',
     option0: 'Por uma correia de couro e uma polia',
     option1: 'Por uma roda dentada em forma de tambor engrenada com uma roda horizontal maior',
     option2: 'Por uma corrente de canecas',
@@ -143,7 +142,7 @@ const portuguese: Record<string, QuizCopy> = {
   'q-oliver-evans-1': {
     prompt: 'O que fazia o hopper boy de Oliver Evans?',
     option0: 'Pesava sacos na porta do moinho',
-    option1: 'Espalhava o produto quente da moagem para esfriar e secar antes da peneiração',
+    option1: 'Espalhava o produto quente da moagem para esfriar e secar antes da peneiramento',
     option2: 'Retirava grãos de barcaças fluviais',
     option3: 'Refazia as ranhuras das mós',
   },
@@ -171,7 +170,7 @@ const portuguese: Record<string, QuizCopy> = {
   'q-roller-milling-1': {
     prompt: 'Em qual cidade a moagem gradual húngara e os rolos de Ganz ganharam fama?',
     option0: 'Vienna',
-    option1: 'Budapest',
+    option1: 'Budapeste',
     option2: 'Prague',
     option3: 'Minneapolis',
   },
@@ -183,7 +182,7 @@ const portuguese: Record<string, QuizCopy> = {
     option3: 'Vidro',
   },
   'q-plansifter-1': {
-    prompt: 'Qual moleiro de Budapest patenteou o plansifter?',
+    prompt: 'Qual moleiro de Budapeste patenteou o plansifter?',
     option0: 'Carl Haggenmacher',
     option1: 'András Mechwart',
     option2: 'Friedrich Wegmann',
@@ -215,7 +214,7 @@ const portuguese: Record<string, QuizCopy> = {
     option0: 'Chicago',
     option1: 'Buffalo',
     option2: 'Montreal',
-    option3: 'New York City',
+    option3: 'Nova York',
   },
   'q-grain-elevator-2': {
     prompt: 'O que era a perna marítima do elevador?',
@@ -535,7 +534,7 @@ const portuguese: Record<string, QuizCopy> = {
   },
   'q-assembly-1': {
     prompt:
-      'Pelo segundo princípio cooperativo, como votam os membros de uma cooperativa singular?',
+      'Pelo segundo princípio cooperativo, como votam os cooperados de uma cooperativa singular?',
     option0: 'Na proporção do capital que cada um investiu',
     option1: 'Um cooperado, um voto',
     option2: 'Só os representantes eleitos votam',
@@ -543,7 +542,7 @@ const portuguese: Record<string, QuizCopy> = {
   },
   'q-assembly-2': {
     prompt:
-      'Por que as reservas indivisíveis de uma cooperativa não são repartidas entre seus membros?',
+      'Por que as reservas indivisíveis de uma cooperativa não são repartidas entre seus cooperados?',
     option0: 'São devidas ao governo como imposto',
     option1: 'Pertencem ao banco que as emprestou',
     option2:

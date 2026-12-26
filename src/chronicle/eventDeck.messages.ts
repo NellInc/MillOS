@@ -62,7 +62,7 @@ export const eventDeckMessages = defineMessages({
       'The short return is accepted and part of the grant is paid.',
     'evt-college-test-milling.title': 'Test milling for the college',
     'evt-college-test-milling.text':
-      'The agricultural college is trialling new wheat varieties and asks the mill to run its sample lots through the laboratory mill and the main line. The work slows the line for a shift or two. The results come back with the college’s analysis attached.',
+      'The agricultural college is trialling new wheat varieties and asks the mill to run its sample lots through the laboratory mill and the main line. The line has to be cleaned down between lots. The results come back with the college’s analysis attached.',
     'evt-college-test-milling.choices.run.label': 'Run the test milling',
     'evt-college-test-milling.choices.run.effect.modifier.label': 'Variety trials',
     'evt-college-test-milling.choices.run.effect.result':
@@ -76,11 +76,11 @@ export const eventDeckMessages = defineMessages({
     'evt-wet-intake.choices.dryer.label': 'Hire a mobile dryer',
     'evt-wet-intake.choices.dryer.effect.modifier.label': 'Mobile dryer',
     'evt-wet-intake.choices.dryer.effect.result':
-      'A mobile dryer is hired for three shifts: drying the wheat before it is tempered books no energy while it stands.',
+      'A mobile dryer is hired for three shifts: while it stands in the yard, drying the wheat before it is tempered books no energy.',
     'evt-wet-intake.choices.blend.label': 'Blend with stored grain',
     'evt-wet-intake.choices.blend.effect.modifier.label': 'Blending runs',
     'evt-wet-intake.choices.blend.effect.result':
-      'The wet lots are blended down with drier stored grain; the extra handling slows the line.',
+      'Drier grain is bought in and blended through the wet lots; for three shifts, drying the wheat before it is tempered books half the energy.',
     'evt-wet-intake.choices.mill-on.label': 'Mill it as it comes',
     'evt-wet-intake.choices.mill-on.effect.modifier.label': 'Damp stock',
     'evt-wet-intake.choices.mill-on.effect.result':
@@ -156,7 +156,7 @@ export const eventDeckMessages = defineMessages({
     'evt-school-specks.choices.tighten.label': 'Tighten the sifter covers',
     'evt-school-specks.choices.tighten.effect.modifier.label': 'Finer sifting',
     'evt-school-specks.choices.tighten.effect.result':
-      'The sifter covers are changed to a closer mesh, at some cost to throughput.',
+      'The sifter covers are changed to a closer mesh, bought in for the job.',
     'evt-school-specks.choices.file.label': 'File the complaint',
     'evt-school-specks.choices.file.effect.result':
       'The complaint is filed without an answer, and School Meals notices.',
@@ -169,7 +169,7 @@ export const eventDeckMessages = defineMessages({
     'evt-pest-sign.choices.in-house.label': 'Seal the store in-house',
     'evt-pest-sign.choices.in-house.effect.modifier.label': 'Store proofing',
     'evt-pest-sign.choices.in-house.effect.result':
-      'The crew seals the store between runs and the line slows while it is done.',
+      'The crew seals the store between runs, with mesh and boarding bought in.',
     'evt-pest-sign.choices.note.label': 'Note it for the next visit',
     'evt-pest-sign.choices.note.effect.modifier.label': 'Pest risk',
     'evt-pest-sign.choices.note.effect.result':
@@ -208,17 +208,17 @@ export const eventDeckMessages = defineMessages({
     'evt-growers-weighbridge.choices.valley.label': 'Give the valley farms priority',
     'evt-growers-weighbridge.choices.valley.effect.modifier.label': 'Valley priority',
     'evt-growers-weighbridge.choices.valley.effect.result':
-      'The valley farms go first and the haulage discount is paid; the hill lorries queue on the lane.',
+      'The valley farms go first and the haulage discount is honoured; the hill lorries queue on the lane.',
     'evt-growers-weighbridge.choices.hill.label': 'Give the hill farms priority',
     'evt-growers-weighbridge.choices.hill.effect.modifier.label': 'Hill priority',
     'evt-growers-weighbridge.choices.hill.effect.result':
-      'The hill farms go first and share their trial data; the bigger valley loads wait.',
+      'The hill farms go first and share their trial data; the mill pays the valley lorries for their wait.',
     'evt-growers-weighbridge.choices.first-come.label': 'Keep first come, first served',
     'evt-growers-weighbridge.choices.first-come.effect.result':
       'The weighbridge stays first come, first served, and both groups grumble equally.',
     'evt-members-meeting.title': 'The members’ meeting',
     'evt-members-meeting.text':
-      'The cooperative’s members meet to settle a motion: raise the share of each shift’s contribution held for reinvestment, or hold it down and keep prices low for the mill’s customers. Both sides have a fair case. The chair can also table the motion.',
+      'The cooperative’s members meet to settle a motion: raise the share of each shift’s contribution held for reinvestment, or hold it down and keep prices low for the mill’s customers. Both sides have a fair case. The chair can also postpone the motion.',
     'evt-members-meeting.choices.reinvest.label': 'Raise the reinvestment share',
     'evt-members-meeting.choices.reinvest.effect.modifier.label': 'Members’ reinvestment motion',
     'evt-members-meeting.choices.reinvest.effect.result':
@@ -227,9 +227,9 @@ export const eventDeckMessages = defineMessages({
     'evt-members-meeting.choices.prices.effect.modifier.label': 'Members’ price motion',
     'evt-members-meeting.choices.prices.effect.result':
       'The members hold prices down; customers notice and the fund grows more slowly.',
-    'evt-members-meeting.choices.table.label': 'Table the motion',
+    'evt-members-meeting.choices.table.label': 'Postpone the motion',
     'evt-members-meeting.choices.table.effect.result':
-      'The motion is tabled until the next meeting.',
+      'The motion is postponed until the next meeting.',
     'evt-demand-response.title': 'A demand-response call',
     'evt-demand-response.text':
       'The grid operator is short of capacity on a cold evening and offers a payment to sites that shed load at the peak. Shedding means slowing the line for a while. Declining costs nothing.',
@@ -244,16 +244,16 @@ export const eventDeckMessages = defineMessages({
   'pt-BR': {
     'evt-generous-crop-year.title': 'Uma safra generosa',
     'evt-generous-crop-year.text':
-      'Os produtores têm mais trigo do que seus armazéns comportam, e a fila da balança chega até a estrada. Sua cooperativa oferece desconto no contrato da safra se o moinho fechar o acordo antecipadamente. A economia pode ficar no fundo ou ser repassada.',
+      'Os produtores têm mais trigo do que seus armazéns comportam, e a fila da balança chega até a estrada. A cooperativa deles oferece desconto no contrato da safra se o moinho fechar o acordo antecipadamente. A economia pode ficar no fundo ou ser repassada.',
     'evt-generous-crop-year.choices.bank.label': 'Guardar o desconto dos produtores',
     'evt-generous-crop-year.choices.bank.effect.result':
       'O contrato antecipado é assinado e o desconto vai para o fundo da cooperativa.',
-    'evt-generous-crop-year.choices.pass-on.label': 'Repassar para School Meals',
+    'evt-generous-crop-year.choices.pass-on.label': 'Repassar para a School Meals',
     'evt-generous-crop-year.choices.pass-on.effect.result':
-      'A economia é repassada como redução de preço para County School Meals, que reconhece o gesto.',
-    'evt-millwrights-workshop.title': 'Os técnicos de moinhos itinerantes',
+      'A economia é repassada como redução de preço para a County School Meals, que reconhece o gesto.',
+    'evt-millwrights-workshop.title': 'Os técnicos itinerantes de moinhos',
     'evt-millwrights-workshop.text':
-      'Uma associação de técnicos de moinhos em visita à região oferece uma oficina sobre raiamento de rolos e ajuste de folga. Precisam do setor de moagem por uma manhã e de uma contribuição para a viagem. Apenas as anotações são gratuitas.',
+      'Uma associação de técnicos de moinhos em visita à região oferece uma oficina sobre as estrias dos rolos e o ajuste de folga. Precisam do setor de moagem por uma manhã e de uma contribuição para a viagem. Apenas as anotações são gratuitas.',
     'evt-millwrights-workshop.choices.host.label': 'Receber a oficina',
     'evt-millwrights-workshop.choices.host.effect.modifier.label': 'Novos ajustes dos rolos',
     'evt-millwrights-workshop.choices.host.effect.result':
@@ -274,13 +274,13 @@ export const eventDeckMessages = defineMessages({
       'O moinho adere ao teste e aproveita as cargas que já ocorrem no horário noturno mais barato.',
     'evt-bakers-proving-test.title': 'Um bom teste de fermentação',
     'evt-bakers-proving-test.text':
-      'Riverside Bakers’ Cooperative fez um teste de fermentação com a última farinha branca forte, e os pães cresceram bem. Seu comprador liga para contar e pergunta se os padeiros podem visitar o moinho. A visita exige uma manhã de atenção e um pequeno gasto.',
+      'A Riverside Bakers’ Cooperative fez um teste de fermentação com a última farinha de trigo forte para pão, e os pães cresceram bem. O comprador dela liga para contar e pergunta se os padeiros podem visitar o moinho. A visita exige uma manhã de atenção e um pequeno gasto.',
     'evt-bakers-proving-test.choices.tour.label': 'Convidá-los para uma visita',
     'evt-bakers-proving-test.choices.tour.effect.result':
       'Os padeiros visitam o setor de moagem e saem entendendo melhor o que o moinho pode fazer.',
     'evt-bakers-proving-test.choices.letter.label': 'Agradecer por carta',
     'evt-bakers-proving-test.choices.letter.effect.result':
-      'Uma breve carta de agradecimento segue para Riverside com a próxima nota de entrega.',
+      'Uma breve carta de agradecimento segue para a Riverside com a próxima nota de entrega.',
     'evt-village-work-party.title': 'O mutirão da vila',
     'evt-village-work-party.text':
       'O comitê da colheita da vila oferece um mutirão no fim de semana para limpar os drenos do pátio e o bueiro junto ao canal do moinho. Pedem apenas que o moinho forneça a comida. Com os drenos livres, uma tempestade forte tem menos chance de parar o pátio.',
@@ -293,7 +293,7 @@ export const eventDeckMessages = defineMessages({
       'O comitê recebe os agradecimentos, e os drenos ficam para a próxima rodada de manutenção.',
     'evt-federation-grant.title': 'Um subsídio para modernização',
     'evt-federation-grant.text':
-      'A federação regional de cooperativas oferece um pequeno subsídio de modernização aos moinhos associados que apresentarem um relatório completo de energia e rendimento. Prepará-lo exige uma análise cuidadosa dos registros. Um relatório resumido ainda dá direito a parte do subsídio.',
+      'A federação regional de cooperativas oferece um pequeno subsídio de modernização aos moinhos filiados que apresentarem um relatório completo de energia e rendimento. Prepará-lo exige uma análise cuidadosa dos registros. Um relatório resumido ainda dá direito a parte do subsídio.',
     'evt-federation-grant.choices.full.label': 'Entregar o relatório completo',
     'evt-federation-grant.choices.full.effect.result':
       'A federação aceita o relatório completo e deposita todo o subsídio no fundo.',
@@ -302,7 +302,7 @@ export const eventDeckMessages = defineMessages({
       'O relatório resumido é aceito e parte do subsídio é paga.',
     'evt-college-test-milling.title': 'Moagem experimental para a faculdade',
     'evt-college-test-milling.text':
-      'A faculdade de agronomia está testando novas variedades de trigo e pede ao moinho que processe seus lotes de amostra no moinho de laboratório e na linha principal. O trabalho reduz o ritmo da linha por um ou dois turnos. Os resultados voltam acompanhados da análise da faculdade.',
+      'A faculdade de agronomia está testando novas variedades de trigo e pede ao moinho que processe seus lotes de amostra no moinho de laboratório e na linha principal. A linha precisa ser limpa entre um lote e outro. Os resultados voltam acompanhados da análise da faculdade.',
     'evt-college-test-milling.choices.run.label': 'Fazer a moagem experimental',
     'evt-college-test-milling.choices.run.effect.modifier.label': 'Testes de variedades',
     'evt-college-test-milling.choices.run.effect.result':
@@ -316,11 +316,11 @@ export const eventDeckMessages = defineMessages({
     'evt-wet-intake.choices.dryer.label': 'Alugar um secador móvel',
     'evt-wet-intake.choices.dryer.effect.modifier.label': 'Secador móvel',
     'evt-wet-intake.choices.dryer.effect.result':
-      'Um secador móvel é alugado por três turnos: secar o trigo antes do condicionamento não gasta energia enquanto ele estiver aqui.',
+      'Um secador móvel é alugado por três turnos: enquanto ele estiver aqui, secar o trigo antes do condicionamento não gasta energia.',
     'evt-wet-intake.choices.blend.label': 'Misturar com grãos do estoque',
     'evt-wet-intake.choices.blend.effect.modifier.label': 'Misturas em processamento',
     'evt-wet-intake.choices.blend.effect.result':
-      'Os lotes úmidos são misturados com grãos mais secos do estoque; o manuseio extra reduz o ritmo da linha.',
+      'O moinho compra grãos mais secos e os mistura aos lotes úmidos; por três turnos, secar o trigo antes do condicionamento gasta metade da energia.',
     'evt-wet-intake.choices.mill-on.label': 'Moer como vier',
     'evt-wet-intake.choices.mill-on.effect.modifier.label': 'Estoque úmido',
     'evt-wet-intake.choices.mill-on.effect.result':
@@ -337,10 +337,10 @@ export const eventDeckMessages = defineMessages({
       'Os produtores aceitam dar desconto nos lotes afetados, que seguem para a moagem sem mistura.',
     'evt-low-falling-number.choices.mill-on.label': 'Moer sem misturar',
     'evt-low-falling-number.choices.mill-on.effect.result':
-      'Os padeiros de Riverside percebem o problema no miolo e reclamam.',
+      'Os padeiros da Riverside percebem o problema no miolo e reclamam.',
     'evt-sack-delivery-slips.title': 'A entrega de sacos atrasa',
     'evt-sack-delivery-slips.text':
-      'O fornecedor de sacos de papel liga para avisar que a entrega desta semana está presa por uma pane na fábrica. As ensacadeiras têm sacos para apenas parte de um turno. Um adicional de frete urgente anteciparia a entrega.',
+      'O fornecedor de sacos de papel liga para avisar que a entrega desta semana está presa por uma pane na fábrica dele. As ensacadeiras têm sacos para apenas parte de um turno. Um adicional de frete urgente anteciparia a entrega.',
     'evt-sack-delivery-slips.choices.counted.label': 'Pedir fardos extras ao fornecedor conferido',
     'evt-sack-delivery-slips.choices.counted.effect.result':
       'O fornecedor cuja contagem foi conferida pelo moinho envia fardos extras do próprio estoque sem cobrar.',
@@ -349,10 +349,10 @@ export const eventDeckMessages = defineMessages({
       'A entrega programada chega a tempo com o frete urgente e as ensacadeiras não param.',
     'evt-sack-delivery-slips.choices.wait.label': 'Esperar a entrega',
     'evt-sack-delivery-slips.choices.wait.effect.result':
-      'As ensacadeiras ficam sem sacos antes da entrega chegar.',
+      'As ensacadeiras ficam sem sacos antes de a entrega chegar.',
     'evt-lot-notification.title': 'Um aviso sobre um lote de produtor',
     'evt-lot-notification.text':
-      'Um produtor liga: um campo vizinho foi pulverizado em um dia de vento, e um de seus lotes recentes pode ter recebido deriva. Seu próprio laboratório levará dias. Um teste rápido no laboratório do condado resolveria a dúvida antes do início do procedimento formal de retenção.',
+      'Um produtor liga: um campo vizinho foi pulverizado em um dia de vento, e um dos lotes recentes dele pode ter recebido deriva. O laboratório do próprio produtor levará dias. Um teste rápido no laboratório do condado resolveria a dúvida antes do início do procedimento formal de retenção.',
     'evt-lot-notification.choices.test.label': 'Pagar por um teste rápido',
     'evt-lot-notification.choices.test.effect.result':
       'O teste rápido não encontra problemas e o lote é liberado com um registro de rastreabilidade.',
@@ -365,41 +365,41 @@ export const eventDeckMessages = defineMessages({
       'O lote é moído enquanto o laboratório do produtor analisa, e o condado registra que um lote notificado foi processado sem teste.',
     'evt-haulier-breakdown.title': 'O caminhão da transportadora quebra',
     'evt-haulier-breakdown.text':
-      'O caminhão de Valley Haulage para a coleta da tarde quebrou no contorno rodoviário. A oficina prevê seu retorno amanhã. É possível contratar um caminhão substituto na cidade vizinha.',
+      'O caminhão da Valley Haulage para a coleta da tarde quebrou no contorno rodoviário. A oficina prevê seu retorno amanhã. É possível contratar um caminhão substituto na cidade vizinha.',
     'evt-haulier-breakdown.choices.relief.label': 'Contratar um caminhão substituto',
     'evt-haulier-breakdown.choices.relief.effect.result':
       'O caminhão substituto faz a coleta no horário.',
     'evt-haulier-breakdown.choices.wait.label': 'Esperar o conserto',
     'evt-haulier-breakdown.choices.wait.effect.result':
       'A coleta atrasa e os produtos acabados se acumulam na doca de carregamento. A transportadora se lembra da paciência.',
-    'evt-dull-roll-flutes.title': 'Raiamento dos rolos desgastado',
+    'evt-dull-roll-flutes.title': 'Rolos com estrias gastas',
     'evt-dull-roll-flutes.text':
-      'Os rolos de ruptura de R.M. 101 estão consumindo mais corrente e liberando menos material: o raiamento perdeu o corte. Enviar os dois pares para refazer o raiamento resolve por completo. O par mais gasto pode ir primeiro.',
-    'evt-dull-roll-flutes.choices.both.label': 'Refazer o raiamento dos dois pares',
+      'Os rolos de ruptura do R.M. 101 estão consumindo mais corrente e liberando menos material: as estrias perderam o corte. Enviar os dois pares para refazer as estrias resolve por completo. O par mais gasto pode ir primeiro.',
+    'evt-dull-roll-flutes.choices.both.label': 'Refazer as estrias dos dois pares',
     'evt-dull-roll-flutes.choices.both.effect.modifier.label': 'Rolos afiados',
     'evt-dull-roll-flutes.choices.both.effect.result':
       'Os dois pares voltam afiados e a liberação na ruptura se recupera.',
-    'evt-dull-roll-flutes.choices.worst.label': 'Refazer o raiamento do pior par',
-    'evt-dull-roll-flutes.choices.worst.effect.modifier.label': 'Par com raiamento renovado',
+    'evt-dull-roll-flutes.choices.worst.label': 'Refazer as estrias do pior par',
+    'evt-dull-roll-flutes.choices.worst.effect.modifier.label': 'Par com estrias refeitas',
     'evt-dull-roll-flutes.choices.worst.effect.result':
-      'O raiamento do pior par é refeito e a corrente do motor se estabiliza.',
+      'As estrias do pior par são refeitas e a corrente do motor se estabiliza.',
     'evt-dull-roll-flutes.choices.run-on.label': 'Usar por mais quatro turnos',
-    'evt-dull-roll-flutes.choices.run-on.effect.modifier.label': 'Raiamento gasto',
+    'evt-dull-roll-flutes.choices.run-on.effect.modifier.label': 'Estrias gastas',
     'evt-dull-roll-flutes.choices.run-on.effect.result':
       'Os rolos gastos continuam em uso e consomem mais energia para liberar menos material.',
     'evt-school-specks.title': 'Pontos escuros na farinha da escola',
     'evt-school-specks.text':
-      'County School Meals relata pontos escuros em uma entrega de farinha comunitária. É farelo, inofensivo, mas as cozinhas fizeram perguntas. Querem saber o que o moinho fará a respeito.',
+      'A County School Meals relata pontos escuros em uma entrega de farinha comunitária. É farelo, inofensivo, mas as cozinhas fizeram perguntas. Querem saber o que o moinho fará a respeito.',
     'evt-school-specks.choices.visit.label': 'Enviar os registros de CQ',
     'evt-school-specks.choices.visit.effect.result':
       'Os registros de CQ e a análise de peneiramento seguem para as cozinhas, que ficam tranquilizadas.',
     'evt-school-specks.choices.tighten.label': 'Usar telas mais finas nos plansifters',
     'evt-school-specks.choices.tighten.effect.modifier.label': 'Peneiramento mais fino',
     'evt-school-specks.choices.tighten.effect.result':
-      'As telas dos plansifters são trocadas por malhas mais fechadas, com alguma perda de capacidade.',
+      'As telas dos plansifters são trocadas por malhas mais fechadas, compradas para o serviço.',
     'evt-school-specks.choices.file.label': 'Arquivar a reclamação',
     'evt-school-specks.choices.file.effect.result':
-      'A reclamação é arquivada sem resposta, e School Meals percebe.',
+      'A reclamação é arquivada sem resposta, e a School Meals percebe.',
     'evt-pest-sign.title': 'Sinais de pragas no depósito de farelo',
     'evt-pest-sign.text':
       'A inspeção semanal de pragas encontra sacos roídos e fezes no depósito de farelo. O depósito fica ao lado da linha de ensaque. A empresa de controle de pragas contratada pode vedar o prédio nesta semana.',
@@ -409,14 +409,14 @@ export const eventDeckMessages = defineMessages({
     'evt-pest-sign.choices.in-house.label': 'Vedar o depósito com a equipe interna',
     'evt-pest-sign.choices.in-house.effect.modifier.label': 'Vedação do depósito',
     'evt-pest-sign.choices.in-house.effect.result':
-      'A equipe veda o depósito entre as operações e a linha reduz o ritmo durante o serviço.',
+      'A equipe veda o depósito entre as operações, com telas e tábuas compradas para o serviço.',
     'evt-pest-sign.choices.note.label': 'Anotar para a próxima visita',
     'evt-pest-sign.choices.note.effect.modifier.label': 'Risco de pragas',
     'evt-pest-sign.choices.note.effect.result':
       'Os sinais são registrados e o depósito aguarda a próxima visita programada.',
     'evt-inspector-visit.title': 'A inspeção de segurança dos alimentos',
     'evt-inspector-visit.text':
-      'Um inspetor de segurança dos alimentos do condado chega sem aviso e pede os registros de rastreabilidade, o cronograma de limpeza e uma visita ao salão de ensaque. A visita permanece aberta até sua aprovação. O relatório depende de como o moinho conduz a visita.',
+      'Um inspetor de segurança dos alimentos do condado chega sem aviso e pede os registros de rastreabilidade, o cronograma de limpeza e uma visita ao salão de ensaque. A inspeção permanece aberta até o inspetor encerrá-la. O relatório depende de como o moinho conduz a inspeção.',
     'evt-inspector-visit.choices.records.label': 'Apresentar os registros em detalhe',
     'evt-inspector-visit.choices.records.effect.result':
       'O inspetor acompanha um lote do recebimento à expedição e encerra a inspeção sem pendências.',
@@ -430,7 +430,7 @@ export const eventDeckMessages = defineMessages({
       'O inspetor encerra a visita com uma breve lista de ações a concluir.',
     'evt-two-buyers-one-slot.title': 'Dois compradores, um horário',
     'evt-two-buyers-one-slot.text':
-      'Riverside Bakers’ Cooperative e Community Polenta Kitchen querem o primeiro horário de coleta na doca na próxima semana. Os padeiros querem farinha branca forte para um festival de fim de semana; a cozinha de polenta quer fubá antes de mudar o cardápio. Cada um pede prioridade ao moinho.',
+      'A Riverside Bakers’ Cooperative e a Community Polenta Kitchen querem o primeiro horário de coleta na doca na próxima semana. Os padeiros querem farinha de trigo forte para um festival de fim de semana; a cozinha de polenta quer fubá antes de mudar o cardápio. Cada um pede prioridade ao moinho.',
     'evt-two-buyers-one-slot.choices.bakers.label': 'Priorizar os padeiros',
     'evt-two-buyers-one-slot.choices.bakers.effect.modifier.label':
       'Condicionamento de trigo forte',
@@ -439,7 +439,7 @@ export const eventDeckMessages = defineMessages({
     'evt-two-buyers-one-slot.choices.pasta.label': 'Priorizar a cozinha de polenta',
     'evt-two-buyers-one-slot.choices.pasta.effect.modifier.label': 'Troca para milho nos rolos',
     'evt-two-buyers-one-slot.choices.pasta.effect.result':
-      'A cozinha de polenta fica com o primeiro horário; a troca para milho exige mais dos rolos.',
+      'A cozinha de polenta fica com o primeiro horário; moer milho exige uma troca de produto nos rolos.',
     'evt-two-buyers-one-slot.choices.rota.label': 'Manter a ordem das reservas',
     'evt-two-buyers-one-slot.choices.rota.effect.result':
       'O horário segue a ordem das reservas e nenhum comprador recebe prioridade.',
@@ -449,17 +449,17 @@ export const eventDeckMessages = defineMessages({
     'evt-growers-weighbridge.choices.valley.label': 'Dar prioridade às fazendas do vale',
     'evt-growers-weighbridge.choices.valley.effect.modifier.label': 'Prioridade ao vale',
     'evt-growers-weighbridge.choices.valley.effect.result':
-      'As fazendas do vale passam primeiro e o desconto no transporte é pago; os caminhões das colinas fazem fila na estrada.',
+      'As fazendas do vale passam primeiro e o desconto no transporte é concedido; os caminhões das colinas fazem fila na estrada.',
     'evt-growers-weighbridge.choices.hill.label': 'Dar prioridade às fazendas das colinas',
     'evt-growers-weighbridge.choices.hill.effect.modifier.label': 'Prioridade às colinas',
     'evt-growers-weighbridge.choices.hill.effect.result':
-      'As fazendas das colinas passam primeiro e compartilham os dados dos testes; as cargas maiores do vale aguardam.',
+      'As fazendas das colinas passam primeiro e compartilham os dados dos testes; o moinho paga aos caminhões do vale pela espera.',
     'evt-growers-weighbridge.choices.first-come.label': 'Manter a ordem de chegada',
     'evt-growers-weighbridge.choices.first-come.effect.result':
       'A balança mantém a ordem de chegada e os dois grupos reclamam por igual.',
     'evt-members-meeting.title': 'A assembleia dos cooperados',
     'evt-members-meeting.text':
-      'Os cooperados se reúnem para decidir uma proposta: aumentar a parcela da contribuição de cada turno destinada ao reinvestimento ou mantê-la baixa para preservar os preços aos clientes do moinho. Os dois lados têm argumentos justos. A presidência também pode adiar a proposta.',
+      'Os cooperados se reúnem para decidir uma proposta: aumentar a parcela da contribuição de cada turno destinada ao reinvestimento ou contê-la e manter os preços baixos para os clientes do moinho. Os dois lados têm argumentos justos. A presidência também pode adiar a proposta.',
     'evt-members-meeting.choices.reinvest.label': 'Aumentar a parcela de reinvestimento',
     'evt-members-meeting.choices.reinvest.effect.modifier.label':
       'Proposta de reinvestimento dos cooperados',
@@ -472,7 +472,7 @@ export const eventDeckMessages = defineMessages({
     'evt-members-meeting.choices.table.label': 'Adiar a proposta',
     'evt-members-meeting.choices.table.effect.result':
       'A proposta fica adiada até a próxima assembleia.',
-    'evt-demand-response.title': 'Um chamado de resposta à demanda',
+    'evt-demand-response.title': 'Um chamado de resposta da demanda',
     'evt-demand-response.text':
       'O operador da rede está com pouca capacidade em uma noite fria e oferece pagamento às instalações que reduzirem a carga no pico. Reduzir a carga exige diminuir o ritmo da linha por um tempo. Recusar não custa nada.',
     'evt-demand-response.choices.shed.label': 'Reduzir a carga no pico',

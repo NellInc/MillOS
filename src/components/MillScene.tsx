@@ -14,6 +14,7 @@ import { DustParticles, MachineSteamVents, DustAnimationManager } from './DustPa
 import { OptimizedFactoryInfrastructure } from './infrastructure/OptimizedFactoryInfrastructure';
 import { ProcessConsoles } from './infrastructure/ProcessScreen';
 import { HallDressing } from './infrastructure/HallDressing';
+import { WheatCleaner } from './machines/WheatCleaner';
 import { StaffFacilities } from './facilities/StaffFacilities';
 import type { ForkliftData } from './ForkliftSystem';
 import { OptimizedFactoryEnvironment } from './environment/OptimizedFactoryEnvironment';
@@ -28,6 +29,7 @@ import { StaticMeshBatch } from './performance/StaticMeshBatch';
 import { PunctualLightIsolation } from './performance/PunctualLightIsolation';
 import { SurfaceTreatmentIsolation } from './performance/SurfaceTreatmentIsolation';
 import { DISTANCE_LOD, DistanceLodIsolation } from './performance/DistanceLod';
+import { useArtSwitch } from '../runtime/useArtSwitch';
 import { visualTerm } from '../runtime/visualTerms';
 import { firstPersonPose } from '../utils/firstPersonPose';
 import { LightingLayerIsolation } from './performance/LightingLayerIsolation';
@@ -49,6 +51,13 @@ import {
   CommunityLife,
   EnhancedHolographicDisplays,
   HighDetailSpoutingSystem,
+  MoverShade,
+  YardPigeons,
+  SheepField,
+  RiverLife,
+  SmallWings,
+  RareDays,
+  VillageLife,
   OperationalConveyors,
   OperationalForklifts,
   OperationalWorldSignals,
@@ -56,6 +65,8 @@ import {
   OptionalCascadeVisualization,
   OptionalStrategicOverlay,
   PostProcessing,
+  TroubleSignals,
+  DuctFire,
   TruckBay,
 } from './millSceneDeferredLayers';
 
@@ -100,6 +111,7 @@ const DistantFactoryInteriorDetail: React.FC<React.PropsWithChildren> = ({ child
   return <group ref={groupRef}>{children}</group>;
 };
 import { MachineData, MachineType } from '../types';
+import { useMillTour } from './millTourPath';
 import { useGraphicsStore, isPostProcessingActive } from '../stores/graphicsStore';
 import { useProductionStore } from '../stores/productionStore';
 import { useSafetyStore } from '../stores/safetyStore';
@@ -379,6 +391,7 @@ const ServiceEgressMarkers = React.memo(() => {
   const emergencyDrillMode = useGameSimulationStore((state) => state.emergencyDrillMode);
   const drillMetrics = useGameSimulationStore((state) => state.drillMetrics);
   const reducedMotion = useReducedMotion();
+  const signsSpeak = useArtSwitch('A16');
   // Also subscribes to the language, so the egress labels re-resolve on a switch.
   const t = useT(millSceneMessages);
   const materialRefs = useRef<(THREE.MeshStandardMaterial | null)[]>([]);
@@ -421,8 +434,10 @@ const ServiceEgressMarkers = React.memo(() => {
     }
   });
 
-  // Only show during an active egress test.
-  if (!emergencyDrillMode || !drillMetrics.active) return null;
+  // Only show during an active egress test. With A16 the signs over the doors say it
+  // (accessibility/DrillExitSigns.tsx).
+  // ART A16: discs, words and wedges go when A16 is on for good; the sequencer above stays.
+  if (signsSpeak || !emergencyDrillMode || !drillMetrics.active) return null;
 
   return (
     <group>
@@ -761,8 +776,24 @@ export const MillScene: React.FC<MillSceneProps> = ({
         postProcessingEnabled: isPostProcessingActive(state.graphics),
       }))
     );
+  const tourLens = useMillTour((s) => s.shot >= 0 && s.lens);
   const useUltraQualityLayers = graphicsQuality === 'ultra';
   const isLowGraphics = graphicsQuality === 'low';
+  // ART B14: the dock ends are walls on every tier (the old steel opening is not drawn on Low).
+  const dockWall = useArtSwitch('B14');
+  // ART B9: the sifters' sleeves end in these pipes, so they are drawn on every tier.
+  const greatFan = useArtSwitch('B9');
+  const wheatCleaner = useArtSwitch('B24');
+  const troubleShown = useArtSwitch('B5');
+  const ductFire = useArtSwitch('B7');
+  const moverShade = useArtSwitch('A25');
+  const animalShade = useArtSwitch('G8');
+  const yardPigeons = useArtSwitch('G2');
+  const sheepField = useArtSwitch('G4');
+  const riverLife = useArtSwitch('G6');
+  const smallWings = useArtSwitch('G9');
+  const rareDays = useArtSwitch('E18');
+  const villageLife = useArtSwitch('endLife');
   // Static batching must not rebuild at the live day/night boundary. Every
   // time-reactive mesh opts out locally, so the large authored batches can
   // remain stable while windows, lamps, and clocks update in place.
@@ -799,7 +830,7 @@ export const MillScene: React.FC<MillSceneProps> = ({
           rejected chunk leaves the rest of the site rendering. */}
       {authoredSiteReady && (
         <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
-          {!isLowGraphics && (
+          {(!isLowGraphics || dockWall) && (
             <StaticMeshBatch
               name="authored-dock-openings"
               revision={staticBatchRevision}
@@ -876,7 +907,7 @@ export const MillScene: React.FC<MillSceneProps> = ({
             <MachinesContainer initialMachines={displayMachines} onSelect={onSelectMachine} />
           )}
           <DistantFactoryInteriorDetail>
-            {!isLowGraphics && !perfDebug?.disableMachines && (
+            {(!isLowGraphics || greatFan) && !perfDebug?.disableMachines && (
               <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
                 <Suspense fallback={null}>
                   <HighDetailSpoutingSystem machines={displayMachines} />
@@ -884,6 +915,8 @@ export const MillScene: React.FC<MillSceneProps> = ({
               </ErrorBoundary>
             )}
             {!isLowGraphics && <ProductionFlowVisualization />}
+            {/* Between the silos and the first rolls: the wheat is cleaned (B24). */}
+            {wheatCleaner && !perfDebug?.disableMachines && <WheatCleaner />}
           </DistantFactoryInteriorDetail>
         </group>
         <group name="world-factory-infrastructure">
@@ -998,7 +1031,17 @@ export const MillScene: React.FC<MillSceneProps> = ({
       {authoredSiteReady && (
         <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
           <Suspense fallback={null}>
-            <OperationalWorldSignals />
+            {/* ART B5: the markers go when B5 is on for good. */}
+            {troubleShown ? <TroubleSignals /> : <OperationalWorldSignals />}
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* ART B7: the duct under the roof smoulders while the Chronicle says so. */}
+      {authoredSiteReady && ductFire && (
+        <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
+          <Suspense fallback={null}>
+            <DuctFire />
           </Suspense>
         </ErrorBoundary>
       )}
@@ -1039,6 +1082,69 @@ export const MillScene: React.FC<MillSceneProps> = ({
         </ErrorBoundary>
       )}
 
+      {/* ART G2: the mill's pigeons, on the silos and beside the docks. */}
+      {authoredSiteReady && yardPigeons && (
+        <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
+          <Suspense fallback={null}>
+            <YardPigeons />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* ART G4: the sheep on the green behind the barn, their fold and the collie. */}
+      {authoredSiteReady && sheepField && (
+        <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
+          <Suspense fallback={null}>
+            <SheepField />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* ART G6: the river sign's heron, kingfisher and otter, the ponds' frogs, rising fish. */}
+      {authoredSiteReady && riverLife && (
+        <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
+          <Suspense fallback={null}>
+            <RiverLife />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* ART G9: bees, butterflies, moths by the lamps and fireflies by the water. */}
+      {authoredSiteReady && smallWings && (
+        <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
+          <Suspense fallback={null}>
+            <SmallWings />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* ART endLife: neighbours out in the village and at the station, and cars at the kerb. */}
+      {authoredSiteReady && villageLife && (
+        <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
+          <Suspense fallback={null}>
+            <VillageLife />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* ART E18: harvest supper,balloon, fair or wild geese; nothing on any other day. */}
+      {authoredSiteReady && rareDays && (
+        <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
+          <Suspense fallback={null}>
+            <RareDays />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* ART A25, G8: the shade under feet and wheels, after all that moves. */}
+      {authoredSiteReady && (moverShade || animalShade) && (
+        <ErrorBoundary fallback={null} resetKeys={[graphicsQuality]}>
+          <Suspense fallback={null}>
+            <MoverShade />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
       {/* The composer now mounts on medium and above, so this subtree survives
           tier changes rather than being absent at every tier. `graphicsQuality`
           stays in `resetKeys` deliberately: ErrorBoundary only acts on it when
@@ -1046,7 +1152,7 @@ export const MillScene: React.FC<MillSceneProps> = ({
           so a tier change cannot remount the N8AO pass on the healthy path. In
           the error path PostProcessing is unmounted anyway, which makes a
           quality change a legitimate recovery trigger. */}
-      {postProcessingEnabled && (
+      {(postProcessingEnabled || tourLens) && (
         <ErrorBoundary fallback={null} resetKeys={[postProcessingEnabled, graphicsQuality]}>
           <Suspense fallback={null}>
             <PostProcessing />

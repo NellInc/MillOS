@@ -5,6 +5,7 @@ import { useOperationsCampaignStore } from '../../../stores/operationsCampaignSt
 import { useMaterialFlowStore, type ProductionBatch } from '../../../stores/materialFlowStore';
 import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
 import { raiseProposals, type PlantWorld } from '../../../simulation/partnerProposals';
+import { BENCH_TEST_MINUTES, stepLabBench } from '../../../stores/qcLabStore';
 import { BatchGenealogySection, GameSpeedControls, OverviewPanel } from './OverviewPanel';
 
 // PLAYTEST-14: batch kilograms are grouped like every other mass in Overview.
@@ -67,9 +68,10 @@ describe('Overview batch controls record the decision', () => {
       sourceLots: new Map(),
     });
     render(<BatchGenealogySection />);
-    fireEvent.click(screen.getByRole('button', { name: 'Test batch' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Test batch/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Place hold' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Retest and release' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Retest and release/ }));
+    act(() => stepLabBench(BENCH_TEST_MINUTES, [], () => false));
     fireEvent.click(screen.getByRole('button', { name: 'Place hold' }));
     fireEvent.click(screen.getByRole('button', { name: 'Recall batch' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm recall' }));
@@ -79,9 +81,9 @@ describe('Overview batch controls record the decision', () => {
         .logbook.filter((entry) => entry.actor === 'operator')
         .map((entry) => entry.message)
     ).toEqual([
-      'Tested BATCH-0001 in the lab.',
+      'Sent BATCH-0001 to the bench for a test.',
       'Put BATCH-0001 on quality hold.',
-      'Retested BATCH-0001.',
+      'Sent BATCH-0001 to the bench for a retest.',
       'Put BATCH-0001 on quality hold.',
       'Recalled BATCH-0001 and wrote it off.',
     ]);

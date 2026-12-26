@@ -63,7 +63,7 @@ describe('compact operating controls', () => {
       producedKg: 100,
       availableKg: 100,
     });
-    expect(controls.getByRole('button', { name: 'Retest and release' })).toBeInTheDocument();
+    expect(controls.getByRole('button', { name: /^Retest and release/ })).toBeInTheDocument();
     expect(useQCLabStore.getState().qcLab.contaminationAlerts[0].batchIds).toEqual([batch.id]);
   });
 
@@ -80,13 +80,13 @@ describe('compact operating controls', () => {
     expect(screen.getByRole('button', { name: 'Close panel' })).toHaveClass('min-h-11', 'min-w-11');
   });
 
-  // At the 10 px floor, 'THROUGHPUT' is 70.6 px of Inter; a four-column row
+  // At the 11 px floor (0.6875rem), 'THROUGHPUT' is 77.7 px of Inter; a four-column row
   // leaves 64.5 px per label at 390 px, so the word broke mid-word.
-  // Working if the metrics sit two to a row with 10 px labels.
-  it('sets the production metrics two to a row with 10px labels', () => {
+  // Working if the metrics sit two to a row with 11 px labels.
+  it('sets the production metrics two to a row with 11px labels', () => {
     render(<MobilePanel isVisible content="overview" onClose={vi.fn()} />);
     const label = screen.getByText('Throughput');
-    expect(label).toHaveClass('text-[10px]');
+    expect(label).toHaveClass('text-[0.6875rem]');
     // From 640 px (a landscape phone, a touch laptop) four fit: 127 px each.
     expect(label.closest('.grid')).toHaveClass('grid-cols-2', 'sm:grid-cols-4');
   });

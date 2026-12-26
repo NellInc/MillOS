@@ -183,7 +183,7 @@ describe('Gameplay polish pass 11', () => {
     expect(screen.getByTestId('safety-interlock-pill')).toHaveTextContent('E-stop active');
 
     act(() => setLocale('pt-BR'));
-    expect(screen.getByTestId('safety-interlock-pill')).toHaveTextContent('Parada ativa');
+    expect(screen.getByTestId('safety-interlock-pill')).toHaveTextContent('Emergência ativa');
 
     act(() => useSafetyStore.setState({ forkliftEmergencyStop: false }));
     expect(screen.getByTestId('safety-interlock-pill')).toHaveTextContent('Frota liberada');

@@ -326,6 +326,9 @@ def main(train_file: str, retention_file: str, run: str, smoke: bool = False,
     here = Path(__file__).resolve().parent
     sys.path.insert(0, str(here))
     from common import LOCAL_SYSTEM
+    import runpy
+
+    publish_metadata = runpy.run_path(str(here.parent / "metadata_snapshot.py"))["publish_metadata"]
 
     rows = json.loads(Path(train_file).read_text())
     retention = json.loads(Path(retention_file).read_text())
@@ -337,6 +340,7 @@ def main(train_file: str, retention_file: str, run: str, smoke: bool = False,
     holdout = 16 if smoke else HPARAMS["retention_holdout"]
     report = train.remote(run, LOCAL_SYSTEM, rows, retention, evals, holdout, base, base_revision, retention_weight)
     out = here / "runs" / f"{run}.json"
-    out.write_text(json.dumps(report, indent=1))
+    out.parent.mkdir(exist_ok=True)
+    publish_metadata(out, json.dumps(report, indent=1))
     print(json.dumps({k: report[k] for k in ("paddingCheck", "retentionAnswers", "strategyBefore", "strategyAfter",
                                              "routingBefore", "routingAfter", "minutes")}, indent=1))

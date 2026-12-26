@@ -2,13 +2,19 @@ name: Deploy to GitHub Pages
 
 on:
   workflow_run:
-    workflows: ["CI"]
+    workflows: ['CI']
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful CI push run for this main revision (rerun CI if artifacts expired)
+        type: string
+        required: true
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -19,14 +25,30 @@ concurrency:
 jobs:
   build:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      CI_RUN_ID: ${{ github.event.workflow_run.id || inputs.ci_run_id }}
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
+      - name: Require successful CI for this exact main push
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" |
+            jq -e '.path == ".github/workflows/ci.yml" and .event == "push" and
+              .head_repository.full_name == env.GITHUB_REPOSITORY and .head_branch == "main" and
+              .head_sha == env.RELEASE_SHA and .status == "completed" and .conclusion == "success"'
+
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Setup Node
@@ -35,8 +57,27 @@ jobs:
           node-version: 22.23.4
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci --force
+      - name: Download accepted distribution
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.CI_RUN_ID }}
+          name: dist
+          path: dist/
+
+      - name: Download acceptance receipt from the same run
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.CI_RUN_ID }}
+          name: accepted-assembly
+          path: ${{ runner.temp }}/acceptance
+
+      - name: Verify checkout, release version and accepted digest
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          mv "$RUNNER_TEMP/acceptance/accepted.json" .
+          node scripts/release-assembly.mjs verify "$RELEASE_SHA" "$CI_RUN_ID"
 
       - name: Validate release metadata
         run: npm run validate:releases
@@ -62,14 +103,12 @@ jobs:
           npm ci --force --ignore-scripts --prefix "$RUNNER_TEMP/millos-v030"
           VERSION=v0.30 npm run build --prefix "$RUNNER_TEMP/millos-v030"
 
-      - name: Build current release
-        run: VERSION="v$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')")" npm run build
-
       - name: Stage current and archived releases
         run: |
           npm run build:pages-staging -- \
             --archive-build "v0.30=$RUNNER_TEMP/millos-v030/dist"
           npm run validate:releases -- --staging staging
+          node scripts/release-assembly.mjs staged "$RELEASE_SHA" "$CI_RUN_ID"
 
       - name: Setup Pages
         uses: actions/configure-pages@v6

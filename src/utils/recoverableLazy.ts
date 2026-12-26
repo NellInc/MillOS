@@ -37,6 +37,14 @@ const DEFAULT_OPTIONS = {
 
 const DEFAULT_RECOVERY_GENERATION = {};
 
+const loadFailures = new WeakSet<Error>();
+/**
+ * Whether an error means a part's file never arrived, however the browser
+ * words it (each words it its own way), rather than a fault in the part itself.
+ */
+export const isLoadFailure = (error: unknown): boolean =>
+  error instanceof Error && loadFailures.has(error);
+
 /**
  * Error boundaries provide a stable generation object while their children
  * render. A manual boundary reset replaces it, which is the explicit signal
@@ -122,9 +130,12 @@ export async function importWithBoundedRetry<T>(
     }
   }
 
-  throw lastError instanceof Error
-    ? lastError
-    : new Error(translate(recoverableLazyMessages, 'loadFailed'));
+  const failure =
+    lastError instanceof Error
+      ? lastError
+      : new Error(translate(recoverableLazyMessages, 'loadFailed'));
+  loadFailures.add(failure);
+  throw failure;
 }
 
 export type PreloadableComponent<P> = ComponentType<P> & {

@@ -31,7 +31,7 @@ import {
   localizedStakeholderStanding,
 } from './stakeholders';
 import { epilogue, localizedEpilogue } from './epilogue';
-import type { RecordContext } from './record';
+import { conditionText, localizedConditionText, type RecordContext } from './record';
 
 const context: RecordContext = {
   marks: {},
@@ -151,5 +151,14 @@ describe('Chronicle system-copy read models', () => {
     ]).toEqual(canonical);
     setLocale('en');
     expect(getTrials()).toEqual(TRIALS);
+  });
+
+  it('keeps the capitals of a name in what a locked choice must not have on record', () => {
+    const condition = { marks: { none: ['haulier-terminated' as const] } };
+    setLocale('en');
+    expect(localizedConditionText(condition)).toContain('Valley Haulage');
+    expect(localizedConditionText(condition)).toBe(conditionText(condition));
+    setLocale('pt-BR');
+    expect(localizedConditionText(condition)).toContain('encerrou o contrato da Valley Haulage');
   });
 });

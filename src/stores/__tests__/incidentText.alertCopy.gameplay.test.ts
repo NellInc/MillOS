@@ -37,7 +37,7 @@ describe('campaign bell notices follow the language', () => {
 
     setLocale('pt-BR');
     const text = alertText(filed);
-    expect(text.title).toBe('Queda de tensão na unidade');
+    expect(text.title).toBe('Queda de tensão no moinho');
     expect(text.message).toContain('O espaço de trabalho de operações registra');
     expect(text.message).not.toMatch(/voltage|operations workspace/i);
   });

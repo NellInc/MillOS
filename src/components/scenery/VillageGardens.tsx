@@ -1,10 +1,27 @@
 import React from 'react';
 import { useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
-import { PlotGeometry } from '../../utils/authoredPlotGeometry';
+import {
+  applySeasonGrowth,
+  applySeasonKitchen,
+  kitchenShade,
+  markCleared,
+  SEASONS,
+} from '../../shaders/seasonShade';
+import { GardenPlot as PlotGeometry } from '../garden/gardenPlot';
+import { addCabbage } from '../garden/cabbage';
+import { addLeek } from '../garden/leeks';
+import { leafSpecies } from '../garden/plantMarks';
 import { WORLD_CRAFT_PALETTE } from '../../constants/publicRealmLayout';
 import { CIVIC_PRIVET_TEXTURE_URL } from '../../constants/worldAssetUrls';
 import { applyVillageWindows } from '../models/GeneratedOfficeModel';
+import { createCottageRoomGeometry } from '../models/villageRoomLayout';
+import { applyVillageRooms } from '../models/villageRooms';
+import { openedDoorway } from '../village/doors/doorCuts';
+import { useArtSwitch } from '../../runtime/useArtSwitch';
+import { artOn } from '../../runtime/artSwitches';
+import { limewash, slatedRoof, thatchedRoof } from './cottageFinish';
+import { benchEnd } from '../village/benchIron';
 import { VillageHomeEntryLighting } from './VillageSignage';
 import {
   ALLOTMENT_MATERIAL,
@@ -13,6 +30,7 @@ import {
 } from './allotmentSurface';
 
 import { VILLAGE_HOME_PLOTS, VILLAGE_ALLOTMENT } from '../../constants/siteLayout';
+import { ALLOTMENT_FRONT_FENCE_GONE } from '../../constants/villageStreets';
 export {
   VILLAGE_HOME_PLOTS,
   VILLAGE_GARDEN_FOOTPRINTS,
@@ -149,6 +167,11 @@ export function addVillageFoliage(
   colour: string,
   detail: 0 | 1 = 0
 ) {
+  if (b.planted) {
+    b.potted(at, scale, colour, leafSpecies(at, scale, at[1] > 0.7));
+    return;
+  }
+  // ART E3: goes when E3 is on for good (a green ball).
   const g = new THREE.IcosahedronGeometry(1, detail);
   // Smooth the low-detail cluster before its nonuniform scale, so normals use
   // the same inverse-transpose as the ellipsoid rather than a spherical guess.
@@ -185,6 +208,14 @@ export function addVillageFlower(
   const phase = x * 7.13 + z * 11.31 + y * 3.7;
   const lean = Math.sin(phase) * size * 0.32;
   const top = y + size * (2.35 + Math.cos(phase) * 0.35);
+  if (b.planted) {
+    const middle: Point = [x, y + size * 0.95, z],
+      half: Point = [size * 1.05, size * 1.1, size * 1.05];
+    b.potted(middle, half, LEAF, leafSpecies(middle, half, false));
+    b.flowers(middle, half, [x + lean, top, z + size * 0.4], size * 0.55, colour, 2);
+    return;
+  }
+  // ART E3: the rest goes when E3 is on for good.
   // Eight closed tapered faces replace a twelve-face box stem. Together with
   // the leaves, petals and centre this retains the old 60 triangles per plant.
   b.add(
@@ -332,6 +363,9 @@ function pot(b: PlotGeometry, x: number, z: number, colour: string, scale = 1) {
   }
 }
 
+/** Slates in courses and weathered lime. ART endStreet: the battens go when it is on for good. */
+const WEATHERED = artOn('endStreet');
+
 function roof(
   b: PlotGeometry,
   width: number,
@@ -342,13 +376,16 @@ function roof(
   thatch = false
 ) {
   const hw = width / 2;
+  if (WEATHERED && thatch) colour = '#b0955f'; // straw some winters old
   const profile = (x: number) => y + rise * (1 - Math.pow(Math.abs(x) / hw, thatch ? 1.45 : 1));
   const shape = new THREE.Shape();
   const count = thatch ? 16 : 2;
-  shape.moveTo(-hw, profile(-hw));
+  // Laid roofs lie a hand's breadth over the slab, so that from afar it never shows through them.
+  const bed = WEATHERED ? 0.05 : 0;
+  shape.moveTo(-hw, profile(-hw) - bed);
   for (let i = 1; i <= count; i++) {
     const x = -hw + (width * i) / count;
-    shape.lineTo(x, profile(x));
+    shape.lineTo(x, profile(x) - bed);
   }
   for (let i = count; i >= 0; i--) {
     const x = -hw + (width * i) / count;
@@ -364,7 +401,8 @@ function roof(
     colour
   );
   for (const side of [-1, 1]) {
-    for (let i = 1; i < 6; i++) {
+    // ART endStreet: neither slates nor straw have battens
+    for (let i = 1; i < (WEATHERED ? 1 : 6); i++) {
       const x = (side * hw * i) / 6;
       b.box(
         [thatch ? 0.055 : 0.035, 0.045, depth + 0.014],
@@ -376,10 +414,12 @@ function roof(
       [side * hw, y - 0.035, depth / 2 + 0.012],
       [0, y + rise - 0.035, depth / 2 + 0.012],
       0.11,
-      thatch ? '#977347' : CREAM
+      thatch ? (WEATHERED ? '#86734f' : '#977347') : CREAM
     );
   }
-  b.box([0.19, 0.12, depth + 0.1], [0, y + rise + 0.015, 0], thatch ? '#b49864' : colour);
+  if (WEATHERED && thatch) thatchedRoof(b, width, depth, profile, colour);
+  else if (WEATHERED) slatedRoof(b, width, depth, y, rise, colour);
+  else b.box([0.19, 0.12, depth + 0.1], [0, y + rise + 0.015, 0], thatch ? '#b49864' : colour);
 }
 
 /** A closed pot keeps the eight-sided outer silhouette with a real cavity.
@@ -495,12 +535,17 @@ function house(index: number) {
     glass = new PlotGeometry();
   const hw = d.width / 2,
     front = d.depth / 2;
+  const walls: THREE.BufferGeometry[] = [],
+    sills: THREE.BufferGeometry[] = [];
   b.box([d.width, d.height, d.depth], [0, d.height / 2, 0], d.wall);
   b.box([d.width + 0.14, 0.24, d.depth + 0.14], [0, 0.12, 0], index === 3 ? '#86614e' : '#b6ae96');
+  walls.push(...b.parts);
   // The gable infill is a closed extrusion, not a face with an open backside.
   const triangle = new THREE.Shape();
-  triangle.moveTo(-hw, d.height - 0.05);
-  triangle.lineTo(hw, d.height - 0.05);
+  // Weathered walls differ from place to place, so the gable stands on the wall, not in its plane.
+  const gableFoot = d.height - (WEATHERED ? 0 : 0.05);
+  triangle.moveTo(-hw, gableFoot);
+  triangle.lineTo(hw, gableFoot);
   if (d.kind === 'thatch') {
     for (let i = 0; i <= 12; i++) {
       const x = hw - (d.width * i) / 12;
@@ -516,6 +561,7 @@ function house(index: number) {
     }).translate(0, 0, -front),
     d.wall
   );
+  walls.push(b.parts.at(-1)!);
   for (const side of [-1, 1]) {
     b.box([d.width + 0.09, 0.22, 0.12], [0, d.height, side * front], CREAM);
     b.box([0.12, 0.22, d.depth - 0.02], [side * hw, d.height, 0], CREAM);
@@ -551,6 +597,7 @@ function house(index: number) {
       ),
       d.wall
     );
+    walls.push(b.parts.at(-1)!);
     for (let i = 0; i < 5; i++) {
       const x = hw + 0.08 - (i * (hw - 0.32)) / 4;
       for (const side of [-1, 1])
@@ -585,6 +632,7 @@ function house(index: number) {
     b.box([0.045, height, 0.045], [x, y, z + 0.112], CREAM);
     b.box([width, 0.05, 0.045], [x, y + 0.12, z + 0.112], CREAM);
     b.box([width + 0.32, 0.12, 0.31], [x, y - height / 2 - 0.1, z + 0.075], CREAM);
+    sills.push(b.parts.at(-1)!);
     if (shutters)
       for (const side of [-1, 1])
         addVillageShutter(b, [x + side * (width / 2 + 0.29), y, z], height + 0.06, d.door, side);
@@ -594,6 +642,7 @@ function house(index: number) {
       y = step ? 1.65 : 1.98;
     const bay = index === 4 && side === 1 ? 0.33 : 0;
     if (bay) b.box([1.48, 1.66, 0.43], [x, y - 0.095, front + 0.2], d.wall);
+    if (bay) walls.push(b.parts.at(-1)!);
     window(x, y, front + 0.07 + bay, 0.92, 1.25, index !== 3);
     windowBox(b, x, y - 0.9, front + 0.27 + bay, d.flowers);
     if (step) window(x, 3.35, front + 0.075, 0.82, 1.04, false);
@@ -689,6 +738,14 @@ function house(index: number) {
   for (const z of [-0.2, 0.2])
     b.add(homeChimneyPot(step).translate(chimney[0], chimney[1], chimney[2] + z), '#aa704f');
   removeEnclosedVillageFaces(b);
+  if (WEATHERED) {
+    const planes = [
+      front,
+      ...(step ? [front + 0.205] : []),
+      ...(index === 4 ? [front + 0.415] : []),
+    ];
+    limewash(b, walls, sills, d.wall, index, planes, hw, d.height);
+  }
   return {
     body: b.finish(),
     glass: glass.finish(),
@@ -840,7 +897,10 @@ function garden(index: number) {
   // Small rear bench and a terracotta pot, visible over the low side walls.
   b.box([1.9, 0.1, 0.5], [-3.7, 0.47, -2.3], WOOD);
   b.box([1.9, 0.44, 0.08], [-3.7, 0.73, -2.54], WOOD);
-  for (const x of [-4.4, -3]) b.box([0.1, 0.45, 0.42], [x, 0.225, -2.3], IRON);
+  for (const x of [-4.4, -3])
+    // ART endStreet: the solid slabs go when it is on for good
+    if (WEATHERED) b.add(benchEnd(0.1, 0.45, 0.42).translate(x, 0.225, -2.3), IRON);
+    else b.box([0.1, 0.45, 0.42], [x, 0.225, -2.3], IRON);
   pot(b, 3.9, -2.5, d.flowers, 1.15);
   removeEnclosedVillageFaces(b);
   return b.finish();
@@ -933,6 +993,8 @@ function allotmentLeaf(
  * at gardener distance, with the same soil contact and clear bed/aisle edges.
  */
 export function addAllotmentCabbage(b: PlotGeometry, at: Point, seed: number) {
+  if (b.planted) return addCabbage(b, at, seed);
+  // ART E3: the rest goes when E3 is on for good.
   const size = 1 + Math.sin(seed * 1.7) * 0.055;
   for (let leaf = 0; leaf < 2; leaf++) {
     const phase = seed + leaf * Math.PI;
@@ -1067,7 +1129,11 @@ export function addAllotmentClimber(b: PlotGeometry, x: number) {
   b.beam([x, 0, -4.3], [x, 1.85, -4.3], 0.008, '#c6b68d');
 }
 
-function allotment() {
+/** Where a cabbage was cut this week. */
+const CUT = new Set([6, 9]);
+
+/** `laid`: the path and the shed's gables as they are drawn with finShops (`allotmentDrawn`). */
+function allotment(laid = false) {
   const b = new PlotGeometry();
   for (const side of [-1, 1]) {
     for (let i = 0; i < 17; i++) {
@@ -1075,7 +1141,8 @@ function allotment() {
       b.box([0.09, 0.84, 0.12], [side * 5.5, 0.42, z], '#c9c1a7');
     }
     for (const y of [0.27, 0.65]) b.box([0.08, 0.065, 12.5], [side * 5.5, y, 0.25], CREAM);
-    for (const z of [-5.85, 6.5]) {
+    // ART finStreets: the list with both ends goes when it is on for good.
+    for (const z of ALLOTMENT_FRONT_FENCE_GONE ? [-5.85] : [-5.85, 6.5]) {
       const centre = side * 3.2;
       b.box([4.55, 0.08, 0.08], [centre, 0.32, z], CREAM);
       b.box([4.55, 0.08, 0.08], [centre, 0.69, z], CREAM);
@@ -1083,13 +1150,39 @@ function allotment() {
         b.box([0.105, 0.86, 0.1], [centre - 2.15 + i * 0.52, 0.43, z], CREAM);
     }
   }
-  for (let i = 0; i < 14; i++) b.box([1.55, 0.07, 0.63], [0, 0.014, -3 + i * 0.7], '#b8ac92');
+  // ART finShops: the fourteen planks go when it is on for good. With it the slabs lie in the
+  // grass, no two alike, and end where the arch's own paving begins (`squareWallsPlan`).
+  if (laid)
+    for (let i = 0; i < 11; i++) {
+      const lie = Math.sin(i * 2.4 + 0.7);
+      b.box(
+        [1.42 + 0.1 * lie, 0.07, 0.62],
+        [0.03 * Math.sin(i * 1.7), -0.043 + 0.002 * lie, -3 + i * 0.7],
+        ['#989282', '#a29a86', '#8e8a7c', '#9c9789', '#a59d8b'][(i * 2) % 5],
+        0.02 * Math.sin(i * 3.1)
+      );
+    }
+  else for (let i = 0; i < 14; i++) b.box([1.55, 0.07, 0.63], [0, 0.014, -3 + i * 0.7], '#b8ac92');
   for (const x of [-2.9, 2.9])
     for (const z of [-0.35, 3.65]) {
       b.box([2.8, 0.2, 2.8], [x, 0.1, z], SOIL);
       for (const side of [-1, 1]) {
         b.box([2.98, 0.25, 0.11], [x, 0.125, z + side * 1.45], WOOD);
         b.box([0.11, 0.25, 2.92], [x + side * 1.45, 0.125, z], WOOD);
+      }
+      // The far bed on the cabbage side is leeks, with two cabbages cut in the near one.
+      if (b.loose && b.planted && x < 0 && z < 0) {
+        for (let row = 0; row < 5; row++)
+          for (let k = 0; k < 9; k++) {
+            const lx = x - 1.14 + k * 0.285,
+              lz = z - 1.06 + row * 0.53;
+            addLeek(
+              b,
+              [lx + Math.sin(k * 5.1 + row) * 0.02, 0.2, lz],
+              0.5 * Math.sin(k * 3.3 + row)
+            );
+          }
+        continue;
       }
       const rows = 4,
         columns = 4;
@@ -1100,6 +1193,7 @@ function allotment() {
           const px = x - (x < 0 ? 0.975 : 1.05) + col * (x < 0 ? 0.675 : 0.69),
             pz = z - 1.02 + row * 0.68;
           const seed = px * 7.13 + pz * 3.71;
+          if (b.loose && b.planted && x < 0 && CUT.has(row * columns + col)) continue;
           if (x < 0)
             addAllotmentCabbage(
               b,
@@ -1122,22 +1216,39 @@ function allotment() {
   const begin = b.parts.length;
   roof(b, 2.9, 2.6, 2.04, 0.65, '#59676b');
   b.parts.slice(begin).forEach((g) => g.translate(-3.3, 0, -4.2));
+  // E17: its gables were open, and the hills showed through under the ridge.
+  if (SEASONS || laid) {
+    const gable = new THREE.Shape();
+    gable.moveTo(-1.13, 2.03).lineTo(1.13, 2.03).lineTo(0, 2.55).closePath();
+    b.add(
+      new THREE.ExtrudeGeometry(gable, { depth: 2.13, steps: 1, bevelEnabled: false }).translate(
+        -3.3,
+        0,
+        -5.265
+      ),
+      '#8b9d85'
+    );
+  }
   b.add(new THREE.CylinderGeometry(0.4, 0.37, 0.88, 12).translate(-1.46, 0.44, -4.4), '#536b64');
   b.add(
     new THREE.TorusGeometry(0.39, 0.035, 4, 12).rotateX(Math.PI / 2).translate(-1.46, 0.85, -4.4),
     IRON
   );
   // Runner-bean trellis and a small cold frame occupy the back-right plot.
+  const beans: THREE.BufferGeometry[] = [];
   for (const x of [1.8, 3.1, 4.4]) {
     for (const side of [-1, 1])
       b.beam([x, 0, -4.3 + side * 0.6], [x, 1.85, -4.3], 0.055, '#a08a61');
+    const from = b.parts.length;
     addAllotmentClimber(b, x);
+    beans.push(...b.parts.slice(from));
   }
   b.box([2.95, 0.06, 0.06], [3.1, 1.85, -4.3], WOOD);
   b.box([1.8, 0.38, 0.9], [2.9, 0.19, -2.45], WOOD);
   b.box([1.7, 0.035, 0.82], [2.9, 0.4, -2.45], '#92aca7');
   for (const x of [2.45, 3.35]) b.box([0.045, 0.045, 0.86], [x, 0.43, -2.45], CREAM);
   for (const x of [-4.8, 4.8]) pot(b, x, 5.75, '#dbb453', 1.05);
+  if (SEASONS) markCleared(b.parts, beans);
   b.parts.forEach(neutralAllotmentSurface);
   return b.finish();
 }
@@ -1146,7 +1257,16 @@ export const VILLAGE_HOMES = DESIGNS.map((_, index) => ({
   ...house(index),
   garden: garden(index),
 }));
+/** The allotment as the civic lamps' shadow picture was baked from it; its pins hold it. */
 export const VILLAGE_ALLOTMENT_GEOMETRY = allotment();
+/**
+ * What is drawn. ART finShops: goes with the next bake, which can take the slabs themselves. They
+ * lie at the grass, 6 cm under the old ones, and the gables close a shut shed: the lamps' shadow
+ * look-up starts 31 cm off a surface, so neither shows in it.
+ */
+const allotmentDrawn = artOn('finShops') ? allotment(true) : VILLAGE_ALLOTMENT_GEOMETRY;
+applySeasonKitchen(ALLOTMENT_MATERIAL, 'village');
+const ALLOTMENT_SHADE = kitchenShade();
 const PRIVET_TILE_METRES = 0.72;
 const PRIVET_SOIL_TEXEL = new THREE.Color('#809a59');
 
@@ -1441,12 +1561,15 @@ export function TownHallPrivet() {
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.anisotropy = 4;
     map.needsUpdate = true;
-    return new THREE.MeshStandardMaterial({
+    const privet = new THREE.MeshStandardMaterial({
       map,
       vertexColors: true,
       roughness: 0.91,
       metalness: 0,
     });
+    // Privet keeps its leaves; frost and snow lie on its top (E17).
+    applySeasonGrowth(privet, 'needle');
+    return privet;
   }, [source]);
   React.useEffect(
     () => () => {
@@ -1475,6 +1598,17 @@ export const VILLAGE_PLOT_MATERIAL = new THREE.MeshStandardMaterial({
 export const VillageHome = React.memo(
   ({ index, windowMaterial }: { index: number; windowMaterial: THREE.Material }) => {
     const model = VILLAGE_HOMES[index];
+    const furnished = useArtSwitch('F3');
+    const glass = React.useMemo(
+      () => (furnished ? createCottageRoomGeometry(model.glass, index) : model.glass),
+      [furnished, model, index]
+    );
+    React.useEffect(
+      () => () => {
+        if (glass !== model.glass) glass.dispose();
+      },
+      [glass, model]
+    );
     const interiorMaterial = React.useMemo(() => {
       if (!(windowMaterial instanceof THREE.MeshStandardMaterial)) {
         throw new Error('Village room glazing requires a standard material');
@@ -1489,15 +1623,17 @@ export const VillageHome = React.memo(
       material.opacity = 1;
       material.depthWrite = true;
       material.roughness = 0.3;
-      applyVillageWindows(material, undefined, true, 'pane');
+      if (furnished) applyVillageRooms(material);
+      // ART F3: goes when F3 is on for good.
+      else applyVillageWindows(material, undefined, true, 'pane');
       return material;
-    }, [windowMaterial]);
+    }, [windowMaterial, furnished]);
     React.useEffect(() => () => interiorMaterial.dispose(), [interiorMaterial]);
     return (
       <group name={`village-home-${VILLAGE_HOME_PLOTS[index].name}`} dispose={null}>
         <mesh
           name={`village-home-body-${index}`}
-          geometry={model.body}
+          geometry={openedDoorway(`home-${index}`, model.body)}
           material={VILLAGE_PLOT_MATERIAL}
           castShadow
           receiveShadow
@@ -1512,7 +1648,7 @@ export const VillageHome = React.memo(
         <VillageHomeEntryLighting index={index} mount={model.entry} />
         <mesh
           name={`village-home-glazing-${index}`}
-          geometry={model.glass}
+          geometry={glass}
           material={interiorMaterial}
           receiveShadow
           userData={{ dynamic: true }}
@@ -1530,8 +1666,9 @@ export const VillageAllotment = React.memo(() => (
     dispose={null}
   >
     <mesh
-      geometry={VILLAGE_ALLOTMENT_GEOMETRY}
+      geometry={openedDoorway('allotment', allotmentDrawn)}
       material={ALLOTMENT_MATERIAL}
+      customDepthMaterial={ALLOTMENT_SHADE}
       castShadow
       receiveShadow
     />

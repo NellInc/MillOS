@@ -13,7 +13,6 @@ import { Target, X, Lightbulb, AlertTriangle, Gauge, MapPin } from 'lucide-react
 import { useAIConfigStore } from '../../stores/aiConfigStore';
 import { useProductionStore } from '../../stores/productionStore';
 import { CLOUD_MODELS } from '../../utils/cloudAIClient';
-import { ConfidenceBar } from './ConfidenceBar';
 import { formatFixed, useT } from '../../i18n';
 import { strategicPriorityCardsMessages } from './StrategicPriorityCards.messages';
 import { dispatchFocusMachine } from '../../utils/millosNavigation';
@@ -58,7 +57,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
   const displayPriorities = strategic.legacyPriorities || [];
 
   // A dismissal belongs to the card's text, not its slot: every strategic
-  // decision (about every 45 s) re-issues the plan, and a card it repeats stays
+  // decision re-issues the plan, and a card it repeats stays
   // dismissed while a new one shows. Slots: priorities by index, then insight
   // (-1) and trade-off (-2).
   const slotKey = (slot: number) =>
@@ -183,7 +182,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
               >
                 <div className="flex items-center gap-2">
                   <div
-                    className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                    className={`w-5 h-5 rounded-full flex items-center justify-center text-[0.6875rem] font-bold ${
                       isHighPriority
                         ? 'border border-cyan-300/40 bg-cyan-400/20 text-cyan-100'
                         : 'millos-well text-slate-200'
@@ -227,13 +226,13 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                       data-testid="strategic-focus-machine"
                       aria-label={t('inspectFocusMachine', { machine: focusMachineResolvedName })}
                       onClick={() => dispatchFocusMachine(strategic.focusMachine!)}
-                      className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 text-[11px] font-medium text-amber-200 transition-colors motion-reduce:transition-none hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 text-[0.6875rem] font-medium text-amber-200 transition-colors motion-reduce:transition-none hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                     >
                       <MapPin className="w-3 h-3 shrink-0" aria-hidden="true" />
                       <span>{t('focus', { machine: focusMachineResolvedName })}</span>
                     </button>
                   ) : (
-                    <div className="mt-2 flex items-center gap-1.5 text-[10px] text-amber-400">
+                    <div className="mt-2 flex items-center gap-1.5 text-[0.6875rem] text-amber-400">
                       <Gauge className="w-3 h-3" aria-hidden="true" />
                       <span>{t('focus', { machine: focusMachineName })}</span>
                     </div>
@@ -259,7 +258,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                 aria-hidden="true"
               />
               <div>
-                <span className="text-[10px] font-medium text-cyan-300 uppercase tracking-wider">
+                <span className="text-[0.6875rem] font-medium text-cyan-300 uppercase tracking-wider">
                   {t('aiInsight')}
                 </span>
                 <p className="text-xs text-cyan-100 mt-0.5">{strategic.insight}</p>
@@ -293,7 +292,7 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
                 aria-hidden="true"
               />
               <div>
-                <span className="text-[10px] font-medium text-amber-400 uppercase tracking-wider">
+                <span className="text-[0.6875rem] font-medium text-amber-400 uppercase tracking-wider">
                   {t('tradeoff')}
                 </span>
                 <p className="text-xs text-amber-200 mt-0.5">{strategic.tradeoff}</p>
@@ -310,30 +309,6 @@ export const StrategicPriorityCards: React.FC<StrategicPriorityCardsProps> = ({
             </div>
           </motion.div>
         )}
-
-        {/* Confidence Score (if available) */}
-        {typeof strategic.confidenceScores?.overall === 'number' &&
-          Number.isFinite(strategic.confidenceScores.overall) && (
-            <motion.div
-              key="confidence"
-              initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={reducedMotion ? { duration: 0 } : undefined}
-              className="bg-slate-800/80 rounded-lg p-3 border border-slate-700/50"
-            >
-              <ConfidenceBar
-                confidence={strategic.confidenceScores.overall}
-                label={t('aiConfidence')}
-                showPercentage={true}
-                size="md"
-              />
-              {strategic.confidenceScores.reasoning && (
-                <p className="text-[10px] text-slate-300 mt-1.5">
-                  {strategic.confidenceScores.reasoning}
-                </p>
-              )}
-            </motion.div>
-          )}
       </AnimatePresence>
     </div>
   );

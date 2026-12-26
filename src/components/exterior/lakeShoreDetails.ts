@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { LAKE_BASIN } from '../terrain/lakeBasin';
-import { LAKE_REED_REACHES, lakeMarginAt } from './organicLakeGeometry';
+import { LAKE_BANK_Y, LAKE_BASIN } from '../terrain/lakeBasin';
+import { artOn } from '../../runtime/artSwitches';
+import { reedBedClump } from './lakeEdgePlants';
+import { LAKE_REED_REACHES, LAKE_SUNK, lakeMarginAt } from './organicLakeGeometry';
 
 /** Four clustered planted reaches leave the lamps, benches and most of the bank open.
  * Defined beside the bank, which keeps an earth margin under them (lakeMarginAt). */
@@ -37,7 +39,7 @@ export function sampleLakeBank(
           .multiplyScalar(along + across - 1)
           .addScaledVector(c, 1 - along)
           .addScaledVector(b, 1 - across);
-  return new THREE.Vector3(point.x, point.z + 0.08, -point.y);
+  return new THREE.Vector3(point.x, point.z + LAKE_BANK_Y, -point.y);
 }
 
 function tint(geometry: THREE.BufferGeometry, color: string): THREE.BufferGeometry {
@@ -313,7 +315,7 @@ export function createLakeShoreDetails(bank: THREE.BufferGeometry) {
   const supportMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const support = new THREE.Mesh(bank, supportMaterial);
   support.rotation.x = -Math.PI / 2;
-  support.position.y = 0.08;
+  support.position.y = LAKE_BANK_Y;
   support.updateMatrixWorld();
   const rayIndex = createBankRayIndex(bank, support.matrixWorld);
   if (rayIndex) support.geometry = rayIndex.geometry;
@@ -323,6 +325,8 @@ export function createLakeShoreDetails(bank: THREE.BufferGeometry) {
     -0.116, -0.103, -0.081, -0.068, -0.049, -0.036, -0.022, -0.009, 0.006, 0.023, 0.039, 0.057,
     0.072, 0.086, 0.109,
   ];
+  // The sunk lake's reeds stand at its water line and just in it, not up the bank (art E4).
+  const down = LAKE_SUNK ? 1.05 : 0;
   const rows = [2.55, 1.7, 2.85, 2.1, 1.65, 2.55, 1.85, 2.3, 1.9, 2.65, 2.05];
   const seatMineral = (stone: THREE.BufferGeometry, seat: THREE.Vector3, burial: number) => {
     const p = stone.getAttribute('position');
@@ -341,9 +345,18 @@ export function createLakeShoreDetails(bank: THREE.BufferGeometry) {
   LAKE_REED_REACHES.forEach((centre, reach) => {
     for (let clump = 0; clump < offsets.length; clump++) {
       const angle = centre + offsets[clump] + Math.sin(reach * 2 + clump) * 0.004;
-      const root = sampleLakeBank(bank, angle, rows[(clump + reach) % rows.length]);
+      const root = sampleLakeBank(bank, angle, rows[(clump + reach) % rows.length] - down);
       root.y -= 0.015;
       roots.push(root);
+      if (artOn('endWater')) {
+        const size = [1.18, 0.92, 1.34, 1.02, 0.8][(clump * 2 + reach) % 5];
+        const seed = reach * 15 + clump + 0.4;
+        vegetation.push(
+          reedBedClump(root.toArray(), seed, size, (clump + reach) % 3, clump === 7 ? 1.4 : 0)
+        );
+        continue;
+      }
+      // ART endWater: these broad blades and fat heads go when endWater is on for good.
       for (let blade = 0; blade < 8; blade++) {
         const yaw = blade * 2.39996 + reach * 0.8 + clump * 0.6;
         const maturity = 0.68 + ((clump * 3 + reach) % 5) * 0.08;
@@ -618,7 +631,8 @@ export function createLakeShoreDetails(bank: THREE.BufferGeometry) {
         const centre = triangle.getMidpoint(new THREE.Vector3());
         const towardWater = -(normal.x * seat.x + normal.z * seat.z) / Math.hypot(seat.x, seat.z);
         const phase = Math.sin(face * 17.13 + reach * 7.7 + index * 2.4) * 0.5 + 0.5;
-        if (normal.y < 0.12 || towardWater < -0.18 || centre.y < 0.17 || phase < 0.22) continue;
+        const dry = centre.y >= LAKE_WATER_LEVEL + 0.02;
+        if (normal.y < 0.12 || towardWater < -0.18 || !dry || phase < 0.22) continue;
         candidates.push({ faceIndex: face, triangle, normal, centre, phase });
       }
       // Unequal colonies per stone, with rounded lobes and rock-coloured edges.

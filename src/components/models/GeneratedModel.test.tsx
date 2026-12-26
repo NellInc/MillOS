@@ -536,7 +536,9 @@ it('owns farm glazing materials only, preserving loader geometry, textures and o
     const finish = copy.material as THREE.MeshStandardMaterial;
     expect(finish).not.toBe(material);
     expect(finish.map).toBe(map);
-    expect(finish.customProgramCacheKey()).toBe(`millos-farm-window-${asset}-v1`);
+    expect(finish.customProgramCacheKey()).toBe(
+      `millos_rain_coat_v1:millos-farm-window-${asset}-v1`
+    );
     expect(copy.children).toHaveLength(0);
     const ownedDisposals = [vi.spyOn(finish, 'dispose')];
     expect(body.children).toHaveLength(0);
@@ -722,7 +724,7 @@ it('cleans up real barn replacement geometry and paint while leaving cached asse
   const paint = copy.material as THREE.MeshStandardMaterial;
   expect(paint.vertexColors).toBe(true);
   expect(paint.map).toBe(material.map);
-  expect(paint.customProgramCacheKey()).toBe('millos-farm-window-barn-v1');
+  expect(paint.customProgramCacheKey()).toBe('millos_rain_coat_v1:millos-farm-window-barn-v1');
   const ownedGeometry = vi.spyOn(copy.geometry, 'dispose'),
     ownedPaint = vi.spyOn(paint, 'dispose');
   view.unmount();

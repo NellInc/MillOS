@@ -1,0 +1,52 @@
+/* The School's own stylesheet: only the classes its few components use. */
+@import 'tailwindcss' source(none);
+
+@source "./*.tsx";
+@source "../components/knowledge/MillSchoolCases.tsx";
+@source "../components/knowledge/MillingBench.tsx";
+@source "../i18n/LanguageSwitcher.tsx";
+
+/* The mill's reading sizes (src/index.css), so the same case looks the same. */
+@theme {
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: #0a0f1a;
+    color: white;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #22d3ee;
+    outline-offset: 2px;
+  }
+}
+
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
+/* Black on white, whatever is printed. */
+@media print {
+  html {
+    color-scheme: light;
+    background: white;
+  }
+
+  body * {
+    color: black !important;
+    background: none !important;
+  }
+}

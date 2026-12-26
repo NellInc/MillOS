@@ -62,11 +62,16 @@ export const isSchoolBellCoolingDown = (motion: SchoolBellMotion, now: number): 
 export function ringSchoolBell(motion: SchoolBellMotion, now: number): boolean {
   if (!Number.isFinite(now) || isSchoolBellCoolingDown(motion, now)) return false;
   motion.lastRingAt = now;
+  pushSchoolBell(motion);
+  return true;
+}
+
+/** One pull on the rope: the swing takes the impulse, without a click's cooldown. */
+export function pushSchoolBell(motion: SchoolBellMotion): void {
   motion.rings += 1;
   const direction = motion.velocity < 0 ? -1 : 1;
   motion.velocity += direction * SCHOOL_BELL_IMPULSE;
   capEnergy(motion);
-  return true;
 }
 
 /** Keep the swing's energy at or below that of a swing of MAX_ANGLE. */

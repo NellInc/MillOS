@@ -26,7 +26,7 @@ MillOS supports peer-to-peer multiplayer for 2-8 players, allowing visitors to e
 - **WASD** - Move around
 - **Shift** - Sprint
 - **Chat icon** (bottom-right) - Open chat window
-- **ESC** - Exit first-person mode
+- **ESC** - Free the mouse; press again to leave first person
 
 ---
 

@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import { artOn } from '../../runtime/artSwitches';
 
 type Point = readonly [number, number, number];
+/** E16: the trolley has stood here for some time. Its casters have sunk in, and the grass has grown. */
+const SUNK = artOn('E16') ? 0.032 : 0;
 /**
  * Fished out of the canal and left on the west bank (D-046), either side of
  * the waste bin at (-158, 70): the bicycle on its stand, the trolley upright
- * on its casters. Both stand on the -0.02 ground datum, on the grass behind the
+ * on its casters. Both stand on the -0.02 ground datum (the trolley 3 cm into it), on the grass behind the
  * canal walk's kerb (x -156.3), north of the cottage hedge (z 62.5) and clear
  * of the walk, the lamps and the bin.
  * The bicycle leans 8 degrees onto its stand (local -z), which faces west,
@@ -15,7 +18,7 @@ type Point = readonly [number, number, number];
  */
 export const CANAL_FINDS_LAYOUT = {
   bicycle: { position: [-157.9, 0.005, 66.8], rotation: [-0.14, Math.PI / 2, 0, 'YXZ'] },
-  trolley: { position: [-158.4, 0.32, 71.6], rotation: [0, 0.35, 0] },
+  trolley: { position: [-158.4, SUNK ? 0.288 : 0.32, 71.6], rotation: [0, 0.35, 0] },
   /** Kickstand pivot by the chainstay, and its foot, in the bicycle's metres. */
   stand: { pivot: [-0.12, 0.27, -0.05], foot: [-0.24, 0.012, -0.2] },
   wheels: [
@@ -190,9 +193,54 @@ export const CANAL_BICYCLE_GEOMETRY = (() => {
   };
 })();
 
+const GROUND = -0.34 + SUNK;
+/** Blades of grass that nobody could mow, close round one caster: each bent once, seen from both sides. */
+function longGrass(b: PlotGeometry, cx: number, cz: number, seed: number) {
+  const chance = (n: number) => {
+    const s = Math.sin(seed * 53.7 + n * 91.3) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  for (let i = 0; i < 9; i++) {
+    const turn = chance(i) * Math.PI * 2;
+    const out = 0.03 + 0.07 * chance(i + 40);
+    const [dx, dz] = [Math.cos(turn), Math.sin(turn)];
+    const high = 0.09 + 0.15 * chance(i + 80);
+    const lean = high * (0.25 + 0.6 * chance(i + 120));
+    const half = 0.007 + 0.006 * chance(i + 160);
+    const [x, z] = [cx + dx * out, cz + dz * out];
+    const at = (t: number, up: number, side: number) => [
+      x + dx * lean * t - dz * side,
+      GROUND - 0.01 + high * up,
+      z + dz * lean * t + dx * side,
+    ];
+    const points = [
+      ...at(0, 0, -half),
+      ...at(0, 0, half),
+      ...at(0.3, 0.6, -half * 0.8),
+      ...at(0.3, 0.6, half * 0.8),
+      ...at(1, 1, 0),
+    ];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...points, ...points], 3));
+    g.setAttribute(
+      'normal',
+      new THREE.Float32BufferAttribute(
+        Array.from({ length: 10 }, () => [dx * 0.3, 0.95394, dz * 0.3]).flat(),
+        3
+      )
+    );
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(20), 2));
+    g.setIndex([0, 1, 3, 0, 3, 2, 2, 3, 4, 5, 8, 6, 5, 7, 8, 7, 9, 8]);
+    b.add(g, ['#4a7026', '#8fb84a', '#365a1c', '#a9c465'][Math.floor(chance(i + 200) * 4)]);
+  }
+}
+
 export const CANAL_TROLLEY_GEOMETRY = (() => {
   const metal = new PlotGeometry(),
     rubber = new PlotGeometry();
+  if (SUNK)
+    for (const [i, [x, , z]] of CANAL_FINDS_LAYOUT.casters.entries())
+      longGrass(rubber, x, z, i + 1);
   rim(metal, 0.24, STEEL);
   rim(metal, -0.24, STEEL);
   for (const x of [-0.24, 0.24]) {

@@ -78,7 +78,7 @@ describe('automatic season status, fourth pass', () => {
     setLocale('pt-BR');
     render(<WorkplaceAutomaticDemo profile="team" />);
     expect(screen.getByRole('status')).toHaveTextContent(
-      'O limite de segurança ou de modo de controle retém a demonstração automática.'
+      'O limite de segurança ou de modo de controle suspende a demonstração automática.'
     );
   });
 

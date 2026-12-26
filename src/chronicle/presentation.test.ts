@@ -118,7 +118,7 @@ describe('saved Chronicle presentation', () => {
     const pairs: Array<[ChronicleNotice, string]> = [
       [
         receipt('ledger', 'Lack of material', 'Upkeep of 2345 is due and the fund holds 17.'),
-        'A manutenção de 2.345 está vencendo e o fundo tem 17.',
+        'Há 2.345 de custo de manutenção a pagar, e o fundo tem 17.',
       ],
       [
         receipt(
@@ -159,6 +159,19 @@ describe('saved Chronicle presentation', () => {
     ];
     for (const [notice, expected] of pairs)
       expect(localizedNotice(notice).body, notice.body).toContain(expected);
+  });
+  it('titles a short fund the same for a record saved under the old title and a new one', () => {
+    setLocale('pt-BR');
+    const body = 'Upkeep of 2345 is due and the fund holds 17.';
+    for (const title of ['Lack of material', 'The fund is short']) {
+      const saved = receipt('ledger', title, body);
+      const kept = structuredClone(saved);
+      expect(localizedNotice(saved), title).toMatchObject({
+        title: 'O fundo não cobre a manutenção',
+        body: 'Há 2.345 de custo de manutenção a pagar, e o fundo tem 17.',
+      });
+      expect(saved).toEqual(kept);
+    }
   });
   it('reads a front held on preparation as the buttons do, and still reads the old wording', () => {
     setLocale('pt-BR');

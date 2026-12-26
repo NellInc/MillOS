@@ -15,7 +15,7 @@ export const sharedMessages = defineMessages({
     machineWarning: 'Heads up! {machine} needs a look, please.',
     machineWarningStill: '{machine} still needs a look. Can someone get to it?',
     machineWarningUrgent: '{machine} needs someone now, please. Right away!',
-    machineCritical: "Alarm on {machine}! It's stopped and safe.",
+    machineCritical: '{machine} has stopped. It needs a repair.',
     machineCriticalStill: "{machine}'s still down. We need hands on it, please!",
     machineCriticalUrgent: '{machine} is still stopped! Get someone there now!',
     machineRecovered: 'Good news! {machine} is back up and running.',
@@ -26,8 +26,8 @@ export const sharedMessages = defineMessages({
     drillComplete: "Drill's over. All exits are clear.",
     // A zone verified only on its alternative (a stopped forklift on its own
     // route) is not "clear"; the Safety record names which.
-    drillCompleteRerouted: "Drill's over. One exit had to use another route.",
-    drillCompleteReroutedMany: "Drill's over. Some exits had to use another route.",
+    drillCompleteRerouted: "Drill's over. One exit needed another route.",
+    drillCompleteReroutedMany: "Drill's over. Some exits needed another route.",
     drillEndedEarly: 'Drill stopped early. The line waits for a restart.',
     emergencyStopActivated: "Emergency stop. Everything's stopped.",
     facilityStopEngaged: "Site emergency stop. Don't restart until it's cleared.",
@@ -40,7 +40,7 @@ export const sharedMessages = defineMessages({
     machineWarning: 'Atenção! {machine} precisa de uma olhada, por favor.',
     machineWarningStill: '{machine} ainda precisa de atenção. Alguém pode ir lá?',
     machineWarningUrgent: '{machine} precisa de alguém agora, por favor. Já!',
-    machineCritical: 'Alarme em {machine}! O equipamento parou com segurança.',
+    machineCritical: '{machine} parou. Precisa de reparo.',
     // No adjective agrees with the name: R.M., Silo and Sifter are masculine,
     // Pack Line feminine (paMachineLines.test.ts).
     machineCriticalStill: '{machine} segue fora de operação. Alguém lá, por favor!',
@@ -54,7 +54,7 @@ export const sharedMessages = defineMessages({
     drillCompleteReroutedMany: 'Simulado concluído. Algumas saídas precisaram de outra rota.',
     drillEndedEarly: 'Simulado encerrado antes da hora. A linha espera ser religada.',
     emergencyStopActivated: 'Parada de emergência. Está tudo parado.',
-    facilityStopEngaged: 'Parada de emergência geral. Não religuem até liberar.',
+    facilityStopEngaged: 'Parada de emergência do moinho. Não religuem antes do fim.',
     vehiclesSecure: 'Parada de emergência. Todos os veículos estão parados.',
     facilityStopCleared: 'Tudo liberado. As empilhadeiras podem voltar a andar.',
     facilityStopClearedForkliftsHeld: 'Tudo liberado, mas as empilhadeiras continuam paradas.',

@@ -22,6 +22,8 @@ import { isPostProcessingActive, useGraphicsStore } from '../stores/graphicsStor
 const TRUCK_PREPARATION_WINDOW_MS = 15000;
 /** Per-tick CPU budget for shader uniform/attribute metadata inspection so the cover stays responsive. */
 const SHADER_POLL_BUDGET_MS = 12;
+// A small recompile can finish synchronously without a second queue.
+const WORLD_LINK_BATCH = 16;
 
 /** CPU ticks remain live while the actual callers withhold unfinished world draws. */
 export function StartupReadiness(): null {
@@ -423,10 +425,16 @@ export function StartupReadiness(): null {
     const poll = (configuration: Configuration, truck: boolean) => {
       const remaining = new Set(configuration.programs);
       remainingBy.set(configuration, remaining);
+      // Three's first getUniforms() queries the driver for the link log.
+      // Reading it while hundreds of other links are queued can synchronise
+      // the browser with the GPU process. Drain the world completion queries
+      // first, then inspect metadata in a separate task. Trucks are independent
+      // and retain their per-program progress and visible-time deadline.
+      const linking = !truck && remaining.size >= WORLD_LINK_BATCH ? new Set(remaining) : null;
       // Keep the cursor across slices. A pending KHR link query itself can
       // exhaust a slice on High. Restarting at the first entry each time
       // would starve later programs, even those that have already linked.
-      let cursor = remaining.values();
+      let cursor = (linking ?? remaining).values();
       const check = () => {
         if (cancelled || failed || (truck ? trucks : world) !== configuration) return;
         try {
@@ -434,11 +442,12 @@ export function StartupReadiness(): null {
             invalidate();
             return;
           }
-          const beforeCount = remaining.size;
+          const pending = linking?.size ? linking : remaining;
+          const beforeCount = pending.size;
           const batchStart = performance.now();
           let yieldedMidBatch = false;
           let first = true;
-          while (remaining.size) {
+          while (pending.size) {
             if (!first && performance.now() - batchStart >= SHADER_POLL_BUDGET_MS) {
               yieldedMidBatch = true;
               break;
@@ -446,11 +455,15 @@ export function StartupReadiness(): null {
             first = false;
             const entry = cursor.next();
             if (entry.done) {
-              cursor = remaining.values();
+              cursor = pending.values();
               break;
             }
             const program = entry.value;
-            if (!program.isReady()) continue;
+            if (pending === linking) {
+              if (program.isReady()) pending.delete(program);
+              continue;
+            }
+            if (!linking && !program.isReady()) continue;
             // Completion polling never replaces Three's real link/error/metadata checks.
             const metadataAt = performance.now();
             try {
@@ -465,7 +478,10 @@ export function StartupReadiness(): null {
             remaining.delete(program);
           }
           reportShaders();
-          if (!remaining.size) {
+          if (pending === linking && !pending.size) {
+            cursor = remaining.values();
+            timer = setTimeout(check, 0);
+          } else if (!remaining.size) {
             configuration.ready = true;
             // A succeeded attempt retires its window, so a later re-preparation
             // gets a fresh one; a deferred one that finishes late certifies too.
@@ -474,7 +490,7 @@ export function StartupReadiness(): null {
               finishTask();
               showDeferred(false);
             } else telemetry.worldCompletedAt = performance.now();
-          } else if (yieldedMidBatch && channel && remaining.size < beforeCount) {
+          } else if (yieldedMidBatch && channel && pending.size < beforeCount) {
             channel.port1.onmessage = check;
             channel.port2.postMessage(null);
           } else timer = setTimeout(check, yieldedMidBatch ? 0 : configuration.deferred ? 250 : 10);
@@ -482,7 +498,11 @@ export function StartupReadiness(): null {
           fail(error);
         }
       };
-      if (truck && configuration.programs.size > 0) timer = setTimeout(check, 10);
+      if (linking) {
+        reportShaders();
+        renderer.getContext().flush();
+        timer = setTimeout(check, 0);
+      } else if (truck && configuration.programs.size > 0) timer = setTimeout(check, 10);
       else check();
     };
     const prepare = (beautyTarget: THREE.WebGLRenderTarget | null): boolean => {
@@ -512,7 +532,10 @@ export function StartupReadiness(): null {
         observeDoubleSideDraws();
         return true;
       }
-      if (failed) return false;
+      // A live truck poll with no admission above is still pending. The
+      // first valid() already checked both material sets, and invalidation
+      // clears trucks. Avoid scanning them again until the poll advances.
+      if (failed || trucks) return false;
       try {
         if (renderer.getContext().isContextLost()) throw new Error('Startup shader context lost');
         beginTask();
@@ -617,7 +640,8 @@ export function StartupReadiness(): null {
           () =>
             prerequisitesReady() &&
             revision() === frameRevision &&
-            useGraphicsStore.getState().graphics === graphics
+            useGraphicsStore.getState().graphics === graphics,
+          windowRef.current.sustainedSlow
         );
       }
       if (!isPostProcessingActive(graphics)) {

@@ -61,7 +61,9 @@ export function tailorWorkerShirt(
   sleeve: THREE.SkinnedMesh,
   panels: THREE.SkinnedMesh[],
   body: WorkerBodyType,
-  engineer: boolean
+  engineer: boolean,
+  /** C7: everybody's shirt gets turned-up sleeves, and a collar where no scarf is worn. */
+  plain?: { collar: boolean; vest: boolean }
 ) {
   const small = body === 'feminine';
   if (
@@ -81,7 +83,7 @@ export function tailorWorkerShirt(
     return null;
   // Both civilians and engineers lose the material discontinuities. Keep
   // civilian fittings and the unsupported-mesh fallback exactly as drawn.
-  if (!engineer) {
+  if (!engineer && !plain) {
     matchShirtEdges(panels);
     return null;
   }
@@ -105,10 +107,13 @@ export function tailorWorkerShirt(
         1 / Math.max(0.001, dye.b)
       )
     );
-  const navy = swatch('#283b45'),
-    braid = swatch('#e4ad57'),
-    dark = swatch('#15232d');
-  const edge = swatch('#425760');
+  // In a plain shirt the trimmings are its own cloth, a little darker than the body of it.
+  const own = (share: number) => new THREE.Color(share, share, share);
+  const trim = plain && !engineer;
+  const navy = trim ? own(0.76) : swatch('#283b45'),
+    braid = trim ? own(0.6) : swatch('#e4ad57'),
+    dark = trim ? own(0.4) : swatch('#15232d');
+  const edge = trim ? own(0.98) : swatch('#425760');
   // The badge is a child of Chest. Following the nearest shoulder here
   // instead pushes a collar point through its print on the running clip.
   const chest = sleeve.skeleton.bones.findIndex((b) => b.name === 'Chest');
@@ -181,6 +186,7 @@ export function tailorWorkerShirt(
       prev = row;
     }
     band(prev, start);
+    if (plain && !plain.collar) continue;
     // Pressed collar: a raised stand rolls down to a pair of points.
     const course = small
       ? [
@@ -288,10 +294,11 @@ export function tailorWorkerShirt(
     baseIndices: original.index!.count,
     triangles: indices.length / 3,
   };
-  // Only a complete fitting may recolour the adjoining panel seams.
-  matchShirtEdges(
-    panels.map((m) => (m === sleeve ? { geometry: result, material: m.material } : m))
-  );
+  // Only a complete fitting may recolour the adjoining panel seams. A vest is no part of the shirt.
+  if (!plain?.vest)
+    matchShirtEdges(
+      panels.map((m) => (m === sleeve ? { geometry: result, material: m.material } : m))
+    );
   result.computeBoundingBox();
   result.computeBoundingSphere();
   return result;

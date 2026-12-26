@@ -76,6 +76,7 @@ export const aiSettingsModalMessages = defineMessages({
     backendLabel: 'AI Backend',
     chatgptPlan: 'ChatGPT plan',
     recommended: 'Recommended',
+    hourlyCeiling: 'Up to about ${amount} an hour',
     localCompanion: 'Local companion',
     localWebGPU: 'Local (WebGPU)',
     onDeviceFree: 'On-device • free',
@@ -113,9 +114,9 @@ export const aiSettingsModalMessages = defineMessages({
     openRouterKeyAdvice:
       'Set a session cap above, then use a lifetime spend-limited OpenRouter inference key with BYOK usage included in its limit. MillOS checks that limit before every paid request.',
     openRouterConsent:
-      'Send plant telemetry to OpenRouter and its model provider. My account pays for strategic requests. The app cap is an estimate; my provider bill is authoritative.',
+      'Send plant telemetry, open orders and the partner’s open cards to OpenRouter and its model provider. My account pays for strategic requests. The app cap is an estimate; my provider bill is authoritative.',
     keyMemoryNote: (p: ProviderParams) =>
-      `Your key stays in this page’s memory and is sent directly to ${p.provider} with plant telemetry. Reloading clears it. MillOS has no server-side key vault; page scripts and browser extensions can access a key while this page is open.`,
+      `Your key stays in this page’s memory and is sent directly to ${p.provider} with plant telemetry, open orders and the partner’s open cards. Reloading clears it. MillOS has no server-side key vault; page scripts and browser extensions can access a key while this page is open.`,
     keyCheckFree: 'The key check is free; strategic requests are billable.',
     keyTestsBillable: 'Key tests and strategic requests are billable.',
 
@@ -125,8 +126,8 @@ export const aiSettingsModalMessages = defineMessages({
 
     // LLM-only confirmation
     considerHybrid: 'Consider Hybrid Mode?',
-    hybridExplanation:
-      ' combines fast heuristic decisions (every 6s) with strategic insights (every 45s).',
+    hybridExplanation: (p: { seconds: string }) =>
+      ` combines fast heuristic decisions (every 6s) with strategic insights when the plant changes (at most every ${p.seconds}s).`,
     llmOnlyExplanation:
       'runs only the strategic LLM layer and pauses the fast rules layer, so the plant responds to changes more slowly.',
     useHybrid: 'Use Hybrid',
@@ -150,13 +151,13 @@ export const aiSettingsModalMessages = defineMessages({
     overlaysHeading: 'Camadas de visualização da IA',
 
     localCoreTitle: 'Núcleo neural local',
-    online: 'On-line',
+    online: 'Online',
     modelInfo: 'Modelo: {model}',
     backendInfo: 'Backend: WebGPU',
     webgpuUnavailable:
       'O WebGPU não está disponível neste navegador. Use um navegador compatível com WebGPU (Chrome recente, Edge ou Safari 17+) ou selecione um modelo em nuvem BYOK.',
     compilingShaders: 'Compilando shaders',
-    downloadingWeights: 'Baixando pesos',
+    downloadingWeights: 'Baixando modelo',
     cancelDownload: 'Cancelar download',
     tryAgain: 'Tentar novamente',
     loadModel: 'Carregar modelo',
@@ -166,7 +167,7 @@ export const aiSettingsModalMessages = defineMessages({
     deleteModel: 'Excluir modelo baixado',
     deleteModelFailed:
       'Não foi possível excluir o modelo baixado. Feche as outras abas do MillOS e tente novamente.',
-    lightsOutLabel: 'Luzes apagadas: a IA no dispositivo trata as ocorrências',
+    lightsOutLabel: 'Operação autônoma: a IA no dispositivo trata as ocorrências',
     fastLaneLabel: 'Via rápida de encaminhamento (+{size} GB de memória da GPU)',
     fastLaneLabelDownload:
       'Via rápida de encaminhamento (+{download} GB de download, +{size} GB de memória da GPU)',
@@ -202,6 +203,7 @@ export const aiSettingsModalMessages = defineMessages({
     backendLabel: 'Backend de IA',
     chatgptPlan: 'Plano ChatGPT',
     recommended: 'Recomendado',
+    hourlyCeiling: 'Até cerca de US$ {amount} por hora',
     localCompanion: 'App auxiliar local',
     localWebGPU: 'Local (WebGPU)',
     onDeviceFree: 'No dispositivo • grátis',
@@ -224,7 +226,7 @@ export const aiSettingsModalMessages = defineMessages({
     hybridMode: 'Modo híbrido',
     heuristic: 'Heurístico',
     connectedStatus: 'Conectado • {model} • chave mantida na memória',
-    localCoreOnline: 'Núcleo neural local on-line • {model}',
+    localCoreOnline: 'Núcleo neural local online • {model}',
 
     apiKeyLabel: (p: ProviderParams) => `Chave de API ${ptDeProvider(p.provider)}`,
     placeholderUpdate: 'Digite uma nova chave para atualizar...',
@@ -237,9 +239,9 @@ export const aiSettingsModalMessages = defineMessages({
     openRouterKeyAdvice:
       'Defina um limite de sessão acima e depois use uma chave de inferência do OpenRouter com limite de gastos vitalício que inclua o uso BYOK. O MillOS verifica esse limite antes de cada solicitação paga.',
     openRouterConsent:
-      'Enviar a telemetria da planta para o OpenRouter e o provedor do modelo. Minha conta paga as solicitações estratégicas. O limite do app é uma estimativa; a fatura do meu provedor é a referência oficial.',
+      'Enviar a telemetria do moinho, os pedidos em aberto e os cartões abertos do parceiro para o OpenRouter e o provedor do modelo. Minha conta paga as solicitações estratégicas. O limite do app é uma estimativa; a fatura do meu provedor é a referência oficial.',
     keyMemoryNote: (p: ProviderParams) =>
-      `Sua chave fica na memória desta página e é enviada diretamente ${ptAProvider(p.provider)} com a telemetria da planta. Recarregar a página a apaga. O MillOS não tem cofre de chaves no servidor; scripts da página e extensões do navegador podem acessar uma chave enquanto esta página estiver aberta.`,
+      `Sua chave fica na memória desta página e é enviada diretamente ${ptAProvider(p.provider)} com a telemetria do moinho, os pedidos em aberto e os cartões abertos do parceiro. Ao recarregar a página, a chave é apagada. O MillOS não tem cofre de chaves no servidor; scripts da página e extensões do navegador podem acessar uma chave enquanto esta página estiver aberta.`,
     keyCheckFree: 'A verificação da chave é gratuita; as solicitações estratégicas são cobradas.',
     keyTestsBillable: 'Testes de chave e solicitações estratégicas são cobrados.',
 
@@ -247,10 +249,10 @@ export const aiSettingsModalMessages = defineMessages({
     hybrid: 'Híbrido',
 
     considerHybrid: 'Considerar o modo híbrido?',
-    hybridExplanation:
-      ' combina decisões heurísticas rápidas (a cada 6 s) com análises estratégicas (a cada 45 s).',
+    hybridExplanation: (p: { seconds: string }) =>
+      ` combina decisões heurísticas rápidas (a cada 6 s) com análises estratégicas quando algo muda no moinho (no máximo uma vez a cada ${p.seconds} s).`,
     llmOnlyExplanation:
-      'executa apenas a camada estratégica de LLM e pausa a camada de regras rápidas, então a planta reage mais devagar às mudanças.',
+      'executa apenas a camada estratégica de LLM e pausa a camada de regras rápidas, então o moinho reage mais devagar às mudanças.',
     useHybrid: 'Usar híbrido',
     useLocalOnly: 'Usar somente local',
     useModelOnly: 'Usar somente {model}',

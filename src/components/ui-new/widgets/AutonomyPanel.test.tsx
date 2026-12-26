@@ -11,7 +11,7 @@ afterEach(cleanup);
 describe('AutonomyPanel', () => {
   it('supplies its own scroll root inside the clipping ContextSidebar body', () => {
     render(<AutonomyPanel />);
-    // ContextSidebar wraps panels in `flex-1 overflow-hidden`, which the wheel cannot scroll.
+    // ContextSidebar wraps panels in `flex-1 overflow-clip`, which the wheel cannot scroll.
     expect(screen.getByTestId('autonomy-panel')).toHaveClass(
       'h-full',
       'overflow-y-auto',

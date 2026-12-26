@@ -7,14 +7,17 @@ import { createTranslator, formatFixed, formatGrouped, type Locale } from '../i1
 import { shiftReviewMessages } from './shiftReview.messages';
 import { operationsCampaignMessages } from '../stores/operationsCampaignStore.messages';
 import { incidentDescription, incidentTitle } from '../stores/incidentText';
-import { recordNamesBest, type PartnerProposal } from './partnerProposals';
+import { comparedAtMinute, recordNamesBest, type PartnerProposal } from './partnerProposals';
+import { expectationText } from './unsettledText';
 import { partnerProposalMessages } from './partnerProposals.messages';
 import {
   formatProposalPrice,
   proposalDeciderText,
-  proposalOptionLabel,
+  optionName,
   proposalSubject,
 } from './partnerProposalText';
+import { capacityRecordLine } from './capacityProposalText';
+import { walkFindingText } from './walkFinding';
 import { customerDisplayName } from '../stores/customerNames';
 
 /**
@@ -756,31 +759,47 @@ export function describeProposalRecord(
   if (!resolution || !comparison) return null;
   const t = createTranslator(partnerProposalMessages, locale);
   const decider = proposalDeciderText(resolution.decidedBy, locale);
-  const option = proposalOptionLabel(resolution.optionId, locale);
+  const option = optionName(proposal.kind, resolution.optionId, locale);
   const subject = proposalSubject(proposal as PartnerProposal, locale);
   if (!resolution.ran) return t('recordRefused', { decider, option, subject });
+  // A contract signed or turned down says what it earned or lost, as measured.
+  if (proposal.kind === 'capacity')
+    return capacityRecordLine(
+      {
+        buyer: (proposal as PartnerProposal<'capacity'>).facts.buyer,
+        decidedBy: resolution.decidedBy,
+        optionId: resolution.optionId,
+        decider,
+      },
+      comparison.prices,
+      locale
+    );
   const chosen = comparison.prices.find((priced) => priced.id === resolution.optionId);
   const others = comparison.prices.filter((priced) => priced.id !== resolution.optionId);
   if (!chosen || others.length === 0) return null;
   const line = others
     .map((other) =>
-      t('recordLine', {
+      t(resolution.decidedBy === 'nobody' ? 'recordUnanswered' : 'recordLine', {
         decider,
         option,
         subject,
         chosenCost: formatProposalPrice(chosen.price, locale),
-        other: proposalOptionLabel(other.id, locale),
+        other: optionName(proposal.kind, other.id, locale),
         otherCost: formatProposalPrice(other.price, locale),
       })
     )
     .join(' ');
   // A kind whose comparison is fixed by arithmetic names no better answer,
   // even on a record saved with one (partnerProposals recordNamesBest).
-  return recordNamesBest(proposal) &&
+  const judged =
+    recordNamesBest(proposal) &&
     comparison.bestOptionId !== null &&
     comparison.bestOptionId !== resolution.optionId
-    ? `${line} ${t('recordOtherBetter')}`
-    : line;
+      ? `${line} ${t('recordOtherBetter')}`
+      : line;
+  // An unsettled mill's record sets what the partner expected beside it.
+  const expectation = expectationText(proposal, locale);
+  return expectation ? `${judged} ${expectation}` : judged;
 }
 
 /**
@@ -808,6 +827,8 @@ const SUBJECT_FACTS: Record<string, readonly string[]> = {
   intake: ['fallingNumberS', 'moisturePct'],
   incident: ['incidentKind'],
   temper: ['moisturePct'],
+  capacity: ['buyer'],
+  size: ['programmeNumber'],
 };
 
 /** The record of a compared proposal; null until it has a comparison. */
@@ -885,6 +906,41 @@ export function proposalRecordText(value: unknown, locale: Locale): string | nul
   }
 }
 
+// Largest difference between the hour-later estimates for an action actually
+// taken. This ranks the stakes, not the answers. The shift totals are separate.
+export function decisionAtStake(records: readonly unknown[] | undefined, locale: Locale) {
+  let widest = 0;
+  let selected: { subject: string; answer: string; spread: number } | null = null;
+  if (!Array.isArray(records)) return null;
+  for (const value of records) {
+    const record = readRecord(value);
+    if (!record?.resolution.ran) continue;
+    const { prices, chosenOptionId } = record.comparison;
+    if (
+      chosenOptionId !== record.resolution.optionId ||
+      !prices.some((p) => p.id === chosenOptionId)
+    )
+      continue;
+    let low = Infinity;
+    let high = -Infinity;
+    for (const { price } of prices) {
+      const estimate = price.net ?? -price.currency;
+      low = Math.min(low, estimate);
+      high = Math.max(high, estimate);
+    }
+    const spread = high - low;
+    if (!Number.isFinite(spread) || spread <= widest || !proposalRecordText(record, locale))
+      continue;
+    widest = spread;
+    selected = {
+      subject: proposalSubject(record as unknown as PartnerProposal, locale),
+      answer: optionName(record.kind, chosenOptionId, locale),
+      spread,
+    };
+  }
+  return selected;
+}
+
 /**
  * Every partner proposal compared in the window, worded in the reader's
  * language. A report saved before the field has none.
@@ -897,6 +953,61 @@ export function describeShiftProposals(
   if (!Array.isArray(report.proposals)) return [];
   return report.proposals.flatMap((value) => {
     const text = proposalRecordText(value, locale);
+    return text ? [text] : [];
+  });
+}
+
+/**
+ * What the player or an AI agent answered in this window whose record was
+ * still to come when it closed, so the report itself has nothing to say of it:
+ * the answer with the time its record is due, then the record once it is in.
+ * Read from the partner's own list, which keeps the last answers only.
+ * Working if a contract turned down before the shift closes is in that shift's
+ * debrief at once, and says what the meters measured when it ends.
+ */
+export function describeAwaitedAnswers(
+  report: { startedAtMinute: number; endedAtMinute: number; proposals?: readonly unknown[] },
+  settled: readonly PartnerProposal[],
+  clock: (campaignMinute: number) => string,
+  locale: Locale
+): string[] {
+  const recorded = new Set(
+    (Array.isArray(report.proposals) ? report.proposals : []).map((record) => record?.id)
+  );
+  const t = createTranslator(partnerProposalMessages, locale);
+  return settled.flatMap((proposal) => {
+    const { resolution } = proposal;
+    if (
+      !resolution ||
+      recorded.has(proposal.id) ||
+      (resolution.decidedBy !== 'operator' && resolution.decidedBy !== 'agent') ||
+      !(resolution.atMinute > report.startedAtMinute && resolution.atMinute <= report.endedAtMinute)
+    )
+      return [];
+    if (proposal.comparison) return describeProposalRecord(proposal, locale) ?? [];
+    const answer = t('answerGiven', {
+      decider: proposalDeciderText(resolution.decidedBy, locale),
+      option: optionName(proposal.kind, resolution.optionId, locale),
+      subject: proposalSubject(proposal, locale),
+    });
+    const due = comparedAtMinute(proposal);
+    return due === null ? answer : `${answer} ${t('answerAwaited', { time: clock(due) })}`;
+  });
+}
+
+/**
+ * What shifts walked in this window found, worded in the reader's language. A
+ * report saved before the field has none.
+ * Working if a finding read on the way home is still in that shift's review
+ * after a reload and in the other language.
+ */
+export function describeShiftFindings(
+  report: { findings?: readonly unknown[] },
+  locale: Locale
+): string[] {
+  if (!Array.isArray(report.findings)) return [];
+  return report.findings.flatMap((value) => {
+    const text = walkFindingText(value, locale);
     return text ? [text] : [];
   });
 }

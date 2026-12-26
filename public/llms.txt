@@ -7,3 +7,7 @@
 - [Home](https://www.millos.net/): Entry point to the current simulator release.
 - [Simulator](https://www.millos.net/v0.40/): The publicly served current simulator.
 - [Release matrix](https://www.millos.net/release-matrix.json): Public release inventory and archive identities.
+
+## Playing it as an agent
+
+The simulator has a built-in control interface, `window.__MILLOS_AGENT__`. It needs a real browser with WebGL: it exists only on the simulator page, once the 3D mill has loaded, so fetching the page will not show it. Call `capabilities()` for the current list of what it can do and `brief()` for the state of the mill. Commands go through `draft()`, `preview()` and `commit()`; the riskier ones wait for a person at the controls to approve them, and the interface cannot approve for them.

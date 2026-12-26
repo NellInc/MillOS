@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { recoverableLazy } from '../../utils/recoverableLazy';
 import { RecoverableFeatureBoundary } from '../ErrorBoundary';
@@ -6,6 +6,7 @@ import { Dock, DockMode, DOCK_LABELS } from './dock/Dock';
 import { ContextSidebar } from './sidebar/ContextSidebar';
 import { StatusHUD } from './hud/StatusHUD';
 import { HudResult } from './hud/HudResult';
+import { HudQuestion } from './hud/HudQuestion';
 import { EmergencyOverlay } from '../EmergencyOverlay';
 import { AlertSystem } from '../AlertSystem';
 import { MachineData, MachineType } from '../../types';
@@ -17,6 +18,8 @@ import {
 } from '../GameFeatures';
 import { isKeyboardlessTouch } from '../../utils/keyboardlessTouch';
 import { useMobileDetection } from '../../hooks/useMobileDetection';
+import { useUprightLayout } from '../mobile/uprightLayout';
+import { CameraPresetMenu } from '../mobile/CameraPresetMenu';
 import { AchievementTracker } from '../../hooks/useAchievementTracker';
 import { WORKSPACE_KEY_EVENT, type WorkspaceKeyVerb } from '../../hooks/useKeyboardShortcuts';
 import { Datalinks, UnlockNotificationContainer } from '../knowledge';
@@ -28,6 +31,7 @@ import { useWalkSubject } from '../../hooks/useWalkLesson';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useAnnouncementsStore } from '../../stores/announcementsStore';
 import { useMobileControlStore } from '../../stores/mobileControlStore';
+import { useSafetyStore } from '../../stores/safetyStore';
 import { KeyboardShortcutsModal } from '../ui/KeyboardShortcutsModal';
 import { OnboardingGuide, type OnboardingStep } from './onboarding/OnboardingGuide';
 import { useCameraStore } from '../CameraController';
@@ -120,7 +124,9 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
 }) => {
   const t = useT(gameInterfaceMessages);
   // Mobile detection - hide complex desktop UI on mobile
-  const { isCompactLayout, isMobile, isTouchDevice } = useMobileDetection();
+  const { isCompactLayout, isMobile, isTouchDevice, isUpright } = useMobileDetection();
+  const uprightStackRef = useRef<HTMLDivElement>(null);
+  useUprightLayout(isUpright, uprightStackRef);
   const keyboardlessTouch = isKeyboardlessTouch(isTouchDevice);
 
   // Local state for the Dock
@@ -183,10 +189,15 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
   // for acknowledgement but no longer holds this state.
   const hasCriticalAlert = useUIStore((s) => s.alerts.some(isStandingCriticalAlert));
   const fpsMode = useUIStore((s) => s.fpsMode);
+  const fpsDragLook = useUIStore((s) => s.fpsDragLook);
   const walkLesson = useWalkSubject() !== null;
   const safetyStateActive = useGameSimulationStore(
     (state) => state.emergencyActive || state.emergencyDrillMode || state.crisisState.active
   );
+  // In a compact layout a forklift stop's words need the companions' room too;
+  // HudResult counts on it.
+  const forkliftStop = useSafetyStore((state) => state.forkliftEmergencyStop);
+  const companionsStandAside = safetyStateActive || (isCompactLayout && forkliftStop);
   const setPAContext = useAnnouncementsStore((state) => state.setContext);
 
   // First-load onboarding intro (persisted flag; shown once ever)
@@ -307,6 +318,18 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
     setActiveMode('overview');
   };
 
+  // The walk can start at a delivery receipt or inside Overview. Release the
+  // panel without returning keyboard focus to the dock behind the walker.
+  useEffect(() => {
+    const closeForWalk = () => {
+      onCloseSelection();
+      setSidebarVisible(false);
+      leavePanelWorkspace();
+    };
+    window.addEventListener('millos:walk-shift', closeForWalk);
+    return () => window.removeEventListener('millos:walk-shift', closeForWalk);
+  });
+
   const handleIntroNext = () => {
     const next = (introStep ?? 0) + 1;
     if (next >= INTRO_STEPS.length) {
@@ -376,8 +399,10 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
     const openEntry = (event: Event) => {
       if (!FEATURE_FLAGS.KNOWLEDGE_LIBRARY_ENABLED) return;
       const entryId = parseDatalinksDetail((event as CustomEvent<unknown>).detail);
-      // The compact sheet makes the entire host of the guide inert.
-      if (isCompactLayout) useMobileControlStore.getState().closeMobilePanel();
+      // A guide replaces the compact sheet. A case was opened from a row in it,
+      // so the sheet stays and closing the case lands back on that row.
+      if (isCompactLayout && !entryId?.startsWith('school:'))
+        useMobileControlStore.getState().closeMobilePanel();
       setDatalinksEntryId(entryId);
       setDatalinksOpen(true);
       knowledgeIntegration.triggerNarration('library-opened');
@@ -429,45 +454,21 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
     inspectorShownRef.current = sidebarVisible && !!selectedMachine && activeMode !== 'scada';
   });
 
-  // Sync keyboard-driven panel flags (I = AI, O = SCADA) into activeMode.
-  //
-  // Each effect depends ONLY on its own flag (NOT activeMode) and uses a
-  // functional setState, so it reacts to a flag *change* exactly once. The
-  // previous version keyed both effects on [..., activeMode] and unconditionally
-  // forced activeMode to its mode: when both showAIPanel and showSCADAPanel were
-  // true at once (the I and O keyboard toggles are independent, so pressing I
-  // then O sets both), effect A drove activeMode -> 'ai' and effect B -> 'scada',
-  // each re-firing the other through the activeMode dependency -> an infinite
-  // ping-pong that tripped React's "Maximum update depth exceeded". Reacting only
-  // to a flag's own transition makes the last-opened panel win, once, with no
-  // feedback between the two effects.
-  // The keyboard paths (I, O) must clear the 3D selection like a dock click
-  // does, or ContextSidebar keeps showing the MachineInspector and the panel
-  // the user asked for never appears.
-  // The panel the sidebar showed in the render that cleared a flag. A second I
-  // or O press closes that panel; a dock or guide route that cleared the flag
-  // while moving elsewhere has already changed it, so it is left alone.
-  // Working if I, I (or O, O) closes the sidebar and I, Settings opens Settings.
-  const shownPanelRef = React.useRef<DockMode | null>(null);
+  // A switch is one transition. In particular O to I must not close the
+  // sidebar just opened for the partner when the SCADA flag falls.
   useEffect(() => {
-    shownPanelRef.current =
-      sidebarVisible && !(selectedMachine && activeMode !== 'scada') ? activeMode : null;
-  });
-
-  useEffect(() => {
-    if (showAIPanel) {
+    const mode = showAIPanel ? 'ai' : showSCADAPanel ? 'scada' : null;
+    if (mode) {
+      setActiveMode(mode);
       setSidebarVisible(true);
-      onCloseSelection();
-    } else if (shownPanelRef.current === 'ai') setSidebarVisible(false);
-    setActiveMode((prev) => (showAIPanel ? 'ai' : prev === 'ai' ? 'overview' : prev));
-  }, [showAIPanel]);
-
-  useEffect(() => {
-    // SCADA keeps the selection: SCADAPanel focuses the selected machine.
-    if (showSCADAPanel) setSidebarVisible(true);
-    else if (shownPanelRef.current === 'scada') setSidebarVisible(false);
-    setActiveMode((prev) => (showSCADAPanel ? 'scada' : prev === 'scada' ? 'overview' : prev));
-  }, [showSCADAPanel]);
+      // SCADA focuses the selected machine. The partner replaces its inspector.
+      if (mode === 'ai') onCloseSelection();
+    } else if (activeMode === 'ai' || activeMode === 'scada') {
+      // A dock or guide route may already have moved elsewhere.
+      if (sidebarVisible && (!selectedMachine || activeMode === 'scada')) handleSidebarClose();
+      else setActiveMode('overview');
+    }
+  }, [showAIPanel, showSCADAPanel]);
 
   // Handler for Dock interactions
   const handleModeChange = (mode: DockMode, trigger?: HTMLElement) => {
@@ -611,9 +612,11 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
     sidebarFocusFrameRef.current = requestAnimationFrame(() => {
       sidebarFocusFrameRef.current = null;
       const rememberedTrigger = sidebarTriggerRef.current;
-      const fallbackTrigger = document.querySelector<HTMLElement>(
-        `[data-dock-mode="${closingMode}"]`
-      );
+      // A workspace with no button of its own on this dock (SCADA, in More)
+      // hands focus to Overview rather than to the page.
+      const fallbackTrigger =
+        document.querySelector<HTMLElement>(`[data-dock-mode="${closingMode}"]`) ??
+        document.querySelector<HTMLElement>('[data-dock-mode="overview"]');
       (rememberedTrigger?.isConnected ? rememberedTrigger : fallbackTrigger)?.focus();
     });
   };
@@ -648,7 +651,7 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
     !mobilePanelVisible &&
     !fpsMode &&
     !hasCriticalAlert &&
-    !safetyStateActive &&
+    !companionsStandAside &&
     !showShortcuts;
 
   return (
@@ -664,59 +667,77 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
       hidden={walkLesson}
       // src/index.css keeps a compact-layout Inspector above the centred dock.
       data-compact-layout={isCompactLayout ? '' : undefined}
+      data-on-foot={fpsMode ? '' : undefined}
       data-active-mode={activeMode}
       data-sidebar-visible={isSidebarVisible}
       aria-hidden={walkLesson || (isCompactLayout && mobilePanelVisible) ? true : undefined}
       inert={walkLesson || (isCompactLayout && mobilePanelVisible) ? true : undefined}
     >
-      {/* 1. Top HUD Layer - Desktop only (draggable, complex interactions) */}
-      {!isCompactLayout && (
-        <StatusHUD
-          compact={fpsMode && !isSidebarVisible}
-          workspace={activeMode === 'production' ? t('productionFloor') : DOCK_LABELS[activeMode]}
-          onFocusMachine={hudFocusMachine}
-        />
-      )}
+      {/* On an upright phone everything down to the music player is one column
+          (src/index.css, uprightLayout.ts), so no two can meet however their
+          words wrap; in every other layout each places itself and this wrapper
+          has no box. One tree for both, so turning the phone remounts nothing. */}
+      <div ref={uprightStackRef} data-upright-stack="" className="contents">
+        {/* 1. Top HUD Layer - Desktop only (draggable, complex interactions) */}
+        {!isCompactLayout && (
+          <StatusHUD
+            compact={fpsMode && !isSidebarVisible}
+            workspace={activeMode === 'production' ? t('productionFloor') : DOCK_LABELS[activeMode]}
+            onFocusMachine={hudFocusMachine}
+          />
+        )}
 
-      {/* 1b. Compact layout: the same bell and held-clock chip, without the
+        {/* 1b. Compact layout: the same bell and held-clock chip, without the
           metrics row. Inert under an open sheet, so it goes with it. */}
-      {isCompactLayout && !mobilePanelVisible && (
-        <StatusHUD compact onFocusMachine={hudFocusMachine} />
-      )}
-      <HudResult compact={isCompactLayout} onFocusMachine={hudFocusMachine} />
+        {isCompactLayout && !mobilePanelVisible && (
+          <StatusHUD compact upright={isUpright} onFocusMachine={hudFocusMachine} />
+        )}
+        <HudResult compact={isCompactLayout} onFocusMachine={hudFocusMachine}>
+          {/* The partner's waiting question, above the result in one column, so
+            the two never overlap. A compact sheet makes this layer inert. */}
+          <HudQuestion covered={isCompactLayout && mobilePanelVisible} />
+        </HudResult>
 
-      {/* 2. Emergency Flasher - Always visible */}
-      <EmergencyOverlay />
+        {/* 2. Emergency Flasher - Always visible */}
+        <EmergencyOverlay />
 
-      {/* 3. Toast Notifications - Always visible */}
-      <AlertSystem />
+        {/* 3. Toast Notifications - Always visible */}
+        <AlertSystem />
 
-      {/* 3b. Knowledge Unlock Notifications */}
-      {FEATURE_FLAGS.KNOWLEDGE_UNLOCK_TOASTS_ENABLED && (
-        <UnlockNotificationContainer onOpenLibrary={handleDatalinksOpen} />
-      )}
+        {/* 3b. Knowledge Unlock Notifications */}
+        {FEATURE_FLAGS.KNOWLEDGE_UNLOCK_TOASTS_ENABLED && (
+          <UnlockNotificationContainer onOpenLibrary={handleDatalinksOpen} />
+        )}
 
-      {/* 4. Immersion Overlays - PA announcements work on mobile, others are desktop only */}
-      <PAAnnouncementSystem />
-      {/* Achievements progress independently of the map and layout. */}
-      <AchievementTracker />
-      {(!isCompactLayout || (fpsMode && !mobilePanelVisible)) && (
-        <MiniMap compact={isCompactLayout} />
-      )}
-      <IncidentReplayControls />
+        {/* 4. Immersion Overlays - PA announcements work on mobile, others are desktop only */}
+        <PAAnnouncementSystem />
+        {/* Achievements progress independently of the map and layout. */}
+        <AchievementTracker />
+        {(!isCompactLayout || (fpsMode && !mobilePanelVisible)) && (
+          <MiniMap compact={isCompactLayout} />
+        )}
+        <IncidentReplayControls />
 
-      {/* A compact sheet owns this space. Keep the player mounted so playback continues. */}
-      <div hidden={(isCompactLayout && mobilePanelVisible) || (fpsMode && !isCompactLayout)}>
-        <MillOSMusicPlayer
-          sidebarVisible={!isCompactLayout && isSidebarVisible}
-          distractionFree={
-            musicHeldForSafety ||
-            isSidebarVisible ||
-            mobilePanelVisible ||
-            (fpsMode && !isCompactLayout)
-          }
-          attentionHeld={musicHeldForSafety}
-        />
+        {/* A compact sheet owns this space. Keep the player mounted so playback continues. */}
+        <div data-upright-row="" className="contents">
+          <div
+            className="min-w-0 flex-1"
+            hidden={(isCompactLayout && mobilePanelVisible) || (fpsMode && !isMobile)}
+          >
+            <MillOSMusicPlayer
+              sidebarVisible={!isCompactLayout && isSidebarVisible}
+              distractionFree={
+                musicHeldForSafety ||
+                isSidebarVisible ||
+                mobilePanelVisible ||
+                (fpsMode && !isMobile)
+              }
+              attentionHeld={musicHeldForSafety}
+            />
+          </div>
+          {/* An upright phone has no corner free for it (MobileControlsOverlay). */}
+          {isUpright && !mobilePanelVisible && !fpsMode && <CameraPresetMenu inRow />}
+        </div>
       </div>
 
       {/* 5. Bottom Dock - Always visible (adapts to mobile) */}
@@ -767,14 +788,18 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
           </RecoverableFeatureBoundary>,
           document.body
         )}
-      {FEATURE_FLAGS.KNOWLEDGE_LIBRARY_ENABLED && (
-        <Datalinks
-          isOpen={datalinksOpen}
-          onClose={() => setDatalinksOpen(false)}
-          requestedEntryId={datalinksEntryId}
-          onRequestedEntryHandled={clearDatalinksEntry}
-        />
-      )}
+      {/* On the body, because this host is hidden behind a desk on foot and
+          inert behind a compact sheet, and a case opens over both. */}
+      {FEATURE_FLAGS.KNOWLEDGE_LIBRARY_ENABLED &&
+        createPortal(
+          <Datalinks
+            isOpen={datalinksOpen}
+            onClose={() => setDatalinksOpen(false)}
+            requestedEntryId={datalinksEntryId}
+            onRequestedEntryHandled={clearDatalinksEntry}
+          />,
+          document.body
+        )}
 
       {(!isCompactLayout || !mobilePanelVisible) && <WorkplaceAutoplayStatus />}
       {hasWorkingAgreement && quietSlotAvailable && (
@@ -799,7 +824,7 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
       {journeyVisible &&
         introStep === null &&
         !fpsMode &&
-        !safetyStateActive &&
+        !companionsStandAside &&
         !showShortcuts &&
         (!isCompactLayout || !mobilePanelVisible) && (
           <FirstDeliveryJourney
@@ -832,12 +857,14 @@ export const GameInterface: React.FC<GameInterfaceProps> = ({
           />
         )}
 
-      {/* Mill Chronicle decisions: events, upkeep shortfall, duct fire. Walk
-          mode hides them on a desktop (pointer lock); a phone walks in first
-          person by default and holds no lock, and there its Decide closed the
-          sheet and opened nothing. */}
+      {/* Mill Chronicle decisions: events, upkeep shortfall, duct fire. On a
+          desktop walk they wait while the mouse is captured and show as soon as
+          the cursor is free (Escape, or drag controls); a phone never captures
+          it, and there its Decide closed the sheet and opened nothing. */}
       <ChronicleEventHost
-        hidden={introStep !== null || (fpsMode && !isCompactLayout) || showShortcuts}
+        hidden={
+          introStep !== null || (fpsMode && !isCompactLayout && !fpsDragLook) || showShortcuts
+        }
       />
 
       {isCompactLayout && showAchievements && (

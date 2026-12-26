@@ -213,7 +213,7 @@ describe('the season’s earning link after its commitment', () => {
     render(<FollowOnNotice state={state} />);
     expect(
       screen.getByText(
-        `Credit from Second customer has stopped: a load failed its quality threshold. The next shift credits dispatch to ${active.customer} in its place.`
+        `Credit from Second customer has stopped: a load failed its quality threshold. From the next shift, dispatch to ${active.customer} earns the credit in its place.`
       )
     ).toBeInTheDocument();
     cleanup();
@@ -221,7 +221,7 @@ describe('the season’s earning link after its commitment', () => {
     render(<FollowOnNotice state={state} />);
     expect(
       screen.getByText(
-        `O crédito de Second customer foi interrompido: uma carga não atingiu o limite de qualidade. O próximo turno credita a expedição para ${active.customer} no lugar dele.`
+        `O pedido de Second customer parou de render créditos: uma carga ficou abaixo do limite de qualidade. No próximo turno, a expedição para ${active.customer} rende créditos no lugar dele.`
       )
     ).toBeInTheDocument();
   });

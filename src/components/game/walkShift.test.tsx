@@ -182,7 +182,7 @@ it('follows the clock-in order through a product switch and freezes the receipt 
     );
     setLocale('pt-BR');
     expect(shiftOrderLine(brief, receipt)).toContain(
-      '3.000 kg enviados no turno · faltam 2.700 kg'
+      '3.000 kg expedidos no turno · faltam 2.700 kg'
     );
   } finally {
     release();

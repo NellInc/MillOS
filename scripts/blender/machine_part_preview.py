@@ -594,8 +594,11 @@ if spec_path:
         for variant in ("current", "proposed"):
             render_part(name, os.path.join(outdir, f"{name}__{variant}.png"), only=variant)
 
-    with open(os.path.join(outdir, "report.json"), "w") as fh:
-        json.dump(report, fh, indent=1)
+    import runpy
+    from pathlib import Path
+
+    publish_metadata = runpy.run_path(str(Path(__file__).resolve().parents[1] / "metadata_snapshot.py"))["publish_metadata"]
+    publish_metadata(os.path.join(outdir, "report.json"), json.dumps(report, indent=1))
     bad = [r for r in report if not r["envelopeOk"]]
     print(f"\n{len(report)} parts rendered; {len(bad)} with envelope drift")
     for r in bad:

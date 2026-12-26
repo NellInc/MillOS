@@ -28,7 +28,9 @@ import type {
   MillosTimedLyricLine,
 } from '../../audio/millosSoundtrackLyrics';
 import { useMusicPlayerState } from '../../hooks/useAudioState';
+import { useMobileDetection } from '../../hooks/useMobileDetection';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useUIStore } from '../../stores/uiStore';
 import { useT } from '../../i18n';
 import { millOSMusicPlayerMessages } from './MillOSMusicPlayer.messages';
 import { focusDockItem } from './dock/focusDockItem';
@@ -178,7 +180,20 @@ export const MillOSMusicPlayer: React.FC<{
   }, [distractionFree, cancelPendingFocus]);
 
   const playlistVisible = expanded && !distractionFree;
-  const liveLyricsVisible = liveLyrics && !attentionHeld;
+  /*
+   * On a phone held sideways the bar lay over the movement pad's forward button:
+   * a browser's own bars leave the page about 340 px. Until it is opened it is
+   * only its picture there, in the row of the clock and the bell; held, that is
+   * the pause button. Working if all of the pad can be pressed at 320 px. On
+   * foot a small tablet's does the same: the open map stands where it was.
+   */
+  const { isMobile, isUpright } = useMobileDetection();
+  const onFoot = useUIStore((state) => state.fpsMode);
+  const folded =
+    isMobile && !isUpright && !playlistVisible && (onFoot || window.innerHeight <= 500);
+  const pausesOnly = folded && distractionFree;
+  const liveLyricsVisible = liveLyrics && !attentionHeld && !folded;
+  const PictureIcon = pausesOnly ? (player.playing ? Pause : Play) : Music2;
   const lastVisibleTrack = player.availableTracks.length <= 1;
   const [lyricsModule, setLyricsModule] = useState<LyricsModule | null>(cachedLyricsModule);
   useEffect(() => {
@@ -201,6 +216,7 @@ export const MillOSMusicPlayer: React.FC<{
         aria-label={t('musicPlayer')}
         // src/index.css places it on small screens by this hook: the label is translated.
         data-music-player=""
+        data-folded={folded ? '' : undefined}
         style={
           {
             '--millos-view-width': sidebarVisible
@@ -221,71 +237,89 @@ export const MillOSMusicPlayer: React.FC<{
             setPlayerExpanded(false);
           }
         }}
-        className={`pointer-events-auto fixed left-[max(0.75rem,env(safe-area-inset-left))] top-[calc(4rem+env(safe-area-inset-top))] ${playlistVisible ? 'z-[60]' : 'z-40'} w-[min(20rem,calc(var(--millos-view-width)-1.5rem))] millos-glass rounded-2xl border-cyan-300/25 [&_button]:min-h-11`}
+        className={`pointer-events-auto fixed left-[max(0.75rem,env(safe-area-inset-left))] ${folded ? 'top-[max(12px,env(safe-area-inset-top))] w-auto!' : 'top-[calc(4rem+env(safe-area-inset-top))] w-[min(20rem,calc(var(--millos-view-width)-1.5rem))]'} ${playlistVisible ? 'z-[60]' : 'z-40'} millos-glass rounded-2xl border-cyan-300/25 ${folded ? '' : '[&_button]:min-h-11'}`}
       >
-        <div className="flex items-center gap-0.5 p-1.5">
+        <div className={folded ? 'contents' : 'flex items-center gap-0.5 p-1.5'}>
           <button
             ref={playlistVisible ? collapseButtonRef : expandButtonRef}
             type="button"
-            onClick={() => setPlayerExpanded(!playlistVisible)}
-            disabled={distractionFree}
-            aria-label={playlistVisible ? t('collapsePlaylist') : t('expandPlaylist')}
-            aria-expanded={playlistVisible}
-            aria-controls={playlistId}
+            onClick={pausesOnly ? player.togglePlayback : () => setPlayerExpanded(!playlistVisible)}
+            disabled={distractionFree && !folded}
+            aria-label={
+              pausesOnly
+                ? t(player.playing ? 'pauseMusic' : 'playMusic')
+                : t(playlistVisible ? 'collapsePlaylist' : 'expandPlaylist')
+            }
+            aria-expanded={pausesOnly ? undefined : playlistVisible}
+            aria-controls={pausesOnly ? undefined : playlistId}
             title={player.currentTrack.name}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 text-left transition-colors motion-reduce:transition-none hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:pointer-events-none"
+            className={`flex items-center rounded-xl ${folded ? 'size-[48px] justify-center' : 'min-w-0 flex-1 px-1.5 text-left'} transition-colors motion-reduce:transition-none hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:pointer-events-none`}
           >
-            <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-cyan-300/25 bg-cyan-400/12">
-              <Music2 className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
-              {player.playing && (
-                <span
-                  aria-hidden="true"
-                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400"
-                />
-              )}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[10px] font-semibold uppercase tracking-[0.08em] leading-4 text-slate-300">
-                {player.playing ? t('nowPlaying') : t('soundtrack')}
+            {/* One row in sight. On a phone at large text the name has no room
+                beside its picture, so it wraps under the row's edge with the arrow. */}
+            <span
+              className={`flex items-center overflow-hidden ${folded ? 'h-[40px]' : 'h-10 min-w-0 flex-1 flex-wrap content-start gap-x-1.5'}`}
+            >
+              <span className={`flex shrink-0 items-center ${folded ? 'h-[40px]' : 'h-10'}`}>
+                <span className="relative flex h-7 w-7 items-center justify-center rounded-lg border border-cyan-300/25 bg-cyan-400/12">
+                  <PictureIcon className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+                  {player.playing && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400"
+                    />
+                  )}
+                </span>
               </span>
-              <span className="block truncate text-xs font-medium text-white" aria-live="polite">
-                {player.currentTrack.name}
+              <span className={folded ? 'sr-only' : 'min-w-[4.5rem] flex-1'}>
+                {/* One line in Portuguese too: both labels are 13 letters there. */}
+                <span className="block overflow-hidden whitespace-nowrap text-[0.6875rem] font-semibold uppercase tracking-[0.04em] leading-4 text-slate-300">
+                  {player.playing ? t('nowPlaying') : t('soundtrack')}
+                </span>
+                <span className="block truncate text-xs font-medium text-white" aria-live="polite">
+                  {player.currentTrack.name}
+                </span>
               </span>
+              {!distractionFree &&
+                !folded &&
+                (playlistVisible ? (
+                  <ChevronUp size={14} className="shrink-0 text-slate-300" aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={14} className="shrink-0 text-slate-300" aria-hidden="true" />
+                ))}
             </span>
-            {!distractionFree &&
-              (playlistVisible ? (
-                <ChevronUp size={14} className="shrink-0 text-slate-300" aria-hidden="true" />
-              ) : (
-                <ChevronDown size={14} className="shrink-0 text-slate-300" aria-hidden="true" />
-              ))}
           </button>
-          <button
-            type="button"
-            onClick={() => setLiveLyrics(!liveLyrics)}
-            aria-label={t('showLyrics')}
-            aria-pressed={liveLyrics}
-            title={liveLyrics ? t('hideLyrics') : t('showLyrics')}
-            className={`flex min-w-11 shrink-0 items-center justify-center rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
-              liveLyrics
-                ? 'border border-cyan-300/35 bg-cyan-400/18 text-cyan-200'
-                : 'text-slate-300 hover:bg-white/10 hover:text-white'
-            }`}
-          >
-            <MicVocal size={17} aria-hidden="true" />
-          </button>
-          <PlayerButton
-            label={player.playing ? t('pauseMusic') : t('playMusic')}
-            onClick={player.togglePlayback}
-          >
-            {player.playing ? (
-              <Pause size={17} aria-hidden="true" />
-            ) : (
-              <Play size={17} aria-hidden="true" />
-            )}
-          </PlayerButton>
-          <PlayerButton label={t('nextSong')} onClick={player.nextTrack}>
-            <SkipForward size={17} aria-hidden="true" />
-          </PlayerButton>
+          {!folded && (
+            <>
+              <button
+                type="button"
+                onClick={() => setLiveLyrics(!liveLyrics)}
+                aria-label={t('showLyrics')}
+                aria-pressed={liveLyrics}
+                title={liveLyrics ? t('hideLyrics') : t('showLyrics')}
+                className={`flex min-w-[44px] shrink-0 items-center justify-center rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+                  liveLyrics
+                    ? 'border border-cyan-300/35 bg-cyan-400/18 text-cyan-200'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <MicVocal size={17} aria-hidden="true" />
+              </button>
+              <PlayerButton
+                label={player.playing ? t('pauseMusic') : t('playMusic')}
+                onClick={player.togglePlayback}
+              >
+                {player.playing ? (
+                  <Pause size={17} aria-hidden="true" />
+                ) : (
+                  <Play size={17} aria-hidden="true" />
+                )}
+              </PlayerButton>
+              <PlayerButton label={t('nextSong')} onClick={player.nextTrack}>
+                <SkipForward size={17} aria-hidden="true" />
+              </PlayerButton>
+            </>
+          )}
         </div>
 
         {liveLyricsVisible && (
@@ -313,7 +347,7 @@ export const MillOSMusicPlayer: React.FC<{
             <HeldFocusHandoff held={heldRef} />
             <div className="shrink-0 [@media(max-height:500px)]:order-2">
               <p
-                className="truncate px-1 text-[11px] text-slate-300"
+                className="truncate px-1 text-[0.6875rem] text-slate-300"
                 title={player.currentTrack.artist}
               >
                 {player.currentTrack.artist}
@@ -351,7 +385,7 @@ export const MillOSMusicPlayer: React.FC<{
                   })}
                   className="h-11 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-transparent accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 />
-                <span className="shrink-0 text-[10px] tabular-nums text-slate-300">
+                <span className="shrink-0 text-[0.6875rem] tabular-nums text-slate-300">
                   {formatMusicTime(player.positionSeconds)} /{' '}
                   {formatMusicTime(player.durationSeconds)}
                 </span>
@@ -397,12 +431,12 @@ export const MillOSMusicPlayer: React.FC<{
                         : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
                     }`}
                   >
-                    <span className="w-5 shrink-0 text-[10px] tabular-nums text-slate-300">
+                    <span className="w-5 shrink-0 text-[0.6875rem] tabular-nums text-slate-300">
                       {String(track.trackNumber ?? index + 1).padStart(2, '0')}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{track.name}</span>
                     {track.durationSeconds !== undefined && (
-                      <span className="shrink-0 text-[10px] tabular-nums text-slate-300">
+                      <span className="shrink-0 text-[0.6875rem] tabular-nums text-slate-300">
                         {formatMusicTime(track.durationSeconds)}
                       </span>
                     )}
@@ -426,7 +460,7 @@ export const MillOSMusicPlayer: React.FC<{
                 {player.hiddenTracks.map((track) => (
                   <li key={track.id} className="flex items-center gap-0.5">
                     <span className="flex min-w-0 flex-1 items-center gap-2 px-2 text-xs text-slate-400 line-through">
-                      <span className="w-5 shrink-0 text-[10px] tabular-nums">
+                      <span className="w-5 shrink-0 text-[0.6875rem] tabular-nums">
                         {String(track.trackNumber ?? 0).padStart(2, '0')}
                       </span>
                       <span className="min-w-0 flex-1 truncate" title={track.name}>
@@ -469,7 +503,7 @@ const PlayerButton: React.FC<{
     aria-label={label}
     aria-expanded={expanded}
     title={label}
-    className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+    className={`flex min-h-11 min-w-[44px] shrink-0 items-center justify-center rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
       prominent
         ? 'bg-cyan-400 text-cyan-950 hover:bg-cyan-300'
         : 'text-slate-300 hover:bg-white/10 hover:text-white'
@@ -766,7 +800,7 @@ const LyricsDialog: React.FC<{
                       : 'text-slate-300 hover:bg-white/5'
                   }`}
                 >
-                  <span className="w-5 shrink-0 font-mono tabular-nums text-[10px] text-slate-300">
+                  <span className="w-5 shrink-0 font-mono tabular-nums text-[0.6875rem] text-slate-300">
                     {String(track.trackNumber ?? index + 1).padStart(2, '0')}
                   </span>
                   <span className="truncate">{track.name}</span>
@@ -785,7 +819,7 @@ const LyricsDialog: React.FC<{
                 return (
                   <p
                     key={`section-${lineIndex}`}
-                    className="mb-3 mt-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-300/90"
+                    className="mb-3 mt-5 text-[0.6875rem] font-semibold uppercase tracking-[0.18em] text-cyan-300/90"
                   >
                     {line.text.replace(/^\[|\]$/g, '')}
                   </p>
@@ -824,7 +858,7 @@ const LyricsDialog: React.FC<{
           <PlayerButton label={t('nextSong')} onClick={player.nextTrack}>
             <SkipForward size={17} aria-hidden="true" />
           </PlayerButton>
-          <span className="ml-2 font-mono tabular-nums text-[10px] text-slate-300">
+          <span className="ml-2 font-mono tabular-nums text-[0.6875rem] text-slate-300">
             {formatMusicTime(player.positionSeconds)} / {formatMusicTime(player.durationSeconds)}
           </span>
           <input

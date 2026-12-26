@@ -31,7 +31,7 @@
  *
  * Everything moves on the render clock (D-122), so the frame hold pins it.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BlendFunction, Effect, EffectAttribute } from 'postprocessing';
 import * as THREE from 'three';
@@ -39,6 +39,7 @@ import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { SHADOW_STASH } from '../../shaders/sunShadowChunks';
+import { ROOF_MASK_GLSL, roofPlane } from '../infrastructure/roofMask';
 
 /** The sun light `SunShadowRig` owns, found by name. */
 const SUN_LIGHT_NAME = 'sun-key-light';
@@ -56,7 +57,8 @@ const SUN_LIGHT_NAME = 'sun-key-light';
  */
 export const SUN_SHAFTS = {
   steps: 24,
-  scattering: 0.0012,
+  // Restrict scattering to light entering a roof opening, away from the camera.
+  scattering: 0.0048,
   /** Metres: the air in front of the camera fades in over this span. */
   nearFade: [1.5, 8] as const,
   /** Henyey-Greenstein asymmetry: flour dust scatters forward. */
@@ -106,6 +108,7 @@ uniform vec3 uBoxMax;
 uniform float uShadowBias;
 uniform float uStrength;
 uniform float uClock;
+${ROOF_MASK_GLSL}
 
 float sunShaftLattice( vec3 p ) {
   p = fract( p * 0.3183099 + vec3( 0.71, 0.113, 0.419 ) );
@@ -130,7 +133,7 @@ float sunShaftJitter( vec2 p ) {
 
 void mainImage( const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor ) {
   outputColor = inputColor;
-  if ( uStrength <= 0.0 || dot( uSunRadiance, vec3( 1.0 ) ) <= 0.0 ) return;
+  if ( uStrength <= 0.0 || uSunDirection.y <= .08 || dot( uSunRadiance, vec3( 1.0 ) ) <= 0.0 ) return;
 
   vec4 farView = uInvProjection * vec4( uv * 2.0 - 1.0, 1.0, 1.0 );
   vec3 rayView = farView.xyz / farView.w;
@@ -161,6 +164,9 @@ void mainImage( const in vec4 inputColor, const in vec2 uv, const in float depth
   float lit = 0.0;
   for ( int i = 0; i < ${SUN_SHAFTS.steps}; i++ ) {
     vec3 p = uCameraPosition + rd * ( tNear + ( float( i ) + jitter ) * stepLength );
+    vec2 skylight = p.xz + uSunDirection.xz * ( (${f(roofPlane)} - p.y) / uSunDirection.y );
+    float apertureWeight = millRoofMask(skylight, .65);
+    if (apertureWeight <= 0.) continue;
     vec3 s = ( uShadowMatrix * vec4( p, 1.0 ) ).xyz;
     // Outside the shadow map nothing is known: no beam rather than a wall of light.
     // With two cascades (stash scale in row 3, sunShadowChunks.ts) the outer
@@ -172,14 +178,20 @@ void mainImage( const in vec4 inputColor, const in vec2 uv, const in float depth
     float density = ${f(SUN_SHAFTS.densityFloor)}
       + ${f(SUN_SHAFTS.densitySwing)} * sunShaftGrain( p / ${f(SUN_SHAFTS.densityPeriod)} + drift );
     float t = tNear + ( float( i ) + jitter ) * stepLength;
-    lit += sunlit * density * smoothstep( ${f(SUN_SHAFTS.nearFade[0])}, ${f(SUN_SHAFTS.nearFade[1])}, t );
+    lit += apertureWeight * sunlit * density * smoothstep( ${f(SUN_SHAFTS.nearFade[0])}, ${f(SUN_SHAFTS.nearFade[1])}, t );
   }
   vec3 shaft = uSunRadiance * ( ${f(SUN_SHAFTS.scattering)} * phase * lit * stepLength * uStrength );
   outputColor = vec4( inputColor.rgb + shaft, inputColor.a );
 }
 `;
 
+const _sunPosition = new THREE.Vector3();
+const _targetPosition = new THREE.Vector3();
+
 export class SunShaftEffect extends Effect {
+  camera: THREE.Camera | null = null;
+  light: THREE.DirectionalLight | null = null;
+
   constructor() {
     const bounds = SITE_LAYOUT.factory.bounds;
     super('SunShaftEffect', FRAGMENT, {
@@ -201,57 +213,20 @@ export class SunShaftEffect extends Effect {
       ]),
     });
   }
-}
 
-const _sunPosition = new THREE.Vector3();
-const _targetPosition = new THREE.Vector3();
-
-/**
- * Mounts the effect into the parent `EffectComposer` and feeds it each frame,
- * at priority 0, before the composer's priority-1 render. Reads the light and
- * its shadow map as they were left by the previous frame's render, which is
- * the map the slab was lit with on that frame; the rig refits every third frame
- * (`SHADOW_REFIT_INTERVAL`), so the two never disagree by more than that.
- */
-export function SunShafts() {
-  const effect = useMemo(() => new SunShaftEffect(), []);
-  const scene = useThree((state) => state.scene);
-  const camera = useThree((state) => state.camera);
-  const disabled = useGraphicsStore((state) => state.graphics.perfDebug.disableLightShafts);
-  const reducedMotion = useReducedMotion();
-  // The dust drift's phase: render seconds, held by reduced motion and by a
-  // `holdFrame` (delta 0), clamped so a long frame cannot jump it.
-  const drift = useMemo(() => ({ time: 0 }), []);
-  const lightRef = useRef<THREE.DirectionalLight | null>(null);
-
-  useEffect(() => {
-    lightRef.current = null;
-  }, [scene]);
-  useEffect(() => {
-    SUN_SHAFT_STRENGTH.value = disabled ? 0 : 1;
-  }, [disabled]);
-  useEffect(
-    () => () => {
-      SUN_SHAFT_STRENGTH.value = 1;
-      effect.dispose();
-    },
-    [effect]
-  );
-
-  useFrame((_, delta) => {
+  /**
+   * The library calls this as the beams are drawn, just after the world. Any
+   * frame hook is too early: the camera may still move after it, and on every
+   * third frame (`SHADOW_REFIT_INTERVAL`) the world's own render draws the
+   * sun's map again, with another matrix.
+   */
+  override update(): void {
     if (SUN_SHAFT_STRENGTH.value === 0) return;
-    const u = effect.uniforms;
-    if (!reducedMotion && delta > 0) drift.time += Math.min(delta, 0.1);
-    let light = lightRef.current;
-    if (!light || !light.parent) {
-      const found = scene.getObjectByName(SUN_LIGHT_NAME);
-      light = found instanceof THREE.DirectionalLight ? found : null;
-      lightRef.current = light;
-    }
+    const { camera, light, uniforms: u } = this;
     const depthTexture = light?.shadow?.map?.depthTexture ?? null;
     const radiance = u.get('uSunRadiance')!.value as THREE.Vector3;
     // No light, no map yet, or a compare-less map: draw nothing.
-    if (!light || !light.visible || !depthTexture || depthTexture.compareFunction === null) {
+    if (!camera || !light?.visible || !depthTexture || depthTexture.compareFunction === null) {
       radiance.set(0, 0, 0);
       return;
     }
@@ -266,9 +241,44 @@ export function SunShafts() {
     radiance.set(light.color.r, light.color.g, light.color.b).multiplyScalar(light.intensity);
     (u.get('uInvProjection')!.value as THREE.Matrix4).copy(camera.projectionMatrixInverse);
     (u.get('uCameraWorld')!.value as THREE.Matrix4).copy(camera.matrixWorld);
-    camera.getWorldPosition(u.get('uCameraPosition')!.value as THREE.Vector3);
-    u.get('uClock')!.value = drift.time;
-  }, 0);
+    (u.get('uCameraPosition')!.value as THREE.Vector3).setFromMatrixPosition(camera.matrixWorld);
+  }
+}
+
+/** Mounts the effect into the parent `EffectComposer`, and finds it the sun and the drift's clock. */
+export function SunShafts() {
+  const effect = useMemo(() => new SunShaftEffect(), []);
+  const scene = useThree((state) => state.scene);
+  const camera = useThree((state) => state.camera);
+  const disabled = useGraphicsStore((state) => state.graphics.perfDebug.disableLightShafts);
+  const reducedMotion = useReducedMotion();
+  // The dust drift's phase: render seconds, held by reduced motion and by a
+  // `holdFrame` (delta 0), clamped so a long frame cannot jump it.
+  const drift = useMemo(() => ({ time: 0 }), []);
+
+  useEffect(() => {
+    effect.camera = camera;
+    effect.light = null;
+  }, [effect, camera, scene]);
+  useEffect(() => {
+    SUN_SHAFT_STRENGTH.value = disabled ? 0 : 1;
+  }, [disabled]);
+  useEffect(
+    () => () => {
+      SUN_SHAFT_STRENGTH.value = 1;
+      effect.dispose();
+    },
+    [effect]
+  );
+
+  useFrame((_, delta) => {
+    if (SUN_SHAFT_STRENGTH.value === 0) return;
+    if (!reducedMotion && delta > 0) drift.time += Math.min(delta, 0.1);
+    effect.uniforms.get('uClock')!.value = drift.time;
+    if (effect.light?.parent) return;
+    const found = scene.getObjectByName(SUN_LIGHT_NAME);
+    effect.light = found instanceof THREE.DirectionalLight ? found : null;
+  });
 
   return <primitive object={effect} dispose={null} />;
 }

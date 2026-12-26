@@ -150,6 +150,15 @@ if (stagingDirectory) {
     }
   }
 
+  // The School's address never changes, but its files come from the release.
+  const schoolPath = path.join(stagingDirectory, 'school', 'index.html');
+  if (
+    !fs.existsSync(schoolPath) ||
+    !fs.readFileSync(schoolPath, 'utf8').includes(`/${releaseMatrix.currentVersion}/assets/`)
+  ) {
+    failures.push('Staging must serve the current Mill School at /school/.');
+  }
+
   for (const directory of [
     stagingDirectory,
     path.join(stagingDirectory, releaseMatrix.currentVersion),
@@ -169,11 +178,14 @@ if (stagingDirectory) {
       ...fs.readFileSync(sitemapPath, 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g),
     ].map((match) => match[1]);
     if (
-      locations.length !== 2 ||
+      locations.length !== 3 ||
       !locations.includes('https://www.millos.net/') ||
-      !locations.includes(currentCanonicalUrl)
+      !locations.includes(currentCanonicalUrl) ||
+      !locations.includes('https://www.millos.net/school/')
     ) {
-      failures.push('Staged sitemap must identify the homepage and current simulator only.');
+      failures.push(
+        'Staged sitemap must identify the homepage, current simulator and Mill School only.'
+      );
     }
   }
 

@@ -41,6 +41,7 @@ import { MachineData } from '../../types';
 import { getMachineAssemblyScale, SILO_ACCESS_LAYOUT } from '../../constants/siteLayout';
 import { POLYGON_OFFSET, SURFACE_LAYERS } from '../../constants/renderLayers';
 import { MILL_LOAD_DIAL } from './machineFinishGeometry';
+import { MILL_AUTHORED, MILL_BANK, MILL_BANKS_ON } from '../../constants/millBank';
 import {
   ATLAS_COLS,
   ATLAS_H,
@@ -54,6 +55,9 @@ import {
   getMachineDecalAtlas,
   type DecalCell,
 } from './machineDecalAtlas';
+import { getMachinePlateAtlas, plateRect } from './machinePlateAtlas';
+import { artOn } from '../../runtime/artSwitches';
+import { PALLET_LINE, RING_PACKER_ID } from '../../constants/palletLineLayout';
 
 // The atlas (cells, painters, builder) lives in `machineDecalAtlas.ts` so the
 // startup bake worker can build it; re-exported for existing importers.
@@ -93,7 +97,7 @@ export const MACHINE_DECAL_CACHE_KEY = 'machineDecal_v2';
  */
 export const MACHINE_DECAL_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'machine-decal',
-  map: getMachineDecalAtlas(),
+  map: artOn('B10') ? getMachinePlateAtlas() : getMachineDecalAtlas(),
   alphaTest: 0.35,
   roughness: 0.72,
   metalness: 0,
@@ -276,6 +280,17 @@ export function planMachineDecals(subsets: MachineDecalSubsets): MachineDecalPla
   });
 
   subsets.mills.forEach((machine) => {
+    if (MILL_BANKS_ON) {
+      // One dial for the three machines; their one number is `millBankLettering.ts`.
+      const { dial } = MILL_BANK.plates;
+      const lift = SURFACE_LAYERS.machineDecal;
+      const [x, y, z, across] = [dial.x - lift, dial.y, dial.z, dial.diameter].map(
+        (metres) => metres * MILL_AUTHORED
+      );
+      push(machine, x, y, z, across, across, DECAL_CELL.motorLoadDial, -Math.PI / 2);
+      return;
+    }
+    // ART B11: the rest of this callback goes when B11 is on for good
     // The flat lower service strip keeps both placards off the cast shoulder.
     const identity = MACHINE_ID_CELLS[machine.id];
     if (identity === undefined) push(machine, 0, 1.08, 2.056, 0.9, 0.3, DECAL_CELL.namePlate);
@@ -321,7 +336,9 @@ export function planMachineDecals(subsets: MachineDecalSubsets): MachineDecalPla
       0.26,
       MACHINE_ID_CELLS[machine.id] ?? DECAL_CELL.namePlate
     );
-    push(machine, 0.86, 2.62, 1.825, 0.34, 0.34, DECAL_CELL.lockoutRoundel);
+    // B1's turning packer is open below its housing, so its roundel goes up beside the plate.
+    const ring = PALLET_LINE && machine.id === RING_PACKER_ID;
+    push(machine, 0.86, ring ? 3.6 : 2.62, 1.825, 0.34, 0.34, DECAL_CELL.lockoutRoundel);
     // The filled sack travels across the middle of this band, which is exactly
     // what happens on a real bagging line.
     push(machine, 0, 0.3, 2.14, 3.2, 0.28, DECAL_CELL.hazardChevron);
@@ -332,6 +349,8 @@ export function planMachineDecals(subsets: MachineDecalSubsets): MachineDecalPla
 
 /** uv rect of one atlas cell: (u0, v0, du, dv). */
 function cellRect(cell: DecalCell): readonly [number, number, number, number] {
+  if (artOn('B10')) return plateRect(cell);
+  // ART B10: goes when B10 is on for good, with the old painters' square cells
   const col = cell % ATLAS_COLS;
   const row = Math.floor(cell / ATLAS_COLS);
   return [col / ATLAS_COLS, row / ATLAS_ROWS, 1 / ATLAS_COLS, 1 / ATLAS_ROWS];

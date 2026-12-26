@@ -38,11 +38,18 @@ const GOLDEN_0B899E77: Record<string, string> = {
   floorAggregateNormal: '512x512::02537e068e618de5',
   enamelOrm: '256x256::f5b02b1fe4d5e43c',
   galvanizedOrm: '256x256::6aab236387c53478',
-  galvanizedNormalCorrugated: '256x256::490c9fcb78d16724',
-  galvanizedNormalFlat: '256x256::1f4ecd7963459768',
+  galvanizedNormalCorrugated: '256x256::35c59289cd602876',
+  galvanizedNormalFlat: '256x256::78be882715b4fbee',
   // Both maps match the published weathered brick generator (06d44cb0) byte for byte.
   'millFrontage.map': '256x256:srgb:f1f20398b17a72a3',
   'millFrontage.normalMap': '256x256::2604f35084e2e24c',
+  // The hall's brick, from the same picture with its burnt bricks lifted, and
+  // the painted brick inside (textures/hallBrick.ts), added 2026-12-24.
+  'millFrontage.hallBrick': '256x256:srgb:843df7e9cdaf515a',
+  // The mill's brick at life size (textures/millBrick.ts), added 2026-12-25.
+  'millFrontage.millBrick': '512x512:srgb:b65dfd8bf2927b62',
+  'millFrontage.millBrickNormal': '256x256::d323552c59de3074',
+  hallPaintedBrick: '256x256:srgb:ceb9d15f48dd34f7',
   millSkinNormal: '256x256::0afcbdc50e191a2e',
 };
 
@@ -51,6 +58,12 @@ const GOLDEN_0B899E77: Record<string, string> = {
  * atlases carry hand-built mip levels: `:mips<count>:<sha256 of all levels>`.
  */
 const GOLDEN_4DD77779: Record<string, string> = {
+  // The parish church's stone, slate and glass (textures/parishChurchTextures.ts), added
+  // 2026-12-24: painted in the workers now, not while the loading cover waits.
+  'parishChurch.color': '1024x1024:srgb:5a8c3badaea59695',
+  'parishChurch.normal': '1024x1024::ca8ff43d1f6f3a24',
+  'parishChurch.roughness': '1x64::a6eac794464f6d7e',
+  'parishChurch.glass': '512x512:srgb:47243b89664d4489',
   tankFarmPadColor: '512x1024:srgb:888cd9ca3d8fb526',
   // Leaf atlases re-pinned 2026-12-09 (D-132): leaf green with blue held low
   // (lit crowns had measured g/r 1.07-1.17 at noon, grey and "frosted").
@@ -71,7 +84,8 @@ const GOLDEN_4DD77779: Record<string, string> = {
 /** The mount-time terrain, sack cloth and spout maps, by direct generator call on 0dbb4ed6. */
 const GOLDEN_0DBB4ED6: Record<string, string> = {
   'terrainSurfaceMaps.grass': '512x512::ea751c120c4ab22e',
-  'terrainSurfaceMaps.tarmac': '256x256::d47e0b6cebee615f',
+  // Re-pinned 2026-12-25: sound tarmac, without the old cracks (finPaving).
+  'terrainSurfaceMaps.tarmac': '256x256::90523693259a84e3',
   'terrainSurfaceMaps.dirt': '512x512::761929a8e798f8ae',
   'terrainSurfaceMaps.macro': '256x256::0b30e730098c7b3e',
   terrainDirt: '256x256:srgb:678f35f8c71e0485',
@@ -81,16 +95,18 @@ const GOLDEN_0DBB4ED6: Record<string, string> = {
   // Re-pinned 2026-12-06 (Wave HR): velvety emerald meadow grass palette.
   // Re-pinned 2026-12-09 (D-133): grass albedo v3, base on GRASS_PALETTE.meadow
   // (#566939); the old base's red sat 37% under its green.
-  terrainGrass: '1024x1024:srgb:57ad28877e65d24d',
+  terrainGrass: '1024x1024:srgb:3c59d0c1ecc5fb03',
   'flourSackCloth.map': '256x256:srgb:37ea388885e8abd3',
   // Re-pinned 2026-12-06 (Wave IJ): enriched burlap weave/crease/hem relief.
   'flourSackCloth.normal': '256x256::36eecf5819f73586',
   'flourSackCloth.roughness': '256x256::062a86015853c761',
   spoutDetailNormal: '256x256::df4517730e743a02',
-  // Riverside station's roof (textures/railwayStationTiles.ts), added 2026-10-31.
-  // Re-pinned 2026-12-06 (Wave IK): warmer clay roof tile kiln variation.
-  railwayStationTiles: '256x256:srgb:20e330ece446468a',
-  // Its engine's steam puff (same module), added 2026-11-01.
+  // Riverside station's roof and platforms at life size (textures/stationSurfaces.ts), 2026-12-25.
+  'railwayStationTiles.map': '512x512:srgb:f36178ed8257cf38',
+  'railwayStationTiles.normalMap': '256x256::7e623770649bd113',
+  'railwayStationTiles.flags': '512x512:srgb:219ce07855408fdd',
+  'railwayStationTiles.flagsNormal': '512x512::42684ca65fd6c036',
+  // Its engine's steam puff (textures/railwayStationTiles.ts), added 2026-11-01.
   railwaySteamPuff: '64x64:srgb:c480410b282db97f',
   // Re-pinned 2026-12-06 (Wave IK): Cotswold cream/honey gravel footpaths.
   gravelPathColor: '512x512:srgb:94a93380bee7d0be',
@@ -100,9 +116,9 @@ const GOLDEN_0DBB4ED6: Record<string, string> = {
   pavedPathColor: '512x512:srgb:5e6bf0e6c2f7234c',
   pavedPathNormal: '512x512::91640795b0697478',
   pavedPathRoughness: '512x512::5ead6977fcc02b14',
-  canalMasonryColor: '512x512:srgb:26bca71c0e6086f7',
-  canalMasonryNormal: '512x512::e52946c3234d8f17',
-  canalMasonryRoughness: '512x512::24f77aad7dcd42ae',
+  canalMasonryColor: '512x512:srgb:0e64e54f0ae50085',
+  canalMasonryNormal: '512x512::bcae877aa0f49e1e',
+  canalMasonryRoughness: '512x512::328ad1d71a802d41',
   // Re-pinned 2026-12-06 (Wave IK): fractured granite railway ballast facet relief.
   railwayBallastColor: '512x512:srgb:0087764b75e8c4b5',
   railwayBallastNormal: '512x512::e36434bc017ecb15',
@@ -113,11 +129,12 @@ const GOLDEN_0DBB4ED6: Record<string, string> = {
   // Re-pinned 2026-12-06 (Wave II): crushed-basalt tarmac slopeScale 0.48.
   tarmacAggregateNormal: '512x512::7d6f234cb2fd891e',
   // Staff facilities pure-CPU RGBA textures (atlas, rug, and 9 tiled finishes).
-  facilityAtlas: '1024x1024:srgb:b00880069ff17448',
+  facilityAtlas: '1024x1024:srgb:f94bd38e9b63a371',
   facilityRug: '256x192:srgb:231ffab01f6348f2',
   facilityBlockwork: '256x256:srgb:f1944ebb09221757',
   facilityOakBoards: '256x256:srgb:5a7a9ea8da51d845',
-  facilityOakVeneer: '256x256:srgb:0e583e451b2aeae0',
+  // Re-pinned 2026-12-24: the staff rooms' new boards (B18, B19), at twice the size.
+  facilityOakVeneer: '512x512:srgb:24f179dd7d8fc41a',
   facilityFloorTile: '256x256:srgb:b5cb06b26ad6b3a0',
   facilitySafetyVinyl: '256x256:srgb:f8e15fb13a76006a',
   facilityMetroTile: '256x256:srgb:de99e83d07846377',
@@ -272,6 +289,21 @@ describe('scene texture startup bake', () => {
     const { preloadGenerativeTextures } = await import('./texturePreloader');
     await preloadGenerativeTextures();
     expect(generatedOnMainThread).toEqual(['v2-srgb:machine-instrument-screen-v1']);
+
+    // The hills (`hillMaps.ts`): their colours, their hedges and the woods that shape
+    // them come out of the bake as painted, and nothing of them is painted here.
+    const { hillCountryBake } = await import('../components/environment/hillCountry');
+    const hills = hillCountryBake();
+    expect(generatedOnMainThread).toEqual(['v2-srgb:machine-instrument-screen-v1']);
+    const sha = ({ buffer, byteOffset, byteLength }: ArrayBufferView) =>
+      createHash('sha256')
+        .update(new Uint8Array(buffer, byteOffset, byteLength))
+        .digest('hex');
+    const painted = a.startup.STARTUP_TEXTURE_RECIPES.hillCountry();
+    expect(hills.depth).toHaveLength(1024 * 1024);
+    expect(sha(hills.depth)).toBe(sha(painted.depth.image.data!));
+    expect(sha(hills.albedo.value!.image.data!)).toBe(sha(painted.albedo.image.data!));
+    expect(sha(hills.field.value!.image.data!)).toBe(sha(painted.field.image.data!));
 
     for (const name of names)
       for (const [key, texture] of texturesOf(name, c.scene.SCENE_TEXTURE_RECIPES[name]())) {

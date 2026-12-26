@@ -1,5 +1,5 @@
 import { render, fireEvent, screen, cleanup, act } from '@testing-library/react';
-import { it, expect, afterEach, beforeEach } from 'vitest';
+import { it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { setLocale } from '../../../i18n';
 import {
   buildShiftReport,
@@ -7,10 +7,12 @@ import {
 } from '../../../stores/operationsCampaignStore';
 import { useMaterialFlowStore as flow } from '../../../stores/materialFlowStore';
 import { useProductionStore } from '../../../stores/productionStore';
-import { emptyBook, offer, stepBook, readBook } from '../../../simulation/millTerms';
+import { useTruckScheduleStore } from '../../../stores/truckScheduleStore';
+import { emptyBook, offer, stepBook, readBook, type Mandate } from '../../../simulation/millTerms';
 import { mandatedChoice, type PricedOption } from '../../../simulation/partnerProposals';
-import { signCapacity } from '../../../systems/millBook';
+import { setMandate, signCapacity } from '../../../systems/millBook';
 import { MillBook } from './MillBook';
+import { openContractsBook } from './contractsBookFocus';
 import {
   capturePhysicalSession,
   encodePhysicalSession,
@@ -39,11 +41,13 @@ it('quotes, signs and follows the same contract in both languages without replac
   expect(useProductionStore.getState().productionSpeed).toBe(1.2);
   fireEvent.click(screen.getByRole('button', { name: 'Sign for 120 min' }));
   expect(signCapacity('grid')).toBe(false);
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'reserve' } });
+  // The partner's instruction is set beside its cards now (InstructionSelect), and
+  // changing it leaves the signed contract alone.
+  act(() => setMandate('surplus'));
   act(() => setLocale('pt-BR'));
-  expect(screen.getByText('Embalar 14.000 kg')).toBeVisible();
+  expect(screen.getByText('Ensacar 14.000 kg')).toBeVisible();
   expect(campaign.getState().shiftMetrics.book).toMatchObject({
-    mandate: 'reserve',
+    mandate: 'surplus',
     active: { buyer: 'bakers' },
   });
 });
@@ -56,6 +60,19 @@ it('locks specialty work without installation and preserves a signed liability t
   try {
     const saved = decodePhysicalSession(encodePhysicalSession(capturePhysicalSession()));
     expect(saved.operations.shiftMetrics.book?.active?.buyer).toBe('grid');
+    // An instruction retired since the save (FE8) goes back to the partner's own
+    // rule, with the contract kept; one still offered is left as it was.
+    for (const [mandate, read] of [
+      ['reserve', 'balanced'],
+      ['energy', 'balanced'],
+      ['surplus', 'surplus'],
+    ]) {
+      const old = JSON.parse(encodePhysicalSession(saved));
+      old.operations.shiftMetrics.book.mandate = mandate;
+      const { book } = decodePhysicalSession(JSON.stringify(old)).operations.shiftMetrics;
+      expect(book).toMatchObject({ mandate: read, active: { buyer: 'grid' } });
+      expect(setMandate(mandate as Mandate)).toBe(mandate === read);
+    }
     const broken = JSON.parse(encodePhysicalSession(saved));
     broken.operations.shiftMetrics.book.active.work.power = -1;
     expect(() => decodePhysicalSession(JSON.stringify(broken))).toThrow(
@@ -258,10 +275,68 @@ it('separates a held load from a truck that has already left', async () => {
   expect(screen.getByText('On the truck: 0 kg')).toBeVisible();
 });
 
-it('keeps a quote unsigned while its linked agreement is under review', async () => {
+// A handoff shift's forecast rests on the line rate. A contract is a line in
+// the book, which no season or handoff shift measures. The standing instruction
+// is set with the partner's settings (PartnerAgreements.test.tsx), and signing
+// leaves it alone.
+it('signs while a handoff shift holds the line rate, and keeps the instruction', async () => {
+  expect(setMandate('surplus')).toBe(true);
   render(<MillBook held />);
   fireEvent.click(screen.getByText('Capacity contracts'));
-  expect(await screen.findByRole('button', { name: /Signing opens after/ })).toBeDisabled();
-  expect(screen.queryByRole('button', { name: /Sign for/ })).toBeNull();
-  expect(campaign.getState().shiftMetrics.book?.active).toBeUndefined();
+  expect(await screen.findByRole('slider')).toBeDisabled();
+  expect(
+    screen.getByText(/The line rate stays as it is until the handoff shift ends/)
+  ).toBeVisible();
+  expect(screen.queryByRole('combobox', { name: /Partner instructions/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Sign for/ }));
+  expect(campaign.getState().shiftMetrics.book).toMatchObject({
+    mandate: 'surplus',
+    active: expect.anything(),
+  });
+});
+
+// Finding FE2: the window once counted truck slots times a full truck, so this
+// read 10,000 kg in plain text against an order book that owed 2,500 kg.
+it('forecasts what is owed, not what the slots could carry, and marks a target out of reach', async () => {
+  const s = campaign.getState();
+  const [rush] = s.orders;
+  campaign.setState({
+    orders: [
+      {
+        ...rush,
+        recipe: { ...rush.recipe, sourceMaterial: 'corn_grain', finishedMaterial: 'semolina' },
+        requiredKg: 2500,
+        shippedKg: 0,
+      },
+    ],
+    activeOrderId: rush.id,
+  });
+  useTruckScheduleStore.setState((state) => ({
+    truckSchedule: {
+      ...state.truckSchedule,
+      shipping: {
+        ...state.truckSchedule.shipping,
+        truckActive: true,
+        lifecyclePhase: 'approaching',
+      },
+    },
+  }));
+  render(<MillBook held={false} />);
+  fireEvent.click(screen.getByText('Capacity contracts'));
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Capacity contracts' }), {
+    target: { value: 'grid' },
+  });
+  const forecast = screen.getByText(/Next departure in about/);
+  expect(forecast).toHaveTextContent('2,500 kg');
+  expect(forecast).toHaveClass('text-amber-300');
+});
+
+it('opens at the buyer a settled contract or the debrief sends the player to', async () => {
+  render(<MillBook held={false} />);
+  expect(screen.queryByRole('combobox', { name: 'Capacity contracts' })).toBeNull();
+  act(() => openContractsBook('grid'));
+  expect(await screen.findByRole('combobox', { name: 'Capacity contracts' })).toHaveValue('grid');
+  await vi.waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByText('Capacity contracts').closest('summary'))
+  );
 });

@@ -43,7 +43,7 @@ Development workflow, environment setup, and coding conventions for MillOS.
 ### 1. Clone Repository
 
 ```bash
-git clone https://github.com/NellWatson/MillOS.git
+git clone https://github.com/NellInc/MillOS.git
 cd MillOS
 ```
 
@@ -61,9 +61,9 @@ Copy the example file:
 cp .env.local.example .env.local
 ```
 
-There is no build-time Gemini key. Enter it at runtime in the in-app AI/Gemini settings modal; it is
-stored only in browser localStorage under `millos-ai-config`. The only variable the example documents
-is the optional `VITE_ENABLE_SW=true` for testing the service worker on the dev server.
+There is no build-time AI key. Enter your own in the in-app AI settings; it is kept in the open
+page's memory only, so a reload forgets it. The browser's `millos-ai-config` entry holds preferences,
+never a key. The only variable the example documents is the optional `VITE_ENABLE_SW=true` for testing the service worker on the dev server.
 
 ### 4. Start Development Server
 
@@ -100,15 +100,27 @@ npm run build
 # Output directory: dist/
 ```
 
+### Checks for a new surface
+
+A new panel, card or dialog gets an accessibility scan: mount it on the real
+stores in a `*.axe.test.tsx` and pass it to `expectAccessible`
+(`src/test/axe.ts`). Contrast and target size need a drawn page;
+`npx playwright test e2e/master-refinement.spec.ts` checks them before a release.
+
+`npm run validate:returning-player` plays a built game headless, reloads it
+online and offline, and checks that the order, the stock and the Chronicle's
+shift came back. `--url=` runs it on a served site and `--write-save=<path>`
+keeps the save as a fixture. It takes the capture lock.
+
 ### Playtest instruments
 
-Three review instruments, run by name. None is a gate: `npm test` skips the two
-vitest ones (77 tests, all skipped unless their output variable is set), and
-the capture tool is not a test file. Times are from the 4 vCPU gate VM.
+Three review instruments, run by name. None is a gate: `npm test` skips every
+test in the vitest ones unless its output variable is set, and the capture tool
+is not a test file. Times are from the 4 vCPU gate VM.
 
 | Command | Writes (default) | Measures | Does not measure | Time |
 |---|---|---|---|---|
-| `npm run playtest:plant [-- --out=<file> --suite=<arm set> --shifts=N]` | `test-results/playtest/plant-measure.json` | The real central tick and stores for whole shifts at the standard pace: what the plant made, shipped, earned and spent per shift, per player arm (`plantMeasure.playtest.test.ts`; `--suite` picks levers, demand, packer, shipment, partner, grade, maintenance or ask) | A browser, rendering or the 3D scene; components' own steps are mirrored (trucks, the offline machine model, button presses), each named in the file's header; no safety hold or SCADA | About 1 minute for the default ten-shift run |
+| `npm run playtest:plant [-- --out=<file> --suite=<arm set> --shifts=N]` | `test-results/playtest/plant-measure.json` | The real central tick and stores for whole shifts at the standard pace: what the plant made, shipped, earned and spent per shift, per player arm (`plantMeasure.playtest.test.ts`; `--suite` picks levers, demand, packer, shipment, partner, grade, maintenance, ask, contracts or size) | A browser, rendering or the 3D scene; components' own steps are mirrored (trucks, the offline machine model, button presses), each named in the file's header; no safety hold or SCADA | About 1 minute for the default ten-shift run |
 | `npm run playtest:chronicle [-- --out=<dir> --seeds=N --styles=a,b --lengths=short,full --shard=i/n]` | `test-results/playtest/chronicle-probe/` (one JSON per run) | A signed Chronicle played on that same plant, every close read from the report the real tick wrote: trial medals, the fund and the score, for the idle, attentive and skilled styles (`chronicleProbe.playtest.test.ts`); `--gates=<dir>` reads earlier runs and checks the gates without playing | Real players: three fixed styles; what the plant harness leaves out; no E-stop | About 1 minute for one idle 27-shift run; the default sweep is 48 runs, so split it with `--shard` |
 | `npm run playtest:surfaces -- --base-url=<served build> [--out=<dir> --only=a,b\|final --lang=en\|pt-BR\|all --viewport=desktop,narrow,phone,upright\|all --seed-dir=<dir>]` | `test-results/playtest-surfaces/` (JPEGs and `manifest.json`) | A built app in headless Chromium, played as a player (dock, keys, 4x waits): one frame per changed surface in English and Brazilian Portuguese, on a desktop, a 390 px window, a landscape touch phone (844x390, scale 2) and one upright frame (the rotate notice), with console errors, page errors, failed requests, `title` tooltips and cut text per frame. `--seed-dir` loads far states as a returning player's saved game (one JSON of localStorage keys per state), and the manifest names the seed of every frame taken on one | The 3D scene (render-only systems are off unless `--full-scene`, so it is dark); a real phone's browser chrome and safe areas; frame rate; seeded states are not reached by play | 3 to 22 minutes a variant on software GL (about 3 FPS), after a build and `vite preview` |
 
@@ -116,9 +128,19 @@ The default suite (`measure`) runs the older arms a, b and c, which answer
 every service "run on"; it does not produce the no-input figures quoted in
 `CLAUDE.md` and the decision log. Those come from
 `npm run playtest:plant -- --suite=partner`, arm p: ten shifts, 52 orders on
-time, none late, net 42,593.2, graded A in every shift (about 1.2 minutes for
-its three arms). `--suite=ask` runs the arms behind `DELEGATION_EVIDENCE`
-(about 7 minutes) and checks every claim there, the null ones included.
+time, none late, net 42,593.2, graded A in every shift. Its arms `season` and
+`seasons` play the same ten shifts with the default cooperative season, once and
+back to back, and must also leave nothing late. `--suite=ask` runs the arms behind `DELEGATION_EVIDENCE`
+(about 7 minutes) and checks every claim there, the null ones included, except
+those whose label names another block: `contracts:` and `size:` claims are checked
+by `--suite=contracts` and `--suite=size`.
+
+Two more files play the same plant. `partnerInstructions.playtest.test.ts`
+(`MILLOS_PLANT_INSTRUCTIONS_OUT=<file>`) compares the partner's standing
+instructions, so that one no better than another on anything is not offered.
+`unsettled.playtest.test.ts` (`MILLOS_PLANT_UNSETTLED_OUT=<file>`) plays the
+unsettled mill on four charter seeds, with each card agreed, turned down, left,
+or answered after ringing the haulier.
 
 The floor arms behind the delegation rule's intake, temper and incident claims
 (`plantFloor.playtest.test.ts`, on the same plant) run by their output

@@ -40,6 +40,8 @@ export const TEMPER_WINDOW_MINUTES = 20;
 export interface TemperFacts {
   /** The Chronicle's closed shifts when raised: one card per shift. */
   shiftIndex: number;
+  /** When the charter was signed (campaign minute); absent in saves from before it was kept. */
+  signedAtMinute?: number;
   cropYear: number;
   /** The moisture of the wettest silo's wheat that drying would help (%). */
   moisturePct: number;
@@ -90,7 +92,9 @@ export const temperKind: ProposalKindDefinition<'temper'> = {
   raise(world: PlantWorld) {
     const facts = world.temper?.raise;
     if (!facts) return [];
-    return [{ subject: `temper-${facts.cropYear}-${facts.shiftIndex}`, facts }];
+    // Crop years and shifts count from one again under the next charter.
+    const charter = facts.signedAtMinute === undefined ? '' : `-${facts.signedAtMinute}`;
+    return [{ subject: `temper-${facts.cropYear}-${facts.shiftIndex}${charter}`, facts }];
   },
   price(optionId, facts): OptionPrice {
     const stamp = temperStamp(facts, optionId);
@@ -185,6 +189,7 @@ export function sanitizeTemperFacts(value: Record<string, unknown>): TemperFacts
     return null;
   return {
     shiftIndex: value.shiftIndex as number,
+    ...(num('signedAtMinute') ? { signedAtMinute: value.signedAtMinute as number } : {}),
     cropYear: value.cropYear as number,
     moisturePct: value.moisturePct as number,
     base: value.base as number,

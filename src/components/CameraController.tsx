@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useLayoutEffect } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { create } from 'zustand';
@@ -27,6 +27,10 @@ import {
   shouldPreventNavigationDefault,
   syncOrbitTargetToAcceptedTranslation,
 } from '../utils/cameraNavigation';
+import { artOn } from '../runtime/artSwitches';
+import { createFlightFrame, planFlight, type FlightPlan } from './camera/flightPlan';
+import { useRideStore } from './camera/rideStore';
+import { dissolveView } from './camera/viewDissolve';
 
 // Movement key tracking
 const pressedKeys = new Set<string>();
@@ -176,7 +180,14 @@ export const CAMERA_PRESETS: CameraPreset[] = [
 ];
 
 // Store for camera preset state
+type OrbitSnapshot = Pick<
+  CameraStore,
+  'activePreset' | 'targetPosition' | 'targetLookAt' | 'targetFov'
+>;
 interface CameraStore {
+  readOrbit?: () => OrbitSnapshot | undefined;
+  /** Identity of a player-requested constraint view. Other flights have no pointer. */
+  constraintFlight?: THREE.Vector3 | null;
   activePreset: number | null;
   targetPosition: THREE.Vector3 | null;
   targetLookAt: THREE.Vector3 | null;
@@ -278,7 +289,10 @@ export const CameraController: React.FC<CameraControllerProps> = ({
   autoRotateEnabled = IDLE_ORBIT_DEFAULT,
   targetSpeed = IDLE_ORBIT_RADIANS_PER_SECOND,
 }) => {
-  const { camera } = useThree();
+  const { camera, gl, clock } = useThree();
+  const showConstraint = useCameraStore(
+    (s) => !!s.targetPosition && s.targetPosition === s.constraintFlight && !s.isAnimating
+  );
   const {
     activePreset,
     targetPosition,
@@ -298,11 +312,35 @@ export const CameraController: React.FC<CameraControllerProps> = ({
       cancelAnimation: s.cancelAnimation,
     }))
   );
+  // Read on demand. Manual navigation clears the flight targets, and auto
+  // rotation can move the eye even while a preset is still selected.
+  useEffect(() => {
+    const readOrbit = () => {
+      const controls = orbitControlsRef?.current;
+      if (!controls) return;
+      return {
+        activePreset: useCameraStore.getState().activePreset,
+        targetPosition: camera.position.clone(),
+        targetLookAt: controls.target.clone(),
+        targetFov: camera instanceof THREE.PerspectiveCamera ? camera.fov : 65,
+      };
+    };
+    useCameraStore.setState({ readOrbit });
+    return () => {
+      if (useCameraStore.getState().readOrbit === readOrbit)
+        useCameraStore.setState({ readOrbit: undefined });
+    };
+  }, [camera, orbitControlsRef]);
   const reducedMotion = useReducedMotion();
   const animationProgress = useRef(0);
   const animationStartPosition = useRef(new THREE.Vector3());
   const animationStartLookAt = useRef(new THREE.Vector3());
   const animationStartFov = useRef(65);
+  /** Art entry H1: the way of the flight now running, planned on its first frame. */
+  const flight = useRef<{ plan: FlightPlan; at: number; cut: boolean; asked: boolean } | null>(
+    null
+  );
+  const flightFrame = useRef(createFlightFrame());
   const previousCameraPosition = useRef(new THREE.Vector3());
   const cameraPositionInitialized = useRef(false);
   const currentSpeed = useRef(0);
@@ -521,9 +559,68 @@ export const CameraController: React.FC<CameraControllerProps> = ({
       orbitControlsRef.current.autoRotateSpeed = 0;
     }
 
-    // Handle preset animation from a fixed starting pose. The prior recursive
-    // lerp never followed a predictable easing curve and could stop short.
-    if (isAnimating && targetPosition && targetLookAt && !hasManualInput) {
+    // Read live: until React has drawn again this frame loop still holds the last
+    // render's `isAnimating`, and a flight just ended started over from its first pose.
+    const flying = isAnimating && useCameraStore.getState().isAnimating;
+    if (
+      artOn('H1') &&
+      !reducedMotion &&
+      flying &&
+      targetPosition &&
+      targetLookAt &&
+      !hasManualInput &&
+      camera instanceof THREE.PerspectiveCamera
+    ) {
+      const now = (flight.current ??= {
+        plan: planFlight(
+          {
+            eye: camera.position.toArray(),
+            target: (orbitControlsRef?.current?.target ?? targetLookAt).toArray(),
+            fov: camera.fov,
+          },
+          { eye: targetPosition.toArray(), target: targetLookAt.toArray(), fov: targetFov }
+        ),
+        at: 0,
+        cut: false,
+        asked: false,
+      });
+      const { plan } = now;
+      now.at += movementDelta;
+      if (!now.cut && now.at >= plan.cutAt) {
+        // The camera waits the one frame it takes to keep the old picture.
+        now.at = plan.cutAt - 1e-4;
+        // A ride that is wanted has asked for its own change-over, and ends this flight with it.
+        if (!now.asked && !useRideStore.getState().wanted) {
+          now.asked = true;
+          dissolveView(
+            gl,
+            () => clock.elapsedTime,
+            () => {
+              now.cut = true;
+            },
+            plan.melt,
+            plan.hold
+          );
+        }
+      }
+      const frame = plan.sample(now.at, flightFrame.current);
+      const arrived = now.at >= plan.seconds;
+      if (arrived) camera.position.copy(targetPosition);
+      else camera.position.set(...frame.eye);
+      const looked = orbitControlsRef?.current?.target ?? _lookOffset;
+      if (arrived) looked.copy(targetLookAt);
+      else looked.set(...frame.target);
+      camera.lookAt(looked);
+      camera.fov = arrived ? targetFov : frame.fov;
+      camera.updateProjectionMatrix();
+      if (arrived) {
+        flight.current = null;
+        clearAnimation();
+      }
+    } else if (flying && targetPosition && targetLookAt && !hasManualInput) {
+      // ART H1: this branch stays for reduced motion alone when H1 is on for good.
+      // Handle preset animation from a fixed starting pose. The prior recursive
+      // lerp never followed a predictable easing curve and could stop short.
       // Reduced motion cuts straight to the destination through the same path.
       const animationDuration = reducedMotion ? 0.001 : 0.9;
       animationProgress.current += movementDelta / animationDuration;
@@ -614,12 +711,14 @@ export const CameraController: React.FC<CameraControllerProps> = ({
     idleOrbitBlocked.current = false;
   }, [autoRotateEnabled]);
 
-  // Reset animation progress when target changes
-  useEffect(() => {
+  // Reset animation progress when target changes. Before the next frame: a frame
+  // drawn first would start the flight from where the last one began, or from nowhere.
+  useLayoutEffect(() => {
     if (isAnimating) {
       // A new flight is a new view, which the idle orbit may try again.
       idleOrbitBlocked.current = false;
       animationProgress.current = 0;
+      flight.current = null;
       animationStartPosition.current.copy(camera.position);
       if (camera instanceof THREE.PerspectiveCamera) animationStartFov.current = camera.fov;
       if (orbitControlsRef?.current) {
@@ -630,8 +729,56 @@ export const CameraController: React.FC<CameraControllerProps> = ({
     }
   }, [camera, isAnimating, orbitControlsRef, targetLookAt, targetPosition]);
 
-  return null;
+  return showConstraint && activePreset !== null ? (
+    <ConstraintPointer preset={CAMERA_PRESETS[activePreset]} />
+  ) : null;
 };
+
+// Mark a shared work area. A single load or a particular packer cannot be
+// inferred from a pooled stock reading. Use the render clock even in a hold.
+function ConstraintPointer({ preset }: { preset: CameraPreset }) {
+  const elapsed = useRef(0);
+  useFrame((_, delta) => {
+    elapsed.current += delta;
+    if (elapsed.current < 5) return;
+    const camera = useCameraStore.getState();
+    if (
+      !camera.isAnimating &&
+      camera.constraintFlight &&
+      camera.targetPosition === camera.constraintFlight
+    )
+      useCameraStore.setState({ constraintFlight: null });
+  });
+  const [x, y, z] =
+    preset.name === 'Shipping'
+      ? SITE_LAYOUT.docks.shipping.bayCentre
+      : preset.name === 'Milling'
+        ? SITE_LAYOUT.machines.rollerMills[2].position
+        : preset.target;
+  const height = preset.name === 'Shipping' ? 6 : preset.name === 'Milling' ? 4.5 : y + 3;
+  return (
+    <group position={[x, height, z]} rotation={[Math.PI, 0, 0]}>
+      <mesh renderOrder={990}>
+        <coneGeometry args={[0.94, 1.95, 6]} />
+        <meshBasicMaterial
+          color="#0b1923"
+          depthTest={false}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </mesh>
+      <mesh renderOrder={991}>
+        <coneGeometry args={[0.74, 1.5, 6]} />
+        <meshBasicMaterial
+          color="#67e8f9"
+          depthTest={false}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </mesh>
+    </group>
+  );
+}
 
 /**
  * Camera Bounds Tracker
@@ -748,14 +895,14 @@ export const CameraPresetIndicator: React.FC = () => {
         {CAMERA_PRESETS.map((_, i) => (
           <div
             key={i}
-            className={`w-4 h-4 rounded text-[9px] font-mono flex items-center justify-center transition-colors motion-reduce:transition-none ${
+            className={`w-4 h-4 rounded text-[0.6875rem] font-mono flex items-center justify-center transition-colors motion-reduce:transition-none ${
               i === activePreset ? 'bg-cyan-700 text-white' : 'bg-slate-800 text-white/70'
             }`}
           >
             {i + 1}
           </div>
         ))}
-        <div className="w-4 h-4 rounded text-[9px] font-mono flex items-center justify-center bg-slate-800 text-white/70 ml-1">
+        <div className="w-4 h-4 rounded text-[0.6875rem] font-mono flex items-center justify-center bg-slate-800 text-white/70 ml-1">
           0
         </div>
       </div>

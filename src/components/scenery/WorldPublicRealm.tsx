@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { CASTLE_COURT_BUILT } from '../../constants/castleCourt';
 import {
   STEP_FREE_PATHS,
   HILL_WALK,
@@ -9,11 +10,14 @@ import {
 import { CastleAccessTrail } from './CastleAccessTrail';
 import { MeadowStop } from './MeadowStop';
 import * as THREE from 'three';
-import { PlotGeometry } from '../../utils/authoredPlotGeometry';
+import { GardenPlot as PlotGeometry } from '../garden/gardenPlot';
+import { SPECIES } from '../garden/plantMarks';
 import { addVillageFlower } from './VillageGardens';
 import { CANAL_BOAT_BERTH, SITE_LAYOUT, landmarkLocalToWorld } from '../../constants/siteLayout';
 import {
   WORLD_CRAFT_PALETTE as P,
+  SCHOOL_YARD,
+  SCHOOL_YARD_LAID,
   VILLAGE_REALM_PATHS,
   WORLD_REALM_PATHS,
   MEADOW_WALK,
@@ -33,22 +37,38 @@ import { sampleTerrainGroundHeight } from '../terrain/splatMapGenerator';
 import { getTerrainGridSegments } from '../terrain/terrainTypes';
 import { applyWorldSurface, composeWorldSurface } from '../../utils/worldSurface';
 import { receiveHarvestLight } from './harvestLights';
+import { WheatGround } from '../wheat/WheatPlot';
+import { artOn } from '../../runtime/artSwitches';
+import { flagLie, WET_FLAGS } from '../../shaders/wetGround';
+import { keepSteady } from './steadyRail';
+import { useArtSwitch } from '../../runtime/useArtSwitch';
+import { CHURCH_PATHS, CHURCH_STREET_WALLS } from '../../constants/parishChurchLayout';
+import { STREETS_CHURCHYARD, STREETS_PAVED } from '../../constants/villageStreets';
+import { MILL_FENCE_WALK, VALLEY_WALK_PATHS } from '../../constants/valleyWalk';
+import { addWalkFurniture } from './valleyWalk/walkFurniture';
+import { ValleyWalk } from './valleyWalk/ValleyWalk';
 import { useGraphicsStore } from '../../stores/graphicsStore';
+import { addFieldRails } from './farmFieldCraft';
+import { buildCanalBridgeSteps } from './canalBridgeSteps';
 
 type Ground = (x: number, z: number) => number;
 const flat: Ground = () => EXTERIOR_LAYERS.ground;
-const material = applyWorldSurface(
-  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }),
-  'masonry',
-  {
-    lichen: 0,
-    macroPeriod: 3.2,
-    macro: 0.16,
-    mesoPeriod: 0.28,
-    meso: 0.18,
-    reliefMetres: 0.016,
-  }
-);
+const realmSolid = () =>
+  applyWorldSurface(
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }),
+    'masonry',
+    {
+      lichen: 0,
+      macroPeriod: 3.2,
+      macro: 0.16,
+      mesoPeriod: 0.28,
+      meso: 0.18,
+      reliefMetres: 0.016,
+      weatherWet: artOn('finSky'),
+      snows: true,
+    }
+  );
+const material = realmSolid();
 export const REALM_PAVING_MATERIAL = new THREE.MeshStandardMaterial({
   vertexColors: true,
   roughness: 0.84,
@@ -81,7 +101,25 @@ export const WORLD_REALM_PAVING_MATERIAL = applyWorldSurface(worldRealmPavingBas
   edge: 0,
   lichen: 0,
   weatherWet: true,
+  wetPools: artOn('finSky') ? WET_FLAGS.hold : 0.9,
 });
+
+/** Each flag's own lie, for the water on it (finSky): `flagLie` in place of a `uv` no map reads. */
+const FLAGS_LIE = artOn('finSky');
+function layFlag(flag: THREE.BufferGeometry, worn: number): THREE.BufferGeometry {
+  if (!FLAGS_LIE) return flag;
+  flag.computeBoundingBox();
+  const { min, max } = flag.boundingBox!;
+  const at = flag.getAttribute('position');
+  const uv = flag.getAttribute('uv');
+  const [width, length] = [max.x - min.x, max.z - min.z];
+  for (let i = 0; i < at.count; i++) {
+    const u = (at.getX(i) - min.x) / width,
+      v = (at.getZ(i) - min.z) / length;
+    uv.setXY(i, ...flagLie(u, v, width, length, (min.x + max.x) / 2, (min.z + max.z) / 2, worn));
+  }
+  return flag;
+}
 
 /**
  * The cereal field's soil. It shared the paving's flat vertex-coloured finish
@@ -114,7 +152,10 @@ export const FARM_SOIL_MATERIAL = composeWorldSurface(
       dust: 0,
       edge: 0,
       lichen: 0,
+      weatherWet: true,
+      wetPools: 0.5,
       tilled: true,
+      snows: 'soil',
       mesoPeriod: 0.165,
       meso: 0.21,
       reliefMetres: 0.017,
@@ -203,6 +244,9 @@ function patch(
 const FLAG_COURSE = 0.6;
 const FLAG_LENGTH = 0.9;
 const FLAG_JOINT = 0.02;
+/** Lime and dirt, a little darker than the stones. */
+const FLAG_POINTING = '#6b6557';
+const JOINTS_POINTED = artOn('endSquare');
 
 /**
  * A square or court laid as flagstones: courses along X in running bond, each
@@ -217,13 +261,38 @@ function flagstones(
   z: number,
   width: number,
   depth: number,
-  ground: Ground = flat
+  ground: Ground = flat,
+  covered?: { minX: number; maxX: number; minZ: number; maxZ: number },
+  courts: readonly RealmPatch[] = [],
+  shade = 1
 ) {
   const x0 = x - width / 2,
     x1 = x + width / 2,
     z0 = z - depth / 2,
     z1 = z + depth / 2;
   const tone = new THREE.Color();
+  // ART endSquare: goes when it is on for good. The setts' picture lay open in the joints, a light
+  // stone and a dark joint by turns, and read as dashes.
+  const point = (ax: number, bx: number, az: number, bz: number) => {
+    const [l, r, f, k] = [Math.max(x0, ax), Math.min(x1, bx), Math.max(z0, az), Math.min(z1, bz)];
+    if (!JOINTS_POINTED || ground !== flat || r - l < 1e-6 || k - f < 1e-6) return;
+    const strip = new THREE.PlaneGeometry(r - l, k - f)
+      .rotateX(-Math.PI / 2)
+      .translate((l + r) / 2, 0, (f + k) / 2);
+    const inside = covered && {
+      x: (covered.minX + covered.maxX) / 2,
+      z: (covered.minZ + covered.maxZ) / 2,
+      halfX: (covered.maxX - covered.minX) / 2,
+      halfZ: (covered.maxZ - covered.minZ) / 2,
+    };
+    for (const g of outsideFinishedSurfaces(strip, inside ? [...courts, inside] : courts)) {
+      b.add(layFlag(g.translate(0, ground(0, 0), 0), 0), FLAG_POINTING);
+    }
+  };
+  const half = FLAG_JOINT / 2;
+  for (const edge of [x0, x1]) point(edge - half, edge + half, z0, z1);
+  for (let z = z0; z < z1 - 1e-6; z += FLAG_COURSE) point(x0 + half, x1 - half, z - half, z + half);
+  point(x0 + half, x1 - half, z1 - half, z1);
   for (let row = 0; z0 + row * FLAG_COURSE < z1 - 1e-6; row++) {
     const front = z0 + row * FLAG_COURSE,
       back = Math.min(z1, front + FLAG_COURSE);
@@ -234,17 +303,24 @@ function flagstones(
         c = Math.min(x1, left + FLAG_LENGTH);
       const w = c - a - FLAG_JOINT,
         d = back - front - FLAG_JOINT;
+      if (c < x1 - half) point(c - half, c + half, front + half, back - half);
       if (w < 0.08 || d < 0.08) continue;
+      if (covered && a > covered.minX && c < covered.maxX)
+        if (front > covered.minZ && back < covered.maxZ) continue;
       const cx = (a + c) / 2,
         cz = (front + back) / 2;
       // Each stone a shade apart: a stable hash of its course and place.
       const shift = Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453;
-      tone.set(realmPavingColour(cx, cz)).multiplyScalar(0.9 + 0.14 * (shift - Math.floor(shift)));
-      const g = new THREE.PlaneGeometry(w, d, 1, 1).rotateX(-Math.PI / 2).translate(cx, 0, cz);
-      const pos = g.getAttribute('position');
-      for (let i = 0; i < pos.count; i++) pos.setY(i, ground(pos.getX(i), pos.getZ(i)));
-      g.computeVertexNormals();
-      b.add(g, `#${tone.getHexString()}`);
+      tone
+        .set(realmPavingColour(cx, cz))
+        .multiplyScalar(shade * (0.9 + 0.14 * (shift - Math.floor(shift))));
+      const stone = new THREE.PlaneGeometry(w, d, 1, 1).rotateX(-Math.PI / 2).translate(cx, 0, cz);
+      for (const g of outsideFinishedSurfaces(stone, courts)) {
+        const pos = g.getAttribute('position');
+        for (let i = 0; i < pos.count; i++) pos.setY(i, ground(pos.getX(i), pos.getZ(i)));
+        g.computeVertexNormals();
+        b.add(layFlag(g, 0.5), `#${tone.getHexString()}`);
+      }
     }
   }
 }
@@ -293,7 +369,8 @@ function route(
   // Longer flagstones along straight towpaths; keep the finer courses at corners.
   // Continuous bound gravel with brick margins along the flat Meadow link.
   // The wider waiting apron uses flagstones, like the bus shelter at the mill.
-  const gravel = path !== MEADOW_APRON && MEADOW_WALK.includes(path);
+  const gravel =
+    (path !== MEADOW_APRON && MEADOW_WALK.includes(path)) || VALLEY_WALK_PATHS.includes(path);
   const n = Math.ceil(length / (gravel ? 12 : ground !== flat && length > 18 ? 1.6 : 1.2)),
     pitch = length / n;
   // Colour variation supplies joints with no individual tile meshes or textures.
@@ -317,7 +394,7 @@ function route(
         const p = tile.getAttribute('position');
         for (let j = 0; j < p.count; j++) p.setY(j, ground(p.getX(j), p.getZ(j)));
         tile.computeVertexNormals();
-        b.add(tile, colour);
+        b.add(gravel ? tile : layFlag(tile, side ? 0.55 : 1), colour);
       }
     }
 }
@@ -384,6 +461,21 @@ function planter(
   for (let i = 0; i < count; i++) {
     const px = x - width / 2 + 0.35 + (i * (width - 0.7)) / (count - 1);
     const pz = z + Math.sin(x + z + i) * Math.min(depth * 0.12, 0.24);
+    if (b.planted) {
+      const deep = Math.min(depth * 0.3, 0.32);
+      b.leaves([px, y + 0.4, pz], [0.3, 0.2, deep], P.leaf, SPECIES.geranium);
+      for (const side of [-1, 1]) {
+        const out = side * (0.5 + 0.3 * Math.sin(px * 5));
+        b.bloom(
+          [px + side * 0.11, y + 0.57, pz + out * deep],
+          0.07,
+          blooms[(palette + i + (side > 0 ? 1 : 0)) % blooms.length],
+          [side * 0.2, 1, out]
+        );
+      }
+      continue;
+    }
+    // ART E3: the rest of this loop goes when E3 is on for good.
     // Three closed, ridged leaves use 18 faces, replacing the old 20-face mound.
     // Their soil-seated tips stay inside the rim even on the narrow farm beds.
     for (let leaf = 0; leaf < 3; leaf++) {
@@ -451,11 +543,84 @@ function drain(
   yaw = 0,
   ground: Ground = flat
 ) {
+  // ART finStreets: the long bars alone go when it is on for good.
+  if (STREETS_PAVED) return grating(b, x, z, length, yaw, ground);
   const start = b.parts.length;
   b.box([0.22, 0.025, length], [0, 0.004, 0], P.iron);
   for (let i = 0; i < Math.floor(length / 0.45); i++)
     b.box([0.2, 0.016, 0.045], [0, 0.025, -length / 2 + 0.16 + i * 0.45], P.slate);
   b.parts.slice(start).forEach((g) => g.rotateY(yaw).translate(x, ground(x, z), z));
+}
+
+/**
+ * The same drain let into the flags (`DRAINED` is cut out of them), in their mesh and at their
+ * level: from a few metres off their depth bias drew them over an iron frame that stood 16 mm
+ * proud, and only its far-apart crossbars were left. Two iron rails, and bars and slots by turns.
+ */
+function grating(b: PlotGeometry, x: number, z: number, length: number, yaw: number, at: Ground) {
+  const start = b.parts.length;
+  const strip = (width: number, along: number, cx: number, cz: number, hue: string) =>
+    b.add(new THREE.PlaneGeometry(width, along).rotateX(-Math.PI / 2).translate(cx, 0, cz), hue);
+  const [half, rail] = [DRAIN_HALF, 0.034];
+  for (const side of [-1, 1]) strip(rail, length, side * (half - rail / 2), 0, '#5d5a52');
+  const strips = 2 * Math.round(length / 0.064) + 1;
+  for (let i = 0; i < strips; i++)
+    strip(
+      2 * (half - rail),
+      length / strips,
+      0,
+      ((i + 0.5) / strips - 0.5) * length,
+      i % 2 ? '#1b1a17' : '#54514a'
+    );
+  for (const g of b.parts.slice(start)) {
+    g.rotateY(yaw).translate(x, 0, z);
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) p.setY(i, at(p.getX(i), p.getZ(i)));
+  }
+}
+const DRAIN_HALF = 0.12;
+/** The places of the gratings, which the flags leave open (finStreets). */
+const DRAINED: readonly RealmPatch[] = STREETS_PAVED
+  ? [
+      { x: 0, z: -30, halfX: 2, halfZ: DRAIN_HALF },
+      { x: -17.75, z: -15, halfX: DRAIN_HALF, halfZ: 1.1 },
+      { x: 14.4, z: 40, halfX: DRAIN_HALF, halfZ: 1.2 },
+    ]
+  : [];
+const WORLD_DRAIN: RealmPatch = { x: -80.2, z: 132.5, halfX: 3, halfZ: DRAIN_HALF };
+
+/** The village's flags are a shade darker with finStreets, as the footways in the paving sheet are. */
+const VILLAGE_FLAG_SHADE = STREETS_PAVED ? 0.82 : 1;
+
+/** Flagstones round the schoolhouse, with a brick course where they meet the grass (ART F8). */
+function schoolYard(b: PlotGeometry) {
+  const { minX, maxX, minZ, maxZ, house, margin } = SCHOOL_YARD;
+  const [x, z] = [(minX + maxX) / 2, (minZ + maxZ) / 2];
+  const laid = [...SCHOOL_YARD_LAID, ...DRAINED];
+  flagstones(b, x, z, maxX - minX, maxZ - minZ, flat, house, laid, VILLAGE_FLAG_SHADE);
+  // Bricks laid on edge, side by side along the three margins.
+  const course = (alongX: boolean, from: number, to: number, at: number) => {
+    const n = Math.round((to - from) / 0.72);
+    const pitch = (to - from) / n;
+    for (let i = 0; i < n; i++) {
+      const middle = from + (i + 0.5) * pitch;
+      const shift = Math.sin(middle * 41.3 + at * 7.7) * 43758.5453;
+      const tone = new THREE.Color(P.brick).multiplyScalar(
+        0.86 + 0.24 * (shift - Math.floor(shift))
+      );
+      const g = new THREE.PlaneGeometry(
+        alongX ? pitch - 0.012 : margin - 0.012,
+        alongX ? margin - 0.012 : pitch - 0.012
+      )
+        .rotateX(-Math.PI / 2)
+        .translate(alongX ? middle : at, 0, alongX ? at : middle);
+      for (const brick of outsideFinishedSurfaces(g, SCHOOL_YARD_LAID))
+        b.add(brick, `#${tone.getHexString()}`);
+    }
+  };
+  course(true, minX, maxX + margin, minZ - margin / 2);
+  course(true, minX, maxX + margin, maxZ + margin / 2);
+  course(false, minZ, maxZ, maxX + margin / 2);
 }
 
 function villageRealm() {
@@ -470,56 +635,121 @@ function villageRealm() {
   const finished: RealmPatch[] = [];
   const lay = (x: number, z: number, width: number, depth: number, colour?: string) => {
     if (colour) patch(paving, x, z, width, depth, colour);
-    else flagstones(paving, x, z, width, depth);
+    else flagstones(paving, x, z, width, depth, flat, undefined, [], VILLAGE_FLAG_SHADE);
     finished.push({ x, z, halfX: width / 2, halfZ: depth / 2 });
   };
   // Shop thresholds and square margins bring the frontages into one civic room.
   // The east thresholds start at the brick margin's outer edge (x 14.975).
-  for (const z of [-10, 5]) lay(16.2125, z, 2.475, 6.3);
+  // endSquare: they run on to the shops' feet; a strip of lawn was left there, under the windows.
+  if (JOINTS_POINTED) for (const z of [-10, 5]) lay(16.4425, z, 2.935, 6.3);
+  else for (const z of [-10, 5]) lay(16.2125, z, 2.475, 6.3);
   lay(-16.2, 30, 2.3, 6.2);
   // The side margins run to the cross margin's far edge (z -10.83); the cross
   // margin stops at their inner edges (x ±14.625).
-  for (const x of [-14.8, 14.8]) {
-    lay(x, 3.835, 0.35, 29.33, P.brick);
-    drain(solid, x, 4, 20);
+  // ART finStreets: this loop, the cross margin and the rectangle below go when it is on for
+  // good. The streets have kerbs and channels of their own (`shaders/villageStreets.ts`).
+  if (!STREETS_PAVED) {
+    for (const x of [-14.8, 14.8]) {
+      lay(x, 3.835, 0.35, 29.33, P.brick);
+      drain(solid, x, 4, 20);
+    }
+    lay(0, -10.65, 29.25, 0.36, P.brick);
+    lay(0, 10.5, 12.8, 1.4);
   }
-  lay(0, -10.65, 29.25, 0.36, P.brick);
-  lay(0, 10.5, 12.8, 1.4);
+  const parishChurch = artOn('F4');
+  if (parishChurch) {
+    // With finStreets the porch path ends at the street's own kerb.
+    for (const p of CHURCH_PATHS) {
+      const [from, to] = [p.x - p.halfX, Math.min(p.x + p.halfX, STREETS_PAVED ? 10.56 : Infinity)];
+      lay((from + to) / 2, p.z, to - from, p.halfZ * 2);
+    }
+    // A stone kerb where the porch path meets the street's setts, so it does not just stop.
+    const [way] = CHURCH_PATHS;
+    if (!STREETS_PAVED) lay(way.x + way.halfX + 0.14, way.z, 0.28, way.halfZ * 2, P.stone);
+  }
   // A calm central rectangle frames the fountain and markets, with open ends.
-  for (const z of [-0.7, 12.6]) lay(0, z, 23, 0.32, P.stone);
-  for (const x of [-11.5, 11.5]) lay(x, 5.95, 0.32, 12.98, P.stone);
-  VILLAGE_REALM_PATHS.forEach((p) => route(paving, p, flat, false, finished));
+  if (!STREETS_PAVED) {
+    for (const z of [-0.7, 12.6]) lay(0, z, 23, 0.32, P.stone);
+    for (const x of [-11.5, 11.5]) lay(x, 5.95, 0.32, 12.98, P.stone);
+  }
+  for (const p of VILLAGE_REALM_PATHS) {
+    if (!STREETS_PAVED) {
+      route(paving, p, flat, false, finished);
+      continue;
+    }
+    // Laid as the other flags are, in place of poured slabs three to the width.
+    const along = Math.abs(p.end[0] - p.start[0]) > Math.abs(p.end[1] - p.start[1]);
+    flagstones(
+      paving,
+      (p.start[0] + p.end[0]) / 2,
+      (p.start[1] + p.end[1]) / 2,
+      along ? Math.abs(p.end[0] - p.start[0]) : p.width,
+      // A joint short on each side, so that no joint lies on the path's middle line.
+      along ? p.width - 2 * FLAG_JOINT : Math.abs(p.end[1] - p.start[1]),
+      flat,
+      undefined,
+      [...finished, ...DRAINED],
+      VILLAGE_FLAG_SHADE
+    );
+  }
+  // ART finStreets: goes when it is on for good, with every call. The walls are then the
+  // church's own stone (`village/church/yardStones.ts`), on the same lines.
+  const enclose = (a: readonly [number, number], c: readonly [number, number], height: number) => {
+    if (!STREETS_CHURCHYARD) wall(solid, a, c, height);
+  };
   // Churchyard enclosure. Broad gate aligns with the actual front portal.
-  wall(solid, [-9.4, -50.6], [-9.4, -29], 0.68);
-  wall(solid, [9.4, -50.6], [9.4, -29], 0.68);
-  wall(solid, [-9.4, -50.6], [9.4, -50.6], 0.68);
-  wall(solid, [-9.4, -29], [-2.4, -29], 0.68);
-  wall(solid, [2.4, -29], [9.4, -29], 0.68);
+  enclose([-9.4, -50.6], [-9.4, -29], 0.68);
+  // The new church's porch faces the street, so its wall opens for the lychgate.
+  if (parishChurch) for (const [a, c] of CHURCH_STREET_WALLS) enclose(a, c, 0.68);
+  // ART F4: goes when F4 is on for good (the wall without a gate).
+  else enclose([9.4, -50.6], [9.4, -29], 0.68);
+  enclose([-9.4, -50.6], [9.4, -50.6], 0.68);
+  enclose([-9.4, -29], [-2.4, -29], 0.68);
+  enclose([2.4, -29], [9.4, -29], 0.68);
   for (const x of [-7.65, 7.65]) {
     planter(solid, x, -32.2, 1.8, 2.3);
-    bench(solid, x, -38, x < 0 ? Math.PI / 2 : -Math.PI / 2);
+    // Off the porch path when the new church has one. ART F4: -38 and x alone go.
+    const moved = parishChurch && x > 0;
+    bench(solid, moved ? 8.55 : x, moved ? -41.65 : -38, x < 0 ? Math.PI / 2 : -Math.PI / 2);
   }
   // Pub courtyard at its street-facing side, with a gap to the entrance.
-  flagstones(paving, -18.45, -15, 3, 13.5);
-  wall(solid, [-32.1, -22.1], [-18, -22.1], 0.52);
-  wall(solid, [-32.1, -7.9], [-18, -7.9], 0.52);
-  wall(solid, [-32.1, -22.1], [-32.1, -7.9], 0.52);
+  if (STREETS_PAVED) {
+    // Its last 28 cm are a course of long stones, so that the flags do not just change tone
+    // where the street's own paving begins.
+    flagstones(paving, -18.59, -15, 2.72, 13.5, flat, undefined, DRAINED, VILLAGE_FLAG_SHADE);
+    for (let i = 0; i < 15; i++)
+      paving.add(
+        layFlag(
+          new THREE.PlaneGeometry(0.262, 0.888)
+            .rotateX(-Math.PI / 2)
+            .translate(-17.081, flat(0, 0), -21.3 + i * 0.9),
+          0.5
+        ),
+        ['#8f8a7a', '#86816f', '#969080', '#8a8677'][(i * 3 + (i % 5)) % 4]
+      );
+  } else flagstones(paving, -18.45, -15, 3, 13.5, flat, undefined, [], VILLAGE_FLAG_SHADE);
+  enclose([-32.1, -22.1], [-18, -22.1], 0.52);
+  enclose([-32.1, -7.9], [-18, -7.9], 0.52);
+  enclose([-32.1, -22.1], [-32.1, -7.9], 0.52);
   for (const z of [-20.5, -9.5]) {
     planter(solid, -19.1, z, 2, 1);
     bench(solid, -18.7, z + (z < -15 ? 1.25 : -1.25), Math.PI / 2);
   }
   // School's front playground and boundary, clear of the adjacent cottage.
-  flagstones(paving, 15.2, 40, 2.1, 10.8);
-  wall(solid, [14.1, 32.1], [29, 32.1], 0.44);
-  wall(solid, [14.1, 47.9], [29, 47.9], 0.44);
-  wall(solid, [29, 32.1], [29, 47.9], 0.44);
+  if (artOn('F8')) schoolYard(paving);
+  // ART F8: goes when F8 is on for good (a strip at the gate, bare earth behind).
+  else flagstones(paving, 15.2, 40, 2.1, 10.8);
+  enclose([14.1, 32.1], [29, 32.1], 0.44);
+  enclose([14.1, 47.9], [29, 47.9], 0.44);
+  enclose([29, 32.1], [29, 47.9], 0.44);
   planter(solid, 26.5, 33, 2.1, 0.95);
   planter(solid, 26.5, 47, 2.1, 0.95);
   // Cross-fall drains finish the entrances, flush with the existing paving;
   // the centre of each civic approach remains free of raised street furniture.
-  drain(solid, 0, -30.0, 4.0, Math.PI / 2);
-  drain(solid, -17.75, -15, 2.2);
-  drain(solid, 14.4, 40, 2.4);
+  const drained = STREETS_PAVED ? paving : solid;
+  drain(drained, 0, -30.0, 4.0, Math.PI / 2);
+  drain(drained, -17.75, -15, 2.2);
+  drain(drained, 14.4, 40, 2.4);
   // Square planting occupies edges, with no planters in through streets.
   for (const x of [-6.4, 6.4]) planter(solid, x, -9.4, 2.7, 1.1);
   for (const z of [-16, 9.8]) planter(solid, 17.1, z, 1.15, 1.1);
@@ -597,7 +827,10 @@ export function createWorldRealm(segments: number) {
   const paving = new PlotGeometry(),
     solid = new PlotGeometry();
   const finished: RealmPatch[] = [...WORLD_REALM_PATCHES, ...villagePathsInWorld()];
+  if (STREETS_PAVED) finished.push(WORLD_DRAIN);
   for (const p of WORLD_REALM_PATHS) {
+    // ART B23: the mill's brick path forks there (`entrance/pathGeometry.ts`).
+    if (p === MILL_FENCE_WALK && artOn('B23')) continue;
     route(paving, p, ground, false, finished);
     const horizontal = p.start[1] === p.end[1];
     finished.push({
@@ -658,7 +891,10 @@ export function createWorldRealm(segments: number) {
       );
     }
   }
-  for (const step of CANAL_BRIDGE_STEPS) {
+  // ART endWater: the boxes and bars go when endWater is on for good.
+  const laidSteps = artOn('endWater');
+  if (laidSteps) buildCanalBridgeSteps(solid);
+  for (const step of laidSteps ? [] : CANAL_BRIDGE_STEPS) {
     const x = (step.minX + step.maxX) / 2;
     solid.box(
       [step.maxX - step.minX, step.top + 0.02 - 0.06, bridge.halfWidth * 2],
@@ -671,7 +907,7 @@ export function createWorldRealm(segments: number) {
       P.stone
     );
   }
-  for (const edge of [bridge.minX, bridge.maxX]) {
+  for (const edge of laidSteps ? [] : [bridge.minX, bridge.maxX]) {
     const side = edge === bridge.minX ? -1 : 1;
     const outer = edge + side * bridge.steps * bridge.going;
     for (const z of [bridge.z - 1.39, bridge.z + 1.39]) {
@@ -704,7 +940,7 @@ export function createWorldRealm(segments: number) {
   for (const x of [-103, -91, -57, -33]) planter(solid, x, 123.75, 2.4, 1.3, ground);
   wall(solid, [-53, 118.2], [-47, 118.2], 0.25, ground);
   wall(solid, [-43, 118.2], [-37, 118.2], 0.25, ground);
-  drain(solid, -80.2, 132.5, 6, Math.PI / 2, ground);
+  drain(STREETS_PAVED ? paving : solid, -80.2, 132.5, 6, Math.PI / 2, ground);
   // A finished quay uses actual coping-level rings; no decorative floating docks.
   for (const z of [9, 21]) {
     const g = new THREE.TorusGeometry(0.16, 0.045, 5, 10)
@@ -716,9 +952,12 @@ export function createWorldRealm(segments: number) {
     for (const side of [-1, 1])
       solid.round([-151.1 + side * 0.19, 1.049, z], [0.035, 0.018, 0.035], P.iron);
   }
-  for (const line of CANAL_MOORING_LINES) {
-    solid.parts.push(canalMooringGeometry(line));
-  }
+  // ART E8: goes when E8 is on for good; a boat that sails carries its own lines
+  // (exterior/canalBoatRig.ts), made fast to the same eyes.
+  if (!artOn('E8'))
+    for (const line of CANAL_MOORING_LINES) {
+      solid.parts.push(canalMooringGeometry(line));
+    }
   // The painted sleeves are outboard of the deck and stair cheeks. Retain
   // all existing joinery, seating their toes on iron shelves tied into stone
   // or the delivered deck fascia, outside the full walking strip.
@@ -757,6 +996,11 @@ export function createWorldRealm(segments: number) {
     if (rise) slab.applyMatrix4(new THREE.Matrix4().makeShear(0, 0, 0, 0, 0, rise / run));
     slab.translate(position[0], base + (rise - size[1]) / 2, (start + end) / 2);
     solid.add(slab, rise ? '#947659' : '#c6ab82');
+  }
+  if (artOn('E9')) {
+    addWalkFurniture(solid, ground, bench);
+    // The kerb slab by the hedge gap runs into grass at both ends: a brick course closes each.
+    for (const z of [169.72, 178.18]) patch(paving, 28.95, z, 1.886, 0.16, P.brick, ground);
   }
   return { paving: paving.finish(), solid: finishRealmSurface(solid.finish()) };
 }
@@ -814,18 +1058,57 @@ function farmRealm() {
   };
   FARM_REALM_PATHS.forEach((p) => {
     const axisAligned = p.start[0] === p.end[0] || p.start[1] === p.end[1];
+    // ART finFields: the paved track goes when finFields is on for good. Its ruts are worn
+    // into the ground itself (`terrain/groundCharacter.ts`).
+    if (p === track && artOn('finFields')) return;
     route(paving, p, flat, true, p !== track && axisAligned ? [trackFootprint] : []);
   });
   // A gravel shoulder joins the barn court to the working track and windmill,
   // ending at the track's west edge (x 6.4) rather than lying across it.
-  patch(paving, 3.675, -8.4, 5.45, 1.8, '#9a8b71');
-  wall(solid, [5.7, -10.5], [5.7, -26.4], 0.28);
-  wall(solid, [10.3, -10.5], [10.3, -13.5], 0.28);
-  wall(solid, [10.3, -16.5], [10.3, -26.4], 0.28);
+  // ART endFarm: the squared end goes when endFarm is on for good. The track is worn earth now,
+  // and a slab's sharp corner stood out on it.
+  if (artOn('endFarm')) {
+    const tongue = new THREE.PlaneGeometry(5.45, 1.8, 40, 6);
+    tongue.rotateX(-Math.PI / 2).translate(3.675, 0, -8.4);
+    const p = tongue.getAttribute('position');
+    const worn: number[] = [];
+    for (let i = 0; i < p.count; i++) {
+      const across = (p.getZ(i) + 8.4) / 0.9,
+        x = 6.4 - 5.45 * Math.max(0, (6.4 - p.getX(i)) / 5.45) ** 1.35;
+      // Rows close together at the edges, where the gravel runs out into the soil.
+      const side = Math.sign(across) * Math.sqrt(Math.abs(across));
+      const end = Math.max(0, (x - 4.4) / 2);
+      const stray =
+        0.06 * Math.sin(x * 5.3 + side) +
+        0.05 * Math.sin(x * 11.7 - side * 2) +
+        0.018 * Math.sin(x * 27 + side * 3);
+      p.setX(i, x);
+      p.setZ(i, -8.4 + side * (0.9 * Math.sqrt(Math.max(0.01, 1 - end * end)) + stray));
+      const { smoothstep } = THREE.MathUtils;
+      const edge = smoothstep(Math.abs(side), 0.72, 1) * smoothstep(x, 1.4, 3);
+      worn.push(Math.max(edge, smoothstep(x, 4.6, 6.3)));
+    }
+    tongue.computeVertexNormals();
+    paving.add(tongue, '#9a8b71');
+    const colour = tongue.getAttribute('color') as THREE.BufferAttribute;
+    const earth = new THREE.Color('#5b4c38');
+    const tone = new THREE.Color();
+    worn.forEach((w, i) => {
+      tone.fromBufferAttribute(colour, i).lerp(earth, w * 0.85);
+      colour.setXYZ(i, tone.r, tone.g, tone.b);
+    });
+  } else patch(paving, 3.675, -8.4, 5.45, 1.8, '#9a8b71');
+  // ART finFields: the three kerb walls go when finFields is on for good.
+  if (artOn('finFields')) addFieldRails(solid, flat(0, 0));
+  else {
+    wall(solid, [5.7, -10.5], [5.7, -26.4], 0.28);
+    wall(solid, [10.3, -10.5], [10.3, -13.5], 0.28);
+    wall(solid, [10.3, -16.5], [10.3, -26.4], 0.28);
+  }
   // The farmhouse threshold has a low herb border, outside the animal paddock.
   planter(solid, -19.9, 12, 1.1, 3.6);
   planter(solid, -19.9, 18, 1.1, 3.6);
-  drain(solid, 8, -27.3, 3.4, Math.PI / 2);
+  if (!artOn('finFields')) drain(solid, 8, -27.3, 3.4, Math.PI / 2);
   // Recover compact herb clusters around the newer flowers, keeping the closed
   // coping and every existing leaf/stem. The flowers occupy the central station.
   const unitY = Math.sqrt((5 + Math.sqrt(5)) / 10);
@@ -906,7 +1189,10 @@ export const VillagePublicRealm = React.memo(() => (
     pavingMaterial={WORLD_REALM_PAVING_MATERIAL}
   />
 ));
+/** The middles of the two wheat plots, farm-local z. */
+const WHEAT_PLOTS = [-42, SOUTH_FIELD_OFFSET_Z - 42];
 export const FarmPublicRealm = React.memo(() => {
+  const ripeWheat = useArtSwitch('E7');
   const beds = useMemo(createFarmSoil, []);
   // Only the instance buffer is local. Geometry and material are shared.
   React.useEffect(() => () => beds.dispose(), [beds]);
@@ -917,7 +1203,8 @@ export const FarmPublicRealm = React.memo(() => {
         geometry={FARM_REALM_GEOMETRY}
         pavingMaterial={WORLD_REALM_PAVING_MATERIAL}
       />
-      <primitive object={beds} />
+      {/* ART E7: the ribbed beds go when E7 is on for good */}
+      {ripeWheat ? <WheatGround offsets={WHEAT_PLOTS} /> : <primitive object={beds} />}
     </>
   );
 });
@@ -1093,12 +1380,15 @@ function makeRiverGallery() {
  * single premerged draw per path, independently culled across the valley. */
 export function makePromenade(path: typeof HILL_WALK) {
   if (path === LOOKOUT_WALK) return makeRiverGallery();
+  // The castle draws the stone landing at the end of the hill's way (ART F5); the timber is what has rails.
+  const hill = path === HILL_WALK;
+  if (hill) path = path.filter((s) => s.guarded);
   const b = new PlotGeometry();
   for (const [i, s] of path.entries()) {
     // The last two level collider boxes overlap at the turn for continuous
     // support. Cut the visible boards and ironwork on one shared mitre.
     const deck = new THREE.BoxGeometry(...s.size);
-    const atTurn = path === HILL_WALK && i >= path.length - 2;
+    const atTurn = hill && i >= path.length - 2;
     const start = i === path.length - 1;
     const corner = (width: number) => {
       const a = path[path.length - 2],
@@ -1142,7 +1432,9 @@ export function makePromenade(path: typeof HILL_WALK) {
       for (let j = 0; j < span; j++)
         b.box([0.06, 1.05, 0.06], point(j / span, 0.51), '#284947', s.yaw);
     }
-    if (path === HILL_WALK && (s.y === s.Y || !i)) continue;
+    // ART F5: the last level length stands on the bank, no longer on the steps.
+    const onBank = CASTLE_COURT_BUILT && i === path.length - 1;
+    if (hill && ((s.y === s.Y && !onBank) || !i)) continue;
     const piers = Math.ceil(s.length / 9);
     for (let j = 0; j < piers; j++) {
       const t = j / piers;
@@ -1152,7 +1444,7 @@ export function makePromenade(path: typeof HILL_WALK) {
       const height = y + (path === RIVER_WALK ? 6 : 0.55);
       b.box([0.78, height, 0.67], [x, y - height / 2 - 0.15, z], '#787365', s.yaw);
       b.box([1.8, 0.27, 0.89], [x, y - 0.28, z], '#52625a', s.yaw);
-      if (y > 2 && path === HILL_WALK) {
+      if (y > 2 && hill) {
         b.beam([x, y - 2, z], [x + 2 * s.u, y - 0.24, z + 2 * s.v], 0.2, '#38544b');
         b.beam([x, y - 2, z], [x - 2 * s.u, y - 0.39, z - 2 * s.v], 0.2, '#38544b');
       }
@@ -1161,9 +1453,12 @@ export function makePromenade(path: typeof HILL_WALK) {
   return b.finish();
 }
 const promenades = STEP_FREE_PATHS.map(makePromenade);
+// Their handrails lose the sun's glint with distance (A22); the shared material keeps its own.
+const promenadeMaterial = artOn('A22') ? keepSteady(realmSolid(), 14) : material;
 
 export function WorldPublicRealm() {
   const quality = useGraphicsStore((s) => s.graphics.quality);
+  const walk = useArtSwitch('E9');
   const segments = getTerrainGridSegments(quality);
   const geometry = useMemo(() => createWorldRealm(segments), [segments]);
   const guards = useMemo(canalIronwork, []);
@@ -1190,6 +1485,7 @@ export function WorldPublicRealm() {
         pavingMaterial={WORLD_REALM_PAVING_MATERIAL}
       />
       <MeadowStop />
+      {walk && <ValleyWalk segments={segments} />}
       <CastleAccessTrail segments={segments} />
       <primitive object={guards} />
       {promenades.map((geometry, i) => (
@@ -1197,7 +1493,7 @@ export function WorldPublicRealm() {
           key={i}
           name={'step-free-promenade-' + i}
           geometry={geometry}
-          material={material}
+          material={promenadeMaterial}
           receiveShadow
           castShadow
           dispose={null}

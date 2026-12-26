@@ -1,6 +1,36 @@
 import { expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { batchLightBlocks, pageStaticMerge } from './passBatches';
+import { CIVIC_SOURCE_VECTORS } from '../../shaders/civicLampShadows';
+
+it('retains only the fixed civic lookup per program until another upload replaces it', () => {
+  const write = vi.fn();
+  const programs = [0, 1].map(() => {
+    const entry = { setValue: write };
+    return { getUniforms: () => ({ map: { civicSources: entry } }) };
+  });
+  const info = { programs, render: { frame: 1 } };
+  const batch = batchLightBlocks({
+    info,
+    xr: { isPresenting: false },
+  } as unknown as THREE.WebGLRenderer);
+  batch.update(new THREE.PerspectiveCamera());
+  const [a, b] = programs.map((program) => program.getUniforms().map.civicSources);
+  a.setValue(null, CIVIC_SOURCE_VECTORS, null);
+  info.render.frame++;
+  a.setValue(null, CIVIC_SOURCE_VECTORS, null);
+  expect(write).toHaveBeenCalledTimes(1);
+  b.setValue(null, CIVIC_SOURCE_VECTORS, null);
+  expect(write).toHaveBeenCalledTimes(2);
+  const other = [...CIVIC_SOURCE_VECTORS];
+  a.setValue(null, other, null);
+  info.render.frame++;
+  a.setValue(null, other, null);
+  a.setValue(null, CIVIC_SOURCE_VECTORS, null);
+  expect(write).toHaveBeenCalledTimes(5);
+  batch.dispose();
+  expect(a.setValue).toBe(write);
+});
 
 it('reuses numeric lights within a pass, uploads on reflection, return and next frame, and leaves samplers alone', () => {
   const write = vi.fn();

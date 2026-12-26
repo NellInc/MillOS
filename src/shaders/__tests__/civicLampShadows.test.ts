@@ -276,8 +276,9 @@ describe('located concept lighting', () => {
     }
     const s = shader();
     injectCivicLampShadows(s);
-    expect(s.fragmentShader).toContain('civicProject(civicFaceDirection(face, p + offset');
-    expect(s.fragmentShader).toContain('vec2(tapFace, float(i))');
+    // Past the edge of a face its last texel stands in for the neighbour's first.
+    expect(s.fragmentShader).toContain('clamp(floor(texel) + offset, vec2(0.0), vec2(127.0))');
+    expect(s.fragmentShader).toContain('vec2(face, float(i))');
     const data = exportCivicOccluders(new THREE.Scene());
     expect(data.faceBases).toBe(CIVIC_CUBE_FACE_BASES);
   });
@@ -287,17 +288,19 @@ describe('located concept lighting', () => {
     const fragment = s.fragmentShader;
     expect(fragment).toContain('vec3 receiverNormal = civicToWorld(receiverNormalView);');
     expect(fragment).toContain('float planeDistance = dot(direction, receiverNormal);');
-    expect(fragment).toContain('floor((tapP * 0.5 + 0.5) * 128.0)');
+    expect(fragment).toContain('vec2 texel = (p * 0.5 + 0.5) * 128.0;');
     expect(fragment).toContain('vec2 sampleP = (cell + 0.5) * (2.0 / 128.0) - 1.0;');
-    expect(fragment).toContain('normalize(civicFaceDirection(tapFace, sampleP))');
-    expect(fragment).toContain('vec2 uv = (origin + cell + 0.5) / size;');
-    expect(fragment).toContain('float tapReceiver = receiver;');
-    expect(fragment).toContain('if (abs(tapCosine) > 0.0001)');
+    // The normalised ray against the plane, with the face's axes put to the plane once.
+    expect(fragment).toContain('inversesqrt(1.0 + dot(sampleP, sampleP))');
+    expect(fragment).toContain(
+      'texelFetch(civicDepthAtlas, ivec2(vec2(face, float(i)) * 128.0 + cell), 0)'
+    );
+    expect(fragment).toContain('abs(tapCosine) > 0.0001 ? planeDistance / tapCosine : 0.0');
     expect(fragment).toContain('projected > 0.0 && projected <= civicSources[i].w');
-    expect(fragment).toContain('civicDepthPass(uv, tapReceiver, civicSources[i].w, bias)');
+    expect(fragment).toContain('step(tapReceiver - bias, d)');
     expect(fragment).toContain('float bias = 0.035 + receiver * 0.003;');
     expect(fragment).not.toContain('civicDepthPass(uv, receiver, civicSources[i].w)');
-    expect(fragment.match(/for \(int tap = 0; tap < 5;/g)).toHaveLength(1);
+    expect(fragment.match(/for \(int tap = 0; tap < 9;/g)).toHaveLength(1);
     // Preserve Three's geometric-normal contract before bump/normal mapping.
     expect(THREE.ShaderChunk.normal_fragment_begin).toContain('vec3 nonPerturbedNormal = normal;');
   });
@@ -483,7 +486,9 @@ describe('source-correct static occlusion composition', () => {
     expect(s.vertexShader).toBe(THREE.ShaderLib.standard.vertexShader);
     expect(m.map).toBe(map);
     expect(m.normalMap).toBe(normal);
-    expect(m.customProgramCacheKey()).toBe('retained-host|millos-civic-lamp-visibility-v5');
+    expect(m.customProgramCacheKey()).toBe(
+      'retained-host|millos-civic-lamp-visibility-v5|lamp-field-v6'
+    );
     m.onBeforeCompile = () => {};
     expect(civicUnderlyingHooks(m)).toBeUndefined();
     expect(applyCivicLampShadows(new THREE.MeshBasicMaterial())).toBe(false);

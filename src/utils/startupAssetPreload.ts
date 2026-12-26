@@ -36,6 +36,7 @@
 import * as THREE from 'three';
 import { useLoader } from '@react-three/fiber';
 import { preloadDracoModel } from './dracoLoader';
+import { artOn, type ArtEntry } from '../runtime/artSwitches';
 import { MINERAL_KINDS, mineralTextureUrls } from '../constants/mineralTextureUrls';
 import {
   CREATURE_ASSET_PATHS,
@@ -122,8 +123,8 @@ const STARTUP_GENERATED_MODELS: readonly GeneratedAssetId[] = [
   'cuteCarSuv',
   'parkCanopyTwoUnit',
   'victorianPortalUnit',
+  // InstancedFoliage keeps each species' leaf-cloud geometry for crown shading.
   'oakTrunkUnit',
-  'oakCanopyUnit',
   'nissenHut',
   'officeApartment',
   'officeApartmentThree',
@@ -157,7 +158,6 @@ const STARTUP_GENERATED_MODELS: readonly GeneratedAssetId[] = [
   'watertrough',
   'haybale',
   'pineTrunkUnit',
-  'pineCanopyUnit',
   'church',
   'townhall',
   'pub',
@@ -170,7 +170,6 @@ const STARTUP_GENERATED_MODELS: readonly GeneratedAssetId[] = [
   'duckpond',
   'postbox',
   'birchTrunkUnit',
-  'birchCanopyUnit',
   // ProcFloraDressing's independent Suspense boundaries used to begin
   // decoding only at the end of the first full scene traversal.
   'ptgEnglishOak',
@@ -201,6 +200,58 @@ const STARTUP_GENERATED_MODELS: readonly GeneratedAssetId[] = [
   'ptgRiverBasalt',
 ];
 
+/**
+ * Listed models that an art entry builds in code instead. With the entry on
+ * nothing draws the file, so it is not fetched either.
+ */
+const BUILT_IN_CODE: Partial<Record<GeneratedAssetId, ArtEntry>> = {
+  church: 'F4',
+  haybale: 'finFields',
+  canalBoat: 'E8boat',
+  machineMillUnit: 'B10',
+  machineSifterUnit: 'B10',
+  machinePackerUnit: 'B10',
+  spoutingColumnUnit: 'B9',
+  spoutingCrossbeamUnit: 'B9',
+  flourSackUnit: 'B2',
+  dockLevelerLip: 'B14',
+  dockLevelerPlate: 'B14',
+  dockDoorFrame: 'B14',
+  yardSafetyMirrorBody: 'B14',
+  parkTrunkUnit: 'E2',
+  parkCanopyZeroUnit: 'E2',
+  parkCanopyOneUnit: 'E2',
+  parkCanopyTwoUnit: 'E2',
+  oakTrunkUnit: 'E2',
+  birchTrunkUnit: 'E2',
+  lockGateStructure: 'E8',
+  foodTruck: 'D17',
+  fencePostUnit: 'D18',
+  fenceRailUnit: 'D18',
+  shop: 'F2',
+  dockCanopyStructure: 'finBrick',
+  bridgeSupportUnit: 'B12',
+  ptgLadyFern: 'E15',
+  ptgAutumnFern: 'E15',
+  ptgYellowFlagIris: 'E15',
+  ptgMarshMarigold: 'E15',
+  ptgEnglishBluebell: 'E15',
+  ptgWildDaffodil: 'E15',
+  ptgRiverBasalt: 'E15',
+  infoSign: 'E16',
+  wasteBin: 'E16',
+  stationRegister: 'F13',
+  stationCardReader: 'F13',
+  stationSlushieMachine: 'F13',
+  stationGrill: 'F13',
+  stationMagazineRack: 'F13',
+};
+
+const isDrawn = (id: GeneratedAssetId): boolean => {
+  const entry = BUILT_IN_CODE[id];
+  return !entry || !artOn(entry);
+};
+
 /** Rigged animals, read through useDracoGLTF(CREATURE_ASSET_PATHS[id]). */
 const STARTUP_CREATURES: readonly CreatureId[] = [
   'chicken',
@@ -215,16 +266,20 @@ const STARTUP_CREATURES: readonly CreatureId[] = [
 
 /**
  * Models only Medium and above mount: the authored forklift and its chassis
- * surface (ForkliftModel.tsx, Low renders CompactForklift) and the high-detail
- * spouting runs (MillScene.tsx, `!isLowGraphics`).
+ * surface (ForkliftModel.tsx, Low renders CompactForklift) and the old
+ * spouting's column and crossbeam (MillScene.tsx, `!isLowGraphics || greatFan`).
  */
 const DETAIL_ONLY_MODELS: ReadonlySet<string> = new Set([
   MODEL_PATHS.forklift,
   GENERATED_ASSET_PATHS.forkliftChassisUnit,
-  GENERATED_ASSET_PATHS.spoutingFlangeUnit,
   GENERATED_ASSET_PATHS.spoutingColumnUnit,
   GENERATED_ASSET_PATHS.spoutingCrossbeamUnit,
 ]);
+
+/** The great spouts (B9) bring their flanges to Low as well. */
+const mountsOnLow = (path: string): boolean =>
+  !DETAIL_ONLY_MODELS.has(path) &&
+  (artOn('B9') || path !== GENERATED_ASSET_PATHS.spoutingFlangeUnit);
 
 /** Raster assets read through useTexture or useLoader by startup scenery. */
 const STARTUP_TEXTURES: readonly string[] = [
@@ -276,12 +331,15 @@ export interface StartupAssetManifest {
 
 export function startupAssetManifest(quality: string): StartupAssetManifest {
   const models = [
-    ...STARTUP_GENERATED_MODELS.map((id) => GENERATED_ASSET_PATHS[id]),
-    ...STARTUP_CREATURES.map((id) => CREATURE_ASSET_PATHS[id]),
+    ...STARTUP_GENERATED_MODELS.filter(isDrawn).map((id) => GENERATED_ASSET_PATHS[id]),
+    // The mill's cats (G3) are built in code too.
+    ...STARTUP_CREATURES.filter((id) => id !== 'cat' || !artOn('G3')).map(
+      (id) => CREATURE_ASSET_PATHS[id]
+    ),
     MODEL_PATHS.forklift,
     WORKER_ASSET_PATHS.masculine,
     WORKER_ASSET_PATHS.feminine,
-  ].filter((path) => quality !== 'low' || !DETAIL_ONLY_MODELS.has(path));
+  ].filter((path) => quality !== 'low' || mountsOnLow(path));
   return {
     models,
     textures: [...STARTUP_TEXTURES, ...(CIVIC_SHADOWS_LOADED ? [CIVIC_SHADOW_DEPTH_URL] : [])],

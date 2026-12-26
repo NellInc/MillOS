@@ -35,6 +35,11 @@ const NEW_IDS = [
   'batch-detective',
   'independent-judgement',
   'master-miller',
+  'first-hand-delivery',
+  'first-meadow-shift',
+  'first-drill-prediction',
+  'first-early-programme',
+  'first-contract-met',
 ];
 
 /** A save written by the deployed build of 4 October (Full Capacity's target 90). */
@@ -77,7 +82,7 @@ afterEach(() => {
 });
 
 describe('a list saved before the game milestones', () => {
-  it('keeps every saved entry in place and gains the seven new ones, locked', () => {
+  it('keeps every saved entry in place and gains the new ones, locked', () => {
     const saved = savedAchievements();
     expect(saved.achievements.map((entry) => entry.id)).not.toContain('charter-signed');
     useAchievementsStore.setState(saved);

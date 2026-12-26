@@ -4,7 +4,11 @@
  * step-down point, against its own collision set.
  */
 import { FORKLIFT_BOARDING_REACH_METRES } from '../simulation/vehicles/forkliftManualDrive';
-import { forkliftBoardable } from '../stores/forkliftDriveStore';
+import {
+  forkliftBoardable,
+  forkliftBoardingRefusal,
+  useForkliftDriveStore,
+} from '../stores/forkliftDriveStore';
 import { sampleWalkingGroundHeight } from './castleNavigation';
 import { FIRST_PERSON_EYE_HEIGHT } from './cameraNavigation';
 import { positionRegistry } from './positionRegistry';
@@ -19,12 +23,13 @@ const FORKLIFT_STEP_DOWN_METRES = 1.4;
  */
 const FORKLIFT_STEP_DOWN_REAR_METRES = 0.9;
 
-/** The boardable forklift nearest the eye, within reach and at standing height, or null. */
-export const forkliftInReach = (
+/** The forklift nearest the eye that can (or cannot) be boarded, within reach and at standing height. */
+const nearestForklift = (
   x: number,
   y: number,
   z: number,
-  segments: number
+  segments: number,
+  boardable: boolean
 ): string | null => {
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
   const feet = y - FIRST_PERSON_EYE_HEIGHT - sampleWalkingGroundHeight(x, z, segments);
@@ -32,7 +37,8 @@ export const forkliftInReach = (
   let best: string | null = null;
   let bestDistance = FORKLIFT_BOARDING_REACH_METRES;
   for (const vehicle of positionRegistry.getAllEntities()) {
-    if (vehicle.kind === 'truck' || forkliftBoardable.get(vehicle.id) !== true) continue;
+    if (vehicle.kind === 'truck' || (forkliftBoardable.get(vehicle.id) === true) !== boardable)
+      continue;
     if (!Number.isFinite(vehicle.x) || !Number.isFinite(vehicle.z)) continue;
     const distance = Math.hypot(vehicle.x - x, vehicle.z - z);
     if (distance < bestDistance) {
@@ -41,6 +47,16 @@ export const forkliftInReach = (
     }
   }
   return best;
+};
+
+/** Publish what a walker is beside: the forklift to board, else the one that refuses, and why. */
+export const publishForkliftInReach = (x: number, y: number, z: number, segments: number): void => {
+  const drive = useForkliftDriveStore.getState();
+  const id = nearestForklift(x, y, z, segments, true);
+  if (id !== null) return drive.setInReach(id);
+  const refusedId = nearestForklift(x, y, z, segments, false);
+  const refusal = refusedId === null ? null : (forkliftBoardingRefusal.get(refusedId) ?? null);
+  drive.setInReach(null, refusal === null ? null : refusedId, refusal);
 };
 
 /**

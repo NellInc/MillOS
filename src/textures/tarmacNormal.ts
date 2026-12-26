@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { getTexture, createLinearDataTexture } from '../utils/textureGenerator';
+import { artOn } from '../runtime/artSwitches';
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -84,7 +85,82 @@ const chipAggregate = (u: number, v: number, cells: number): number => {
   return crown * crown * (0.55 + bestVal * 0.45);
 };
 
+/**
+ * How many times the relief repeats for each repeat of a paving's colour (endGround).
+ * The colour tiles are about 3.3 m; chippings of a real size need one of about 1.1 m.
+ */
+export const TARMAC_NORMAL_PER_TILE = artOn('endGround') ? 3 : 1;
+
+/** Root mean square slope of the chippings, before a surface's own `normalScale`. */
+export const CHIPPING_SLOPE = 0.27;
+
+/**
+ * Rolled chippings for a tile of about a metre (endGround): stones 9 to 16 mm across, each
+ * a nearly flat face with its own small tilt, pressed level by the roller, and no swell
+ * between them. The old map drew 56 domes across 3.3 m, six centimetres each, which low
+ * sun turned into hammered leather. These are gone two or three steps from the eye, by the
+ * mips alone, and then the ground is flat, as a rolled road is.
+ */
+const generateChippingNormal = (size: number): THREE.DataTexture =>
+  getTexture(`tarmac-chipping-normal-v1-${size}`, () => {
+    const cells = Math.round(size / 5.8);
+    const slopes = new Float32Array(size * size * 2);
+    const px = size / cells;
+    let square = 0;
+    for (let y = 0; y < size; y += 1)
+      for (let x = 0; x < size; x += 1) {
+        const gx = (x + 0.5) / px;
+        const gy = (y + 0.5) / px;
+        const ix = Math.floor(gx);
+        const iy = Math.floor(gy);
+        let near = 9;
+        let next = 9;
+        let [toX, toY, nextX, nextY, stoneX, stoneY] = [0, 0, 0, 0, 0, 0];
+        for (let j = iy - 1; j <= iy + 1; j += 1)
+          for (let i = ix - 1; i <= ix + 1; i += 1) {
+            const [ci, cj] = [wrapInt(i, cells), wrapInt(j, cells)];
+            const dx = i + 0.05 + 0.9 * intHash(ci + 41, cj + 503) - gx;
+            const dy = j + 0.05 + 0.9 * intHash(ci + 709, cj + 23) - gy;
+            const d = dx * dx + dy * dy;
+            if (d < near) {
+              [next, nextX, nextY] = [near, toX, toY];
+              [near, toX, toY] = [d, dx, dy];
+              [stoneX, stoneY] = [ci, cj];
+            } else if (d < next) [next, nextX, nextY] = [d, dx, dy];
+          }
+        // The nearest edge between two stones, and how far this point is inside it.
+        const span = Math.hypot(nextX - toX, nextY - toY) || 1;
+        const inside = (next - near) / (2 * span);
+        const fall = clamp01(1 - inside / 0.17);
+        const o = (y * size + x) * 2;
+        // The face's own tilt, and the arris down into the binder at its edge.
+        slopes[o] =
+          (intHash(stoneX + 311, stoneY + 7) - 0.5) * 1.1 - ((nextX - toX) / span) * fall * 1.2;
+        slopes[o + 1] =
+          (intHash(stoneX + 5, stoneY + 977) - 0.5) * 1.1 - ((nextY - toY) / span) * fall * 1.2;
+        square += slopes[o] ** 2 + slopes[o + 1] ** 2;
+      }
+    const scale = CHIPPING_SLOPE / Math.sqrt(square / (size * size));
+    const data = new Uint8Array(size * size * 4);
+    for (let i = 0; i < size * size; i += 1) {
+      const nx = -slopes[i * 2] * scale;
+      const ny = -slopes[i * 2 + 1] * scale;
+      const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+      data[i * 4] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+      data[i * 4 + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+      data[i * 4 + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      data[i * 4 + 3] = 255;
+    }
+    const texture = createLinearDataTexture(data, size, size);
+    texture.anisotropy = 8;
+    return texture;
+  });
+
 export const generateTarmacNormal = (size = 512): THREE.DataTexture =>
+  artOn('endGround') ? generateChippingNormal(size) : generateDomedNormal(size);
+
+// ART endGround: goes when endGround is on for good, with the helpers only it uses.
+const generateDomedNormal = (size: number): THREE.DataTexture =>
   getTexture(`tarmac-aggregate-normal-v1-${size}`, () => {
     const count = size * size;
     const heights = new Float32Array(count);

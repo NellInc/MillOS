@@ -4,6 +4,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { VILLAGE_HOMES } from './VillageGardens';
 import { COMMUNITY_TRANSIT_GEOMETRY } from './CommunityTransit';
 import { buildRailwayCoachGeometry, buildRailwayEngineGeometry } from './RailwayTrain';
+import {
+  buildCarryingWheelset,
+  buildDrivingWheelset,
+  buildOpenEngine,
+} from './engine/engineShapes';
+import { buildPanelledCoach } from './coach/coachBody';
+import { buildVan, buildVanDoor, buildVanInside } from './goods/vanShapes';
 import { TRAVEL_STOP_GEOMETRY } from './StationTravelStop';
 import { SHOP_KIT_GEOMETRY } from './StationSouvenirs';
 import { createSleepingCatGeometry } from './SleepingCatCraft';
@@ -284,6 +291,26 @@ describe('Riverside train', () => {
       expect(report(selfCoplanarPieces(body)), kind).toEqual([]);
       body.dispose();
       glass.dispose();
+    }
+  });
+
+  it('keeps the open engine, its fittings and its wheels out of each other’s planes', () => {
+    const { body, fittings } = buildOpenEngine();
+    const engine = mergeGeometries([body, fittings])!;
+    for (const part of [engine, buildDrivingWheelset(), buildCarryingWheelset()]) {
+      expect(report(selfCoplanarPieces(part)), part.name || 'engine').toEqual([]);
+      part.dispose();
+    }
+    body.dispose();
+    fittings.dispose();
+  });
+
+  it('keeps the coach with windows and the goods van out of their own planes', () => {
+    const { body, trim } = buildPanelledCoach();
+    const coach = mergeGeometries([body, trim])!;
+    for (const part of [coach, buildVan(), buildVanDoor(), buildVanInside()]) {
+      expect(report(selfCoplanarPieces(part)), part.name || 'coach').toEqual([]);
+      part.dispose();
     }
   });
 });

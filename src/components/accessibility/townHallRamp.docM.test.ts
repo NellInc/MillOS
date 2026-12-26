@@ -331,23 +331,23 @@ it('supports a full turn at the left leaf without taking away the straight stair
 
 it('takes the clerk out facing the square and supports all four wheels coming back', () => {
   const clerk = COMMUNITY_ROSTER.find(({ id }) => id === 'village-hall-clerk')!;
+  const chair = new THREE.Group();
   for (const direction of [1, -1]) {
     const at = direction > 0 ? clerk.day!.open : clerk.day!.close;
     for (let i = 1; i <= 100; i++) {
       const pose = sampleCommunityPerson(clerk, at + direction * i * 0.02 * WALK_HOURS_PER_METRE);
-      const [x, y, z] = pose.position;
-      const c = Math.cos(pose.rotation),
-        s = Math.sin(pose.rotation);
-      if (i === 1) expect(c * direction).toBeLessThan(-0.95);
+      if (i === 1) expect(Math.cos(pose.rotation) * direction).toBeLessThan(-0.95);
+      // Laid on the slope as the game lays it: the hours begin and end on the sill's own ramp (C15).
+      chair.position.set(...pose.position);
+      chair.rotation.y = pose.rotation;
+      placeChairOnTownHallRamp(chair);
       for (const side of [-1, 1])
         for (const [u, v] of [
           [side * WHEELCHAIR.wheelX, WHEELCHAIR.axleZ],
           [side * WHEELCHAIR.casterX, WHEELCHAIR.casterAxleZ],
         ]) {
-          expect(sampleWalkingGroundHeight(x + c * u + s * v, z - s * u + c * v, 128)).toBeCloseTo(
-            y,
-            5
-          );
+          const wheel = chair.localToWorld(new THREE.Vector3(u, 0, v));
+          expect(wheel.y).toBeCloseTo(sampleWalkingGroundHeight(wheel.x, wheel.z, 128), 3);
         }
     }
   }

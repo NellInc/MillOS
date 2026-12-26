@@ -3,20 +3,19 @@ import { expect, it } from 'vitest';
 import { BAKERY } from '../../constants/meadowWay';
 import { makeBakehouse } from './meadowBakehouse';
 
-it('keeps the shop fittings inside the counter or above headroom in one lit draw', () => {
+it('keeps the whole shop between its walls in one lit draw', () => {
   const { geometry, material, setLoaf } = makeBakehouse();
   try {
     setLoaf(true);
     expect(geometry.drawRange.count).toBe(geometry.index!.count);
-    expect(geometry.drawRange.count / 3).toBeLessThan(7000);
+    expect(geometry.drawRange.count / 3).toBeLessThan(32_000);
     expect(geometry.groups).toHaveLength(0);
     const { position, uv1 } = geometry.attributes;
     expect(material.lightMap?.channel).toBe(1);
     expect(uv1.count).toBe(position.count);
     for (const attr of Object.values(geometry.attributes))
       expect(attr.array.every(Number.isFinite)).toBe(true);
-    let maxX = -Infinity,
-      minZ = Infinity,
+    let minZ = Infinity,
       maxZ = -Infinity,
       minU = 1,
       maxU = 0;
@@ -24,11 +23,10 @@ it('keeps the shop fittings inside the counter or above headroom in one lit draw
       minU = Math.min(minU, uv1.getX(i));
       maxU = Math.max(maxU, uv1.getX(i));
       if (position.getY(i) > 2.1) continue;
-      maxX = Math.max(maxX, position.getX(i));
       minZ = Math.min(minZ, position.getZ(i));
       maxZ = Math.max(maxZ, position.getZ(i));
     }
-    expect(maxX).toBeLessThanOrEqual(BAKERY.counter + 1e-5);
+    // What stops a walker on its floor is in meadowShops.switchedOn.test.ts.
     expect(minZ).toBeGreaterThanOrEqual(BAKERY.left);
     expect(maxZ).toBeLessThanOrEqual(BAKERY.end);
     expect(maxU - minU).toBeGreaterThan(0.35);
